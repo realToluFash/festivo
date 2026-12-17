@@ -59,6 +59,7 @@ use App\Entity\RefreshToken;
 use App\Entity\ScheduledPayment;
 use App\Entity\ScheduleItem;
 use App\Entity\SchedulePress;
+use App\Entity\SeatingArrangementSave;
 use App\Entity\SeatingFeature;
 use App\Entity\SeatingLayout;
 use App\Entity\SeatingPlan;
@@ -187,6 +188,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SchedulePress::class . '::pressedBy' => self::HISTORY,
         ScheduledPayment::class . '::cancelledBy' => self::HISTORY,
         ScheduledPayment::class . '::paidBy' => self::HISTORY,
+        SeatingArrangementSave::class . '::savedBy' => self::HISTORY,
         SeatingFeature::class . '::changedBy' => self::HISTORY,
         SeatingLayout::class . '::savedBy' => self::HISTORY,
         SeatingPlan::class . '::changedBy' => self::HISTORY,

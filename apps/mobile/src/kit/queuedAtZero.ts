@@ -10,6 +10,10 @@ export function countdownHere(message: Counting): void {
   if (!countdownNow(message).sending) countedHere.add(message.id);
 }
 
+export function skipQueued(id: string): void {
+  countedHere.delete(id);
+}
+
 /** Whether a message sending now went through its ten seconds here, rather than being found sending on opening it. */
 export function queuedHere(id: string): boolean {
   return countedHere.has(id);

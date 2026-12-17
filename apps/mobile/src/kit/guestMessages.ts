@@ -402,6 +402,20 @@ export function messagePeople(message: GuestMessageDetails | null): number {
   return message == null ? 0 : (message.people ?? byGuest(message.deliveries).length);
 }
 
+export function followUpsWithConfirmed(
+  loaded: readonly GuestMessageDetails[],
+  confirmed: readonly GuestMessageDetails[],
+): readonly GuestMessageDetails[] {
+  if (confirmed.length === 0) return loaded;
+  const byId = new Map(loaded.map((one) => [one.id, one]));
+  for (const one of confirmed) {
+    const previous = byId.get(one.id);
+    if (previous?.state !== 'sent') byId.set(one.id, one);
+  }
+
+  return [...byId.values()];
+}
+
 export function confirmNewMessage(
   newMessages: readonly GuestMessageDetails[],
   found: GuestMessageDetails,
@@ -419,17 +433,28 @@ export function rowsWithNewMessages(
   if (newMessages.length === 0) return rows ?? [];
 
   const listed = new Set(rows?.map((row) => row.id));
-  const unlisted = newMessages
-    .filter((message) => !listed.has(message.id))
-    .map(({ deliveries, untold, ...message }) => ({
-      ...message,
-      deliveries: new Set([
-        ...deliveries.map((one) => one.guestId),
-        ...(untold ?? []).map((one) => one.guestId),
-      ]).size,
-    }));
+  const asRow = ({ deliveries, untold, ...message }: GuestMessageDetails): GuestMessageRow => ({
+    ...message,
+    deliveries: new Set([
+      ...deliveries.map((one) => one.guestId),
+      ...(untold ?? []).map((one) => one.guestId),
+    ]).size,
+  });
+  const unlisted = newMessages.filter((message) => !listed.has(message.id)).map(asRow);
+  const confirmed = new Map(
+    newMessages
+      .filter((message) => message.follows != null && message.state === 'sent')
+      .map((message) => [message.id, asRow(message)]),
+  );
+  let replaced = false;
+  const current = (rows ?? []).map((row) => {
+    const replacement = row.state === 'countdown' ? confirmed.get(row.id) : undefined;
+    if (replacement == null) return row;
+    replaced = true;
+    return replacement;
+  });
 
-  return unlisted.length === 0 ? (rows ?? []) : [...unlisted, ...(rows ?? [])];
+  return unlisted.length > 0 || replaced ? [...unlisted, ...current] : (rows ?? []);
 }
 
 export function keepSentNew<Read extends GuestMessageSummary>(

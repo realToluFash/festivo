@@ -55,6 +55,7 @@ import {
   nameGap,
   nameRow,
   nameScroll,
+  offsetToPick,
   rowLabel,
 } from '../kit/createWalk.ts';
 import { FactLine, Question, Refusal, Tag, TWICE, ZoneLine } from './CreateWalkParts.tsx';
@@ -539,17 +540,24 @@ export function CountryStep({
   }, [answer]);
 
   useEffect(() => {
+    if (searching) {
+      scrolledToPick.current = false;
+      dragged.current = false;
+      return;
+    }
     const atTop = walk.country === device?.code;
-    if (!toPick || searching || walk.country == null || atTop || scrolledToPick.current) return;
+    if (!toPick || walk.country == null || atTop || scrolledToPick.current) return;
     if (!measured) return;
     const index = all.findIndex((country) => country.code === walk.country);
     if (index < 0) return;
-    const middle = headerHeight + headingHeight + index * rowHeight + rowHeight / 2;
     const furthest = Math.max(
       0,
       headerHeight + headingHeight + all.length * rowHeight - listHeight,
     );
-    const target = Math.min(furthest, Math.max(0, middle - listHeight / 2));
+    const target = offsetToPick(
+      { header: headerHeight, heading: headingHeight, row: rowHeight, list: listHeight },
+      index,
+    );
     let passes = 0;
     let previous = -1;
     let wait: ReturnType<typeof setTimeout>;
@@ -700,7 +708,7 @@ export function CountryStep({
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={16}
         onScrollBeginDrag={() => {
-          dragged.current = true;
+          if (!searching) dragged.current = true;
         }}
         initialNumToRender={24}
         onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}

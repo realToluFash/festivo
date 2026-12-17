@@ -378,6 +378,11 @@
   min-width: 0;
 }
 
+.gs-companion .desk-box:has(> input[readonly]) {
+  background: var(--colorInset);
+  border-color: var(--colorInsetBorder);
+}
+
 .desk-box.gs-country {
   position: relative;
   flex: none;

@@ -110,6 +110,21 @@ final class PlanCatalogueTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function eachFeatureLockNamesTheFirstHigherPlanThatIncludesIt(): void
+    {
+        $catalogue = $this->catalogue->inForce();
+
+        self::assertSame(Plan::Solo, $catalogue->featureLift(Plan::Free, PlanFeature::Margin));
+        self::assertSame(Plan::Solo, $catalogue->featureLift(Plan::Free, PlanFeature::Enquiries));
+        self::assertSame(Plan::Agency, $catalogue->featureLift(Plan::Free, PlanFeature::Branding));
+        self::assertSame(Plan::Agency, $catalogue->featureLift(Plan::Solo, PlanFeature::Branding));
+        self::assertSame(Plan::Enterprise, $catalogue->featureLift(Plan::Agency, PlanFeature::EmailDomains));
+        self::assertSame(Plan::Enterprise, $catalogue->featureLift(Plan::Agency, PlanFeature::AuditLog));
+        self::assertSame(Plan::Enterprise, $catalogue->featureLift(Plan::Agency, PlanFeature::Api));
+        self::assertNull($catalogue->featureLift(Plan::Enterprise, PlanFeature::Api));
+    }
+
+    #[Test]
     public function unlimitedIsAValueOfItsOwnAndCoversAnyCount(): void
     {
         $allowance = $this->catalogue->inForce()->plan(Plan::Enterprise)->limit(CatalogueLimit::GuestsPerEvent)->allowance;
@@ -372,6 +387,18 @@ final class PlanCatalogueTest extends FunctionalTestCase
     {
         yield 'vendors' => [PlanFeature::Vendors];
         yield 'margin' => [PlanFeature::Margin];
+    }
+
+    #[Test]
+    public function aLimitLiftIsTheFirstPlanThatCanHoldTheWholeAction(): void
+    {
+        $catalogue = $this->catalogue->inForce();
+
+        self::assertSame(['plan' => 'solo', 'allowed' => 10], $catalogue->limitLift(Plan::Free, CatalogueLimit::LiveEvents, 3));
+        self::assertSame(['plan' => 'agency', 'allowed' => 30], $catalogue->limitLift(Plan::Solo, CatalogueLimit::LiveEvents, 11));
+        self::assertSame(['plan' => 'enterprise', 'allowed' => null], $catalogue->limitLift(Plan::Free, CatalogueLimit::LiveEvents, 31));
+        self::assertSame(['plan' => 'agency', 'allowed' => 10], $catalogue->limitLift(Plan::Free, CatalogueLimit::TeamSeats, 4));
+        self::assertSame(['plan' => 'solo', 'allowed' => null], $catalogue->limitLift(Plan::Free, CatalogueLimit::GuestsPerEvent, 101));
     }
 
     #[Test]

@@ -128,6 +128,7 @@
     "seating.section_limit": "A plan can have up to 30 sections. Delete one to add another.",
     "seating.version_required": "Send the version you are changing, as If-Match.",
     "seating.changed_since": "Somebody else changed this since you opened it. Your change was not saved.",
+    "seating.idempotency_key_reused": "This Idempotency-Key was already used for a different floor plan change. Nothing was saved.",
     "validation.seating_width_required": "Enter the room’s width.",
     "validation.seating_length_required": "Enter the room’s length.",
     "validation.seating_section_name_required": "Enter a name for the section.",

@@ -382,6 +382,14 @@ const GUESTS: Record<GuestsState, Board> = {
     'pressed past the raised limit',
     'sc-169213: Not added, raised to 150 until Friday 18 Dec, Free’s 100 after',
   ],
+  atCeiling: [
+    'past the 10,000 ceiling',
+    'sc-181860: 9,980 listed, 23 picked with 3 places; no plan named, no plan action, for any role',
+  ],
+  ceilingRefused: [
+    'pressed past the ceiling',
+    'sc-181860: event_capacity_reached, Not added, the list kept, no plan named',
+  ],
   adding: ['adding', 'Adding 23 guests: every row or none'],
   contactsFailed: ['adding failed', 'Nothing created, the list as it was'],
   contactsOffline: ['adding offline', 'The list kept for later'],
@@ -420,6 +428,14 @@ const GUESTS: Record<GuestsState, Board> = {
   pastedLimitRefused: [
     'Pasted list, pressed past the limit',
     'sc-181860: Not added, the list kept, Solo named',
+  ],
+  pastedAtCeiling: [
+    'Pasted list, past the 10,000 ceiling',
+    'sc-181860: 9,995 listed and 9 pasted; no plan named, no plan action',
+  ],
+  pastedCeilingRefused: [
+    'Pasted list, pressed past the ceiling',
+    'sc-181860: event_capacity_reached, Not added, the list kept, no plan named',
   ],
   reviewLongName: ['a name past 200 characters', 'Shorten the name to 200 characters or fewer'],
   overview: ['Overview, the counts', 'Six counts, each opening its guests'],

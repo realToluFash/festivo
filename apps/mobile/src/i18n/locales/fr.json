@@ -4149,6 +4149,7 @@
       "answer": "Une connexion est nécessaire pour enregistrer une réponse. Rien n’est gardé pour être envoyé plus tard."
     },
     "next": {
+      "afterTrayRefusal": "Your Next goes on to your next tray.",
       "title": "Suivant",
       "trayInHand": "Plateau en cours",
       "trayTitle_one": "{{table}} · {{count, number}} assiette",
@@ -5305,6 +5306,26 @@
     "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
   },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
+        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
+        "allowed_many": "{{plan}} allows {{count, number}} live events at once.",
+        "unlimited": "{{plan}} has no limit on live events."
+      },
+      "guests_per_event": {
+        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
+        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
+        "allowed_many": "{{plan}} allows {{count, number}} people per event.",
+        "unlimited": "{{plan}} has no limit on people per event."
+      },
+      "team_seats": {
+        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
+        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
+        "allowed_many": "{{plan}} allows {{count, number}} team seats.",
+        "unlimited": "{{plan}} has no limit on team seats."
+      }
+    },
     "title": {
       "live_one": "Votre forfait permet {{count, number}} événement publié à la fois",
       "live_other": "Votre forfait permet {{count, number}} événements publiés à la fois",
@@ -6141,6 +6162,8 @@
     "tokenHint": "{{token}}, que Soirely complète pour chaque invité.",
     "sendingIn": "Envoi dans {{count, number}}…",
     "cancelledBack": "Annulé. Rien n’a été envoyé, et votre message est de retour dans la zone de rédaction.",
+    "cancelUnconfirmed": "Nous ne savons pas encore si le message a été annulé.",
+    "followUpStatus": "{{followUp}} · {{status}}",
     "notCancelledOffline": "Non annulé. Vérifiez votre connexion et réessayez.",
     "notCancelledRetry": "Non annulé. Réessayez dans un instant.",
     "notCancelledWent": "Non annulé. Le message est parti avant que votre annulation parvienne à Soirely.",

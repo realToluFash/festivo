@@ -1,17 +1,22 @@
 import { type GuestRoom } from '@soirely/api-client';
 import {
+  type BatchCapacity,
   type ContactNumber,
   GUEST_NAME_MAXIMUM,
   type PastedGuestReview,
   type PickedPerson,
   type ReadOnlyRefusal,
   type ReviewRow,
+  batchCapacityOf,
   countryChoices,
   formatPhone,
   contactsAddFailureOf,
   contactsBody,
+  limitLiftLine,
   numberFields,
+  peopleCeilingWords,
   peopleIn,
+  peopleLimitLift,
   peopleLimitWords,
   planRoom,
   reviewCounts,
@@ -436,11 +441,12 @@ export function GuestBatchReview({
   const lastKept = input.source === 'pasted' ? input.list.lastKept : null;
   const [rows, setRows] = useState<ReviewRow[]>(first.rows);
   const [room, setRoom] = useState<GuestRoom | null>(null);
+  const [capacityAnswer, setCapacityAnswer] = useState<BatchCapacity | null>(null);
   const [pressed, setPressed] = useState(false);
   const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState<Failure>(null);
-  const [refused, setRefused] = useState(false);
+  const [refused, setRefused] = useState<'plan' | BatchCapacity | null>(null);
   const [readOnly, setReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const { organisation } = useSignedIn();
   const [choosing, setChoosing] = useState<string | null>(null);
@@ -457,7 +463,15 @@ export function GuestBatchReview({
   const sendingSaid = useSendingWords(adding ? t('fromContacts.adding', { count }) : undefined);
   const problems = reviewCounts(rows, listedNames);
   const companions = rows.reduce((sum, row) => sum + row.places, 0);
-  const plan = room == null ? null : planRoom(room, peopleIn(rows));
+  const onEvent = capacityAnswer?.onEvent ?? room?.people ?? 0;
+  const addingPeople = peopleIn(rows);
+  const capacity = batchCapacityOf(onEvent, addingPeople, capacityAnswer?.ceiling ?? room?.ceiling);
+  const plan =
+    room == null || capacity != null
+      ? null
+      : planRoom({ allowed: room.allowed, people: onEvent }, addingPeople);
+  const lift = room == null || plan?.over !== true ? null : peopleLimitLift(room, plan.after);
+  const liftLine = lift == null ? null : limitLiftLine({ limit: 'guests_per_event', lift }, t);
   const countryName = (code: string) =>
     countryChoices(currentLocale()).find((one) => one.code === code)?.name ?? code;
   const numberLabel = (one: ContactNumber, at: number) =>
@@ -506,9 +520,13 @@ export function GuestBatchReview({
   };
 
   const owners = useOwnerAsk(
-    room?.organisationId == null
+    capacity != null || room?.organisationId == null
       ? null
-      : { organisationId: room.organisationId, limit: 'guests_per_event' },
+      : {
+          organisationId: room.organisationId,
+          limit: 'guests_per_event',
+          ...(lift == null || plan == null ? {} : { needed: plan.after }),
+        },
     eventId,
   );
 
@@ -526,8 +544,8 @@ export function GuestBatchReview({
       else firstProblem();
       return;
     }
-    if (plan?.over === true) {
-      setRefused(true);
+    if (capacity != null || plan?.over === true) {
+      setRefused(capacity ?? 'plan');
       return;
     }
     setFailed(null);
@@ -544,14 +562,19 @@ export function GuestBatchReview({
     } catch (error) {
       const failure = contactsAddFailureOf(error, t, organisation?.name ?? '');
       if (failure.kind === 'readOnly') setReadOnly(failure.refusal);
-      else if (failure.kind === 'planLimit') {
+      else if (failure.kind === 'capacity') {
+        setCapacityAnswer(failure.capacity);
+        setRefused(failure.capacity);
+      } else if (failure.kind === 'planLimit') {
         roomRead.current += 1;
-        const refusedRoom = failure.room ?? (await api.guestRoom(eventId).catch(() => room));
+        const freshRoom = failure.room ?? (await api.guestRoom(eventId).catch(() => null));
+        const refusedRoom = freshRoom ?? room;
         if (refusedRoom == null) {
           setFailed('failed');
         } else {
           setRoom(refusedRoom);
-          setRefused(true);
+          if (freshRoom != null) setCapacityAnswer(null);
+          setRefused('plan');
         }
       } else setFailed(failure.kind);
       addStarted.current = false;
@@ -596,10 +619,26 @@ export function GuestBatchReview({
   ) : room == null || room.organisationId == null || room.onContract ? null : (
     <AskOwner ask={owners.ask} onPress={owners.press} testID="guests.review.ask" />
   );
-  const limit =
+  const planWords =
     plan == null || room == null
       ? null
       : peopleLimitWords({ ...room, allowed: plan.allowed, count: plan.after }, t);
+  const wall =
+    capacity != null
+      ? {
+          ...peopleCeilingWords(capacity.ceiling, capacity.after, t),
+          excess: capacity.after - capacity.ceiling,
+        }
+      : plan?.over === true && planWords != null
+        ? { ...planWords, excess: plan.after - plan.allowed }
+        : null;
+  const refusedWords =
+    refused == null
+      ? null
+      : refused === 'plan'
+        ? planWords
+        : peopleCeilingWords(refused.ceiling, refused.after, t);
+  const refusedOnEvent = typeof refused === 'object' && refused != null ? refused.onEvent : onEvent;
 
   const foot =
     rows.length === 0 ? null : (
@@ -608,23 +647,24 @@ export function GuestBatchReview({
           <AlertLine text={t('fromContacts.fixRows', { count: problems.fix })} />
         )}
         {plan != null && !plan.over && <RoomLeft room={plan.room} />}
-        {plan?.over === true && limit != null && (
-          <Amber title={limit.title} testID="guests.review.limit">
-            {limit.raised != null && <AmberLine ink text={limit.raised} />}
+        {wall != null && (
+          <Amber title={wall.title} testID="guests.review.limit">
+            {wall.raised != null && <AmberLine ink text={wall.raised} />}
             <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
-              {limit.figure}
+              {wall.figure}
             </Text>
             <AmberLine
               ink
               text={t('fromContacts.makeRoom', {
                 event: eventName,
-                listed: room?.people ?? 0,
-                count: plan.after - plan.allowed,
+                listed: onEvent,
+                count: wall.excess,
               })}
             />
             <AmberLine ink text={`· ${t('fromContacts.removeRows')}`} />
             <AmberLine ink text={`· ${t('fromContacts.removeOnWeb')}`} />
-            {way}
+            {liftLine != null && <AmberLine ink text={liftLine} />}
+            {capacity == null && way}
           </Amber>
         )}
         {adding ? (
@@ -737,18 +777,18 @@ export function GuestBatchReview({
                 ),
                 onClose: () => setReadOnly(null),
               }
-            : refused && limit != null
+            : refusedWords != null
               ? {
                   layer: (
                     <SheetLayer
-                      onClose={() => setRefused(false)}
+                      onClose={() => setRefused(null)}
                       label={t('fromContacts.backToList')}
                       alert
                     >
                       <SheetBody
                         title={t('fromContacts.notAddedTitle')}
                         close={t('fromContacts.backToList')}
-                        onClose={() => setRefused(false)}
+                        onClose={() => setRefused(null)}
                       >
                         <Refused
                           line={
@@ -757,7 +797,7 @@ export function GuestBatchReview({
                                   count,
                                   event: eventName,
                                   listed: t('fromContacts.notAddedListed', {
-                                    count: room?.people ?? 0,
+                                    count: refusedOnEvent,
                                   }),
                                 })
                               : t('fromContacts.notAddedLine', {
@@ -767,23 +807,24 @@ export function GuestBatchReview({
                                   }),
                                   event: eventName,
                                   listed: t('fromContacts.notAddedListed', {
-                                    count: room?.people ?? 0,
+                                    count: refusedOnEvent,
                                   }),
                                 })
                           }
-                          limit={limit}
-                          way={way}
+                          limit={refusedWords}
+                          liftLine={refused === 'plan' ? liftLine : null}
+                          way={refused === 'plan' ? way : null}
                         />
                         <Pill
                           label={t('fromContacts.backToList')}
                           grows
-                          onPress={() => setRefused(false)}
+                          onPress={() => setRefused(null)}
                           testID="guests.review.backToList"
                         />
                       </SheetBody>
                     </SheetLayer>
                   ),
-                  onClose: () => setRefused(false),
+                  onClose: () => setRefused(null),
                 }
               : null
       }
@@ -1033,10 +1074,12 @@ function RoomLeft({ room }: { room: number }) {
 function Refused({
   line,
   limit,
+  liftLine,
   way,
 }: {
   line: string;
   limit: ReturnType<typeof peopleLimitWords>;
+  liftLine: string | null;
   way: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -1054,6 +1097,7 @@ function Refused({
       <DoneLine text={t('fromContacts.listKept')} size={14.5} />
       <AmberLine ink text={`· ${t('fromContacts.removeRows')}`} />
       <AmberLine ink text={`· ${t('fromContacts.removeOnWeb')}`} />
+      {liftLine != null && <AmberLine ink text={liftLine} />}
       {way}
     </View>
   );

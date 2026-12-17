@@ -6024,7 +6024,9 @@ type ReachMessage = Pick<
   GuestMessageDetails,
   'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft' | 'pageSeen'
 > &
-  Partial<Pick<GuestMessageDetails, 'textable' | 'told' | 'updated' | 'whatsAppable'>> &
+  Partial<
+    Pick<GuestMessageDetails, 'textable' | 'told' | 'updated' | 'whatsAppable' | 'textsStopped'>
+  > &
   Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
 
 function ReachedList({
@@ -6465,6 +6467,14 @@ function ReachedList({
                               <DeliveryMark kind="none" />
                               <span>
                                 <strong>{t('eventMessages.noPhone')}</strong>
+                              </span>
+                            </li>
+                          )}
+                          {notReached && message.textsStopped?.includes(guestId) === true && (
+                            <li>
+                              <DeliveryMark kind="none" />
+                              <span>
+                                <strong>{t('eventMessages.smsStoppedTexts')}</strong>
                               </span>
                             </li>
                           )}

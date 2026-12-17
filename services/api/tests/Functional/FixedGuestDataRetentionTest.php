@@ -175,11 +175,11 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::assertSame($paid, $subscription->getPlan());
         self::assertSame($before, $this->as($this->owner, 'GET', $this->path()));
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $event, 'reason' => 'A claim.']);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'DELETE', $this->path('/holds/' . $event));
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
 
         $cancelAt = new DateTimeImmutable('2026-12-21T13:20:00+00:00');
         self::mockTime($cancelAt);
@@ -205,11 +205,11 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::service(GuestDataRetentions::class)->runDue();
 
         $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'A claim.']);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'DELETE', $this->path('/holds/' . $old));
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
     }
 
     #[Test]
@@ -270,7 +270,7 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::assertSame(['left', 90, null], [$page['plan'], $page['periodDays'], $page['nextRun']]);
         self::assertSame($old, Type\vec(Type\shape(['eventId' => Type\string()], true))->coerce($page['held'])[0]['eventId']);
         $this->as($this->owner, 'DELETE', $this->path('/holds/' . $old));
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         self::assertNotNull($this->guestRow($guest)['full_name']);
     }
 
@@ -288,9 +288,9 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         $page = $this->as($this->owner, 'GET', $this->path());
         self::assertSame(['free', 365, null], [$page['plan'], $page['periodDays'], $page['firstRun']], 'the override does not put it on Enterprise');
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'A claim.']);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
 
         self::mockTime(new DateTimeImmutable(self::RUN_AT));
         self::assertSame(1, self::service(GuestDataRetentions::class)->runDue(), 'the run comes due while the override is active');

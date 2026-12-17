@@ -101,6 +101,7 @@ final class BudgetEntitlementsTest extends ApiTestCase
 
         $this->plan(Plan::Free);
         $this->refusedForThePlan('GET', $this->budget('/margin'), null, 'margin');
+        self::assertSame('solo', $this->last()['availableOn'] ?? null);
         [, $after] = $this->shareLink();
 
         self::assertSame(['confirmed' => '5571.77', 'potential' => '5571.77'], $withMargin['total'] ?? null);

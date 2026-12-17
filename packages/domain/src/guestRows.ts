@@ -7,7 +7,7 @@ import {
   type GuestDetails,
 } from '@soirely/api-client';
 import { type Translate } from './eventWords.ts';
-import { type ReplyWord, blank, shownReply } from './guestForm.ts';
+import { type ReplyWord, blank, companionNameOrNull, namedCount, shownReply } from './guestForm.ts';
 import { type Person } from './guestView.ts';
 import { formatPhone } from './phone.ts';
 
@@ -245,9 +245,7 @@ function withGroup(t: Translate, reply: string, guest: Guest, shown: RowLine): s
 }
 
 export function companionPlacesSummary(t: Translate, companions: readonly Companion[]): string {
-  const named = companions.filter(
-    (companion) => companion.erased !== true && !blank(companion.fullName),
-  ).length;
+  const named = namedCount(companions.map(companionNameOrNull));
 
   return t('guestList.companionsNamed', { count: companions.length, named });
 }

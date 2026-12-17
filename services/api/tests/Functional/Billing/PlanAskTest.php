@@ -25,6 +25,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
+use App\Repository\CatalogueVersionRepository;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\InvitesPeople;
@@ -76,6 +77,58 @@ final class PlanAskTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['enquiries'])]
+    #[TestWith(['margin'])]
+    public function aFeatureAskEmailsTheLowestPlanToTheOwner(string $feature): void
+    {
+        $version = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-12-16 solo and agency');
+        self::assertNotNull($version);
+        self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId())->setCatalogueVersion($version);
+        self::em()->flush();
+        self::service(Catalogue::class)->forget();
+        self::service(Entitlements::class)->forget($this->organisation->getId());
+        $member = $this->member(
+            'kemi@ire.events',
+            'Kemi Alade',
+            'margin' === $feature ? SeededRole::Admin : SeededRole::Member,
+        );
+        $organisationId = $this->organisation->getId()->toRfc4122();
+        $path = 'margin' === $feature
+            ? '/api/events/' . $this->event('Summer gala') . '/budget/margin/plan-asks'
+            : '/api/orgs/' . $organisationId . '/enquiries/plan-asks';
+        $this->client->setServerParameter(
+            'HTTP_AUTHORIZATION',
+            'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($member),
+        );
+
+        $this->client->jsonRequest('POST', $path, []);
+
+        self::assertSame([200, ['owners' => 1]], $this->answer());
+        $email = $this->emails()['folake@ire.events']['body'] ?? '';
+        self::assertStringContainsString(
+            'margin' === $feature ? 'Margin is available on Solo' : 'Enquiries are available on Solo',
+            $email,
+        );
+        self::assertStringContainsString('plans=compare&limit=solo', $email);
+    }
+
+    #[Test]
+    public function aMarginAskRequiresTheEventsMarginPermission(): void
+    {
+        $member = $this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Member);
+        $event = $this->event('Summer gala');
+        $this->client->setServerParameter(
+            'HTTP_AUTHORIZATION',
+            'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($member),
+        );
+
+        $this->client->jsonRequest('POST', '/api/events/' . $event . '/budget/margin/plan-asks', []);
+
+        self::assertSame(404, $this->answer()[0]);
+        self::assertSame([], $this->emails());
+    }
+
+    #[Test]
     public function eachOwnerIsSentOneEmailInTheirOwnLanguageAndAnAdminIsSentNone(): void
     {
         $second = $this->member('amelie@ire.events', 'Amelie Roux', SeededRole::Owner);
@@ -108,6 +161,17 @@ final class PlanAskTest extends ApiTestCase
         self::assertStringContainsString('· forfait Gratuit', $french['body']);
         self::assertStringContainsString('· plan Gratuito', $sent['ines@ire.events']['body']);
         self::assertStringContainsString("Comparer les forfaits\u{00A0}: ", $french['body']);
+    }
+
+    #[Test]
+    public function aWallAskNamesThePlanThatLiftsTheLimitAndLinksToItsCard(): void
+    {
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Member), 'live_events', needed: 3);
+
+        self::assertSame([200, ['owners' => 1]], $this->answer());
+        $body = $this->emails()['folake@ire.events']['body'];
+        self::assertStringContainsString('Enterprise would let this through.', $body);
+        self::assertStringEndsWith('&plans=compare&limit=enterprise', $body);
     }
 
     #[Test]
@@ -381,7 +445,7 @@ final class PlanAskTest extends ApiTestCase
         ));
     }
 
-    private function ask(User $as, string $limit, ?string $event = null): void
+    private function ask(User $as, string $limit, ?string $event = null, ?int $needed = null): void
     {
         $this->client->setServerParameter(
             'HTTP_AUTHORIZATION',
@@ -390,6 +454,7 @@ final class PlanAskTest extends ApiTestCase
         $this->client->jsonRequest('POST', $this->path(), [
             'limit' => $limit,
             ...(null === $event ? [] : ['eventId' => $event]),
+            ...(null === $needed ? [] : ['needed' => $needed]),
         ]);
     }
 

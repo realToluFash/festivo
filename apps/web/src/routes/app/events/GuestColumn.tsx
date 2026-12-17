@@ -83,6 +83,7 @@ import {
   type ReplyWord,
   type Typed,
   companionFieldWords,
+  companionNameOrNull,
   companionPlacesSummary,
   companionShown,
   firstProblem,
@@ -832,7 +833,9 @@ function GuestView({
     month: 'short',
     day: 'numeric',
   }).format(new Date(guest.added.at));
-  const names = guest.companions.map((one) => one.fullName);
+  const names = guest.companions.map((one) =>
+    one.erased === true ? t('theirData.erasedGuest') : one.fullName,
+  );
   const household = answeredAsHousehold(guest);
   const companionRows = guest.companions.map((companion, at) => (
     <li
@@ -1415,7 +1418,7 @@ interface Values {
   email: string;
   country: string;
   number: string;
-  companions: readonly { id: string | null; name: string; needs: NeedsTyped }[];
+  companions: readonly { id: string | null; name: string; needs: NeedsTyped; erased?: boolean }[];
   language: string | null;
   greetAs: string;
   needs: NeedsTyped;
@@ -1432,8 +1435,9 @@ function valuesOf(guest: GuestDetails, country: string): Values {
     number: phone?.number ?? guest.mobile ?? '',
     companions: guest.companions.map((one) => ({
       id: one.id,
-      name: one.fullName ?? '',
+      name: companionNameOrNull(one) ?? '',
       needs: needsTypedOf(one.needs),
+      ...(one.erased === true ? { erased: true } : {}),
     })),
     language: guest.language,
     greetAs: guest.greetAs ?? '',
@@ -1582,7 +1586,7 @@ function changedOf(values: Values, base: Values, held: readonly Field[] = []): r
 /** Their version with only this host's changed fields taken from the form, so Keep mine overwrites nothing a colleague changed. */
 function mergedOf(values: Values, theirs: Values, changed: readonly Field[]): Values {
   const mine = (field: Field) => changed.includes(field);
-  const held = new Set(theirs.companions.map((one) => one.id));
+  const current = new Map(theirs.companions.map((one) => [one.id, one]));
 
   return {
     fullName: mine('fullName') ? values.fullName : theirs.fullName,
@@ -1592,12 +1596,19 @@ function mergedOf(values: Values, theirs: Values, changed: readonly Field[]): Va
     number: mine('mobile') ? values.number : theirs.number,
     language: mine('language') ? values.language : theirs.language,
     companions: mine('companions')
-      ? values.companions.map((one) => (held.has(one.id) ? one : { ...one, id: null }))
+      ? values.companions.map((one) => {
+          if (one.id == null) return one;
+          const latest = current.get(one.id);
+
+          if (latest?.erased === true) return latest;
+          return latest == null ? { ...one, id: null, erased: false } : one;
+        })
       : theirs.companions.map((one) => ({
           ...one,
-          needs: mine('needs')
-            ? (values.companions.find((mineOne) => mineOne.id === one.id)?.needs ?? one.needs)
-            : one.needs,
+          needs:
+            !one.erased && mine('needs')
+              ? (values.companions.find((mineOne) => mineOne.id === one.id)?.needs ?? one.needs)
+              : one.needs,
         })),
     needs: mine('needs') ? values.needs : theirs.needs,
     household: mine('household') ? values.household : theirs.household,
@@ -1730,22 +1741,20 @@ function EditForm({
 
   function differs(theirs: GuestDetails, sent: Values, changed: readonly Field[]): Differs {
     const mine = newGuestOf(typedOf(sent), false);
-    const theirNames = theirs.companions.map((one, at) =>
-      companionShown(
-        t,
-        theirs.fullName,
-        theirs.companions.map((c) => c.fullName),
-        at,
-      ),
+    const erased = t('theirData.erasedGuest');
+    const erasedIds = new Set(
+      theirs.companions.filter((one) => one.erased === true).map((one) => one.id),
     );
-    const myNames = sent.companions.map((_, at) =>
-      companionShown(
-        t,
-        mine.fullName,
-        sent.companions.map((c) => c.name),
-        at,
-      ),
+    const theirPlaces = theirs.companions.map((one) =>
+      one.erased === true ? erased : one.fullName,
     );
+    const myPlaces = sent.companions.map((one) =>
+      one.erased === true || (one.id != null && erasedIds.has(one.id)) ? erased : one.name,
+    );
+    const theirNames = theirPlaces.map((_, at) =>
+      companionShown(t, theirs.fullName, theirPlaces, at),
+    );
+    const myNames = myPlaces.map((_, at) => companionShown(t, mine.fullName, myPlaces, at));
     const none = t('guestList.none');
     const mobile = mobileOf(sent);
     const rows: Differs = [
@@ -2224,6 +2233,13 @@ function EditCompanions({
   const unseen = companions.filter((_, at) => !seen(at)).length;
   const names = companions.map((one) => one.name);
   const labelAt = (at: number) => t('guestList.companionName', { nth: at + 1, total: count });
+  function fieldWords(at: number) {
+    if (companions[at]?.erased !== true)
+      return companionFieldWords(t, host, names, at, labelAt(at));
+    const name = t('theirData.erasedGuest');
+
+    return { placeholder: name, removeLabel: t('guestList.removeNamed', { name }), shown: name };
+  }
 
   return (
     <fieldset className="gs-fieldset gs-companions">
@@ -2255,7 +2271,7 @@ function EditCompanions({
             const goes = kept.includes(at) ? null : goesWith(one.id);
 
             if (goes == null) return [];
-            const { shown } = companionFieldWords(t, host, names, at, labelAt(at));
+            const { shown } = fieldWords(at);
 
             return [{ name: shown, ...goes }];
           });
@@ -2277,13 +2293,14 @@ function EditCompanions({
       {companions.map((companion, at) => {
         if (!seen(at)) return null;
         const label = labelAt(at);
-        const { placeholder, removeLabel, shown } = companionFieldWords(t, host, names, at, label);
+        const { placeholder, removeLabel, shown } = fieldWords(at);
 
         return (
           <div key={companion.id ?? `new-${at}`} className="gs-companion-block">
             <CompanionField
               at={at}
               name={companion.name}
+              readOnly={companion.erased === true}
               label={label}
               placeholder={placeholder}
               removeLabel={removeLabel}

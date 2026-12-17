@@ -25,6 +25,7 @@ export function CompanionField({
   placeholder,
   removeLabel,
   error,
+  readOnly = false,
   staysName,
   refusal,
   onChange,
@@ -36,6 +37,7 @@ export function CompanionField({
   placeholder: string;
   removeLabel: string;
   error: string | undefined;
+  readOnly?: boolean;
   staysName?: string | undefined;
   /** sc-5223's refusal of this Remove, shown under it. */
   refusal?: string | undefined;
@@ -55,6 +57,7 @@ export function CompanionField({
           <input
             type="text"
             value={name}
+            readOnly={readOnly}
             placeholder={placeholder}
             spellCheck={false}
             autoComplete="off"
@@ -62,7 +65,9 @@ export function CompanionField({
             aria-label={label}
             aria-invalid={error != null}
             aria-describedby={told === '' ? undefined : told}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => {
+              if (!readOnly) onChange(event.target.value);
+            }}
           />
         </div>
         {staysName == null && (

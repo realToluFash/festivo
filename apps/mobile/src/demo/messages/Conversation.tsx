@@ -78,7 +78,7 @@ import {
 import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
-import { unconfirmedShown } from './Unconfirmed.ts';
+import { UNCONFIRMED_WORDS, unconfirmedShown } from './Unconfirmed.ts';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
 import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
@@ -112,6 +112,7 @@ import { NW, sayNotice } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
 import { MoreActions, StoppedInset } from '../../components/messages/StopWritingParts.tsx';
+import { UnconfirmedCancelLine } from '../../components/messages/UnconfirmedCancelLine.tsx';
 import { Held } from './HoldTop.tsx';
 import {
   type Bit,
@@ -121,7 +122,6 @@ import {
   GuestBubble,
   HostBubble,
   NotCancelledLine,
-  UnconfirmedLine,
   NotSentBeside,
   PausedLine,
   Receipt,
@@ -739,7 +739,7 @@ function SentMessage({
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
         ) : line.kind === 'unconfirmed' ? (
-          <UnconfirmedLine key={line.kind} status={line.status} />
+          <UnconfirmedCancelLine key={line.kind} words={UNCONFIRMED_WORDS[line.status.language]} />
         ) : (
           <NotCancelledLine key={line.kind} line={line.line} />
         ),
