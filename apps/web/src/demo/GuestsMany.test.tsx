@@ -400,19 +400,20 @@ describe('the empty event in French beside the line at its cap (sc-178168, #1829
 });
 
 describe('an emptied Draft keeps its guidance beside the line at its cap (sc-178168, 17 Dec)', () => {
-  const EN = [
+  type Says = readonly [string, string, string, string];
+  const EN: Says = [
     'No guests yet',
     'Guests can’t be invited until this event is live.',
     'Add guest',
     'Make live',
   ];
-  const FR = [
+  const FR: Says = [
     'Aucun invité pour l’instant',
     'Vous ne pourrez inviter personne tant que cet événement n’est pas publié.',
     'Ajouter un invité',
     'Publier',
   ];
-  const PT = [
+  const PT: Says = [
     'Ainda não há convidados',
     'Só é possível convidar pessoas depois de este evento ser publicado.',
     'Adicionar convidado',
