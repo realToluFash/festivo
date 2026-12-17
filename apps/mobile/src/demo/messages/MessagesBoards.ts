@@ -72,7 +72,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   inUse: ['in use', 'Needs you · 5, Scheduled · 1, Done'],
   conversation: ['a conversation', 'Inês Duarte asked on their page'],
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],
-  answered: ['a reply answered', 'On their page, told by email, seen; in Done'],
+  answered: [
+    'a reply answered',
+    'On their page, told by email, seen; in Done with neither Mark as done nor Mark as waiting',
+  ],
+  answeredWritesAgain: [
+    'an answered guest writing again',
+    'Inês Duarte writes after the answer: back in Needs you, with Mark as done',
+  ],
   manyNeedsYou: [
     'a message to many in Needs you',
     'Parking at The Ashcombe Rooms, Not reached: Mark as done moves it to Done',

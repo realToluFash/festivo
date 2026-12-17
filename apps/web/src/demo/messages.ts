@@ -290,6 +290,7 @@ export const MESSAGE_STATES = [
   { key: 'conversation', name: 'A conversation' },
   { key: 'replyArrived', name: 'A reply arriving' },
   { key: 'answered', name: 'A reply answered' },
+  { key: 'answeredWritesAgain', name: 'An answered guest writes again' },
   { key: 'channelReply', name: 'A reply that came by a channel' },
   { key: 'noticeCost', name: 'The notice’s cost before Send' },
   { key: 'noticeWaits', name: 'Too few credits: the notice waits' },
@@ -883,6 +884,11 @@ export const ANSWERS: Partial<Record<GuestId, string>> = {
   lucia: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
   valentina: 'Yes. It leaves the hotel at 17:00 and again at 17:30.',
   marta: 'You are welcome, Marta. See you on Thursday.',
+};
+
+/** sc-3976 #187786: what an answered guest writes next, which brings their conversation back to Needs you. */
+export const WROTE_AGAIN: Partial<Record<GuestId, string>> = {
+  ines: 'Thank you! Could he sit with us rather than at the children’s table?',
 };
 
 /** What Soirely's notice costs per guest's number (sc-3928's utility credits for their number's country, and an SMS part's; the app's `NOTICE_CREDITS`), as sc-3929's preview would give it. */
@@ -3749,6 +3755,10 @@ export interface Inbox {
   done: readonly ConvoId[];
   doneAt: Partial<Record<ConvoId, string>>;
   answers: Partial<Record<GuestId | 'unknown', readonly Answer[]>>;
+  /** sc-3976 (Decided, 17 Dec): guests whose latest message is answered; they sit in Done with neither Mark as done nor Mark as waiting until they write again. */
+  answered?: readonly GuestId[];
+  /** Answered guests who have written again since: how many answers their new message comes after. */
+  wroteAgain?: Partial<Record<GuestId, number>>;
   balance: number;
   /** `noticeNotSent`: Lucía's earlier question, whose answer's notice was held 48 hours for credits. */
   heldTooLong?: boolean;
@@ -4522,10 +4532,10 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         pane: open('parking'),
       };
     case 'answered':
+    case 'answeredWritesAgain':
       return {
         ...base,
-        done: ['ines', 'marta'],
-        doneAt: { ines: '09:20' },
+        answered: ['ines'],
         answers: {
           ines: [{ text: ANSWERS.ines ?? '', at: '09:20', stage: 'seen', seen: '09:31' }],
         },
@@ -5058,6 +5068,11 @@ export function isGuest(id: ConvoId): id is GuestId {
   return (GUEST_IDS as readonly string[]).includes(id);
 }
 
+/** A guest whose latest message the hosts answered: in Done, offering neither Mark as done nor Mark as waiting (sc-3976, Decided, 17 Dec). */
+export function answeredOf(inbox: Pick<Inbox, 'answered'>, id: ConvoId): boolean {
+  return isGuest(id) && (inbox.answered ?? []).includes(id);
+}
+
 export function whereWord(where: Where): string {
   return where === 'page' ? MW.onTheirPage : channelWord(where);
 }
@@ -5068,7 +5083,10 @@ function guestRow(inbox: Inbox, id: GuestId): Row {
   const answer = inbox.answers[id]?.at(-1);
   const arrived = inbox.arrived === id;
   const fresh = inbox.fresh === id;
-  const said = answer == null ? guest.asked : filled(MW.you, { text: answer.text });
+  const after = inbox.wroteAgain?.[id];
+  const again =
+    after != null && (inbox.answers[id]?.length ?? 0) <= after ? WROTE_AGAIN[id] : undefined;
+  const said = again ?? (answer == null ? guest.asked : filled(MW.you, { text: answer.text }));
   const line = [
     whereWord(guest.where),
     said,
@@ -5080,8 +5098,10 @@ function guestRow(inbox: Inbox, id: GuestId): Row {
     id,
     title: guest.name,
     line: tapped?.line ?? line,
-    when: tapped?.when ?? (fresh ? MW.now : (answer?.at ?? (arrived ? NOW : guest.row))),
-    lead: { kind: 'guest', initials: guest.initials, unread: !done },
+    when:
+      tapped?.when ??
+      (fresh ? MW.now : again != null ? NOW : (answer?.at ?? (arrived ? NOW : guest.row))),
+    lead: { kind: 'guest', initials: guest.initials, unread: !done && !answeredOf(inbox, id) },
     tag: null,
     fresh,
   };
@@ -5508,7 +5528,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
   const waiting = [
     ...[
       ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
-        (id) => id !== arrived && here(id) && !inbox.done.includes(id),
+        (id) => id !== arrived && here(id) && !inbox.done.includes(id) && !answeredOf(inbox, id),
       ),
       ...(here('parking') && inbox.unreached.length > 0 && !marked('parking')
         ? (['parking'] as const)
@@ -5518,7 +5538,12 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     ...ended.filter((one) => one.row.tag?.kind === 'waiting' && !marked(one.row.id)),
   ].sort((one, two) => two.at.localeCompare(one.at));
 
-  if (arrived != null && here(arrived) && !inbox.done.includes(arrived))
+  if (
+    arrived != null &&
+    here(arrived) &&
+    !inbox.done.includes(arrived) &&
+    !answeredOf(inbox, arrived)
+  )
     needs.push(rowOf(inbox, arrived, groups));
   needs.push(...waiting.map((one) => one.row));
   done.push(
@@ -5527,7 +5552,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
       .map((one) => doneRow(one.row)),
   );
   const toMany = (id: ConvoId) => id === 'parking' || id === 'receipts';
-  const markedDone = inbox.done
+  const markedDone = [...new Set([...(inbox.answered ?? []), ...inbox.done])]
     .filter((id) => here(id) && !threads.includes(id) && !scheds.some((one) => one.id === id))
     .map((id) => ({ id, row: doneRow(rowOf(inbox, id, groups)) }));
 
@@ -5577,7 +5602,8 @@ export function rowsInOrder(sections: Sections): readonly Row[] {
 }
 
 export function countsOf(inbox: Inbox): { waiting: number; notMatched: number } {
-  const open = (id: ConvoId) => inbox.present.includes(id) && !inbox.done.includes(id);
+  const open = (id: ConvoId) =>
+    inbox.present.includes(id) && !inbox.done.includes(id) && !answeredOf(inbox, id);
   const guests = (['ines', 'lucia', 'kwame', 'valentina'] as const).filter(open).length;
 
   return {
@@ -6302,6 +6328,15 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         present: inbox.present.includes(change.id) ? inbox.present : [...inbox.present, change.id],
         done: inbox.done.filter((id) => id !== change.id),
+        ...(answeredOf(inbox, change.id)
+          ? {
+              answered: (inbox.answered ?? []).filter((id) => id !== change.id),
+              wroteAgain: {
+                ...inbox.wroteAgain,
+                [change.id]: inbox.answers[change.id as GuestId]?.length ?? 0,
+              },
+            }
+          : {}),
         arrived: change.id,
         fresh: change.id,
       };
@@ -6334,10 +6369,16 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...(change.waits == null ? {} : { waits: change.waits }),
       };
 
+      const answered =
+        change.refused == null && isGuest(change.id) && !answeredOf(inbox, change.id)
+          ? [...(inbox.answered ?? []), change.id]
+          : inbox.answered;
+
       return {
         ...inbox,
         balance: held ? inbox.balance : inbox.balance - credits,
         answers: { ...inbox.answers, [change.id]: [...(inbox.answers[change.id] ?? []), answer] },
+        ...(answered == null ? {} : { answered }),
       };
     }
     case 'told':

@@ -193,6 +193,7 @@ export const MESSAGES_STATES = [
   'conversation',
   'replyArrived',
   'answered',
+  'answeredWritesAgain',
   'channelReply',
   'noticeCost',
   'noticeWaits',
@@ -577,6 +578,10 @@ export interface Messages {
   /** A message to many marked done, and when (AC 23): it stays in Done, whatever bounces later. */
   manyDone: Partial<Record<ManyKey, string>>;
   answers: Partial<Record<GuestKey, Answer>>;
+  /** sc-3976 (Decided, 17 Dec): guests whose latest message is answered; they sit in Done with neither Mark as done nor Mark as waiting until they write again. */
+  answered?: readonly GuestKey[];
+  /** Answered guests who wrote again: the answer they had, shown above what they wrote. */
+  wroteAgain?: Partial<Record<GuestKey, Answer>>;
   typed: Partial<Record<GuestKey, string>>;
   balance: number;
   tellBy: Partial<Record<GuestKey, ChannelKey>>;
@@ -798,6 +803,19 @@ const SCHED: Kept = {
 };
 
 const NEW_THREAD: Thread = { id: 'new-1', base: null, earlier: [] };
+
+const INES_ANSWERED: Answer = {
+  text: ANSWERS.ines ?? '',
+  time: '09:20',
+  seen: '09:31',
+  by: 'email',
+  notice: 'told',
+};
+
+/** A guest whose latest message the hosts answered: in Done, offering neither Mark as done nor Mark as waiting (sc-3976, Decided, 17 Dec). */
+export function answeredOf(m: Pick<Messages, 'answered'>, key: GuestKey): boolean {
+  return (m.answered ?? []).includes(key);
+}
 
 const BASE: Messages = {
   phase: 'list',
@@ -1422,20 +1440,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         stopping: { ...NO_STOPS, manage: false },
       };
     case 'answered':
+      return { ...BASE, open: ines, answered: ['ines'], answers: { ines: INES_ANSWERED } };
+    case 'answeredWritesAgain':
       return {
         ...BASE,
         open: ines,
-        done: ['ines'],
-        doneAt: { ines: '09:20' },
-        answers: {
-          ines: {
-            text: ANSWERS.ines ?? '',
-            time: '09:20',
-            seen: '09:31',
-            by: 'email',
-            notice: 'told',
-          },
-        },
+        wroteAgain: { ines: INES_ANSWERED },
+        told: say.arrived('Inês Duarte'),
       };
     case 'channelReply':
       return {
@@ -2544,6 +2555,9 @@ export function reduce(m: Messages, action: Action): Messages {
               : { waits: sayNotice.waitingUntil(kase.quiet) }),
           },
         },
+        ...(block == null && action.key !== 'unknown' && !answeredOf(m, action.key)
+          ? { answered: [...(m.answered ?? []), action.key] }
+          : {}),
         typed: { ...m.typed, [action.key]: '' },
         balance: cost == null || cost.waits ? m.balance : cost.after,
         ...(kase?.windowClosed === true ? { notice: { ...kase, windowClosed: false } } : {}),
@@ -2558,7 +2572,9 @@ export function reduce(m: Messages, action: Action): Messages {
         doneAt: { ...m.doneAt, [action.key]: m.answers[action.key]?.time ?? NOW },
       };
     case 'markWaiting':
-      return { ...m, done: m.done.filter((key) => key !== action.key) };
+      return answeredOf(m, action.key)
+        ? m
+        : { ...m, done: m.done.filter((key) => key !== action.key) };
     case 'markManyDone':
       return readsOnly(m) ? m : { ...m, manyDone: { ...m.manyDone, [action.key]: NOW } };
     case 'markManyWaiting':
@@ -2797,10 +2813,13 @@ export function waitingGuests(m: Pick<Messages, 'notice'>): GuestKey[] {
 
 export function sectionsOf(m: Messages): Sections {
   const sent: ManyKey = m.receipts ? 'receipts' : 'parking';
-  const first = m.arrived && !m.done.includes('lucia') ? [guest('lucia')] : [];
+  const first =
+    m.arrived && !m.done.includes('lucia') && !answeredOf(m, 'lucia') ? [guest('lucia')] : [];
   const rest: RowId[] = [
     ...waitingGuests(m)
-      .filter((key) => !m.done.includes(key) && !(m.arrived && key === 'lucia'))
+      .filter(
+        (key) => !m.done.includes(key) && !answeredOf(m, key) && !(m.arrived && key === 'lucia'),
+      )
       .map(guest),
     ...(m.done.includes('unknown') ? [] : [guest('unknown')]),
     ...(m.manyDone[sent] == null ? [many(sent)] : []),
@@ -2841,7 +2860,9 @@ export function sectionsOf(m: Messages): Sections {
       ...markedDone,
       ...changeDone,
       ...mine.filter(settled).map(own),
-      ...m.done.filter((key) => key !== 'marta').map(guest),
+      ...[...new Set([...(m.answered ?? []), ...m.done])]
+        .filter((key) => key !== 'marta')
+        .map(guest),
       guest('marta'),
       ...(m.autoSent === true ? [many('auto')] : []),
       many('invite'),
@@ -2855,7 +2876,9 @@ export function badgeOf(
   if (m.phase !== 'list' || m.forbidden) return null;
   const guests: GuestKey[] =
     m.matched == null ? waitingGuests(m) : [...waitingGuests(m), 'unknown'];
-  const waiting = guests.filter((key) => !m.done.includes(key)).length + (m.arrived ? 1 : 0);
+  const waiting =
+    guests.filter((key) => !m.done.includes(key) && !answeredOf(m, key)).length +
+    (m.arrived && !answeredOf(m, 'lucia') ? 1 : 0);
   const notMatched = m.matched == null && !m.done.includes('unknown') ? 1 : 0;
 
   return { waiting, notMatched, total: waiting + notMatched };

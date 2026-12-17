@@ -16,6 +16,7 @@ import {
   MESSAGES_STATES,
   type Messages,
   type RowId,
+  answeredOf,
   badgeOf,
   blankDraft,
   channelsWords,
@@ -46,11 +47,8 @@ import {
   linesUnder,
 } from './MessagesModel.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
-import { W } from './MessagesWords.ts';
-import { SMS_STATES } from './Sms.ts';
-import { SOIRELY_STOP_STATES } from './SoirelyStop.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
 import {
+  ANSWERS,
   AUTO_SENT,
   FOLLOW_UP,
   NOT_REACHED,
@@ -60,6 +58,10 @@ import {
   TO_WORD,
   piecesOf,
 } from './MessagesSample.ts';
+import { W } from './MessagesWords.ts';
+import { SMS_STATES } from './Sms.ts';
+import { SOIRELY_STOP_STATES } from './SoirelyStop.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
 import { filledAs } from './PreviewModel.ts';
 import { PREVIEW_PEOPLE } from './PreviewSample.ts';
 import { tellChange } from './TellChange.ts';
@@ -79,8 +81,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 17, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, and sc-183315’s one-guest mixed sheet, and sc-184409’s three follow-ups refused with nobody left, and sc-185392’s six follow-ups whose Cancel is not yet confirmed, and sc-4330’s three opened changes told by their own channels, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(360);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 23, sc-46343’s 17, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, and sc-183315’s one-guest mixed sheet, and sc-184409’s three follow-ups refused with nobody left, and sc-185392’s six follow-ups whose Cancel is not yet confirmed, and sc-4330’s three opened changes told by their own channels, and #187786’s answered guest writing again, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(361);
     expect(MESSAGES_STATES.slice(-30, -13)).toEqual([...CREDITS_STATES]);
     expect(MESSAGES_STATES.slice(-88, -84)).toEqual([...SOIRELY_STOP_STATES]);
     expect(MESSAGES_STATES.slice(-HELD_STATES.length - 38, -38)).toEqual([...HELD_STATES]);
@@ -110,21 +112,21 @@ describe('the states', () => {
     expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 27)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(145, 152)).toEqual([...SMS_STATES]);
-    expect(MESSAGES_STATES.slice(81, 84)).toEqual([
+    expect(MESSAGES_STATES.slice(146, 153)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(82, 85)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
       'whatsAppRead',
     ]);
-    expect(MESSAGES_STATES.indexOf('tellPlace')).toBe(45);
-    expect(MESSAGES_STATES.slice(6, 10)).toEqual([
+    expect(MESSAGES_STATES.indexOf('tellPlace')).toBe(46);
+    expect(MESSAGES_STATES.slice(7, 11)).toEqual([
       'channelReply',
       'noticeCost',
       'noticeWaits',
       'noticeNotSent',
     ]);
     expect(MESSAGES_STATES.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
-    expect(MESSAGES_STATES.slice(28, 63)).toEqual([
+    expect(MESSAGES_STATES.slice(29, 64)).toEqual([
       'invitedReached',
       'sentReached',
       'notMatched',
@@ -261,12 +263,29 @@ describe('the list', () => {
     expect(badgeOf(m)?.total).toBe(5);
   });
 
-  it('moves a guest to Done and back with Mark as done and Mark as waiting', () => {
+  it('keeps an answered guest in Done with no manual mark until they write again', () => {
     const answered = startOf('answered', false);
     expect(sectionsOf(answered).done[0]).toEqual({ kind: 'guest', key: 'ines' });
+    expect(answeredOf(answered, 'ines')).toBe(true);
+    expect(answered.done).not.toContain('ines');
     expect(badgeOf(answered)?.waiting).toBe(2);
+    expect(reduce(answered, { type: 'markWaiting', key: 'ines' })).toBe(answered);
 
-    const waiting = reduce(answered, { type: 'markWaiting', key: 'ines' });
+    const again = startOf('answeredWritesAgain', false);
+    expect(sectionsOf(again).needs).toContainEqual({ kind: 'guest', key: 'ines' });
+    expect(answeredOf(again, 'ines')).toBe(false);
+    expect(badgeOf(again)?.waiting).toBe(3);
+
+    const answeredAgain = reduce(again, { type: 'answer', key: 'ines', text: 'Yes, beside you.' });
+    expect(sectionsOf(answeredAgain).done[0]).toEqual({ kind: 'guest', key: 'ines' });
+    expect(answeredAgain.wroteAgain?.ines?.text).toBe(ANSWERS.ines);
+  });
+
+  it('moves a guest to Done and back with Mark as done and Mark as waiting', () => {
+    const marked = reduce(startOf('conversation', false), { type: 'markDone', key: 'ines' });
+    expect(sectionsOf(marked).done[0]).toEqual({ kind: 'guest', key: 'ines' });
+
+    const waiting = reduce(marked, { type: 'markWaiting', key: 'ines' });
     expect(sectionsOf(waiting).needs[0]).toEqual({ kind: 'guest', key: 'ines' });
 
     const done = run(

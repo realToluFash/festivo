@@ -22,6 +22,7 @@ import {
   type Open,
   type ReachedOf,
   ANSWER_SECONDS,
+  answeredOf,
   answering,
   bubbleHeld,
   channelsWords,
@@ -75,6 +76,7 @@ import {
   TELL,
   OTHER_CHANNELS,
   ORG,
+  WROTE_AGAIN,
 } from './MessagesSample.ts';
 import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
@@ -331,6 +333,9 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const untold = kase?.noChannel === true;
   const reader = m.reader ?? READER;
   const answer = m.answers[key];
+  const answered = answeredOf(m, key);
+  const before = m.wroteAgain?.[key];
+  const again = WROTE_AGAIN[key];
   const done = m.done.includes(key) || key === 'marta';
   const headLine = headLineOf(m, key, talk.locale);
   const at = m.doneAt[key];
@@ -435,6 +440,12 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       {key === 'kwame' && kase == null && <SystemLine text={W.cameBySms} mark="sms" />}
       {kase?.extras != null && noticeExtras(kase.extras, name)}
       {!doneLine && taps}
+      {before != null && (
+        <HostBubble text={before.text} settles={false} bits={answerBits(before, reader)} />
+      )}
+      {before != null && again != null && (
+        <GuestBubble text={again} where={guest.asked.where} when={NOW} />
+      )}
       {answer != null && (
         <HostBubble
           text={answer.text}
@@ -447,7 +458,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       {stopRefusal(m, key)}
     </>
   );
-  const doneOrWaiting = done ? (
+  const doneOrWaiting = answered ? null : done ? (
     <TextAction
       label={W.markAsWaiting}
       onPress={() => talk.dispatch({ type: 'markWaiting', key })}
