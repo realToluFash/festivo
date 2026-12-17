@@ -130,3 +130,13 @@ export function detailsStart(
 
   return { code: null, announce: false };
 }
+
+export type ListHeights = { header: number; heading: number; row: number; list: number };
+
+/** Where the list stops to show a picked row (sc-186095): near the middle, at a row's edge, so the pinned All countries covers no country's name or currency. */
+export function offsetToPick({ header, heading, row, list }: ListHeights, index: number): number {
+  const middle = header + heading + index * row + row / 2;
+  const rowsAbove = Math.round((middle - list / 2 - header) / row);
+
+  return rowsAbove <= 0 ? 0 : header + rowsAbove * row;
+}
