@@ -6,5 +6,5 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - tapOn: '{{t:service.next.carryOn}}'
 - waitForAnimationToEnd
-- assertVisible: '{{t:calendar.next}}'
+- assertVisible: 'Bisi Lawal has this tray now.'
 - takeScreenshot: demo-next-refused-tapped
