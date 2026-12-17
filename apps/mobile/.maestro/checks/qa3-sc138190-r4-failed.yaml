@@ -1,0 +1,79 @@
+# sc-138190 (qa3): Save changes with the API stopped, the failed save on a phone. Needs EV_EDIT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV_EDIT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- tapOn:
+    id: 'briefing\.rules'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.view|briefing\.rules\.editing'
+    timeout: 15000
+- runFlow:
+    when:
+      notVisible:
+        id: 'briefing\.rules\.box'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'briefing\.rules\.edit'
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          id: 'briefing\.rules\.edit'
+      - waitForAnimationToEnd
+- tapOn:
+    id: 'briefing\.rules\.box'
+- inputText: ' Thank you.'
+- hideKeyboard
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules\.save'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'briefing\.rules\.save'
+- extendedWaitUntil:
+    visible: '{{t:briefing.notSaved}}'
+    timeout: 60000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules\.box'
+    direction: UP
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.box'
+    timeout: 5000
+- takeScreenshot: briefing-phone-rulesFailed-product
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules\.cancel'
+    direction: DOWN
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.cancel'
+    timeout: 5000
+- takeScreenshot: briefing-phone-rulesFailed-foot-product
