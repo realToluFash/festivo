@@ -20,6 +20,7 @@ import {
   sampleEvents,
   stateFits,
   suggestionsFor,
+  usableZone,
   wallOf,
 } from './events.ts';
 import { meshFor } from '../mesh.ts';
@@ -163,6 +164,23 @@ describe('Events in A at a desk, the model (sc-30304)', () => {
     expect(stateFits('dates', event('evt-shower-2'))).toBe(true);
     expect(stateFits('datesChanged', event('evt-shower-2'))).toBe(false);
     expect(links).toContain('/demo/events/evt-shower-2?state=dates');
+  });
+
+  it('shows and edits the draft whose response has no usable zone in UTC, off the list (sc-189079)', () => {
+    const utc = event('evt-utc-1');
+
+    expect(['Invalid/Zone', null, undefined, ''].map(usableZone)).toEqual([
+      'UTC',
+      'UTC',
+      'UTC',
+      'UTC',
+    ]);
+    expect(usableZone('America/New_York')).toBe('America/New_York');
+    expect(utc.timeZone).toBe('UTC');
+    expect(wallOf(utc.startsAt, utc.timeZone)).toEqual({ date: '2027-03-20', time: '18:00' });
+    expect(wallOf(utc.endsAt, utc.timeZone)).toEqual({ date: '2027-03-21', time: '02:00' });
+    expect(stateFits('datesUtc', utc)).toBe(true);
+    expect(sampleEvents().some((one) => one.id === utc.id)).toBe(false);
   });
 
   it.each(['manyFilters', 'manyFiltersOpen', 'longHost'] as const)(

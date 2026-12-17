@@ -387,6 +387,29 @@ export const DINER: SampleEvent = sample(
   'GBP',
 );
 
+/** A zone the browser can format by, or UTC when the event response's zone is unusable (sc-189079). */
+export function usableZone(zone: string | null | undefined): string {
+  if (zone == null || zone === '') return 'UTC';
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return zone;
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** Not one of the 20: a draft whose event response carries `timeZone: "Invalid/Zone"`, shown and edited in UTC (sc-189079). */
+export const UTC_FALLBACK: SampleEvent = sample(
+  'evt-utc-1',
+  'Funmi & Dayo’s after-party',
+  'party',
+  'draft',
+  ['2027-03-20T18:00:00Z', '2027-03-21T02:00:00Z', usableZone('Invalid/Zone')],
+  null,
+  [],
+  'GBP',
+);
+
 /** What the demo changed since it opened: Pause, Delete and Duplicate carry back to the list until a state link or a reload opens the sample as drawn. */
 let changed: Map<string, SampleEvent | null> = new Map();
 let copies: SampleEvent[] = [];
@@ -405,7 +428,7 @@ export function sampleEvents(): SampleEvent[] {
 export function sampleEvent(id: string | undefined): SampleEvent | null {
   return (
     sampleEvents().find((event) => event.id === id) ??
-    [REUNION, DINER].find((event) => event.id === id) ??
+    [REUNION, DINER, UTC_FALLBACK].find((event) => event.id === id) ??
     null
   );
 }
@@ -1230,6 +1253,7 @@ export type PhaseState =
 
 export type EditState =
   | 'dates'
+  | 'datesUtc'
   | 'datesZone'
   | 'datesChanged'
   | 'datesError'
@@ -1334,6 +1358,7 @@ export const EVENT_STATES: Record<EventStateName, string> = {
   calledOff: 'evt-off',
   photo: 'evt-wed-4',
   dates: 'evt-wed-4',
+  datesUtc: 'evt-utc-1',
   datesZone: 'evt-wed-4',
   datesChanged: 'evt-wed-4',
   datesError: 'evt-wed-4',
@@ -1479,6 +1504,7 @@ export type Part = 'dates' | 'replyBy' | 'venue' | 'hosts' | 'type' | 'currency'
 export function partOf(state: EventStateName | null): Part | null {
   switch (state) {
     case 'dates':
+    case 'datesUtc':
     case 'datesZone':
     case 'datesChanged':
     case 'datesError':
@@ -1774,6 +1800,14 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
         to: '/demo/events/evt-shower-2?state=dates',
         name: 'Dates, opened on a draft whose end has passed (sc-48602)',
       },
+      {
+        to: '/demo/events/evt-utc-1',
+        name: 'A draft whose response has no usable time zone: Dates reads 20 Mar, 18:00 to 21 Mar, 02:00 in UTC (sc-189079)',
+      },
+      on(
+        'datesUtc',
+        'Dates, opened on that draft: UTC chosen, the same overnight times (sc-189079)',
+      ),
       on('datesChanged', 'Dates, the start moved'),
       on('datesError', 'Dates, the end before the start'),
       on('datesReplyBy', 'Dates, the start on the Reply by day (sc-3780)'),
