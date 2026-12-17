@@ -83,10 +83,10 @@ import {
   type ReplyWord,
   type Typed,
   companionFieldWords,
+  companionPlacesSummary,
   companionShown,
   firstProblem,
   isListed,
-  namedCount,
   newGuestOf,
   problemsOf,
   replyDate,
@@ -1180,10 +1180,7 @@ function GuestView({
                 <li className="desk-row">
                   <IconLead name="users" />
                   <RowWords
-                    title={t('guestList.companionsNamed', {
-                      count: guest.companions.length,
-                      named: namedCount(names),
-                    })}
+                    title={companionPlacesSummary(t, guest.companions)}
                     lines={[t('guestList.placesFor')]}
                   />
                 </li>
