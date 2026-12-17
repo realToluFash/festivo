@@ -39,6 +39,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   var leaving = false
     set(value) {
       field = value
+      keysAway.isEnabled = keysUp()
       passing.isEnabled = passes()
       passThrough()
     }
@@ -100,6 +101,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun keysUp(): Boolean {
+    // A leaving window's insets still show keys it has already lost with its focus.
+    if (leaving) return false
     val decor = dialog?.window?.decorView ?: return false
     return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
   }

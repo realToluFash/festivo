@@ -322,6 +322,19 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     expect(module()).toMatch(
       /if \(back && event\.action == KeyEvent\.ACTION_DOWN\) keysBack = keysUp\(\)\s*if \(back && keysBack\) \{/,
     );
+    expect(module().match(/.*keysBack = keysUp\(\)/g)).toEqual([
+      '      if (back && event.action == KeyEvent.ACTION_DOWN) keysBack = keysUp()',
+    ]);
+    expect(module()).toMatch(/val back = event\.keyCode == KeyEvent\.KEYCODE_BACK\n/);
+  });
+
+  it('lets a leaving window pass its Back beneath while its insets still show the keys', () => {
+    expect(module()).toMatch(
+      /private fun keysUp\(\): Boolean \{\s*(\/\/.*\s*)?if \(leaving\) return false/,
+    );
+    expect(module()).toMatch(
+      /keysAway\.isEnabled = keysUp\(\)\s*passing\.isEnabled = passes\(\)\s*passThrough\(\)/,
+    );
   });
 
   it("asks its keys callback first on the window's Back dispatcher", () => {
