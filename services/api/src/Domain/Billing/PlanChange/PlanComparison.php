@@ -6,12 +6,15 @@ namespace App\Domain\Billing\PlanChange;
 
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
+use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Billing\Tax\PricesWithTax;
 use App\Entity\Subscription;
+use App\Enum\ErrorCode;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\PlanSales;
+use App\Http\Exception\ApiException;
 use Psl\Vec;
 use Throwable;
 
@@ -34,6 +37,23 @@ final readonly class PlanComparison
             : $this->catalogue->inForce();
 
         return $catalogue->plan($plan);
+    }
+
+    public function paidMovePrice(Subscription $subscription, Plan $plan): Price
+    {
+        $terms = $this->termsOf($subscription, $plan);
+        if (PlanSales::SelfServe !== $terms->sales) {
+            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+        }
+
+        $account = $subscription->getBillingAccount();
+        $paid = $subscription->getPurchasedPrice();
+        if ($plan === $subscription->getPlan() && null !== $paid && $paid['currency'] === $account->getCurrency()) {
+            return new Price($paid['month'], $paid['year']);
+        }
+
+        return $this->countryTable->planPrice($terms, $account->getCountryCode(), $account->getCurrency(), $this->catalogue->inForce())
+            ?? throw new ApiException(ErrorCode::PlanNotPriced, 'billing.plan_not_priced');
     }
 
     /** @return array<string, mixed> */
