@@ -112,6 +112,7 @@ import {
   seatedId,
   seatOf,
   swapLine,
+  cardChairTargets,
   namedOn,
   sheetPaper,
 } from './SeatingModel.ts';
@@ -759,6 +760,57 @@ describe('seating a party', () => {
     const just = run(m, { type: 'seatJust' });
     expect(just.bar?.words).toBe('Amaka Eze is at Table 4.');
     expect(just.tray.find((p) => p.lead === 'Guest of Amaka Eze')).toMatchObject({ plus: 1 });
+  });
+
+  it('Cancel on a tablet choice keeps the pick and its instruction (sc-187723)', () => {
+    const picked = run(pad, { type: 'pick', id: 'amaka' });
+    const short = run(picked, { type: 'tapItem', id: 't4' });
+    expect(short.pop).toEqual({ kind: 'short', id: 't4' });
+    const kept = run(short, { type: 'closeChoice' });
+    expect(kept.picked).toBe('amaka');
+    expect(kept.pop).toBeNull();
+    expect(kept.bar).toEqual(picked.bar);
+    expect(kept.items).toEqual(pad.items);
+    expect(kept.tray).toEqual(pad.tray);
+    expect(run(kept, { type: 'tapItem', id: 't4' }).pop).toEqual({ kind: 'short', id: 't4' });
+  });
+
+  it('on Tables a taken chair offers the swap, and Cancel keeps the pick (sc-187723)', () => {
+    const tables = run(pad, { type: 'setView', view: 'Tables' }, { type: 'pick', id: 'lucia' });
+    expect(tables.view).toBe('Tables');
+    const asked = run(tables, { type: 'tapChair', id: 't4', chair: 2 });
+    expect(asked.pop).toEqual({ kind: 'swap', id: 't4', chair: 2 });
+    const kept = run(asked, { type: 'closeChoice' });
+    expect(kept.picked).toBe('lucia');
+    expect(kept.bar).toEqual(tables.bar);
+    expect(kept.items).toEqual(pad.items);
+    const swapped = run(asked, { type: 'swapDo', id: 't4', chair: 2 });
+    expect(item(swapped, 't4').chairs[2]?.who).toBe('Lucía Ortega');
+    expect(run(swapped, { type: 'undo' }).items).toEqual(pad.items);
+  });
+
+  it('a Tables card draws a target on every taken chair once someone is picked (sc-187723)', () => {
+    const t4 = item(pad, 't4');
+    const takenAt = t4.chairs.flatMap((c, i) => (c.state === 'taken' ? [i] : []));
+    expect(takenAt).toContain(2);
+    expect(cardChairTargets(pad, t4)).toEqual([]);
+    const tables = run(pad, { type: 'setView', view: 'Tables' }, { type: 'pick', id: 'lucia' });
+    expect(cardChairTargets(tables, item(tables, 't4'))).toEqual(
+      takenAt.map((chair) => ({ chair, mine: false })),
+    );
+    const seated = seatOf(tables, 'Funmi Adeyemi');
+    if (seated == null) throw new Error('Funmi Adeyemi is seated in the sample');
+    const fromChair = run(
+      pad,
+      { type: 'setView', view: 'Tables' },
+      { type: 'pick', id: seatedId(seated.item, seated.chair) },
+    );
+    const own = cardChairTargets(fromChair, item(fromChair, seated.item));
+    expect(own[0]).toEqual({ chair: seated.chair, mine: true });
+    expect(own.filter((t) => t.chair === seated.chair)).toHaveLength(1);
+    const views = readFileSync(join(__dirname, 'SeatingViews.tsx'), 'utf8');
+    expect(views).toContain('cardChairTargets(m, it).map(({ chair, mine }) =>');
+    expect(views).toContain('testID={`seating.card.${it.id}.chair.${chair}`}');
   });
 
   it('a party seated apart says so', () => {
@@ -2773,7 +2825,9 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     );
     for (const part of ['add', 'zoom', 'map', 'addMenu'])
       expect(tablet, part).toMatch(new RegExp(`<FootPart\\s+part="${part}"\\s+onFoot={onFoot}`));
-    expect(tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} \/>/g)).toHaveLength(2);
+    expect(
+      tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} tablesTop={[^}]+} \/>/g),
+    ).toHaveLength(2);
     expect(tablet.match(/<FootPart\b/g)).toHaveLength(4);
     expect(tablet).toContain('inside={inside} onHold={onHold} onFoot={onFoot} />');
     expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);

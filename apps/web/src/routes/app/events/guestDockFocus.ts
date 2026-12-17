@@ -1,9 +1,12 @@
 import { type RefObject, useEffect, useLayoutEffect } from 'react';
 import type { RemovedTogether } from '@soirely/api-client';
 
+import {
+  emptyGuestCardRevealBy,
+  guestListRevealBy,
+  guestRemovalNeedsReveal,
+} from '../../../guestRemovalReveal.ts';
 import { scrollBy, scrollContainer } from '../../../shellScroll.ts';
-
-const EMPTY_EVENT_DOCK_GAP = 8;
 
 export function useGuestDockFocus(
   page: RefObject<HTMLDivElement | null>,
@@ -87,25 +90,34 @@ export function useRevealAfterRemoval(
 
     const scroller = scrollContainer(target);
     const top = scroller?.getBoundingClientRect().top ?? 0;
-    const dockTop = dock.getBoundingClientRect().top;
+    const dockTop = dock.getBoundingClientRect().top - top;
     const bounds = target.getBoundingClientRect();
-    // Scroll clamping can leave a fraction of a device pixel above the reserved room.
-    const visibleAtTop = bounds.bottom - top >= 1 / window.devicePixelRatio;
-    if (dockTop <= top || visibleAtTop || bounds.height <= 0) return;
+    const targetTop = bounds.top - top;
+    const targetBottom = bounds.bottom - top;
+    const pixelRatio = window.devicePixelRatio;
 
     const heading = target.querySelector('.gs-says');
     const action = target.querySelector('.ev-card-foot .desk-step');
-    let distance = bounds.top - top;
     if (heading != null && action != null) {
-      distance = Math.min(
-        action.getBoundingClientRect().bottom + EMPTY_EVENT_DOCK_GAP - dockTop,
+      if (!guestRemovalNeedsReveal(targetTop, targetBottom, dockTop, pixelRatio)) return;
+
+      const distance = emptyGuestCardRevealBy(
         heading.getBoundingClientRect().top - top,
+        action.getBoundingClientRect().bottom - top,
+        dockTop,
       );
-    } else if (!target.matches('.gs-none')) {
-      distance = Math.max(distance, bounds.bottom - dockTop);
+      scrollBy(scroller, distance);
+      return;
     }
 
-    scrollBy(scroller, distance);
+    const distance = guestListRevealBy(
+      targetTop,
+      targetBottom,
+      dockTop,
+      target.matches('.gs-none'),
+      pixelRatio,
+    );
+    if (distance !== 0) scrollBy(scroller, distance);
   }, [page, dockRef, removal]);
 }
 

@@ -62,6 +62,7 @@ export function CountdownLine({
   onOver,
   cancelRef,
   countdownFocus,
+  countdownLineFocus,
   cancelOut = false,
   quietAtEnd = false,
 }: {
@@ -75,6 +76,7 @@ export function CountdownLine({
   onOver?: (() => void) | undefined;
   cancelRef?: RefObject<ViewInstance | null> | undefined;
   countdownFocus?: string | undefined;
+  countdownLineFocus?: string | undefined;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
@@ -240,7 +242,7 @@ export function CountdownLine({
           </Text>
         </View>
       </View>
-      <Text size={14.5} weight="semibold" style={styles.figures}>
+      <Text size={14.5} weight="semibold" style={styles.figures} nativeID={countdownLineFocus}>
         {t('eventMessages.sendingIn', { count: shown })}
       </Text>
       <TextAction

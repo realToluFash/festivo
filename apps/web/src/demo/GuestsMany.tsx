@@ -1,4 +1,12 @@
-import { type FocusEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
+import {
+  type FocusEvent,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
@@ -45,7 +53,9 @@ import {
 } from './guests.ts';
 import { MW, companionsWith } from './guestsMark.ts';
 import {
+  ARRIVE_MS,
   type Action,
+  type Arrival,
   type Line,
   MMW,
   type ManyStart,
@@ -53,6 +63,7 @@ import {
   NEW_GROUP,
   type Sheet,
   type Target,
+  arrive,
   manyStart,
   inviteOpenOf,
   inviteSelection,
@@ -61,6 +72,7 @@ import {
   onlyCompanions,
   over,
   emptyRevealBy,
+  listRevealBy,
   removeMany,
   removeQuestion,
   remindOpenOf,
@@ -210,6 +222,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const [adding, setAdding] = useState(false);
   const [grouping, setGrouping] = useState(false);
   const [emptied, setEmptied] = useState(start.list.length === 0);
+  const [arrived, setArrived] = useState(0);
   const manages = start.manages;
   const counts = countsOf(list);
   const { view, shown } = viewOf(
@@ -237,28 +250,39 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const card = guestsCardOf(event, list, 'live', CLOCKS.rest, manages);
   const revealed = useRef<Line | null>(null);
 
-  /** sc-178168 (#182972, 17 Dec): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest with No guests yet and Add guest both above the docked line when they fit, as the product's reveal leaves it; when they cannot, as in a Draft, the whole of Add guest and the heading above the window. */
+  /** sc-178168 (#182972, 17 Dec): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest as the product's reveal leaves it: No guests yet and Add guest both above the docked line when they fit, and when they cannot, as in a Draft, the whole of Add guest with the heading above the window; No guests match, or the last row, with its top at the window's top. #187784: a removed state opens at the page's foot, where that removal leaves the window, and reveals from there, so QA has the placement to compare without a step. */
   useEffect(() => {
-    if (!empty || line?.kind !== 'removed' || revealed.current === line) return;
+    if (line?.kind !== 'removed' || revealed.current === line) return;
     revealed.current = line;
     const page = root.current;
     if (page == null || window.matchMedia?.(DOCKED).matches !== true) return;
-    const heading = page.querySelector('.gs-says');
-    const action = page.querySelector('.ev-card-foot .desk-step');
     const dock = page.querySelector('.gm-said');
-    const card = heading?.closest('.gs-card');
-    if (card == null || heading == null || action == null || dock == null) return;
-    window.scrollBy(
-      0,
-      emptyRevealBy(
-        card.getBoundingClientRect().bottom,
-        heading.getBoundingClientRect().top,
-        action.getBoundingClientRect().bottom,
-        dock.getBoundingClientRect().top,
-        REVEAL_GAP,
-      ),
-    );
-  }, [empty, line]);
+    if (dock == null) return;
+    if (line === start.line) window.scrollTo(0, document.documentElement.scrollHeight);
+    const dockTop = dock.getBoundingClientRect().top;
+    if (empty) {
+      const heading = page.querySelector('.gs-says');
+      const action = page.querySelector('.ev-card-foot .desk-step');
+      const card = heading?.closest('.gs-card');
+      if (card == null || heading == null || action == null) return;
+      window.scrollBy(
+        0,
+        emptyRevealBy(
+          card.getBoundingClientRect().bottom,
+          heading.getBoundingClientRect().top,
+          action.getBoundingClientRect().bottom,
+          dockTop,
+          REVEAL_GAP,
+        ),
+      );
+      return;
+    }
+    const shown = page.querySelectorAll('.gs-list :is(.gs-row, .gs-none)');
+    const last = shown[shown.length - 1];
+    if (last == null) return;
+    const bounds = last.getBoundingClientRect();
+    window.scrollBy(0, listRevealBy(bounds.top, bounds.bottom, dockTop, last.matches('.gs-none')));
+  }, [empty, line, start.line]);
 
   function focus(...keys: string[]): void {
     pending.current = keys.join(' ');
@@ -312,6 +336,25 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
     setAsking(false);
     focus('line');
   }
+
+  /** sc-187956: another session's check-in, as a live update brings it. Once it leaves nobody to remove, the question closes into sc-1454's Nothing removed with the selection kept, so Remove 0 is never asked. */
+  const arrival = useEffectEvent((next: Arrival) => {
+    const now = arrive(list, next);
+    const asked = removeQuestion(now, selected, ids);
+
+    setList(now);
+    setArrived((count) => count + 1);
+    if (asking && asked.goes === 0) done({ kind: 'nothingRemoved', stayed: asked.stays });
+  });
+
+  useEffect(() => {
+    const next = start.arrivals[arrived];
+
+    if (!asking || next == null) return;
+    const timer = window.setTimeout(() => arrival(next), ARRIVE_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [asking, arrived, start.arrivals]);
 
   function move(to: Target): void {
     let now = groups;

@@ -500,3 +500,154 @@ describe('Nothing removed offers its way back in the product’s words (sc-18568
     expect(document.querySelector('.gm-said:not(:empty)')).toBeNull();
   });
 });
+
+describe('a removed state opens where a removal from far down leaves the window (sc-178168, #187784)', () => {
+  function docked(matches: boolean) {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+      })),
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    'removed',
+    'removedAll',
+    'removedAllFiltered',
+    'removedAllDraft',
+    'removedAllFilteredDraft',
+    'removedFiltered',
+    'removedTwelveKept',
+  ])('%s goes to the page’s foot at 320 before the reveal', SLOW, async (state) => {
+    docked(true);
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+
+    await open(state);
+
+    await waitFor(() => expect(to).toHaveBeenCalledWith(0, document.documentElement.scrollHeight));
+  });
+
+  it.each([
+    ['removed', '.gs-row', -120, -64, -120],
+    ['removedTwelveKept', '.gs-row', -120, -64, -120],
+    ['removedFiltered', '.gs-none', -160, -37, -160],
+  ])(
+    '%s brings the last %s to the window’s top at 320',
+    SLOW,
+    async (state, last, top, bottom, by) => {
+      docked(true);
+      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const shown = document.querySelectorAll('.gs-list :is(.gs-row, .gs-none)');
+        if (this.matches('.gm-said')) return DOMRect.fromRect({ y: 118, height: 40 });
+        if (this === shown[shown.length - 1] && this.matches(last)) {
+          return DOMRect.fromRect({ y: top, height: bottom - top });
+        }
+        return DOMRect.fromRect();
+      });
+
+      await open(state);
+
+      await waitFor(() => expect(scroll).toHaveBeenCalledWith(0, by));
+    },
+  );
+
+  it('leaves the window where it is at a desk', SLOW, async () => {
+    docked(false);
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    await open('removedAll');
+
+    expect(to).not.toHaveBeenCalledWith(0, document.documentElement.scrollHeight);
+  });
+});
+
+describe('Arrivals during a bulk removal close it into Nothing removed (sc-187956)', () => {
+  const NADIA = 'Nadia Haddad has arrived, so they stay on the list.';
+
+  /** Nadia Haddad arrives first; the line then names them in row order, Sophie Laurent's row above. */
+  it.each([
+    ['removeArriving', ['Sophie Laurent has arrived, so they stay on the list.', NADIA]],
+    [
+      'removeArrivingCompanion',
+      ['A companion of Sophie Laurent has arrived, so they stay on the list.', NADIA],
+    ],
+  ])('in %s, counts down to one, then closes with no press', SLOW, async (state, stays) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open(state);
+    const two = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 guests and their 1 companion?',
+    });
+    const keep = within(two).getByRole('button', { name: 'Keep on the list' });
+
+    act(() => {
+      keep.focus();
+    });
+    expect(document.activeElement).toBe(keep);
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    const one = await screen.findByRole('alertdialog', {
+      name: 'Remove 1 guest and their 1 companion?',
+    });
+
+    expect(one.textContent).toContain(NADIA);
+    expect(within(one).getByRole('button', { name: 'Remove 1' })).toBeTruthy();
+    expect(document.activeElement).toBe(
+      within(one).getByRole('button', { name: 'Keep on the list' }),
+    );
+    expect(document.activeElement).toBe(keep);
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    await waitFor(() => expect(page()).toContain('Nothing removed.'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove 0' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    const said = document.querySelector<HTMLElement>('.gm-said');
+
+    expect(said?.getAttribute('role')).toBe('status');
+    expect(said?.textContent?.indexOf(stays[0] ?? '')).toBeLessThan(
+      said?.textContent?.indexOf(stays[1] ?? '') ?? 0,
+    );
+    for (const why of stays) expect(said?.textContent).toContain(why);
+    await waitFor(() => expect(document.activeElement).toBe(said));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the selection' }));
+    const all = screen.getByRole<HTMLInputElement>('checkbox', { name: /^Select all \d+ shown$/u });
+
+    await waitFor(() => expect(document.activeElement).toBe(all));
+    expect(bar().textContent).toContain('2 selected');
+  });
+
+  it('brings no arrival once the host keeps them on the list', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open('removeArriving');
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 guests and their 1 companion?',
+    });
+
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep on the list' }));
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(page()).not.toContain('Nothing removed.');
+    expect(bar().textContent).toContain('2 selected');
+  });
+});

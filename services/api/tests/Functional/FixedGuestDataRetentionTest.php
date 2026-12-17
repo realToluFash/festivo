@@ -49,6 +49,7 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         parent::setUp();
         $this->client->disableReboot();
         self::mockTime(new DateTimeImmutable(self::NOW));
+        $this->pinPlanPublications();
         $this->owner = $this->account('ada@lumen.pt', 'Europe/Lisbon');
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Lumen', 'PT', 'Europe/Lisbon');
         self::em()->flush();
@@ -123,7 +124,6 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
     #[Test]
     public function aFreeOrganisationFoundedOnTheFourPlanCatalogueStartsWithFixedRetention(): void
     {
-        $this->pinPlanPublications();
         self::mockTime(new DateTimeImmutable('2026-12-17T13:20:00+00:00'));
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Lumen Studio', 'PT', 'Europe/Lisbon');
         self::em()->flush();
@@ -153,7 +153,6 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
     #[DataProvider('paidPlans')]
     public function aNoticedRunSurvivesPublicationPurchaseAndReturnToFree(Plan $paid): void
     {
-        $this->pinPlanPublications();
         self::mockTime(new DateTimeImmutable('2026-12-15T13:20:00+00:00'));
         $event = $this->ended('Lumen Studio launch', '2025-12-21T13:20:00+00:00');
         $later = $this->ended('Winter supper', '2025-12-23T13:20:00+00:00');
