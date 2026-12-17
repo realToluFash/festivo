@@ -1,4 +1,4 @@
-# sc-138190 (qa3): Save changes with the API stopped, the failed save on a phone. Needs EV_EDIT.
+# sc-138190 (qa3): Save changes with the API stopped, the failed save on a phone. Needs EV_EDIT, a live event with house rules under 1,989 characters, editable by the signed-in account.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
