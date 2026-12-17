@@ -1153,3 +1153,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **16 dez. 2026. Conversas concluídas e ficha do convidado** (sc-173030). Se não for possível pôr a conversa em espera na web, o aviso cita o título da secção «Concluídas». Na ficha, «Conversa do convidado» e «Página do convidado» identificam a quem pertencem, tanto na web como na aplicação.
 
 - **Comparar planos** (sc-183694). Os nomes **Solo** e **Agency** mantêm a grafia. Em Comparar planos, use «lugar de equipa», como no glossário. A forma `many` leva «de» antes do nome.
+
+- **17 dez. 2026. Interrupção dos SMS numa resposta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). A linha de entrega diz «Enviou STOP por SMS». No editor de resposta, o aviso indica a data e a hora no fuso do evento e explica que enviar START permite voltar a receber SMS. Os comandos mantêm-se em maiúsculas.
