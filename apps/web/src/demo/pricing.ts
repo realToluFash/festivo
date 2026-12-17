@@ -300,7 +300,7 @@ export const PRICING_WORDS = {
     subject: 'Soirely Enterprise',
     subjectOffer: 'oferta de fundador',
     country: 'País',
-    billingLine: 'Os preços dependem do país do seu endereço de faturação.',
+    billingLine: 'Os preços dependem do país da sua morada de faturação.',
     countries: 'Países',
     noCountry: (typed: string) => `Nenhum país corresponde a «${typed}».`,
     offerTitle: (off: string) => `Oferta de fundador: ${off} de desconto`,

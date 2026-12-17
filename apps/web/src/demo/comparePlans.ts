@@ -860,7 +860,7 @@ export const COMPARE_WORDS = {
       `Les forfaits Soirely ne sont pas vendus dans ce pays : ${country}.`,
     pricesLoading: (country: string) => `Chargement des prix pour ce pays : ${country}…`,
     pricesFailed: (country: string) =>
-      `Les prix pour ce pays ne se sont pas chargés : ${country}. Réessayez, ou choisissez un autre pays.`,
+      `Impossible de charger les tarifs (${country}). Réessayez ou choisissez un autre pays.`,
     tryAgain: 'Réessayer',
     priceFor: 'Le prix pour votre adresse de facturation',
     priceForLine: (billing: string, shown: string) =>
