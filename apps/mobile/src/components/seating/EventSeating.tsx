@@ -155,6 +155,7 @@ export function EventSeating({
   titleRef,
   opens,
   onOpened,
+  refreshStatus,
   switched = null,
 }: {
   event: OrganisationEvent;
@@ -163,6 +164,7 @@ export function EventSeating({
   titleRef: RefObject<TextHandle | null>;
   opens: SeatingOpens | null;
   onOpened: () => void;
+  refreshStatus?: ReactNode;
   /** Now working in ‹name›. under the title, once a link from another organisation moved the account here (sc-133431). */
   switched?: ReactNode;
 }) {
@@ -1031,6 +1033,7 @@ export function EventSeating({
               {event.name}
             </Text>
           </View>
+          {refreshStatus}
           {switched}
           {body}
           {bar != null && (
