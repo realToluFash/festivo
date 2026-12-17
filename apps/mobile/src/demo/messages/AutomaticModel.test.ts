@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AUTO_STATES,
+  footerOf,
   AUTO_VIEW_ONLY,
   AW,
   type AutoState,
@@ -516,6 +517,47 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
     expect(both.paid?.credits).toBe('About 256 credits');
     expect(both.whatsApp?.credits).toBe('About 12 credits');
     expect(remindersWhatsAppCredits(seed('live').plan)).toBe(12);
+  });
+
+  it('reads both paid rows and the footer in Spanish, French and Portuguese, for the phone fit check', () => {
+    for (const [name, sms, whatsApp, on, smsCredits, whatsAppCredits, footer] of [
+      [
+        'remindersPaidBothEs',
+        'También por SMS',
+        'También por WhatsApp',
+        'Activado',
+        'Aproximadamente 256 créditos',
+        'Aproximadamente 12 créditos',
+        'El envío automático',
+      ],
+      [
+        'remindersPaidBothFr',
+        'Aussi par SMS',
+        'Aussi par WhatsApp',
+        'Activé',
+        'Environ 256 crédits',
+        'Environ 12 crédits',
+        'L’envoi automatique',
+      ],
+      [
+        'remindersPaidBothPt',
+        'Também por SMS',
+        'Também por WhatsApp',
+        'Ativado',
+        'Cerca de 256 créditos',
+        'Cerca de 12 créditos',
+        'O envio automático',
+      ],
+    ] as const) {
+      const state = seed(name);
+      const row = rowOf(state, 'reminders');
+
+      expect(row.paid).toMatchObject({ name: sms, on: true, credits: smsCredits });
+      expect(row.whatsApp).toMatchObject({ name: whatsApp, on: true, credits: whatsAppCredits });
+      expect(row.whatsApp?.words.on).toBe(on);
+      expect(footerOf(state).startsWith(footer)).toBe(true);
+    }
+    expect(footerOf(seed('remindersPaidBoth'))).toBe(AW.footer);
   });
 
   it('shows the switch with no figure at a calculated 0', () => {

@@ -9,6 +9,9 @@ export const AUTO_STATES = [
   'bycPaidOnEs',
   'bycPaidOnFr',
   'bycPaidOnPt',
+  'remindersPaidBothEs',
+  'remindersPaidBothFr',
+  'remindersPaidBothPt',
   'alreadyGone',
   'alreadyGonePaid',
   'alreadyGoneRecovery',
@@ -76,6 +79,12 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   remindersWhatsAppOn:
     'Reminders to answer also by WhatsApp: its spend beside the switch (sc-181859)',
   remindersPaidBoth: 'Reminders to answer by SMS and by WhatsApp, each with its own figure',
+  remindersPaidBothEs:
+    'The same in Spanish: También por SMS, También por WhatsApp, Aproximadamente 256 créditos, and the footer at phone width',
+  remindersPaidBothFr:
+    'The same in French: Aussi par SMS, Aussi par WhatsApp, Environ 256 crédits, and the longest footer',
+  remindersPaidBothPt:
+    'The same in Portuguese: Também por SMS, Também por WhatsApp, Cerca de 256 créditos, and the footer',
   remindersWhatsAppNone: 'Also by WhatsApp with nothing to count: the switch, no figure',
   remindersWhatsAppLoading: 'WhatsApp’s figure loading: Also by WhatsApp cannot be turned on yet',
   remindersWhatsAppUnavailable:
@@ -141,37 +150,58 @@ export type AutoState = {
   said: string;
   /** Before you come's recovery texts and WhatsApps still waiting from Who it reached (sc-172092): Turn off counts and cancels them. */
   recovering?: number;
-  /** The paid-texts row in another locale, for its narrow layout (sc-183125): the rest of the card stays English. */
+  /** The paid rows and the footer in another locale, for their narrow layout (sc-183125, sc-181859): the rest of the card stays English. */
   lang?: PaidLang;
 };
 
 export type PaidLang = 'es' | 'fr' | 'pt';
 
-/** eventMessages.automatic's beforeTexts, credits and on/off, word for word from the app's catalogues. */
+/** eventMessages.automatic's beforeTexts, remindersTexts, credits and on/off, word for word from the app's catalogues; the WhatsApp switch and the footer in [l10n]'s settled words (#188510). */
 const PAID_WORDS: Record<
   PaidLang,
-  { name: string; one: string; other: string; on: string; off: string }
+  {
+    name: string;
+    sms: string;
+    whatsApp: string;
+    one: string;
+    other: string;
+    on: string;
+    off: string;
+    footer: string;
+  }
 > = {
   es: {
     name: 'Por SMS y WhatsApp',
+    sms: 'También por SMS',
+    whatsApp: 'También por WhatsApp',
     one: 'Aproximadamente {count} crédito',
     other: 'Aproximadamente {count} créditos',
     on: 'Activado',
     off: 'Desactivado',
+    footer:
+      'El envío automático depende de cómo se invitó a cada persona. Solo se usa SMS o WhatsApp si esa opción está activada para el mensaje. El correo electrónico puede servir de alternativa. En Todos los mensajes puede ver a quién llegó cada mensaje.',
   },
   fr: {
     name: 'Par SMS et WhatsApp',
+    sms: 'Aussi par SMS',
+    whatsApp: 'Aussi par WhatsApp',
     one: 'Environ {count} crédit',
     other: 'Environ {count} crédits',
     on: 'Activé',
     off: 'Désactivé',
+    footer:
+      'L’envoi automatique dépend de la façon dont chaque invité a été convié. Le SMS et WhatsApp ne sont utilisés que si l’option correspondante est activée pour le message. L’e-mail peut prendre le relais. Dans Tous les messages, vous pouvez voir qui a reçu chaque message.',
   },
   pt: {
     name: 'Por SMS e WhatsApp',
+    sms: 'Também por SMS',
+    whatsApp: 'Também por WhatsApp',
     one: 'Cerca de {count} crédito',
     other: 'Cerca de {count} créditos',
     on: 'Ativado',
     off: 'Desativado',
+    footer:
+      'O envio automático depende da forma como cada convidado recebeu o convite. Cada mensagem só segue por SMS ou WhatsApp se a opção correspondente estiver ativa. O e-mail pode servir de alternativa. Em Todas as mensagens, pode ver a quem chegou cada mensagem.',
   },
 };
 
@@ -719,13 +749,14 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
 function whatsAppOf(s: AutoState, on: boolean): PaidView {
   const credits = remindersWhatsAppCredits(s.plan, s.on.before && s.paid, on, s.savedAsk);
   const figure = s.whatsAppFigure;
+  const words = s.lang == null ? null : PAID_WORDS[s.lang];
 
   return {
-    name: AW.remindersWhatsApp,
+    name: words?.whatsApp ?? AW.remindersWhatsApp,
     on: s.remindersWhatsApp,
     live: s.remindersWhatsApp || figure == null,
-    credits: figure == null && credits > 0 ? creditsWords(credits) : null,
-    words: { on: AW.on, off: AW.off },
+    credits: figure == null && credits > 0 ? localCredits(credits, words) : null,
+    words: words ?? { on: AW.on, off: AW.off },
     ...(figure == null
       ? {}
       : { note: figure === 'loading' ? WA_WORDS.figureLoading : WA_WORDS.figureUnavailable }),
@@ -735,14 +766,26 @@ function whatsAppOf(s: AutoState, on: boolean): PaidView {
 /** Switched on, the row's figure; off, what switching it on would add, which is the same count (sc-163997). */
 function remindersPaidOf(s: AutoState): PaidView {
   const credits = remindersCredits(s.plan, cardAbout(s.plan), s.on.before && s.paid);
+  const words = s.lang == null ? null : PAID_WORDS[s.lang];
 
   return {
-    name: AW.remindersPaid,
+    name: words?.sms ?? AW.remindersPaid,
     on: s.remindersSms,
     live: s.plan.published,
-    credits: credits > 0 ? creditsWords(credits) : null,
-    words: { on: AW.on, off: AW.off },
+    credits: credits > 0 ? localCredits(credits, words) : null,
+    words: words ?? { on: AW.on, off: AW.off },
   };
+}
+
+function localCredits(count: number, words: { one: string; other: string } | null): string {
+  return words == null
+    ? creditsWords(count)
+    : fill(count === 1 ? words.one : words.other, { count });
+}
+
+/** The card's closing line, in the state's locale where it has one. */
+export function footerOf(s: AutoState): string {
+  return s.lang == null ? AW.footer : PAID_WORDS[s.lang].footer;
 }
 
 /** Switched off, the difference switching it on makes: its texts, less the eve reminders a working Reminders to answer would then stop counting. */
@@ -758,10 +801,7 @@ function paidOf(s: AutoState): PaidView {
       : 0);
   const credits = paidCredits(s.plan, s.paid) - overlap;
   const words = s.lang == null ? null : PAID_WORDS[s.lang];
-  const figure =
-    words == null
-      ? creditsWords(credits)
-      : fill(credits === 1 ? words.one : words.other, { count: credits });
+  const figure = localCredits(credits, words);
 
   return {
     name: words?.name ?? AW.paid,
@@ -1050,6 +1090,12 @@ export function seed(name: AutoStateName): AutoState {
       return { ...base, remindersWhatsApp: true };
     case 'remindersPaidBoth':
       return { ...base, remindersSms: true, remindersWhatsApp: true };
+    case 'remindersPaidBothEs':
+      return { ...seed('remindersPaidBoth'), lang: 'es' };
+    case 'remindersPaidBothFr':
+      return { ...seed('remindersPaidBoth'), lang: 'fr' };
+    case 'remindersPaidBothPt':
+      return { ...seed('remindersPaidBoth'), lang: 'pt' };
     case 'remindersWhatsAppNone':
       return seed('nextNone');
     case 'remindersWhatsAppLoading':

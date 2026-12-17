@@ -26,6 +26,7 @@ import {
   AUTO_KEYS,
   AUTO_VIEW_ONLY,
   AW,
+  footerOf,
   CLOCK,
   type AutoKey,
   type AutoState,
@@ -266,7 +267,7 @@ function Card({
         <Row key={key} s={s} k={key} apply={apply} switches={switches} manage={manage} />
       ))}
       <Text size={14} style={styles.secondary}>
-        {AW.footer}
+        {footerOf(s)}
       </Text>
     </View>
   );
