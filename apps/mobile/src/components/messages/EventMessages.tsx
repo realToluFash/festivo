@@ -64,6 +64,7 @@ import {
   Fragment,
   type ReactNode,
   type RefObject,
+  createContext,
   createRef,
   useCallback,
   useContext,
@@ -77,6 +78,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   AppState,
+  type LayoutChangeEvent,
   Platform,
   ScrollView,
   type ScrollViewInstance,
@@ -3590,22 +3592,24 @@ export function EventMessages({
               <StatusLine words={t('eventMessages.cancelledBack')} />
             )}
             {draft.step.kind === 'check' && (
-              <CheckCard
-                check={draft.step.check}
-                channels={draft.step.channels}
-                ticked={draft.written.channels}
-                onChannels={phone ? tick : undefined}
-                busy={!countedFor(draft.step.channels, draft.written.channels)}
-                going={draft.step.going}
-                headRef={checkRef}
-                onGo={phone ? confirmFollowUp : () => send(draft.written)}
-                onChange={() => {
-                  change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
-                  setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
-                }}
-                onLater={() => openLater('new', null)}
-                laterRef={laterRef}
-              />
+              <FollowUpCheckPosition>
+                <CheckCard
+                  check={draft.step.check}
+                  channels={draft.step.channels}
+                  ticked={draft.written.channels}
+                  onChannels={phone ? tick : undefined}
+                  busy={!countedFor(draft.step.channels, draft.written.channels)}
+                  going={draft.step.going}
+                  headRef={checkRef}
+                  onGo={phone ? confirmFollowUp : () => send(draft.written)}
+                  onChange={() => {
+                    change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
+                    setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
+                  }}
+                  onLater={() => openLater('new', null)}
+                  laterRef={laterRef}
+                />
+              </FollowUpCheckPosition>
             )}
           </>
         )}
@@ -3855,9 +3859,8 @@ export function EventMessages({
         <FootStream
           phone={phone}
           least={footShrinks ? CHECK_FOOT : 0}
-          revealCheck={
-            Platform.OS === 'android' && phone && followingOpen && draft?.step.kind === 'check'
-          }
+          revealCheck={followToFolded && (Platform.OS === 'android' || Platform.OS === 'ios')}
+          holdCheckAtTop={Platform.OS === 'ios'}
           revealCountdown={
             Platform.OS === 'android' &&
             phone &&
@@ -4322,11 +4325,22 @@ function GroupLead({ eventId, side }: { eventId: string; side: number }) {
   );
 }
 
+const FollowUpCheckLayout = createContext<((event: LayoutChangeEvent) => void) | undefined>(
+  undefined,
+);
+
+function FollowUpCheckPosition({ children }: { children: ReactNode }) {
+  const onLayout = useContext(FollowUpCheckLayout);
+
+  return onLayout == null ? children : <View onLayout={onLayout}>{children}</View>;
+}
+
 /** An opened message's stream, held to the foot and opened at its last message, as a chat reads (sc-125896). */
 function FootStream({
   phone,
   least = 0,
   revealCheck,
+  holdCheckAtTop,
   revealCountdown,
   going,
   children,
@@ -4335,42 +4349,74 @@ function FootStream({
   /** The height a composer that shrinks leaves the stream at the least. */
   least?: number;
   revealCheck: boolean;
+  holdCheckAtTop: boolean;
   revealCountdown: boolean;
   going: Going | undefined;
   children: ReactNode;
 }) {
   const stream = useRef<ScrollViewInstance>(null);
+  const view = useRef<{ content: number; height: number; checkAt: number | null }>({
+    content: 0,
+    height: 0,
+    checkAt: null,
+  });
   const pendingScroll = useRef<(() => void) | null>(null);
-  const draggedCheck = useRef(false);
+  const hold = useRef<Hold>(HOLD_STARTS);
   const scrollToEnd = useCallback(() => stream.current?.scrollToEnd({ animated: false }), []);
   const cancelScroll = useCallback(() => {
     pendingScroll.current?.();
     pendingScroll.current = null;
   }, []);
+  const holdCheck = revealCheck && holdCheckAtTop;
   const revealAfterMount = useCallback(() => {
-    if (draggedCheck.current || pendingScroll.current != null) return;
+    if (hold.current.dragged || pendingScroll.current != null) return;
     // Android can dispatch scroll commands before the same frame's native mount items (sc-172033).
     pendingScroll.current = afterMount(() => {
       pendingScroll.current = null;
-      scrollToEnd();
+      const { checkAt, content, height } = view.current;
+      const to = settleTo({
+        heldAtTop: holdCheck,
+        hold: hold.current,
+        measured: checkAt != null && height > 0,
+      });
+      if (to === 'end') scrollToEnd();
+      else if (to === 'checkTop' && checkAt != null)
+        stream.current?.scrollTo({
+          y: scrollTopAt({ top: checkAt, content, height }),
+          animated: false,
+        });
     });
-  }, [scrollToEnd]);
+  }, [holdCheck, scrollToEnd]);
 
   const reveal = revealCheck || revealCountdown;
+  const settle = reveal ? revealAfterMount : scrollToEnd;
+  const onCheckLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      view.current.checkAt = event.nativeEvent.layout.y;
+      revealAfterMount();
+    },
+    [revealAfterMount],
+  );
+
   useLayoutEffect(() => {
-    draggedCheck.current = false;
+    hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
+    if (!holdCheck) view.current.checkAt = null;
+  }, [holdCheck, revealCheck, revealCountdown]);
+
+  useLayoutEffect(() => {
     if (revealCheck || revealCountdown) revealAfterMount();
     return cancelScroll;
   }, [cancelScroll, revealAfterMount, revealCheck, revealCountdown]);
 
   useLayoutEffect(() => {
-    if (!revealCheck || going?.notSent == null) return;
-    draggedCheck.current = false;
-    cancelScroll();
-    revealAfterMount();
+    if (!revealCheck || going == null) return;
+    const failed = going.notSent != null;
+    hold.current = holdAfter(hold.current, { kind: failed ? 'pressFailed' : 'pressAgain' });
+    if (failed) {
+      cancelScroll();
+      revealAfterMount();
+    }
   }, [cancelScroll, going, revealAfterMount, revealCheck]);
-
-  const toEnd = reveal ? revealAfterMount : scrollToEnd;
 
   return (
     <ScrollView
@@ -4378,18 +4424,26 @@ function FootStream({
       style={[styles.fill, { minHeight: least }]}
       contentContainerStyle={[styles.stream, phone ? styles.phoneStream : styles.paneStream]}
       keyboardShouldPersistTaps="handled"
-      onLayout={toEnd}
-      onContentSizeChange={toEnd}
+      onLayout={(event) => {
+        view.current.height = event.nativeEvent.layout.height;
+        settle();
+      }}
+      onContentSizeChange={(_, height) => {
+        view.current.content = height;
+        settle();
+      }}
       onScrollBeginDrag={
         revealCheck
           ? () => {
-              draggedCheck.current = true;
+              hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
               cancelScroll();
             }
           : undefined
       }
     >
-      {children}
+      <FollowUpCheckLayout.Provider value={holdCheck ? onCheckLayout : undefined}>
+        {children}
+      </FollowUpCheckLayout.Provider>
     </ScrollView>
   );
 }

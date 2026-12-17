@@ -61,8 +61,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
     );
     expect(foot).toContain('styles.stream');
     expect(messages).toMatch(/ {2}stream: \{ flexGrow: 1, justifyContent: 'flex-end'/);
-    expect(foot).toContain('onLayout={toEnd}');
-    expect(foot).toContain('onContentSizeChange={toEnd}');
+    expect(foot).toContain('const settle = reveal ? revealAfterMount : scrollToEnd;');
     expect(foot).toContain('scrollToEnd({ animated: false })');
   });
 
@@ -79,19 +78,19 @@ describe('An opened message on its own screen (sc-125896)', () => {
   it('defers the open follow-up check on Android phones, keys up or down', () => {
     expect(opened).toContain('const footShrinks = phone && !keysUp;');
     expect(opened).toMatch(
-      /revealCheck=\{\s*Platform\.OS === 'android' && phone && followingOpen && draft\?\.step\.kind === 'check'\s*\}/,
+      /revealCheck=\{followToFolded && \(Platform\.OS === 'android' \|\| Platform\.OS === 'ios'\)\}/,
     );
     expect(foot).toContain('const reveal = revealCheck || revealCountdown;');
-    expect(foot).toContain('const toEnd = reveal ? revealAfterMount : scrollToEnd;');
     expect(foot).toContain('pendingScroll.current = afterMount(');
   });
 
-  it('cancels a pending reveal on drag and reveals the error after a failed press', () => {
+  it('wires the measured iPhone follow-up check to the shared settling rules', () => {
+    expect(opened).toContain("holdCheckAtTop={Platform.OS === 'ios'}");
+    expect(opened).toMatch(/<FollowUpCheckPosition>\s*<CheckCard\s+check=\{draft.step.check\}/);
+    expect(foot).toContain('value={holdCheck ? onCheckLayout : undefined}');
+    expect(foot).toContain('const to = settleTo({');
+    expect(foot).toContain("kind: failed ? 'pressFailed' : 'pressAgain'");
     expect(opened).toContain("going={draft?.step.kind === 'check' ? draft.step.going : undefined}");
-    expect(foot).toMatch(/draggedCheck\.current = true;\s*cancelScroll\(\);/);
-    expect(foot).toMatch(
-      /if \(!revealCheck \|\| going\?\.notSent == null\) return;\s*draggedCheck\.current = false;\s*cancelScroll\(\);\s*revealAfterMount\(\);\s*\}, \[cancelScroll, going, revealAfterMount, revealCheck\]\);/,
-    );
   });
 
   it('starts the tablet’s header with the message’s 44px tile', () => {

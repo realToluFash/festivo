@@ -417,6 +417,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
       setChoice('all');
       setGroupFilters([]);
     });
+    focus('find');
   }
 
   function onAlso(): void {
@@ -727,7 +728,7 @@ function Said({
 
   return (
     <div
-      className="gm-said"
+      className="gm-said gb-said"
       lang={words.lang}
       data-focus="line"
       tabIndex={-1}
@@ -822,7 +823,7 @@ function ResultLine({
         <TextAction label={MW.tryAgain} onClick={() => onRetry(line.action)} />
       )}
       {line.kind === 'nothingRemoved' && (
-        <TextAction label={MMW.backToSelection} onClick={onBack} />
+        <TextAction label={words.backToSelection} onClick={onBack} />
       )}
     </div>
   );

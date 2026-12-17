@@ -11,7 +11,7 @@ import {
   LEGAL,
   MESSAGE_MOST,
   MESSAGES,
-  MINE_AT,
+  nextSendAt,
   OPEN,
   REPLY_BY,
   SEND_MS,
@@ -206,7 +206,7 @@ function Visitor({
     }
 
     go((was) => ({
-      mine: [...was.mine, { words: was.draft.trim(), at: MINE_AT, sent: false }],
+      mine: [...was.mine, { words: was.draft.trim(), at: nextSendAt(was), sent: false }],
       draft: '',
       draftFailed: false,
       draftTried: false,
