@@ -1975,21 +1975,20 @@ describe('Import guests from a pasted list (sc-171854)', () => {
     expect(within(sanne).getByText('Drop this row').closest('button')).toBeTruthy();
   });
 
-  it('translates unusable-number warnings and restores the pasted row actions on Undo', async () => {
+  it.each(['+44 7700 900123', '+1 123 456 7890'])('translates %s paste warnings', async (phone) => {
     onImport({
       'GET /api/events/ev_1': () => json({ event: { ...EVENT, organisationCountry: 'US' } }),
     });
     fireEvent.change(await pasteBox(), {
       target: {
-        value: [
-          'Ada +44 7700 900123',
-          'Bisi 123 456 7890 / 012 345 6789',
-          'Cara +44 7911 123456',
-        ].join('\n'),
+        value: [`Ada ${phone}`, 'Bisi 123 456 7890 / 012 345 6789', 'Cara +44 7911 123456'].join(
+          '\n',
+        ),
       },
     });
     read();
     await screen.findByText('This phone number cannot be used.');
+    expect(within(rowOf('Ada')).getByText('Phone', { selector: '.gi-kind' })).toBeTruthy();
 
     try {
       for (const [locale, singular, plural, leave, drop] of [
@@ -2046,12 +2045,12 @@ describe('Import guests from a pasted list (sc-171854)', () => {
     }
   });
 
-  it('keeps an invalid international spreadsheet row open until its phone is left empty', async () => {
+  it.each(['+44 7700 900123', '+1 123 456 7890'])('holds %s in file import', async (phone) => {
     const sent = onImport({
       'POST /api/events/ev_1/guests/import': () =>
         json({ created: ['g_ada', 'g_bisi'], updated: 0 }, 201),
     });
-    await choose('Guests.csv', 'Full name,Phone\nAda,+44 7700 900123\nBisi,+44 7911 123456');
+    await choose('Guests.csv', `Full name,Phone\nAda,${phone}\nBisi,+44 7911 123456`);
     fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 1 row' }));
     await screen.findByText('This phone number cannot be used.');
     const ada = within(rowOf('Ada'));
