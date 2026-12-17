@@ -587,10 +587,27 @@ class OutOfTimeInAPart(unittest.TestCase):
                              "links": [], "updated_at": "t0"})
         with self.assertRaises(sync.OutOfTime):
             sync.sync_shortcut(db, LateSearch(), NOW)
-        self.assertIsNone(store.story(db, 1))
+        self.assertIsNone(store.story(db, 1).get("updated_at"))
         shortcut = FakeShortcut()
+        shortcut.story = lambda story_id: {"id": story_id, "name": "One", "updated_at": "t0"}
         sync.sync_shortcut(db, shortcut, NOW + 60)
         self.assertIn('state:"In Review"', shortcut.searches)
+        self.assertEqual(store.story(db, 1)["updated_at"], "t0")
+
+    def test_a_slim_bump_keeps_stored_stories_and_reads_them_again(self):
+        db = store.connect(":memory:")
+        store.put_story(db, {"id": 7, "state": "Passed Code Review", "done": False,
+                             "labels": [], "links": [], "updated_at": "t0"})
+        read = []
+
+        def story(story_id):
+            read.append(story_id)
+            return {"id": story_id, "name": "Seven", "updated_at": "t0"}
+        shortcut = FakeShortcut()
+        shortcut.story = story
+        sync.sync_shortcut(db, shortcut, NOW)
+        self.assertEqual(read, [7])
+        self.assertEqual(store.story(db, 7)["updated_at"], "t0")
 
 class Budget(unittest.TestCase):
     """A sync that runs out of its budget stops without failing the tick."""

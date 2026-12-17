@@ -71,7 +71,7 @@ def _lookups(db, shortcut, now):
 
 def sync_shortcut(db, shortcut, now, full=False):
     if store.get_meta(db, "slim_version") != SLIM_VERSION:
-        db.execute("delete from stories")
+        db.execute("update stories set updated_at = null, json = json_remove(json, '$.updated_at')")
         store.set_meta(db, "lookups_at", 0)
         store.set_meta(db, "full_at", now - 24 * 60 * 60)
         store.set_meta(db, "slim_version", SLIM_VERSION)
@@ -97,6 +97,9 @@ def sync_shortcut(db, shortcut, now, full=False):
             found.update({s["id"]: s for s in hits})
         stale = [story_id for story_id, hit in found.items()
                  if (store.story(db, story_id) or {}).get("updated_at") != hit.get("updated_at")]
+        if full:
+            unread = db.execute("select id from stories where updated_at is null").fetchall()
+            stale += [row["id"] for row in unread if row["id"] not in found]
         raws, cut = read_stories(db, shortcut, pool, stale, states, epics)
     if cut:
         # What was read stays stored, so the next sync reads only what is left. The cut
