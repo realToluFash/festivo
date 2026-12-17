@@ -17,6 +17,9 @@ Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
   as ops did on 27.3, so the driver keeps 0x64 by default. When no key lands at all, set
   `SIM_KEYS_MAIN_DISPLAY_TARGET=1` before `qa-env press`; only the value `1` counts.
 - The one key qa3 lost at 0x64 was the first key after a `cmd+` chord sent in its own process.
+- Once the Full Keyboard Access ring fades, about a second after the last key, the next key only
+  redraws it on the same element and moves nothing (qa3 on Xcode 27.3, iOS 26.5, #185540). Send
+  keys within a second of each other, or count one wake-up key after a pause.
 - The first key after a boot lands only once iOS has attached the hardware keyboard, a few
   seconds later, so `press` looks again before it calls a key unchanged.
 - A focused text field takes `tab` and `shift+tab` as text (a tab character each) and the arrows
