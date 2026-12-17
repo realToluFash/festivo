@@ -538,6 +538,34 @@ describe('a removed state opens where a removal from far down leaves the window 
     await waitFor(() => expect(to).toHaveBeenCalledWith(0, document.documentElement.scrollHeight));
   });
 
+  it.each([
+    ['removed', '.gs-row', -120, -64, -120],
+    ['removedTwelveKept', '.gs-row', -120, -64, -120],
+    ['removedFiltered', '.gs-none', -160, -37, -160],
+  ])(
+    '%s brings the last %s to the window’s top at 320',
+    SLOW,
+    async (state, last, top, bottom, by) => {
+      docked(true);
+      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const shown = document.querySelectorAll('.gs-list :is(.gs-row, .gs-none)');
+        if (this.matches('.gm-said')) return DOMRect.fromRect({ y: 118, height: 40 });
+        if (this === shown[shown.length - 1] && this.matches(last)) {
+          return DOMRect.fromRect({ y: top, height: bottom - top });
+        }
+        return DOMRect.fromRect();
+      });
+
+      await open(state);
+
+      await waitFor(() => expect(scroll).toHaveBeenCalledWith(0, by));
+    },
+  );
+
   it('leaves the window where it is at a desk', SLOW, async () => {
     docked(false);
     const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
