@@ -733,9 +733,12 @@ function SentMessage({
           onCancel={talk.onCancelCountdown}
         />
       )}
-      {linesUnder(draft, last).map((line) =>
+      {linesUnder(draft, last, held).map((line) =>
         line.kind === 'sending' ? (
-          <SendingLine key={line.kind} soFar={result.soFar} of={result.count} />
+          <SendingLine
+            key={line.kind}
+            {...(held ? {} : { reach: { soFar: result.soFar, of: result.count } })}
+          />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
         ) : line.kind === 'unconfirmed' ? (

@@ -3126,8 +3126,8 @@ export type UnderLine =
   | { kind: 'unconfirmed'; status: Unconfirmed };
 
 /** The lines under a sent message's bubble, in the order drawn: sending, then queued, then not cancelled (sc-161763's Design section). */
-export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
-  const queued = queuedLine(draft, last);
+export function linesUnder(draft: Draft, last: boolean, held = false): UnderLine[] {
+  const queued = held ? null : queuedLine(draft, last);
   const lines: UnderLine[] = [];
   if (draft.step === 'sending') lines.push({ kind: 'sending' });
   if (queued != null) lines.push({ kind: 'queued', text: queued });
