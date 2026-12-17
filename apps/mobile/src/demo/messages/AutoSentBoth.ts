@@ -134,6 +134,12 @@ const WHATSAPP_LINES: Readonly<Record<string, readonly ReachLine[]>> = {
 /** sc-181859: the same day with Reminders to answer's WhatsApp setting on, the web's `AUTO_SENT_WHATSAPP`: waiting for credits is Held: waiting for credits, a task closed first is Not sent: too late (pm, #188603). */
 export const AUTO_SENT_WHATSAPP = {
   ...AUTO_SENT_BOTH,
+  day: new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date('2026-10-29T00:00:00Z')),
   groups: [
     { word: W.inProgress, people: [one('Valentina Restrepo', [SMS_WAITING])] },
     { word: W.held, people: [one('Ana Pereira', [WHATSAPP_HELD])] },

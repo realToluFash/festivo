@@ -1382,7 +1382,7 @@ describe('an automatic send (sc-3974, #108088)', () => {
 
     expect(whatsApp.open).toEqual({ kind: 'many', key: 'auto' });
     expect(whatsApp.autoBoth).toBe('whatsApp');
-    expect(autoSentHead('whatsApp')).toBe('Email, SMS and WhatsApp · Thu, Oct 29, 10:00');
+    expect(autoSentHead('whatsApp')).toBe('Email, SMS and WhatsApp · Thu 29 Oct, 10:00');
     const linesOf = (name: string) =>
       AUTO_SENT_WHATSAPP.groups
         .flatMap((group) => group.people)

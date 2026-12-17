@@ -2090,6 +2090,12 @@ const WHATSAPP_LINES: Readonly<Record<string, readonly Line[]>> = {
 /** sc-181859: the same day's Reminders to answer with its WhatsApp setting on. A reminder waiting for credits is Held: waiting for credits, and one whose task closed first is Not sent: too late, never charged (pm, #188603). */
 export const AUTO_SENT_WHATSAPP = {
   ...AUTO_SENT_BOTH,
+  day: new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date('2026-10-29T00:00:00Z')),
   unreached: [
     person('joaquin', 'Joaquín Ruiz', 'cant', [], [], NO_EMAIL),
     person('rafael', 'Rafael Costa', 'failed', [], [], SMS_FAILED_LINE('30003')),

@@ -71,14 +71,14 @@ describe('Automatic messages (sc-3974)', () => {
 
   it('shows the next date with who it would reach as things stand', () => {
     expect(rowOf(live, 'reminders').next).toBe(
-      'Next on Friday, Dec 4, to 63 guests as things stand.',
+      'Next on Friday 4 Dec, to 63 guests as things stand.',
     );
-    expect(rowOf(live, 'before').next).toBe('Next on Friday, Dec 18, to 9 guests as things stand.');
+    expect(rowOf(live, 'before').next).toBe('Next on Friday 18 Dec, to 9 guests as things stand.');
     expect(rowOf(seed('nextOne'), 'reminders').next).toBe(
-      'Next on Friday, Dec 4, to 1 guest as things stand.',
+      'Next on Friday 4 Dec, to 1 guest as things stand.',
     );
     expect(rowOf(seed('nextNone'), 'reminders').next).toBe(
-      'Next on Friday, Dec 4, to nobody as things stand.',
+      'Next on Friday 4 Dec, to nobody as things stand.',
     );
   });
 
@@ -86,7 +86,7 @@ describe('Automatic messages (sc-3974)', () => {
     const late = publish(seed('publishLate'));
     expect(planned(late.plan).some((p) => p.day === '2026-12-04')).toBe(false);
     expect(rowOf(late, 'reminders').next).toBe(
-      'Next on Tuesday, Dec 8, to 3 guests as things stand.',
+      'Next on Tuesday 8 Dec, to 3 guests as things stand.',
     );
   });
 
@@ -124,7 +124,7 @@ describe('Automatic messages (sc-3974)', () => {
       expect(rowOf({ ...live, plan }, 'reminders').unavailable).toBeNull();
     }
     expect(rowOf(seed('noReplyBy'), 'reminders').next).toBe(
-      'Next on Saturday, Dec 5, to 3 guests as things stand.',
+      'Next on Saturday 5 Dec, to 3 guests as things stand.',
     );
   });
 
@@ -134,7 +134,7 @@ describe('Automatic messages (sc-3974)', () => {
     ]);
     const row = rowOf({ ...live, plan }, 'reminders');
     expect(row.unavailable).toBeNull();
-    expect(row.next).toBe('Next on Saturday, Dec 5, to nobody as things stand.');
+    expect(row.next).toBe('Next on Saturday 5 Dec, to nobody as things stand.');
   });
 
   it('is unavailable only once the 14-days date has passed with neither date set', () => {
@@ -190,7 +190,7 @@ describe('Automatic messages (sc-3974)', () => {
     const back = press(off, 'reminders');
     expect(back.confirm).toBeNull();
     expect(rowOf(back, 'reminders').next).toBe(
-      'Next on Friday, Dec 4, to 63 guests as things stand.',
+      'Next on Friday 4 Dec, to 63 guests as things stand.',
     );
   });
 
@@ -239,10 +239,10 @@ describe('The Automatic messages row in Messages (sc-3974, #107681)', () => {
 describe('Before you come (sc-4329)', () => {
   it('counts only the Coming guests it can reach: by email while its SMS and WhatsApp are off', () => {
     expect(rowOf(seed('bycEmailOnly'), 'before').next).toBe(
-      'Next on Friday, Dec 18, to 9 guests as things stand.',
+      'Next on Friday 18 Dec, to 9 guests as things stand.',
     );
     expect(rowOf(seed('bycPaidOn'), 'before').next).toBe(
-      'Next on Friday, Dec 18, to 12 guests as things stand.',
+      'Next on Friday 18 Dec, to 12 guests as things stand.',
     );
     expect(confirmWords(press(seed('bycPaidOn'), 'before'))?.body).toBe(
       '12 guests who are coming will not get it.',
@@ -263,7 +263,7 @@ describe('Before you come (sc-4329)', () => {
     expect(rowOf(seed('alreadyGone'), 'before').paid?.credits).toBe('About 34 credits');
     expect(rowOf(seed('alreadyGonePaid'), 'before').paid?.credits).toBeNull();
     expect(rowOf(seed('alreadyGonePaid'), 'before').gone).toBe(
-      'Sent on Friday, Dec 18, to 13 guests.',
+      'Sent on Friday 18 Dec, to 13 guests.',
     );
     const started = seed('alreadyGone');
     expect(
@@ -299,12 +299,12 @@ describe('Before you come (sc-4329)', () => {
     const gone = rowOf(seed('alreadyGone'), 'before');
     expect(gone.shownOn).toBe(true);
     expect(gone.next).toBeNull();
-    expect(gone.gone).toBe('Sent on Friday, Dec 18, to 10 guests.');
+    expect(gone.gone).toBe('Sent on Friday 18 Dec, to 10 guests.');
   });
 
   it('turns off at once when nobody it can reach is waiting', () => {
     const nobody = seed('beforeNobody');
-    expect(rowOf(nobody, 'before').next).toBe('Next on Friday, Dec 18, to nobody as things stand.');
+    expect(rowOf(nobody, 'before').next).toBe('Next on Friday 18 Dec, to nobody as things stand.');
     const off = press(nobody, 'before');
     expect(off.confirm).toBeNull();
     expect(off.on.before).toBe(false);

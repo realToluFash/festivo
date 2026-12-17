@@ -495,7 +495,8 @@ export function shifted(day: string, by: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
 }
 
-const DAY_WORDS = new Intl.DateTimeFormat('en-US', {
+/** An automatic message's day, as the host reads it: en-GB, Friday 18 Dec (l10n #188835). */
+const DAY_WORDS = new Intl.DateTimeFormat('en-GB', {
   weekday: 'long',
   month: 'short',
   day: 'numeric',
