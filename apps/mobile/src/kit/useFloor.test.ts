@@ -3,6 +3,7 @@ import {
   type KeptServiceTap,
   keptServiceTap,
   memoryServiceTapStore,
+  sendServiceTaps,
 } from '@soirely/api-client';
 import {
   type ConnectionChange,
@@ -27,7 +28,7 @@ const held = vi.hoisted(() => ({
   floor: (() => new Promise(() => undefined)) as (signal?: AbortSignal) => Promise<unknown>,
   subscribed: [] as (AbortSignal | undefined)[],
   sent: [] as string[],
-  answers: true as boolean | 'refused' | string[],
+  answers: true as boolean | 'refused' | 'given' | string[],
   freshness: null as Freshness | null,
   states: [] as unknown[],
 }));
@@ -87,6 +88,17 @@ vi.mock('../api.ts', () => ({
     sendServiceTap: (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
 
+      if (held.answers === 'given') {
+        const problem = {
+          type: 'https://soirely.com/errors/tray_given',
+          title: 'Tray given',
+          status: 409,
+          waiter: { name: 'Bisi Adebayo' },
+        };
+
+        return Promise.reject(new ApiError(problem));
+      }
+
       if (
         held.answers === 'refused' ||
         (Array.isArray(held.answers) && held.answers.includes(tap.key))
@@ -113,7 +125,10 @@ vi.mock('../followTopic.ts', () => ({
     };
   },
 }));
-vi.mock('./serviceTaps.ts', () => ({ storedServiceTaps: () => held.store }));
+vi.mock('./serviceTaps.ts', async (actual) => ({
+  ...(await actual<typeof import('./serviceTaps.ts')>()),
+  storedServiceTaps: () => held.store,
+}));
 
 const { useFloor } = await import('./useFloor.ts');
 
@@ -303,6 +318,90 @@ describe('useFloor', () => {
     );
 
     expect(tap).toEqual({ key: 'uuid', replacedNotOn: false });
+  });
+
+  it('returns a connected tray refusal to Next and refetches without an offline replay alert', async () => {
+    held.store = memoryServiceTapStore();
+    const read = { courses: [], requests: [] };
+    held.floor = vi.fn().mockResolvedValue(read);
+    useFloor('e1');
+    const floor = useFloor('e1');
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+    held.answers = 'given';
+    const onTrayRefused = vi.fn();
+
+    const result = await floor.tap({ kind: 'carryOn', trayId: 't1' }, {}, { onTrayRefused });
+
+    expect(result).toBeNull();
+    expect(onTrayRefused).toHaveBeenCalledExactlyOnceWith('Bisi Adebayo');
+    expect(held.sent).toEqual(['uuid']);
+    expect(held.floor).toHaveBeenCalledTimes(4);
+    expect(held.states).not.toContainEqual([{ kind: 'trayNotYours', name: 'Bisi Adebayo' }]);
+    expect(held.states).toContainEqual(new Set(['uuid']));
+  });
+
+  it('keeps the replay alert when a tray tap sent while connected has to wait for a connection', async () => {
+    held.store = memoryServiceTapStore();
+    held.floor = () => Promise.resolve({ courses: [], requests: [] });
+    const floor = useFloor('e1');
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+    held.answers = false;
+    const onTrayRefused = vi.fn();
+
+    await floor.tap({ kind: 'carryOn', trayId: 't1' }, {}, { onTrayRefused });
+    held.answers = 'given';
+    held.follower?.onGap();
+    await settled();
+
+    expect(held.sent).toEqual(['uuid', 'uuid']);
+    expect(onTrayRefused).not.toHaveBeenCalled();
+    expect(held.states).toContainEqual([{ kind: 'trayNotYours', name: 'Bisi Adebayo' }]);
+  });
+
+  it('shows the replay refusal when a concurrent send finishes without answering the connected tap', async () => {
+    held.states = [];
+    const store = memoryServiceTapStore();
+    held.store = store;
+    held.floor = () => Promise.resolve({ courses: [], requests: [] });
+    const floor = useFloor('e1');
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    expect(held.freshness?.state).toBe('connected');
+
+    const finalRead = Promise.withResolvers<KeptServiceTap[]>();
+    const readStarted = Promise.withResolvers<void>();
+    vi.spyOn(store, 'load')
+      .mockResolvedValueOnce([])
+      .mockImplementationOnce(() => {
+        readStarted.resolve();
+
+        return finalRead.promise;
+      });
+    const concurrentSend = sendServiceTaps(store, vi.fn());
+    await readStarted.promise;
+
+    const onTrayRefused = vi.fn();
+    const result = floor.tap({ kind: 'carryOn', trayId: 't1' }, {}, { onTrayRefused });
+    await settled();
+    expect(await store.load()).toMatchObject([{ key: 'uuid' }]);
+    finalRead.resolve([]);
+    await concurrentSend;
+    await result;
+    expect(held.sent).toEqual([]);
+
+    held.answers = 'given';
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.sent).toEqual(['uuid']);
+    expect(onTrayRefused).not.toHaveBeenCalled();
+    expect(held.states).toContainEqual([{ kind: 'trayNotYours', name: 'Bisi Adebayo' }]);
+    expect(held.states).toContainEqual(new Set(['uuid']));
   });
 
   it('stops sending at those moments once Floor is left', async () => {
