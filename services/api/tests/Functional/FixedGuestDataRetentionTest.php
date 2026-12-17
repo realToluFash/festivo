@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
@@ -43,14 +44,12 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
 
     private const string FOUR_PLANS = '2026-12-16 country tier prices';
 
-    private const string FOUR_PLANS_FROM = '2026-12-16 12:00:00';
-
     protected function setUp(): void
     {
         parent::setUp();
         $this->client->disableReboot();
         self::mockTime(new DateTimeImmutable(self::NOW));
-        $this->fourPlansInForceFromTheSixteenth();
+        $this->pinPlanPublications();
         $this->owner = $this->account('ada@lumen.pt', 'Europe/Lisbon');
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Lumen', 'PT', 'Europe/Lisbon');
         self::em()->flush();
@@ -325,18 +324,28 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::em()->flush();
     }
 
-    /**
-     * The migrations publish the four-plan catalogues in force from the moment they run, which
-     * on a test database is today; these tests are set in October and December 2026.
-     */
-    private function fourPlansInForceFromTheSixteenth(): void
+    private function pinPlanPublications(): void
     {
         $connection = self::service(Connection::class);
-        $later = $connection->fetchAllAssociative("SELECT * FROM catalogue_versions WHERE part = 'plans' AND effective_from > :from ORDER BY effective_from, published_at, name", ['from' => self::FOUR_PLANS_FROM]);
-        $connection->executeStatement("DELETE FROM catalogue_versions WHERE part = 'plans' AND effective_from > :from", ['from' => self::FOUR_PLANS_FROM]);
-        foreach ($later as $n => $version) {
-            $connection->insert('catalogue_versions', [...$version, 'effective_from' => new DateTimeImmutable(self::FOUR_PLANS_FROM)->modify("+{$n} seconds")->format('Y-m-d H:i:s')]);
+        $connection->executeStatement('ALTER TABLE catalogue_versions DISABLE TRIGGER catalogue_version_unchanged');
+        $versions = self::service(CatalogueVersionRepository::class);
+        foreach ([
+            '2026-12-01 non-payment' => '2026-12-01 18:00:00',
+            '2026-12-08 enquiries' => '2026-12-08 21:00:00',
+            '2026-12-13 support overrides' => '2026-12-13 16:00:00',
+            '2026-12-13 enterprise trial' => '2026-12-13 18:00:00',
+            '2026-12-16 solo and agency' => '2026-12-16 13:00:00',
+            self::FOUR_PLANS => '2026-12-16 15:00:00',
+        ] as $name => $publishedAt) {
+            $connection->executeStatement(
+                'UPDATE catalogue_versions SET published_at = :publishedAt, effective_from = :publishedAt WHERE part = :part AND name = :name',
+                ['publishedAt' => $publishedAt, 'part' => CataloguePart::Plans->value, 'name' => $name],
+            );
+            $version = $versions->findOneByName(CataloguePart::Plans, $name) ?? self::fail("Plan catalogue {$name} is missing.");
+            self::em()->refresh($version);
         }
+        $connection->executeStatement('ALTER TABLE catalogue_versions ENABLE TRIGGER catalogue_version_unchanged');
+        self::service(Catalogue::class)->forget();
     }
 
     private function moveToFourPlanCatalogue(): void
