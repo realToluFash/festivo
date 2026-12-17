@@ -1199,3 +1199,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **16 déc. 2026. Conversations terminées sur le web** (sc-173030). L’alerte qui s’affiche lorsqu’une conversation ne peut pas être mise en attente cite le titre de la section « Terminées ».
 
 - **Comparer les forfaits** (sc-183694). Les noms **Solo** et **Agency** gardent leur graphie. La comparaison reprend « événement actif » et « place d’équipe ». Zéro prend le singulier, et la forme `many` prend « de » ou « d’ ».
+
+- **17 déc. 2026. Arrêt des SMS dans une réponse** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). La ligne de suivi indique « A envoyé STOP par SMS ». Dans la zone de réponse, le refus précise la date et l’heure de l’événement et explique que l’envoi de START permet de recevoir de nouveau des SMS. Les mots-clés restent en majuscules.

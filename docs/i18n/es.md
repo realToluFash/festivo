@@ -1121,3 +1121,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **16 dic. 2026. Conversaciones terminadas en la web** (sc-173030). El aviso al intentar poner una conversación en espera cita el encabezado de la sección, «Terminadas».
 
 - **Comparar planes** (sc-183694). Los nombres **Solo** y **Agency** conservan su grafía. En Comparar planes, «plaza de equipo» sigue el glosario y la forma `many` lleva «de» ante el sustantivo.
+
+- **17 dic. 2026. Baja de SMS en una respuesta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). La línea de entrega dice «Envió STOP por SMS». En el editor, la fecha y la hora locales van entre paréntesis y el texto explica que enviar START permite volver a recibir SMS. Se mantienen las palabras clave en mayúsculas.
