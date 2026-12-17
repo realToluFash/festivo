@@ -14,7 +14,11 @@ final readonly class WhatsAppTemplateMessage
     /** @var list<string> */
     public array $body;
 
-    /** @param list<string> $body */
+    /**
+     * @param list<string>                                   $body
+     * @param list<string>                                   $quickReplies
+     * @param ?array{yes: string, no: string, maybe: string} $answerLabels
+     */
     public function __construct(
         public string $name,
         public string $language,
@@ -23,6 +27,8 @@ final readonly class WhatsAppTemplateMessage
         /** the category Meta approved this template in for this language, when it is not the notice's (sc-45251) */
         public ?WhatsAppCategory $category = null,
         public bool $categoryConfirmed = false,
+        public array $quickReplies = [],
+        public ?array $answerLabels = null,
     ) {
         $this->body = Vec\map($body, WhatsAppParameter::of(...));
     }

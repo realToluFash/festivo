@@ -34,6 +34,7 @@ use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppTapNotice;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventStatus;
 use App\Enum\GuestChannel;
@@ -638,7 +639,9 @@ final class NotificationWorker implements StopsReleasedInterface
         $collapsed = null === $collapseKey ? [] : $this->claimCollapsible($row, $collapseKey, $now);
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
-        $rendered = $type->render($channel, $recipient, $payloads);
+        $rendered = $type instanceof GuestMessageNotice
+            ? $type->renderGuestMessage($channel, $recipient, $payloads, deliveryId: $id)
+            : $type->render($channel, $recipient, $payloads);
         $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
 
         if ($type instanceof GuestMessageNotice && null !== $rendered->whatsApp && $type->isWhatsAppChange($rendered->whatsApp)) {
@@ -735,6 +738,10 @@ final class NotificationWorker implements StopsReleasedInterface
             try {
                 $reservation = $this->usageMeter->reserve($organisation, $use);
             } catch (ReservationRefused) {
+                if ($type instanceof WhatsAppTapNotice) {
+                    $type->markTapRead(self::dict($row['payload']));
+                }
+
                 $waits
                     ? $this->waitForCredits($id, $row, $now)
                     : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);

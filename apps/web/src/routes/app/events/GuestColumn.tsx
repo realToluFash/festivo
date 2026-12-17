@@ -91,6 +91,7 @@ import {
   newGuestOf,
   problemsOf,
   replyDate,
+  repliedKey,
   shownReply,
   staysBecause,
   violationProblems,
@@ -889,7 +890,7 @@ function GuestView({
             how: t(`guestList.toldInLine.${recordedBy.how}`),
             date: replied,
           })
-        : t(guest.fromEmailLink === true ? 'guestList.repliedFromEmailLink' : 'guestList.replied', {
+        : t(repliedKey(guest), {
             reply: t(REPLY_KEY[guest.reply]),
             date: replied,
           })
@@ -1031,13 +1032,8 @@ function GuestView({
                         how: t(`guestList.toldInLine.${recordedBy.how}`),
                         date: replied,
                       })
-                    : (decides ??
-                      t(
-                        guest.fromEmailLink === true
-                          ? 'guestList.repliedOnFromEmailLink'
-                          : 'guestList.repliedOn',
-                        { date: replied },
-                      )),
+                    : ((guest.whatsAppReplySource == null ? decides : null) ??
+                      t(repliedKey(guest, true), { date: replied })),
                 ]}
               />
             </li>

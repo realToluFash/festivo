@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Conversations;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Entity\Event;
 use App\Enum\GuestMessageKind;
+use App\Enum\InboundKind;
 use App\Repository\GuestMessageRepository;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -85,6 +86,8 @@ final readonly class ConversationList
     private function guests(string $eventId, bool $addresses): array
     {
         return Vec\map($this->guestConversationQuery->forList($eventId), static function (array $row) use ($addresses): array {
+            $kind = InboundKind::tryFrom($row['kind'] ?? '');
+            $tap = true === $kind?->isWhatsAppAnswer();
             $key = 'guest:' . $row['guest_id'];
             $doneAt = null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at']);
             $wroteAt = null === $row['wrote_at'] ? null : new DateTimeImmutable($row['wrote_at']);
@@ -98,7 +101,8 @@ final readonly class ConversationList
                 ...($addresses ? ['address' => $row['email'] ?? $row['mobile']] : []),
                 'channel' => $row['channel'],
                 'firstLine' => self::firstLine($row['line'] ?? ''),
-                'at' => self::atom(null !== $wroteAt && ConversationSection::NeedsYou === $section ? $wroteAt : new DateTimeImmutable($row['last_at'])),
+                ...$tap ? ['tap' => ['answer' => $row['line'], 'recorded' => InboundKind::TapReply === $kind]] : [],
+                'at' => self::atom(!$tap && null !== $wroteAt && ConversationSection::NeedsYou === $section ? $wroteAt : new DateTimeImmutable($row['last_at'])),
                 'section' => $section->value,
                 'tag' => null,
                 'done' => self::personDone($wroteAt, $doneAt, $row['done_by_name']),

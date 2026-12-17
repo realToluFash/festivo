@@ -26,6 +26,8 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_notification_delivery_finished', columns: ['finished_at'])]
 #[ORM\Index(name: 'idx_notification_delivery_scheduled', columns: ['scheduled_notification_id'])]
 #[ORM\Index(name: 'idx_notification_delivery_event', columns: ['event_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_delivery_whatsapp_no', columns: ['whatsapp_no_reference'])]
+#[ORM\UniqueConstraint(name: 'uniq_delivery_whatsapp_maybe', columns: ['whatsapp_maybe_reference'])]
 class NotificationDelivery
 {
     #[ORM\Id]
@@ -104,6 +106,14 @@ class NotificationDelivery
 
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $providerMessageId = null;
+
+    // @mago-expect analysis:unused-property WhatsAppInvitationButtons owns this field through DBAL.
+    #[ORM\Column(name: 'whatsapp_no_reference', type: Types::STRING, length: 32, nullable: true)]
+    private ?string $whatsAppNoReference = null;
+
+    // @mago-expect analysis:unused-property WhatsAppInvitationButtons owns this field through DBAL.
+    #[ORM\Column(name: 'whatsapp_maybe_reference', type: Types::STRING, length: 32, nullable: true)]
+    private ?string $whatsAppMaybeReference = null;
 
     /** The mail provider's webhook on a sent email (sc-4332): its status stays Sent, as sc-104 counts it. */
     #[ORM\Column(type: Types::STRING, length: 20, nullable: true, enumType: MailProviderReport::class)]

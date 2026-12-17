@@ -72,6 +72,7 @@ export type NotSentReason =
   | 'stopped_after_24h'
   | 'messages_stopped'
   | 'no_country_price'
+  | 'no_credits'
   | SmsFailureReason;
 
 /** Why a text failed, in the keys the API gives for a provider's code (sc-3946). */
@@ -347,6 +348,12 @@ export interface PickableGuest {
 /** Which step of sc-3790's rule gave a guest's language. */
 export type LanguageFrom = 'chose' | 'host' | 'organisation';
 
+export interface WhatsAppInvitationAnswers {
+  yes: string;
+  no: string;
+  maybe: string;
+}
+
 /** As one guest will see it (sc-3960): who they are greeted as, their language and why, and each channel's notice. */
 export interface GuestMessagePreview {
   guest: {
@@ -367,7 +374,13 @@ export interface GuestMessagePreview {
         characters: number;
         firstText: boolean;
       }
-    | { channel: 'whatsapp'; subject: null; text: string; button: string }
+    | {
+        channel: 'whatsapp';
+        subject: null;
+        text: string;
+        button: string;
+        answers?: WhatsAppInvitationAnswers;
+      }
   )[];
 }
 

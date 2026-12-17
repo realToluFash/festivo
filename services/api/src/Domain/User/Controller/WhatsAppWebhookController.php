@@ -9,10 +9,12 @@ use App\Domain\Messaging\Conversations\InboundReceiver;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Sms\SmsKeywordReader;
 use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
+use App\Domain\Messaging\WhatsApp\WhatsAppInvitationAnswers;
 use App\Domain\User\Verification\PhoneCodeDispatch;
 use App\Enum\SmsKeywordAction;
 use App\Http\Access\Policy\PublicAccess;
 use Psl\Json;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use SensitiveParameter;
@@ -30,6 +32,7 @@ final readonly class WhatsAppWebhookController
         private WhatsAppStatusWebhook $whatsAppStatusWebhook,
         private WhatsAppConsents $whatsAppConsents,
         private InboundReceiver $inboundReceiver,
+        private WhatsAppInvitationAnswers $invitationAnswers,
         #[SensitiveParameter]
         private string $verifyToken,
         #[SensitiveParameter]
@@ -74,7 +77,9 @@ final readonly class WhatsAppWebhookController
             'from' => Type\string(),
             'id' => Type\optional(Type\string()),
             'type' => Type\string(),
+            'timestamp' => Type\optional(Type\string()),
             'text' => Type\optional(Type\shape(['body' => Type\string()], true)),
+            'button' => Type\optional(Type\shape(['payload' => Type\optional(Type\string())], true)),
             'context' => Type\optional(Type\mixed()),
         ], true)))], true);
 
@@ -94,6 +99,13 @@ final readonly class WhatsAppWebhookController
                     $keyword = 'text' === $message['type'] ? SmsKeywordReader::read($message['text']['body'] ?? '') : null;
 
                     $from = '+' . Str\trim_left($message['from'], '+');
+
+                    if ('button' === $message['type']) {
+                        $stamp = $message['timestamp'] ?? '';
+                        $this->invitationAnswers->accept($from, $message['button']['payload'] ?? '', $message['id'] ?? '', Regex\matches($stamp, '/^[0-9]{1,10}$/D') ? (int) $stamp : null);
+
+                        continue;
+                    }
 
                     if (SmsKeywordAction::Stop === $keyword?->action) {
                         $this->whatsAppConsents->stopEverywhere($from);
