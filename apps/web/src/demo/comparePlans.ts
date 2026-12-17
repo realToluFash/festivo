@@ -279,12 +279,7 @@ export const SAMPLE_ZONE = 'Europe/London';
 
 export function cutoffText(renews: string, locale: string, timeZone: string = SAMPLE_ZONE): string {
   const at = new Date(Date.parse(`${renews}${RENEWS_AT}`) - CUTOFF_MS);
-  const day = new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    timeZone,
-  }).format(at);
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(at);
 
   return `${day}, ${writtenTime(at, locale, timeZone)} ${zoneName(at, timeZone)}`;
 }

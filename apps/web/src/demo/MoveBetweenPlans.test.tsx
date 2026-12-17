@@ -40,7 +40,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
       ),
     ).toBeDefined();
     expect(
-      within(ask).getByText(/^Next payment .+: \$129 plus sales tax a month\.$/u),
+      within(ask).getByText(/^Next payment .*13.*2026: \$129 plus sales tax a month\.$/u),
     ).toBeDefined();
 
     fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
@@ -90,7 +90,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     expect(within(ask).getByText(/Branding\.$/u)).toBeDefined();
 
     fireEvent.click(within(ask).getByRole('button', { name: 'Downgrade' }));
-    expect(within(yourPlan()).getByText(/^Moving to Solo on .*13\.$/u)).toBeDefined();
+    expect(within(yourPlan()).getByText(/^Moving to Solo on .*13.*2026\.$/u)).toBeDefined();
     expect(within(yourPlan()).queryByRole('button', { name: 'Change plan' })).toBeNull();
     expect(within(yourPlan()).queryByRole('button', { name: 'Cancel plan…' })).toBeNull();
 
@@ -125,7 +125,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' });
     expect(
       within(ask).getByText(
-        /^If you change your mind, you can keep Agency by acting before .*13.*08:44 GMT\.$/u,
+        /^If you change your mind, you can keep Agency by acting before .*13.*2026.*08:44 GMT\.$/u,
       ),
     ).toBeDefined();
     cleanup();

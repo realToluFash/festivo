@@ -5,7 +5,7 @@ import { BillingCountryConfirmation } from '../components/BillingCountryConfirma
 import { ComparePriceLookup } from '../components/ComparePriceLookup.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
-import { type Currency, money } from './billing.ts';
+import { type Currency, longDate, money } from './billing.ts';
 import {
   type Buyer,
   COMPARE_WORDS,
@@ -609,7 +609,7 @@ export function PlanAsk({
   const target = kind === 'cancel' ? 'free' : to;
   const enterprise = catalogue.enterprise;
   const onPlan = catalogue[current];
-  const end = houseDate(ends, locale);
+  const end = target === 'solo' ? longDate(ends, locale) : houseDate(ends, locale);
 
   if (kind === 'upgrade') {
     return (
@@ -758,7 +758,7 @@ export function PlanAsk({
               <p>{w.moveDays(days, count(days, locale), w.names[target])}</p>
               <p>
                 {w.moveNext(
-                  houseDate(ends, locale),
+                  longDate(ends, locale),
                   period === 'month' ? w.perMonth(next) : w.perYear(next),
                 )}
               </p>
@@ -851,7 +851,7 @@ function taxText(terms: MoveTerms, buyer: Buyer, locale: string, lang: Lang): st
 
 function termText(change: TermChange, terms: MoveTerms, locale: string): string {
   if (change === 'currency') return terms.currency;
-  if (change === 'next_date') return houseDate(terms.nextDate, locale);
+  if (change === 'next_date') return longDate(terms.nextDate, locale);
   if (change === 'tax') return money(terms.tax, terms.currency, locale);
   if (change === 'next_price') return money(terms.nextPrice, terms.currency, locale);
 
