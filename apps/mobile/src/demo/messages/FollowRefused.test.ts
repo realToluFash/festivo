@@ -12,7 +12,7 @@ function ticked(m: ReturnType<typeof startOf>, times: number): ReturnType<typeof
 
 describe('a follow-up whose last guest goes as it is sent (sc-184409)', () => {
   it('ends the states with the two attempts and the refusal', () => {
-    expect(MESSAGES_STATES.slice(-3)).toEqual([
+    expect(MESSAGES_STATES.slice(-9, -6)).toEqual([
       'followLastSend',
       'followLastCheck',
       'followRefused',

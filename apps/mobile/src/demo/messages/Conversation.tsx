@@ -78,6 +78,7 @@ import {
 import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
+import { unconfirmedShown } from './Unconfirmed.ts';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
 import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
@@ -120,6 +121,7 @@ import {
   GuestBubble,
   HostBubble,
   NotCancelledLine,
+  UnconfirmedLine,
   NotSentBeside,
   PausedLine,
   Receipt,
@@ -724,7 +726,7 @@ function SentMessage({
         faded={draft.step === 'failed'}
         settles={last && draft.step === 'sending'}
       />
-      {last && draft.step === 'countdown' && (
+      {last && draft.step === 'countdown' && !unconfirmedShown(draft) && (
         <CountdownLine
           seconds={draft.seconds}
           cancelRef={talk.refFor('cancel')}
@@ -736,6 +738,8 @@ function SentMessage({
           <SendingLine key={line.kind} soFar={result.soFar} of={result.count} />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
+        ) : line.kind === 'unconfirmed' ? (
+          <UnconfirmedLine key={line.kind} status={line.status} />
         ) : (
           <NotCancelledLine key={line.kind} line={line.line} />
         ),
