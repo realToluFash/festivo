@@ -425,7 +425,11 @@ function PaidInset({
         </View>
       </View>
       {paid.credits != null && (
-        <View style={styles.coinLine} onLayout={measured('estimate')} testID={`auto.${id}.credits`}>
+        <View
+          style={[styles.coinLine, !beside && styles.coinBelow]}
+          onLayout={measured('estimate')}
+          testID={`auto.${id}.credits`}
+        >
           <Glyph paths={COIN} ink={tokens.colorInk} side={16} />
           <Text size={14} weight="semibold" style={styles.figures}>
             {paid.credits}
@@ -527,12 +531,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   paidName: { flexGrow: 1, flexShrink: 1 },
-  coinLine: {
-    flexDirection: 'row',
-    alignSelf: 'flex-start',
-    alignItems: 'center',
-    gap: tokens.spaceXs,
-  },
+  coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  coinBelow: { alignSelf: 'flex-start' },
   ring: {
     width: 12,
     height: 12,
