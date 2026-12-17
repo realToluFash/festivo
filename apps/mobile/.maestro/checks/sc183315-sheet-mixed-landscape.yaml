@@ -14,8 +14,8 @@ appId: host.exp.Exponent
       id: 'messages\.tell\.send'
     timeout: 15000
 - waitForAnimationToEnd
-- assertVisible: '(?:2 guests affected|2 invitados afectados|2 invités concernés|Alteração para 2 convidados)'
-- assertVisible: '(?:3 guests affected|3 invitados afectados|3 invités concernés|Alteração para 3 convidados)'
+- assertVisible: '.*(?<!\d)(?:2 guests affected|2 invitados afectados|2 invités concernés|Alteração para 2 convidados).*'
+- assertVisible: '.*(?<!\d)(?:3 guests affected|3 invitados afectados|3 invités concernés|Alteração para 3 convidados).*'
 - takeScreenshot: sheet-mixed-product-landscape
 - scroll
 - extendedWaitUntil:

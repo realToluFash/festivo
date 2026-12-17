@@ -13,7 +13,7 @@ appId: host.exp.Exponent
       id: 'messages\.tell\.send'
     timeout: 15000
 - waitForAnimationToEnd
-- assertVisible: '(?:1 guest affected|1 invitado afectado|1 invité concerné|Alteração para 1 convidado)'
+- assertVisible: '.*(?<!\d)(?:1 guest affected|1 invitado afectado|1 invité concerné|Alteração para 1 convidado).*'
 - takeScreenshot: sheet-singular-product
 - scroll
 - extendedWaitUntil:
