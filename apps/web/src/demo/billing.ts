@@ -347,6 +347,11 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('move_scheduled', 'Moving to Solo, with Keep Agency until the cutoff'),
       at('move_scheduled', 'Moving to Solo, as an Admin: no Keep Agency', '&as=julien'),
       at('move_scheduled_renewing', 'Moving to Solo during the renewal: no Keep Agency'),
+      at(
+        'move_scheduled_renewing',
+        'Moving to Solo during the renewal, as an Admin: the line only',
+        '&as=julien',
+      ),
       at('keep_late', 'Keep Agency pressed after the renewal cutoff started'),
       at('plan_renewing', 'Your plan during the renewal, monthly: no Cancel plan…'),
       at('plan_renewing_yearly', 'Your plan during the renewal, yearly: no Cancel plan…'),

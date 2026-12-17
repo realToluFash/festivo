@@ -457,7 +457,7 @@ function PlanBox({
       )}
       {step === 'elsewhere' && <p className="cp-talk-line">{w.elsewhere}</p>}
       {(step === 'renewing' || step === 'cancel_renewing') && (
-        <p className="cp-said">
+        <p className="cp-said" tabIndex={-1} data-renewing={plan.key}>
           <Glyph name="clock" size={18} weight={2.2} className="cp-said-icon" />
           {step === 'renewing' ? w.renewingLine : w.cancelRenewing}
         </p>

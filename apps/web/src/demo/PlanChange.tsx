@@ -120,7 +120,11 @@ export function PlanChange({
     setAsk(null);
     setDeclined(false);
     focusLater(() =>
-      opener.current?.isConnected ? opener.current : compare ? null : planName.current,
+      opener.current?.isConnected
+        ? opener.current
+        : compare
+          ? document.querySelector<HTMLElement>(`[data-renewing="${to}"]`)
+          : planName.current,
     );
   };
 

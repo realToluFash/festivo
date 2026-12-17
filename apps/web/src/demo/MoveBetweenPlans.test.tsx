@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -225,6 +225,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
         expect(within(yourPlan()).queryByText(/^Moving to Free/u)).toBeNull();
       } else {
         expect(within(box('Free')).queryByRole('button')).toBeNull();
+        await waitFor(() => expect(document.activeElement?.closest('section')).toBe(box('Free')));
       }
       cleanup();
     },
@@ -244,9 +245,15 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
       const ask = await screen.findByRole('alertdialog', { name: title });
       expect(within(ask).getByRole('alert').textContent).toMatch(says);
       fireEvent.click(within(ask).getByRole('button', { name: 'Close' }));
-      expect(
-        within(box(state === 'move_up_late' ? 'Agency' : 'Solo')).queryByRole('button'),
-      ).toBeNull();
+      const target = box(state === 'move_up_late' ? 'Agency' : 'Solo');
+      expect(within(target).queryByRole('button')).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(target)
+            .getByText(/renewal/u)
+            .closest('p'),
+        ),
+      );
       cleanup();
     },
   );
