@@ -425,6 +425,13 @@ describe('Costs (sc-164045)', () => {
     );
   });
 
+  it('keeps currency prefixes on one line when the cost field narrows', () => {
+    const sheet = stylesheet(import.meta.dirname, 'menuCosts.css');
+
+    expect(cssRule('.mcost-field .vr-currency', sheet)).toMatch(/white-space:\s*nowrap;/u);
+    expect(cssRule('.mcost-field .mcost-box', sheet)).toMatch(/min-width:\s*0;/u);
+  });
+
   it('keeps a row priced by someone else in view and focused while Show unpriced only is on, with what was typed in it', async () => {
     let menu: unknown = MENU;
     const sent = open({
