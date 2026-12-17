@@ -66,7 +66,10 @@ final readonly class WhatsAppWebhookController
         $statuses = Type\shape(['statuses' => Type\optional(Type\vec(Type\shape([
             'id' => Type\string(),
             'status' => Type\string(),
-            'pricing' => Type\optional(Type\shape(['category' => Type\optional(Type\string())], true)),
+            'pricing' => Type\optional(Type\shape([
+                'category' => Type\optional(Type\string()),
+                'billable' => Type\optional(Type\bool()),
+            ], true)),
             'errors' => Type\optional(Type\vec(Type\shape([
                 'code' => Type\optional(Type\int()),
                 'title' => Type\optional(Type\string()),
@@ -92,7 +95,13 @@ final readonly class WhatsAppWebhookController
 
                     $this->phoneCodeDispatch->reported($status['id'], $status['status']);
                     $code = $status['errors'][0]['code'] ?? null;
-                    $this->whatsAppStatusWebhook->receive($status['id'], $status['status'], $status['pricing']['category'] ?? null, null === $code ? null : (string) $code);
+                    $this->whatsAppStatusWebhook->receive(
+                        $status['id'],
+                        $status['status'],
+                        $status['pricing']['category'] ?? null,
+                        null === $code ? null : (string) $code,
+                        $status['pricing']['billable'] ?? true,
+                    );
                 }
 
                 foreach ($messages->coerce($change['value'])['messages'] ?? [] as $message) {
