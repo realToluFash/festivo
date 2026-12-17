@@ -1,4 +1,4 @@
-# sc-182335 (qa1): FIRST's follow-up cancelled with SPEC on its DELETE (drop: never reaches Soirely; pre5000: reaches it after the send; 0: timely), then 25 s for the client to settle.
+# sc-182335 (qa1): FIRST's follow-up cancelled with SPEC on its DELETE (drop: never reaches Soirely; pre5000: reaches it after the send; 0: timely), then 25 s for the client to settle. Requests go through PROXY (QA_API_URL=PROXY on ios): node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0.
 appId: host.exp.Exponent
 onFlowComplete:
   - evalScript: ${http.get(PROXY + '/__qa/holds/')}

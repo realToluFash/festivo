@@ -1,4 +1,4 @@
-# sc-182335 (qa1): FIRST's follow-up cancelled with its 204 held 30 s while the host stays. TAGA returns at the client's timeout; the host appends a blank line and APPEND; the 204 then lands and nothing doubles.
+# sc-182335 (qa1): FIRST's follow-up cancelled with its 204 held 30 s while the host stays. TAGA returns at the client's timeout; the host appends a blank line and APPEND; the 204 then lands and nothing doubles. Requests go through PROXY (QA_API_URL=PROXY on ios): node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0.
 appId: host.exp.Exponent
 onFlowComplete:
   - evalScript: ${http.get(PROXY + '/__qa/holds/')}

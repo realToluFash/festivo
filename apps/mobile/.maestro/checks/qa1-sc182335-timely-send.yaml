@@ -1,4 +1,4 @@
-# sc-182335 (qa1): a timely Cancel (its 204 not held) restores TAGA with the banner; Send on the restored follow-up opens the check for FIRST's chosen guests and sends.
+# sc-182335 (qa1): a timely Cancel (its 204 not held) restores TAGA with the banner; Send on the restored follow-up opens the check for FIRST's chosen guests and sends. Requests go through PROXY (QA_API_URL=PROXY on ios): node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0.
 appId: host.exp.Exponent
 onFlowComplete:
   - evalScript: ${http.get(PROXY + '/__qa/holds/')}
