@@ -535,7 +535,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     for (const [name, contact] of [
       ['Lucía Ortega', 'lucia.ortega@gmail.com'],
       ['Kwame Mensah', '+44 7700 900412'],
-    ]) {
+    ] as const) {
       fireEvent.click(within(list()).getByRole('link', { name: new RegExp(`^${name}`) }));
       const heading = await screen.findByRole('heading', { level: 2, name }, WAIT);
       const head = heading.closest('.mg-head') as HTMLElement;
