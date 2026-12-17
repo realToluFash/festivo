@@ -1,0 +1,48 @@
+# sc-3983: the app's demo at the largest text on the SE: empty scrolled down through the AI line, then busy.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant?state=empty
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: d0
+- swipe:
+    start: 50%,55%
+    end: 50%,35%
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: d1
+- swipe:
+    start: 50%,55%
+    end: 50%,35%
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: d2
+- swipe:
+    start: 50%,55%
+    end: 50%,35%
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: d3
+- swipe:
+    start: 50%,55%
+    end: 50%,30%
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: d4
+- swipe:
+    start: 50%,55%
+    end: 50%,30%
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: d5
+- swipe:
+    start: 50%,55%
+    end: 50%,30%
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: d6

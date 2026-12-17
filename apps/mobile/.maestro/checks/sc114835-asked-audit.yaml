@@ -1,0 +1,21 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'audit.enterprise.ask'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'audit.enterprise.ask'
+- extendedWaitUntil:
+    visible:
+      id: 'audit.enterprise.asked'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: asked-audit

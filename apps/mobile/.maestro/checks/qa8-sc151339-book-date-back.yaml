@@ -1,0 +1,51 @@
+# sc-151339 (qa8), Android: with Date open over Book a consultation, Back closes only the picker; then the sheet as Cancel; then the page. Vars: ID (date check); the others open Ada Back from Enquiries.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ID}
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'consultations.book' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.close' }, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'consultations.form.where' }
+- inputText: 'Kept place'
+- hideKeyboard
+- scrollUntilVisible: { element: { id: 'consultations.form.date' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'consultations.form.date' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.closeAsLost' }
+- takeScreenshot: date-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'consultations.form.close' }
+- takeScreenshot: date-after-back
+- scrollUntilVisible: { element: { id: 'consultations.form.time' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'consultations.form.time' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.closeAsLost' }
+- takeScreenshot: time-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'consultations.form.close' }
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 10000 }
+- assertVisible: 'Kept place'
+- takeScreenshot: time-after-back
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'consultations.form.close' }
+- takeScreenshot: book-closed-by-back
+- scrollUntilVisible: { element: { id: 'consultations.book' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'consultations.book' }
+- extendedWaitUntil: { visible: { id: 'consultations.form.close' }, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'consultations.form.where' }, direction: DOWN, timeout: 10000 }
+- assertNotVisible: 'Kept place'
+- takeScreenshot: book-reopened
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'consultations.form.close' }
+- takeScreenshot: book-left-page

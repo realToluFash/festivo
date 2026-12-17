@@ -1,0 +1,58 @@
+# sc-36034: the rest of the lead's Team on ${EVENT_ID}: beaten by another lead (the hub held, so the view is behind), and offline, each shot as team-${L}-<state>-product. side.mjs (checks/sc36034/side.mjs, SIDE its address) makes the moves and holds the hub; the run needs C and TOMI; the hub and the API come back in onFlowComplete.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+  - runScript:
+      file: sc36034/side.js
+      env:
+        MOVE: '?mend=1'
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?mend=1&w1=A&w2=B&w3=B&run=P&cook=P&cook2=P&cook3=G'
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- extendedWaitUntil: { visible: { id: service.tab.team }, timeout: 40000 }
+- tapOn: { id: service.tab.team }
+- extendedWaitUntil: { visible: { id: 'team.move.${C}' }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'team.move.${C}' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'team.move.${C}' }
+- extendedWaitUntil: { visible: { id: 'team.who.${TOMI}' }, timeout: 10000 }
+- tapOn: { id: 'team.who.${TOMI}' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: team.put }, timeout: 10000 }
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?w3=A&by=run&cut=1'
+- tapOn: { id: team.put }
+- scrollUntilVisible: { element: { id: team.conflict }, direction: UP, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: team.conflict }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: team-${L}-conflict-product
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?mend=1'
+- tapOn: { id: team.gotIt }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil:
+    { visible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*', timeout: 120000 }
+- takeScreenshot: team-${L}-offline-product
+- scrollUntilVisible: { element: { id: 'team.move.${C}' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'team.move.${C}' }
+- extendedWaitUntil: { visible: { id: 'team.need.${C}' }, timeout: 5000 }
+- takeScreenshot: team-${L}-offlineTried-product
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    { visible: '(?:Connected|Con conexión|En ligne|Com ligação).*', timeout: 120000 }

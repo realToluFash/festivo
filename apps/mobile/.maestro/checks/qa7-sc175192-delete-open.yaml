@@ -1,0 +1,20 @@
+# sc-175192 (qa7): an event's page › Delete event…, its confirmation open (the plain draft one, or the typed-name one with NAME typed when NAME is given), left for a TalkBack double-tap on Delete. Vars: EV, NAME (optional).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- scrollUntilVisible:
+    element: { id: 'events.delete' }
+    direction: DOWN
+    timeout: 30000
+    visibilityPercentage: 50
+- swipe: { start: '50%, 60%', end: '50%, 40%', duration: 400 }
+- tapOn: { id: 'events.delete' }
+- runFlow:
+    when: { true: '${NAME != null && NAME != ""}' }
+    commands:
+      - extendedWaitUntil: { visible: { id: 'events.deleteName' }, timeout: 15000 }
+      - tapOn: { id: 'events.deleteName' }
+      - inputText: ${NAME}
+      - runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
+      - assertVisible: { id: 'events.deleteGo', enabled: true }
+- takeScreenshot: delete-open

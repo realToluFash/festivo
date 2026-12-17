@@ -1,0 +1,34 @@
+# sc-3932: reopen Waiting for credits for ${EV} in ${ORIENT}, wait while the API is paused outside, then press Ask an owner twice.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.held'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.held'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held.askOwner'
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: 'sc3932.pause.now'
+    timeout: 12000
+    optional: true
+- tapOn:
+    id: 'messages.held.askOwner'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held'
+    timeout: 2000
+- takeScreenshot: sending-1-${ORIENT}
+- tapOn:
+    id: 'messages.held.askOwner'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held'
+    timeout: 2000
+- takeScreenshot: sending-2-${ORIENT}
