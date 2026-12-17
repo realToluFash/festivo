@@ -89,7 +89,7 @@ describe('a state link', () => {
     expect(startingDetails({ saved: 'CU' })).toMatchObject({ countryCode: 'CU', currency: 'USD' });
     expect(startingDetails({ saved: 'GB' })).toBe(UK_DETAILS);
     expect(startingDetails(null)).toBe(SAMPLE_DETAILS);
-    expect(SAMPLE_DETAILS.countryCode).toBe('NG');
+    expect(SAMPLE_DETAILS.countryCode).toBe('GB');
     expect(UK_DETAILS).toMatchObject({ countryCode: 'GB', currency: 'GBP' });
   });
 
@@ -127,16 +127,16 @@ describe('transferring ownership', () => {
 });
 
 describe('deleting the organisation', () => {
-  it('writes the restore deadline in Lagos’s zone, the day in the locale’s order and the time on the 24-hour clock', () => {
-    expect(spaced(restoreDeadline(NOV_4, 'en-US'))).toBe('Friday, Dec 4 at 10:15 WAT');
-    expect(spaced(restoreDeadline(NOV_4, 'en-GB'))).toBe('Friday 4 Dec at 10:15 WAT');
+  it('writes the restore deadline in London’s zone, the day in the locale’s order and the time on the 24-hour clock', () => {
+    expect(spaced(restoreDeadline(NOV_4, 'en-US'))).toBe('Friday, Dec 4 at 09:15 GMT');
+    expect(spaced(restoreDeadline(NOV_4, 'en-GB'))).toBe('Friday 4 Dec at 09:15 GMT');
   });
 
   it('writes the time as the API’s H:i, with no AM or PM, whatever the hour or the locale', () => {
     const evening = new Date('2026-11-04T20:05:00Z');
 
-    expect(spaced(restoreDeadline(evening, 'en-US'))).toBe('Friday, Dec 4 at 21:05 WAT');
-    expect(spaced(restoreDeadline(evening, 'en'))).toBe('Friday, Dec 4 at 21:05 WAT');
+    expect(spaced(restoreDeadline(evening, 'en-US'))).toBe('Friday, Dec 4 at 20:05 GMT');
+    expect(spaced(restoreDeadline(evening, 'en'))).toBe('Friday, Dec 4 at 20:05 GMT');
     expect(restoreDeadline(NOV_4, 'en-US')).not.toMatch(/AM|PM/u);
   });
 });

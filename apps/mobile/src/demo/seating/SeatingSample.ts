@@ -1,6 +1,6 @@
 import { PROPOSED, SECTION_COLOURS } from './SeatingTokens.ts';
 
-/** Seating A's sample, as seating-a-spec §8 has it: the wedding at The Landmark, counted as Messaging B counts it (142 invited, 96 coming). */
+/** Seating A's sample, as seating-a-spec §8 has it: the wedding at The Ashcombe Rooms, counted as Messaging B counts it (142 invited, 96 coming). */
 export type Kind = 'round' | 'rect' | 'head' | 'cocktail' | 'row' | 'single';
 export type ChairState = 'taken' | 'held' | 'empty' | 'unusable';
 
@@ -57,7 +57,7 @@ export interface Person {
 }
 
 export const ROOM = { name: 'Main hall', w: 2400, l: 1800 };
-export const VENUE = { name: 'The Landmark', town: 'London' };
+export const VENUE = { name: 'The Ashcombe Rooms', town: 'London' };
 export const ORG = 'Ire Events';
 /** Where Ire Events is based, as its settings hold it (sc-127585). */
 export const ORG_COUNTRY = 'GB';

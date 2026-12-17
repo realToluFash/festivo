@@ -262,7 +262,7 @@ describe('Before you come (sc-4329)', () => {
   it('counts each SMS’s own parts at its country’s rate, and each WhatsApp message at its country’s', () => {
     const plan = seed('live').plan;
     expect(beforeSms(plan)).toBe(
-      "Adaeze and Tobi: Adaeze and Tobi's wedding is on December 19, 2026, 16:00 at The Landmark. Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA",
+      "Adaeze and Tobi: Adaeze and Tobi's wedding is on December 19, 2026, 16:00 at The Ashcombe Rooms. Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA",
     );
     expect(smsParts(beforeSms(plan))).toBe(2);
     expect(smsParts(beforeSms(plan).replace("'", '’'))).toBe(3);

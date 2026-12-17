@@ -299,7 +299,7 @@ export function proposedFor(chip: 'reminder' | 'thanks', next: Next): Proposed {
 export const TYPED: Fields = {
   audience: COMING,
   subject: 'Parking on the day',
-  body: `${tokenText('Greeting')}, parking is on Marylebone Road. Doors open at 18:00.`,
+  body: `${tokenText('Greeting')}, parking is on Calder Street. Doors open at 18:00.`,
 };
 
 export function notRepliedCount(book: Book = BOOK): number {

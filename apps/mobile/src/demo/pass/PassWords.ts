@@ -4,7 +4,7 @@ import type { PrintPlatform } from './PassModel.ts';
 export const PW = {
   title: 'Pass · Main',
   happening: 'Happening now',
-  event: 'Adébáyọ̀ at 60 · Eko Hotel · started 19:00',
+  event: 'Adébáyọ̀ at 60 · The Kestrel Hotel · started 19:00',
   whenOnChip: 'Print when fired · On',
   tabs: ['To make', 'Plates up', 'All'],
   printing: 'Printing',

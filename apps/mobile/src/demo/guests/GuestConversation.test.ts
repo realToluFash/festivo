@@ -7,7 +7,7 @@ describe('Their conversation’s row on a guest’s page (sc-3976)', () => {
   it('keeps the message to many every guest had when no state changes it', () => {
     expect(conversationRowOf(null)).toEqual({
       title: '2 messages',
-      line: 'Parking at The Landmark · SMS · Delivered',
+      line: 'Parking at The Ashcombe Rooms · SMS · Delivered',
     });
   });
 

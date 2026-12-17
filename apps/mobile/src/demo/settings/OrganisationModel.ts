@@ -2,7 +2,7 @@ import { domainOf, normaliseDomain, type OrganisationDetails } from '@soirely/do
 
 import type { Picked } from '../../components/OrganisationPicker.tsx';
 import type { CardSaid } from '../../kit/organisationSave.ts';
-import { writtenTime } from '../clock.ts';
+import { writtenTime, zoneName } from '../clock.ts';
 import { SAMPLE } from '../samples.ts';
 import type { LeadsCheckStart } from './leadsCheck.ts';
 import { ASKING, type HandoverStart } from './MembersSample.ts';
@@ -281,10 +281,10 @@ export const RETRY_MS = 1500;
 /** Ire Events' details, as the board drew them; the contact is at the demo's own domain. */
 export const SAMPLE_DETAILS: OrganisationDetails = {
   name: SAMPLE.organisation,
-  countryCode: 'NG',
+  countryCode: 'GB',
   contactAddress: 'hello@ire.events',
-  currency: 'NGN',
-  timezone: 'Africa/Lagos',
+  currency: 'GBP',
+  timezone: 'Europe/London',
   locale: 'en',
 };
 
@@ -351,7 +351,7 @@ export const CANDIDATES = MEMBERS.filter(
 export const DELETE_COUNTS = { events: 4, guests: 512, members: 8 } as const;
 export const RESTORE_DAYS = 30;
 
-/** Thirty days on in Lagos, the day in the locale's order and the time as the API writes it, `H:i`: Friday, Dec 4 at 10:15 WAT. */
+/** Thirty days on in London, the day in the locale's order, the time as the API writes it, `H:i`, and the zone as the server names it on that date: Friday, Dec 4 at 09:15 GMT. */
 export function restoreDeadline(now: Date, locale: string): string {
   const zone = SAMPLE_DETAILS.timezone;
   const at = new Date(now.getTime() + RESTORE_DAYS * 24 * 60 * 60 * 1000);
@@ -361,7 +361,7 @@ export function restoreDeadline(now: Date, locale: string): string {
     day: 'numeric',
     timeZone: zone,
   });
-  return `${day.format(at)} at ${writtenTime(at, locale, zone)} WAT`;
+  return `${day.format(at)} at ${writtenTime(at, locale, zone)} ${zoneName(at, zone)}`;
 }
 
 const LINK_KEYS = ['7f3k9q', 'm2w8xd', 'q9h4tz', 'c6r1vb', 'x3n7pk'] as const;

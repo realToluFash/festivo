@@ -46,7 +46,7 @@ export const EVENTS: Record<EventKey, SampleEvent> = {
     name: 'Adaeze & Tunde’s wedding',
     first: '2026-11-05',
     last: '2026-11-07',
-    place: 'The Landmark, London',
+    place: 'The Ashcombe Rooms, London',
     draft: false,
     mesh: 'rose',
   },

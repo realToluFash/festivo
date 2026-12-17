@@ -86,8 +86,8 @@ describe('Members in the demo', () => {
   });
 
   it('writes deadlines in the organisation’s zone, on the 24-hour clock in every locale', () => {
-    expect(us.deadline(DEADLINES.lucia)).toBe('Monday, Nov 16 at 09:12 WAT');
-    expect(gb.deadline(DEADLINES.marta)).toBe('Wednesday 11 Nov at 10:00 WAT');
+    expect(us.deadline(DEADLINES.lucia)).toBe('Monday, Nov 16 at 09:12 GMT');
+    expect(gb.deadline(DEADLINES.marta)).toBe('Wednesday 11 Nov at 10:00 GMT');
   });
 
   it('holds three roles: Folake owns, Julien is an admin, and everyone else a member', () => {
@@ -234,7 +234,7 @@ describe('Members in the demo', () => {
     });
     expect(card('open')).toMatchObject({
       says: 'Your claim is open',
-      line: 'We check every hour until Wednesday, Nov 11 at 09:41 WAT.',
+      line: 'We check every hour until Wednesday, Nov 11 at 09:41 GMT.',
       step: { label: 'Check record' },
     });
     expect(card('withdrawn').says).toBe('You withdrew your claim');
@@ -255,16 +255,16 @@ describe('Members in the demo', () => {
     };
     expect(at('claimFound')).toMatchObject({
       says: 'Record found',
-      line: 'Ownership passes to you on Friday, Nov 13 at 09:41 WAT.',
+      line: 'Ownership passes to you on Friday, Nov 13 at 09:41 GMT.',
       step: null,
     });
     expect(at('claimTheirs')).toMatchObject({
       says: 'Ana Souza is becoming the owner',
-      line: 'Their DNS record has not been found yet. Without it, the claim lapses on Sunday, Nov 15 at 16:20 WAT.',
+      line: 'Their DNS record has not been found yet. Without it, the claim lapses on Sunday, Nov 15 at 16:20 GMT.',
       step: null,
     });
     expect(at('claimTheirsFound').line).toBe(
-      'Their record is found. Ownership passes on Thursday, Nov 12 at 16:20 WAT.',
+      'Their record is found. Ownership passes on Thursday, Nov 12 at 16:20 GMT.',
     );
     expect(at('claimStopped')).toMatchObject({
       says: 'You stopped Ana Souza’s claim',
@@ -294,10 +294,10 @@ describe('Members in the demo', () => {
     const waiting = start.people.filter((one) => one.status === 'pendingApproval');
     expect(waiting.map(({ name }) => name)).toEqual(['Lucía Gómez', 'Kwame Asante']);
     expect(waitingFoot(waiting.slice(0, 1), us)).toBe(
-      'Removed on Monday, Nov 16 at 09:12 WAT if nobody answers.',
+      'Removed on Monday, Nov 16 at 09:12 GMT if nobody answers.',
     );
     expect(waitingFoot(waiting, us)).toBe(
-      'Each request is removed if nobody answers. Lucía Gómez’s is first, on Monday, Nov 16 at 09:12 WAT.',
+      'Each request is removed if nobody answers. Lucía Gómez’s is first, on Monday, Nov 16 at 09:12 GMT.',
     );
     expect(removesAt(waiting[1]?.id ?? '')).toBe(DEADLINES.kwame);
     expect(membersCard({ ...plainCard, people: start.people })).toMatchObject({

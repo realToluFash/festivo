@@ -59,7 +59,7 @@ export interface NewTyped {
   currency: string;
 }
 
-export const ORG_DEFAULTS = { timeZone: 'Africa/Lagos', currency: 'NGN' };
+export const ORG_DEFAULTS = { timeZone: 'Europe/London', currency: 'GBP' };
 
 export const BLANK: NewTyped = {
   name: '',
@@ -88,9 +88,9 @@ export const FILLED: NewTyped = {
   described: '',
   start: { date: '2027-03-13', time: '14:00' },
   end: { date: '2027-03-13', time: '23:00' },
-  venueName: 'Eko Hotel',
-  venueAddress: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-  note: 'Use the hotel’s main entrance on Adetokunbo Ademola Street. Parking is in the hotel’s car park.',
+  venueName: 'The Ashcombe Rooms',
+  venueAddress: '14 Wrenfield Square, London W1',
+  note: ARRIVAL_NOTE,
   ...ORG_DEFAULTS,
 };
 
@@ -115,11 +115,6 @@ const SKIPPED: NewTyped = {
   hosts: [{ key: 0, name: 'Ireti Adeyemi' }],
   start: { date: '2027-03-28', time: '01:30' },
   end: { date: '2027-03-28', time: '05:00' },
-  venueName: 'The Landmark',
-  venueAddress: '222 Marylebone Road, London NW1 6JQ',
-  note: ARRIVAL_NOTE,
-  timeZone: 'Europe/London',
-  currency: 'GBP',
 };
 
 export const MOVED: NewTyped = {

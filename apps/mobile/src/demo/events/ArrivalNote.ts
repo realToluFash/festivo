@@ -1,11 +1,11 @@
 export const NOTE_MOST = 500;
 
 export const ARRIVAL_NOTE =
-  'Use the side entrance on Marylebone Road. The front doors open at 17:30.\nThere is no parking at The Landmark: the nearest car park is on Old Marylebone Road.';
+  'Use the side entrance on Wrenfield Mews. The front doors open at 17:30.\nThere is no parking at The Ashcombe Rooms: the nearest car park is on Calder Street.';
 
 export const WIDE_NOTE = (
-  'https://www.google.com/maps/dir/?api=1&destination=The+Landmark+side+entrance&travelmode=transit&waypoints=' +
-  'Marylebone+Station%2C+London%7C'.repeat(20)
+  'https://www.google.com/maps/dir/?api=1&destination=The+Ashcombe+Rooms+side+entrance&travelmode=transit&waypoints=' +
+  'Wrenfield+Square%2C+London%7C'.repeat(20)
 ).slice(0, NOTE_MOST);
 
 export const LONG_NOTE =

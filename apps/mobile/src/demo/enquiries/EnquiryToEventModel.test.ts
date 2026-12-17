@@ -75,11 +75,11 @@ describe('filledFrom', () => {
       described: '',
       start: { date: '2027-02-14', time: '' },
       end: { date: '2027-02-14', time: '' },
-      venueName: 'Victoria Island, Lagos',
+      venueName: 'Clapham, London',
       venueAddress: '',
       note: '',
-      timeZone: 'Africa/Lagos',
-      currency: 'NGN',
+      timeZone: 'Europe/London',
+      currency: 'GBP',
       lead: 'Tunde Bakare',
       currencyFrom: 'budget',
     });
@@ -93,7 +93,7 @@ describe('filledFrom', () => {
       start: { date: '', time: '' },
       end: { date: '', time: '' },
       venueName: '',
-      currency: 'NGN',
+      currency: 'GBP',
       lead: null,
       currencyFrom: 'organisation',
     });
@@ -125,7 +125,7 @@ describe('filledFrom', () => {
 
     expect(long.name).toBe(`${LONG_CLIENT} · Religious celebra`);
     expect(long.venueName).toBe(
-      'The Civic Centre, Ozumba Mbadiwe Avenue, Victoria Island, Lagos, the main hall and the garden behind it, with the marque',
+      'The Civic Hall, Wrenfield Square, Southwark, London, the main hall and the walled garden behind it, with the marquee on',
     );
     expect(long.hosts).toEqual([
       { key: 0, name: `Oluwaseun Adebayo-Williams & Chiamaka Nwosu-Okonkwo, bride ${BRIDE}` },
@@ -140,7 +140,7 @@ describe('filledFrom', () => {
 
   it('falls back to the organisation’s currency when the budget’s is not offered', () => {
     expect(fill(EVENT_ENQUIRIES.kenji)).toMatchObject({
-      currency: 'NGN',
+      currency: 'GBP',
       currencyFrom: 'organisation',
     });
   });

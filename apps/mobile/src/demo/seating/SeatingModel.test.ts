@@ -1292,11 +1292,11 @@ describe('the room and the plan', () => {
   });
 
   it('says why the sizes are in metres or feet, and the plan’s other settled words', () => {
-    expect(say.startLine('The Landmark', 'London', 'Ire Events')).toBe(
-      'At The Landmark, London. Sizes are in metres, the units used where Ire Events is based.',
+    expect(say.startLine('The Ashcombe Rooms', 'London', 'Ire Events')).toBe(
+      'At The Ashcombe Rooms, London. Sizes are in metres, the units used where Ire Events is based.',
     );
-    expect(say.startLineFeet('The Landmark', 'London', 'Ire Events')).toBe(
-      'At The Landmark, London. Sizes are in feet and inches, the units used where Ire Events is based.',
+    expect(say.startLineFeet('The Ashcombe Rooms', 'London', 'Ire Events')).toBe(
+      'At The Ashcombe Rooms, London. Sizes are in feet and inches, the units used where Ire Events is based.',
     );
     expect(W.readOnly).toBe('You can view and print this plan, but not change it.');
     expect(W.failed).toBe('Could not load the seating plan.');
