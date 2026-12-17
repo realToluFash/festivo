@@ -1,4 +1,4 @@
-# sc-183559 (qa6): iPad, keys up in a follow-up, one tap on a Cancelled New row, then one tap on a regular row. ORIENT, LAYOUT; EV, FIRSTTITLE, PROXY, DELAY, WAITS, AT as _qa8-sc173263-cancel-one.
+# sc-183559 (qa6): iPad, keys up in a follow-up, one tap on a Cancelled New row, then one tap on a regular row. ORIENT, LAYOUT; EV_FU (an event with a sent conversation to follow up, in place of EV), FIRSTTITLE, PROXY, DELAY, WAITS, AT as _qa8-sc173263-cancel-one.
 appId: host.exp.Exponent
 onFlowComplete:
   - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}

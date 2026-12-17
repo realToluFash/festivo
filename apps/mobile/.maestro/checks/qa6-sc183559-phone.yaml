@@ -50,7 +50,7 @@ onFlowComplete:
 - inputText: The gate code is 1904.
 - assertVisible:
     id: messages.body
-    text: '.*The gate code is 1904..*'
+    text: '.*The gate code is 1904\..*'
 - tapOn:
     id: messages.send
 - extendedWaitUntil:
