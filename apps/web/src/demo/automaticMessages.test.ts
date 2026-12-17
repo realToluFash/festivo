@@ -21,13 +21,16 @@ import {
   planned,
   press,
   pressPaid,
+  pressWhatsApp,
   publish,
   reminderSms,
   remindersCheck,
   remindersCredits,
   remindersLine,
   remindersTick,
+  remindersWhatsAppCredits,
   rowOf,
+  whatsAppCheck,
   seed,
   unavailable,
   waiting,
@@ -472,5 +475,100 @@ describe('Reminders to answer by SMS only when the host ticks it (sc-163997)', (
     expect(on.paid).toBe(false);
     expect(on.said).toBe('Also by SMS is on.');
     expect(pressPaid(on, 'reminders').said).toBe('Also by SMS is off.');
+  });
+});
+
+describe('Reminders to answer by WhatsApp (sc-181859)', () => {
+  it('adds a third switch, Also by WhatsApp, off by default, its figure one Utility message a guest a day', () => {
+    expect(rowOf(seed('live'), 'reminders').whatsApp).toEqual({
+      name: 'Also by WhatsApp',
+      on: false,
+      live: true,
+      credits: 'About 12 credits',
+    });
+    expect(rowOf(seed('remindersWhatsAppOn'), 'reminders').whatsApp?.on).toBe(true);
+    expect(rowOf(seed('remindersWhatsAppOn'), 'reminders').whatsApp?.credits).toBe(
+      'About 12 credits',
+    );
+  });
+
+  it('keeps each channel’s figure to its own guests: SMS’s 256 is unchanged by WhatsApp', () => {
+    const both = rowOf(seed('remindersPaidBoth'), 'reminders');
+
+    expect(both.paid?.credits).toBe('About 256 credits');
+    expect(both.whatsApp?.credits).toBe('About 12 credits');
+    expect(remindersWhatsAppCredits(seed('live').plan)).toBe(12);
+  });
+
+  it('shows the switch with no figure at a calculated 0', () => {
+    expect(rowOf(seed('remindersWhatsAppNone'), 'reminders').whatsApp).toEqual({
+      name: 'Also by WhatsApp',
+      on: false,
+      live: true,
+      credits: null,
+    });
+  });
+
+  it('cannot be turned on while its figure loads or cannot be worked out, and can always be turned off', () => {
+    const loading = seed('remindersWhatsAppLoading');
+    const off = seed('remindersWhatsAppUnavailable');
+    const on = seed('remindersWhatsAppUnavailableOn');
+
+    expect(rowOf(loading, 'reminders').whatsApp).toMatchObject({
+      live: false,
+      credits: null,
+      note: 'Working out credits…',
+    });
+    expect(pressWhatsApp(loading)).toBe(loading);
+    expect(pressWhatsApp(off)).toBe(off);
+    expect(rowOf(on, 'reminders').whatsApp).toMatchObject({
+      live: true,
+      note: 'Credits can’t be worked out just now.',
+    });
+    expect(pressWhatsApp(on).remindersWhatsApp).toBe(false);
+  });
+
+  it('turns on and off with no confirm, leaving SMS and Before you come as they were', () => {
+    const on = pressWhatsApp(seed('live'));
+
+    expect(on.remindersWhatsApp).toBe(true);
+    expect(on.remindersSms).toBe(false);
+    expect(on.paid).toBe(false);
+    expect(on.said).toBe('Also by WhatsApp is on.');
+    expect(pressWhatsApp(on).said).toBe('Also by WhatsApp is off.');
+  });
+
+  it('stays with Reminders to answer off while a saved ask is due, counting that ask alone', () => {
+    const row = rowOf(seed('remindersFollowUp'), 'reminders');
+
+    expect(row.shownOn).toBe(false);
+    expect(row.paid).toBeNull();
+    expect(row.whatsApp).toEqual({
+      name: 'Also by WhatsApp',
+      on: true,
+      live: true,
+      credits: 'About 2 credits',
+    });
+    expect(row.savedAsk).toBe(
+      '1 guest who chose when to be asked again still gets it on Saturday, Dec 5.',
+    );
+    expect(rowOf(seed('oneOff'), 'reminders').whatsApp).toBeNull();
+  });
+
+  it('shows the checkbox while off, the line while on, and neither at 0, with reminders off or without messages.manage', () => {
+    expect(whatsAppCheck(12, 1, true, false).tick).toEqual({
+      label: 'Also send Reminders to answer by WhatsApp',
+      cost: 'Up to about 12 credits if nobody answers.',
+      missed: 'Without WhatsApp, 1 guest with no email address will miss these reminders.',
+    });
+    expect(whatsAppCheck(12, 0, true, false).tick?.missed).toBeNull();
+    expect(whatsAppCheck(12, 0, true, true)).toEqual({
+      line: 'Reminders to answer by WhatsApp use up to about 12 credits if nobody answers.',
+      tick: null,
+    });
+    const none = { line: null, tick: null };
+    expect(whatsAppCheck(0, 1, true, false)).toEqual(none);
+    expect(whatsAppCheck(12, 1, false, false)).toEqual(none);
+    expect(whatsAppCheck(12, 1, true, false, false)).toEqual(none);
   });
 });

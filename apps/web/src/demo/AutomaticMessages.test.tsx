@@ -592,3 +592,50 @@ describe('Reminders to answer’s Also by SMS and its figure (sc-5937, sc-163997
     expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
   });
 });
+
+describe('Reminders to answer by WhatsApp (sc-181859)', () => {
+  const whatsApp = () => screen.getByRole('switch', { name: 'Also by WhatsApp' });
+  const figure = () => document.getElementById('am-reminders-whatsapp-credits')?.textContent;
+
+  it('sits under Also by SMS, off, with its own figure, and turns on without asking', async () => {
+    await open('live');
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+    expect(figure()).toBe('About 12 credits');
+    fireEvent.click(whatsApp());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(whatsApp().getAttribute('aria-checked')).toBe('true');
+    expect(toggle('Also by SMS').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('Also by WhatsApp is on.')).toBeTruthy();
+  });
+
+  it('cannot be turned on while its figure cannot be worked out, and can be turned off', async () => {
+    await open('remindersWhatsAppUnavailable');
+    expect(figure()).toBe('Credits can’t be worked out just now.');
+    fireEvent.click(whatsApp());
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+    cleanup();
+    await open('remindersWhatsAppUnavailableOn');
+    fireEvent.click(whatsApp());
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('stays with Reminders to answer off while a saved ask is due, so it can be withdrawn', async () => {
+    await open('remindersFollowUp');
+    expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
+    expect(
+      screen.getByText(
+        '1 guest who chose when to be asked again still gets it on Saturday, Dec 5.',
+      ),
+    ).toBeTruthy();
+    expect(figure()).toBe('About 2 credits');
+    fireEvent.click(whatsApp());
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('is read-only without messages.manage', async () => {
+    await open('remindersFollowUpViewOnly');
+    fireEvent.click(whatsApp());
+    expect(whatsApp().getAttribute('aria-checked')).toBe('true');
+  });
+});
