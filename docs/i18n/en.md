@@ -66,6 +66,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Individual answer in Messages** (sc-188083, `web|mobile:eventMessages.onGuestPage`). Use “On the guest’s page” under an answer in an individual conversation. Group receipts use “On their page”.
+
 - **Recorded notices in Who it reached** (sc-187811). The empty state covers notices recorded
   in person or through the WhatsApp action. The row puts the localised clock time or date and
   time after a middle dot.
