@@ -197,6 +197,12 @@ export const LW = {
   notSent: 'Not sent. Try again in a moment.',
   limited: (time: string) => `Not sent. Try again at ${time}.`,
   inApp: 'The plan cannot be changed in the app.',
+  /** Compare plans' own words in the cutoff (sc-181853, planAndBilling.compare.renewingLine). */
+  renewing:
+    'Your renewal is being processed. You can change plans once renewal finishes and your subscription is active.',
+  /** Plan and billing's scheduled line (planAndBilling.…moving), and its page, where Keep sits. */
+  moving: (date: string) => `Moving to Free on ${date}.`,
+  toBilling: 'Plan and billing',
   back: {
     liveEvents: 'Back to the draft',
     guestAdded: 'Back to the form',
@@ -403,6 +409,26 @@ export function refusedOn(limit: Limit): string {
   }
 }
 
+/** Where the shared billing rules withhold a paid-plan move (sc-181853): the renewal cutoff, or a cancellation to Free already scheduled. */
+export type Withheld = 'renewing' | 'cancelling';
+
+/** The sample's period end, when a scheduled cancellation takes the organisation to Free. */
+export const CANCELS_ON = '2027-01-08';
+
+export function cancelsOnText(day = CANCELS_ON): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** A scheduled cancellation wins over the cutoff, as Plan and billing shows its scheduled status in both. */
+export function withheldLine(withheld: Withheld): string {
+  return withheld === 'cancelling' ? LW.moving(cancelsOnText()) : LW.renewing;
+}
+
 export interface LimitState {
   limit: Limit;
   role: Role;
@@ -415,6 +441,8 @@ export interface LimitState {
   on?: OrgPlan;
   /** False where the organisation's country is `sold: false` in countries.yaml. */
   sold?: boolean;
+  /** The move up withheld by the billing rules (sc-181860, dev4's #186297). */
+  withheld?: Withheld;
 }
 
 const STATES = {
@@ -455,6 +483,34 @@ const STATES = {
   liveSoloOther: { limit: 'liveEvents', role: 'other', ask: { now: 'ready' }, on: 'solo' },
   liveAgency: { limit: 'liveEvents', role: 'manage', ask: { now: 'ready' }, on: 'agency' },
   inviteSolo: { limit: 'seatInvite', role: 'manage', ask: { now: 'ready' }, on: 'solo' },
+  liveSoloRenewing: {
+    limit: 'liveEvents',
+    role: 'manage',
+    ask: { now: 'ready' },
+    on: 'solo',
+    withheld: 'renewing',
+  },
+  liveSoloCancelling: {
+    limit: 'liveEvents',
+    role: 'manage',
+    ask: { now: 'ready' },
+    on: 'solo',
+    withheld: 'cancelling',
+  },
+  inviteSoloRenewing: {
+    limit: 'seatInvite',
+    role: 'manage',
+    ask: { now: 'ready' },
+    on: 'solo',
+    withheld: 'renewing',
+  },
+  inviteSoloCancelling: {
+    limit: 'seatInvite',
+    role: 'manage',
+    ask: { now: 'ready' },
+    on: 'solo',
+    withheld: 'cancelling',
+  },
   inviteAgency: { limit: 'seatInvite', role: 'manage', ask: { now: 'ready' }, on: 'agency' },
   liveNotSold: { limit: 'liveEvents', role: 'manage', ask: { now: 'ready' }, sold: false },
   inviteSoloNotSold: {
@@ -524,6 +580,10 @@ export const LIMIT_PAGES: readonly {
       at('liveSolo', 'Solo at 10 live events, billing.manage: Agency allows 30, Move to Agency…'),
       at('liveSoloOther', 'Solo at 10 live events, anyone else: Agency named, Ask an owner'),
       at('inviteSolo', 'Solo at 3 team seats: Agency allows 10, Move to Agency…'),
+      at('liveSoloRenewing', 'Solo at 10 live events, in the renewal cutoff: why, no button'),
+      at('liveSoloCancelling', 'Solo at 10 live events, a cancellation scheduled: Moving to Free'),
+      at('inviteSoloRenewing', 'Solo at 3 team seats, in the renewal cutoff: why, no button'),
+      at('inviteSoloCancelling', 'Solo at 3 team seats, a cancellation scheduled: Moving to Free'),
       at('liveAgency', 'Agency at 30 live events: Enterprise, Change plan'),
       at('inviteAgency', 'Agency at 10 team seats: Enterprise, Change plan'),
       at('liveNotSold', 'Free, paid plans not sold here: Solo named, Talk to us'),
