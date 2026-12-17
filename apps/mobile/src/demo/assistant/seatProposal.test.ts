@@ -199,13 +199,18 @@ describe('the card', () => {
   });
 
   it('says both receipts in French beside Annuler, as the app’s fr.json words them', () => {
+    const words = (
+      JSON.parse(readFileSync(join('src', 'i18n', 'locales', 'fr.json'), 'utf8')) as {
+        seatAssist: Record<string, string>;
+      }
+    ).seatAssist;
     const card = proposalFor(plan(), 'everyone');
     expect(accept(plan(), card, 't8', SP_FR)?.words).toBe(
-      'Placés à Table 8\u00a0: 3. Les invités ne sont prévenus que lorsque vous leur écrivez.',
+      words['seatedAt_other']?.replace('{{table}}', 'Table 8').replace('{{count, number}}', '3'),
     );
     const changed = seatedOn(plan(), colleagueSeats(plan(), 't8'));
     expect(accept(changed, card, null, SP_FR)?.words).toBe(
-      'Placés\u00a0: 6 invités à 2 tables. Table 8 a changé depuis la proposition. Redemandez-moi pour Table 8.',
+      `${words['seatedAll']?.replace('{{guests}}', '6 invités').replace('{{tables}}', '2 tables')} Table 8 a changé depuis la proposition. Redemandez-moi pour Table 8.`,
     );
     expect(SP_FR.undo).toBe('Annuler');
     expect(seatStart('seatAcceptedFr')).toMatchObject({ fr: true });

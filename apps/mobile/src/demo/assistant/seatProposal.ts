@@ -108,7 +108,6 @@ export const SP_FR = {
   undo: 'Annuler',
 } as const;
 
-/** The words of the message after Accept or Accept all and its Undo, in the app's language (sc-147449, 17 Dec). */
 export interface ReceiptWords {
   seatedAt: (n: number, table: string) => string;
   seatedAll: (guests: number, tables: number) => string;
