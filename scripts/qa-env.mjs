@@ -917,9 +917,10 @@ export function physicalSize(wmSize) {
   return found ? { width: Number(found[1]), height: Number(found[2]) } : null;
 }
 
+// A tablet's dump lists unused input devices with a zeroed viewport (displayId=-1) first; skip them.
 export function surfaceOrientation(dumpsysInput) {
   const found =
-    /Viewport INTERNAL:[^\n]*\borientation=([0-3])/.exec(dumpsysInput ?? '') ??
+    /Viewport INTERNAL: displayId=\d+[^\n]*\borientation=([0-3])/.exec(dumpsysInput ?? '') ??
     /SurfaceOrientation: ([0-3])/.exec(dumpsysInput ?? '');
   return found ? Number(found[1]) : 0;
 }

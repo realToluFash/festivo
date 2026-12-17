@@ -1508,6 +1508,12 @@ describe('a release build', () => {
         '  Viewport INTERNAL: displayId=0, uniqueId=local:1, orientation=3, logicalFrame=[0, 0, 1600, 2560]\n',
       ),
     ).toBe(3);
+    expect(
+      surfaceOrientation(
+        'Viewport INTERNAL: displayId=-1, uniqueId=, port=<none>, orientation=0, densityDpi=65535\n' +
+          'Viewport INTERNAL: displayId=0, uniqueId=local:1, port=0, orientation=1, densityDpi=320\n',
+      ),
+    ).toBe(1);
     expect(surfaceOrientation('error: no devices')).toBe(0);
     expect(surfaceOrientation(null)).toBe(0);
   });
