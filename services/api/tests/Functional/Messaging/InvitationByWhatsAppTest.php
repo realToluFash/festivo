@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Billing\Meter\WhatsAppPriceBook;
 use App\Domain\Messaging\Conversations\InboundReceiver;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\WhatsApp\WhatsAppSubsidy;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -33,6 +35,10 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
@@ -42,6 +48,7 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Uid\Uuid;
 
 /** sc-45251: the invitation goes by WhatsApp to guests who agreed, in Soirely's approved template, priced at the category Meta approved it in. */
 final class InvitationByWhatsAppTest extends ApiTestCase
@@ -501,6 +508,8 @@ final class InvitationByWhatsAppTest extends ApiTestCase
     #[TestWith(['credits'])]
     #[TestWith(['stopped'])]
     #[TestWith(['failed'])]
+    #[TestWith(['subsidised'])]
+    #[TestWith(['subsidised-failed'])]
     public function aTapRecordsEvenWhenItsConfirmationCannotReachTheGuest(string $case): void
     {
         $guest = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN));
@@ -513,20 +522,41 @@ final class InvitationByWhatsAppTest extends ApiTestCase
 
         if ('stopped' === $case) {
             $this->stopped($guest);
-        } elseif ('credits' === $case) {
+        }
+
+        if ('failed' !== $case) {
+            self::putStandIn();
             $this->setCredits(0);
+        }
+
+        if ('credits' === $case) {
+            $this->seedSubsidySpend(WhatsAppSubsidy::CAP_MICRO_DOLLARS);
         }
 
         $credits = $this->credits();
         $this->tap('tap-refusal', self::NIGERIAN, $sent['message']->quickReplies[0]);
         $this->work();
 
-        if ('failed' === $case) {
-            self::assertCount(1, $sender->sessionTexts);
-            $this->report($sender->sessionTexts[0]['id'], 'failed', null);
-        } else {
+        if ('credits' === $case || 'stopped' === $case) {
             self::assertSame([], $sender->sessionTexts);
+        } else {
+            self::assertCount(1, $sender->sessionTexts);
+            $id = $sender->sessionTexts[0]['id'];
+            $this->report($id, 'sent', 'subsidised' === $case ? 'marketing' : 'service');
+            $this->report($id, 'subsidised' === $case ? 'delivered' : 'failed', null);
+            $this->report($id, 'sent', 'service');
         }
+
+        $charges = self::service(Connection::class)->fetchFirstColumn(
+            'SELECT cost_micro_dollars FROM whatsapp_subsidised_messages WHERE month = :month',
+            ['month' => '2026-11'],
+        );
+        self::assertSame(match ($case) {
+            'credits' => [WhatsAppSubsidy::CAP_MICRO_DOLLARS],
+            'subsidised' => [60_000],
+            'subsidised-failed' => [0],
+            default => [],
+        }, $charges);
 
         self::assertSame('credits' === $case ? ['tap-refusal'] : [], $sender->read);
         self::assertSame($credits, $this->credits());
@@ -539,16 +569,19 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         self::assertSame(match ($case) {
             'credits' => ['not_sent', 'no_credits'],
             'stopped' => ['not_sent', 'opted_out'],
+            'subsidised' => ['delivered', null],
             default => ['bounced', null],
         }, [$receipt['state'], $receipt['reason']]);
     }
 
     #[Test]
-    #[TestWith(['coming'])]
-    #[TestWith(['closed'])]
-    #[TestWith(['removed'])]
-    #[TestWith(['waiting'])]
-    public function aTapRespectsTheReplyAndConversationAlreadyOnTheGuest(string $case): void
+    #[TestWith(['coming', false])]
+    #[TestWith(['coming', true])]
+    #[TestWith(['closed', false])]
+    #[TestWith(['closed', true])]
+    #[TestWith(['removed', false])]
+    #[TestWith(['waiting', false])]
+    public function aTapRespectsTheReplyAndConversationAlreadyOnTheGuest(string $case, bool $subsidised): void
     {
         $id = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN));
         $sender = self::service(RecordingWhatsAppSender::class);
@@ -571,8 +604,17 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         }
         self::em()->flush();
 
+        if ($subsidised) {
+            self::putStandIn();
+            $this->setCredits(0);
+        }
+
         $this->tap('tap-case', self::NIGERIAN, $delivery['message']->quickReplies[0]);
         $this->work();
+        if ($subsidised) {
+            self::assertSame(0, $this->credits());
+        }
+
         self::em()->clear();
         self::assertSame(match ($case) {
             'coming' => GuestReply::Coming,
@@ -632,7 +674,9 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         if ('waiting' === $case) {
             self::service(InboundReceiver::class)->whatsApp(self::NIGERIAN, 'Can I park nearby?', 'pause-parking-question', $invitation['id']);
         } elseif ('credits' === $case) {
+            self::putStandIn();
             $this->setCredits(0);
+            $this->seedSubsidySpend(WhatsAppSubsidy::CAP_MICRO_DOLLARS);
         } elseif ('stopped' === $case) {
             $this->stopped($id);
         }
@@ -743,6 +787,7 @@ final class InvitationByWhatsAppTest extends ApiTestCase
     public function withTooFewCreditsItIsHeldAndTheEmailStillGoes(): void
     {
         $emeka = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN));
+        self::putStandIn();
         $this->setCredits(0);
         $check = $this->check(['email', 'whatsapp']);
         self::assertSame([1, 1], [$check['toldByWhatsApp'], $check['whatsAppHeld']], Json\encode($check));
@@ -754,12 +799,102 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         self::assertCount(1, $emails);
         self::assertContains([$emeka, 'whatsapp', 'queued', null], self::deliveryStates($this->shown($id)));
         self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertFalse(self::service(Connection::class)->fetchOne('SELECT 1 FROM whatsapp_subsidised_messages'));
 
         $this->setCredits(100000);
         self::mockTime(new DateTimeImmutable('2026-11-21T15:21:30+00:00'));
         $this->work();
 
         self::assertSame([self::NIGERIAN], Vec\map(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): string => $sent['to']));
+    }
+
+    #[Test]
+    public function theSubsidyCountsTheBilledCountryAndReopensInTheNextUtcMonth(): void
+    {
+        self::putStandIn();
+        $guest = $this->agreed($this->add('Oliver Grant', self::CANADIAN));
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->approved['soirely_invitation_answers_no_date'] = ['en' => WhatsAppCategory::Utility];
+        $this->send(['whatsapp']);
+        $this->work();
+        $invitation = $sender->templates[0];
+        $this->report($invitation['id'], 'delivered', 'utility');
+
+        $this->setCredits(0);
+        $this->seedSubsidySpend(49_993_200);
+        $logger = self::serviceById('logger', Logger::class);
+        $log = new TestHandler();
+        $logger->pushHandler($log);
+        $connection = self::service(Connection::class);
+        self::mockTime(new DateTimeImmutable('2026-12-01T00:59:00+01:00'));
+
+        $this->tap('cap-first', self::CANADIAN, $invitation['message']->quickReplies[0]);
+        $this->work();
+        self::assertCount(1, $sender->sessionTexts);
+
+        $this->tap('cap-repeat', self::CANADIAN, $invitation['message']->quickReplies[0]);
+        $this->work();
+        self::assertCount(2, $sender->sessionTexts);
+        self::assertStringContainsString('already down', $sender->sessionTexts[1]['text']);
+        self::assertSame([null, null], $connection->fetchFirstColumn("SELECT cost_micro_dollars FROM whatsapp_subsidised_messages WHERE country = 'CA' AND month = '2026-11'"));
+
+        $this->report($sender->sessionTexts[0]['id'], 'delivered', 'marketing');
+        self::assertSame(
+            ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'country' => 'CA', 'month' => '2026-11', 'billed_category' => 'marketing', 'cost_micro_dollars' => 25_000],
+            $connection->fetchAssociative("SELECT organisation_id, country, month, billed_category, cost_micro_dollars FROM whatsapp_subsidised_messages WHERE country = 'CA' AND billed_category = 'marketing'"),
+        );
+
+        $startedAgain = new WhatsAppSubsidy($connection, self::service(WhatsAppPriceBook::class), $logger);
+        $repeatDelivery = Type\string()->coerce($connection->fetchOne(
+            'SELECT id FROM notification_deliveries WHERE provider_message_id = ?',
+            [$sender->sessionTexts[1]['id']],
+        ));
+        $startedAgain->report($repeatDelivery, false, WhatsAppCategory::Service, true);
+        self::assertSame(3_400, $connection->fetchOne('SELECT cost_micro_dollars FROM whatsapp_subsidised_messages WHERE delivery_id = ?', [$repeatDelivery]));
+        self::assertFalse($startedAgain->reserve(Uuid::v7()->toRfc4122(), $this->organisation->getId(), 'CA', new DateTimeImmutable('2026-11-30T23:59:30Z')));
+
+        $this->tap('cap-floor', self::CANADIAN, $invitation['message']->quickReplies[1]);
+        $this->work();
+        self::assertCount(2, $sender->sessionTexts);
+        self::assertSame(['cap-floor'], $sender->read);
+        self::em()->clear();
+        self::assertSame(GuestReply::Maybe, $this->guest($guest)->getReply());
+        $messages = $this->as('GET', '/api/events/' . $this->eventId . '/conversations/guest:' . $guest);
+        $taps = Vec\filter(self::rows($messages['items']), static fn (array $item): bool => 'whatsappTap' === $item['type']);
+        self::assertContains(['not_sent', 'no_credits', null], Vec\map($taps, static function (array $item): array {
+            $receipt = Type\dict(Type\string(), Type\mixed())->coerce($item['receipt']);
+
+            return [$receipt['state'], $receipt['reason'], $receipt['held']];
+        }));
+
+        self::mockTime(new DateTimeImmutable('2026-12-01T00:00:00Z'));
+        $this->tap('next-month', self::CANADIAN, $invitation['message']->quickReplies[0]);
+        $this->work();
+        self::assertCount(3, $sender->sessionTexts);
+        $this->report($sender->sessionTexts[2]['id'], 'delivered', 'utility');
+        self::assertSame(3_400, $connection->fetchOne("SELECT cost_micro_dollars FROM whatsapp_subsidised_messages WHERE month = '2026-12'"));
+        self::assertSame(0, $this->credits());
+        $alerts = Vec\filter($log->getRecords(), static fn (LogRecord $record): bool => WhatsAppSubsidy::CAP_REACHED === $record->message);
+        self::assertCount(1, $alerts);
+        self::assertSame(Level::Critical, $alerts[0]->level);
+        self::assertSame(['month' => '2026-11', 'total_usd' => 50.0182], $alerts[0]->context);
+        $logger->popHandler();
+    }
+
+    private function seedSubsidySpend(int $microDollars): void
+    {
+        $connection = self::service(Connection::class);
+        $connection->insert('whatsapp_subsidy_months', ['month' => '2026-11', 'cap_reached' => false], ['cap_reached' => 'boolean']);
+        $connection->insert('whatsapp_subsidised_messages', [
+            'delivery_id' => Uuid::v7()->toRfc4122(),
+            'organisation_id' => $this->organisation->getId()->toRfc4122(),
+            'country' => 'NG',
+            'month' => '2026-11',
+            'reserved_at' => '2026-11-01 12:00:00',
+            'reserved_micro_dollars' => $microDollars,
+            'cost_micro_dollars' => $microDollars,
+            'billed_category' => 'service',
+        ]);
     }
 
     /** @return array<string, mixed> */
