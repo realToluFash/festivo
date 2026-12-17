@@ -417,6 +417,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
       setChoice('all');
       setGroupFilters([]);
     });
+    focus('find');
   }
 
   function onAlso(): void {

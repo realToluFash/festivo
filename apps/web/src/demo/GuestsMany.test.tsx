@@ -483,6 +483,7 @@ describe('No guests match carries the product’s Clear (sc-178168, #185650)', (
       expect(screen.queryByRole('heading', { name: 'No guests match' })).toBeNull(),
     );
     expect(page()).not.toMatch(/\d+ of \d+ shown/u);
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-focus')).toBe('find'));
   });
 });
 
