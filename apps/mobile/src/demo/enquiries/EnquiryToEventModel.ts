@@ -98,7 +98,7 @@ export const EVENT_ENQUIRIES = {
     type: 'anniversary',
     date: '2027-02-14',
     where: 'Clapham, London',
-    budget: { amount: 45_000, currency: 'GBP' },
+    budget: { amount: 8_000, currency: 'GBP' },
     assignedTo: PEOPLE.tunde,
   },
   chinedu: {
