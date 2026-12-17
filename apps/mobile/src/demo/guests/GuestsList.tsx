@@ -1,4 +1,5 @@
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   StyleSheet,
@@ -414,12 +415,14 @@ export function GuestsLoading({ cardHeight }: { cardHeight: number }) {
   );
 }
 
-export function GuestsFailed({ onRetry }: { onRetry: () => void }) {
+export function GuestsFailed({ onRetry, locale }: { onRetry: () => void; locale?: 'fr' }) {
+  const { i18n } = useTranslation();
+  const fr = locale === 'fr' ? i18n.getFixedT('fr') : null;
   return (
     <View accessibilityRole="alert">
       <FailedBlock
-        title={W.loadFailed}
-        line={W.loadFailedLine}
+        title={fr == null ? W.loadFailed : fr('guestList.loadFailed')}
+        line={fr == null ? W.loadFailedLine : fr('guestList.loadFailedLine')}
         onRetry={onRetry}
         testID="guests.failed.retry"
       />
