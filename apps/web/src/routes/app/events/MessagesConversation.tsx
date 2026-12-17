@@ -9,6 +9,7 @@ import {
 } from '@soirely/api-client';
 import {
   answerNoticeRefusal,
+  conversationContact,
   type ConversationSenderChoice,
   conversationSenders,
   DELIVERY_STATE_KEY,
@@ -149,6 +150,7 @@ export function ConversationPane({
     );
 
   const conversation = load.conversation;
+  const contactLine = conversationContact(conversation.address);
   const initials = initialsOf(conversation.name ?? null);
   const done = conversation.done != null;
 
@@ -223,7 +225,7 @@ export function ConversationPane({
           </span>
         }
         title={name}
-        line={sender ? t('eventMessages.notMatched') : (movedLine ?? conversation.address ?? '')}
+        line={sender ? t('eventMessages.notMatched') : (movedLine ?? contactLine ?? '')}
       >
         {change}
         {action}

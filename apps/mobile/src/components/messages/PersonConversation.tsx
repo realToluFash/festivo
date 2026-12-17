@@ -7,6 +7,7 @@ import type {
 } from '@soirely/api-client';
 import {
   channelWord,
+  conversationContact,
   type ConversationSenderChoice,
   conversationSenders,
   dayLineWords,
@@ -184,13 +185,10 @@ export function PersonConversation({
         onPress={() => void mark()}
         testID="messages.conversation.done"
       />
-      {writing.more}
     </>
   );
-  const address =
-    conversation?.kind === 'sender'
-      ? t('eventMessages.notMatched')
-      : (movedLine ?? conversation?.address);
+  const contactLine = conversationContact(conversation?.address);
+  const headLine = sender ? t('eventMessages.notMatched') : (movedLine ?? contactLine);
 
   const doneAt = conversation == null ? -1 : doneBeforeTap(conversation);
   const doneLine =
@@ -223,12 +221,17 @@ export function PersonConversation({
             backLabel={t('eventNav.messages')}
             headRef={headRef}
             headFirst
-            action={actions ? <View style={styles.actions}>{actions}</View> : null}
+            action={writing.more || null}
             detail={
-              address == null ? null : (
-                <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
-                  {address}
-                </Text>
+              conversation == null ? null : (
+                <>
+                  {headLine != null && (
+                    <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
+                      {headLine}
+                    </Text>
+                  )}
+                  {actions && <View style={styles.actions}>{actions}</View>}
+                </>
               )
             }
             testID="messages.conversation.back"
@@ -258,13 +261,14 @@ export function PersonConversation({
                 >
                   {name}
                 </Text>
-                {address != null && (
+                {headLine != null && (
                   <Text size={13.5} style={styles.secondary}>
-                    {address}
+                    {headLine}
                   </Text>
                 )}
               </View>
               {actions}
+              {writing.more}
             </View>
           )}
           {writing.inset}

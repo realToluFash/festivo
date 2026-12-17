@@ -7,6 +7,7 @@ import type {
 } from '@soirely/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  conversationContact,
   conversationInitials,
   conversationSenders,
   guestConversationSummary,
@@ -16,6 +17,17 @@ import {
   personRowWords,
   withDayLines,
 } from './guestConversations.ts';
+
+describe('conversationContact', () => {
+  it('formats the phone number supplied when the guest has no email', () => {
+    expect(conversationContact('+525512345678')).toBe('+52 55 1234 5678');
+  });
+
+  it('preserves the email and leaves a redacted contact absent', () => {
+    expect(conversationContact('marta@example.test')).toBe('marta@example.test');
+    expect(conversationContact(undefined)).toBeNull();
+  });
+});
 
 const words: Record<string, string> = {
   'eventMessages.email': 'Email',

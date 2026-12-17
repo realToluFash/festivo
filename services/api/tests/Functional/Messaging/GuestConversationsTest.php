@@ -1108,9 +1108,19 @@ final class GuestConversationsTest extends ApiTestCase
     public function aMemberWhoCanOnlyReadIsRefusedEachActionAndSeesNoAddress(): void
     {
         $kemi = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($kemi, '+447700900412');
         $this->mail('kemi@example.test', 'Hello');
         $this->mail('stranger@example.test', 'Who are you?');
         $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+
+        $path = $this->conversations() . '/guest:' . $kemi;
+        $ownerDetail = $this->as($this->owner, 'GET', $path);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame('kemi@example.test', $ownerDetail['address']);
+
+        $viewerDetail = $this->as($viewer, 'GET', $path);
+        self::assertSame(200, $this->statusCode());
+        self::assertArrayNotHasKey('address', $viewerDetail);
 
         $list = $this->as($viewer, 'GET', $this->conversations());
         self::assertSame(200, $this->statusCode(), Json\encode($list));

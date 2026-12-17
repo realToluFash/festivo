@@ -8552,6 +8552,22 @@ describe('Guest conversation review cases (sc-3976)', () => {
     );
   }
 
+  it.each([
+    ['marta@example.test', 'marta@example.test'],
+    ['+525512345678', '+52 55 1234 5678'],
+  ])('shows the single guest contact %s above the conversation', async (address, contact) => {
+    openGuest(
+      {
+        [listPath]: () => json({ waiting: 0, notMatched: 0, conversations: [] }),
+        [guestPath]: () => json({ ...guest, address }),
+        [checkPath]: () => json({ ...check, channels: [] }),
+      },
+      [],
+    );
+    const heading = await screen.findByRole('heading', { name: guest.name, level: 2 });
+    expect(within(heading.closest('header')!).getByText(contact)).toBeTruthy();
+  });
+
   it('keeps the French conversation actions and bell together with a long guest name and address', async () => {
     const name = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
     const address = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
