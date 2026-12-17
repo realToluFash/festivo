@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -39,6 +40,7 @@ const ROW_LABEL: Record<
 };
 
 function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [s, setS] = useState<NextState>(() => nextSeed(start));
   const [tab, setTab] = useState<TabId>('next');
@@ -76,7 +78,7 @@ function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
         ) : (
           <>
             {s.refused !== '' && (
-              <NextTrayRefusal line={s.refused} following="Your Next goes on to your next tray." />
+              <NextTrayRefusal line={s.refused} following={t('service.next.afterTrayRefusal')} />
             )}
             {s.rows.map((r, i) => {
               const label = ROW_LABEL[r.kind];
