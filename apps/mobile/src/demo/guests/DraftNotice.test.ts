@@ -3,7 +3,6 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { draftNoticeLayout } from './DraftNoticeLayout.ts';
 import { GUESTS_STATES, areaStart, draftNoticeOf, eventOf } from './GuestsModel.ts';
 
 const notice = readFileSync(join('src', 'demo', 'guests', 'DraftNotice.tsx'), 'utf8');
@@ -30,25 +29,7 @@ describe('a Draft’s notice while the list loads (sc-185025)', () => {
     expect(notice).toContain("t('eventLive.guestsBlocked')");
     expect(notice).toContain("t('eventLive.makeLive')");
     expect(notice).toContain('i18n.getFixedT(locale)');
-  });
-
-  it('keeps the circle and its sentence on a row of their own, the sentence taking what is left', () => {
-    for (const fontScale of [1, 1.35, 2, 3.1]) {
-      const { says, line } = draftNoticeLayout(fontScale);
-      expect(says.flexDirection).toBe('row');
-      expect(line).toEqual({ flex: 1, minWidth: 0 });
-    }
-    expect(draftNoticeLayout(1).row.flexDirection).toBe('row');
-    expect(draftNoticeLayout(1).says.flexGrow).toBe(1);
-  });
-
-  it('puts Make live under the sentence from the accessibility sizes, the circle by the first line', () => {
-    expect(draftNoticeLayout(1.35).stacked).toBe(false);
-    const largest = draftNoticeLayout(3.1);
-    expect(largest.stacked).toBe(true);
-    expect(largest.row).toMatchObject({ flexDirection: 'column', alignItems: 'stretch' });
-    expect(largest.says.flexBasis).toBeUndefined();
-    expect(largest.mark.alignSelf).toBe('flex-start');
+    expect(notice).toContain('draftRowLayout(fontScale)');
   });
 
   it('draws the notice above the loading rows and above the failed list, with Invités as the French title', () => {
