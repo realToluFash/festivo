@@ -16,8 +16,18 @@ export function drops(method, url, pattern) {
   return pattern.test(`${method} ${new URL(url, 'http://proxy').pathname}`);
 }
 
+// The names the sc134695 checks switch by: pass, delay, delay8, offline, or an error status.
+export function namedMode(name) {
+  if (name === 'pass') return { off: true };
+  if (name === 'delay') return { delay: 2000 };
+  if (name === 'delay8') return { delay: 8000 };
+  if (name === 'offline') return { drop: true };
+  return /^[1-5]\d\d$/.test(name) ? { status: Number(name) } : undefined;
+}
+
 export function holdMode(text) {
   if (text === 'off') return { off: true };
+  if (text === 'drop') return { drop: true };
   const status = /^status:(\d{3})$/.exec(text);
   if (status && Number(status[1]) >= 100 && Number(status[1]) <= 599)
     return { status: Number(status[1]) };
@@ -71,10 +81,23 @@ export function startProxy({
       if (next === undefined) {
         res.writeHead(400);
         return res.end(
-          'qa-slow-proxy: mode is off, status:<code>, delay:<ms>, answer:<ms> or reset\n',
+          'qa-slow-proxy: mode is off, drop, status:<code>, delay:<ms>, answer:<ms> or reset\n',
         );
       }
       mode = next ?? undefined;
+      res.writeHead(200);
+      return res.end('ok');
+    }
+
+    const named = /^\/set\/([^/?]+)$/.exec(req.url ?? '');
+    if (named) {
+      req.resume();
+      const next = namedMode(decodeURIComponent(named[1]));
+      if (next === undefined) {
+        res.writeHead(400);
+        return res.end('qa-slow-proxy: mode is pass, delay, delay8, offline or a status code\n');
+      }
+      mode = next;
       res.writeHead(200);
       return res.end('ok');
     }
@@ -115,6 +138,8 @@ export function startProxy({
     }
 
     if (drops(req.method, req.url, drop)) {
+      req.socket.destroy();
+    } else if (mode?.drop && holds(req.method, req.url, pattern, method, query)) {
       req.socket.destroy();
     } else if (mode?.answer !== undefined && holds(req.method, req.url, pattern, method, query)) {
       forward(mode.answer);

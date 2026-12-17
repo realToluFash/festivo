@@ -181,6 +181,7 @@ import {
   expoGoRunning,
   expoSdkMajor,
   flowUrls,
+  proxyArgs,
   forAndroid,
   openIntent,
   linkIntent,
@@ -2094,6 +2095,7 @@ describe("a flow's URLs", () => {
   it('name the API and the web client, for a second session in a runScript', () => {
     const { urls, ports } = qaConfig(1);
     expect(flowUrls(urls)).toEqual({
+      PROXY_URL: `http://127.0.0.1:${ports.API_PORT + 5411}`,
       METRO_URL: `exp://127.0.0.1:${ports.METRO_PORT}`,
       MAILPIT_URL: `http://127.0.0.1:${ports.MAILPIT_UI_PORT}`,
       SMOCKER_URL: `http://127.0.0.1:${ports.SMOCKER_UI_PORT}`,
@@ -8003,5 +8005,17 @@ describe('the machine’s shared services (sc-158892)', () => {
     const own = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
     const image = /\n {2}postgres:\n(?: +#.*\n)* +image: (\S+)/;
     expect(image.exec(shared)[1]).toBe(image.exec(own)[1]);
+  });
+});
+
+describe('qa-env proxy', () => {
+  it('sits on 13491 plus the stack offset and reaches that stack API', () => {
+    const { urls } = qaConfig(2);
+    expect(urls.proxy).toBe('http://127.0.0.1:33491');
+    expect(flowUrls(urls).PROXY_URL).toBe(urls.proxy);
+    const args = proxyArgs(urls, '/qa');
+    expect(args).toContain(urls.api);
+    expect(args[args.indexOf('--port') + 1]).toBe('33491');
+    expect(qaConfig(1).urls.proxy).not.toBe(urls.proxy);
   });
 });

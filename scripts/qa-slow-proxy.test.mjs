@@ -338,3 +338,40 @@ describe('forwarding through the proxy', () => {
     expect(answer.status).toBe(502);
   });
 });
+
+describe('the named modes the checks switch by', () => {
+  it('names pass, the two delays, offline and a status', async () => {
+    const { namedMode } = await import('./qa-slow-proxy.mjs');
+    expect(namedMode('pass')).toEqual({ off: true });
+    expect(namedMode('delay')).toEqual({ delay: 2000 });
+    expect(namedMode('delay8')).toEqual({ delay: 8000 });
+    expect(namedMode('offline')).toEqual({ drop: true });
+    expect(namedMode('409')).toEqual({ status: 409 });
+    expect(namedMode('sideways')).toBeUndefined();
+  });
+
+  it('switches a running proxy by /set and drops a request when offline', async () => {
+    const api = createServer((_, res) => res.end('api'));
+    await new Promise((ok) => api.listen(0, '127.0.0.1', ok));
+    const proxy = await startProxy({
+      target: `http://127.0.0.1:${api.address().port}`,
+      delay: 0,
+      pattern: /^\/api\//,
+      method: '*',
+    });
+    const base = `http://127.0.0.1:${proxy.address().port}`;
+    try {
+      expect(await (await fetch(`${base}/api/x`)).text()).toBe('api');
+      await fetch(`${base}/set/500`);
+      expect((await fetch(`${base}/api/x`)).status).toBe(500);
+      await fetch(`${base}/set/offline`);
+      await expect(fetch(`${base}/api/x`)).rejects.toThrow();
+      await fetch(`${base}/set/pass`);
+      expect(await (await fetch(`${base}/api/x`)).text()).toBe('api');
+      expect((await fetch(`${base}/set/sideways`)).status).toBe(400);
+    } finally {
+      proxy.close();
+      api.close();
+    }
+  });
+});
