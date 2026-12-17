@@ -163,8 +163,18 @@ describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)
     const change = source.slice(source.indexOf("if (key === 'change') {"));
     const head = change.slice(0, change.indexOf('stream:'));
 
-    expect(head).toContain("changeLineOf(row, channelsWords(['email', 'sms', 'wa'], talk.locale))");
+    expect(head).toContain('changeLineOf(row, many(talk.locale, m.changeRow?.channels))');
     expect(head).not.toContain('say.guestsCount');
+  });
+
+  it('names only the channels the Send recorded, and no told by with none (pm, 17 Dec)', () => {
+    expect(startOf('changeSentEmail', false).changeRow).toMatchObject({
+      of: 2,
+      channels: ['email'],
+    });
+    expect(startOf('changeSentSms', false).changeRow?.channels).toEqual(['sms']);
+    expect(startOf('changeSentNoChannels', false).changeRow?.channels).toEqual([]);
+    expect(startOf('changeSent', false).changeRow?.channels).toBeUndefined();
   });
 
   it('keeps the To wording on the row the follow-up hangs from', () => {

@@ -228,7 +228,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
   it('seeds every state that opens a sheet with its changes', () => {
     const keys = TELL_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(50);
+    expect(keys).toHaveLength(53);
     expect(tellSeedOf('tellHeld')?.figures?.held).toBe(14);
     expect(tellSeedOf('sendOffline')?.note).toBe('Dinner is still at 20:00.');
     expect(tellSeedOf('untoldEvent')?.changes).toBeNull();
@@ -259,7 +259,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(row).toMatchObject({
       title: 'Change · New start time',
-      line: 'To invited guests, except those not coming · Folake Adeyemi · Email and SMS · Reached 128 of 130',
+      line: 'To invited guests, except those not coming · Folake Adeyemi · told by Email and SMS · Reached 128 of 130',
       when: '09:41',
       tag: { word: 'Not reached · 2' },
     });
@@ -269,11 +269,21 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(done).toMatchObject({
       title: 'Change · Menu choices to make again',
-      line: 'To guests who need to choose again · Folake Adeyemi · Email · Reached 6 of 6',
+      line: 'To guests who need to choose again · Folake Adeyemi · told by Email · Reached 6 of 6',
     });
     expect(
       sectionsOf(changed(seedOf('changeRow'), { kind: 'open', id: 'change' }), GROUPS).needs[0]?.id,
     ).toBe('change');
+  });
+
+  it.each([
+    ['changeSentEmail', ' · told by Email · Reached 2 of 2'],
+    ['changeSentSms', ' · told by SMS · Reached 2 of 2'],
+    ['changeSentNoChannels', ' · Reached 128 of 130'],
+  ] as const)('names only the channels %s recorded on its row (pm, 17 Dec)', (state, tail) => {
+    const row = rowsInOrder(sectionsOf(seedOf(state), GROUPS)).find((one) => one.id === 'change');
+
+    expect(row?.line).toBe(`To invited guests, except those not coming · Folake Adeyemi${tail}`);
   });
 });
 
