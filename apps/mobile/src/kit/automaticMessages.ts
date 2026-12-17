@@ -80,6 +80,26 @@ export interface TextsView {
   hint: string | null;
 }
 
+/** Widths a paid row reads on screen, each undefined until it has been laid out. */
+export interface PaidRowWidths {
+  room: number | undefined;
+  label: number | undefined;
+  toggle: number | undefined;
+  estimate: number | undefined;
+}
+
+/** The estimate sits beside the label and switch only while the label reads on one line next to both; until every width is known it waits below, where nothing can be crushed (sc-183125). */
+export function estimateBeside(
+  { room, label, toggle, estimate }: PaidRowWidths,
+  gaps: { label: number; estimate: number },
+): boolean {
+  if (room == null || label == null || toggle == null || estimate == null) {
+    return false;
+  }
+
+  return label + gaps.label + toggle + gaps.estimate + estimate <= room;
+}
+
 function creditsOf(t: TFunction, credits: number | null | undefined): string | null {
   return credits != null && credits > 0 ? t(`${KEY}.credits`, { count: credits }) : null;
 }

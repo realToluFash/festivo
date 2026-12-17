@@ -7,17 +7,25 @@ import type {
 import type { EventPhase } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import {
   type AutomaticLoad,
+  type PaidRowWidths,
   type RowKey,
   beforeOf,
   beforeView,
   confirmWords,
   draftLine,
+  estimateBeside,
   pressOf,
   remindersOf,
   rowView,
@@ -38,6 +46,7 @@ import { SETTLED_MS } from '../Screen.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Sheet } from '../Sheet.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { MeasuredWords } from '../Title.tsx';
 import { RefusedLine } from './Composer.tsx';
 import { CreditsRowMark, sendsOn } from './CreditsBanners.tsx';
 
@@ -502,26 +511,56 @@ function TextsInset({
 }) {
   const { t } = useTranslation();
   const hint = [texts.hint, mark].filter((one) => one != null).join(' ');
+  const [widths, setWidths] = useState<PaidRowWidths>({
+    room: undefined,
+    label: undefined,
+    toggle: undefined,
+    estimate: undefined,
+  });
+  const measured = (key: keyof PaidRowWidths) => (event: LayoutChangeEvent) => {
+    const width =
+      key === 'room'
+        ? event.nativeEvent.layout.width - 2 * (tokens.spaceMd + INSET_BORDER)
+        : event.nativeEvent.layout.width;
+    setWidths((now) => (now[key] === width ? now : { ...now, [key]: width }));
+  };
+  const beside =
+    texts.credits != null &&
+    estimateBeside(widths, { label: tokens.spaceSm, estimate: tokens.spaceMd });
 
   return (
-    <View style={[styles.inset, styles.paid]} testID={`auto.${id}`}>
+    <View
+      style={[styles.inset, styles.paid, !beside && styles.paidBelow]}
+      onLayout={measured('room')}
+      testID={`auto.${id}`}
+    >
+      <MeasuredWords
+        words={[texts.name]}
+        size={15}
+        weight="semibold"
+        onWidth={(_, width) =>
+          setWidths((now) => (now.label === width ? now : { ...now, label: width }))
+        }
+      />
       <View style={styles.paidTop}>
         <Text size={15} weight="semibold" style={styles.paidName}>
           {texts.name}
         </Text>
-        <OnOffSwitch
-          on={texts.on}
-          words={{ on: t(`${KEY}.on`), off: t(`${KEY}.off`) }}
-          label={texts.name}
-          {...(hint === '' ? {} : { hint })}
-          disabled={disabled}
-          busy={busy}
-          onChange={onTexts}
-          testID={`auto.switch.${id}`}
-        />
+        <View onLayout={measured('toggle')}>
+          <OnOffSwitch
+            on={texts.on}
+            words={{ on: t(`${KEY}.on`), off: t(`${KEY}.off`) }}
+            label={texts.name}
+            {...(hint === '' ? {} : { hint })}
+            disabled={disabled}
+            busy={busy}
+            onChange={onTexts}
+            testID={`auto.switch.${id}`}
+          />
+        </View>
       </View>
       {texts.credits != null && (
-        <View style={styles.coinLine} testID={`auto.${id}.credits`}>
+        <View style={styles.coinLine} onLayout={measured('estimate')} testID={`auto.${id}.credits`}>
           <Glyph name="coin" size={16} ink={tokens.colorInk} weight={2.2} />
           <Text size={14} weight="semibold" style={styles.figures}>
             {texts.credits}
@@ -589,6 +628,8 @@ function TurnOff({
   );
 }
 
+const INSET_BORDER = 1;
+
 const styles = StyleSheet.create({
   tile: { width: 40, height: 40 },
   tileMark: {
@@ -626,7 +667,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: tokens.spaceMd,
     paddingVertical: tokens.spaceSm,
-    borderWidth: 1,
+    borderWidth: INSET_BORDER,
     borderColor: tokens.colorInsetBorder,
     borderRadius: tokens.radiusInset,
     backgroundColor: tokens.colorInset,
@@ -660,8 +701,8 @@ const styles = StyleSheet.create({
   boneLine: { width: '80%', height: 14 },
   boneInset: { width: '100%', height: 44 },
   sheet: { gap: tokens.spaceMd, padding: tokens.spaceXl },
-  /** The estimate sits beside the label and switch only while the label reads on one line beside both; otherwise it wraps below them (sc-183125). */
-  paid: { flexWrap: 'wrap', rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
+  paid: { rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
+  paidBelow: { flexDirection: 'column', alignItems: 'stretch' },
   paidTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -670,7 +711,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   paidName: { flexGrow: 1, flexShrink: 1 },
-  coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  coinLine: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    alignItems: 'center',
+    gap: tokens.spaceXs,
+  },
   sheetActions: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   why: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   whyMark: { paddingTop: 1 },
