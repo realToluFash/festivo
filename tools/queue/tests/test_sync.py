@@ -101,6 +101,29 @@ class Since(unittest.TestCase):
             sync.sync_shortcut(db, Late(), NOW + 60)
         self.assertEqual(self.since(db, NOW + 120), [self.at(NOW - sync.OVERLAP_SECONDS)])
 
+    def test_a_cut_whole_sync_is_followed_by_a_short_one_then_tried_again(self):
+        db = store.connect(":memory:")
+        self.since(db, NOW)
+        due = NOW + sync.FULL_EVERY_SECONDS
+
+        class Slow(FakeShortcut):
+            def find(self, **filters):
+                raise sync.OutOfTime("out of time")
+        with self.assertRaises(sync.OutOfTime):
+            sync.sync_shortcut(db, Slow(), due)
+        shortcut = FakeShortcut()
+        sync.sync_shortcut(db, shortcut, due + 60)
+        self.assertEqual(shortcut.searches[0], self.at(NOW - sync.OVERLAP_SECONDS))
+        self.assertEqual([q for q in shortcut.searches if q.startswith("state:")],
+                         ['state:"Ready For Dev"'])
+        self.assertEqual(len([q for q in self.states_of(db, due + 120) if q.startswith("state:")]),
+                         len(roles.QUEUE_STATES))
+
+    def states_of(self, db, now):
+        shortcut = FakeShortcut()
+        sync.sync_shortcut(db, shortcut, now)
+        return shortcut.searches
+
     def test_a_story_archived_since_is_asked_for_and_stored_archived(self):
         db = store.connect(":memory:")
         store.put_story(db, {"id": 7, "state": "Done", "done": True, "labels": [],
