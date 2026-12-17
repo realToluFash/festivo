@@ -9942,28 +9942,28 @@
     "asked_other": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas."
   },
   "planLock": {
-    "availableOn": "Available on {{plan}}",
-    "enquiriesNav": "Enquiries, available on {{plan}}"
+    "availableOn": "Disponible con el plan {{plan}}",
+    "enquiriesNav": "Consultas, disponibles con el plan {{plan}}"
   },
   "limitReached": {
     "lift": {
       "live_events": {
-        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
-        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
-        "allowed_many": "{{plan}} allows {{count, number}} live events at once.",
-        "unlimited": "{{plan}} has no limit on live events."
+        "allowed_one": "El plan {{plan}} permite {{count, number}} evento publicado a la vez.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} eventos publicados a la vez.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de eventos publicados a la vez.",
+        "unlimited": "El plan {{plan}} no limita el número de eventos publicados."
       },
       "guests_per_event": {
-        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
-        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
-        "allowed_many": "{{plan}} allows {{count, number}} people per event.",
-        "unlimited": "{{plan}} has no limit on people per event."
+        "allowed_one": "El plan {{plan}} permite {{count, number}} persona por evento.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} personas por evento.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de personas por evento.",
+        "unlimited": "El plan {{plan}} no limita el número de personas por evento."
       },
       "team_seats": {
-        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
-        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
-        "allowed_many": "{{plan}} allows {{count, number}} team seats.",
-        "unlimited": "{{plan}} has no limit on team seats."
+        "allowed_one": "El plan {{plan}} permite {{count, number}} plaza de equipo.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} plazas de equipo.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de plazas de equipo.",
+        "unlimited": "El plan {{plan}} no limita las plazas de equipo."
       }
     },
     "title": {
@@ -10292,7 +10292,6 @@
       },
       "perYear": "{{price}} al año",
       "buy": "Comprar {{plan}}",
-      "elsewhere": "Aquí aún no puede cambiar de un plan de pago a otro.",
       "buyLine": "Pague {{price}} a través del proveedor de pagos. Su plan se activa cuando se confirme el pago.",
       "eventsRaised_one": "Tiene {{count, number}} evento activo. El plan {{plan}} permite hasta {{allowed, number}} y este, hasta {{next, number}}.",
       "eventsRaised_other": "Tiene {{count, number}} eventos activos. El plan {{plan}} permite hasta {{allowed, number}} y este, hasta {{next, number}}.",
@@ -10345,7 +10344,7 @@
       "limits": {
         "liveEvents": "Eventos activos",
         "peoplePerEvent": "Personas por evento",
-        "teamSeats": "Puestos del equipo",
+        "teamSeats": "Plazas de equipo",
         "email": "Correos cada mes",
         "assistantDrafts": "Solicitudes al asistente cada mes",
         "storageBytes": "Almacenamiento",
@@ -10387,9 +10386,9 @@
       "peopleFreed_one": "{{count, number}} de sus eventos tiene más de {{allowed, number}} personas. Este plan no tiene límite, así que podrá volver a añadir invitados.",
       "peopleFreed_many": "{{count, number}} de sus eventos tienen más de {{allowed, number}} personas. Este plan no tiene límite, así que podrá volver a añadir invitados.",
       "peopleFreed_other": "{{count, number}} de sus eventos tienen más de {{allowed, number}} personas. Este plan no tiene límite, así que podrá volver a añadir invitados.",
-      "seatsFreed_one": "Usa {{count, number}} puesto en el equipo; {{plan}} permite {{allowed, number}}. Este plan no tiene límite.",
-      "seatsFreed_many": "Usa {{count, number}} puestos en el equipo; {{plan}} permite {{allowed, number}}. Este plan no tiene límite.",
-      "seatsFreed_other": "Usa {{count, number}} puestos en el equipo; {{plan}} permite {{allowed, number}}. Este plan no tiene límite.",
+      "seatsFreed_one": "Usa {{count, number}} plaza de equipo. El plan {{plan}} permite hasta {{allowed, number}}. Con este plan, las plazas son ilimitadas.",
+      "seatsFreed_many": "Usa {{count, number}} de plazas de equipo. El plan {{plan}} permite hasta {{allowed, number}}. Con este plan, las plazas son ilimitadas.",
+      "seatsFreed_other": "Usa {{count, number}} plazas de equipo. El plan {{plan}} permite hasta {{allowed, number}}. Con este plan, las plazas son ilimitadas.",
       "monthly": "Cada mes incluye {{now}}, en lugar de {{was}}.",
       "monthlyItem": {
         "email_one": "{{count, number}} correo",

@@ -4149,7 +4149,7 @@
       "answer": "Une connexion est nécessaire pour enregistrer une réponse. Rien n’est gardé pour être envoyé plus tard."
     },
     "next": {
-      "afterTrayRefusal": "Your Next goes on to your next tray.",
+      "afterTrayRefusal": "Votre prochain plateau s’affiche dans Suivant.",
       "title": "Suivant",
       "trayInHand": "Plateau en cours",
       "trayTitle_one": "{{table}} · {{count, number}} assiette",
@@ -5308,22 +5308,22 @@
   "limitReached": {
     "lift": {
       "live_events": {
-        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
-        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
-        "allowed_many": "{{plan}} allows {{count, number}} live events at once.",
-        "unlimited": "{{plan}} has no limit on live events."
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} événement publié à la fois.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} événements publiés à la fois.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} d’événements publiés à la fois.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre d’événements publiés."
       },
       "guests_per_event": {
-        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
-        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
-        "allowed_many": "{{plan}} allows {{count, number}} people per event.",
-        "unlimited": "{{plan}} has no limit on people per event."
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} personne par événement.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} personnes par événement.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de personnes par événement."
       },
       "team_seats": {
-        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
-        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
-        "allowed_many": "{{plan}} allows {{count, number}} team seats.",
-        "unlimited": "{{plan}} has no limit on team seats."
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} place d’équipe.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} places d’équipe.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de places d’équipe.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de places d’équipe."
       }
     },
     "title": {
@@ -8034,7 +8034,7 @@
     "remove": "Supprimer…",
     "removeLabel": "Supprimer : {{factor}}. {{line}}",
     "turnOffNote": "La désactivation supprime tous vos moyens de double authentification, y compris les clés d’accès. Nous enverrons une confirmation par e-mail à {{email}}.",
-    "makeLine": "Suivez les instructions à l’écran pour enregistrer une clé d’accès. Enregistrez-la sur votre propre téléphone ou ordinateur.",
+    "makeLine": "Suivez les étapes à l’écran pour enregistrer une clé d’accès. Enregistrez-la uniquement sur votre propre téléphone ou ordinateur.",
     "removeAppTitle": "Supprimer l’application d’authentification ?",
     "removeAppLine": "Ses codes cessent aussitôt de fonctionner pour Soirely. Vos clés d’accès et vos codes de récupération restent valides. Nous signalerons la suppression par e-mail à {{email}}.",
     "keepApp": "Garder l’application",

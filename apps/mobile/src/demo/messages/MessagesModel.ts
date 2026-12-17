@@ -3126,8 +3126,8 @@ export type UnderLine =
   | { kind: 'unconfirmed'; status: Unconfirmed };
 
 /** The lines under a sent message's bubble, in the order drawn: sending, then queued, then not cancelled (sc-161763's Design section). */
-export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
-  const queued = queuedLine(draft, last);
+export function linesUnder(draft: Draft, last: boolean, held = false): UnderLine[] {
+  const queued = held ? null : queuedLine(draft, last);
   const lines: UnderLine[] = [];
   if (draft.step === 'sending') lines.push({ kind: 'sending' });
   if (queued != null) lines.push({ kind: 'queued', text: queued });
@@ -3254,6 +3254,14 @@ function latestSentLine(thread: Thread, locale: string): string {
 /** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */
 export function bubbleHeld(m: Messages, draft: Draft): boolean {
   return draft === m.draft && draft.step === 'sending' && m.listSent === m.thread?.id;
+}
+
+/** What Sending… under the open New counts as reached, none while its bubble is held (#186714). */
+export function sendingReach(m: Messages, draft: Draft): { soFar: number; of: number } | undefined {
+  if (bubbleHeld(m, draft)) return undefined;
+  const result = resultOf(draft);
+
+  return { soFar: result.soFar, of: result.count };
 }
 
 /** How many the composer's follow-up goes to, once the message under it is on its way (#184006). */

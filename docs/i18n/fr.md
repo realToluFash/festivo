@@ -175,6 +175,12 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **17 déc. 2026. Le forfait qui permet de continuer** (sc-184897). La feuille de refus
+  reprend « événements publiés », « personnes par événement » et « places d’équipe » sur le
+  Web et dans l’application. La carte indique « Disponible avec le forfait {{plan}} ». La
+  navigation et l’e-mail au propriétaire nomment la fonction, Demandes ou Marge, et font
+  l’accord.
+
 - **17 déc. 2026. Invités concernés par chaque changement** (sc-184419). La fenêtre d’envoi et le récapitulatif du changement envoyé affichent la même ligne. `one` s’applique à 0 et à 1 (« 0 invité concerné »), `many` prend « d’invités concernés ». Si le nombre est inconnu, afficher « Nombre d’invités indisponible ».
 
 - **Avis par WhatsApp dans les destinataires** (sc-183930, `web:eventMessages.who`).

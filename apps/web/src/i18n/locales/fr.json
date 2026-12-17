@@ -9942,28 +9942,28 @@
     "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
   },
   "planLock": {
-    "availableOn": "Available on {{plan}}",
-    "enquiriesNav": "Enquiries, available on {{plan}}"
+    "availableOn": "Disponible avec le forfait {{plan}}",
+    "enquiriesNav": "Demandes, disponibles avec le forfait {{plan}}"
   },
   "limitReached": {
     "lift": {
       "live_events": {
-        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
-        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
-        "allowed_many": "{{plan}} allows {{count, number}} live events at once.",
-        "unlimited": "{{plan}} has no limit on live events."
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} événement publié à la fois.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} événements publiés à la fois.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} d’événements publiés à la fois.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre d’événements publiés."
       },
       "guests_per_event": {
-        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
-        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
-        "allowed_many": "{{plan}} allows {{count, number}} people per event.",
-        "unlimited": "{{plan}} has no limit on people per event."
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} personne par événement.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} personnes par événement.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de personnes par événement."
       },
       "team_seats": {
-        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
-        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
-        "allowed_many": "{{plan}} allows {{count, number}} team seats.",
-        "unlimited": "{{plan}} has no limit on team seats."
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} place d’équipe.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} places d’équipe.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de places d’équipe.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de places d’équipe."
       }
     },
     "title": {
@@ -10292,7 +10292,6 @@
       },
       "perYear": "{{price}} par an",
       "buy": "Acheter {{plan}}",
-      "elsewhere": "Vous ne pouvez pas encore passer d’un forfait payant à un autre ici.",
       "buyLine": "Réglez {{price}} sur la page du prestataire de paiement. Votre forfait s’active dès confirmation du paiement.",
       "eventsRaised_one": "Vous avez {{count, number}} événement actif. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Celui-ci en autorise jusqu’à {{next, number}}.",
       "eventsRaised_other": "Vous avez {{count, number}} événements actifs. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Celui-ci en autorise jusqu’à {{next, number}}.",
@@ -10345,7 +10344,7 @@
       "limits": {
         "liveEvents": "Événements actifs",
         "peoplePerEvent": "Personnes par événement",
-        "teamSeats": "Places dans l’équipe",
+        "teamSeats": "Places d’équipe",
         "email": "E-mails par mois",
         "assistantDrafts": "Demandes à l’assistant par mois",
         "storageBytes": "Stockage",
@@ -10387,9 +10386,9 @@
       "peopleFreed_one": "{{count, number}} de vos événements compte plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
       "peopleFreed_many": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
       "peopleFreed_other": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
-      "seatsFreed_one": "Vous utilisez {{count, number}} place dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
-      "seatsFreed_many": "Vous utilisez {{count, number}} places dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
-      "seatsFreed_other": "Vous utilisez {{count, number}} places dans l’équipe ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
+      "seatsFreed_one": "Vous utilisez {{count, number}} place d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
+      "seatsFreed_many": "Vous utilisez {{count, number}} de places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
+      "seatsFreed_other": "Vous utilisez {{count, number}} places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
       "monthly": "Chaque mois comprend {{now}}, au lieu de {{was}}.",
       "monthlyItem": {
         "email_one": "{{count, number}} e-mail",

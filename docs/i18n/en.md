@@ -66,6 +66,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **17 Dec 2026. The plan that lifts a limit or unlocks a feature** (sc-184897). Keep the
+  allowance line identical on web and in the app. “Live events” includes paused events.
+  “People per event” includes companions. Use “Available on {{plan}}” on the lock card and
+  name the feature in the sidebar and the owner’s email.
+
 - **17 Dec 2026. Guest counts for individual changes** (sc-184419). Use “1 guest affected” or “{count} guests affected” under each change in Tell guests and in the opened receipt. “Audience count unavailable” means the count is unknown. Delivery outcomes appear in Who it reached.
 
 - **16 Dec 2026. Opened change receipts** (sc-182576). Use “on their page” for one guest and for a group. Add “· told by {{channels}}” when channels were used. The mobile follow-up chip says “A guest no longer on the guest list” beside the separate “To” label.

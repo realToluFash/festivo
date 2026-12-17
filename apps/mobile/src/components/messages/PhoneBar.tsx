@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
@@ -17,6 +17,7 @@ export function PhoneBar({
   action,
   below,
   detail,
+  onBottom,
 }: {
   title: string;
   onBack: () => void;
@@ -28,6 +29,8 @@ export function PhoneBar({
   action?: ReactNode;
   below?: ReactNode;
   detail?: ReactNode;
+  /** Where the bar ends, from the top of the page, so the phone's Cancelled banner sits under it and Back stays in reach (sc-186625). */
+  onBottom?: (bottom: number | null) => void;
 }) {
   const [sides, setSides] = useState({ nav: 0, left: 0, right: 0, title: 0 });
   const place = barTitlePlace(
@@ -35,6 +38,8 @@ export function PhoneBar({
     action != null,
     tokens.spaceXl,
   );
+
+  useEffect(() => () => onBottom?.(null), [onBottom]);
   const back = (
     <View
       onLayout={(event) => setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))}
@@ -71,7 +76,11 @@ export function PhoneBar({
     <>
       <View
         style={styles.bar}
-        onLayout={(event) => setSides((now) => ({ ...now, nav: event.nativeEvent.layout.width }))}
+        onLayout={(event) => {
+          const { y, width, height } = event.nativeEvent.layout;
+          setSides((now) => ({ ...now, nav: width }));
+          onBottom?.(y + height);
+        }}
       >
         <Text
           size={17}

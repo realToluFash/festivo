@@ -35,6 +35,7 @@ import {
   noticeCreditsOf,
   linesUnder,
   resultOf,
+  sendingReach,
   spokenAt,
   tellNowBy,
   tellingBy,
@@ -712,6 +713,7 @@ function SentMessage({
       ? []
       : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
   const held = last && bubbleHeld(talk.m, draft);
+  const sendingCount = sendingReach(talk.m, draft);
   const bits: Bit[] =
     !held && (draft.step === 'sending' || draft.step === 'sent')
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
@@ -733,9 +735,9 @@ function SentMessage({
           onCancel={talk.onCancelCountdown}
         />
       )}
-      {linesUnder(draft, last).map((line) =>
+      {linesUnder(draft, last, held).map((line) =>
         line.kind === 'sending' ? (
-          <SendingLine key={line.kind} soFar={result.soFar} of={result.count} />
+          <SendingLine key={line.kind} {...(sendingCount == null ? {} : { reach: sendingCount })} />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
         ) : line.kind === 'unconfirmed' ? (

@@ -9633,7 +9633,6 @@
       },
       "perYear": "{{price}} a year",
       "buy": "Buy {{plan}}",
-      "elsewhere": "You cannot switch between paid plans here yet.",
       "buyLine": "Pay {{price}} at the payment provider’s checkout. Your plan starts when payment is confirmed.",
       "eventsRaised_one": "You have {{count, number}} live event. {{plan}} allows up to {{allowed, number}}. This plan allows up to {{next, number}}.",
       "eventsRaised_other": "You have {{count, number}} live events. {{plan}} allows up to {{allowed, number}}. This plan allows up to {{next, number}}.",
@@ -9720,8 +9719,8 @@
       "eventsFreed_other": "You have {{count, number}} live events; {{plan}} allows {{allowed, number}}. This plan has no limit.",
       "peopleFreed_one": "{{count, number}} of your events has more than {{allowed, number}} people. This plan has no limit, so you can add to it again.",
       "peopleFreed_other": "{{count, number}} of your events have more than {{allowed, number}} people. This plan has no limit, so you can add to them again.",
-      "seatsFreed_one": "You use {{count, number}} team seat; {{plan}} allows {{allowed, number}}. This plan has no limit.",
-      "seatsFreed_other": "You use {{count, number}} team seats; {{plan}} allows {{allowed, number}}. This plan has no limit.",
+      "seatsFreed_one": "You use {{count, number}} team seat. {{plan}} allows up to {{allowed, number}}. This plan has no seat limit.",
+      "seatsFreed_other": "You use {{count, number}} team seats. {{plan}} allows up to {{allowed, number}}. This plan has no seat limit.",
       "monthly": "Each month includes {{now}}, instead of {{was}}.",
       "monthlyItem": {
         "email_one": "{{count, number}} email",
