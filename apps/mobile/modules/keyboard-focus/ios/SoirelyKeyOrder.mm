@@ -3,7 +3,8 @@
 #import <GameController/GameController.h>
 #import <os/log.h>
 
-static NSPointerArray *keyRound;
+static NSArray<NSNumber *> *keyRound;
+static UIView *_Nullable (^keyResolve)(NSNumber *);
 static BOOL keyMoving = NO;
 static __weak UIView *keyTarget;
 
@@ -65,20 +66,25 @@ static void Reveal(UIView *view)
   return [NSString stringWithFormat:@"%@ %p %@", NSStringFromClass([item class]), item, testID ?: @"-"];
 }
 
-+ (void)setRound:(NSArray<UIView *> *)views
++ (void)setRound:(NSArray<NSNumber *> *)tags resolve:(UIView *_Nullable (^)(NSNumber *tag))resolve
 {
-  NSPointerArray *round = [NSPointerArray weakObjectsPointerArray];
-  for (UIView *view in views) {
-    [round addPointer:(__bridge void *)view];
-  }
-  keyRound = round;
+  keyRound = [tags copy];
+  keyResolve = [resolve copy];
 }
 
 + (nullable UIView *)stepFrom:(UIView *)view back:(BOOL)back
 {
-  NSArray<UIView *> *round = keyRound.allObjects;
+  NSMutableArray<UIView *> *round = [NSMutableArray arrayWithCapacity:keyRound.count];
+  for (NSNumber *tag in keyRound) {
+    UIView *found = keyResolve == nil ? nil : keyResolve(tag);
+    if (found != nil) {
+      [round addObject:found];
+    }
+  }
   NSUInteger at = [round indexOfObjectIdenticalTo:view];
   if (at == NSNotFound) {
+    os_log_debug(KeyLog(), "step from %{public}@: not among %lu of %lu stops", [self nameOf:view],
+                 (unsigned long)round.count, (unsigned long)keyRound.count);
     return nil;
   }
   NSUInteger count = round.count;
