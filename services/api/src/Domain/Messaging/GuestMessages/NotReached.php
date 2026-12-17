@@ -48,6 +48,7 @@ final readonly class NotReached
         private GuestMessageTolds $guestMessageTolds,
         private ClockInterface $clock,
         private GuestReach $guestReach,
+        private GuestMessageLooks $guestMessageLooks,
     ) {
     }
 
@@ -103,12 +104,26 @@ final readonly class NotReached
     {
         $candidates = Vec\keys(Dict\filter($this->groups($message, recovery: true), self::offersText(...)));
 
-        if ([] === $candidates) {
-            return [];
-        }
+        return [] === $candidates ? [] : $this->withLiveNumbers($message, $candidates);
+    }
 
+    /** @return list<string> The guests Tell on WhatsApp is offered to (sc-115363): every one not reached, as Mark as told in person is, with a mobile number that has not stopped texts. */
+    public function whatsAppable(GuestMessage $message): array
+    {
+        $candidates = Vec\keys(Dict\filter($this->groups($message), static fn (array $guest): bool => self::REACHED !== $guest['group']));
+
+        return [] === $candidates ? [] : $this->withLiveNumbers($message, $candidates);
+    }
+
+    /**
+     * @param list<string> $guestIds
+     *
+     * @return list<string> those of them with a mobile number that has not stopped texts (sc-3946)
+     */
+    private function withLiveNumbers(GuestMessage|Event $message, array $guestIds): array
+    {
         $event = $message instanceof Event ? $message : $message->getEvent();
-        $texts = $this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), Vec\map($candidates, Uuid::fromString(...))));
+        $texts = $this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), Vec\map($guestIds, Uuid::fromString(...))));
 
         return Vec\map(
             Vec\filter($texts, static fn (PlannedDelivery $text): bool => null === $text->notSent && null !== $text->address),
@@ -121,6 +136,7 @@ final readonly class NotReached
     {
         $now = $this->clock->now();
         $latest = [];
+        $seen = [];
         if ($message instanceof Event) {
             $send = $this->automaticSends->details($message, BeforeYouComeNoticeInterface::ID, false);
             $deliveries = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($send['deliveries'] ?? []);
@@ -132,6 +148,7 @@ final readonly class NotReached
         } else {
             $deliveries = $this->guestMessageSerialiser->presentDeliveries($message, false);
             $told = $this->guestMessageTolds->on($message->getId()->toRfc4122());
+            $seen = $this->guestMessageLooks->on([$message->getId()->toRfc4122()])[$message->getId()->toRfc4122()] ?? [];
             $latest = Dict\from_keys($this->guestMessageSerialiser->notRemoved($message->getWentTo() ?? []), static fn (): array => []);
         }
         $arrived = [];
@@ -144,11 +161,11 @@ final readonly class NotReached
             }
         }
 
-        return Dict\map_with_key($latest, static function (string $guestId, array $channels) use ($told, $now, $arrived): array {
+        return Dict\map_with_key($latest, static function (string $guestId, array $channels) use ($told, $now, $arrived, $seen): array {
             $byChannel = Dict\map($channels, static fn (array $delivery): string => self::groupOf($delivery, $now));
             $lines = Vec\values($byChannel);
             $group = match (true) {
-                isset($told[$guestId]) || isset($arrived[$guestId]) => self::REACHED,
+                isset($told[$guestId]) || isset($arrived[$guestId]) || isset($seen[$guestId]) => self::REACHED,
                 [] === $lines => self::UNTOLD,
                 default => Iter\search(self::ORDER, static fn (string $group): bool => Iter\contains($lines, $group)) ?? self::REACHED,
             };

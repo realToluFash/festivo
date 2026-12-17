@@ -48,6 +48,7 @@ export interface WhoPerson {
   actions: RowAction[];
   email: { address: string; bounced: boolean } | null;
   told: { by: string; at: string } | null;
+  pageSeenAt?: string | null;
 }
 
 export interface WhoSection {
@@ -128,7 +129,10 @@ function actionsOf(
 
 export function whoView(
   t: TFunction,
-  message: Pick<GuestMessageDetails, 'deliveries' | 'told' | 'textable' | 'updated' | 'untold'> &
+  message: Pick<
+    GuestMessageDetails,
+    'deliveries' | 'told' | 'textable' | 'updated' | 'untold' | 'pageSeen'
+  > &
     Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>,
   {
     picked,
@@ -154,6 +158,7 @@ export function whoView(
   const who = whoItReached(message.deliveries, {
     now,
     told: message.told,
+    pageSeen: message.pageSeen,
     noEmail: message.noEmailGuests,
     untold: message.untold,
   });
@@ -246,6 +251,7 @@ export function whoView(
           ? null
           : { address: email.address, bounced: email.state === 'bounced' },
       told: group === 'told' ? (message.told[guestId] ?? null) : null,
+      ...(message.pageSeen == null ? {} : { pageSeenAt: message.pageSeen[guestId] ?? null }),
     };
   };
   const groups = who.groups.filter(({ group, guests }) => notReached(group) && guests.length > 0);

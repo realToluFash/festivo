@@ -12,7 +12,8 @@ import { AddForm } from './GuestForms.tsx';
 import { GroupChips, GroupsColumn } from './GuestGroups.tsx';
 import { SearchRow } from './Guests.tsx';
 import { GuestsCardView, SelectBar, SelectRows, SelectedSaid } from './GuestsParts.tsx';
-import { RMW, type Removed, UNDO_SECONDS, nextCount } from './guestRemove.ts';
+import { useRemovedWords, type RemovedWords } from './useRemovedWords.ts';
+import { type Removed, UNDO_SECONDS, nextCount } from './guestRemove.ts';
 import {
   GGW,
   type GroupFilter,
@@ -51,7 +52,6 @@ import {
   NEW_GROUP,
   type Sheet,
   type Target,
-  lineWords,
   manyStart,
   inviteOpenOf,
   inviteSelection,
@@ -59,6 +59,7 @@ import {
   moveMany,
   onlyCompanions,
   over,
+  emptyRevealBy,
   removeMany,
   removeQuestion,
   remindOpenOf,
@@ -105,6 +106,9 @@ const EVERY_REPLY: ReadonlySet<Reply> = new Set<Reply>([
 ]);
 
 const NONE: ReadonlySet<string> = new Set();
+/** Where guestsMany.css docks the bar and the line at the screen's foot. */
+const DOCKED = '(width <= 40rem)';
+const REVEAL_GAP = 8;
 
 /** sc-3776 on the web, from 1280 down to 320: a box on each guest, the bar with Add to group and Remove from the list, and the one line that says what happened. */
 export function GuestsMany() {
@@ -228,7 +232,32 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const empty = list.length === 0;
   /** sc-50772: once a removal empties the list, the line sits above the card until Undo or its 10 seconds end; a save there clears any filter so the saved guest shows. */
   const lineOnTop = empty || adding || grouping || emptied;
+  const words = useRemovedWords();
   const card = guestsCardOf(event, list, 'live', CLOCKS.rest, manages);
+  const revealed = useRef<Line | null>(null);
+
+  /** sc-178168 (#182972): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest with No guests yet and Add guest both above the docked line, as the product's reveal leaves it. */
+  useEffect(() => {
+    if (!empty || line?.kind !== 'removed' || revealed.current === line) return;
+    revealed.current = line;
+    const page = root.current;
+    if (page == null || window.matchMedia?.(DOCKED).matches !== true) return;
+    const heading = page.querySelector('.gs-says');
+    const action = page.querySelector('.ev-card-foot .desk-step');
+    const dock = page.querySelector('.gm-said');
+    const card = heading?.closest('.gs-card');
+    if (card == null || heading == null || action == null || dock == null) return;
+    window.scrollBy(
+      0,
+      emptyRevealBy(
+        card.getBoundingClientRect().bottom,
+        heading.getBoundingClientRect().top,
+        action.getBoundingClientRect().bottom,
+        dock.getBoundingClientRect().top,
+        REVEAL_GAP,
+      ),
+    );
+  }, [empty, line]);
 
   function focus(...keys: string[]): void {
     pending.current = keys.join(' ');
@@ -304,7 +333,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   }
 
   function remove(): void {
-    const after = removeMany(list, selected);
+    const after = removeMany(list, selected, ids);
 
     setList(after.list);
     setSelected(after.removed.length > 0 ? NONE : selected);
@@ -352,7 +381,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
 
   function pressRemove(): void {
     if (over(count)) return;
-    const asked = removeQuestion(list, selected);
+    const asked = removeQuestion(list, selected, ids);
 
     if (asked.goes === 0) {
       done({ kind: 'nothingRemoved', stayed: asked.stays });
@@ -409,9 +438,10 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
     setGroupFilters([]);
   }
 
-  const asked = asking ? removeQuestion(list, selected) : null;
+  const asked = asking ? removeQuestion(list, selected, ids) : null;
   const said = (
     <Said
+      words={words}
       line={line}
       undo={undoing ? undo : null}
       onUndo={undone}
@@ -461,9 +491,9 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
         </header>
         {lineOnTop && <div className="gm-dock">{said}</div>}
         <GuestsCardView
-          card={card}
+          card={empty ? { ...card, says: words.noGuests } : card}
           mesh={event.mesh}
-          step={card.step === 'add' ? GW.addGuest : null}
+          step={card.step === 'add' ? words.addGuest : null}
           onStep={startAdd}
         />
         <div className={adding || grouping ? 'gs-cols' : undefined}>
@@ -666,9 +696,11 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
 
 /** Where the line is announced and docked. The focus lands here after an action and the arrow keys scroll it, so the focus or the pointer anywhere in it pauses the Undo. */
 function Said({
+  words,
   line,
   ...rest
 }: {
+  words: RemovedWords;
   line: Line | null;
   undo: readonly Removed[] | null;
   onUndo: () => void;
@@ -687,6 +719,7 @@ function Said({
   return (
     <div
       className="gm-said"
+      lang={words.lang}
       data-focus="line"
       tabIndex={-1}
       role="status"
@@ -702,7 +735,12 @@ function Said({
       onBlur={blurred}
     >
       {line != null && (
-        <ResultLine line={line} held={() => focused.current || pointed.current} {...rest} />
+        <ResultLine
+          words={words}
+          line={line}
+          held={() => focused.current || pointed.current}
+          {...rest}
+        />
       )}
     </div>
   );
@@ -710,6 +748,7 @@ function Said({
 
 /** The line that takes the bar's place: a shape and a word, never colour alone. After a remove it holds Undo for 10 seconds, paused while `held` says the focus or the pointer is on it. */
 function ResultLine({
+  words,
   line,
   held,
   undo,
@@ -718,6 +757,7 @@ function ResultLine({
   onRetry,
   onBack,
 }: {
+  words: RemovedWords;
   line: Line;
   held: () => boolean;
   undo: readonly Removed[] | null;
@@ -753,19 +793,19 @@ function ResultLine({
   return (
     <div className={`gm-line is-${LINE_TONE[line.kind]}`}>
       <Glyph name={LINE_GLYPH[line.kind]} size={18} weight={2.4} />
-      <p>
-        {lineWords(line).map((words) => (
-          <span key={words}>{words}</span>
+      <p lang={words.lineLang(line)}>
+        {words.line(line).map((said) => (
+          <span key={said}>{said}</span>
         ))}
-        {open && <span className="visually-hidden">{MMW.undoOpen}</span>}
+        {open && <span className="visually-hidden">{words.undoOpen}</span>}
       </p>
       {open && (
         <>
           <span className="gb-count" aria-hidden="true">
-            {RMW.secondsLeft(left)}
+            {words.secondsLeft(left)}
           </span>
           <button type="button" className="gs-pill is-secondary" data-focus="undo" onClick={onUndo}>
-            {RMW.undo}
+            {words.undo}
           </button>
         </>
       )}

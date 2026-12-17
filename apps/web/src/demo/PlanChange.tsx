@@ -13,6 +13,7 @@ import {
   type Period,
   type PlanKey,
   catalogueOf,
+  cutoffText,
   houseDate,
   renewalAfter,
 } from './comparePlans.ts';
@@ -50,6 +51,8 @@ export function PlanChange({
   const [renews, setRenews] = useState(start.renews);
   const [today, setToday] = useState(start.today);
   const [scheduled, setScheduled] = useState(start.scheduled);
+  const [renewing, setRenewing] = useState(start.renewing);
+  const [keepRefused, setKeepRefused] = useState(false);
   const [downgraded, setDowngraded] = useState(start.downgraded);
   const [compare, setCompare] = useState(start.compare);
   const [ask, setAsk] = useState(start.ask);
@@ -62,7 +65,14 @@ export function PlanChange({
   const [listed] = useState(() => catalogueOf(start.selfServe, start.fromLine));
   const catalogue = tieredCatalogue(listed, country);
   const [confirm, setConfirm] = useState<Buying | null>(start.confirm);
-  const [shown, setShown] = useState(from.shown ?? start.browsed ?? country);
+  const [lookup, setLookup] = useState(() =>
+    start.lookup == null || from.shown == null
+      ? start.lookup
+      : { ...start.lookup, country: from.shown },
+  );
+  const [shown, setShown] = useState(
+    start.lookup == null ? (from.shown ?? start.browsed ?? country) : country,
+  );
   const planName = useRef<HTMLSpanElement>(null);
   const changePlan = useRef<HTMLButtonElement>(null);
   const keepPlan = useRef<HTMLButtonElement>(null);
@@ -101,6 +111,7 @@ export function PlanChange({
 
   const closeCompare = () => {
     setCompare(false);
+    setLookup(null);
     setShown(country);
     focusLater(() => changePlan.current);
   };
@@ -108,7 +119,13 @@ export function PlanChange({
   const keepAsk = () => {
     setAsk(null);
     setDeclined(false);
-    focusLater(() => opener.current);
+    focusLater(() =>
+      opener.current?.isConnected
+        ? opener.current
+        : compare
+          ? document.querySelector<HTMLElement>(`[data-renewing="${to}"]`)
+          : planName.current,
+    );
   };
 
   const updateForYearly = () => {
@@ -121,6 +138,7 @@ export function PlanChange({
     const kind = ask;
     setAsk(null);
     setCompare(false);
+    setLookup(null);
     if (kind === 'upgrade') {
       setBuying(null);
       setHosted('plan');
@@ -146,6 +164,7 @@ export function PlanChange({
     if (tierOf(country) == null) {
       setConfirm(null);
       setCompare(false);
+      setLookup(null);
       setShown(country);
       setSaid(w.notSold);
       focusLater(() => changePlan.current);
@@ -158,6 +177,7 @@ export function PlanChange({
     }
     setBuying({ plan: target, period: on });
     setCompare(false);
+    setLookup(null);
     setShown(country);
     setHosted('plan');
   };
@@ -217,8 +237,15 @@ export function PlanChange({
     focusLater(() => changePlan.current);
   };
 
+  const keepTooLate = () => {
+    setKeepRefused(true);
+    focusLater(() => planName.current);
+  };
+
   const periodEnds = () => {
     setScheduled(false);
+    setRenewing(false);
+    setKeepRefused(false);
     setDowngraded(true);
     if (to === 'free') {
       setPlan('free');
@@ -267,9 +294,23 @@ export function PlanChange({
               <Glyph name="clock" size={18} weight={2.2} />
               <div className="bl-inset-words">
                 <p>{pw.moving(pw.names[to], houseDate(renews, locale))}</p>
+                {manages && to !== 'free' && !renewing && (
+                  <p>{pw.keepUntil(onName, cutoffText(renews, locale))}</p>
+                )}
+                {manages && to !== 'free' && renewing && !keepRefused && !start.late && (
+                  <p>{pw.renewingGoesAhead(pw.names[to], houseDate(renews, locale))}</p>
+                )}
+                {keepRefused && (
+                  <p role="alert">{pw.keepLate(onName, pw.names[to], houseDate(renews, locale))}</p>
+                )}
               </div>
-              {manages && (
-                <button ref={keepPlan} type="button" className="desk-text" onClick={keepEnterprise}>
+              {manages && !keepRefused && (!renewing || start.late) && (
+                <button
+                  ref={keepPlan}
+                  type="button"
+                  className="desk-text"
+                  onClick={renewing ? keepTooLate : keepEnterprise}
+                >
                   {pw.keep(onName)}
                 </button>
               )}
@@ -301,7 +342,7 @@ export function PlanChange({
                   {w.switchYearly}
                 </button>
               )}
-              {selfServeSteps && (
+              {selfServeSteps && !renewing && (
                 <button
                   type="button"
                   className="desk-step"
@@ -309,6 +350,12 @@ export function PlanChange({
                 >
                   {pw.cancelPlan}
                 </button>
+              )}
+              {selfServeSteps && renewing && (
+                <p className="cp-said">
+                  <Glyph name="clock" size={18} weight={2.2} className="cp-said-icon" />
+                  {pw.cancelRenewing}
+                </p>
               )}
             </div>
           )}
@@ -321,6 +368,11 @@ export function PlanChange({
       {(start.selfServe || scheduled || planWaiting) && (
         <div className="bl-demo-only">
           {start.selfServe && <p>{W.sandbox}</p>}
+          {scheduled && to !== 'free' && !renewing && (
+            <button type="button" className="desk-text" onClick={() => setRenewing(true)}>
+              {cutoffText(renews, locale)}: the renewal cutoff starts
+            </button>
+          )}
           {scheduled && (
             <button type="button" className="desk-text" onClick={periodEnds}>
               {longDate(renews, locale)} comes
@@ -347,8 +399,11 @@ export function PlanChange({
           billingCountry={country}
           shown={shown}
           onShow={setShown}
+          lookup={lookup}
           period={onPlan == null ? start.comparePeriod : period}
           billed={period}
+          moves={start.moves}
+          renewing={renewing && !(start.late && ask != null)}
           onTalk={setTalk}
           onUpgrade={() => openAsk('upgrade')}
           onBuy={buy}
@@ -390,6 +445,8 @@ export function PlanChange({
           to={to}
           previewed={start.previewed}
           declined={declined}
+          phase={start.phase}
+          renewing={renewing}
           onKeep={keepAsk}
           onGo={goAsk}
           onUpdate={updateForYearly}

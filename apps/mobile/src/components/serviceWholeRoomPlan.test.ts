@@ -24,7 +24,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
   });
 
-  it('gives each table one button, and adds no key handling to the plan', () => {
+  it('gives each table one button, and listens for no key presses: Tab on the iPad goes by the Room’s round (sc-164484)', () => {
     const plan = source.slice(source.indexOf('function Plan('), source.indexOf('function List('));
 
     expect(plan.match(/<Pressable\b/gu)).toHaveLength(1);
@@ -33,11 +33,15 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
   });
 
   it('cycles through Going and its docked panel, keeping both scroll views mounted offscreen', () => {
-    expect(tabs).toMatch(/TABLET_SERVICE_CYCLE = \[SERVICE_GOING_PAGE, TAB_BAR\]/u);
-    expect(tabs).toMatch(/TabCycleView != null && chosen === 'service'/u);
-    expect(source).toMatch(/const tabCycle = Platform\.OS === 'android' && view === 'going'/u);
+    expect(tabs).toMatch(
+      /TABLET_SERVICE_CYCLE = \[SERVICE_TABLET_PAGE, TAB_BAR, SERVICE_TABLET_PANEL_HEADING\]/u,
+    );
     expect(source).toMatch(
-      /<View nativeID=\{tabCycle \? SERVICE_GOING_PAGE : undefined\}[^>]*>\s*<ScrollView[\s\S]*?<\/ScrollView>\s*\{docked\}\s*<\/View>/u,
+      /ref=\{heading\}\s*accessible\s*nativeID=\{inCard \? undefined : SERVICE_TABLET_PANEL_HEADING\}/u,
+    );
+    expect(tabs).toMatch(/TabCycleView != null && chosen === 'service'/u);
+    expect(source).toMatch(
+      /<View nativeID=\{tabCycle \? SERVICE_TABLET_PAGE : undefined\}[^>]*>\s*<ScrollView[\s\S]*?<\/ScrollView>\s*\{docked\}\s*<\/View>/u,
     );
     expect(source.match(/removeClippedSubviews=\{tabCycle \? false : undefined\}/gu)).toHaveLength(
       2,
@@ -297,6 +301,24 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(loading).toMatch(/useChosenView\(true, false\)/u);
     expect(loading).toMatch(
       /<Views view=\{view\} manage=\{false\} shape=\{shape\} onChoose=\{choose\} \/>[\s\S]*testID="room\.loading"/u,
+    );
+  });
+
+  it('uses the tablet Tab cycle for Going and for either view with zero tables', () => {
+    expect(source).toMatch(
+      /const tables = sections\.flatMap\(\(section\) => section\.tables\);\s*const hasPlan = tables\.length > 0;/u,
+    );
+    expect(source).toMatch(
+      /const tabCycle = Platform\.OS === 'android' && \(view === 'going' \|\| !hasPlan\);/u,
+    );
+  });
+
+  it('uses the opening default until a view is chosen and lets empty Plan open List', () => {
+    expect(source).toMatch(
+      /const opened = openingServiceView\(stored, hasPlan, manage\);\s*const view = chosen \?\? \(opened === 'team' \? 'going' : opened\);\s*return \[view, choose\];/u,
+    );
+    expect(source).toMatch(
+      /testID="room\.noPlan"[\s\S]*?<SecondaryButton\s+label=\{t\('service\.room\.showList'\)\}\s+onPress=\{\(\) => choose\('list'\)\}\s+testID="room\.showList"/u,
     );
   });
 

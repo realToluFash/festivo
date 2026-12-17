@@ -539,9 +539,19 @@ export interface GuestAskAgain {
 export type HostAskAgain = { kind: 'will' | 'asked'; on: string } | { kind: 'wont' };
 
 /** What a guest's own link opens (sc-1526): their name as the host typed it, their answer (sc-1439), and the event behind it. */
+export interface GuestPageHostMessage {
+  id: string;
+  at: string;
+  follows: string | null;
+  kind: 'message' | 'answer' | 'invitation' | 'change';
+  text: string;
+  lines: Record<string, string[]>;
+}
+
 export interface GuestPage {
   guest: {
     fullName: string;
+    greetAs?: string | null;
     /** `at` is in the event's zone. */
     reply: { answer: GuestAnswer; at: string; recordedBy?: string | null } | null;
     /** The guest's own, as the hosts and the guest last left them (sc-3778). */
@@ -574,6 +584,7 @@ export interface GuestPage {
     organisation: string;
     /** With the event's own offset. */
     startsAt: string;
+    endsAt?: string;
     timeZone: string;
     /** The address as the host entered it, and Google's place for it when it was picked from the suggestions (sc-141292). */
     venue: { name: string | null; address: string | null; placeId: string | null } | null;
@@ -598,6 +609,8 @@ export interface GuestPage {
   calendar: GuestCalendarLink | null;
   /** The items the hosts show to guests, by the time shown (sc-3899); none once called off. */
   programme: GuestProgrammeItem[];
+  hostMessages?: GuestPageHostMessage[];
+  canWrite?: boolean;
   /** Only while the hosts share the tables and this guest is Coming with a seat (sc-4022). */
   seating: GuestSeating | null;
   /** What the guest shows at the door (sc-1301), only while they are Coming: the code, and its QR as an SVG. */

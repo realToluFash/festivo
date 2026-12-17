@@ -10,6 +10,7 @@ import {
   changeToOf,
   changed,
   keepInbox,
+  toldOf,
   keptInbox,
   resetInbox,
   rowsInOrder,
@@ -20,13 +21,16 @@ import {
   READY,
   STANDARD,
   byName,
+  changeFor,
   creditsWords,
   dayStillToCome,
   failed,
   figuresArrive,
+  guestsAffected,
   heldWords,
   keepSent,
   mergeUntold,
+  pageEvent,
   pressSend,
   quietWords,
   sheetOf,
@@ -143,13 +147,13 @@ describe('Tell guests, every kind (sc-4330)', () => {
     expect(withEmail && heldWords({ ...withEmail, held: 0 }, t)).toBeNull();
   });
 
-  it('puts changes for different guests each under its item, counting each guest once', () => {
+  it('puts changes for different kinds each under its item, with its own count', () => {
     const sheet = sheetOf([NEW_PLACE, toldOfKind('tables')]);
 
     expect(sheet.who).toBeNull();
-    expect(sheet.parts?.map((part) => [part.heading, part.who])).toEqual([
-      ['New venue', 'Invited guests, except those not coming.'],
-      ['Tables shared', 'Coming guests who have a table.'],
+    expect(sheet.parts?.map((part) => [part.heading, guestsAffected(part.guests)])).toEqual([
+      ['New venue', '130 guests affected'],
+      ['Tables shared', '96 guests affected'],
     ]);
     expect(sheet.figures.count).toBe(130);
   });
@@ -224,7 +228,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
   it('seeds every state that opens a sheet with its changes', () => {
     const keys = TELL_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(47);
+    expect(keys).toHaveLength(50);
     expect(tellSeedOf('tellHeld')?.figures?.held).toBe(14);
     expect(tellSeedOf('sendOffline')?.note).toBe('Dinner is still at 20:00.');
     expect(tellSeedOf('untoldEvent')?.changes).toBeNull();
@@ -270,6 +274,74 @@ describe('Tell guests, every kind (sc-4330)', () => {
     expect(
       sectionsOf(changed(seedOf('changeRow'), { kind: 'open', id: 'change' }), GROUPS).needs[0]?.id,
     ).toBe('change');
+  });
+});
+
+describe('a mixed notice counts the guests each change is for (sc-183315)', () => {
+  const partsOf = (state: TellState) => {
+    const sheet = sheetOf(tellSeedOf(state)?.changes ?? []);
+
+    return {
+      title: titleOf(sheet.figures),
+      who: sheet.who,
+      parts: sheet.parts?.map((part) => [part.heading, guestsAffected(part.guests)]),
+    };
+  };
+
+  it('says 2 guests under the days and 3 under the venue, the title counting each guest once', () => {
+    expect(partsOf('tellMixed')).toEqual({
+      title: 'Tell 3 guests?',
+      who: null,
+      parts: [
+        ['New date', '2 guests affected'],
+        ['New venue', '3 guests affected'],
+      ],
+    });
+  });
+
+  it('says 1 guest where a change is for one person', () => {
+    expect(partsOf('tellMixedOne').parts).toEqual([
+      ['New date', '1 guest affected'],
+      ['New venue', '3 guests affected'],
+    ]);
+  });
+
+  it('keeps one audience for changes to the same guests, and a named guest by name', () => {
+    expect(partsOf('tellMerged')).toMatchObject({
+      who: 'Invited guests, except those not coming.',
+      parts: undefined,
+    });
+    expect(titleOf(tellSeedOf('tellMenuOne')?.figures ?? null)).toBe('Tell Lucía Ortega?');
+  });
+
+  it('words the days as a save on the page behind would', () => {
+    const base = sampleEvent('evt-wed-4');
+    if (base == null) throw new Error('The sample has the wedding.');
+
+    expect(toldOf(base, pageEvent('mixed', base)).map((told) => told.line)).toEqual(
+      (tellSeedOf('tellMixed')?.changes ?? []).map((told) => told.line),
+    );
+  });
+
+  it('keeps each change’s count on the receipt Send leaves, and none for one audience', () => {
+    const mixed = tellSeedOf('tellMixed')?.changes ?? [];
+    const figures = sheetOf(mixed).figures;
+
+    expect(changeFor(mixed, figures, '', 'change').change?.audiences).toEqual([2, 3]);
+    expect(
+      changeFor([STARTS_LATER, NEW_PLACE], STANDARD, '', 'change').change?.audiences,
+    ).toBeUndefined();
+    expect(changeToOf([...mixed])).toBe('To the guests affected by each change');
+  });
+
+  it('seeds the opened receipts, one with a count missing', () => {
+    expect(seedOf('changeMixed').outs[0]?.change).toMatchObject({ count: 3, audiences: [2, 3] });
+    expect(seedOf('changeMixedPartial').outs[0]?.change?.audiences).toEqual([null, 3]);
+    expect(guestsAffected(null)).toBe('Audience count unavailable');
+    expect(
+      rowsInOrder(sectionsOf(seedOf('changeMixed'), GROUPS)).find((row) => row.id === 'change')
+        ?.title,
+    ).toBe('Change · 2 changes');
   });
 });
 

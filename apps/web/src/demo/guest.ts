@@ -1,5 +1,11 @@
-import { LOCALES, formattingLocale, hostsLine } from '@soirely/domain';
+import {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  LOCALES,
+  formattingLocale,
+  hostsLine,
+} from '@soirely/domain';
 import i18next from 'i18next';
+import { inMessageOrder } from '../routes/guest/hostMessageOrder.ts';
 
 import { writtenTime } from './clock.ts';
 import { repliesOpen } from './replyClose.ts';
@@ -56,9 +62,6 @@ export const READER_ZONE = 'Europe/London';
 export const AWAY_ZONE = 'America/Sao_Paulo';
 
 export const SEND_MS = 900;
-/** A guest's message holds at most 1,000 characters, counted from 900 (pm, 7 Nov 2026). */
-export const MESSAGE_MOST = 1000;
-export const MESSAGE_COUNT_FROM = 900;
 export const HOLD_MS = 8000;
 
 export const THANK_YOU =
@@ -281,6 +284,8 @@ export interface Visit {
   draftTried: boolean;
   /** sc-3978: the box to write to the hosts, gone once stopped or switched off, refused on a page already open. */
   box: 'open' | 'none' | 'refused';
+  /** sc-3978, ux's proposal on dev3's #182255: Messages with the box alone, before the hosts have written. */
+  asksFirst: boolean;
   arrival: boolean;
   /** sc-3790: the switch said once in the new language, and a choice the guest's record did not take. */
   said: number;
@@ -356,6 +361,7 @@ const BASE: Visit = {
   draftFailed: false,
   draftTried: false,
   box: 'open',
+  asksFirst: false,
   arrival: false,
   said: 0,
   unsaved: false,
@@ -693,6 +699,22 @@ const STATES = {
     name: 'A message that failed',
     starts: { ...MESSAGED, draft: MINE, draftFailed: true, want: 'sendMessage' },
   },
+  writeFirst: {
+    name: 'Nothing from the hosts yet: the box alone, before an answer',
+    starts: { asksFirst: true },
+  },
+  writeFirstSent: {
+    name: 'Nothing from the hosts yet: the guest has written first',
+    starts: { asksFirst: true, mine: [SENT_MINE] },
+  },
+  writeFirstAnswered: {
+    name: 'Nothing from the hosts yet: the box alone, after an answer',
+    starts: { asksFirst: true, recorded: COMING, view: RECORDED },
+  },
+  noteNoBox: {
+    name: 'No box: the invitation’s note alone in Messages',
+    starts: { asksFirst: true, box: 'none', notes: [INVITATION_NOTE] },
+  },
   noBox: {
     name: 'No box: stopped, or guests can’t write',
     starts: { ...MESSAGED, box: 'none' },
@@ -970,6 +992,10 @@ export const GUEST_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'noBox',
         'noBoxOpen',
         'followUps',
+        'writeFirst',
+        'writeFirstSent',
+        'writeFirstAnswered',
+        'noteNoBox',
       ] as const
     ).map(link),
   },
@@ -1069,24 +1095,17 @@ export interface HostEntry {
 /** The hosts' messages and their notes, newest last; a window of none is none. */
 export function hostEntries(visit: Visit): readonly HostEntry[] {
   const messages = visit.messages === 0 ? [] : MESSAGES.slice(-visit.messages);
-  const at = (message: Message): number => Date.parse(message.at);
-  const under = (message: Message): Message[] =>
-    visit.followUps.filter((one) => one.follows === message.id).sort((a, b) => at(a) - at(b));
-  const groups = [
-    ...messages.map((message) => [
-      { message, note: null },
-      ...under(message).map((one) => ({ message: one, note: null })),
-    ]),
-    ...visit.notes.map((note) => [{ message: note, note }]),
-  ];
-  const newest = (group: readonly HostEntry[]): number => at(group[group.length - 1]!.message);
+  const notes = new Map(visit.notes.map((note) => [note.id, note]));
 
-  return groups.sort((a, b) => newest(a) - newest(b)).flat();
+  return inMessageOrder([...messages, ...visit.followUps, ...visit.notes]).map((message) => ({
+    message,
+    note: notes.get(message.id) ?? null,
+  }));
 }
 
 export function showsMessages(visit: Visit): boolean {
   return (
-    (visit.messages > 0 || visit.notes.length > 0) &&
+    (visit.messages > 0 || visit.notes.length > 0 || (visit.asksFirst && visit.box !== 'none')) &&
     (visit.view.kind === 'answer' || visit.view.kind === 'recorded' || visit.view.kind === 'closed')
   );
 }
@@ -1583,6 +1602,7 @@ export function codePath(size = 25, seed = 1301): string {
     .join('');
 }
 
-export function characters(words: string): number {
-  return Array.from(words).length;
-}
+export {
+  GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
+  codePoints as characters,
+} from '@soirely/domain';

@@ -5,13 +5,21 @@ const native = vi.hoisted(() => ({
   sendAccessibilityEvent: vi.fn(),
   setAccessibilityFocus: vi.fn(),
   holds: vi.fn(),
+  findNodeHandle: vi.fn<() => number | null>().mockReturnValue(7),
+  watchFocusHandoff: vi.fn(async () => undefined),
   watchListFocus: vi.fn(async () => undefined),
   unwatchListFocus: vi.fn(async () => undefined),
+  keyFocus: vi.fn(async () => true),
+}));
+
+vi.mock('../../modules/keyboard-focus/index.ts', () => ({
+  keyOrderModule: { focus: native.keyFocus, setRound: vi.fn() },
 }));
 
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
   screenReaderFocusModule: {
     holds: native.holds,
+    watchFocusHandoff: native.watchFocusHandoff,
     watchListFocus: native.watchListFocus,
     unwatchListFocus: native.unwatchListFocus,
   },
@@ -25,22 +33,60 @@ vi.mock('react-native', () => ({
     isScreenReaderEnabled: () => Promise.resolve(false),
     addEventListener: () => ({ remove: () => {} }),
   },
-  findNodeHandle: () => 7,
+  findNodeHandle: native.findNodeHandle,
 }));
 
+const { screenReaderFocusModule } = await import('../../modules/screen-reader-focus/index.ts');
 const {
   focusField,
   moveFocusBack,
   moveKeys,
   moveKeysBack,
+  moveTabletKeys,
   moveScreenReaderFocus,
   screenReaderHolds,
+  watchFocusHandoff,
   watchListFocus,
 } = await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
 const view = (isConnected: boolean, focus = vi.fn(), setNativeProps = vi.fn()) =>
   ({ isConnected, focus, setNativeProps }) as unknown as Target;
+
+describe('watching focus through a New countdown', () => {
+  const stops = ['new.cancel', 'new.bubble'] as const;
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('lets the caller fall back on a build without the watcher', () => {
+    const module = screenReaderFocusModule!;
+    delete module.watchFocusHandoff;
+    try {
+      expect(watchFocusHandoff(view(true), 'new', stops)).toBe(false);
+    } finally {
+      module.watchFocusHandoff = native.watchFocusHandoff;
+    }
+  });
+
+  it.each([null, view(false)])(
+    'lets the caller fall back for an unavailable ref (%s)',
+    (target) => {
+      expect(watchFocusHandoff(target, 'new', stops)).toBe(false);
+      expect(native.watchFocusHandoff).not.toHaveBeenCalled();
+    },
+  );
+
+  it('lets the caller fall back when the ref has no native tag', () => {
+    native.findNodeHandle.mockReturnValueOnce(null);
+    expect(watchFocusHandoff(view(true), 'new', stops)).toBe(false);
+    expect(native.watchFocusHandoff).not.toHaveBeenCalled();
+  });
+
+  it('reports when it dispatches the handoff to the native watcher', () => {
+    expect(watchFocusHandoff(view(true), 'new', stops)).toBe(true);
+    expect(native.watchFocusHandoff).toHaveBeenCalledExactlyOnceWith(7, 'new', stops);
+  });
+});
 
 describe('watching focus as a row changes lists', () => {
   const sections = ['sending', 'scheduled', 'done'];
@@ -142,6 +188,34 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     const setNativeProps = vi.fn();
     moveFocusBack(view(true, vi.fn(), setNativeProps));
     expect(setNativeProps).not.toHaveBeenCalled();
+  });
+
+  it('on ios, the tablet’s room asks the iPad’s key order to focus the view, which it does only while a keyboard is in use (sc-164484)', () => {
+    native.platform.OS = 'ios';
+    const focus = vi.fn();
+    moveTabletKeys(view(true, focus));
+    expect(native.keyFocus).toHaveBeenCalledExactlyOnceWith(7);
+    expect(focus).not.toHaveBeenCalled();
+    expect(native.setAccessibilityFocus).not.toHaveBeenCalled();
+  });
+
+  it('on ios, a view that has gone is not given the keys', () => {
+    native.platform.OS = 'ios';
+    moveTabletKeys(view(false));
+    expect(native.keyFocus).not.toHaveBeenCalled();
+  });
+
+  it('on ios, a panel’s keys moved outside the room stay where iOS puts them, so an iPhone with a keyboard is as it was', () => {
+    native.platform.OS = 'ios';
+    moveKeys(view(true));
+    expect(native.keyFocus).not.toHaveBeenCalled();
+  });
+
+  it('on ios, handing the keys back in the tablet’s room moves them as well as VoiceOver', () => {
+    native.platform.OS = 'ios';
+    moveKeysBack(view(true));
+    expect(native.keyFocus).toHaveBeenCalledExactlyOnceWith(7);
+    expect(native.setAccessibilityFocus).toHaveBeenCalledExactlyOnceWith(7);
   });
 
   it('on ios, only VoiceOver’s focus moves', () => {

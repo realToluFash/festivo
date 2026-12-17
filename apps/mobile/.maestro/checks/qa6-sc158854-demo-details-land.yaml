@@ -1,0 +1,9 @@
+# sc-158854: the app demo's A few details on Cuba on the iPad in landscape. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/demo/organisation?country=CU
+- extendedWaitUntil: { visible: { id: 'completeProfile.country' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: details-${LAYOUT}-cu-demo
+- setOrientation: PORTRAIT

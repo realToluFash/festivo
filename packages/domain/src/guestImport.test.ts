@@ -40,7 +40,7 @@ const CONTEXT: ImportContext = {
     { id: 'grp_bride', name: 'Bride’s family' },
     { id: 'grp_friends', name: 'Friends' },
   ],
-  guests: [{ id: 'g_emeka', fullName: 'Emeka Obi', email: null, mobile: '+447700900789' }],
+  guests: [{ id: 'g_emeka', fullName: 'Emeka Obi', email: null, mobile: '+447400123789' }],
   homeCountry: null,
 };
 
@@ -67,7 +67,7 @@ function refusedIn(rows: string[][], refused: Refusals) {
   );
 }
 
-const FINE = ['Ada Obi', 'ada@mail.com', '+44 7700 900123', 'Friends', '1', 'Vegetarian', ''];
+const FINE = ['Ada Obi', 'ada@mail.com', '+44 7400 123123', 'Friends', '1', 'Vegetarian', ''];
 
 describe('headingMeaning', () => {
   it.each([
@@ -157,7 +157,7 @@ describe('analyse: each problem in the AC’s table', () => {
     expect(drafts[0]).toMatchObject({
       fullName: 'Ada Obi',
       email: 'ada@mail.com',
-      mobile: { countryCode: 'GB', number: '+447700900123' },
+      mobile: { countryCode: 'GB', number: '+447400123123' },
       companions: 1,
       diet: ['vegetarian'],
       group: { id: 'grp_friends' },
@@ -174,12 +174,12 @@ describe('analyse: each problem in the AC’s table', () => {
   });
 
   it('no name and no email: use the phone for now', () => {
-    const [problem] = analysed(['', '', '+44 7700 900123', '', '', '', '']).problems;
+    const [problem] = analysed(['', '', '+44 7400 123123', '', '', '', '']).problems;
 
     expect(problem?.fixes.map((fix) => [fix.key, fix.value])).toEqual([
-      ['usePhone', '+447700900123'],
+      ['usePhone', '+447400123123'],
     ]);
-    expect(problem?.inFile).toBe('+44 7700 900123');
+    expect(problem?.inFile).toBe('+44 7400 123123');
   });
 
   it('a name over 200 characters: cut to 200', () => {
@@ -207,7 +207,7 @@ describe('analyse: each problem in the AC’s table', () => {
   });
 
   it('a phone with no country code: add the file’s most common one, or leave empty', () => {
-    const { problems } = analysed(FINE, ['Bisi', '', '07700 900456', '', '', '', '']);
+    const { problems } = analysed(FINE, ['Bisi', '', '07400 123457', '', '', '', '']);
     const problem = problems[0];
 
     expect(problem?.kind).toBe('noCode');
@@ -217,9 +217,9 @@ describe('analyse: each problem in the AC’s table', () => {
     ]);
     expect(problem?.fixes[0]?.patch?.mobile).toEqual({
       countryCode: 'GB',
-      number: '+447700900456',
+      number: '+447400123457',
     });
-    expect(problem?.fixes[0]?.done).toBe('+44 7700 900456');
+    expect(problem?.fixes[0]?.done).toBe('+44 7400 123457');
   });
 
   it('a phone too short for its country: leave empty, or drop', () => {
@@ -227,6 +227,49 @@ describe('analyse: each problem in the AC’s table', () => {
 
     expect(problem).toMatchObject({ kind: 'phoneLength', detail: { too: 'short', country: 'GB' } });
     expect(problem?.fixes.map((fix) => fix.key)).toEqual(['phoneEmpty']);
+  });
+
+  it('a phone of a possible length that is no number in its country: leave empty, or drop', () => {
+    const [problem] = analysed(['Sanne', '', '+31 6 1234', '', '', '', '']).problems;
+
+    expect(problem).toMatchObject({ kind: 'phoneLength', detail: { too: 'short', country: 'NL' } });
+  });
+
+  it('holds an explicit number that fails its numbering plan before Create', () => {
+    const analysis = analysed(
+      ['Ada Obi', '', '+44 7700 900123', '', '', '', ''],
+      ['Bisi', '', '+44 7911 123456', '', '', '', ''],
+    );
+
+    expect(analysis.problems).toMatchObject([
+      { id: '2:phoneInvalid', fixes: [{ key: 'phoneEmpty' }] },
+    ]);
+    expect(planOf(analysis, {}).openRows).toEqual([2]);
+    expect(planOf(analysis, { '2:phoneInvalid': 'phoneEmpty' }).rows[0]?.mobile).toBeNull();
+    expect(planOf(analysis, { '2:phoneInvalid': 'drop' }).rows.map(({ row }) => row)).toEqual([3]);
+  });
+
+  it('offers the spreadsheet’s most common code only where the fix would give a valid number', () => {
+    const sheet = sheetOf(
+      ['Ada', '', '+1 202 555 0101'],
+      ['Ben', '', '+1 202 555 0102'],
+      ['Cara', '', '+1 202 555 0103'],
+      ['Dele', '', '202 555 0134'],
+      ['Emeka', '', '202 555 0135'],
+      ['Funmi', '', '123 456 7890'],
+    );
+    const analysis = analyse(sheet.rows, columnsOf(sheet), { ...CONTEXT, homeCountry: 'NG' });
+    const first = decide({}, '5:noCode', 'addCode');
+    const similar = likeProblems(analysis.problems, first, '5:noCode');
+    expect(similar).toEqual(['6:noCode']);
+    const applied = applyLike(first, similar, 'addCode');
+    expect(planOf(analysis, applied).openRows).toEqual([7]);
+    const plan = planOf(analysis, decide(applied, '7:noCode', 'phoneEmpty'));
+    expect(plan.rows.slice(-3).map(({ mobile }) => mobile?.number ?? null)).toEqual([
+      '+12025550134',
+      '+12025550135',
+      null,
+    ]);
   });
 
   it('companions that aren’t a number from 0 to 10: each likely number, or none', () => {
@@ -282,7 +325,7 @@ describe('analyse: each problem in the AC’s table', () => {
     const [problem] = analysed([
       'Emeka Obi',
       '',
-      '+44 7700 900789',
+      '+44 7400 123789',
       'Friends',
       '',
       'Vegetarian',
@@ -292,7 +335,7 @@ describe('analyse: each problem in the AC’s table', () => {
     expect(problem).toMatchObject({
       kind: 'onList',
       detail: { listed: 'Emeka Obi', same: 'mobile', group: 'Friends', typed: 'Vegetarian' },
-      inFile: '+44 7700 900789',
+      inFile: '+44 7400 123789',
     });
     expect(problem?.fixes.map((fix) => fix.key)).toEqual(['skip', 'update']);
   });
@@ -303,7 +346,7 @@ describe('planOf', () => {
     FINE,
     ['Tomás', 'tomas@gmial.con', '', '', '', '', ''],
     ['Claire', '', '+44 7700 90', '', '', '', ''],
-    ['Emeka Obi', '', '+44 7700 900789', 'Friends', '', '', ''],
+    ['Emeka Obi', '', '+44 7400 123789', 'Friends', '', '', ''],
     ['Ada O.', 'ada@mail.com', '', '', '3', '', ''],
   );
   const decided = {
@@ -392,7 +435,7 @@ describe('withRefusals', () => {
 
   it('reopens a row decided as an update when the API refuses one of its fields', () => {
     const analysis = refusedIn(
-      [['Emeka Obi', '', '+44 7700 900789', '', '', '', '']],
+      [['Emeka Obi', '', '+44 7400 123789', '', '', '', '']],
       new Map([[2, new Map([['mobile', 'update' as const]])]]),
     );
 
@@ -402,16 +445,16 @@ describe('withRefusals', () => {
 
   it('shows a refused mobile as the file has it, not as it was sent', () => {
     const analysis = refusedIn(
-      [['Bisi Adeyemi', '', '+44 7700 900456', '', '', '', '']],
+      [['Bisi Adeyemi', '', '+44 7400 123457', '', '', '', '']],
       new Map([[2, new Map([['mobile', 'create' as const]])]]),
     );
 
-    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7700 900456');
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7400 123457');
   });
 
   it('shows a refused mobile from the first phone column alone, the one that was sent', () => {
     const headings = ['Name', 'Mobile', 'Phone'];
-    const rows = [{ row: 2, cells: ['Bisi Adeyemi', '+44 7700 900456', '+44 20 7946 0000'] }];
+    const rows = [{ row: 2, cells: ['Bisi Adeyemi', '+44 7400 123457', '+44 20 7946 0000'] }];
     const columns = columnsOf({ headings, rows });
     const analysis = withRefusals(
       analyse(rows, columns, CONTEXT),
@@ -420,7 +463,7 @@ describe('withRefusals', () => {
       columns,
     );
 
-    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7700 900456');
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7400 123457');
   });
 
   it('shows refused needs in the file’s own words, diet and notes together', () => {
@@ -444,7 +487,7 @@ describe('withRefusals', () => {
   });
 
   it('reopens a field the host decided a fix for when the API refuses it', () => {
-    const sheet = sheetOf(['Ada Obi', '', '07700 900123', '', '', '', '']);
+    const sheet = sheetOf(['Ada Obi', '', '07400 123123', '', '', '', '']);
     const analysis = analyse(sheet.rows, columnsOf(sheet), { ...CONTEXT, homeCountry: 'GB' });
     const rows = new Map([[2, new Set(['mobile'])]]);
     const refused = addRefusals(new Map(), rows, 'create');
@@ -489,7 +532,7 @@ describe('addRefusals (sc-132259)', () => {
     const once = addRefusals(new Map(), new Map([[2, new Set(['mobile'])]]), 'create');
     const twice = addRefusals(once, new Map([[2, new Set(['email'])]]), 'update');
     const analysis = refusedIn(
-      [['Ada Obi', 'ada@example.com', '+44 7700 900123', '', '', '', '']],
+      [['Ada Obi', 'ada@example.com', '+44 7400 123123', '', '', '', '']],
       twice,
     );
 
@@ -506,7 +549,7 @@ describe('addRefusals (sc-132259)', () => {
 });
 
 describe('a row whose guest was deleted before Update (sc-129650)', () => {
-  const EMEKA_ROW = ['Emeka Obi', '', '+44 7700 900789', '', '', '', ''];
+  const EMEKA_ROW = ['Emeka Obi', '', '+44 7400 123789', '', '', '', ''];
   const refused = new Map([[2, new Set(['update'])]]);
 
   it('names the guest each refused update was updating', () => {
@@ -526,7 +569,7 @@ describe('a row whose guest was deleted before Update (sc-129650)', () => {
     });
 
     expect(analysis.problems).toMatchObject([
-      { id: '2:gone', kind: 'gone', inFile: '+44 7700 900789', fixes: [{ key: 'addNew' }] },
+      { id: '2:gone', kind: 'gone', inFile: '+44 7400 123789', fixes: [{ key: 'addNew' }] },
     ]);
     expect(planOf(analysis, {}).openRows).toEqual([2]);
     expect(planOf(analysis, { '2:gone': 'addNew' })).toMatchObject({ created: 1, updated: 0 });
@@ -540,7 +583,7 @@ describe('a row whose guest was deleted before Update (sc-129650)', () => {
       ...CONTEXT,
       guests: [
         ...CONTEXT.guests,
-        { id: 'g_ada', fullName: 'Ada Okafor', email: null, mobile: '+447700900789' },
+        { id: 'g_ada', fullName: 'Ada Okafor', email: null, mobile: '+447400123789' },
       ],
       gone: new Map([[2, 'g_emeka']]),
     });
@@ -648,7 +691,7 @@ describe('analysePastedImport', () => {
   });
 
   it('offers the event organisation’s code even when most numbers have +44', () => {
-    const analysis = analyseList('Ada +44 7700 900123\nBisi +44 7700 900124\nTunde 0803 123 4567');
+    const analysis = analyseList('Ada +44 7400 123123\nBisi +44 7400 123124\nTunde 0803 123 4567');
 
     expect(analysis.problems.find(({ id }) => id === '3:noCode')).toMatchObject({
       detail: { code: '+234', country: 'NG' },
@@ -657,6 +700,97 @@ describe('analysePastedImport', () => {
         { key: 'phoneEmpty' },
       ],
     });
+  });
+
+  it('offers Add +1 only to valid pasted local numbers and leaves the invalid row open after bulk apply', () => {
+    const rows = readPastedGuestRows('Ada 202 555 0134\nBen 202 555 0135\nCara 123 456 7890', 'US');
+    const read = (decisions: Decisions) =>
+      analysePastedImport(rows, decisions, { ...CONTEXT, homeCountry: 'US' }, new Map());
+    const analysis = read({});
+
+    expect(analysis.problems.filter(({ kind }) => kind !== 'rowDrop')).toMatchObject([
+      { id: '1:noCode', fixes: [{ key: 'addCode', value: '+1' }, { key: 'phoneEmpty' }] },
+      { id: '2:noCode', fixes: [{ key: 'addCode', value: '+1' }, { key: 'phoneEmpty' }] },
+      { id: '3:noCode', fixes: [{ key: 'phoneEmpty' }] },
+    ]);
+    expect(planOf(analysis, {}, true).openRows).toEqual([1, 2, 3]);
+
+    const first = decide({}, '1:noCode', 'addCode');
+    const similar = likeProblems(analysis.problems, first, '1:noCode');
+    expect(similar).toEqual(['2:noCode']);
+
+    const applied = applyLike(first, similar, 'addCode');
+    const plan = planOf(read(applied), applied, true);
+    expect(plan.openRows).toEqual([3]);
+    expect(plan.rows.map(({ mobile }) => mobile?.number)).toEqual(['+12025550134', '+12025550135']);
+
+    const settled = decide(applied, '3:noCode', 'phoneEmpty');
+    expect(planOf(read(settled), settled, true).rows.at(-1)).toMatchObject({
+      row: 3,
+      mobile: null,
+    });
+  });
+
+  it('flags a Dutch mobile of a length the Netherlands uses that is too short to be one (sc-183962)', () => {
+    const analysis = analyseList('Sanne de Vries +31 6 1234\nDr & Mrs Bello +44 7911 123456');
+    const plan = planOf(analysis, {}, true);
+
+    expect(analysis.problems.filter(({ kind }) => kind !== 'rowDrop')).toMatchObject([
+      {
+        id: '1:phoneLength',
+        detail: { too: 'short', country: 'NL' },
+        inFile: '+31 6 1234',
+        fixes: [{ key: 'phoneEmpty' }],
+      },
+    ]);
+    expect(plan.openRows).toEqual([1]);
+  });
+
+  it('holds a pasted explicit number that fails its numbering plan before Create', () => {
+    const analysis = analyseList('Ada Obi +44 7700 900123\nBisi +44 7911 123456');
+
+    expect(analysis.problems.find(({ id }) => id === '1:phoneInvalid')?.fixes).toMatchObject([
+      { key: 'phoneEmpty' },
+    ]);
+    expect(planOf(analysis, {}, true).openRows).toEqual([1]);
+  });
+
+  it('offers only valid choices and keeps a length warning only when every candidate fails on length', () => {
+    const text = [
+      'Ada 123 456 7890 / 202 555 0123 / +44 7911 123456',
+      'Ben +1 123 456 7890 / +44 7911 123456',
+      'Cara 123 456 7890 / 012 345 6789',
+      'Dele 202 555 012 / 202 555 013',
+      'Emeka 202 555 012 / +44 7700 900123',
+    ].join('\n');
+    const rows = readPastedGuestRows(text, 'US');
+    const read = (decisions: Decisions) =>
+      analysePastedImport(rows, decisions, { ...CONTEXT, homeCountry: 'US' }, new Map());
+    const analysis = read({});
+    const problems = analysis.problems.filter(({ kind }) => kind !== 'rowDrop');
+    expect(problems).toMatchObject([
+      {
+        id: '1:phoneChoices',
+        detail: { count: 3 },
+        fixes: [{ value: '+1 202 555 0123' }, { value: '+44 7911 123456' }],
+      },
+      {
+        id: '2:phoneChoices',
+        detail: { count: 2 },
+        fixes: [{ value: '+44 7911 123456' }],
+      },
+      { id: '3:phoneInvalid', detail: { multipleNumbers: true }, fixes: [{ key: 'phoneEmpty' }] },
+      { id: '4:phoneLength', detail: { too: 'short' }, inFile: '202 555 012' },
+      { id: '5:phoneInvalid', detail: { multipleNumbers: true }, fixes: [{ key: 'phoneEmpty' }] },
+    ]);
+
+    for (const [value, number] of [
+      ['+1 202 555 0123', '+12025550123'],
+      ['+44 7911 123456', '+447911123456'],
+    ]) {
+      const decisions = decide({}, '1:phoneChoices', `useNumber:${value}`);
+      expect(planOf(read(decisions), decisions, true).rows[0]?.mobile?.number).toBe(number);
+    }
   });
 
   it('shows the first number as a length problem when none of the numbers is valid', () => {

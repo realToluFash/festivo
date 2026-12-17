@@ -233,13 +233,15 @@ final class OrganisationPlanTest extends ApiTestCase
         }
     }
 
-    /** Regression (sc-3928): the catalogue answers sc-581's list as the plan did, Enterprise only. */
     #[Test]
-    public function onlyEnterpriseUnlocksTheListAndFreeUnlocksNoneOfIt(): void
+    public function freeUnlocksGuestDataDeletionAndEnterpriseAddsEmailDomainsAndAuditLog(): void
     {
         $catalogue = self::service(Catalogue::class)->inForce();
 
-        foreach ([PlanFeature::EmailDomains, PlanFeature::AuditLog, PlanFeature::GuestDataDeletion] as $feature) {
+        self::assertTrue($catalogue->plan(Plan::Free)->unlocks(PlanFeature::GuestDataDeletion));
+        self::assertTrue($catalogue->plan(Plan::Enterprise)->unlocks(PlanFeature::GuestDataDeletion));
+
+        foreach ([PlanFeature::EmailDomains, PlanFeature::AuditLog] as $feature) {
             self::assertTrue($catalogue->plan(Plan::Enterprise)->unlocks($feature), $feature->value);
             self::assertFalse($catalogue->plan(Plan::Free)->unlocks($feature), $feature->value);
         }

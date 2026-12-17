@@ -61,6 +61,7 @@ use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -231,6 +232,56 @@ final class ChangeNoticesTest extends ApiTestCase
         $ada = self::to($this->emails(), 'ada@example.test')->body;
         self::assertMatchesRegularExpression('~New link\n[^\n]+\nNew venue\nThe venue is now Eko Hall\.~', $ada);
         self::assertStringNotContainsString('Your old link no longer works.', self::to($this->emails(), 'bisi@example.test')->body);
+    }
+
+    #[Test]
+    #[DataProvider('changeAudienceHistory')]
+    public function aMixedReceiptKeepsItsAudienceCountsWhenAGuestLeaves(?array $savedCounts, array $expected): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->invited('Bisi', 'bisi@example.test');
+        $this->edit(['startsAt' => '2026-12-13T16:00', 'endsAt' => '2026-12-13T23:00']);
+        $this->invited('Chi', 'chi@example.test');
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+
+        $check = $this->check();
+        self::assertSame(3, $check['guests'] ?? null);
+        $itemCounts = static function (mixed $items): array {
+            $items = Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\nullable(Type\int())], true))->coerce($items);
+
+            return Dict\from_entries(Vec\map($items, static fn (array $item): array => [$item['kind'], $item['guests']]));
+        };
+        $original = ['date' => 2, 'venueAdded' => 3];
+        self::assertSame($original, $itemCounts($check['items'] ?? null));
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $connection = self::service(Connection::class);
+        self::assertSame($original, Dict\select_keys(
+            Type\dict(Type\string(), Type\int())->coerce(Json\decode(Type\string()->coerce($connection->fetchOne('SELECT change_audience_counts FROM guest_messages WHERE id = :id', ['id' => $id])))),
+            Vec\keys($original),
+        ));
+        if ($savedCounts !== $original) {
+            $connection->update('guest_messages', ['change_audience_counts' => null === $savedCounts ? null : Json\encode($savedCounts)], ['id' => $id]);
+            self::em()->clear();
+        }
+
+        $path = '/api/events/' . $this->eventId . '/messages/' . $id;
+        $receipt = $this->as('GET', $path);
+        self::assertSame($expected, $itemCounts($receipt['message']['changePreview']['items'] ?? null));
+        self::assertTrue($receipt['message']['changeAudience']['mixed'] ?? null);
+
+        $this->as('DELETE', '/api/events/' . $this->eventId . '/guests/' . $ada);
+        self::assertSame(204, $this->statusCode());
+        self::em()->clear();
+        $receipt = $this->as('GET', $path);
+        self::assertSame($expected, $itemCounts($receipt['message']['changePreview']['items'] ?? null));
+    }
+
+    /** @return iterable<string, array{?array<string, int>, array<string, int|null>}> */
+    public static function changeAudienceHistory(): iterable
+    {
+        yield 'a new send' => [['date' => 2, 'venueAdded' => 3], ['date' => 2, 'venueAdded' => 3]];
+        yield 'a complete legacy snapshot' => [null, ['date' => 2, 'venueAdded' => 3]];
+        yield 'a partial historical count' => [['venueAdded' => 3], ['date' => null, 'venueAdded' => 3]];
     }
 
     #[Test]
@@ -1340,6 +1391,56 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aChangeNoteShowsOnlyTheGuestsOwnPreparedLinesAndKeepsTheWholeNote(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $chi = $this->invited('Chi', 'chi@example.test');
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $note = "Use the side door.\n" . Str\repeat('a', 9000);
+        $sent = $this->tell($note);
+        self::assertSame(202, $this->statusCode());
+
+        $adaMessages = $this->pageMessages($this->pageToken($ada));
+        self::assertCount(1, $adaMessages);
+        [$merged] = $adaMessages;
+        self::assertSame($sent['id'], $merged['id']);
+        self::assertSame('change', $merged['kind']);
+        self::assertSame($note, $merged['text']);
+        self::assertSame(['The start time is now 17:30 (was 16:00).', 'The venue is now Eko Hall.'], $merged['lines']['en']);
+        self::assertSame(['Début à 17:30 (au lieu de 16:00).'], $this->pageMessages($this->pageToken($bisi))[0]['lines']['fr']);
+        self::assertSame([], $this->pageMessages($this->pageToken($chi)));
+
+        // A legacy change can have a wider delivery audience than its recorded field changes.
+        self::service(Connection::class)->executeStatement('UPDATE guest_messages SET went_to = ? WHERE id = ?', [Json\encode([$ada, $bisi, $chi]), $sent['id']]);
+        self::em()->clear();
+        self::assertSame([], $this->pageMessages($this->pageToken($chi)));
+
+        $this->edit(['startsAt' => '2026-12-12T18:00']);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        self::assertSame([$sent['id']], Vec\map($this->pageMessages($this->pageToken($ada)), static fn (array $entry): mixed => $entry['id']));
+    }
+
+    #[Test]
+    public function aCallOffNoteAppearsOnTheCalledOffPage(): void
+    {
+        $guest = $this->invited('Ada', 'ada@example.test');
+        $token = $this->pageToken($guest);
+        $this->act('end');
+        $sent = $this->tell('We will be in touch.');
+        self::assertSame(202, $this->statusCode());
+
+        $messages = $this->pageMessages($token);
+        self::assertCount(1, $messages);
+        self::assertSame($sent['id'], $messages[0]['id']);
+        self::assertSame(['L’événement Amara’s wedding est annulé.'], $messages[0]['lines']['fr']);
+        self::assertSame('We will be in touch.', $messages[0]['text']);
+    }
+
+    #[Test]
     public function aLongPreparedNoticeIsQuotedAndSentInFullWithoutChargingForTheNote(): void
     {
         $old = Str\repeat('Old Hall ', 22) . 'East';
@@ -1576,6 +1677,29 @@ final class ChangeNoticesTest extends ApiTestCase
         self::em()->clear();
 
         return $id;
+    }
+
+    /** @return list<array{id: string, kind: string, text: string, lines: array<string, list<string>>, ...}> */
+    private function pageMessages(#[SensitiveParameter] string $token): array
+    {
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => $token]);
+        self::assertSame(200, $this->statusCode());
+
+        $page = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode((string) $this->client->getResponse()->getContent()));
+
+        return Type\vec(Type\shape([
+            'id' => Type\string(),
+            'kind' => Type\string(),
+            'text' => Type\string(),
+            'lines' => Type\dict(Type\string(), Type\vec(Type\string())),
+        ], true))->coerce($page['hostMessages'] ?? null);
+    }
+
+    private function pageToken(string $guest): string
+    {
+        $link = $this->as('GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+
+        return Str\after(Type\string()->coerce($link['url'] ?? null), '/i/') ?? self::fail('no token');
     }
 
     private function agreeToWhatsApp(string $id, string $language = 'en'): void

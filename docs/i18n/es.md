@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Avisos por WhatsApp en A quién ha llegado** (sc-183930, `web:eventMessages.who`).
+  «Avisar por WhatsApp» abre el chat. «Registrar aviso» guarda la confirmación y da
+  paso a «Aviso registrado», el estado común a los dos canales.
+
 - **16 dic. 2026. Encabezado de un cambio enviado** (sc-182576). Para una persona, «en su página», con «· aviso por {{channels}}» cuando hubo aviso. El texto junto a «Para» en la respuesta de seguimiento es «Una persona que ya no está en la lista de invitados».
 
 - **16 dic. 2026. Prefijos en listas pegadas** (sc-181236, `web:guestImport.paste.noCode|noCodeInvalid`). En los avisos de una lista pegada, el nombre del país va entre paréntesis después del prefijo. Así se puede mostrar el nombre tal como llega, con independencia del artículo que lleve en una frase.
@@ -1112,3 +1116,14 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 - **Facturas anuladas** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
   «Anulada» en las dos tablas de facturación. La etiqueta concuerda con «factura».
+
+- **16 dic. 2026. Mensajes desde la página de invitados** (sc-182260 para sc-3978,
+  `web|mobile:eventMessages.pageSeenAt|pageNotSeen`, `guestPageWriting.*`). «Visto a
+  las {{time}}» y «Aún no se ha visto» indican si se ha abierto la página con el mensaje.
+  La opción «Impedir que {{guest}} escriba desde su página» afecta al envío desde esa página.
+
+- **16 dic. 2026. Conversaciones terminadas en la web** (sc-173030). El aviso al intentar poner una conversación en espera cita el encabezado de la sección, «Terminadas».
+
+- **Comparar planes** (sc-183694). Los nombres **Solo** y **Agency** conservan su grafía. En Comparar planes, «plaza de equipo» sigue el glosario y la forma `many` lleva «de» ante el sustantivo.
+
+- **17 dic. 2026. Baja de SMS en una respuesta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). La línea de entrega dice «Envió STOP por SMS». En el editor, la fecha y la hora locales van entre paréntesis y el texto explica que enviar START permite volver a recibir SMS. Se mantienen las palabras clave en mayúsculas.

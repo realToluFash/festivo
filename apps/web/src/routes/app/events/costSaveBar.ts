@@ -1,3 +1,5 @@
+import { scrollBy, scrollContainer } from '../../../shellScroll.ts';
+
 export function measureSaveBar(form: HTMLFormElement | null, bar: HTMLDivElement | null) {
   if (form == null || bar == null) return 0;
   const height = bar.offsetHeight;
@@ -10,12 +12,25 @@ export function revealCostField(field: Element) {
   field.scrollIntoView?.({ block: 'nearest' });
   const input = field.querySelector('input');
   const error = field.querySelector('.mcost-error');
-  if (input == null || error == null) return;
+  if (input == null) return;
 
-  // At high zoom the caption can scroll away to fit the input and refusal.
-  const inputIsClipped = () => input.getBoundingClientRect().top < 0;
-  error.scrollIntoView?.({ block: inputIsClipped() ? 'end' : 'nearest' });
-  if (inputIsClipped()) input.scrollIntoView?.({ block: 'start' });
+  if (error != null) {
+    // At high zoom the caption can scroll away to fit the input and refusal.
+    const inputIsClipped = () => input.getBoundingClientRect().top < 0;
+    error.scrollIntoView?.({ block: inputIsClipped() ? 'end' : 'nearest' });
+    if (inputIsClipped()) input.scrollIntoView?.({ block: 'start' });
+  }
+
+  const bar = field.closest('form')?.querySelector('.mcost-bar');
+  if (bar == null || getComputedStyle(bar).position !== 'sticky') return;
+
+  // A browser can leave the target behind a sticky bar after scrollIntoView.
+  const gap = parseFloat(getComputedStyle(bar).getPropertyValue('--spaceSm')) || 0;
+  const bottom = (error ?? input).getBoundingClientRect().bottom;
+  const distance = Math.ceil(bottom + gap - bar.getBoundingClientRect().top);
+  if (distance <= 0) return;
+
+  scrollBy(scrollContainer(field), distance);
 }
 
 export function observeSaveBar(form: HTMLFormElement, bar: HTMLDivElement) {

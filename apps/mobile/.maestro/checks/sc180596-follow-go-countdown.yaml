@@ -1,4 +1,5 @@
-# EV is a test event with a sent message FIRST. API_URL and API_TOKEN give the same host's read access.
+# Run through the Android QA harness with a sent message FIRST in test event EV.
+# API_URL and API_TOKEN give the same host's read access.
 appId: host.exp.Exponent
 ---
 - evalScript: ${output.followUp = 'Keyboard follow-up ' + Date.now()}
@@ -20,7 +21,10 @@ appId: host.exp.Exponent
     visible:
       id: messages.check
     timeout: 20000
-- pressKey: Enter
+- evalScript: ${output.enter = http.get(HELPER_URL + '/enter')}
+- assertTrue:
+    condition: ${output.enter.ok}
+    label: Android accepted Enter
 - extendedWaitUntil:
     visible:
       id: messages.countdown.cancel

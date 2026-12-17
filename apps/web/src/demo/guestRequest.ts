@@ -1,6 +1,7 @@
 import { CLOCK, ORG, plusDays, when } from './dataControl.ts';
 import type { ReaderZone } from './dataSettings.ts';
 import { type Guest, placeName } from './guests.ts';
+import { GW } from './guestsWords.ts';
 
 export const EMEKA = {
   id: 'emeka',
@@ -107,7 +108,7 @@ export const THEIR_WORDS = {
   stays: 'What stays: their reply, seat, meal picks and place in the counts.',
   undone: 'This can’t be undone.',
   erasing: 'Erasing…',
-  erasedName: 'Erased guest',
+  erasedName: GW.erasedGuest,
 } as const;
 
 export function companionOf(name: string): string {
@@ -341,7 +342,11 @@ export function erasedIn(list: readonly Guest[], id: string): Guest[] {
           email: null,
           phone: null,
           greetAs: null,
-          companions: one.companions.map((companion) => ({ ...companion, name: null })),
+          companions: one.companions.map((companion) => ({
+            ...companion,
+            name: null,
+            erased: true,
+          })),
         },
   );
 }

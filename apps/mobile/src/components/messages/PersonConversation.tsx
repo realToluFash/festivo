@@ -10,11 +10,12 @@ import {
   conversationSenders,
   dayLineWords,
   formatEventClock,
+  formatTimeOfDay,
   conversationInitials,
   movedSenderLine,
   matchEmailHint,
   moveSenderHint,
-  notSentOnKey,
+  conversationNoticeNotSentKey,
   withDayLines,
 } from '@soirely/domain';
 import { Fragment, type RefObject, useEffect, useRef, useState } from 'react';
@@ -29,7 +30,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
-import { currentLocale } from '../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SearchField } from '../EventsSearch.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -45,6 +46,7 @@ import { OnlySendCard } from './Composer.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
 import { SystemLine } from './Unsent.tsx';
+import { useGuestWritingControls } from './useGuestWritingControls.tsx';
 
 export function PersonConversation({
   conversationKey,
@@ -149,6 +151,16 @@ export function PersonConversation({
     }
   };
 
+  const writing = useGuestWritingControls({
+    eventId,
+    conversationKey,
+    name,
+    timeZone,
+    manage: manages && conversation?.guestId != null,
+    stop: conversation?.pageWritingStop ?? null,
+    onSaved: (stop) =>
+      setConversation((now) => (now == null ? now : { ...now, pageWritingStop: stop })),
+  });
   const actions = conversation != null && (
     <>
       {manages && latestId != null && (
@@ -168,6 +180,7 @@ export function PersonConversation({
           testID="messages.conversation.done"
         />
       )}
+      {writing.more}
     </>
   );
 
@@ -227,6 +240,7 @@ export function PersonConversation({
             {!phone && actions}
           </View>
           {phone && manages && <View style={styles.actions}>{actions}</View>}
+          {writing.inset}
           <ScrollView
             ref={stream}
             onContentSizeChange={() => {
@@ -286,6 +300,7 @@ export function PersonConversation({
                             language={conversation.language}
                           />
                         ))}
+                        <PageSeenLine at={item.pageSeenAt} />
                       </View>
                     </View>
                   </View>
@@ -328,8 +343,10 @@ export function PersonConversation({
                           key={delivery.channel}
                           delivery={delivery}
                           language={conversation.language}
+                          isAnswer
                         />
                       ))}
+                    {item.type === 'answer' && <PageSeenLine at={item.pageSeenAt} />}
                   </View>
                 )}
               </Fragment>
@@ -375,6 +392,7 @@ export function PersonConversation({
             conversation.guestId != null && (
               <ReplyComposer
                 eventId={eventId}
+                timeZone={timeZone}
                 organisationId={event.organisationId}
                 guestId={conversation.guestId}
                 name={conversation.name ?? null}
@@ -388,6 +406,7 @@ export function PersonConversation({
           )}
         </>
       )}
+      {writing.overlays}
       {picking != null && (
         <MatchGuest
           phone={phone}
@@ -406,24 +425,36 @@ export function PersonConversation({
   );
 }
 
+function PageSeenLine({ at }: { at: string | null | undefined }) {
+  const { t } = useTranslation();
+  if (at === undefined) return null;
+
+  return (
+    <Text size={13} style={styles.secondary}>
+      {at === null
+        ? t('eventMessages.pageNotSeen')
+        : t('eventMessages.pageSeenAt', { time: formatTimeOfDay(at, dateLocale()) })}
+    </Text>
+  );
+}
+
 function NoticeStatus({
   delivery,
   language,
+  isAnswer = false,
 }: {
   delivery: GuestMessageDelivery;
   language?: string | undefined;
+  isAnswer?: boolean;
 }) {
   const { t } = useTranslation();
   const channel = channelWord(delivery.channel, t);
   const wait = delivery.state === 'queued' && delivery.waitsForMorning === true;
   const off = delivery.state === 'not_sent';
   const state = off
-    ? t(
-        delivery.reason === 'whatsapp_notice_unavailable'
-          ? 'eventMessages.whatsAppNoticeUnavailableDelivery'
-          : `eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`,
-        { language: t(`languageNamesInSentence.${language ?? 'en'}`) },
-      )
+    ? t(`eventMessages.${conversationNoticeNotSentKey(delivery, isAnswer)}`, {
+        language: t(`languageNamesInSentence.${language ?? 'en'}`),
+      })
     : delivery.held === 'credits'
       ? t('eventMessages.held.waitingForCredits')
       : wait

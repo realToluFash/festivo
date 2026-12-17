@@ -62,6 +62,8 @@ import {
   waitingLine,
   litOf,
   cancelsAway,
+  FOLLOW_REFUSED_FOCUS,
+  lastGoesAt,
 } from './messages.ts';
 import { ConversationPane, type SortKey } from './MessagesThread.tsx';
 import { answerSaid } from './messagesAnswer.ts';
@@ -220,6 +222,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'inviteListFailed':
     case 'inviteListFailedAgain':
       return 'preview';
+    case 'composeListFailed':
+    case 'composeListFailedAgain':
+    case 'composeListFailedNobody':
+      return 'body';
     case 'invitePreview':
     case 'invitePreviewNote':
     case 'invitePreviewSms':
@@ -519,9 +525,11 @@ function Messages({
 
   const answered = useEffectEvent(() => {
     const here = inDraft(inbox);
+    const refused = lastGoesAt(inbox, 'check');
 
     act({ kind: 'go' });
-    if (here) focus('cancel');
+    if (refused) focus(FOLLOW_REFUSED_FOCUS);
+    else if (here) focus('cancel');
   });
 
   useEffect(() => {

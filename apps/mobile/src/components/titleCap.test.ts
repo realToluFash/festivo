@@ -14,6 +14,7 @@ import { backScale, PILL_TEXT } from '../layout/focusedHeader.ts';
 import { PAGE_TITLE } from './topTitle.ts';
 
 const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+const eventHeader = readFileSync(join('src', 'components', 'EventHeaderRow.tsx'), 'utf8');
 const rows = readFileSync(join('src', 'components', 'SummaryRows.tsx'), 'utf8');
 const event = readFileSync(join('src', 'components', 'EventScreen.tsx'), 'utf8');
 const guests = readFileSync(join('src', 'components', 'GuestsHeading.tsx'), 'utf8');
@@ -92,16 +93,16 @@ describe('the Back pill over a page title draws no larger than the title (sc-674
   });
 
   it('puts every Back the frame draws under the title’s cap', () => {
-    expect(frame).toMatch(
-      /<TitleCap\.Provider value=\{cap\}>\s+\{back\.orBack != null \? \(\s+<NameOrBack\s+place=\{back\.orBack\.place\}\s+plain=\{back\.orBack\.plain\}\s+onPress=\{back\.onPress\}\s+besideShown=\{besideShown\}\s+testID="frame\.back"\s+\/>\s+\) : \(\s+<Back\s+label=\{back\.label\}\s+onPress=\{back\.onPress\}\s+off=\{back\.off\}\s+besideShown=\{besideShown\}\s+testID="frame\.back"\s+\/>\s+\)\}\s+<\/TitleCap\.Provider>/u,
+    expect(eventHeader).toMatch(
+      /<TitleCap\.Provider value=\{cap\}>\s+\{back\.orBack != null \? \(\s+<NameOrBack\s+place=\{back\.orBack\.place\}\s+plain=\{back\.orBack\.plain\}\s+onPress=\{back\.onPress\}\s+besideShown=\{besideShown\}\s+testID=\{testID\}\s+\/>\s+\) : \(\s+<Back\s+label=\{back\.label\}\s+onPress=\{back\.onPress\}\s+off=\{back\.off\}\s+besideShown=\{besideShown\}\s+testID=\{testID\}\s+\/>\s+\)\}\s+<\/TitleCap\.Provider>/u,
     );
-    expect(frame.match(/<Back\b/gu)).toHaveLength(1);
-    expect(frame.match(/<NameOrBack\b/gu)).toHaveLength(1);
+    expect(eventHeader.match(/<Back\b/gu)).toHaveLength(1);
+    expect(eventHeader.match(/<NameOrBack\b/gu)).toHaveLength(1);
     expect(
       frame.match(
         /<FrameBack back=\{back\} cap=\{cap\} besideShown=\{shownBeside\(besideBack\)\} \/>/gu,
       ),
-    ).toHaveLength(3);
+    ).toHaveLength(2);
   });
 });
 

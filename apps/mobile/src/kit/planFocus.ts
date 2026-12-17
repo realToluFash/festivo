@@ -98,6 +98,19 @@ export function planStops(
   return [...views.map(viewStop), ...order, ...after, PLAN_END, exit];
 }
 
+/** The iPad's round of Tab and Shift-Tab, Back to Back: the bar above the plan, the plan's run, the docked panel's Close and buttons in Alerts' place, then the tab bar. iPadOS sorts Tab by where views sit, so the app walks this itself (sc-164484). */
+export function keyRound(
+  top: readonly string[],
+  stops: readonly string[],
+  buttons: readonly string[] | null,
+  tabs: readonly string[],
+): string[] {
+  if (stops.length === 0) return [];
+  const page = stops.slice(0, stops.indexOf(PLAN_END));
+
+  return [...top, ...page, ...(buttons == null ? [] : [PANEL_CLOSE, ...buttons]), ...tabs];
+}
+
 /** Each drawn stop's next drawn one, by its native tag; a stop not drawn is passed over. */
 export function focusChain(
   stops: readonly string[],

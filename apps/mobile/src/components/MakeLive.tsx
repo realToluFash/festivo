@@ -14,14 +14,21 @@ import {
   sendInvitationOffer,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { type RefObject, useRef, useState } from 'react';
-import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
+import { type RefObject, useMemo, useRef, useState } from 'react';
+import {
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { creditLines, remindersFigure } from '../kit/checkCredits.ts';
+import { creditLines, remindersFigure, remindersTextsOffer } from '../kit/checkCredits.ts';
 import { type EditPart } from '../kit/eventNav.ts';
+import { draftRowLayout } from '../layout/draftRow.ts';
 import { useSignedIn } from '../signedIn.ts';
 import {
   type LiveAsking,
@@ -47,6 +54,7 @@ import {
   useStopRefusal,
 } from './MessagesStop.tsx';
 import { onceSendingSaid, readOut } from './ReadOut.tsx';
+import { RemindersTick } from './RemindersTick.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Glyph } from './Glyph.tsx';
 import { DeliveryMark } from './MessageMarks.tsx';
@@ -72,23 +80,30 @@ export function DraftRow({
   const opener = useRef<ViewInstance>(null);
   const makeLive = useMakeLive({ event, onChange, onEdit, opener });
   const row = draftRowOf(event, now, manages);
+  const { fontScale } = useWindowDimensions();
+  const box = useMemo(() => draftRowLayout(fontScale), [fontScale]);
 
   // A refusal reloads the event, which may then be no Draft: its alert stays to say so.
   if (row == null && !makeLive.open) return null;
 
   return (
-    <View style={row == null ? null : styles.row} testID="events.draftRow">
-      {row != null && <GlyphMark mark={tokens.marks.notStarted} />}
+    <View style={row == null ? null : [styles.row, box.row]} testID="events.draftRow">
       {row != null && (
-        <Text size={tokens.typeBody.size} style={styles.line} testID="events.draftLine">
-          {t(DRAFT_LINE[row.line])}
-        </Text>
+        <View style={box.says}>
+          <View style={box.mark}>
+            <GlyphMark mark={tokens.marks.notStarted} />
+          </View>
+          <Text size={tokens.typeBody.size} style={box.line} testID="events.draftLine">
+            {t(DRAFT_LINE[row.line])}
+          </Text>
+        </View>
       )}
       {row?.offersMakeLive === true && (
         <PrimaryButton
           ref={opener}
           label={t('eventLive.makeLive')}
           onPress={makeLive.start}
+          grow={box.stacked}
           testID="events.makeLive"
         />
       )}
@@ -207,6 +222,7 @@ export function useMakeLive({
           key: randomUUID(),
           sending: false,
           failed: false,
+          ticked: false,
         });
       } else {
         setAsking(null);
@@ -283,6 +299,7 @@ export function useMakeLive({
       event.id,
       offer.key,
       offer.check.rates,
+      offer.ticked && remindersTextsOffer(offer.check, offerLines(offer)) != null,
     );
     if (!stopped && sent.kind !== 'failed') await onceSendingSaid(t('eventLive.sending'));
 
@@ -348,7 +365,14 @@ export function useMakeLive({
           asking?.kind === 'offer' ? (
             <>
               <MessagesStopNotice timeZone={event.timeZone} testID="events.makeLive.stop.notice" />
-              <OfferCost offer={asking} />
+              <OfferCost
+                offer={asking}
+                onTick={() =>
+                  asking.kind === 'offer' &&
+                  !asking.sending &&
+                  setAsking({ ...asking, ticked: !asking.ticked })
+                }
+              />
               <StopRefusalLine
                 refusal={stopRefusal}
                 press={stopPress}
@@ -389,13 +413,11 @@ export function useMakeLive({
 }
 
 /** What the texts and WhatsApp messages cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
-function OfferCost({ offer }: { offer: LiveOffer }) {
+function OfferCost({ offer, onTick }: { offer: LiveOffer; onTick: () => void }) {
   const { t } = useTranslation();
-  const lines = creditLines(offer.check, ['email', 'sms', 'whatsapp']).filter(
-    (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
-  );
-
+  const lines = offerLines(offer);
   const reminders = remindersFigure(offer.check, lines);
+  const texts = remindersTextsOffer(offer.check, lines);
 
   if (lines.length === 0) return null;
 
@@ -433,7 +455,21 @@ function OfferCost({ offer }: { offer: LiveOffer }) {
           {t('eventMessages.remindersLine', { count: reminders })}
         </Text>
       )}
+      {texts != null && (
+        <RemindersTick
+          offer={texts}
+          ticked={offer.ticked}
+          disabled={offer.sending}
+          onTick={onTick}
+        />
+      )}
     </View>
+  );
+}
+
+function offerLines(offer: LiveOffer) {
+  return creditLines(offer.check, ['email', 'sms', 'whatsapp']).filter(
+    (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
   );
 }
 
@@ -444,10 +480,6 @@ const styles = StyleSheet.create({
   markTop: { marginTop: 1 },
   shrink: { flex: 1, minWidth: 0 },
   row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
     paddingVertical: tokens.spaceMd,
     paddingHorizontal: tokens.spaceLg,
     borderRadius: tokens.radiusInset,
@@ -455,5 +487,4 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorInsetBorder,
     backgroundColor: tokens.colorInset,
   },
-  line: { flexGrow: 1, flexShrink: 1, flexBasis: 180 },
 });

@@ -13,9 +13,11 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
+use App\Domain\Messaging\ChangeNotices\UntoldChanges;
 use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
+use App\Domain\Messaging\Interfaces\ReminderTextsInterface;
 use App\Domain\Messaging\MessagesStop;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Model\Trigger;
@@ -108,6 +110,7 @@ final readonly class GuestMessageSender
         private BillingReadOnlyInterface $billingReadOnly,
         private GuestInvitingInterface $guestInvitations,
         private MessagesStop $messagesStop,
+        private ReminderTextsInterface $reminderTexts,
     ) {
     }
 
@@ -252,7 +255,7 @@ final readonly class GuestMessageSender
     public function release(string $messageId, DateTimeImmutable $now, ?array $approvals): void
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT event_id, audience, chosen_guest_ids, conditions, channels, dropped_channels, checked_rates, follows_id, created_by_id, created_by_name, kind, again FROM guest_messages WHERE id = :id AND went_at IS NULL AND outcome IS NULL FOR UPDATE',
+            'SELECT event_id, audience, chosen_guest_ids, conditions, channels, dropped_channels, checked_rates, follows_id, created_by_id, created_by_name, kind, again, reminders_by_sms FROM guest_messages WHERE id = :id AND went_at IS NULL AND outcome IS NULL FOR UPDATE',
             ['id' => $messageId],
         );
 
@@ -294,7 +297,12 @@ final readonly class GuestMessageSender
             ['scheduled' => $scheduled->toRfc4122(), 'now' => $now, 'check' => Json\encode(self::checkOf($plan)), 'to' => self::wentTo($plan), 'id' => $messageId],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
-        $this->audit($event, $id, $plan, Type\nullable(Type\string())->coerce($row['created_by_id']), Type\string()->coerce($row['created_by_name']));
+        $by = Type\nullable(Type\string())->coerce($row['created_by_id']);
+        $this->audit($event, $id, $plan, $by, Type\string()->coerce($row['created_by_name']));
+
+        if (null !== $by && Type\bool()->coerce($row['reminders_by_sms'])) {
+            $this->reminderTexts->textsTickedBy($event, Uuid::fromString($by), Type\string()->coerce($row['created_by_name']));
+        }
     }
 
     public function stopped(string $messageId, string $outcome, DateTimeImmutable $now): void
@@ -375,9 +383,10 @@ final readonly class GuestMessageSender
      * @param array<string, int>                           $rates          credits per segment the check showed, by country: what its texts are held at, unless it goes later (sc-148721)
      * @param ?array<string, mixed>                        $changeDetails  a change's lines for each guest it goes to (sc-4330)
      */
-    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, ?DateTimeImmutable $pressedAt = null, array $rates = [], ?array $changeDetails = null, bool $expectsWhatsAppSession = false): GuestMessageSent
+    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, ?DateTimeImmutable $pressedAt = null, array $rates = [], ?array $changeDetails = null, bool $expectsWhatsAppSession = false, bool $remindersBySms = false): GuestMessageSent
     {
         $invitation = GuestMessageKind::Invitation === $kind;
+        $remindersBySms = $invitation && $remindersBySms;
         $prepared = $invitation || GuestMessageKind::Change === $kind;
         $subject = $prepared ? null : $subject;
         $follows = $prepared ? null : $follows;
@@ -419,10 +428,10 @@ final readonly class GuestMessageSender
 
         try {
             if (GuestMessage::NOW !== $goes) {
-                return $this->insertDue($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals);
+                return $this->insertDue($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals, $remindersBySms);
             }
 
-            return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails);
+            return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails, $remindersBySms);
         } catch (UniqueConstraintViolationException $exception) {
             return (null === $idempotencyKey ? null : $this->sentWith($event, $by, $idempotencyKey, $fingerprint)) ?? throw $exception;
         }
@@ -437,10 +446,11 @@ final readonly class GuestMessageSender
      * @param array<string, WhatsAppCategory>|null         $approvals
      * @param ?array<string, mixed>                        $changeDetails
      */
-    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, GuestMessageKind $kind, bool $again, array $rates, ?array $approvals, ?array $changeDetails): GuestMessageSent
+    private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, GuestMessageKind $kind, bool $again, array $rates, ?array $approvals, ?array $changeDetails, bool $remindersBySms): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails): GuestMessageSent {
-            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: $this->atOnceOf($event, $kind, $changeDetails), changeLines: self::changeLines($changeDetails), followUp: null !== $conversation);
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails, $remindersBySms): GuestMessageSent {
+            $changeLines = self::changeLines($changeDetails);
+            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: GuestMessageKind::Change === $kind ? ChangeLine::atOnce($changeLines, $event, $this->clock->now()) : [], changeLines: $changeLines, followUp: null !== $conversation);
             $this->assertReachable($plan, $kind);
             $now = $this->clock->now();
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
@@ -469,10 +479,16 @@ final readonly class GuestMessageSender
                 'went_to' => self::wentTo($plan),
                 'kind' => $kind->value,
                 'again' => $again,
+                'reminders_by_sms' => $remindersBySms,
                 'change_details' => null === $changeDetails ? null : Json\encode($changeDetails),
-            ], ['created_at' => Types::DATETIME_IMMUTABLE, 'went_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN]);
+                'change_audience_counts' => null === $changeDetails ? null : Json\encode(Dict\from_entries(Vec\map(UntoldChanges::items($changeLines), static fn (array $item): array => [$item['kind'], $item['guests']]))),
+            ], ['created_at' => Types::DATETIME_IMMUTABLE, 'went_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN, 'reminders_by_sms' => Types::BOOLEAN]);
 
             $this->audit($event, $id, $plan, $by->getId()->toRfc4122(), $by->getName());
+
+            if ($remindersBySms) {
+                $this->reminderTexts->textsTickedBy($event, $by->getId(), $by->getName());
+            }
             $this->entityManager->flush();
 
             return new GuestMessageSent(
@@ -493,9 +509,9 @@ final readonly class GuestMessageSender
      * @param array<string, int>                           $rates
      * @param array<string, WhatsAppCategory>|null         $approvals
      */
-    private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again, ?DateTimeImmutable $pressedAt, array $rates, ?array $approvals): GuestMessageSent
+    private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again, ?DateTimeImmutable $pressedAt, array $rates, ?array $approvals, bool $remindersBySms): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals): GuestMessageSent {
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals, $remindersBySms): GuestMessageSent {
             $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, followUp: null !== $conversation), $kind);
             $now = $this->clock->now();
             $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : self::unshownUntil($now, $pressedAt);
@@ -531,7 +547,8 @@ final readonly class GuestMessageSender
                 'goes_at' => GuestMessage::LATER === $goes ? $dueAt : null,
                 'kind' => $kind->value,
                 'again' => $again,
-            ], ['created_at' => Types::DATETIME_IMMUTABLE, 'goes_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN]);
+                'reminders_by_sms' => $remindersBySms,
+            ], ['created_at' => Types::DATETIME_IMMUTABLE, 'goes_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN, 'reminders_by_sms' => Types::BOOLEAN]);
 
             return new GuestMessageSent($id, [], [], $dueAt, sentAt: $now);
         });
@@ -1143,7 +1160,7 @@ final readonly class GuestMessageSender
     }
 
     /** An invitation goes only while the event's phase allows invite (sc-3788). */
-    private function assertCanSend(Event $event, GuestMessageKind $kind = GuestMessageKind::Message): void
+    public function assertCanSend(Event $event, GuestMessageKind $kind = GuestMessageKind::Message): void
     {
         if (GuestMessageKind::Invitation === $kind) {
             $this->guestInvitations->assertInvitable($event);

@@ -35,6 +35,7 @@ use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Ref;
 use Psl\Str;
@@ -81,6 +82,35 @@ final class PlanChangeTest extends ApiTestCase
         $this->publish('price hidden', ['list_price_published' => false]);
 
         self::assertSame(['talk', false], $this->enterpriseCard());
+    }
+
+    #[Test]
+    public function comparingInAnotherCountryChangesTheQuoteAndKeepsBillingActions(): void
+    {
+        $this->signIn($this->owner);
+        $this->paddle(new MockResponse('', ['http_code' => 503]));
+
+        foreach ([
+            ['BR', true, 'USD', ['month' => 3400, 'year' => 34000]],
+            ['RU', false, 'USD', null],
+        ] as [$country, $sold, $currency, $basePrice]) {
+            $this->client->request('GET', $this->path('plans?country=' . $country));
+            self::assertResponseIsSuccessful();
+            $comparison = Json\typed((string) $this->client->getResponse()->getContent(), Type\shape([
+                'billingCountry' => Type\string(),
+                'country' => Type\string(),
+                'sold' => Type\bool(),
+                'currency' => Type\string(),
+                'plans' => Type\vec(Type\dict(Type\string(), Type\mixed())),
+            ], true));
+            self::assertSame(['GB', $country, $sold, $currency], [
+                $comparison['billingCountry'], $comparison['country'], $comparison['sold'], $comparison['currency'],
+            ]);
+            self::assertSame(['solo', 'buy', $basePrice, $basePrice], [
+                $comparison['plans'][1]['plan'], $comparison['plans'][1]['step'],
+                $comparison['plans'][1]['basePrice'], $comparison['plans'][1]['price'],
+            ]);
+        }
     }
 
     #[Test]
@@ -285,7 +315,10 @@ final class PlanChangeTest extends ApiTestCase
         $plans = Type\shape(['plans' => Type\vec(Type\shape(['plan' => Type\string(), 'step' => Type\string(), 'listPricePublished' => Type\bool()], true))], true)
             ->coerce(Json\decode((string) $this->client->getResponse()->getContent()))['plans'];
 
-        return [$plans[1]['step'], $plans[1]['listPricePublished']];
+        $enterprise = Iter\search($plans, static fn (array $plan): bool => Plan::Enterprise->value === $plan['plan'])
+            ?? self::fail('Enterprise is missing from Compare plans.');
+
+        return [$enterprise['step'], $enterprise['listPricePublished']];
     }
 
     /** @return array{sent: bool, sentAt: string} */

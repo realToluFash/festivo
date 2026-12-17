@@ -64,11 +64,19 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toMatch(
       /\} else \{\s*failing\.failed\('list'\);\s*setList\(\(was\) => \(was\.kind === 'loaded' \? was : \{ kind: 'failed' \}\)\);/,
     );
-    expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'loaded'/);
-    expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'forbidden' \}\);/);
-    expect(page).toMatch(/failing\.failed\('open'\);\s*setFailedId\(openId\);/);
     expect(page).toMatch(
-      /failing\.answered\('open'\);\s*if \(found\.state === 'sent' && !found\.sending\) sentDetails\.current\.set\(openId, found\);\s*setNewMessages\(\(was\) => confirmNewMessage\(was, found\)\);\s*setDetail\(found\);\s*setFailedId\(null\);/,
+      /failing\.answered\('list'\);\s*const active = visible\.current;[\s\S]*?setList\(\(was\) => \{[\s\S]*?return \{ kind: 'loaded', rows, automatic: found\.automatic \};/,
+    );
+    expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'forbidden' \}\);/);
+    expect(page).toMatch(
+      /setFailedId\(openId\);\s*retryOpenRead\(!\(error instanceof ApiError\) \|\| error\.status >= 500\);/,
+    );
+    expect(page).toMatch(
+      /setDetail\(shown\);\s*setFailedId\(null\);\s*if \(localNew != null && sendingAfterCountdown\(shown\)\) retryOpenRead\(true\);\s*else failing\.answered\('open'\);/,
+    );
+    expect(page).toContain('const NEW_READ_RETRY_DELAYS_MS = [5_000, 10_000];');
+    expect(page).toMatch(
+      /const attempts = newReadRetries\.get\(localNew\) \?\? 0;\s*const delay = NEW_READ_RETRY_DELAYS_MS\[attempts\];\s*if \(delay != null\) \{\s*failing\.answered\('open'\);\s*retry = setTimeout\(\(\) => \{\s*newReadRetries\.set\(localNew, attempts \+ 1\);\s*read\(\);\s*\}, delay\);\s*return;\s*\}\s*\}\s*failing\.failed\('open'\);/,
     );
   });
 
@@ -124,6 +132,12 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(opened).toContain(
       'kept={draft?.follows?.id === openId ? draft.written.message : undefined}',
     );
+  });
+
+  it('omits the Messages list mini composer behind a phone follow-up check', () => {
+    expect(page).toContain('const followToFolded = phone && followCheck != null;');
+    expect(page).toContain('{!followToFolded && <View style={styles.phoneFoot}>{mini}</View>}');
+    expect(opened).toMatch(/detail=\{\s*followCheck != null\s*\? null\s*:/);
   });
 
   it('locks To while the follow-up is written', () => {

@@ -120,13 +120,27 @@ describe('Their data row titles', () => {
     ]);
   });
 
-  it('shows Erased guest for a removed name while erasing', () => {
-    const records = household(holder, [null, 'Hauwa Bello']);
+  it.each([
+    { names: ['Obi Eze', 'Ada Eze', null], titles: ['Obi Eze', 'Ada Eze', 'Guest of Ngozi Eze'] },
+    { names: [null, null], titles: ['Guest of Ngozi Eze', 'Guest of Ngozi Eze · 2'] },
+  ])('keeps the companion titles for $names while erasing', ({ names, titles }) => {
+    const records = household('Ngozi Eze', names);
 
     expect(coveredTitles(i18next.t, { ...COVERED, records, erasing: true })).toEqual([
-      holder,
+      'Ngozi Eze',
+      ...titles,
+    ]);
+  });
+
+  it('shows Erased guest when the erasure has finished', () => {
+    const records = [
+      record('holder', { name: null }),
+      record('companion', { name: null, companionOf: holder }),
+    ];
+
+    expect(coveredTitles(i18next.t, { ...COVERED, records, erased: true })).toEqual([
       'Erased guest',
-      'Hauwa Bello',
+      'Erased guest',
     ]);
   });
 });
@@ -292,12 +306,17 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
   it('opens the erase question on Keep their data, and says when the erasure has run', async () => {
     signedIn();
     let erased = false;
+    const covered = {
+      ...COVERED,
+      records: household('Dr Emeka Nwosu', [null, 'Chiamaka Nwosu', '  ']),
+      events: 1,
+    };
     answering({
       // As the API answers: Erasing… over the records it covers, then, once run, nothing matches what they wrote from.
-      [FIND]: () => json(erased ? { ...COVERED, records: [], events: 0 } : COVERED),
+      [FIND]: () => json(erased ? { ...covered, records: [], events: 0 } : covered),
       [ERASE]: () => {
         erased = true;
-        return json({ ...COVERED, erasing: true, erasedAt: '2026-10-19T09:12:00+00:00' }, 202);
+        return json({ ...covered, erasing: true, erasedAt: '2026-10-19T09:12:00+00:00' }, 202);
       },
     });
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -315,6 +334,12 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Erase from every event' }));
 
     expect(await screen.findByText('Erasing…')).toBeDefined();
+    const data = within(screen.getByRole('region', { name: 'Their data' }));
+    expect(data.getByText('Guest of Dr Emeka Nwosu')).toBeDefined();
+    expect(data.getByText('Chiamaka Nwosu')).toBeDefined();
+    expect(data.getByText('Guest of Dr Emeka Nwosu · 2')).toBeDefined();
+    expect(data.getAllByText('Companion of Dr Emeka Nwosu')).toHaveLength(3);
+    expect(data.queryByText('Erased guest')).toBeNull();
     await vi.advanceTimersByTimeAsync(4000);
     vi.useRealTimers();
 

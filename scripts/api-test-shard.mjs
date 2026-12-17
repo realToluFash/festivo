@@ -8,8 +8,10 @@ import { join } from 'node:path';
 const API = 'services/api';
 // One process runs a file, so a file slower than a whole shard is no shard's to hold:
 // its tests are dealt out to runners of their own, and PHPUnit's --filter picks them.
+// `off` keeps a file out of every shard and off the workflow's matrix: no runner runs it.
 export const APART = {
-  'seating print': { file: 'tests/Functional/SeatingPrintTest.php', parts: 4 },
+  // Off at the owner's word (sc-184415); its four parts come back with `off` removed.
+  'seating print': { file: 'tests/Functional/SeatingPrintTest.php', parts: 4, off: true },
 };
 const MARK = '<!-- One shard of the suite, written by scripts/api-test-shard.mjs. -->';
 

@@ -209,7 +209,7 @@
 
 .cp-boxes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
   gap: var(--spaceMd);
 }
 
@@ -389,42 +389,4 @@ body:has(.cp-plan.is-refused) .desk-ask-pair .desk-ask-keep {
     min-height: var(--sizeHit);
     margin-inline: 0;
   }
-}
-
-/* The country the prices are for, beside Billed (sc-181855): the line under them says why it matters. */
-.cp-for {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--spaceSm) var(--spaceXl);
-}
-
-.cp-country {
-  flex: 0 1 320px;
-  min-width: 0;
-}
-
-.cp-billing-line,
-.cp-not-sold {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--colorInkSecondary);
-  font: var(--typeBody);
-}
-
-.cp-not-sold {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spaceXs);
-  color: var(--colorInk);
-}
-
-.cp-price-for {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceSm);
-}
-
-.cp-price-for p {
-  margin: 0;
 }

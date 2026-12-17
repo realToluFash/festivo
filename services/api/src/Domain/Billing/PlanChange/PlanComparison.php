@@ -6,7 +6,6 @@ namespace App\Domain\Billing\PlanChange;
 
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
-use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Billing\Tax\PricesWithTax;
 use App\Entity\Subscription;
@@ -38,49 +37,68 @@ final readonly class PlanComparison
     }
 
     /** @return array<string, mixed> */
-    public function read(Subscription $subscription): array
+    public function read(Subscription $subscription, ?string $chosenCountry = null): array
     {
         $organisation = $subscription->getOrganisation();
-        $currency = $subscription->getBillingAccount()->getCurrency();
         $current = $this->termsOf($subscription, $subscription->getPlan());
         $meter = $this->planDifferences->meter($organisation);
         $account = $subscription->getBillingAccount();
-        $country = $this->countryTable->of($account->getCountryCode());
-        // With a tax ID, or where prices are shown before tax, the price is before tax and "plus" the tax's name; otherwise with it (sc-3940).
-        $plus = null !== $account->getTaxId() || !$country->withTax;
+        $billingCountry = $account->getCountryCode();
+        $countryCode = $chosenCountry ?? $billingCountry;
+        $ownCountry = $billingCountry === $countryCode;
+        $country = $this->countryTable->of($countryCode);
+        $currency = $ownCountry ? $account->getCurrency() : $country->currency;
+        $plus = !$country->withTax || ($ownCountry && null !== $account->getTaxId());
+        $offered = $this->catalogue->inForce();
+        $plans = $offered->plans();
+        $prices = [];
         $taxed = [];
 
-        if (!$plus) {
+        foreach ($country->sold ? $plans : [] as $plan) {
+            $price = $this->countryTable->planPrice($this->termsOf($subscription, $plan), $countryCode, $currency, $offered);
+
+            if (null !== $price) {
+                $prices[$plan->value] = $price;
+            }
+        }
+
+        if (!$plus && [] !== $prices) {
             try {
-                $taxed = $this->taxed($subscription, $currency);
+                $taxed = $this->pricesWithTax->in($countryCode, $currency, $prices, 3.0);
             } catch (Throwable) {
-                // Before tax, "plus" its name, is still true when the provider cannot say what the tax comes to.
                 $plus = true;
             }
         }
 
+        $billingSold = $this->countryTable->of($billingCountry)->sold;
+
         return [
             'current' => $subscription->getPlan()->value,
+            'billingCountry' => $billingCountry,
+            'country' => $countryCode,
+            'sold' => $country->sold,
             'currency' => $currency,
             'tax' => ['name' => $country->taxName->value, 'shown' => $plus ? 'plus' : 'included'],
             'features' => Vec\map(PlanFeature::cases(), static fn (PlanFeature $feature): string => $feature->value),
-            'plans' => Vec\map(Plan::cases(), function (Plan $plan) use (
+            'plans' => Vec\map($plans, function (Plan $plan) use (
                 $subscription,
                 $organisation,
-                $currency,
                 $current,
                 $meter,
                 $taxed,
+                $prices,
+                $billingSold,
             ): array {
                 $terms = $this->termsOf($subscription, $plan);
-                $price = $terms->price($currency);
-                $price = null === $price ? null : $taxed[$plan->value] ?? $price;
+                $basePrice = $prices[$plan->value] ?? null;
+                $price = $taxed[$plan->value] ?? $basePrice;
 
                 return [
                     'plan' => $plan->value,
-                    'step' => self::step($subscription->getPlan(), $terms),
+                    'step' => self::step($subscription->getPlan(), $terms, $billingSold),
                     'sales' => $terms->sales->value,
                     'listPricePublished' => $terms->listPricePublished,
+                    'basePrice' => null === $basePrice ? null : ['month' => $basePrice->monthly, 'year' => $basePrice->yearly],
                     'price' => null === $price ? null : ['month' => $price->monthly, 'year' => $price->yearly],
                     'limits' => PlanDifferences::limits($terms),
                     'features' => Vec\map(
@@ -95,29 +113,17 @@ final readonly class PlanComparison
         ];
     }
 
-    /** @return array<string, Price> each priced plan's price with the tax the provider charges in the account's country */
-    private function taxed(Subscription $subscription, string $currency): array
-    {
-        $prices = [];
-
-        foreach (Plan::cases() as $plan) {
-            $price = $this->termsOf($subscription, $plan)->price($currency);
-
-            if (null !== $price) {
-                $prices[$plan->value] = $price;
-            }
-        }
-
-        return $this->pricesWithTax->in($subscription->getBillingAccount()->getCountryCode(), $currency, $prices);
-    }
-
-    private static function step(Plan $current, PlanTerms $target): string
+    private static function step(Plan $current, PlanTerms $target, bool $sold): string
     {
         return match (true) {
             $current === $target->plan => 'current',
-            $target->plan->isBelow($current) => 'downgrade',
+            Plan::Free === $target->plan => 'downgrade',
             PlanSales::Contract === $target->sales => 'talk',
-            default => 'upgrade',
+            Plan::Free === $current && Plan::Enterprise === $target->plan => 'upgrade',
+            Plan::Free === $current && $sold => 'buy',
+            (Plan::Solo === $current || Plan::Agency === $current)
+                && (Plan::Solo === $target->plan || Plan::Agency === $target->plan) => 'elsewhere',
+            default => 'compare_only',
         };
     }
 }

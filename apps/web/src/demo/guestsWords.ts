@@ -176,6 +176,7 @@ export const GW = {
   keepsLink: 'Changing the email address or mobile number keeps their invitation link as it is.',
   companions: 'Companions',
   placesFor: 'Places for companions',
+  erasedGuest: 'Erased guest',
   fewerPlaces: 'Fewer places',
   morePlaces: 'More places',
   namedOf: (named: number, places: number) => `${figure(named)} of ${figure(places)} named`,

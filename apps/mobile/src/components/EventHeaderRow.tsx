@@ -1,0 +1,125 @@
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { tokens } from '../theme/tokens.ts';
+import { AssistantRows, assistantGoesUnder, widthOf } from './AssistantRows.tsx';
+import { BellButton } from './BellButton.tsx';
+import { EventBackSlot, shownBeside, type BesideBackNode } from './BesideBack.tsx';
+import { Back, NameOrBack } from './SettingsParts.tsx';
+import { TitleCap } from './Text.tsx';
+import { AssistantButton } from './assistant/AssistantParts.tsx';
+import { useEventAssistant } from './assistant/EventAssistant.tsx';
+import { useWayBackToNone } from './wayBackToNone.ts';
+
+interface FrameBackProps {
+  label: string;
+  onPress: () => void;
+  off?: boolean;
+  orBack?: { place: string | null; plain: string };
+}
+
+export function EventHeaderRow({
+  back,
+  cap,
+  beside,
+}: {
+  back: FrameBackProps | undefined;
+  cap: number | null;
+  beside: BesideBackNode;
+}) {
+  const assistant = useEventAssistant();
+  const fromNone = useWayBackToNone();
+  const [room, setRoom] = useState(0);
+  const [backWidth, setBackWidth] = useState(0);
+  const [assistantWidth, setAssistantWidth] = useState(0);
+  const visible = assistant != null && !assistant.off && fromNone == null;
+  const under =
+    visible &&
+    back != null &&
+    assistantGoesUnder({ room, sides: 0, back: backWidth, assistant: assistantWidth });
+  const shortBack =
+    back?.orBack == null ? back : { ...back, orBack: { ...back.orBack, place: null } };
+  const bell = <BellButton withAssistant={false} />;
+  const top = (ends: ReactNode) => (
+    <View style={styles.titleRow} onLayout={visible ? widthOf(setRoom) : undefined}>
+      {visible && shortBack != null && (
+        <View
+          style={styles.measureBack}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <View style={styles.naturalBack} onLayout={widthOf(setBackWidth)}>
+            <FrameBack back={shortBack} cap={cap} besideShown={false} testID="frame.back.measure" />
+          </View>
+        </View>
+      )}
+      <EventBackSlot assistantVisible={visible && !under} beside={beside}>
+        {back != null && (
+          <FrameBack
+            key={under && back.orBack != null ? 'back-beside-bell' : 'back'}
+            back={back}
+            cap={cap}
+            besideShown={shownBeside(beside)}
+          />
+        )}
+      </EventBackSlot>
+      {ends}
+    </View>
+  );
+
+  if (!visible) return top(bell);
+
+  return (
+    <View>
+      <AssistantRows
+        under={under}
+        top={top}
+        bell={bell}
+        assistant={<AssistantButton />}
+        onAssistantWidth={widthOf(setAssistantWidth)}
+      />
+    </View>
+  );
+}
+
+/** The frame's Back pill over a page title draws no larger than the title, as on the signed-out screens (sc-67471). */
+export function FrameBack({
+  back,
+  cap,
+  besideShown,
+  testID = 'frame.back',
+}: {
+  back: FrameBackProps;
+  cap: number | null;
+  besideShown: boolean;
+  testID?: string;
+}) {
+  return (
+    <TitleCap.Provider value={cap}>
+      {back.orBack != null ? (
+        <NameOrBack
+          place={back.orBack.place}
+          plain={back.orBack.plain}
+          onPress={back.onPress}
+          besideShown={besideShown}
+          testID={testID}
+        />
+      ) : (
+        <Back
+          label={back.label}
+          onPress={back.onPress}
+          off={back.off}
+          besideShown={besideShown}
+          testID={testID}
+        />
+      )}
+    </TitleCap.Provider>
+  );
+}
+
+const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  measureBack: { position: 'absolute', opacity: 0 },
+  naturalBack: { alignSelf: 'flex-start' },
+});

@@ -34,6 +34,11 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     expect(stepOf(CATALOGUE.solo, 'agency')).toBe('downgrade');
     expect(stepOf(CATALOGUE.agency, 'solo', 'year', 'month')).toBe('other_interval');
     expect(stepOf(CATALOGUE.solo, 'agency', 'year', 'year')).toBe('downgrade');
+    expect(stepOf(CATALOGUE.agency, 'solo', 'year', 'month', true, true)).toBe('renewing');
+    expect(stepOf(CATALOGUE.solo, 'agency', 'month', 'year', true, true)).toBe('renewing');
+    expect(stepOf(CATALOGUE.agency, 'solo', 'month', 'month', false)).toBe('elsewhere');
+    expect(stepOf(CATALOGUE.solo, 'agency', 'month', 'month', false)).toBe('elsewhere');
+    expect(stepOf(CATALOGUE.free, 'agency', 'month', 'month', false)).toBe('downgrade');
     expect(moveDue(CATALOGUE.solo, CATALOGUE.agency, 'USD', 'month', MID_PERIOD)).toEqual({
       due: 40,
       days: 15,

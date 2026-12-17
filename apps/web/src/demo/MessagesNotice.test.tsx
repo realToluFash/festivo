@@ -124,7 +124,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     await messages('noticeStopped');
     const log = screen.getByRole('log', { name: 'Kwame Mensah' });
 
-    expect(within(log).getByText('Kwame Mensah stopped texts · 21:40')).toBeDefined();
+    expect(within(log).getByText('Kwame Mensah stopped receiving SMS')).toBeDefined();
     expect(within(log).queryByText(/This came by SMS/)).toBeNull();
     expect(
       screen.getByText('Texted STOP on Mon, Nov 2 at 21:40. Texting START brings texts back.'),
@@ -249,7 +249,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     await messages('textsBackOn');
     const log = screen.getByRole('log', { name: 'Kwame Mensah' });
 
-    expect(within(log).getByText('Kwame Mensah started texts again · 08:30')).toBeDefined();
+    expect(within(log).getByText('Kwame Mensah started receiving SMS again')).toBeDefined();
     expect(
       screen.getByText('This text uses 9 credits. Credits after sending: 1,491.'),
     ).toBeDefined();
@@ -277,6 +277,31 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
     expect(screen.getByRole('dialog', { name: 'Who is this?' })).toBeDefined();
   });
+
+  it(
+    'keeps a long name, its address and both French actions in the header, which wraps (QA #184371)',
+    SLOW,
+    async () => {
+      await messages('longNames');
+      const head = screen
+        .getByRole('heading', {
+          level: 2,
+          name: 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry',
+        })
+        .closest('.mg-head') as HTMLElement;
+
+      expect(
+        within(head).getByText(
+          'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr',
+        ),
+      ).toBeDefined();
+      const acts = head.querySelector('.mg-head-acts') as HTMLElement;
+
+      expect(within(acts).getByRole('button', { name: 'Changer d’invité' })).toBeDefined();
+      expect(within(acts).getByRole('button', { name: 'Marquer comme terminée' })).toBeDefined();
+      expect(field()).toBeDefined();
+    },
+  );
 
   it('asks which sender Change guest moves when two can be moved', SLOW, async () => {
     await messages('severalSenders');
@@ -418,7 +443,24 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
     expect(within(log).getByText('You are welcome, Marta. See you on Thursday.')).toBeDefined();
     expect(within(log).queryByText(/Told by|Not sent/)).toBeNull();
+    expect(within(log).getByText(/Not seen yet/)).toBeDefined();
     await vi.waitFor(() => expect(said()).toContain('Your answer to Marta Silva: On their page.'));
+  });
+
+  it('reads Seen under an answer no channel told once they have looked', SLOW, async () => {
+    await messages('noChannelSeen');
+    const seen = screen.getByRole('log', { name: 'Marta Silva' });
+
+    expect(within(seen).getByText(/Seen 09:31/)).toBeDefined();
+    expect(within(seen).queryByText(/Told by|Not sent|Not seen yet/)).toBeNull();
+  });
+
+  it('reads Not seen yet under an answer no channel told before a first look', SLOW, async () => {
+    await messages('noChannelNotSeen');
+    const notSeen = screen.getByRole('log', { name: 'Marta Silva' });
+
+    expect(within(notSeen).getByText(/Not seen yet/)).toBeDefined();
+    expect(within(notSeen).queryByText(/Told by|Not sent|Seen 09/)).toBeNull();
   });
 
   it('names a guest with no name Unnamed guest, and their page as theirs', SLOW, async () => {
@@ -457,7 +499,8 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
       send();
 
-      expect(within(log).queryByText(/Told by|Not sent|Not seen yet|Seen/)).toBeNull();
+      expect(within(log).queryByText(/Told by|Not sent/)).toBeNull();
+      expect(within(log).getByText(/Not seen yet/)).toBeDefined();
       await vi.waitFor(() =>
         expect(said()).toContain('Your answer to Unnamed guest: On their page.'),
       );

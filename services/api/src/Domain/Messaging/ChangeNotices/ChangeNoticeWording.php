@@ -52,9 +52,9 @@ final readonly class ChangeNoticeWording
     }
 
     /**
-     * @param list<array{kind: string, guests: int, name?: string}> $items
+     * @param list<array{kind: string, guests: ?int, name?: string}> $items
      *
-     * @return array{title: string, openYourPage: string, items: list<array{kind: string, guests: int, line: string, name?: string}>, guests: int}
+     * @return array{title: string, openYourPage: string, items: list<array{kind: string, guests: ?int, line: string, name?: string}>, guests: int}
      */
     public function preview(GuestMessage $message, string $locale, array $items): array
     {
@@ -81,6 +81,16 @@ final readonly class ChangeNoticeWording
         ];
     }
 
+    /**
+     * @param non-empty-list<ChangeLine> $lines
+     *
+     * @return list<string>
+     */
+    public function pageLines(Event $event, array $lines, string $locale): array
+    {
+        return $this->lines($event, $lines, $locale, delivery: false);
+    }
+
     /** @param non-empty-list<ChangeLine> $lines */
     public function email(Event $event, Guest $guest, array $lines, string $locale, bool $preview = false): RenderedNotification
     {
@@ -90,7 +100,7 @@ final readonly class ChangeNoticeWording
             '',
             $this->trans('guest_message.notice.dear', ['greeting' => $guest->greeting()], $locale),
             '',
-            ...$this->deliveryLines($event, $lines, $locale),
+            ...$this->lines($event, $lines, $locale, delivery: true),
         ];
         $address = $this->newAddress($lines);
 
@@ -143,7 +153,7 @@ final readonly class ChangeNoticeWording
     /** @param non-empty-list<ChangeLine> $lines */
     public function whatsAppParameter(Event $event, array $lines, string $locale): string
     {
-        return WhatsAppParameter::of(Str\join($this->deliveryLines($event, $lines, $locale), "\n"));
+        return WhatsAppParameter::of(Str\join($this->lines($event, $lines, $locale, delivery: true), "\n"));
     }
 
     public function line(Event $event, ChangeLine $line, string $locale, bool $sms = false, bool $delivery = false): string
@@ -166,17 +176,17 @@ final readonly class ChangeNoticeWording
      *
      * @return list<string>
      */
-    private function deliveryLines(Event $event, array $lines, string $locale): array
+    private function lines(Event $event, array $lines, string $locale, bool $delivery): array
     {
-        $several = Iter\count(self::kindsOf($lines)) > 1;
+        $headings = $delivery && Iter\count(self::kindsOf($lines)) > 1;
         $read = [];
 
         foreach ($lines as $line) {
-            if ($several) {
+            if ($headings) {
                 $read[] = $this->trans('change_notice.item.' . $line->kind, [], $locale);
             }
 
-            $read[] = $this->line($event, $line, $locale, delivery: true);
+            $read[] = $this->line($event, $line, $locale, delivery: $delivery);
 
             if (ChangeLine::TABLES === $line->kind && null !== $line->detail) {
                 $read[] = $this->trans('change_notice.table', ['table' => $line->detail], $locale);

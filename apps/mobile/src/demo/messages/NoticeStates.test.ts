@@ -12,8 +12,9 @@ import {
   tellNowBy,
   tellingBy,
 } from './MessagesModel.ts';
-import { EVENT, HOSTS } from './MessagesSample.ts';
-import { say } from './MessagesWords.ts';
+import { EVENT, HOSTS, READER } from './MessagesSample.ts';
+import { W, say } from './MessagesWords.ts';
+import { answerBits } from './AnswerBits.ts';
 import {
   NOTICE_STATES,
   addressesHidden,
@@ -66,6 +67,8 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'kwame',
       'kwame',
       'ines',
+      'marta',
+      'marta',
       'marta',
       'valentina',
       'marta',
@@ -122,7 +125,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'Has not agreed to WhatsApp',
       'WhatsApp message unavailable in Spanish',
       'Stopped WhatsApp',
-      'Stopped texts',
+      'Texted STOP',
       'Address is bouncing',
       'Reported an earlier email as spam',
       'Unsubscribed',
@@ -172,7 +175,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     const sent = answered(startOf('noticeStopped', false), 'kwame');
     const answer = sent.answers.kwame;
 
-    expect(answer?.refused).toEqual({ reason: 'Stopped texts', mark: 'optout' });
+    expect(answer?.refused).toEqual({ reason: 'Texted STOP', mark: 'optout' });
     expect(sent.balance).toBe(startOf('noticeStopped', false).balance);
     expect(sent.typed.kwame).toBe('');
     expect(answered(startOf('noticeNoTemplate', false), 'lucia').answers.lucia?.refused).toEqual({
@@ -247,9 +250,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(sayNotice.sharedBy('+44 7700 900412', 2)).toBe('+44 7700 900412 · shared by 2 guests');
     expect(sayNotice.attachmentsNotKept(1)).toBe('1 attachment not kept');
     expect(sayNotice.attachmentsNotKept(2)).toBe('2 attachments not kept');
-    expect(sayNotice.stoppedTexts('Kwame Mensah', '21:40')).toBe(
-      'Kwame Mensah stopped texts · 21:40',
-    );
+    expect(sayNotice.stoppedTexts('Kwame Mensah')).toBe('Kwame Mensah stopped receiving SMS');
   });
 
   it('tells a guest no channel can tell that they see it on their page, and puts no notice under the answer', () => {
@@ -265,6 +266,32 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(sent.answers.marta?.untold).toBe(true);
     expect(tellsOfAnswer(sent.answers.marta ?? {})).toBe(false);
     expect(sent.balance).toBe(m.balance);
+  });
+
+  it('opens an answer no channel told with its page line, Not seen yet or Seen', () => {
+    const notSeen = startOf('noChannelNotSeen', false).answers.marta;
+    const seen = startOf('noChannelSeen', false).answers.marta;
+
+    expect(notSeen).toMatchObject({ seen: null, untold: true, time: '09:20' });
+    expect(seen).toMatchObject({ seen: '09:31', untold: true, time: '09:20' });
+    expect(tellsOfAnswer(seen ?? {})).toBe(false);
+  });
+
+  it('writes the page line under an answer no channel told, and no notice line', () => {
+    const notSeen = startOf('noChannelNotSeen', false).answers.marta;
+    const seen = startOf('noChannelSeen', false).answers.marta;
+    if (notSeen == null || seen == null) throw new Error('marta has no answer');
+
+    expect(answerBits(notSeen, READER).map((bit) => bit.word)).toEqual([
+      W.onTheirPage,
+      say.byAt(READER, '09:20'),
+      W.notSeenYet,
+    ]);
+    expect(answerBits(seen, READER).map((bit) => bit.word)).toEqual([
+      W.onTheirPage,
+      say.byAt(READER, '09:20'),
+      say.seenAt('09:31'),
+    ]);
   });
 
   it('names a guest with no name Unnamed guest, and keeps their number', () => {
