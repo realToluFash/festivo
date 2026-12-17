@@ -175,6 +175,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Avis par WhatsApp dans les destinataires** (sc-183930, `web:eventMessages.who`).
+  « Prévenir par WhatsApp » ouvre la discussion. « Enregistrer l’avis » confirme
+  l’action et donne le statut « Avis enregistré », commun aux deux canaux.
+  « De vive voix » reste dans le libellé de l’action qui porte sur ce canal.
+
 - **16 déc. 2026. En-tête d’un changement envoyé** (sc-182576). Pour une personne, « sur sa page », avec « · notification par {{channels}} » si une notification a été envoyée. Le texte à côté de « À » dans le formulaire de suivi est « Une personne qui n’est plus sur la liste des invités ».
 
 - **16 déc. 2026. Indicatifs dans les listes collées** (sc-181236, `web:guestImport.paste.noCode|noCodeInvalid`). Dans les avertissements d’une liste collée, le nom du pays s’affiche comme une valeur après « Pays de l’organisation de l’événement » ou entre parenthèses après l’indicatif. Ces deux formulations acceptent le nom du pays tel qu’il est fourni.
