@@ -107,4 +107,19 @@ describe('a follow-up whose Cancel the app cannot yet confirm (sc-185392)', () =
       'Ainda não é possível confirmar se a mensagem foi cancelada.',
     );
   });
+
+  it('puts the same status in the Messages list row, after that language’s Follow-up', () => {
+    for (const [state, row] of [
+      ['unconfirmedEs', `Seguimiento · ${UNCONFIRMED_WORDS.es}`],
+      ['unconfirmedFr', `Suivi · ${UNCONFIRMED_WORDS.fr}`],
+      ['unconfirmedPt', `Seguimento · ${UNCONFIRMED_WORDS.pt}`],
+    ] as const) {
+      const m = startOf(state, false);
+
+      expect(draftLine(shownOf(m), m.thread)).toBe(row);
+    }
+    const m = tickTo(startOf('unconfirmedCancelled', false), ANSWER_SECONDS);
+
+    expect(draftLine(shownOf(m), m.thread)).toBe(`Follow-up · ${UNCONFIRMED_WORDS.en}`);
+  });
 });

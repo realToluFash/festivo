@@ -1,3 +1,7 @@
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import pt from '../../i18n/locales/pt.json';
 import type { Draft } from './MessagesModel.ts';
 
 /** sc-185392: a follow-up's Cancel held past the app's wait, with no reread to say what happened, then each way it settles. */
@@ -43,8 +47,22 @@ const START: Record<UnconfirmedState, Unconfirmed> = {
   unconfirmedPt: { by: 'never', in: 0, language: 'pt' },
 };
 
-export function isUnconfirmedState(state: string): state is UnconfirmedState {
-  return (UNCONFIRMED_STATES as readonly string[]).includes(state);
+export function isUnconfirmedState(state: string | null): state is UnconfirmedState {
+  return state != null && (UNCONFIRMED_STATES as readonly string[]).includes(state);
+}
+
+const FOLLOW_UP_WORD: Record<Language, string> = {
+  en: en.eventMessages.followUp,
+  es: es.eventMessages.followUp,
+  fr: fr.eventMessages.followUp,
+  pt: pt.eventMessages.followUp,
+};
+
+/** The Messages list row says the status in the status's own language, after that language's "Follow-up" when it is one. */
+export function unconfirmedRow(status: Unconfirmed, followUp: boolean): string {
+  const words = UNCONFIRMED_WORDS[status.language];
+
+  return followUp ? `${FOLLOW_UP_WORD[status.language]} · ${words}` : words;
 }
 
 export function unconfirmedOf(state: UnconfirmedState): Unconfirmed {

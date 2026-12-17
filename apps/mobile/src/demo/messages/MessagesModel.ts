@@ -164,11 +164,12 @@ import {
 } from './CancelledAway.ts';
 import {
   UNCONFIRMED_STATES,
-  UNCONFIRMED_WORDS,
   type Unconfirmed,
   type UnconfirmedState,
+  isUnconfirmedState,
   opensHeld,
   unconfirmedOf,
+  unconfirmedRow,
   unconfirmedShown,
   unconfirmedTicked,
   waitRanOut,
@@ -1278,6 +1279,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
+  if (isUnconfirmedState(state)) return unconfirmedStart(state);
   const drafted = state == null ? undefined : DRAFTED[state];
   if (drafted != null)
     return {
@@ -1532,13 +1534,6 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     case 'notCancelledRetry':
     case 'notCancelledWent':
       return notCancelledStart(state);
-    case 'unconfirmedCancelled':
-    case 'unconfirmedReread':
-    case 'unconfirmedWent':
-    case 'unconfirmedEs':
-    case 'unconfirmedFr':
-    case 'unconfirmedPt':
-      return unconfirmedStart(state);
     case 'cancelThenSendFailed':
     case 'cancelThenScheduleFailed':
       return cancelThenFailedStart(state === 'cancelThenScheduleFailed');
@@ -3203,10 +3198,13 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   if (draft.outcome === 'nobody') return sayNobody.row(draft.at?.time ?? '');
   if (draft.at != null)
     return `${say.toGroup(toWordsOf(draft))} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
+  const followUp = (thread?.earlier.length ?? 0) > 0;
+  if (draft.unconfirmed != null && unconfirmedShown(draft))
+    return unconfirmedRow(draft.unconfirmed, followUp);
   const line = (() => {
     switch (draft.step) {
       case 'countdown':
-        return unconfirmedShown(draft) ? UNCONFIRMED_WORDS.en : say.sendingIn(draft.seconds);
+        return say.sendingIn(draft.seconds);
       case 'sending':
         return `${say.toGroup(toWordsOf(draft))} · ${say.soFar(result.soFar, result.count)}`;
       case 'sent':
@@ -3220,7 +3218,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
 
   const busy = draft.step === 'countdown' || draft.step === 'sending';
 
-  return busy && (thread?.earlier.length ?? 0) > 0 ? say.followUpRow(line) : line;
+  return busy && followUp ? say.followUpRow(line) : line;
 }
 
 /** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */

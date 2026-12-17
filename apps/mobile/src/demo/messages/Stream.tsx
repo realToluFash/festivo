@@ -551,7 +551,7 @@ export function NotCancelledLine({ line }: { line: keyof typeof NOT_CANCELLED })
 
   return (
     <View style={styles.right}>
-      <ReadOut words={words} style={styles.failed}>
+      <ReadOut words={words} style={styles.statusLine}>
         <View style={styles.markTop}>
           <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
         </View>
@@ -569,7 +569,7 @@ export function UnconfirmedLine({ status }: { status: Unconfirmed }) {
 
   return (
     <View style={styles.right}>
-      <ReadOut words={words} style={styles.failed}>
+      <ReadOut words={words} style={styles.statusLine}>
         <View style={styles.markTop}>
           <Glyph name="clock" size={15} ink={INK2} weight={2.2} />
         </View>
@@ -723,5 +723,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spaceSm,
   },
-  failed: { maxWidth: '86%', flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  statusLine: {
+    maxWidth: '86%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+  },
 });
