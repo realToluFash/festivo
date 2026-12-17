@@ -614,8 +614,7 @@ function Room({
     const reader = screenReaderNow();
     const keys = movePanelKeys(reader, focusedStop.current === from);
     // Removing the alert before the panel takes focus sends TalkBack to the first page control.
-    const holdAlert =
-      byAlert && !column && view === 'plan' && Platform.OS === 'android' && reader !== false;
+    const holdAlert = byAlert && !column && Platform.OS === 'android' && reader !== false;
     setAlertInHandoff(holdAlert ? { open: next.open, keys } : null);
     setPanel(next);
     setRefusedInCard(false);
