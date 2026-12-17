@@ -12,8 +12,8 @@ import { OWNER_PERMISSIONS, membership } from '../test-memberships.ts';
 
 import { LimitRefusalDialog } from './LimitRefusal.tsx';
 
-function signedIn(permissions: readonly string[]): void {
-  const organisation = membership({ permissions: [...permissions] });
+function signedIn(permissions: readonly string[], plan: 'free' | 'solo' = 'free'): void {
+  const organisation = membership({ permissions: [...permissions], plan });
   const session: Session = {
     name: 'Folake Adeyemi',
     email: 'folake@ire.events',
@@ -232,6 +232,68 @@ it('shows the support raise, its end and the plan’s own allowance in the refus
 });
 
 describe('a plan limit’s Change plan (sc-100169)', () => {
+  it('uses the billed interval and shared Agency confirmation when a Solo owner reaches a limit', async () => {
+    signedIn(OWNER_PERMISSIONS, 'solo');
+    const periodEnd = new Date(Date.now() + 14 * 86_400_000).toISOString();
+    const quote = {
+      due: 4355,
+      dueBeforeTax: 4000,
+      next: 130_800,
+      nextBeforeTax: 120_000,
+      currency: 'USD',
+      nextPaymentAt: periodEnd,
+    };
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/billing/plan'))
+        return json({
+          plan: 'solo',
+          status: 'active',
+          interval: 'year',
+          selfServe: true,
+          periodEnd,
+        });
+      if (path.endsWith('/billing/plans')) return json({ ...COMPARISON, current: 'solo' });
+      if (path.endsWith('/billing/agency-preview')) return json(quote);
+      if (path.endsWith('/billing/agency')) return json({ status: 'unavailable', preview: quote });
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    render(
+      <Page
+        at="makeLive"
+        members={{
+          limit: 'live_events',
+          plan: 'solo',
+          used: 10,
+          allowed: 10,
+          lift: { plan: 'agency', allowed: 30 },
+        }}
+      />,
+    );
+
+    const move = await screen.findByRole('button', { name: 'Move to Agency…' });
+    fireEvent.click(move);
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(await within(ask).findByText('$43.55')).toBeTruthy();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/billing\/agency-preview$/u),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ interval: 'year' }) }),
+    );
+    fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
+    expect(await within(ask).findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/billing\/agency$/u),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ ...quote, interval: 'year' }),
+      }),
+    );
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/billing/checkout'))).toBe(false);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(document.activeElement).toBe(move));
+    expect(screen.getByText('Agency allows 30 live events at once.')).toBeTruthy();
+  });
+
   it.each([
     [true, 'Buy Solo'],
     [false, 'Talk to us'],

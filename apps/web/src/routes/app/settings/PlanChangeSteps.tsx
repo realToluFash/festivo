@@ -455,7 +455,7 @@ export function PlanChangeLayers({
           onClosed={change.refresh}
         />
       )}
-      {asking?.kind === 'agency' && loaded != null && (
+      {asking?.kind === 'agency' && (
         <AgencyAsk
           organisation={organisation}
           comparison={loaded}

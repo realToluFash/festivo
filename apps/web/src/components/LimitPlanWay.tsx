@@ -62,7 +62,6 @@ export function PlanWallAction({
   const [buying, setBuying] = useState(false);
   const [failed, setFailed] = useState(false);
   const paidPlan = target === 'solo' || target === 'agency';
-  const planLine = line == null ? null : <p className="desk-line is-ink">{line}</p>;
   const refresh = useCallback(() => {
     api.billingPlan(organisation.id).then(
       (next) => {
@@ -75,13 +74,22 @@ export function PlanWallAction({
   useEffect(() => {
     if (paidPlan) refresh();
   }, [paidPlan, refresh]);
-  const { change, changeButton } = usePlanChange({
+  const { change, changeButton, planTitle } = usePlanChange({
     organisationId: organisation.id,
     plan,
     manages: true,
     refresh,
     met: target ?? met,
   });
+
+  const planLine =
+    line == null ? null : (
+      <p className="desk-line is-ink">
+        <span ref={planTitle} tabIndex={-1}>
+          {line}
+        </span>
+      </p>
+    );
 
   const open = () => {
     refresh();
@@ -103,8 +111,40 @@ export function PlanWallAction({
         </div>
       );
     }
-    if (plan.plan !== 'free' || plan.onContract || plan.scheduled != null || change.payment != null)
+    if (plan.invoiced || plan.onContract || plan.scheduled != null || change.payment != null)
       return planLine;
+
+    if (plan.plan === 'solo' && target === 'agency') {
+      const interval = plan.interval;
+      const label = t('planAndBilling.compare.moveUp', { plan: planName(target, t) });
+      const move = () => {
+        if (interval != null) change.ask({ kind: 'agency', interval });
+      };
+
+      return (
+        <div className="lr-plan">
+          {planLine}
+          {plan.selfServe &&
+            interval != null &&
+            plan.status === 'active' &&
+            !change.renewing &&
+            (card ? (
+              <CardStep ref={changeButton} label={label} onClick={move} />
+            ) : (
+              <button
+                ref={changeButton}
+                type="button"
+                className="button button-primary"
+                onClick={move}
+              >
+                <span className="button-label">{label}</span>
+              </button>
+            ))}
+          <PlanChangeLayers organisation={organisation} plan={plan} change={change} />
+        </div>
+      );
+    }
+    if (plan.plan !== 'free') return planLine;
 
     const buy = () => {
       if (buying) return;
