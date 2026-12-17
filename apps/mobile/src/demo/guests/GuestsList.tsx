@@ -415,7 +415,13 @@ export function GuestsLoading({ cardHeight }: { cardHeight: number }) {
   );
 }
 
-export function GuestsFailed({ onRetry, locale }: { onRetry: () => void; locale?: 'fr' }) {
+export function GuestsFailed({
+  onRetry,
+  locale,
+}: {
+  onRetry: () => void;
+  locale?: 'fr' | undefined;
+}) {
   const { i18n } = useTranslation();
   const fr = locale === 'fr' ? i18n.getFixedT('fr') : null;
   return (
