@@ -63,11 +63,13 @@ export function CountdownLine({
   cancelRef,
   countdownFocus,
   cancelOut = false,
+  quietAtEnd = false,
 }: {
   eventId: string;
   message: Counting;
   /** A Cancel's answer is still out, or it stopped the message and its row still counts: the countdown says nothing more (sc-166073). */
   cancelOut?: boolean;
+  quietAtEnd?: boolean;
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
@@ -85,6 +87,7 @@ export function CountdownLine({
   const round = 2 * Math.PI * 12;
   const counting = useRef(message);
   const over = useRef(onOver);
+  const end = useRef({ quiet: quietAtEnd, waiting: quietAtEnd && cancelOut });
   const own = useRef<ViewInstance>(null);
   const cancel = cancelRef ?? own;
   const holds = useRef(false);
@@ -98,6 +101,7 @@ export function CountdownLine({
   useEffect(() => {
     counting.current = message;
     over.current = onOver;
+    end.current = { quiet: quietAtEnd, waiting: quietAtEnd && cancelOut };
   });
 
   useEffect(() => {
@@ -129,7 +133,7 @@ export function CountdownLine({
   // Soirely's word that it went can come before this device's 0, and the Cancel goes with it (sc-147622).
   useEffect(
     () => () => {
-      if (!wentOver.current) cancelWent(id, holds.current);
+      if (!wentOver.current && !end.current.quiet) cancelWent(id, holds.current);
     },
     [id],
   );
@@ -139,10 +143,13 @@ export function CountdownLine({
     const timer = setInterval(() => {
       const now = countdownNow(counting.current);
       if (!now.sending) setSeconds(now.count);
+      if (end.current.waiting) return;
       if (!wentOver.current && now.sending) {
         wentOver.current = true;
-        cancelWent(counting.current.id, holds.current);
-        setCounted(true);
+        if (!end.current.quiet) {
+          cancelWent(counting.current.id, holds.current);
+          setCounted(true);
+        }
       }
       if (ended || over.current == null || countdownReads(counting.current) > 0) return;
       ended = true;
