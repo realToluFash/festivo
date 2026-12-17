@@ -43,6 +43,16 @@ export function lockState(name: LockStateName): LockState {
   return STATES[name];
 }
 
+/** A Free organisation's lock met in its place, on Budget or Enquiries: `&billing=other` is someone without billing.manage, `&sold=no` a country where paid plans are not sold. */
+export function freeLockOf(feature: 'margin' | 'enquiries', params: URLSearchParams): LockState {
+  return {
+    feature,
+    on: 'free',
+    role: params.get('billing') === 'other' ? 'other' : 'manage',
+    sold: params.get('sold') !== 'no',
+  };
+}
+
 const at = (state: LockStateName, name: string) => ({ to: `plan-lock?state=${state}`, name });
 
 export const PLAN_LOCK_PAGES: readonly {
@@ -50,18 +60,21 @@ export const PLAN_LOCK_PAGES: readonly {
   states: readonly { to: string; name: string }[];
 }[] = [
   {
-    name: 'A locked feature names the lowest plan that has it (sc-181860)',
+    name: 'A locked feature names the lowest plan that has it, the card alone (sc-181860; in place: Budget’s See margin and Enquiries on Free)',
     states: [
       at('marginFree', 'Margin on Free, billing.manage: Available on Solo, Buy Solo'),
       at('enquiriesFree', 'Enquiries on Free, billing.manage: Available on Solo, Buy Solo'),
       at('marginFreeOther', 'Margin on Free, anyone else: Available on Solo, Ask an owner'),
-      at('brandingFree', 'Branding on Free, billing.manage: Available on Agency, Buy Agency'),
-      at('brandingSolo', 'Branding on Solo, billing.manage: Available on Agency, Move to Agency…'),
-      at('brandingSoloOther', 'Branding on Solo, anyone else: Available on Agency, Ask an owner'),
+      at(
+        'brandingFree',
+        'Reference for sc-184920: Branding on Free, Available on Agency, Buy Agency',
+      ),
+      at('brandingSolo', 'Reference for sc-184920: Branding on Solo, Move to Agency…'),
+      at('brandingSoloOther', 'Reference for sc-184920: Branding on Solo, Ask an owner'),
       at('marginNotSold', 'Margin on Free, paid plans not sold here: Talk to us'),
-      at('brandingSoloNotSold', 'Branding on Solo, paid plans not sold here: Talk to us'),
+      at('brandingSoloNotSold', 'Reference for sc-184920: Branding on Solo, not sold, Talk to us'),
       at('auditLogAgency', 'Audit log on Agency: Available on Enterprise, as today'),
-      at('brandingAgency', 'Branding on Agency: the plan has it, no lock'),
+      at('brandingAgency', 'Reference for sc-184920: Branding on Agency, no lock'),
     ],
   },
 ];

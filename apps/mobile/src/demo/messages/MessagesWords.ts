@@ -67,6 +67,7 @@ export const W = {
   sending: 'Sending…',
   whoItReached: 'Who it reached',
   noRecipientsLeft: 'No recipients remain on the guest list',
+  noFollowUpRecipients: 'There is nobody left to send a follow-up to.',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   nothingWasSent: 'Nothing was sent',
   tryAgain: 'Try again',

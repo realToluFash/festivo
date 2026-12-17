@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
+import { seatReceiptWords } from '../../kit/seatCardActs.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
@@ -331,7 +332,7 @@ export function SeatCardView({
         <View style={styles.said} testID="seat.done">
           <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.4} />
           <View style={styles.grow}>
-            <Small strong>{card.done.words}</Small>
+            <Small strong>{seatReceiptWords(t, locale, card.done)}</Small>
           </View>
           <TextAction label={t('seating.undo')} off={off} onPress={acts.undo} testID="seat.undo" />
         </View>

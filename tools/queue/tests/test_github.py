@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import threading
 import unittest
 from unittest import mock
 
@@ -225,6 +226,20 @@ class RestCalls(unittest.TestCase):
                                            (11, "merged", MERGED, None)])
         self.assertEqual(found[0]["lead"][0]["verdict"], "pass")
         self.assertFalse([p for p in fake.paths() if "pulls/10" in p])
+
+    def test_a_storys_merged_pull_requests_are_read_together_not_one_after_another(self):
+        search = "search/issues?q=repo:o/n+is:pr+is:merged+%22sc-80%22&per_page=30"
+        together = threading.Barrier(3, timeout=5)
+
+        def read(number):
+            together.wait()
+            return {"number": number, "story_id": 80}
+
+        with mock.patch("soirely_queue.github.gh",
+                        FakeGh(routes({search: {"items": [{"number": n} for n in (9, 8, 7)]}}))), \
+                mock.patch("soirely_queue.github.pull", side_effect=read):
+            found = github.merged_for_story(80)
+        self.assertEqual([pr["number"] for pr in found], [7, 8, 9])
 
     def test_an_open_pull_read_alone_carries_its_threads_checks_and_mergeable(self):
         fake = FakeGh(routes({"repos/o/n/pulls/7": {**pull(7), "mergeable": True}}))

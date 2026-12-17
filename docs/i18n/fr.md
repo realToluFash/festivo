@@ -1197,3 +1197,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   « Empêcher {{guest}} d’écrire depuis sa page » vise les envois depuis cette page.
 
 - **16 déc. 2026. Conversations terminées sur le web** (sc-173030). L’alerte qui s’affiche lorsqu’une conversation ne peut pas être mise en attente cite le titre de la section « Terminées ».
+
+- **Comparer les forfaits** (sc-183694). Les noms **Solo** et **Agency** gardent leur graphie. La comparaison reprend « événement actif » et « place d’équipe ». Zéro prend le singulier, et la forme `many` prend « de » ou « d’ ».

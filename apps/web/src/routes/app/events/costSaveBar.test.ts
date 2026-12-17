@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { observeSaveBar } from './costSaveBar.ts';
+import { observeSaveBar, revealCostField } from './costSaveBar.ts';
 
 describe('observeSaveBar', () => {
   let form: HTMLFormElement;
@@ -75,4 +75,67 @@ describe('observeSaveBar', () => {
 
     expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
   });
+});
+
+describe('revealCostField', () => {
+  it.each([
+    { layout: 'desktop', position: 'sticky', refused: false, distance: 38 },
+    { layout: 'desktop', position: 'sticky', refused: true, distance: 61 },
+    { layout: 'narrow', position: 'sticky', refused: true, distance: 61 },
+    { layout: 'demo', position: 'sticky', refused: true, distance: 61 },
+    { layout: 'narrow', position: 'static', refused: true, distance: 0 },
+  ])(
+    'scrolls $distance px in $layout after native reveal with a $position bar (refused: $refused)',
+    ({ layout, position, refused, distance }) => {
+      const shell = document.createElement('div');
+      const main = document.createElement('main');
+      const card = document.createElement('div');
+      if (layout === 'demo') {
+        shell.className = 'today desk ev';
+        main.className = 'desk-main';
+        card.className = 'desk-page';
+      } else {
+        card.className = 'shell-content is-card';
+      }
+      card.style.overflowY = layout === 'narrow' ? 'visible' : 'auto';
+      const wrapper = document.createElement('div');
+      wrapper.style.overflowX = 'hidden';
+      wrapper.style.overflowY = 'auto';
+      const form = document.createElement('form');
+      const field = document.createElement('div');
+      const input = document.createElement('input');
+      const error = document.createElement('p');
+      error.className = 'mcost-error';
+      const bar = document.createElement('div');
+      bar.className = 'mcost-bar';
+      bar.style.position = position;
+      bar.style.setProperty('--spaceSm', '8px');
+      vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 600, 320, 80));
+      vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 578, 320, 52));
+      vi.spyOn(error, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 634, 320, 19));
+      field.append(input);
+      if (refused) field.append(error);
+      form.append(field, bar);
+      wrapper.append(form);
+      card.append(wrapper);
+      main.append(card);
+      shell.append(main);
+      document.body.append(shell);
+      const scrollWindow = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+
+      try {
+        revealCostField(field);
+        expect(wrapper.scrollTop).toBe(0);
+        expect(card.scrollTop).toBe(layout === 'narrow' ? 0 : distance);
+        if (layout === 'narrow' && distance > 0) {
+          expect(scrollWindow).toHaveBeenCalledExactlyOnceWith(0, distance);
+        } else {
+          expect(scrollWindow).not.toHaveBeenCalled();
+        }
+      } finally {
+        scrollWindow.mockRestore();
+        shell.remove();
+      }
+    },
+  );
 });

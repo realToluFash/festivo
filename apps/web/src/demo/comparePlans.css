@@ -209,7 +209,7 @@
 
 .cp-boxes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
   gap: var(--spaceMd);
 }
 
@@ -405,6 +405,7 @@ body:has(.cp-plan.is-refused) .desk-ask-pair .desk-ask-keep {
 }
 
 .cp-billing-line,
+.cp-lookup,
 .cp-not-sold {
   flex-basis: 100%;
   margin: 0;
@@ -417,6 +418,17 @@ body:has(.cp-plan.is-refused) .desk-ask-pair .desk-ask-keep {
   align-items: flex-start;
   gap: var(--spaceXs);
   color: var(--colorInk);
+}
+
+.cp-lookup.is-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.cp-retry {
+  min-height: 44px;
 }
 
 .cp-price-for {

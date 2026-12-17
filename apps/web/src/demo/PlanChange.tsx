@@ -65,7 +65,14 @@ export function PlanChange({
   const [listed] = useState(() => catalogueOf(start.selfServe, start.fromLine));
   const catalogue = tieredCatalogue(listed, country);
   const [confirm, setConfirm] = useState<Buying | null>(start.confirm);
-  const [shown, setShown] = useState(from.shown ?? start.browsed ?? country);
+  const [lookup, setLookup] = useState(() =>
+    start.lookup == null || from.shown == null
+      ? start.lookup
+      : { ...start.lookup, country: from.shown },
+  );
+  const [shown, setShown] = useState(
+    start.lookup == null ? (from.shown ?? start.browsed ?? country) : country,
+  );
   const planName = useRef<HTMLSpanElement>(null);
   const changePlan = useRef<HTMLButtonElement>(null);
   const keepPlan = useRef<HTMLButtonElement>(null);
@@ -104,6 +111,7 @@ export function PlanChange({
 
   const closeCompare = () => {
     setCompare(false);
+    setLookup(null);
     setShown(country);
     focusLater(() => changePlan.current);
   };
@@ -124,6 +132,7 @@ export function PlanChange({
     const kind = ask;
     setAsk(null);
     setCompare(false);
+    setLookup(null);
     if (kind === 'upgrade') {
       setBuying(null);
       setHosted('plan');
@@ -149,6 +158,7 @@ export function PlanChange({
     if (tierOf(country) == null) {
       setConfirm(null);
       setCompare(false);
+      setLookup(null);
       setShown(country);
       setSaid(w.notSold);
       focusLater(() => changePlan.current);
@@ -161,6 +171,7 @@ export function PlanChange({
     }
     setBuying({ plan: target, period: on });
     setCompare(false);
+    setLookup(null);
     setShown(country);
     setHosted('plan');
   };
@@ -376,6 +387,7 @@ export function PlanChange({
           billingCountry={country}
           shown={shown}
           onShow={setShown}
+          lookup={lookup}
           period={onPlan == null ? start.comparePeriod : period}
           billed={period}
           moves={start.moves}

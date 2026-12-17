@@ -35,7 +35,10 @@ export function SecondFactorStep({
   failedBody,
   onVerify,
   onExpired,
+  recoveryOnly = false,
 }: {
+  /** Passkeys and no app: the step takes a recovery code, with no app to switch to (sc-86888). */
+  recoveryOnly?: boolean;
   title?: string;
   intro: string;
   recoveryIntro: string;
@@ -47,7 +50,7 @@ export function SecondFactorStep({
   onExpired: () => void;
 }) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<CodeMode>('app');
+  const [mode, setMode] = useState<CodeMode>(recoveryOnly ? 'recovery' : 'app');
   const [status, setStatus] = useState<Status>({ kind: 'ready' });
   const [blank, setBlank, blankAttempt] = useFieldRefusal<string | null>(null);
   const typed = useRef('');
@@ -223,11 +226,13 @@ export function SecondFactorStep({
           testID="twoFactor.verify"
         />
 
-        <QuietButton
-          label={mode === 'app' ? t('twoFactor.useRecovery') : t('twoFactor.useApp')}
-          onPress={() => switchTo(mode === 'app' ? 'recovery' : 'app')}
-          testID="twoFactor.switch"
-        />
+        {!recoveryOnly && (
+          <QuietButton
+            label={mode === 'app' ? t('twoFactor.useRecovery') : t('twoFactor.useApp')}
+            onPress={() => switchTo(mode === 'app' ? 'recovery' : 'app')}
+            testID="twoFactor.switch"
+          />
+        )}
 
         <QuietButton
           label={t('twoFactor.back')}

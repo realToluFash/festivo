@@ -443,7 +443,7 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
       items: [
         { kind: 'startTime', guests: 4, line: 'The start time is now 17:30 (was 16:00).' },
         { kind: 'link', guests: 1, line: 'Your old link no longer works.', name: 'Dr. Ada Obi' },
-        { kind: 'tables', guests: 2, line: 'The table plan is ready.' },
+        { kind: 'tables', guests: null, line: 'The table plan is ready.' },
       ],
       openYourPage: 'Open your page',
     },
@@ -491,7 +491,8 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
       'To the guests affected by each change · 4 · on their page · told by Email and SMS',
     ),
   ).toBeTruthy();
-  expect(screen.getByText('The start time is now 17:30 (was 16:00).')).toBeTruthy();
+  const start = screen.getByText('The start time is now 17:30 (was 16:00).');
+  expect(start.nextElementSibling?.textContent).toBe('4 guests affected');
   expect(screen.getByText('Open your page')).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Open your page' })).toBeNull();
   const link = screen.getByText('Your old link no longer works.');
@@ -499,7 +500,8 @@ it('keeps an unreached change in Needs you and opens the prepared notice above t
   expect(link.parentElement?.previousElementSibling?.textContent).toContain(
     'The start time is now',
   );
-  expect(screen.getByText('The table plan is ready.')).toBeTruthy();
+  const tables = screen.getByText('The table plan is ready.');
+  expect(tables.nextElementSibling?.textContent).toBe('Audience count unavailable');
   expect(screen.queryByText('Message', { exact: true })).toBeNull();
   expect(screen.queryByText('Each guest gets this in their own language.')).toBeNull();
   expect(screen.queryByText('Each guest’s own table is added under your message.')).toBeNull();

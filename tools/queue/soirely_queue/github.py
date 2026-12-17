@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 PR_FIELDS = """
 number title url state isDraft headRefName headRefOid baseRefName mergedAt body updatedAt
@@ -292,8 +293,10 @@ def merged_for_story(story_id):
     owner, name = repository()
     found = api(f"search/issues?q=repo:{owner}/{name}+is:pr+is:merged+%22sc-{story_id}%22"
                 "&per_page=30")
-    prs = [pull(item["number"]) for item in (found or {}).get("items", [])
-           if suffix_story(item.get("title")) in (None, story_id)]
+    numbers = [item["number"] for item in (found or {}).get("items", [])
+               if suffix_story(item.get("title")) in (None, story_id)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        prs = list(pool.map(pull, numbers))
     return sorted((pr for pr in prs if pr["story_id"] == story_id), key=lambda pr: pr["number"])
 
 

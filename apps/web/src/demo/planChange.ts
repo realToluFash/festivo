@@ -1,5 +1,5 @@
 import { type BillingState, type Currency, WAIT_MS } from './billing.ts';
-import type { AskPhase, PlanAskKind, Talk } from './ComparePlans.tsx';
+import type { AskPhase, Lookup, PlanAskKind, Talk } from './ComparePlans.tsx';
 import {
   AGENCY_METER,
   type Buyer,
@@ -46,6 +46,8 @@ export const PLAN_CHANGE_STATES = [
   'compare_solo',
   'compare_solo_before_move',
   'compare_elsewhere',
+  'compare_lookup',
+  'compare_lookup_failed',
   'buy_elsewhere',
   'on_agency',
   'compare_agency',
@@ -118,6 +120,8 @@ export interface Start {
   confirm: Buying | null;
   /** The country Compare plans opens on, when not the billing account's. */
   browsed: string | null;
+  /** A country chosen on the picker whose prices are loading, or did not load, when Compare plans opens (sc-181855). */
+  lookup: Lookup | null;
   /** Whether Compare plans offers sc-181853's moves between Solo and Agency; without them it shows sc-181851 on its own. */
   moves: boolean;
   /** Within 30 minutes of the renewal: no move between paid plans, and no Keep (sc-181853). */
@@ -158,6 +162,7 @@ function startOf(state: PlanChangeState, now: number): Start {
     to: 'free',
     confirm: null,
     browsed: null,
+    lookup: null,
     moves: true,
     renewing: false,
     late: false,
@@ -289,6 +294,10 @@ function startOf(state: PlanChangeState, now: number): Start {
       };
     case 'compare_elsewhere':
       return { ...base, compare: true, browsed: 'GB' };
+    case 'compare_lookup':
+      return { ...base, compare: true, lookup: { country: 'BR', failed: false, held: true } };
+    case 'compare_lookup_failed':
+      return { ...base, compare: true, lookup: { country: 'BR', failed: true } };
     case 'buy_elsewhere':
       return { ...base, compare: true, browsed: 'GB', confirm: buyingSolo };
   }

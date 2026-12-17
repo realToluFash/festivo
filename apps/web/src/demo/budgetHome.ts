@@ -121,6 +121,7 @@ export const MARGIN_STATES = [
   'fee_priced',
   'fee_beside_not_priced',
   'free',
+  'margin_locked',
 ] as const;
 
 export const HOME_TEMPLATE_STATES = ['nothing_to_start', 'save_taken', 'save_blank', 'save_long'];
@@ -697,7 +698,22 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
         to: at('fee_beside_not_priced'),
         name: 'The fee priced beside Aisle arch, not priced: 1 cost not priced yet',
       },
-      { to: at('free', { plan: 'free' }), name: 'A Free organisation: no margin' },
+      {
+        to: at('margin_locked', { plan: 'free' }),
+        name: 'Free, budget.margin: See margin shows Available on Solo, Buy Solo (sc-181860)',
+      },
+      {
+        to: at('margin_locked', { plan: 'free', billing: 'other' }),
+        name: 'Free, without billing.manage: Available on Solo, Ask an owner',
+      },
+      {
+        to: at('margin_locked', { plan: 'free', sold: 'no' }),
+        name: 'Free, paid plans not sold here: Available on Solo, Talk to us',
+      },
+      {
+        to: at('free', { plan: 'free', margin: 'no' }),
+        name: 'Free, without budget.margin: no See margin',
+      },
     ],
   },
   {

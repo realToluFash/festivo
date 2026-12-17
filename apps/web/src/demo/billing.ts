@@ -52,6 +52,8 @@ export const BILLING_STATES = [
   'compare_solo',
   'compare_solo_before_move',
   'compare_elsewhere',
+  'compare_lookup',
+  'compare_lookup_failed',
   'buy_elsewhere',
   'on_agency',
   'compare_agency',
@@ -357,6 +359,17 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         'A Nigerian account with the picker on Russia: not sold, no prices',
         '&country=NG&shown=RU',
       ),
+      at(
+        'compare_lookup',
+        'A Nigerian account choosing Brazil: its prices loading, no Buy meanwhile',
+        '&country=NG',
+      ),
+      at(
+        'compare_lookup_failed',
+        'A Nigerian account choosing Brazil: its prices did not load, Try again',
+        '&country=NG',
+      ),
+      at('compare_lookup_failed', 'The same in French', '&country=NG&lang=fr'),
       at(
         'compare',
         'A Russian account: Buy is refused, plans are not available there',
