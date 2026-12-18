@@ -7,6 +7,7 @@ import {
   MID_PERIOD,
   FREE_METER,
   type Meter,
+  type MoveClock,
   NEXT_MONTH,
   NEXT_YEAR,
   type PaidKey,
@@ -87,6 +88,8 @@ export interface PlanChangeStart {
   country: string;
   /** The country Compare plans' picker shows when it opens, where the buyer browsed another. */
   shown: string | null;
+  /** The viewer's zone and the period end's time of day, which date a move between Solo and Agency (sc-191451). */
+  clock: MoveClock;
 }
 
 export type Plan = 'free' | 'confirming' | PaidKey;

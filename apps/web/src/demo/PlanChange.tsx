@@ -10,12 +10,14 @@ import {
   COMPARE_WORDS,
   NEXT_MONTH,
   NEXT_YEAR,
+  type MoveClock,
   type PaidKey,
   type Period,
   type PlanKey,
   catalogueOf,
   cutoffText,
   houseDate,
+  moveDate,
   renewalAfter,
 } from './comparePlans.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
@@ -37,7 +39,7 @@ export function PlanChange({
   manages: boolean;
   tell: Tell;
 }) {
-  const { currency, buyer, country } = from;
+  const { currency, buyer, country, clock } = from;
   const w = A_WORDS[lang];
   const cw = CREDITS_WORDS[lang];
   const pw = COMPARE_WORDS[lang];
@@ -156,7 +158,7 @@ export function PlanChange({
       focusLater(() => planName.current);
     } else {
       setScheduled(true);
-      setSaid(pw.moving(pw.names[to], movingOn(to, renews, locale)));
+      setSaid(pw.moving(pw.names[to], movingOn(to, renews, locale, clock)));
       focusLater(() => keepPlan.current);
     }
   };
@@ -294,16 +296,16 @@ export function PlanChange({
             <div className="bl-inset cp-plan-inset">
               <Glyph name="clock" size={18} weight={2.2} />
               <div className="bl-inset-words">
-                <p>{pw.moving(pw.names[to], movingOn(to, renews, locale))}</p>
+                <p>{pw.moving(pw.names[to], movingOn(to, renews, locale, clock))}</p>
                 {manages && to !== 'free' && !renewing && (
-                  <p>{pw.keepUntil(onName, cutoffText(renews, locale))}</p>
+                  <p>{pw.keepUntil(onName, cutoffText(renews, locale, clock))}</p>
                 )}
                 {manages && to !== 'free' && renewing && !keepRefused && !start.late && (
-                  <p>{pw.renewingGoesAhead(pw.names[to], movingOn(to, renews, locale))}</p>
+                  <p>{pw.renewingGoesAhead(pw.names[to], movingOn(to, renews, locale, clock))}</p>
                 )}
                 {keepRefused && (
                   <p role="alert">
-                    {pw.keepLate(onName, pw.names[to], movingOn(to, renews, locale))}
+                    {pw.keepLate(onName, pw.names[to], movingOn(to, renews, locale, clock))}
                   </p>
                 )}
               </div>
@@ -368,12 +370,12 @@ export function PlanChange({
           {start.selfServe && <p>{W.sandbox}</p>}
           {scheduled && to !== 'free' && !renewing && (
             <button type="button" className="desk-text" onClick={() => setRenewing(true)}>
-              {cutoffText(renews, locale)}: the renewal cutoff starts
+              {cutoffText(renews, locale, clock)}: the renewal cutoff starts
             </button>
           )}
           {scheduled && (
             <button type="button" className="desk-text" onClick={periodEnds}>
-              {longDate(renews, locale)} comes
+              {to === 'solo' ? moveDate(renews, locale, clock) : longDate(renews, locale)} comes
             </button>
           )}
           {(planWaiting || yearPaidAt != null) && (
@@ -438,6 +440,7 @@ export function PlanChange({
           lang={lang}
           locale={locale}
           ends={renews}
+          clock={clock}
           today={today}
           period={period}
           to={to}
@@ -486,6 +489,6 @@ export function PlanChange({
   );
 }
 
-function movingOn(to: string, renews: string, locale: string): string {
-  return to === 'solo' ? longDate(renews, locale) : houseDate(renews, locale);
+function movingOn(to: string, renews: string, locale: string, clock: MoveClock): string {
+  return to === 'solo' ? moveDate(renews, locale, clock) : houseDate(renews, locale);
 }
