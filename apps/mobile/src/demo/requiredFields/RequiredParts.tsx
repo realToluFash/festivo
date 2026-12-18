@@ -1,19 +1,30 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, type RefObject, useContext, useEffect } from 'react';
+import { Keyboard, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { SelectBox } from '../../components/EventEdits.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { EventField } from '../../components/EventField.tsx';
+import { FocusEdge } from '../../components/Field.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { bringIntoView } from '../../components/intoView.ts';
+import { ScreenScroll } from '../../components/Screen.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type Summary, markOf } from './requiredFieldsRules.ts';
 
 /** At the form's top after a refused save; each save mounts it again, so a screen reader hears it every time. */
-export function MissingSummary({ summary, attempt }: { summary: Summary; attempt: number }) {
+export function MissingSummary({
+  summary,
+  attempt,
+  shown,
+}: {
+  summary: Summary;
+  attempt: number;
+  shown?: RefObject<ViewInstance | null>;
+}) {
   return (
-    <View testID="required.summary">
+    <View ref={shown} collapsable={false} testID="required.summary">
       <EventNotice
         key={attempt}
         tone="broken"
@@ -21,6 +32,21 @@ export function MissingSummary({ summary, attempt }: { summary: Summary; attempt
         body={summary.body}
         interrupts
       />
+    </View>
+  );
+}
+
+/** The whole field, label to error, which a refusal brings into view (sc-190501): the product's field takes no ref, so the demo measures this. */
+export function Shown({
+  shown,
+  children,
+}: {
+  shown: RefObject<ViewInstance | null> | ((view: ViewInstance | null) => void) | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <View ref={shown} collapsable={false}>
+      {children}
     </View>
   );
 }
@@ -43,6 +69,10 @@ export function MomentField({
   error,
   onDate,
   onTime,
+  ring = null,
+  shown,
+  dateBox,
+  timeBox,
   testID,
 }: {
   label: string;
@@ -52,34 +82,104 @@ export function MomentField({
   error: string | null;
   onDate: () => void;
   onTime: () => void;
+  ring?: 'date' | 'time' | null;
+  shown?: RefObject<ViewInstance | null> | ((view: ViewInstance | null) => void) | undefined;
+  dateBox?: RefObject<ViewInstance | null> | undefined;
+  timeBox?: RefObject<ViewInstance | null> | undefined;
   testID: string;
 }) {
   return (
-    <EventField label={label} optional={markOf(required)} error={error}>
-      <View style={styles.moment}>
-        <View style={styles.grow}>
-          <SelectBox
-            label={`${label}, Date`}
-            value={date}
-            placeholder="Date"
-            wrong={error != null}
-            onPress={onDate}
-            testID={`${testID}.date`}
-          />
+    <Shown shown={shown}>
+      <EventField label={label} optional={markOf(required)} error={error}>
+        <View style={styles.moment}>
+          <View style={styles.grow}>
+            <Ringed on={ring === 'date'}>
+              <SelectBox
+                {...(dateBox == null ? {} : { ref: dateBox })}
+                label={`${label}, Date`}
+                value={date}
+                placeholder="Date"
+                wrong={error != null}
+                onPress={onDate}
+                testID={`${testID}.date`}
+              />
+            </Ringed>
+          </View>
+          <View style={styles.time}>
+            <Ringed on={ring === 'time'}>
+              <SelectBox
+                {...(timeBox == null ? {} : { ref: timeBox })}
+                label={`${label}, Time`}
+                value={time}
+                placeholder="Time"
+                wrong={error != null}
+                onPress={onTime}
+                testID={`${testID}.time`}
+              />
+            </Ringed>
+          </View>
         </View>
-        <View style={styles.time}>
-          <SelectBox
-            label={`${label}, Time`}
-            value={time}
-            placeholder="Time"
-            wrong={error != null}
-            onPress={onTime}
-            testID={`${testID}.time`}
-          />
-        </View>
-      </View>
-    </EventField>
+      </EventField>
+    </Shown>
   );
+}
+
+/** Focus on a picker a refusal focused, drawn on its own edge by the kit, red because it is refused (sc-190501, sc-28849). */
+export function Ringed({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <View>
+      {children}
+      {on && (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="refused.ring">
+          <FocusEdge wrong />
+        </View>
+      )}
+    </View>
+  );
+}
+
+export interface Refusal {
+  shown: RefObject<ViewInstance | null>;
+  /** Kept in sight with the field where both fit: the summary at the form's top. */
+  keep: RefObject<ViewInstance | null>;
+  settled: () => void;
+}
+
+/** How long a refusal keeps bringing its field back: past the keys closing or opening, and the error line growing the field. */
+const FOLLOW_MS = 900;
+const SETTLE_MS = 450;
+
+/** Brings a refused field wholly into sight above the keys, measured again once the keys have finished closing or opening, which the first measure cannot wait for (sc-190501). A field already wholly in sight holds the scroll. */
+export function BringRefused({ refusal }: { refusal: Refusal | null }) {
+  const scroll = useContext(ScreenScroll);
+
+  useEffect(() => {
+    if (refusal == null || scroll == null) return;
+    const bring = () =>
+      bringIntoView(scroll, refusal.shown.current, true, {
+        aboveKeys: true,
+        keep: refusal.keep.current,
+      });
+    const keys = [
+      Keyboard.addListener('keyboardDidHide', bring),
+      Keyboard.addListener('keyboardDidShow', bring),
+    ];
+    const first = requestAnimationFrame(bring);
+    const settled = setTimeout(() => {
+      bring();
+      refusal.settled();
+    }, SETTLE_MS);
+    const done = setTimeout(() => keys.forEach((key) => key.remove()), FOLLOW_MS);
+
+    return () => {
+      cancelAnimationFrame(first);
+      clearTimeout(settled);
+      clearTimeout(done);
+      keys.forEach((key) => key.remove());
+    };
+  }, [refusal, scroll]);
+
+  return null;
 }
 
 /** A picker's sheet over the focused screen: a tap picks and closes it, as a select does. */

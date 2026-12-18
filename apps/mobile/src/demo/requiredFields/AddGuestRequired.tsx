@@ -1,8 +1,15 @@
-import { type RefObject, useState } from 'react';
-import { Keyboard, StyleSheet, View } from 'react-native';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  Keyboard,
+  StyleSheet,
+  TextInput,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { SelectBox } from '../../components/EventEdits.tsx';
-import { Field, TextField } from '../../components/Field.tsx';
+import { Field, TextField, focusChecked, focusRefused } from '../../components/Field.tsx';
 import { DoneLine, Legend } from '../../components/FormLayers.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
@@ -11,17 +18,34 @@ import { tokens } from '../../theme/tokens.ts';
 import { NO_NEEDS, NW, type Needs } from '../guests/GuestNeeds.ts';
 import { NeedsSection } from '../guests/GuestNeedsParts.tsx';
 import {
+  type ShownErrors,
+  afterChange,
+  afterLeave,
+  firstRefused,
+  serverTakesFocus,
+  shownCheck,
+} from './formErrorRules.ts';
+import {
+  GUEST_LABELS,
   type GuestDraft,
+  MOBILE_REFUSED,
   type RequiredState,
-  guestCheck,
+  emptyProblem,
   guestFieldRequired,
   guestProblems,
   guestReadLine,
   guestStart,
   markOf,
+  serverRefusesMobile,
   summaryOf,
 } from './requiredFieldsRules.ts';
-import { MissingSummary, choiceSheet } from './RequiredParts.tsx';
+import {
+  BringRefused,
+  MissingSummary,
+  type Refusal,
+  Shown,
+  choiceSheet,
+} from './RequiredParts.tsx';
 
 const COMPANIONS_MOST = 10;
 const LANGUAGES = ['English', 'Español', 'Français', 'Português'] as const;
@@ -34,6 +58,50 @@ const WORDS: Record<string, string> = {
   phoneTooLong: 'That number is too long for the United Kingdom.',
   noCountry: 'Choose the country this number is from.',
 };
+
+type TextKey = 'fullName' | 'greetAs' | 'email' | 'mobile';
+
+const TEXT_KEYS: readonly TextKey[] = ['fullName', 'greetAs', 'email', 'mobile'];
+
+/** How long the demo's stand-in for the server takes to answer. */
+const ANSWER_MS = 700;
+
+function orderOf(draft: GuestDraft): string[] {
+  return [...TEXT_KEYS, ...draft.companions.map((_, at) => `companion-${at}`)];
+}
+
+function labelOf(key: string): string {
+  return GUEST_LABELS[key] ?? `Companion ${Number(key.slice('companion-'.length)) + 1}`;
+}
+
+function wordsOf(problem: unknown): string {
+  if (typeof problem === 'string') return WORDS[problem] ?? problem;
+
+  return (problem as { refused: string }).refused;
+}
+
+/** What the client checks refuse now, each as a required or a format error (sc-190501). */
+function checked(draft: GuestDraft): ShownErrors {
+  const found: Record<string, { kind: 'required' | 'format'; line: string }> = {};
+  for (const [key, problem] of Object.entries(guestProblems(draft)))
+    found[key] = { kind: emptyProblem(problem) ? 'required' : 'format', line: wordsOf(problem) };
+
+  return found;
+}
+
+/** What leaving a field rechecks: its format, never its presence. */
+function formatLine(draft: GuestDraft, key: string): string | null {
+  const problem = guestProblems(draft)[key];
+
+  return problem == null || emptyProblem(problem) ? null : wordsOf(problem);
+}
+
+function startErrors(start: RequiredState): ShownErrors {
+  if (start === 'refused' || start === 'badEmail') return checked(guestStart(start));
+  if (start === 'serverRefused') return { mobile: { kind: 'server', line: MOBILE_REFUSED } };
+
+  return {};
+}
 
 /** Add guest as sc-190500 marks it: the product's Field carries Required in its pill where the rules need a value, and the others carry nothing. */
 export function AddGuestRequired({
@@ -48,44 +116,83 @@ export function AddGuestRequired({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<GuestDraft>(() => guestStart(start));
-  const [tried, setTried] = useState(start !== 'start');
+  const [errors, setErrors] = useState<ShownErrors>(() => startErrors(start));
   const [attempt, setAttempt] = useState(start === 'start' ? 0 : 1);
   const [choosing, setChoosing] = useState(false);
+  const [sending, setSending] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [needs, setNeeds] = useState<Needs>(NO_NEEDS);
   const [needsOpen, setNeedsOpen] = useState(false);
-  const now = guestCheck(draft);
-  const summary = tried ? summaryOf(now) : null;
-  const problems = tried ? guestProblems(draft) : {};
   const [said, setSaid] = useState<string | null>(null);
   useReadOut(said, { answer: attempt });
-  const words = (key: string): string | null => {
-    const problem = problems[key];
-    if (problem == null) return null;
-
-    return typeof problem === 'string' ? (WORDS[problem] ?? problem) : problem.refused;
-  };
+  const [views] = useState(() => ({
+    inputs: new Map<string, TextInputInstance>(),
+    fields: new Map<string, ViewInstance>(),
+  }));
+  const summaryView = useRef<ViewInstance>(null);
+  const answer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const order = orderOf(draft);
+  const check = shownCheck(order, errors, labelOf);
+  const summary = summaryOf(check);
+  const words = (key: string): string | null => errors[key]?.line ?? null;
   const mark = (key: string) => markOf(guestFieldRequired(key));
-  const change = (part: Partial<GuestDraft>) => {
+  const input = (key: string) => (view: TextInputInstance | null) => keep(views.inputs, key, view);
+  const field = (key: string) => (view: ViewInstance | null) => keep(views.fields, key, view);
+  const refOf = <T,>(from: Map<string, T>, key: string) => ({ current: from.get(key) ?? null });
+  const bring = (key: string) =>
+    setRefusal({ shown: refOf(views.fields, key), keep: summaryView, settled: () => {} });
+  const focusedKey = () =>
+    order.find((key) => views.inputs.get(key) === TextInput.State.currentlyFocusedInput()) ?? null;
+  const change = (part: Partial<GuestDraft>, key?: string) => {
     setDraft({ ...draft, ...part });
     setAdded(null);
+    if (key == null) return;
+    const value = (part as Record<string, unknown>)[key];
+    setErrors(afterChange(errors, key, typeof value === 'string' && value.trim() !== ''));
   };
+  const leave = (key: string) => setErrors(afterLeave(errors, key, formatLine(draft, key)));
   const add = () => {
-    Keyboard.dismiss();
-    setTried(true);
-    if (now.missing.length + now.others.length > 0) {
+    if (sending) return;
+    const found = checked(draft);
+    setErrors(found);
+    const first = firstRefused(order, found);
+    if (first != null) {
       setAttempt(attempt + 1);
-      setSaid(guestReadLine(now));
+      setSaid(guestReadLine(shownCheck(order, found, labelOf)));
+      focusChecked(refOf(views.inputs, first));
+      bring(first);
       return;
     }
-    setAdded(draft.fullName.trim());
+    const atSend = focusedKey();
+    setSending(true);
+    answer.current = setTimeout(() => {
+      setSending(false);
+      if (!serverRefusesMobile(draft.mobile)) {
+        Keyboard.dismiss();
+        setAdded(draft.fullName.trim());
+        return;
+      }
+      setErrors({ mobile: { kind: 'server', line: MOBILE_REFUSED } });
+      setAttempt((now) => now + 1);
+      if (!serverTakesFocus(atSend, focusedKey())) return;
+      focusRefused(refOf(views.inputs, 'mobile'));
+      bring('mobile');
+    }, ANSWER_MS);
   };
+
+  useEffect(() => () => clearTimeout(answer.current), []);
 
   return (
     <FocusedScreen
       open={open}
       title="Add guest"
-      verb={{ label: 'Add guest', on: true, onPress: add, testID: 'required.addGuest.add' }}
+      verb={{
+        label: sending ? 'Adding…' : 'Add guest',
+        on: !sending,
+        onPress: add,
+        testID: 'required.addGuest.add',
+      }}
       onCancel={onClose}
       cancelTestID="required.addGuest.cancel"
       opener={opener}
@@ -112,40 +219,51 @@ export function AddGuestRequired({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {summary != null && <MissingSummary summary={summary} attempt={attempt} />}
+        <BringRefused refusal={refusal} />
+        {summary != null && (
+          <MissingSummary summary={summary} attempt={attempt} shown={summaryView} />
+        )}
         {added != null && <DoneLine text={`Added ${added}. The demo keeps the form.`} />}
-        <Field
-          label="Full name"
-          pill={mark('fullName')}
-          error={words('fullName')}
-          errorAttempt={attempt}
-        >
-          <TextField
-            value={draft.fullName}
-            onChangeText={(fullName) => change({ fullName })}
-            wrong={problems.fullName != null}
-            autoCapitalize="words"
-            autoCorrect={false}
-            accessibilityLabel="Full name"
-            testID="required.addGuest.fullName"
-          />
-        </Field>
-        <Field
-          label="Greet as"
-          pill={mark('greetAs')}
-          error={words('greetAs')}
-          errorAttempt={attempt}
-          help="How messages greet them, such as Auntie Bisi or Dr. Okafor. Leave it blank to use their full name."
-        >
-          <TextField
-            value={draft.greetAs}
-            onChangeText={(greetAs) => change({ greetAs })}
-            wrong={problems.greetAs != null}
-            autoCorrect={false}
-            accessibilityLabel="Greet as"
-            testID="required.addGuest.greetAs"
-          />
-        </Field>
+        <Shown shown={field('fullName')}>
+          <Field
+            label="Full name"
+            pill={mark('fullName')}
+            error={words('fullName')}
+            errorAttempt={attempt}
+          >
+            <TextField
+              value={draft.fullName}
+              ref={input('fullName')}
+              onChangeText={(fullName) => change({ fullName }, 'fullName')}
+              onBlur={() => leave('fullName')}
+              wrong={errors.fullName != null}
+              autoCapitalize="words"
+              autoCorrect={false}
+              accessibilityLabel="Full name"
+              testID="required.addGuest.fullName"
+            />
+          </Field>
+        </Shown>
+        <Shown shown={field('greetAs')}>
+          <Field
+            label="Greet as"
+            pill={mark('greetAs')}
+            error={words('greetAs')}
+            errorAttempt={attempt}
+            help="How messages greet them, such as Auntie Bisi or Dr. Okafor. Leave it blank to use their full name."
+          >
+            <TextField
+              value={draft.greetAs}
+              ref={input('greetAs')}
+              onChangeText={(greetAs) => change({ greetAs }, 'greetAs')}
+              onBlur={() => leave('greetAs')}
+              wrong={errors.greetAs != null}
+              autoCorrect={false}
+              accessibilityLabel="Greet as"
+              testID="required.addGuest.greetAs"
+            />
+          </Field>
+        </Shown>
         <Field label="Group">
           <SelectBox
             label="Group"
@@ -154,39 +272,47 @@ export function AddGuestRequired({
             testID="required.addGuest.group"
           />
         </Field>
-        <Field
-          label="Email address"
-          pill={mark('email')}
-          error={words('email')}
-          errorAttempt={attempt}
-        >
-          <TextField
-            value={draft.email}
-            onChangeText={(email) => change({ email })}
-            wrong={problems.email != null}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel="Email address"
-            testID="required.addGuest.email"
-          />
-        </Field>
-        <Field
-          label="Mobile number"
-          pill={mark('mobile')}
-          error={words('mobile')}
-          errorAttempt={attempt}
-          help="United Kingdom, +44"
-        >
-          <TextField
-            value={draft.mobile}
-            onChangeText={(mobile) => change({ mobile })}
-            wrong={problems.mobile != null}
-            keyboardType="phone-pad"
-            accessibilityLabel="Mobile number"
-            testID="required.addGuest.mobile"
-          />
-        </Field>
+        <Shown shown={field('email')}>
+          <Field
+            label="Email address"
+            pill={mark('email')}
+            error={words('email')}
+            errorAttempt={attempt}
+          >
+            <TextField
+              value={draft.email}
+              ref={input('email')}
+              onChangeText={(email) => change({ email }, 'email')}
+              onBlur={() => leave('email')}
+              wrong={errors.email != null}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              accessibilityLabel="Email address"
+              testID="required.addGuest.email"
+            />
+          </Field>
+        </Shown>
+        <Shown shown={field('mobile')}>
+          <Field
+            label="Mobile number"
+            pill={mark('mobile')}
+            error={words('mobile')}
+            errorAttempt={attempt}
+            help="United Kingdom, +44"
+          >
+            <TextField
+              value={draft.mobile}
+              ref={input('mobile')}
+              onChangeText={(mobile) => change({ mobile }, 'mobile')}
+              onBlur={() => leave('mobile')}
+              wrong={errors.mobile != null}
+              keyboardType="phone-pad"
+              accessibilityLabel="Mobile number"
+              testID="required.addGuest.mobile"
+            />
+          </Field>
+        </Shown>
         <Field label="Language">
           <SelectBox
             label="Language"
@@ -218,39 +344,41 @@ export function AddGuestRequired({
             const label = `Companion ${at + 1}`;
 
             return (
-              <Field
-                key={label}
-                label={label}
-                error={words(`companion-${at}`)}
-                errorAttempt={attempt}
-              >
-                <View style={styles.row}>
-                  <View style={styles.grow}>
-                    <TextField
-                      value={name}
-                      placeholder="Unnamed place"
-                      onChangeText={(next) =>
-                        change({
-                          companions: draft.companions.map((one, i) => (i === at ? next : one)),
-                        })
+              <Shown key={label} shown={field(`companion-${at}`)}>
+                <Field label={label} error={words(`companion-${at}`)} errorAttempt={attempt}>
+                  <View style={styles.row}>
+                    <View style={styles.grow}>
+                      <TextField
+                        value={name}
+                        placeholder="Unnamed place"
+                        ref={input(`companion-${at}`)}
+                        onChangeText={(next) =>
+                          change(
+                            {
+                              companions: draft.companions.map((one, i) => (i === at ? next : one)),
+                            },
+                            `companion-${at}`,
+                          )
+                        }
+                        onBlur={() => leave(`companion-${at}`)}
+                        autoCapitalize="words"
+                        autoCorrect={false}
+                        wrong={errors[`companion-${at}`] != null}
+                        accessibilityLabel={label}
+                        testID={`required.addGuest.companion.${at}`}
+                      />
+                    </View>
+                    <TextAction
+                      label="Remove"
+                      onPress={() =>
+                        change({ companions: draft.companions.filter((_, i) => i !== at) })
                       }
-                      autoCapitalize="words"
-                      autoCorrect={false}
-                      wrong={problems[`companion-${at}`] != null}
-                      accessibilityLabel={label}
-                      testID={`required.addGuest.companion.${at}`}
+                      accessibilityLabel={`Remove ${label}`}
+                      testID={`required.addGuest.companion.${at}.remove`}
                     />
                   </View>
-                  <TextAction
-                    label="Remove"
-                    onPress={() =>
-                      change({ companions: draft.companions.filter((_, i) => i !== at) })
-                    }
-                    accessibilityLabel={`Remove ${label}`}
-                    testID={`required.addGuest.companion.${at}.remove`}
-                  />
-                </View>
-              </Field>
+                </Field>
+              </Shown>
             );
           })}
           {draft.companions.length < COMPANIONS_MOST && (
@@ -265,6 +393,12 @@ export function AddGuestRequired({
       </FocusedBodyScroll>
     </FocusedScreen>
   );
+}
+
+/** Keeps a field's view by its key while it is drawn, for the refusal that focuses it. */
+function keep<T>(views: Map<string, T>, key: string, view: T | null): void {
+  if (view == null) views.delete(key);
+  else views.set(key, view);
 }
 
 const styles = StyleSheet.create({
