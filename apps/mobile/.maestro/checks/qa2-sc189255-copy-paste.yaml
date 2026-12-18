@@ -1,0 +1,32 @@
+# sc-189255: Copy link on the loaded Subscribe panel puts the whole displayed URL on the system clipboard: pasted into Search, it reads the same. Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: 'calendarFeed.open'
+- extendedWaitUntil:
+    visible:
+      id: 'calendarFeed.url'
+    timeout: 20000
+- copyTextFrom:
+    id: 'calendarFeed.url'
+- evalScript: ${output.shown = maestro.copiedText.replace(/\s/g, '')}
+- tapOn:
+    id: 'calendarFeed.copy'
+- tapOn:
+    id: 'calendarFeed.close'
+- openLink: ${METRO_URL}/--/search
+- extendedWaitUntil:
+    visible:
+      id: 'search.field'
+    timeout: 20000
+- longPressOn:
+    id: 'search.field'
+- tapOn: 'Paste'
+- waitForAnimationToEnd
+- assertVisible:
+    text: '.*calendar-feeds/.*\.ics'
+- takeScreenshot: pasted

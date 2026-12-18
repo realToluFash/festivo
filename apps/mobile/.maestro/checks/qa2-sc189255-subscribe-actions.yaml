@@ -1,0 +1,33 @@
+# sc-189255: the Calendar's Subscribe panel with its link loaded, in the account's language: the action pair (row or stack), Copied in the same place, and Open in calendar app's outcome (a calendar app, or the no-app notice with the panel still open). Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendarFeed.open'
+    timeout: 30000
+- tapOn:
+    id: 'calendarFeed.open'
+- extendedWaitUntil:
+    visible:
+      id: 'calendarFeed.url'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: panel
+- copyTextFrom:
+    id: 'calendarFeed.url'
+- evalScript: ${output.shown = maestro.copiedText}
+- tapOn:
+    id: 'calendarFeed.copy'
+- assertVisible: '{{t:calendarFeed.copied}}'
+- takeScreenshot: copied
+- tapOn:
+    id: 'calendarFeed.openInApp'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'calendarFeed.url'
+- assertVisible: '{{t:calendarFeed.noApp}}'
+- takeScreenshot: no-app
