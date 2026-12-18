@@ -16,6 +16,7 @@ import { SearchField } from '../../components/EventsSearch.tsx';
 import { TextField } from '../../components/Field.tsx';
 import { Legend } from '../../components/FormLayers.tsx';
 import { BoxField } from '../../components/MomentPick.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -24,7 +25,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { NavBar } from '../DemoScreen.tsx';
 import { EventField, SelectBox } from '../events/EventEdits.tsx';
 import { TYPE_WORDS, currencyRows, currencyWords } from '../events/EventsSample.ts';
-import { W } from '../events/EventsWords.ts';
+import { W, say } from '../events/EventsWords.ts';
 import { GW, type GuestGroup, fullGroups, groupOptions, returnPick } from '../guests/GuestNeeds.ts';
 import { GroupField } from '../guests/GuestNeedsParts.tsx';
 import { W as GuestW } from '../guests/GuestsWords.ts';
@@ -74,6 +75,7 @@ export function SharedSheetScreen({
   const [caret, setCaret] = useState<Caret>(opening.focused);
   const [keysUp, setKeysUp] = useState(false);
   const [returned, setReturned] = useState<PickerKey | null>(null);
+  const [toEnd, setToEnd] = useState(opening.toEnd);
   const groups: readonly GuestGroup[] = opening.noGroups ? [] : fullGroups();
   const name = useRef<TextInputInstance>(null);
   const guest = useRef<TextInputInstance>(null);
@@ -84,7 +86,10 @@ export function SharedSheetScreen({
   const groupOpener = useRef<ViewInstance>(null);
 
   useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', () => setKeysUp(true));
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      setKeysUp(true);
+      if (box.current?.isFocused() === true) setCaret('box');
+    });
     const hidden = Keyboard.addListener('keyboardDidHide', () => setKeysUp(false));
     return () => {
       shown.remove();
@@ -120,6 +125,7 @@ export function SharedSheetScreen({
     setOpen(null);
     setTyped('');
     setTakesCaret(false);
+    setToEnd(false);
     setCaret((was) => (was === 'box' ? null : was));
     if (opener == null) return;
     setReturned(opener);
@@ -196,7 +202,7 @@ export function SharedSheetScreen({
               ref={currencyOpener}
               label={W.currency}
               value={values.currency === '' ? null : currencyWords(values.currency)}
-              placeholder="Choose a currency"
+              placeholder={W.currencyBlank}
               onPress={() => openSheet('currency')}
               testID="demo.sharedSheet.currency"
             />
@@ -249,7 +255,7 @@ export function SharedSheetScreen({
           values={values}
           typed={typed}
           groups={groups}
-          toEnd={opening.toEnd && open === opening.open}
+          toEnd={toEnd && open === opening.open}
           box={box}
           boxFocus={boxFocus}
           onTyped={setTyped}
@@ -313,7 +319,7 @@ function Sheet({
         title={W.type}
         cancel={W.cancel}
         onClose={onClose}
-        lead={search('Search event types')}
+        lead={search(W.searchTypes)}
         rows={shown.map((one) => ({
           key: one,
           title: TYPE_WORDS[one],
@@ -376,12 +382,7 @@ function Sheet({
         )}
         empty={
           unmatched == null ? null : (
-            <View style={styles.none} testID={`${testID}.none`}>
-              <Text size={15} weight="medium">
-                {`No currency matches “${unmatched}”.`}
-              </Text>
-              <TextAction label={W.clearSearch} onPress={() => onTyped('')} />
-            </View>
+            <NoCurrency unmatched={unmatched} onClear={() => onTyped('')} testID={testID} />
           )
         }
         testID={testID}
@@ -468,6 +469,27 @@ function Sheet({
       )}
       testID={testID}
     />
+  );
+}
+
+function NoCurrency({
+  unmatched,
+  onClear,
+  testID,
+}: {
+  unmatched: string;
+  onClear: () => void;
+  testID: string;
+}) {
+  useReadOut(say.noCurrency(unmatched));
+
+  return (
+    <View style={styles.none} testID={`${testID}.none`}>
+      <Text size={15} weight="medium">
+        {say.noCurrency(unmatched)}
+      </Text>
+      <TextAction label={W.clearSearch} onPress={onClear} />
+    </View>
   );
 }
 

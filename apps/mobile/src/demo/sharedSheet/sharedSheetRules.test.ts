@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import en from '../../i18n/locales/en.json';
+import { TYPE_WORDS, currencyRows } from '../events/EventsSample.ts';
+import { W } from '../events/EventsWords.ts';
+import { fullGroups } from '../guests/GuestNeeds.ts';
+import { ZONE_LISTS, pickerRows } from '../zoneRow/zoneRows.ts';
 import { SHARED_SHEET_BOARDS } from './SharedSheetBoards.ts';
 import {
   ABSENT_CURRENCY,
@@ -7,7 +12,6 @@ import {
   FAR_DOWN,
   PICKERS,
   STATES,
-  backCloses,
   boxesOf,
   chosenAt,
   openingOf,
@@ -45,6 +49,23 @@ describe('shared sheet demo (sc-190499)', () => {
     expect(chosenAt(['a', 'b', 'c'], 'c')).toBe(2);
     expect(chosenAt(['a', 'b', 'c'], null)).toBeNull();
     expect(chosenAt(['a', 'b', 'c'], 'z')).toBeNull();
+  });
+
+  it('holds each below-the-fold choice in its list, well past the first screenful', () => {
+    const screenful = 10;
+    const lists = {
+      type: Object.keys(TYPE_WORDS),
+      zone: pickerRows(ZONE_LISTS.en, FAR_DOWN.zone, '', 'en').map((row) => row.id),
+      currency: currencyRows('').map((one) => one.code),
+      group: ['none', ...fullGroups().map((one) => one.id)],
+    };
+    for (const picker of PICKERS) {
+      expect(chosenAt<string>(lists[picker], FAR_DOWN[picker]), picker).toBeGreaterThan(screenful);
+    }
+  });
+
+  it('takes the product’s words for the search boxes', () => {
+    expect(W.searchTypes).toBe(en.eventForm.searchType);
   });
 
   it('keeps the form value when the choice is absent, rather than taking the first row', () => {
@@ -86,10 +107,5 @@ describe('shared sheet demo (sc-190499)', () => {
     expect(openingOf('keysNoBox', null)).toMatchObject({ focused: 'name', open: null });
     expect(openingOf('keysBox', null)).toMatchObject({ focused: 'guest', open: null });
     expect(DRAFT.name).not.toBe('');
-  });
-
-  it('closes the keys before the sheet on Android’s Back', () => {
-    expect(backCloses(true)).toBe('keys');
-    expect(backCloses(false)).toBe('sheet');
   });
 });

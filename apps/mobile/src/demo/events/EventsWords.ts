@@ -154,6 +154,7 @@ export const W = {
     'Guests can see this event, so it needs at least one host. You can still change this name.',
   hostBlank: 'Enter a name or remove this host.',
   searchCurrencies: 'Search currencies',
+  searchTypes: 'Search types',
   nameBlank: 'Give the event a name.',
   eventGone: 'Nothing was changed. This event is no longer available.',
   coverPhoto: 'Cover photo',

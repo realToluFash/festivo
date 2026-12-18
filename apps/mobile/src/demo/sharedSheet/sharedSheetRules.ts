@@ -156,8 +156,3 @@ export function boxesOf(picker: PickerKey): readonly SheetBox[] {
       return [{ key: 'chooseOrType', enabled: true, designated: true }];
   }
 }
-
-/** What Android's Back closes: the keys while they are up in the sheet, then the sheet alone (sc-151339). */
-export function backCloses(keysUp: boolean): 'keys' | 'sheet' {
-  return keysUp ? 'keys' : 'sheet';
-}
