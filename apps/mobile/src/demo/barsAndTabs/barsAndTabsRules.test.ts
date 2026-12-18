@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { TAB_BAR_BORDER, tabBarFit } from '../../components/bodyEdges.ts';
+
 import { BARS_AND_TABS_BOARDS } from './BarsAndTabsBoards.ts';
 import {
   CUE,
   type Strip,
   STATES,
+  TAB_BAR_INSET,
   backdropShown,
   clearsHomeIndicator,
   cuesAt,
@@ -51,6 +54,14 @@ describe('bars and tabs demo (sc-190505)', () => {
 
   it('curves the highlight with the bar and keeps the bar above the home indicator', () => {
     expect(highlightRadius(64, 1, 4)).toBe(27);
+    for (const width of [320, 390]) {
+      const drawn = { ...tabBarFit(width, { left: 0, right: 0 }), ...TAB_BAR_INSET };
+      expect(drawn.paddingVertical).toBe(4);
+      expect(drawn.paddingHorizontal).toBe(4);
+      expect(64 - 2 * TAB_BAR_BORDER - 2 * drawn.paddingVertical).toBe(
+        2 * highlightRadius(64, 1, 4),
+      );
+    }
     expect(tabBarFootProposed(34)).toBe(20);
     expect(tabBarFootProposed(0)).toBe(12);
     expect(clearsHomeIndicator(tabBarFootProposed(34))).toBe(true);

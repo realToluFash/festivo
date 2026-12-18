@@ -16,7 +16,7 @@ import { TAB_BAR_BORDER, tabBarFit } from '../../components/bodyEdges.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Back, Pill, RoundButton } from '../../components/SettingsParts.tsx';
 import { Text } from '../../components/Text.tsx';
-import { TABS, type Tab } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR, TABS, type Tab } from '../../components/TodayCover.tsx';
 import type { EventPlace } from '../../kit/eventNav.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
@@ -32,7 +32,7 @@ import {
   LANGUAGES,
   STATES,
   type Strip,
-  TAB_BAR_HEIGHT,
+  TAB_BAR_INSET,
   TAB_LABEL_PROPOSED,
   backdropShown,
   clearsHomeIndicator,
@@ -109,6 +109,7 @@ function PhoneStage({ state, controls }: { state: BarsState; controls: ReactNode
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
   const page = useRef<ScrollViewInstance>(null);
+  const placed = useRef(false);
   const [bar, setBar] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const [at, setAt] = useState<Tab>('Today');
@@ -131,13 +132,15 @@ function PhoneStage({ state, controls }: { state: BarsState; controls: ReactNode
         scrollEventThrottle={16}
         onScroll={(event) => setScrolled(backdropShown(event.nativeEvent.contentOffset.y))}
         onContentSizeChange={() => {
-          if (state === 'scrolled') page.current?.scrollTo({ y: SCROLLED_TO, animated: false });
+          if (state !== 'scrolled' || placed.current) return;
+          placed.current = true;
+          page.current?.scrollTo({ y: SCROLLED_TO, animated: false });
         }}
         contentContainerStyle={[
           styles.phoneBody,
           {
             paddingTop: bar + CONTENT_BELOW_BAR,
-            paddingBottom: foot + TAB_BAR_HEIGHT + tokens.space3xl,
+            paddingBottom: foot + PHONE_TAB_BAR + tokens.space3xl,
           },
         ]}
         testID="demo.bars.page"
@@ -222,15 +225,15 @@ function ProposedTabBar({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const radius = highlightRadius(TAB_BAR_HEIGHT, TAB_BAR_BORDER, HIGHLIGHT_INSET);
+  const radius = highlightRadius(PHONE_TAB_BAR, TAB_BAR_BORDER, HIGHLIGHT_INSET);
 
   return (
     <View
       style={[
         styles.tabBar,
         tabBarFit(width, insets),
-        styles.tabBarInset,
-        { bottom: foot, borderRadius: TAB_BAR_HEIGHT / 2 },
+        TAB_BAR_INSET,
+        { bottom: foot, borderRadius: PHONE_TAB_BAR / 2 },
       ]}
       accessibilityRole="tablist"
       testID="demo.bars.tabBar"
@@ -354,6 +357,7 @@ function EventTabRow({
       >
         {places.map((place, index) => {
           const on = place === at;
+          const hidden = faded.includes(index);
 
           return (
             <Pressable
@@ -363,7 +367,9 @@ function EventTabRow({
                 setSpans((was) => ({ ...was, [index]: [x, x + width] }));
               }}
               onPress={() => onArea(place)}
-              style={[styles.pill, on && styles.pillOn, faded.includes(index) && styles.faded]}
+              style={[styles.pill, on && styles.pillOn, hidden && styles.faded]}
+              accessibilityElementsHidden={hidden}
+              importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               testID={`demo.bars.area.${place}`}
@@ -443,7 +449,7 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     position: 'absolute',
-    height: TAB_BAR_HEIGHT,
+    height: PHONE_TAB_BAR,
     flexDirection: 'row',
     backgroundColor: tokens.colorCard,
     borderWidth: TAB_BAR_BORDER,
@@ -451,7 +457,6 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
   },
-  tabBarInset: { padding: HIGHLIGHT_INSET, paddingHorizontal: HIGHLIGHT_INSET, gap: 0 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
   tabOn: { backgroundColor: tokens.colorAccentTint },
   tablet: { flex: 1, backgroundColor: tokens.colorPage },
@@ -482,7 +487,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.sizeHit / 2,
   },
   pillOn: { backgroundColor: tokens.colorCard, ...tokens.elevationNative.raised.ios },
-  faded: { opacity: 0 },
+  faded: { opacity: 0, pointerEvents: 'none' },
   cueAt: {
     position: 'absolute',
     top: 0,

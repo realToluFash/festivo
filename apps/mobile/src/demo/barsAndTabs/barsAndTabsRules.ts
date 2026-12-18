@@ -1,4 +1,5 @@
 import type { EventPlace } from '../../kit/eventNav.ts';
+import { tokens } from '../../theme/tokens.ts';
 
 export type BarsState = 'top' | 'scrolled' | 'tabs' | 'fits' | 'start' | 'end';
 export type BarsLanguage = 'en' | 'es' | 'fr' | 'pt';
@@ -37,7 +38,12 @@ export const TAB_LABEL_PROPOSED = 11;
 
 export const HIGHLIGHT_INSET = 4;
 
-export const TAB_BAR_HEIGHT = 64;
+/** Laid over `tabBarFit`, so it sets each edge `tabBarFit` sets: a vertical left to it would win over an all-sides padding. */
+export const TAB_BAR_INSET = {
+  paddingHorizontal: HIGHLIGHT_INSET,
+  paddingVertical: HIGHLIGHT_INSET,
+  gap: 0,
+} as const;
 
 /** The highlight follows the bar's corner: the bar's radius less the inset, so both curves share a centre. */
 export function highlightRadius(barHeight: number, border: number, inset: number): number {
@@ -45,7 +51,7 @@ export function highlightRadius(barHeight: number, border: number, inset: number
 }
 
 export function tabBarFootProposed(bottomInset: number): number {
-  return Math.max(bottomInset - 14, 12);
+  return Math.max(bottomInset - tokens.spacePillEnd, tokens.spaceLg);
 }
 
 /** On an iPhone the home indicator's top sits 13 above the foot; the bar's bottom edge, and so every tab's target, stays above it. */
