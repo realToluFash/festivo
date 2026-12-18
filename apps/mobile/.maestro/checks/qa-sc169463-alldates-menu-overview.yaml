@@ -1,0 +1,34 @@
+# sc-169463: iPad up, the bare Overview held from outside opened by link (no ‹): All dates → from the assistant, then the track's Overview (a menu area) instead of ‹ Back to event, lands on that one Overview with no ‹ and no second copy behind it. Vars: METRO_URL, EV, ASK.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { text: '.*Lagos Club.*' }, timeout: 40000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertNotVisible: { id: frame.back }
+- takeScreenshot: a-top
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 20000 }
+- tapOn: { id: assistant.input }
+- inputText: ${ASK}
+- tapOn: { id: assistant.ask, retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: assistant.link.dates }, timeout: 40000 }
+- tapOn: { id: assistant.link.dates }
+- extendedWaitUntil: { visible: { id: timeline.allDates.page }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-all-dates
+- tapOn: { text: '{{t:eventNav.overview}}', index: 0 }
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: frame.back }
+- takeScreenshot: c-overview-from-menu
+- tapOn: { text: '{{t:eventNav.guests}}', index: 0 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertNotVisible: { id: timeline.allDates.page }
+- takeScreenshot: d-guests
+- tapOn: { text: '{{t:eventNav.overview}}', index: 0 }
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: frame.back }
+- takeScreenshot: e-overview-again
