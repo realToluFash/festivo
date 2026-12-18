@@ -2,10 +2,12 @@ import { Children, Fragment, type ReactNode, useId, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { PrimaryButton } from '../../components/Buttons.tsx';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 import { TextField } from '../../components/Field.tsx';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { useModalOpen } from '../../updateRequired.ts';
 import { PROPOSED } from './pagePatternTokens.ts';
 import { settingWord } from './pagePatternRules.ts';
 
@@ -333,14 +335,17 @@ export function ActionsMenu({
   items: readonly MenuItem[];
   onClose: () => void;
 }) {
+  const visible = useModalOpen(open);
+
   return (
     <Modal
-      visible={open}
+      visible={visible}
       transparent
       animationType="fade"
       statusBarTranslucent
       onRequestClose={onClose}
     >
+      <EscapeAsBack />
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}
@@ -348,7 +353,11 @@ export function ActionsMenu({
         accessibilityLabel="Close the page actions"
         testID="demo.pattern.menuClose"
       />
-      <View style={[styles.menu, { top, right }]} accessibilityViewIsModal>
+      <View
+        style={[styles.menu, { top, right }]}
+        accessibilityViewIsModal
+        onAccessibilityEscape={onClose}
+      >
         {items.map((item, index) => (
           <Fragment key={item.testID}>
             {index > 0 && <View style={styles.menuHairline} />}
