@@ -173,6 +173,7 @@ export function EventSeating({
   const grown = useAccessibilitySizes();
   const manages = event.permissions.includes('seating.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const writeVersion = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [start] = useState(() => seatingOpening(opens, manages));
   const [{ picked, panel }, setPick] = useState<SeatingPick>({
@@ -221,17 +222,19 @@ export function EventSeating({
 
   useEffect(() => {
     let live = true;
+    const version = writeVersion.current;
+    const isCurrent = () => live && version === writeVersion.current;
 
     watch(
       Promise.all([api.seating(event.id), api.seatingNumbers(event.id).catch(() => null)]),
     ).then(
       ([seating, numbers]) => {
-        if (!live) return;
+        if (!isCurrent()) return;
         keepPlan(event.id, { seating, numbers });
         setLoad({ kind: 'loaded', seating, numbers });
       },
       (error: unknown) => {
-        if (!live) return;
+        if (!isCurrent()) return;
         const kept = afterFailedRead(error, event.id);
 
         if (kept != null) keep(kept.at);
@@ -257,9 +260,13 @@ export function EventSeating({
 
   /** The write's own plan shows at once; the summary's figures are the API's, read again. */
   const adopt = (seating: Seating) => {
+    const version = ++writeVersion.current;
     setLoad((was) => (was.kind === 'loaded' ? { ...was, seating } : was));
     api.seatingNumbers(event.id).then(
-      (numbers) => setLoad((was) => (was.kind === 'loaded' ? { ...was, numbers } : was)),
+      (numbers) => {
+        if (version !== writeVersion.current) return;
+        setLoad((was) => (was.kind === 'loaded' ? { ...was, numbers } : was));
+      },
       () => undefined,
     );
   };
