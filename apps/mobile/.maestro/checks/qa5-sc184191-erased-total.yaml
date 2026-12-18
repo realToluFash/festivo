@@ -1,10 +1,10 @@
-# sc-184191: the app's guest list still shows the total number of companion places for a household whose companions were erased. Needs ${METRO_URL}, ${EVENT_ID} an event with an erased household of three.
+# sc-184191: the app's guest list still shows the total number of companion places for a household whose companions were erased. Needs ${METRO_URL}, ${EVENT_ID} an event with an erased household of three, ${HOLDER} the holder's full name as the row shows it.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
 - extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
 - waitForAnimationToEnd
 - takeScreenshot: guests-list
-- scrollUntilVisible: { element: { text: '.*3 companions.*' }, direction: DOWN, timeout: 10000 }
-- assertVisible: { text: '.*3 companions.*' }
+- scrollUntilVisible: { element: { text: '.*${HOLDER}.*\b3 companions.*' }, direction: DOWN, timeout: 10000 }
+- assertVisible: { text: '.*${HOLDER}.*\b3 companions.*' }
 - takeScreenshot: guests-list-erased
