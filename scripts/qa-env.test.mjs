@@ -54,6 +54,7 @@ import {
   apiStateOf,
   startServices,
   batchCheck,
+  hideKeysOnEmulator,
   bareScreenshots,
   refuseBareScreenshots,
   englishMatchers,
@@ -4300,6 +4301,44 @@ describe('the batch helper', () => {
       android.server.close();
       ios.server.close();
     }
+  });
+
+  it('hides the Android keyboard only while it is shown, and refuses iOS', async () => {
+    const hideKeys = vi.fn(() => true);
+    const android = await helperFor('running', undefined, { onAndroid: true, hideKeys });
+    const ios = await helperFor('running', undefined, { onAndroid: false, hideKeys });
+    try {
+      expect(await android.ask('/hide-keys')).toEqual({ hidden: true });
+      expect(await ios.ask('/hide-keys')).toEqual({
+        error: '/hide-keys is for an Android emulator',
+      });
+      expect(hideKeys).toHaveBeenCalledTimes(1);
+    } finally {
+      android.server.close();
+      ios.server.close();
+    }
+  });
+
+  it('presses Back only when the dump says the keyboard is shown', () => {
+    const calls = [];
+    const on = (dump) => (args) => {
+      calls.push(args.join(' '));
+      return args.includes('dumpsys') ? dump : '';
+    };
+    expect(hideKeysOnEmulator({ adb: on('  mInputShown=false\n') })).toBe(false);
+    expect(calls.some((call) => call.includes('KEYCODE_BACK'))).toBe(false);
+    expect(hideKeysOnEmulator({ adb: on('  mInputShown=true\n') })).toBe(true);
+    expect(calls.at(-1)).toContain('KEYCODE_BACK');
+    expect(() => hideKeysOnEmulator({ adb: () => null })).toThrow('read the keyboard state');
+  });
+
+  it('asks for the keyboard to be hidden before each check only when told to', () => {
+    const flow = 'appId: x\n---\n- tapOn: a\n';
+    const asked = (options) => batchCheck(flow, 'c', 'any', options);
+    expect(asked({ reset: true, hideKeys: true })).toMatch(
+      /reset\.yaml\n- runScript:[^]*\/hide-keys[^]*- tapOn: a/,
+    );
+    expect(asked({ reset: true })).not.toContain('/hide-keys');
   });
 
   it('answers keys off only once iOS has had time to take the keyboard, and keys on at once', async () => {
