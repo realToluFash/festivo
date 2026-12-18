@@ -566,6 +566,29 @@ describe('a removed state opens where a removal from far down leaves the window 
     },
   );
 
+  it('waits for the fonts before it measures the Draft card (#190254)', SLOW, async () => {
+    docked(true);
+    let arrive = (): void => {};
+    const ready = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const loaded = document.fonts.ready;
+    Object.defineProperty(document.fonts, 'ready', { configurable: true, value: ready });
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    try {
+      await open('removedAllDraft&locale=pt');
+      expect(scroll).not.toHaveBeenCalled();
+
+      arrive();
+
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
+    } finally {
+      Object.defineProperty(document.fonts, 'ready', { configurable: true, value: loaded });
+    }
+  });
+
   it('leaves the window where it is at a desk', SLOW, async () => {
     docked(false);
     const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
