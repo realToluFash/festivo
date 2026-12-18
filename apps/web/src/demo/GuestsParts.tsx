@@ -15,9 +15,13 @@ import {
   countsOf,
   guestsAt,
   languageName,
+  phoneShown,
   sampleGuests,
 } from './guests.ts';
 import { GGW, type GuestGroup, groupNameOf } from './guestGroups.ts';
+import { NW, needsChips } from './guestNeeds.ts';
+import { HW } from './guestHousehold.ts';
+import type { Field } from './erasedRecovery.ts';
 import { MOST_AT_ONCE, MW } from './guestsMark.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
 import { COUNTRIES, codeChoice } from './rules.ts';
@@ -421,6 +425,97 @@ export function Pill({
     >
       {label}
     </button>
+  );
+}
+
+const LABELS: Record<Field, string> = {
+  name: GW.fullName,
+  greetAs: GW.greetAs,
+  email: GW.emailAddress,
+  mobile: GW.mobileNumber,
+  language: GW.language,
+  needs: NW.needs,
+  group: GGW.group,
+  household: HW.invitedAsHousehold,
+};
+
+function shown(values: Values, field: Field, groups: readonly GuestGroup[]): string {
+  const value = (() => {
+    switch (field) {
+      case 'mobile':
+        return values.number.trim() === '' ? '' : phoneShown(values);
+      case 'language':
+        return languageName(values.language) ?? GW.notSet;
+      case 'needs':
+        return needsChips(values.needs)
+          .map((chip) => chip.word)
+          .join(', ');
+      case 'group':
+        return values.group == null
+          ? ''
+          : 'name' in values.group
+            ? values.group.name
+            : (groupNameOf(groups, values.group.id) ?? '');
+      case 'household':
+        return values.household ? HW.on : HW.off;
+      default:
+        return values[field];
+    }
+  })();
+
+  return value.trim() === '' ? GW.none : value;
+}
+
+function namesOf(values: Values, ids: readonly string[]): string {
+  return values.companions
+    .filter((one) => one.id != null && ids.includes(one.id))
+    .map((one) => one.name)
+    .join(', ');
+}
+
+/** The fields and the Companions row that differ, theirs beside yours: the 409's recovery and the 412's refresh read the same. */
+export function Differ({
+  latest,
+  values,
+  differs,
+  renamed,
+  groups,
+}: {
+  latest: Values;
+  values: Values;
+  differs: readonly Field[];
+  renamed: readonly string[];
+  groups: readonly GuestGroup[];
+}) {
+  return (
+    <dl className="gs-differ">
+      {differs.map((field) => (
+        <div key={field} className="gs-differ-field">
+          <dt>{LABELS[field]}</dt>
+          <dd>
+            <span className="gs-who">{GW.theirs}</span>
+            {shown(latest, field, groups)}
+          </dd>
+          <dd>
+            <span className="gs-who">{GW.yours}</span>
+            {shown(values, field, groups)}
+          </dd>
+        </div>
+      ))}
+      {renamed.length > 0 && (
+        <div className="gs-differ-field">
+          <dt>{GW.companions}</dt>
+          <dd>
+            <span className="gs-who">{GW.theirs}</span>
+            {namesOf(latest, renamed)}
+          </dd>
+          <dd>
+            <span className="gs-who">{GW.yours}</span>
+            {namesOf(values, renamed)}
+          </dd>
+        </div>
+      )}
+    </dl>
   );
 }
 

@@ -230,6 +230,10 @@ export const GW = {
   erasedConflictLine:
     'Use theirs puts their version of these in the form, and Keep mine keeps yours. Your other changes stay, and nothing is saved until you press Save.',
   erasedPlacesWait: 'Places for companions show again once the latest version loads.',
+  staleLoading: 'Not saved. Loading the latest version of this guest.',
+  staleFailed: 'Not saved, and the latest version of this guest did not load.',
+  staleFailedLine:
+    'Your changes are still in the form. You can press Save once the latest version loads.',
   tryAgain: 'Try again',
   saved: 'Saved',
   justAdded: (name: string) => `${name} added.`,

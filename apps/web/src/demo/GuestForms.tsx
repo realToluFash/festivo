@@ -48,6 +48,7 @@ import { NeedsSection } from './GuestNeeds.tsx';
 import { useLater } from '../useLater.ts';
 import { openingOf } from './erasedRecovery.ts';
 import { useErasedRecovery } from './GuestsRecovery.tsx';
+import { useStaleRefresh } from './GuestsRefresh.tsx';
 import { GroupField } from './GuestGroups.tsx';
 import { RMW, companionArrived } from './guestRemove.ts';
 import type { GuestGroup } from './guestGroups.ts';
@@ -587,11 +588,26 @@ export function EditForm({
     onLatest,
     groups,
   });
+  const refresh = useStaleRefresh({
+    guest,
+    start,
+    values,
+    base,
+    setValues,
+    setBase,
+    focus,
+    onLatest,
+    onUnchanged,
+    onSave,
+    recover: recovery.recover,
+    groups,
+  });
   const [tried, setTried] = useState(start.tried ?? false);
   const [duplicate, setDuplicate] = useState<'asked' | 'kept' | null>(
     start.duplicate === true ? 'asked' : null,
   );
   const [conflict, setConflict] = useState(start.conflict ?? false);
+  const held = conflict || recovery.held || refresh.held;
   const [failed, setFailed] = useState(start.notSaved ?? false);
   const [said, setSaid] = useState<string | null>(
     start.removed == null ? null : GW.removed(start.removed),
@@ -621,13 +637,13 @@ export function EditForm({
   function send(): void {
     setBusy(true);
     later(SAVE_MS, () => {
-      if (recovery.refused()) setBusy(false);
+      if (recovery.refused() || refresh.refused()) setBusy(false);
       else onSave(values);
     });
   }
 
   function save(): void {
-    if (busy || conflict || recovery.held) return;
+    if (busy || held) return;
     const found = linesOf(values, groups);
     const first = firstFailing(found);
 
@@ -654,9 +670,10 @@ export function EditForm({
     <div className="gs-form">
       <ColumnHead title={GW.editGuest}>
         <Verb label={GW.cancel} onClick={onCancel} />
-        <Verb label={GW.save} busy={busy} held={conflict || recovery.held} onClick={save} />
+        <Verb label={GW.save} busy={busy || refresh.loading} held={held} onClick={save} />
       </ColumnHead>
       {failed && <Refused>{GW.notSaved}</Refused>}
+      {refresh.panel()}
       {recovery.panel(!dirty)}
       <NeedsRefused lines={lines} />
       {conflict && (
@@ -762,7 +779,7 @@ export function EditForm({
           onOpen={(open) => opened.toggle('guest', open)}
           onChange={(needs) => change({ needs })}
         />
-        {recovery.placesHidden ? (
+        {recovery.placesHidden || refresh.placesHidden ? (
           <p className="gs-amber-line">{GW.erasedPlacesWait}</p>
         ) : (
           <CompanionFields

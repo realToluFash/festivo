@@ -25,7 +25,7 @@ export interface Recovered {
 
 type Companion = Values['companions'][number];
 
-const FIELDS: readonly Field[] = [
+export const FIELDS: readonly Field[] = [
   'name',
   'greetAs',
   'email',
@@ -36,7 +36,7 @@ const FIELDS: readonly Field[] = [
   'household',
 ];
 
-function fieldOf(values: Values, field: Field): string {
+export function fieldOf(values: Values, field: Field): string {
   if (field === 'mobile') return JSON.stringify([values.country, values.number]);
   return JSON.stringify(values[field] ?? null);
 }
