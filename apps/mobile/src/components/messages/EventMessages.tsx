@@ -790,16 +790,13 @@ export function EventMessages({
       (signal) =>
         Promise.all([
           api.guestMessages(event.id, { signal }),
-          api.conversations(event.id, { signal }).then(
-            (answer) => answer.conversations,
-            () => null,
-          ),
+          api.conversations(event.id, { signal }).then((answer) => answer.conversations),
         ]),
       () => !current,
     ).then(
       ([found, conversations]) => {
         if (!current) return;
-        if (conversations != null) setInbox(conversations);
+        setInbox(conversations);
         const previous = lastListed.current?.eventId === event.id ? lastListed.current.rows : null;
         const listed = new Map(found.messages.map((row) => [row.id, row.state]));
         lastListed.current = { eventId: event.id, rows: listed };
