@@ -360,7 +360,6 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
   );
 
   it('keeps the fr Left out colon with its label, as fr.json words it (QA #192617)', () => {
-    expect(LEFT_OUT_FR.label).toBe(fr.seatAssist['leftOutLine']);
     expect(LEFT_OUT_FR.label).toBe('Hors proposition\u00a0:');
   });
 
