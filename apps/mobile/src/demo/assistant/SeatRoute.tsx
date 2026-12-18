@@ -30,6 +30,7 @@ export function SeatRoute() {
             typed: start.typed,
             questionsOnly,
             titleIn: start.fr ? 'fr' : 'en',
+            tabBack: start.overviewBack ? 'overview' : 'opener',
           }}
         >
           <EventScreen id={WEDDING} state={null} area="seating" clock={NOW} />

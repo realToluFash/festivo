@@ -329,6 +329,7 @@ export function EventScreen({
   const shell = useShell();
   const run = useRun();
   const top = useBehind(openedOver);
+  const tabBack = useAssistant()?.tabBack ?? 'opener';
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const now = useMemo(
     () => clock ?? (guests == null ? clockOf(state) : guestsClock(guests)),
@@ -865,10 +866,15 @@ export function EventScreen({
         };
 
   if (linked && at !== linkedAt && !leftLinked) setLeftLinked(true);
+  // sc-3983, Clarified 18 Dec: on a phone's tab root, ‹ Overview opens the same event's Overview, as the product has it until sc-190507.
+  const behind =
+    tabBack === 'overview' && shell.layout === 'phone' && at !== 'overview'
+      ? { ...top.overview, onPress: () => setAt('overview') }
+      : top.behind;
   // Every area's frame opens the page's bell, the areas drawn by their own screen included (sc-84453).
   const lend = (node: ReactNode) => (
     <EventBellAt.Provider value={bell}>
-      <EventBehindAt.Provider value={top.behind}>{node}</EventBehindAt.Provider>
+      <EventBehindAt.Provider value={behind}>{node}</EventBehindAt.Provider>
     </EventBellAt.Provider>
   );
 
@@ -882,7 +888,7 @@ export function EventScreen({
         more={more}
         onMore={setMore}
         without={without}
-        behind={top.behind}
+        behind={behind}
         loading
       >
         {at === 'overview' ? <BellRow>{null}</BellRow> : <AreaTitle area={at} />}
@@ -966,7 +972,7 @@ export function EventScreen({
         badge={messagesHere && messagesSeen ? badgeFor(m) : null}
         filterFrom={guestsFrom}
         sinceFrom={sinceFrom}
-        behind={top.behind}
+        behind={behind}
         onWrite={writeToThem}
         onConversation={theirConversation}
         onRemind={remindThem}
@@ -1138,7 +1144,7 @@ export function EventScreen({
       onMore={setMore}
       badge={messagesHere && messagesSeen ? badgeFor(m) : null}
       without={without}
-      behind={top.behind}
+      behind={behind}
       besideBack={at === 'overview' ? top.besideBack : undefined}
       toast={liveToast ?? (told == null ? null : { words: told, onClose: () => setTold(null) })}
       overlay={
@@ -1261,7 +1267,15 @@ function useBehind(opened: Opened | undefined) {
     <RefreshingWords words={words('eventsScreen.refreshing')} testID="event.refreshing" />
   ) : null;
 
+  const overview = words('eventNav.overview');
+
   return {
+    overview: {
+      name: overview,
+      short: words('frame.back'),
+      heard: words('frame.backTo', { place: overview }),
+      screen: 'events' as const,
+    },
     behind: {
       name,
       short: words('frame.back'),

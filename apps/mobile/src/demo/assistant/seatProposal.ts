@@ -579,6 +579,8 @@ export interface SeatStart {
   then: readonly Then[];
   /** sc-3983 #187603: a control that shows Refreshing… beside Back for a while, then idles, to check Back stays put. */
   refreshes: boolean;
+  /** sc-3983, Clarified 18 Dec: ‹ reads Overview and opens the event's Overview, as the product does today. */
+  overviewBack: boolean;
 }
 
 export type Then =
@@ -603,6 +605,7 @@ const begin = (name: string, over: Partial<SeatStart> = {}): SeatStart => ({
   fr: false,
   then: [],
   refreshes: false,
+  overviewBack: false,
   ...over,
 });
 
@@ -690,6 +693,19 @@ const SEAT_STATES = {
       open: false,
       fr: true,
       refreshes: true,
+    }),
+  seatClosedOverview: () =>
+    carded('Closed, ‹ Overview as the product has it today, opening Overview', {
+      open: false,
+      refreshes: true,
+      overviewBack: true,
+    }),
+  seatClosedOverviewFr: () =>
+    carded('fr: closed, ‹ Aperçu as the product has it today, opening Aperçu', {
+      open: false,
+      fr: true,
+      refreshes: true,
+      overviewBack: true,
     }),
   seatAcceptedFr: () =>
     carded('fr: Table 8 accepted, the message in French beside Annuler', {

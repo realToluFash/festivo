@@ -56,6 +56,8 @@ export interface Assistant {
   promptIn: 'en' | 'fr';
   /** The knows line's event name where the demo overrides it (sc-178918, #178945). */
   eventName: string | null;
+  /** A phone tab root's ‹: Overview, as the product has it today, or the opener's (sc-3983, Clarified 18 Dec). */
+  tabBack: 'opener' | 'overview';
   off: boolean;
   unavailable: boolean;
   turns: readonly Turn[];
@@ -233,6 +235,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
       titleIn: start.titleIn,
       promptIn: start.promptIn,
       eventName: start.eventName,
+      tabBack: start.tabBack,
       off: start.off,
       unavailable,
       turns,
@@ -306,6 +309,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
     start.titleIn,
     start.promptIn,
     start.eventName,
+    start.tabBack,
     start.off,
     start.questionsOnly,
     start.budget,
