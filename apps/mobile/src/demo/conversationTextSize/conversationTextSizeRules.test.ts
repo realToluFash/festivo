@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { classifyLayout } from '../../layout/classify.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
 import {
   landingOffset,
@@ -12,22 +13,26 @@ import {
 
 describe('wholeScroll', () => {
   it('keeps the header and reply pinned on a phone at the default size', () => {
-    expect(wholeScroll('auto', 1, 375)).toBe(false);
+    expect(wholeScroll('auto', 1, 'phone')).toBe(false);
   });
 
   it('puts everything in one scroll on a phone at Android 150%, 200% and iOS AX5', () => {
-    expect(wholeScroll('auto', 1.5, 360)).toBe(true);
-    expect(wholeScroll('auto', 2, 360)).toBe(true);
-    expect(wholeScroll('auto', 3.571, 375)).toBe(true);
+    expect(wholeScroll('auto', 1.5, 'phone')).toBe(true);
+    expect(wholeScroll('auto', 2, 'phone')).toBe(true);
+    expect(wholeScroll('auto', 3.571, 'phone')).toBe(true);
   });
 
   it('keeps a tablet pinned at every size', () => {
-    expect(wholeScroll('auto', 3.571, 768)).toBe(false);
+    expect(wholeScroll('auto', 3.571, 'tabletPortrait')).toBe(false);
+  });
+
+  it('scrolls whole in a tablet window the app lays out as a phone, such as half a 12.9-inch iPad on its side', () => {
+    expect(wholeScroll('auto', 3.571, classifyLayout({ width: 678, height: 1024 }))).toBe(true);
   });
 
   it('follows the demo’s choice over the text size', () => {
-    expect(wholeScroll('whole', 1, 768)).toBe(true);
-    expect(wholeScroll('pinned', 2, 360)).toBe(false);
+    expect(wholeScroll('whole', 1, 'tabletLandscape')).toBe(true);
+    expect(wholeScroll('pinned', 2, 'phone')).toBe(false);
   });
 });
 

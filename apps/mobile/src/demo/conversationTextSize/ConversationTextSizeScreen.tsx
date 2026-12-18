@@ -20,6 +20,8 @@ import { Text, type TextHandle } from '../../components/Text.tsx';
 import { SendButton } from '../../components/messages/Composer.tsx';
 import { NoticeStatus } from '../../components/messages/NoticeStatus.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
+import { isTablet } from '../../layout/classify.ts';
+import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
@@ -61,10 +63,10 @@ export function ConversationTextSizeScreen({ start }: { start: ConversationTextS
 function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
-  const shortSide = Math.min(window.width, window.height);
-  const phone = shortSide < 600;
-  const whole = wholeScroll(start.arrangement, window.fontScale, shortSide);
+  const { fontScale } = useWindowDimensions();
+  const { kind } = useLayout();
+  const phone = !isTablet(kind);
+  const whole = wholeScroll(start.arrangement, fontScale, kind);
   const [draft, setDraft] = useState('');
   const [focused, setFocused] = useState(false);
   const [done, setDone] = useState(false);
@@ -172,7 +174,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
     <>
       <DemoOnly title="Stand in for the conversation only. Nothing is sent: Send stays off and the draft stays on this screen.">
         <Text size={tokens.typeSmall.size} testID="demo.conversationTextSize.arrangement">
-          {`Text size ${window.fontScale.toFixed(2)} · ${
+          {`Text size ${fontScale.toFixed(2)} · ${
             whole ? 'one scroll' : 'header and reply pinned'
           }`}
         </Text>

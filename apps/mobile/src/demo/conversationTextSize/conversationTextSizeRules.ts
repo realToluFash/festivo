@@ -1,3 +1,4 @@
+import { isTablet, type LayoutKind } from '../../layout/classify.ts';
 import { HEAD_SCROLLS_FROM } from '../../layout/titleFit.ts';
 import type { NoteDelivery } from '../changeNoteMarks/changeNoteMarksRules.ts';
 
@@ -33,19 +34,17 @@ export const talkLanguageOf = (raw?: string) => oneOf(TALK_LANGUAGES, raw, 'en')
 export const talkHistoryOf = (raw?: string) => oneOf(TALK_HISTORIES, raw, 'short');
 export const talkArrangementOf = (raw?: string) => oneOf(TALK_ARRANGEMENTS, raw, 'auto');
 
-const TABLET_SHORT_SIDE = 600;
-
 /**
  * Whether the header, the transcript, the reply notice and the answer field share one scroll: on a phone from the text size the assistant's header scrolls from (1.35), so Android 150% and 200% and iOS's accessibility sizes all do (sc-191235). A tablet keeps its pinned header and reply at every size.
  */
 export function wholeScroll(
   arrangement: TalkArrangement,
   fontScale: number,
-  shortSide: number,
+  kind: LayoutKind,
 ): boolean {
   if (arrangement !== 'auto') return arrangement === 'whole';
 
-  return shortSide < TABLET_SHORT_SIDE && fontScale >= HEAD_SCROLLS_FROM;
+  return !isTablet(kind) && fontScale >= HEAD_SCROLLS_FROM;
 }
 
 /** Where the scroll lands on opening, in one scroll: the newest entry's foot at the foot of the view, the reply notice and field just below it; never above the top. */
