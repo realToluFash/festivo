@@ -1,5 +1,7 @@
 appId: host.exp.Exponent
 ---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/events/01a28a29-abc7-72da-8d98-c9347e33a3f9?area=messages
 - extendedWaitUntil:
     visible:
@@ -26,4 +28,5 @@ appId: host.exp.Exponent
       id: 'messages.answer'
     timeout: 20000
 - waitForAnimationToEnd
+- assertVisible: '{{t:any:eventMessages.tapUnchangedMaybe}}.*'
 - takeScreenshot: ip-tapClosed-product

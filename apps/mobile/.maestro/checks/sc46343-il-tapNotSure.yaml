@@ -28,4 +28,5 @@ appId: host.exp.Exponent
       id: 'messages.answer'
     timeout: 20000
 - waitForAnimationToEnd
+- assertVisible: '{{t:any:eventMessages.tapAnsweredMaybe}}.*'
 - takeScreenshot: il-tapNotSure-product
