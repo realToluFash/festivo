@@ -1,82 +1,109 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  emailShapeWrong,
-  eventMarks,
+  eventCheck,
+  eventFieldRequired,
+  eventFootLine,
   eventStart,
   formOf,
-  guestMarks,
+  guestCheck,
+  guestFieldRequired,
+  guestReadLine,
   guestStart,
-  missingOf,
-  spokenLabel,
+  hostsRequired,
   stateOf,
   summaryOf,
 } from './requiredFieldsRules.ts';
 
+const filled = eventStart('filled');
+
 describe('New event', () => {
+  it('marks what the domain refuses when empty, and nothing it lets through', () => {
+    expect(
+      (['name', 'type', 'startsAt', 'endsAt', 'currency'] as const).every(eventFieldRequired),
+    ).toBe(true);
+    expect(
+      (['venueName', 'venueAddress', 'arrivalNote', 'timeZone'] as const).some(eventFieldRequired),
+    ).toBe(false);
+  });
+
   it('lists the blank required fields in form order and leaves optional ones out', () => {
-    expect(missingOf(eventMarks(eventStart('start')))).toEqual([
-      'Event name',
-      'Type',
-      'Starts',
-      'Ends',
-    ]);
+    expect(eventCheck(eventStart('start'))).toEqual({
+      missing: ['Event name', 'Type', 'Starts', 'Ends'],
+      others: [],
+    });
   });
 
-  it('marks the hosts only once a second row is added', () => {
-    const one = eventMarks(eventStart('start'));
-    const two = eventMarks({ ...eventStart('start'), hosts: ['Adaeze Obi', ''] });
+  it('marks the hosts only once a second row is added, and then refuses a blank one', () => {
+    const two = [
+      { key: 0, name: 'Adaeze Obi' },
+      { key: 1, name: '' },
+    ];
 
-    expect(one.find((mark) => mark.key === 'host-0')?.required).toBe(false);
-    expect(two.filter((mark) => mark.key.startsWith('host-')).map((mark) => mark.required)).toEqual(
-      [true, true],
-    );
-    expect(missingOf(two)).toContain('Host 2');
+    expect(hostsRequired(filled.hosts)).toBe(false);
+    expect(hostsRequired(two)).toBe(true);
+    expect(eventCheck({ ...filled, hosts: two }).missing).toEqual(['Host 2']);
   });
 
-  it('needs both the date and the time of a moment', () => {
-    const draft = { ...eventStart('filled'), endTime: null };
+  it('refuses a name over the limit though nothing is missing', () => {
+    const long = { ...filled, name: 'a'.repeat(121) };
 
-    expect(missingOf(eventMarks(draft))).toEqual(['Ends']);
+    expect(eventCheck(long)).toEqual({ missing: [], others: ['Event name'] });
+    expect(eventFootLine(eventCheck(long))).toBe('1 field needs fixing, so nothing was sent.');
   });
 
-  it('has nothing missing once filled, with the venue still empty', () => {
-    expect(missingOf(eventMarks({ ...eventStart('filled'), venueName: '' }))).toEqual([]);
+  it('says the missing and the refused apart in one notice', () => {
+    const mixed = {
+      ...filled,
+      name: '',
+      start: { date: '2027-03-13', time: '18:00' },
+      end: { date: '2027-03-13', time: '15:00' },
+    };
+    const check = eventCheck(mixed);
+
+    expect(check).toEqual({ missing: ['Event name'], others: ['Ends'] });
+    expect(summaryOf(check)).toEqual({
+      title: '1 required field is missing',
+      body: 'Event name. Also fix: Ends.',
+    });
+    expect(eventFootLine(check)).toBeNull();
+  });
+
+  it('has nothing to refuse once filled, with the venue empty', () => {
+    expect(eventCheck({ ...filled, venueName: '', venueAddress: '', note: '' })).toEqual({
+      missing: [],
+      others: [],
+    });
   });
 });
 
 describe('Add guest', () => {
   it('needs only Full name', () => {
-    expect(missingOf(guestMarks(guestStart('refused')))).toEqual(['Full name']);
-    expect(missingOf(guestMarks({ ...guestStart('start'), companions: [''] }))).toEqual([
-      'Full name',
-    ]);
-    expect(missingOf(guestMarks(guestStart('filled')))).toEqual([]);
+    expect(guestFieldRequired('fullName')).toBe(true);
+    expect(['greetAs', 'email', 'mobile'].some(guestFieldRequired)).toBe(false);
+    expect(guestCheck(guestStart('refused')).missing).toEqual(['Full name']);
+    expect(guestCheck({ ...guestStart('start'), companions: [''] }).missing).toEqual(['Full name']);
+    expect(guestCheck(guestStart('filled'))).toEqual({ missing: [], others: [] });
   });
 
-  it('refuses a typed email by its shape only', () => {
-    expect(emailShapeWrong('')).toBe(false);
-    expect(emailShapeWrong('bimpe@gmail')).toBe(true);
-    expect(emailShapeWrong('bimpe.adeyemi@gmail.com')).toBe(false);
+  it('still refuses a typed email by its shape', () => {
+    const check = guestCheck({ ...guestStart('filled'), email: 'bimpe@gmail' });
+
+    expect(check).toEqual({ missing: [], others: ['Email address'] });
+    expect(guestReadLine(check)).toBe('One field needs fixing. Nothing was saved.');
   });
 });
 
 describe('the summary', () => {
   it('says the exact count, singular or plural, and the labels', () => {
-    expect(summaryOf(['Full name'])).toEqual({
+    expect(summaryOf({ missing: ['Full name'], others: [] })).toEqual({
       title: '1 required field is missing',
       body: 'Full name.',
     });
-    expect(summaryOf(['Event name', 'Type'])).toEqual({
-      title: '2 required fields are missing',
-      body: 'Event name, Type.',
-    });
-    expect(summaryOf([])).toBeNull();
-  });
-
-  it('says Required after a required label only', () => {
-    expect(spokenLabel('Type', true)).toBe('Type, required');
-    expect(spokenLabel('Greet as', false)).toBe('Greet as');
+    expect(summaryOf({ missing: ['Event name', 'Type'], others: [] })?.title).toBe(
+      '2 required fields are missing',
+    );
+    expect(summaryOf({ missing: [], others: ['Ends'] })).toBeNull();
   });
 });
 

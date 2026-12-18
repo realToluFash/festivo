@@ -3,65 +3,12 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { SelectBox } from '../../components/EventEdits.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
-import { FieldError } from '../../components/Field.tsx';
+import { EventField } from '../../components/EventField.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { type Summary, spokenLabel } from './requiredFieldsRules.ts';
-
-/** The one required mark every shared field label draws: the word in the pill Optional used to sit in. */
-export function RequiredMark() {
-  return (
-    <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
-      <Text size={tokens.typePill.size} weight="semibold" style={styles.markWords}>
-        Required
-      </Text>
-    </View>
-  );
-}
-
-/** The label row: the field's name, and the mark where the form's rules need a value now. */
-export function RequiredHead({ label, required }: { label: string; required: boolean }) {
-  return (
-    <View style={styles.head} accessible accessibilityLabel={spokenLabel(label, required)}>
-      <Text size={14} weight="semibold" accessible={false} style={styles.label}>
-        {label}
-      </Text>
-      {required && <RequiredMark />}
-    </View>
-  );
-}
-
-export function MarkedField({
-  label,
-  required,
-  error = null,
-  help,
-  children,
-}: {
-  label: string;
-  required: boolean;
-  error?: string | null;
-  help?: string | undefined;
-  children: ReactNode;
-}) {
-  return (
-    <View style={styles.field}>
-      <RequiredHead label={label} required={required} />
-      {children}
-      {error != null ? (
-        <FieldError message={error} />
-      ) : (
-        help != null && (
-          <Text size={13.5} weight="medium" style={[styles.secondary, styles.hint]}>
-            {help}
-          </Text>
-        )
-      )}
-    </View>
-  );
-}
+import { type Summary, markOf } from './requiredFieldsRules.ts';
 
 /** At the form's top after a refused save; each save mounts it again, so a screen reader hears it every time. */
 export function MissingSummary({ summary, attempt }: { summary: Summary; attempt: number }) {
@@ -87,12 +34,13 @@ export function Part({ head, children }: { head: string; children: ReactNode }) 
   );
 }
 
-/** A date and a time in two boxes; the demo picks its sample moment where the product opens its picker. */
+/** A date and a time in two boxes under the product's EventField; the demo picks its sample moment where the product opens its picker. */
 export function MomentField({
   label,
   required,
   date,
   time,
+  error,
   onDate,
   onTime,
   testID,
@@ -101,33 +49,36 @@ export function MomentField({
   required: boolean;
   date: string | null;
   time: string | null;
+  error: string | null;
   onDate: () => void;
   onTime: () => void;
   testID: string;
 }) {
   return (
-    <MarkedField label={label} required={required}>
+    <EventField label={label} optional={markOf(required)} error={error}>
       <View style={styles.moment}>
         <View style={styles.grow}>
           <SelectBox
-            label={spokenLabel(`${label} date`, required)}
+            label={`${label}, Date`}
             value={date}
             placeholder="Date"
+            wrong={error != null}
             onPress={onDate}
             testID={`${testID}.date`}
           />
         </View>
         <View style={styles.time}>
           <SelectBox
-            label={spokenLabel(`${label} time`, required)}
+            label={`${label}, Time`}
             value={time}
             placeholder="Time"
+            wrong={error != null}
             onPress={onTime}
             testID={`${testID}.time`}
           />
         </View>
       </View>
-    </MarkedField>
+    </EventField>
   );
 }
 
@@ -182,19 +133,6 @@ export function choiceSheet(
 }
 
 const styles = StyleSheet.create({
-  field: { gap: 7 },
-  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
-  label: { lineHeight: 14 * 1.3 },
-  mark: {
-    minHeight: tokens.sizePill,
-    justifyContent: 'center',
-    paddingHorizontal: tokens.spaceMd,
-    borderRadius: tokens.radiusPill,
-    backgroundColor: tokens.colorInset,
-  },
-  markWords: { color: tokens.colorInk },
-  secondary: { color: tokens.colorInkSecondary },
-  hint: { lineHeight: 13.5 * 1.4 },
   part: { gap: tokens.spaceLg },
   moment: { flexDirection: 'row', gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },

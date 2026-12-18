@@ -2,27 +2,40 @@ import { type RefObject, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { SelectBox } from '../../components/EventEdits.tsx';
-import { TextField } from '../../components/Field.tsx';
+import { Field, TextField } from '../../components/Field.tsx';
 import { DoneLine, Legend } from '../../components/FormLayers.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { FocusedBodyScroll, FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { NO_NEEDS, NW, type Needs } from '../guests/GuestNeeds.ts';
+import { NeedsSection } from '../guests/GuestNeedsParts.tsx';
 import {
   type GuestDraft,
-  LANGUAGES,
   type RequiredState,
-  emailShapeWrong,
-  guestMarks,
+  guestCheck,
+  guestFieldRequired,
+  guestProblems,
+  guestReadLine,
   guestStart,
-  missingOf,
-  spokenLabel,
+  markOf,
   summaryOf,
 } from './requiredFieldsRules.ts';
-import { MarkedField, MissingSummary, choiceSheet } from './RequiredParts.tsx';
+import { MissingSummary, choiceSheet } from './RequiredParts.tsx';
 
 const COMPANIONS_MOST = 10;
+const LANGUAGES = ['English', 'Español', 'Français', 'Português'] as const;
+const WORDS: Record<string, string> = {
+  blank: 'Enter their full name.',
+  tooLong: 'Shorten the name to 200 characters or fewer.',
+  greetAsTooLong: 'Shorten the greeting to 40 characters or fewer.',
+  emailShape: 'That does not look like an email address. Check it has an @ and a domain.',
+  phoneTooShort: 'That number is too short for the United Kingdom.',
+  phoneTooLong: 'That number is too long for the United Kingdom.',
+  noCountry: 'Choose the country this number is from.',
+};
 
-/** Add guest as sc-190500 marks it: Full name is the one required field; the others carry no pill. */
+/** Add guest as sc-190500 marks it: the product's Field carries Required in its pill where the rules need a value, and the others carry nothing. */
 export function AddGuestRequired({
   open,
   start,
@@ -40,10 +53,20 @@ export function AddGuestRequired({
   const [toTop, setToTop] = useState(0);
   const [choosing, setChoosing] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
-  const missing = missingOf(guestMarks(draft));
-  const summary = tried ? summaryOf(missing) : null;
-  const nameEmpty = tried && draft.fullName.trim() === '';
-  const emailWrong = tried && emailShapeWrong(draft.email);
+  const [needs, setNeeds] = useState<Needs>(NO_NEEDS);
+  const [needsOpen, setNeedsOpen] = useState(false);
+  const now = guestCheck(draft);
+  const summary = tried ? summaryOf(now) : null;
+  const problems = tried ? guestProblems(draft) : {};
+  const [said, setSaid] = useState<string | null>(null);
+  useReadOut(said, { answer: attempt });
+  const words = (key: string): string | null => {
+    const problem = problems[key];
+    if (problem == null) return null;
+
+    return typeof problem === 'string' ? (WORDS[problem] ?? problem) : problem.refused;
+  };
+  const mark = (key: string) => markOf(guestFieldRequired(key));
   const change = (part: Partial<GuestDraft>) => {
     setDraft({ ...draft, ...part });
     setAdded(null);
@@ -51,12 +74,12 @@ export function AddGuestRequired({
   const add = () => {
     Keyboard.dismiss();
     setTried(true);
-    if (missing.length > 0) {
+    if (now.missing.length + now.others.length > 0) {
       setAttempt(attempt + 1);
-      setToTop(toTop + 1);
+      setSaid(guestReadLine(now));
+      if (now.missing.length > 0) setToTop(toTop + 1);
       return;
     }
-    if (emailShapeWrong(draft.email)) return;
     setAdded(draft.fullName.trim());
   };
 
@@ -94,60 +117,80 @@ export function AddGuestRequired({
       >
         {summary != null && <MissingSummary summary={summary} attempt={attempt} />}
         {added != null && <DoneLine text={`Added ${added}. The demo keeps the form.`} />}
-        <MarkedField label="Full name" required error={nameEmpty ? 'Enter their full name.' : null}>
+        <Field
+          label="Full name"
+          pill={mark('fullName')}
+          error={words('fullName')}
+          errorAttempt={attempt}
+        >
           <TextField
             value={draft.fullName}
             onChangeText={(fullName) => change({ fullName })}
-            wrong={nameEmpty}
+            wrong={problems.fullName != null}
             autoCapitalize="words"
             autoCorrect={false}
-            accessibilityLabel={spokenLabel('Full name', true)}
+            accessibilityLabel="Full name"
             testID="required.addGuest.fullName"
           />
-        </MarkedField>
-        <MarkedField
+        </Field>
+        <Field
           label="Greet as"
-          required={false}
+          pill={mark('greetAs')}
+          error={words('greetAs')}
+          errorAttempt={attempt}
           help="How messages greet them, such as Auntie Bisi or Dr. Okafor. Leave it blank to use their full name."
         >
           <TextField
             value={draft.greetAs}
             onChangeText={(greetAs) => change({ greetAs })}
+            wrong={problems.greetAs != null}
             autoCorrect={false}
             accessibilityLabel="Greet as"
             testID="required.addGuest.greetAs"
           />
-        </MarkedField>
-        <MarkedField
+        </Field>
+        <Field label="Group">
+          <SelectBox
+            label="Group"
+            value="No group"
+            onPress={() => {}}
+            testID="required.addGuest.group"
+          />
+        </Field>
+        <Field
           label="Email address"
-          required={false}
-          error={
-            emailWrong
-              ? 'That does not look like an email address. Check it has an @ and a domain.'
-              : null
-          }
+          pill={mark('email')}
+          error={words('email')}
+          errorAttempt={attempt}
         >
           <TextField
             value={draft.email}
             onChangeText={(email) => change({ email })}
-            wrong={emailWrong}
+            wrong={problems.email != null}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
             accessibilityLabel="Email address"
             testID="required.addGuest.email"
           />
-        </MarkedField>
-        <MarkedField label="Mobile number" required={false} help="United Kingdom, +44">
+        </Field>
+        <Field
+          label="Mobile number"
+          pill={mark('mobile')}
+          error={words('mobile')}
+          errorAttempt={attempt}
+          help="United Kingdom, +44"
+        >
           <TextField
             value={draft.mobile}
             onChangeText={(mobile) => change({ mobile })}
+            wrong={problems.mobile != null}
             keyboardType="phone-pad"
             accessibilityLabel="Mobile number"
             testID="required.addGuest.mobile"
           />
-        </MarkedField>
-        <MarkedField label="Language" required={false}>
+        </Field>
+        <Field label="Language">
           <SelectBox
             label="Language"
             value={draft.language}
@@ -155,7 +198,16 @@ export function AddGuestRequired({
             onPress={() => setChoosing(true)}
             testID="required.addGuest.language"
           />
-        </MarkedField>
+        </Field>
+        <NeedsSection
+          title={NW.needs}
+          needs={needs}
+          onChange={setNeeds}
+          open={needsOpen}
+          onToggle={() => setNeedsOpen(!needsOpen)}
+          lines={{}}
+          testID="required.addGuest.needs"
+        />
         <View style={styles.tight}>
           <Legend
             text="Companions"
@@ -169,7 +221,12 @@ export function AddGuestRequired({
             const label = `Companion ${at + 1}`;
 
             return (
-              <MarkedField key={label} label={label} required={false}>
+              <Field
+                key={label}
+                label={label}
+                error={words(`companion-${at}`)}
+                errorAttempt={attempt}
+              >
                 <View style={styles.row}>
                   <View style={styles.grow}>
                     <TextField
@@ -182,6 +239,7 @@ export function AddGuestRequired({
                       }
                       autoCapitalize="words"
                       autoCorrect={false}
+                      wrong={problems[`companion-${at}`] != null}
                       accessibilityLabel={label}
                       testID={`required.addGuest.companion.${at}`}
                     />
@@ -195,7 +253,7 @@ export function AddGuestRequired({
                     testID={`required.addGuest.companion.${at}.remove`}
                   />
                 </View>
-              </MarkedField>
+              </Field>
             );
           })}
           {draft.companions.length < COMPANIONS_MOST && (
