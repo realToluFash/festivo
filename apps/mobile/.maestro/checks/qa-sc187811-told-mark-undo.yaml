@@ -1,0 +1,64 @@
+# sc-187811: Who it reached's Marked as told filter in the app: the empty state, a same-day mark in person, and its undo back to empty. Needs ${EV}, ${MSG}, ${GUEST}, ${LAYOUT}, ${ORIENT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- tapOn:
+    id: 'messages.reached.filter'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.filter.told'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- takeScreenshot: empty-${LAYOUT}
+- tapOn:
+    id: 'messages.reached.filter'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.filter.everyone'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.action.${GUEST}.markTold'
+    timeout: 10000
+- tapOn:
+    id: 'messages.action.${GUEST}.markTold'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.reached.filter'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.filter.told'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.action.${GUEST}.undoTold'
+    timeout: 10000
+- takeScreenshot: sameday-${LAYOUT}
+- tapOn:
+    id: 'messages.action.${GUEST}.undoTold'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages.action.${GUEST}.undoTold'
+    timeout: 10000
+- takeScreenshot: undone-${LAYOUT}
