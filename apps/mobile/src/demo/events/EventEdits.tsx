@@ -362,7 +362,8 @@ function DatesEdit(edit: EditProps) {
         from={from}
         to={to}
         held={zone}
-        zone={heldZoneName(zone, zonesAtStart(ZONE_LISTS.en, from))}
+        zone={city ?? zone}
+        zoneTitle={heldZoneName(zone, zonesAtStart(ZONE_LISTS.en, from))}
         locale={locale}
         startLine={replyByLine}
         endError={wrong ? W.endBeforeStart : null}
