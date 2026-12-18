@@ -145,14 +145,6 @@ interface Board {
 /** Every board in the design artifact, by its page, working on sample data. */
 const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
-    page: 'Shared page pattern (sc-190494)',
-    boards: PAGE_PATTERN_BOARDS.map(({ title, what, href }) => ({
-      title,
-      what,
-      href: href as Href,
-    })),
-  },
-  {
     page: '26 · Foundation · Search in A, a command palette (sc-39534)',
     boards: SEARCH_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -3283,6 +3275,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Automatic messages: Reminders to answer and Before you come (sc-3974) · phone, tablet portrait and landscape',
     boards: AUTO_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '190493 · App presentation uplift · The shared page pattern (sc-190494) · phone, tablet portrait and landscape',
+    boards: PAGE_PATTERN_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Automatic messages with the copy cut: one line each, the rest in an info tip (sc-190495) · phone, tablet portrait and landscape',
