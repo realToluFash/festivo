@@ -1,4 +1,4 @@
-# sc-177723: on ${EV}'s Seating, Without a seat opened, its count and rows with Not sure yet off, then on (seating.unsure). L names the layout.
+# sc-177723: on ${EV}'s Seating, Without a seat opened, its count and rows with Not sure yet off, then on (seating.unsure). L names the layout. Captures evidence only: it asserts the rows exist, not that the count equals them, so read the screenshots for that bullet.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating
