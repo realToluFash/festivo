@@ -123,7 +123,7 @@ final class EventsTest extends ApiTestCase
         yield 'no end' => [['endsAt' => ''], 'endsAt', 'Choose when the event ends.'];
         yield 'an end before the start' => [['endsAt' => '2026-11-14T15:59'], 'endsAt', 'The end is before the start. Choose a later end.'];
         yield 'a start with an offset' => [['startsAt' => '2026-11-14T16:00+01:00'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
-        yield 'a start in UTC' => [['startsAt' => '2026-11-14T16:00:00Z'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
+        yield 'a start in UTC with a zone supplied' => [['startsAt' => '2026-11-14T16:00:00Z', 'timeZone' => 'Africa/Lagos'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
         yield 'a date that does not exist' => [['startsAt' => '2026-02-30T16:00'], 'startsAt', 'Enter a date and a time with no time zone offset.'];
         yield 'a zone that is not IANA' => [['timeZone' => 'Lagos Time'], 'timeZone', 'Choose a time zone.'];
         yield 'a currency that is not ISO 4217' => [['currency' => 'NAI'], 'currency', 'Choose a currency.'];
@@ -553,6 +553,22 @@ final class EventsTest extends ApiTestCase
         $edited = $this->event($this->edit($id, ['name' => 'Owambe at night'], $this->tagOf($id)));
 
         self::assertSame(['Owambe at night', '2026-11-14T16:00:00+01:00', 'NGN'], [$edited['name'], $edited['startsAt'], $edited['currency']]);
+    }
+
+    #[Test]
+    public function utcDatesKeepTheSavedZoneAndTheInstantOfAnOmittedEndpoint(): void
+    {
+        $id = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'startsAt' => '2027-11-06T23:00', 'endsAt' => '2027-11-07T03:00', 'timeZone' => 'America/New_York']))['id'];
+
+        $this->edit($id, ['startsAt' => '2027-11-07T06:30:27Z', 'endsAt' => '2027-11-07T09:00:00Z'], $this->tagOf($id));
+        self::assertSame(200, $this->statusCode());
+
+        $this->edit($id, ['endsAt' => '2027-11-07T10:00Z', 'replyBy' => '2027-11-06'], $this->tagOf($id));
+        self::assertSame(200, $this->statusCode());
+
+        $stored = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+        self::assertSame(['2027-11-07T01:30:27-05:00', '2027-11-07T05:00:00-05:00', 'America/New_York'], [$stored['startsAt'], $stored['endsAt'], $stored['timeZone']]);
+        self::assertSame('2027-11-06T23:59:59-04:00', $stored['repliesCloseAt']);
     }
 
     /** @param array<string, string> $change */

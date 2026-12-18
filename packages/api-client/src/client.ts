@@ -1291,7 +1291,9 @@ export interface PickedAddress extends VenueAddress {
   timeZone: string | null;
 }
 
-/** What an edit sends: any of the fields, those left out keep their value (sc-3587); `hosts` is the whole list (sc-6713). */
+/** Omitted fields keep their value (sc-3587). `hosts` replaces the whole list (sc-6713).
+ * Omit `timeZone` to send either `startsAt` or `endsAt` as a UTC instant ending in `Z`.
+ * Sending a `Z` timestamp with `timeZone` returns 422. */
 export type EventChanges = Partial<NewEvent>;
 
 /** An event with its `ETag`, which an edit sends back as `If-Match`. */

@@ -3039,15 +3039,17 @@ describe('Change dates opens Dates in place, and Edit details is gone (sc-48602)
       'PATCH /api/events/ev_1': (body) => {
         const patch = body as { startsAt?: string; endsAt?: string; timeZone?: string };
         serverZone = patch.timeZone ?? serverZone;
-        const instant = (wall: string) =>
+        const instant = (dateTime: string) =>
           new Date(
-            resolvedInstant(wall.slice(0, 10), wall.slice(11, 16), serverZone)!,
+            dateTime.endsWith('Z')
+              ? dateTime
+              : resolvedInstant(dateTime.slice(0, 10), dateTime.slice(11, 16), serverZone)!,
           ).toISOString();
         saved = {
           startsAt: patch.startsAt == null ? saved.startsAt : instant(patch.startsAt),
           endsAt: patch.endsAt == null ? saved.endsAt : instant(patch.endsAt),
         };
-        return json({ event: event({ ...saved, timeZone }) });
+        return json({ event: event({ ...saved, timeZone: patch.timeZone ?? timeZone }) });
       },
     });
 
@@ -3076,6 +3078,7 @@ describe('Change dates opens Dates in place, and Edit details is gone (sc-48602)
     fireEvent.click(unchanged.save);
     fireEvent.click(within(unchanged.dates).getByRole('button', { name: 'Cancel' }));
     expect(sent.filter(({ line }) => line.startsWith('PATCH'))).toEqual([]);
+    expect(serverZone).toBe('America/New_York');
 
     const startEdit = await open('18:00', '02:00');
     fireEvent.change(startEdit.input('Starts, Time'), { target: { value: '19:00' } });
@@ -3086,6 +3089,7 @@ describe('Change dates opens Dates in place, and Edit details is gone (sc-48602)
       startsAt: '2027-03-20T19:00:00.000Z',
       endsAt: '2027-03-21T03:00:00.000Z',
     });
+    expect(serverZone).toBe('America/New_York');
     cleanup();
     from('/app/events/ev_1');
     await open('19:00', '03:00');
@@ -3099,12 +3103,30 @@ describe('Change dates opens Dates in place, and Edit details is gone (sc-48602)
     fireEvent.click(endEdit.save);
     await waitFor(() => expect(endEdit.dates.isConnected).toBe(false));
     expect(saved).toEqual({
-      startsAt: '2027-03-20T18:00:00.000Z',
+      startsAt: original.startsAt,
       endsAt: '2027-03-21T03:00:00.000Z',
     });
+    expect(serverZone).toBe('America/New_York');
     cleanup();
     from('/app/events/ev_1');
     await open('18:00', '03:00');
+
+    cleanup();
+    saved = original;
+    from('/app/events/ev_1');
+    const zoneEdit = await open('18:00', '02:00');
+    const zoneField = within(zoneEdit.dates).getByRole('button', { name: /^Time zone/u });
+    fireEvent.click(zoneField);
+    const zones = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(zones).getByRole('searchbox'), { target: { value: 'Paris' } });
+    fireEvent.click(within(zones).getByRole('button', { name: /^Paris/u }));
+    fireEvent.click(zoneEdit.save);
+    await waitFor(() => expect(zoneEdit.dates.isConnected).toBe(false));
+    expect(saved).toEqual({
+      startsAt: '2027-03-20T17:00:00.000Z',
+      endsAt: '2027-03-21T01:00:00.000Z',
+    });
+    expect(serverZone).toBe('Europe/Paris');
   });
 
   it('shows and saves Dates in a valid event zone (sc-189079)', async () => {
