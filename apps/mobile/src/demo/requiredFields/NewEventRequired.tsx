@@ -65,7 +65,6 @@ export function NewEventRequired({
   const [typed, setTyped] = useState<NewTyped>(() => eventStart(start));
   const [tried, setTried] = useState(start !== 'start');
   const [attempt, setAttempt] = useState(start === 'start' ? 0 : 1);
-  const [toTop, setToTop] = useState(0);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [created, setCreated] = useState(false);
   const now = eventCheck(typed);
@@ -85,7 +84,6 @@ export function NewEventRequired({
     setTried(true);
     if (now.missing.length + now.others.length > 0) {
       setAttempt(attempt + 1);
-      setToTop(toTop + 1);
       return;
     }
     setCreated(true);
@@ -147,7 +145,6 @@ export function NewEventRequired({
       cancelTestID="required.newEvent.cancel"
       opener={opener}
       over={over}
-      toTop={toTop}
       fills
       testID="required.newEvent"
     >

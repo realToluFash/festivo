@@ -50,7 +50,6 @@ export function AddGuestRequired({
   const [draft, setDraft] = useState<GuestDraft>(() => guestStart(start));
   const [tried, setTried] = useState(start !== 'start');
   const [attempt, setAttempt] = useState(start === 'start' ? 0 : 1);
-  const [toTop, setToTop] = useState(0);
   const [choosing, setChoosing] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
   const [needs, setNeeds] = useState<Needs>(NO_NEEDS);
@@ -77,7 +76,6 @@ export function AddGuestRequired({
     if (now.missing.length + now.others.length > 0) {
       setAttempt(attempt + 1);
       setSaid(guestReadLine(now));
-      if (now.missing.length > 0) setToTop(toTop + 1);
       return;
     }
     setAdded(draft.fullName.trim());
@@ -105,7 +103,6 @@ export function AddGuestRequired({
             )
           : null
       }
-      toTop={toTop}
       fills
       testID="required.addGuest"
     >
