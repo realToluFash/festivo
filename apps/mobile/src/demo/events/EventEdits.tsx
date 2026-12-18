@@ -26,7 +26,6 @@ import {
   ArrivalNoteField,
   Choices,
   CoverPhotoFields,
-  CurrencyView,
   CoverPreview as PartPreview,
   CoverUpload as PartUpload,
   DatePair,
@@ -48,6 +47,7 @@ import {
 } from '../../components/EventEdits.tsx';
 import { PhotoFill } from '../../components/EventThumb.tsx';
 import { currencyMatches } from '../../components/currencyMatches.ts';
+import { EventNotice } from '../../components/EventNotice.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { GlyphMark } from '../../components/StatusMark.tsx';
 import { MomentBox, type Picking, pick } from '../../components/MomentPick.tsx';
@@ -98,6 +98,7 @@ import {
 } from './EventsSample.ts';
 import { W, say, t } from './EventsWords.ts';
 import { hostErrorWords } from './hostErrors.ts';
+import { currencyShown, zoneCityOf } from './readableLabels.ts';
 
 /** The edits are the product's own (sc-48600); the demo drives them from its sample and its states. */
 export {
@@ -264,10 +265,11 @@ function DatesEdit(edit: EditProps) {
   useReadOut(moved);
   useReadOut(replyByLine);
 
+  const city = zoneCityOf(zone);
   const pickStart = (mode: 'date' | 'time') =>
     pick(
       {
-        title: say.timesIn(zone),
+        title: city == null ? W.starts : say.timesIn(city),
         mode,
         field: from,
         take: (next) => {
@@ -287,7 +289,7 @@ function DatesEdit(edit: EditProps) {
   const pickEnd = (mode: 'date' | 'time') =>
     pick(
       {
-        title: say.timesIn(zone),
+        title: city == null ? W.ends : say.timesIn(city),
         mode,
         field: to,
         take: (next) => {
@@ -845,6 +847,7 @@ function CurrencyEdit(edit: EditProps) {
   const refused = edit.start === 'currencyRefused';
   const [code, setCode] = useState(refused ? 'EUR' : edit.event.currency);
   const [refusal, setRefusal] = useState(refused);
+  const { t: translate } = useTranslation();
 
   return (
     <Shell
@@ -853,29 +856,35 @@ function CurrencyEdit(edit: EditProps) {
       onSave={() => (refused ? setRefusal(true) : edit.onSaved({ ...edit.event, currency: code }))}
       edit={edit}
     >
-      <CurrencyView
+      {refusal && (
+        <EventNotice tone="broken" words={translate('eventEdit.currencyInUse')} interrupts />
+      )}
+      <CurrencySearch
         code={code}
-        choices={currencyRows(edit.event.currency)}
-        refused={refusal}
+        rows={currencyRows(edit.event.currency)}
+        typedFirst={edit.start === 'currencyNoMatch' ? 'zzz' : ''}
         onPick={setCode}
+        testID="event.edit.currency"
       />
     </Shell>
   );
 }
 
-/** New event's search, list and empty line; the Edit uses the product's CurrencyView, and both match through currencyMatches. */
+/** New event's and the Currency edit's search, list and empty line, each row named as sc-190508 shows a currency, matched through currencyMatches. */
 export function CurrencySearch({
   code,
   rows,
+  typedFirst = '',
   onPick,
   testID,
 }: {
   code: string;
   rows: readonly { code: string; name: string }[];
+  typedFirst?: string;
   onPick: (code: string) => void;
   testID: string;
 }) {
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useState(typedFirst);
   const { shown, unmatched } = currencyMatches(rows, typed);
 
   useReadOut(unmatched == null ? null : say.noCurrency(unmatched));
@@ -903,7 +912,10 @@ export function CurrencySearch({
         </View>
       ) : (
         <Choices
-          items={shown.map((one) => ({ key: one.code, title: `${one.code} · ${one.name}` }))}
+          items={shown.map((one) => ({
+            key: one.code,
+            title: currencyShown(one.code) ?? one.code,
+          }))}
           on={code === '' ? null : code}
           onPick={onPick}
           testID={testID}

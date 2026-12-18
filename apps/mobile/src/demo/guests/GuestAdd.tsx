@@ -6,7 +6,7 @@ import {
   useGroupChoice,
   useNeedsRefs,
 } from './GuestNeedsParts.tsx';
-import { addNeedsStart } from './GuestNeedsStart.ts';
+import { OTHER_COMPANION, addNeedsStart } from './GuestNeedsStart.ts';
 import {
   Pressable,
   ScrollView,
@@ -249,7 +249,7 @@ export function AddGuest({
         ? BIMPE.name
         : lucas
           ? LUCAS.name
-          : start === 'addGroupNeeds'
+          : start === 'addGroupNeeds' || start === 'addOtherTick'
             ? 'Abena Owusu'
             : start === 'addDiscard'
               ? BIMPE.name
@@ -265,7 +265,9 @@ export function AddGuest({
   const [number, setNumber] = useState(
     start === 'addRefused' ? '7700 90' : kept ? BIMPE.number : '',
   );
-  const [companions, setCompanions] = useState<string[]>([]);
+  const [companions, setCompanions] = useState<string[]>(
+    start === 'addOtherTick' ? [OTHER_COMPANION] : [],
+  );
   const [checked, setChecked] = useState(start === 'addRefused');
   const [same, setSame] = useState(start === 'addDuplicate');
   const [failed, setFailed] = useState<'notAdded' | 'offline' | null>(
@@ -278,8 +280,8 @@ export function AddGuest({
   const [needs, setNeeds] = useState<Needs>(gn.needs);
   const [needsOpen, setNeedsOpen] = useState(gn.open);
   const [needsChecked, setNeedsChecked] = useState(gn.checked);
-  const [companionNeeds, setCompanionNeeds] = useState<Needs[]>([]);
-  const [companionOpen, setCompanionOpen] = useState<number[]>([]);
+  const [companionNeeds, setCompanionNeeds] = useState<Needs[]>(gn.companionNeeds);
+  const [companionOpen, setCompanionOpen] = useState<number[]>(gn.companionOpen);
   const needsRefs = useNeedsRefs();
   const companionRefs = useCompanionNeedsRefs();
   const lines = needsChecked ? needsLines(needs) : {};
