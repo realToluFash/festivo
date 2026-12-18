@@ -25,7 +25,7 @@ appId: host.exp.Exponent
       id: 'events.makeLive.keep'
     timeout: 10000
 - assertVisible:
-    id: 'events.makeLive.remindersTick.missed'
+    text: '.*no email address will miss these reminders.*'
 - takeScreenshot: makeliveoffer-${LAYOUT}-noemail-product
 - tapOn:
     id: 'events.makeLive.keep'
