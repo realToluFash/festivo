@@ -5187,7 +5187,7 @@ export function answeredOf(inbox: Pick<Inbox, 'answered'>, id: ConvoId): boolean
 }
 
 export function whereWord(where: Where): string {
-  return where === 'page' ? MW.onTheirPage : channelWord(where);
+  return where === 'page' ? MW.onGuestPage : channelWord(where);
 }
 
 function guestRow(inbox: Inbox, id: GuestId): Row {

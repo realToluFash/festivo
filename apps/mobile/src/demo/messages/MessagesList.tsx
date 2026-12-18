@@ -261,7 +261,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   const again = m.wroteAgain?.[id.key] == null ? undefined : WROTE_AGAIN[id.key];
   const tap = tapRowOf(m, id.key);
   const done = m.done.includes(id.key) || id.key === 'marta';
-  const where = guest.asked.where === 'page' ? W.onTheirPage : CHANNEL_WORD[guest.asked.where];
+  const where = guest.asked.where === 'page' ? W.onGuestPage : CHANNEL_WORD[guest.asked.where];
   const asked =
     id.key === 'marta'
       ? `${guest.asked.text} · ${say.doneByShort(READER)}`
@@ -288,7 +288,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     title: name,
     line:
       answer != null
-        ? say.where(W.onTheirPage, say.you(answer.text))
+        ? say.where(W.onGuestPage, say.you(answer.text))
         : again != null
           ? say.where(where, again)
           : (tap?.line ?? say.where(where, asked)),

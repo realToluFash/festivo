@@ -92,7 +92,7 @@ export function GuestBubble({
   more?: readonly Bit[];
 }) {
   const word =
-    where === 'page' ? W.onTheirPage : { email: 'Email', sms: 'SMS', wa: 'WhatsApp' }[where];
+    where === 'page' ? W.onGuestPage : { email: 'Email', sms: 'SMS', wa: 'WhatsApp' }[where];
 
   return (
     <View style={styles.left}>

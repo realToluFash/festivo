@@ -206,7 +206,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'To all guests · Folake Adeyemi · Email and SMS · Reached 131 of 142',
     );
     expect(sections.done[0]?.line).toBe(
-      'On their page · Thank you, see you Thursday! · Done by Folake Adeyemi',
+      'On the guest’s page · Thank you, see you Thursday! · Done by Folake Adeyemi',
     );
     expect(sectionsOf(seedOf('first'), GROUPS).needs).toEqual([]);
   });
