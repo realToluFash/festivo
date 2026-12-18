@@ -246,6 +246,36 @@ state. It reaches any fixture's answer, a status 100–599, a body, a delay in m
 an unknown fixture or a malformed answer is refused with a 400 and a message, and the state stays. Like the
 slow proxy it keeps its state in memory, so the check resets it in its `onFlowComplete`.
 
+#### Messages with an unusable event time zone (sc-186366)
+
+On your QA stack, seed the sent item at `2026-11-05T23:50:00Z` and its first guest open at
+`2026-11-06T00:05:00Z`. Keep the event's stored zone valid. Save the successful signed-in
+`GET /api/events/$EVENT_ID` JSON response from that stack to a local scratch file.
+Set `EVENT_RESPONSE` to that file, `ZONE_FIXTURES` to a scratch output path, and `QA_API` to the
+stack's API URL. Set `QA_API_URL` to `http://127.0.0.1:<free port>`.
+
+```sh
+jq -e '
+  select(.event.id == $id) |
+  {
+    invalid: {body: (. | .event.timeZone = "Invalid/Zone")},
+    "null": {body: (. | .event.timeZone = null)},
+    omitted: {body: (. | del(.event.timeZone))}
+  }
+' --arg id "$EVENT_ID" "$EVENT_RESPONSE" > "$ZONE_FIXTURES"
+node scripts/qa-fixture-proxy.mjs --target "$QA_API" --fixture "$ZONE_FIXTURES" \
+  --endpoint "GET ^/api/events/$EVENT_ID$" --active invalid --port "${QA_API_URL##*:}"
+```
+
+Leave the proxy running. Start the app with the QA harness using the same `QA_API_URL`
+environment variable for `android --clear` (or `ios --clear`) and any `maestro` run.
+With the device in Asia/Tokyo, open the event's Messages. Check for 23:50 under the 5 November
+divider and 00:05 for the same guest in both the conversation and **Who it reached**.
+Switch with `curl --fail --silent --output /dev/null "$QA_API_URL/__ctl?fixture=null"`
+and then `fixture=omitted`. Cold-start Expo Go before reading each variant so Messages
+fetches the new event response. Stop the fixture proxy and restart Metro with `QA_API_URL`
+unset after the pass.
+
 A check that needs the API held asks the harness through `batch/helper.js` with
 `ASK: /api?to=paused`, `/api?to=stopped` or `/api?to=up`. It answers once the QA stack's `api`
 service is there, and `up` once it is healthy again. Hold it after the screen before has

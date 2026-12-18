@@ -8137,13 +8137,25 @@ describe('qa-env proxy', () => {
     const live = () => 'node /qa/scripts/qa-slow-proxy.mjs --target http://x';
 
     it('points the app at the proxy while it runs', () => {
-      expect(proxyEnv(stackWith(4242), urls, live)).toEqual({ QA_API_URL: urls.proxy });
+      expect(proxyEnv(stackWith(4242), urls, live, {})).toEqual({ QA_API_URL: urls.proxy });
+    });
+
+    it('uses the selected fixture proxy for both Metro and Android port reversal', () => {
+      const QA_API_URL = 'http://127.0.0.1:18999';
+      const env = proxyEnv(stackWith(4242), urls, live, { QA_API_URL });
+
+      expect(bundlerEnv(env, { EXPO_PUBLIC_API_URL: 'http://api' }).EXPO_PUBLIC_API_URL).toBe(
+        QA_API_URL,
+      );
+      const ports = reversedPorts(QA_PORTS, env);
+      expect(ports).toContain(18999);
+      expect(ports).not.toContain(13491);
     });
 
     it('leaves the app alone for a stale pid, no pid file, or a stack without a proxy', () => {
-      expect(proxyEnv(stackWith(4242), urls, () => 'node metro.js')).toEqual({});
-      expect(proxyEnv(stackWith(null), urls, live)).toEqual({});
-      expect(proxyEnv(stackWith(4242), { proxy: null }, live)).toEqual({});
+      expect(proxyEnv(stackWith(4242), urls, () => 'node metro.js', {})).toEqual({});
+      expect(proxyEnv(stackWith(null), urls, live, {})).toEqual({});
+      expect(proxyEnv(stackWith(4242), { proxy: null }, live, {})).toEqual({});
     });
   });
 });
