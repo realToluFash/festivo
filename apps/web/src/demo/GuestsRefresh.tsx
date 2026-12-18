@@ -85,10 +85,11 @@ export function useStaleRefresh({
     focus('conflict');
   }
 
-  function read(pending: Stale): void {
+  /** Save keeps its focus while it reads; a control the read takes away hands focus to the status. */
+  function read(pending: Stale, from: 'save' | 'gone'): void {
     setAsked(null);
     setRefresh({ at: 'loading' });
-    focus('refresh');
+    if (from === 'gone') focus('refresh');
     later(LOAD_MS, () => {
       if (fails.current > 0) {
         fails.current -= 1;
@@ -101,22 +102,22 @@ export function useStaleRefresh({
   }
 
   /** The write as sent: refused 412 while another session's save is newer, and nothing of it lands. */
-  function refused(): boolean {
+  function refused(from: 'save' | 'gone' = 'save'): boolean {
     if (stale == null) return false;
-    read(stale);
+    read(stale, from);
     return true;
   }
 
   function keepMine(latest: Values): void {
+    if (busy) return;
     const sending = keptMine(values, base, latest);
 
-    setBase(latest);
-    setValues(sending);
-    setAsked(null);
     setBusy(true);
     later(SAVE_MS, () => {
       setBusy(false);
-      if (!refused()) onSave(sending);
+      setBase(latest);
+      setValues(sending);
+      if (!refused('gone')) onSave(sending);
     });
   }
 
@@ -126,6 +127,7 @@ export function useStaleRefresh({
     refused,
     held: refresh != null || asked != null || busy,
     placesHidden: refresh != null,
+    loading: refresh?.at === 'loading',
     panel: (): ReactNode => (
       <>
         {refresh != null && (
@@ -142,7 +144,7 @@ export function useStaleRefresh({
                   <Pill
                     label={GW.tryAgain}
                     onClick={() => {
-                      if (stale != null) read(stale);
+                      if (stale != null) read(stale, 'gone');
                     }}
                   />
                 </Pair>
@@ -185,6 +187,7 @@ export function useStaleRefresh({
               <Pill
                 label={GW.useTheirs}
                 onClick={() => {
+                  if (busy) return;
                   setBase(asked.latest);
                   setValues(asked.latest);
                   setAsked(null);

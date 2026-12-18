@@ -670,7 +670,7 @@ export function EditForm({
     <div className="gs-form">
       <ColumnHead title={GW.editGuest}>
         <Verb label={GW.cancel} onClick={onCancel} />
-        <Verb label={GW.save} busy={busy} held={held} onClick={save} />
+        <Verb label={GW.save} busy={busy || refresh.loading} held={held} onClick={save} />
       </ColumnHead>
       {failed && <Refused>{GW.notSaved}</Refused>}
       {refresh.panel()}

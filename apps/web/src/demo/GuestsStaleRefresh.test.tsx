@@ -27,6 +27,30 @@ function save(): HTMLButtonElement {
   return within(column()).getByRole('button', { name: /^Save$|^Saving/u }) as HTMLButtonElement;
 }
 
+function focused(): HTMLElement {
+  return document.activeElement as HTMLElement;
+}
+
+/** The heading of the panel that holds `words`, which is where focus should be. */
+function headingOf(words: string): HTMLElement {
+  return screen.getByText(words).closest('h3') as HTMLElement;
+}
+
+/** The next Tab stop after the focused element, in the column's reading order. */
+function nextTabStop(): HTMLElement | undefined {
+  const stops = [
+    ...column().querySelectorAll<HTMLElement>('button, a[href], input, select, textarea'),
+  ];
+
+  return stops.find(
+    (one) => focused().compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+}
+
+async function focusOn(words: string): Promise<void> {
+  await waitFor(() => expect(focused()).toBe(headingOf(words)), WAIT);
+}
+
 function placesHidden(): void {
   expect(screen.getByText(WAITING)).toBeDefined();
   expect(within(column()).queryByText('Places for companions')).toBeNull();
@@ -56,15 +80,18 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
     async () => {
       await edit('staleErased');
 
+      save().focus();
       fireEvent.click(save());
       const status = (await screen.findByText(LOADING, {}, WAIT)).closest('.gs-amber');
       expect(status?.getAttribute('role')).toBe('status');
       expect(column().textContent).not.toContain('erased');
       placesHidden();
-      await waitFor(() => expect(document.activeElement?.textContent).toContain(LOADING), WAIT);
-      placesHidden();
+      expect(focused()).toBe(save());
+      expect(save().textContent).toBe('Saving…');
+      expect(save().getAttribute('aria-disabled')).toBe('true');
 
       expect(await screen.findByText(ERASED, {}, WAIT)).toBeDefined();
+      await focusOn(CONFLICT);
       expect(screen.getByText('1 of 3 named')).toBeDefined();
       expect((screen.getByPlaceholderText('Erased guest') as HTMLInputElement).readOnly).toBe(true);
       expect(screen.queryByDisplayValue('Bilal O. Hassan')).toBeNull();
@@ -77,8 +104,10 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
 
     expect(screen.getByText(LOADING)).toBeDefined();
     placesHidden();
+    expect(save().textContent).toBe('Saving…');
+    expect(save().getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(save());
-    expect(save().getAttribute('aria-busy')).toBeNull();
+    expect(screen.getByText(LOADING)).toBeDefined();
   });
 
   it('fails the read, retries, fails again, then recovers from the erasure', SLOW, async () => {
@@ -86,26 +115,38 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
 
     expect(screen.getByRole('alert').textContent).toContain(FAILED);
     placesHidden();
+    expect(save().getAttribute('aria-disabled')).toBe('true');
 
-    fireEvent.click(within(column()).getByRole('button', { name: 'Try again' }));
+    const retry = within(column()).getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
     expect(screen.getByText(LOADING)).toBeDefined();
     placesHidden();
+    await focusOn(LOADING);
+    expect(save().textContent).toBe('Saving…');
 
     expect(await screen.findByText(FAILED, {}, WAIT)).toBeDefined();
+    await focusOn(FAILED);
+    expect(nextTabStop()?.textContent).toBe('Try again');
+    nextTabStop()?.focus();
     fireEvent.click(within(column()).getByRole('button', { name: 'Try again' }));
+    await focusOn(LOADING);
 
     expect(await screen.findByText(ERASED, {}, WAIT)).toBeDefined();
     expect(screen.getByText('1 of 3 named')).toBeDefined();
+    await focusOn(CONFLICT);
   });
 
   it('retries into an ordinary conflict when nobody was erased', SLOW, async () => {
     await edit('staleFailedOrdinary');
 
     fireEvent.click(within(column()).getByRole('button', { name: 'Try again' }));
+    await focusOn(LOADING);
 
     const asked = await screen.findByText(CONFLICT, {}, WAIT);
     expect(asked).toBeDefined();
     expect(screen.getByText('2 of 3 named')).toBeDefined();
+    await focusOn(CONFLICT);
   });
 
   it.each([
@@ -117,11 +158,14 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
     async (choice, name, amira) => {
       await edit('staleOrdinary');
 
+      save().focus();
       fireEvent.click(save());
       expect(await screen.findByText(LOADING, {}, WAIT)).toBeDefined();
       placesHidden();
+      expect(focused()).toBe(save());
 
       const head = await screen.findByText(CONFLICT, {}, WAIT);
+      await focusOn(CONFLICT);
       const asked = head.closest('.gs-amber') as HTMLElement;
       expect(within(asked).getByText('Full name')).toBeDefined();
       expect(within(asked).getByText('Companions')).toBeDefined();
@@ -145,14 +189,19 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
 
     fireEvent.click(save());
     const head = await screen.findByText(CONFLICT, {}, WAIT);
-    fireEvent.click(
-      within(head.closest('.gs-amber') as HTMLElement).getByRole('button', { name: 'Keep mine' }),
-    );
+    const keep = within(head.closest('.gs-amber') as HTMLElement).getByRole('button', {
+      name: 'Keep mine',
+    });
+    keep.focus();
+    fireEvent.click(keep);
 
     expect(await screen.findByText(LOADING, {}, WAIT)).toBeDefined();
     expect(within(column()).queryByText('Places for companions')).toBeNull();
+    await focusOn(LOADING);
+    expect(save().textContent).toBe('Saving…');
     expect(await screen.findByText(ERASED, {}, WAIT)).toBeDefined();
     expect(screen.getByText('1 of 3 named')).toBeDefined();
+    await focusOn(ERASED);
   });
 
   it('closes Edit with nothing to ask when the latest guest has every change', SLOW, async () => {
