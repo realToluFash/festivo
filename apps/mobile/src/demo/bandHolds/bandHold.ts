@@ -57,22 +57,6 @@ export function reloaded(
   return band;
 }
 
-/** The band takes its height from the page's viewport, so the page can always scroll on by it as it comes (sc-188919). */
-export function heldOffset(offset: number, was: number, now: number): number {
-  return Math.max(0, offset + now - was);
-}
-
-export type Heights = Map<string, number>;
-
-/** The band, and anything inside the page above its rows that comes and goes with it (Events' "Search is off" line), each moves the page on by its change in height, so the rows hold still. A slot heard first is recorded and moves nothing, since the page was scrolled with it already there; the band's slot starts recorded at nothing (sc-188919). */
-export function heldAcross(offset: number, heights: Heights, slot: string, now: number): number {
-  const was = heights.get(slot);
-  heights.set(slot, now);
-  if (was == null) return offset;
-
-  return was === now ? offset : heldOffset(offset, was, now);
-}
-
 export function reachOn(given: string | undefined): boolean {
   return given === 'on';
 }

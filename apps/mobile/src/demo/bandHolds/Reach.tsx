@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import {
   type ReactNode,
-  type RefObject,
   createContext,
   useCallback,
   useContext,
@@ -10,15 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  Pressable,
-  type ScrollViewInstance,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OfflineBand } from '../../components/OfflineBand.tsx';
@@ -32,8 +23,6 @@ import {
   type Reach,
   answers,
   callTakes,
-  type Heights,
-  heldAcross,
   type Reload,
   reachOn,
   reloaded,
@@ -158,67 +147,6 @@ export function ReachBand() {
       stale={{ at: reach.band.at, unanswered: reach.band.unanswered, retry: reach.tryAgain }}
       inFront
     />
-  );
-}
-
-/** The band's slot stays mounted, so its height going to nothing is heard and the page under it is never mounted afresh. */
-export function useBandHold(scroll: RefObject<ScrollViewInstance | null>) {
-  const offset = useRef(0);
-  const heights = useRef<Heights>(new Map([['band', 0]]));
-
-  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    offset.current = event.nativeEvent.contentOffset.y;
-  }, []);
-
-  const held = useCallback(
-    (slot: string, height: number) => {
-      const y = heldAcross(offset.current, heights.current, slot, height);
-      if (y === offset.current) return;
-      offset.current = y;
-      scroll.current?.scrollTo({ y, animated: false });
-    },
-    [scroll],
-  );
-  const onBand = useCallback(
-    (event: LayoutChangeEvent) => held('band', event.nativeEvent.layout.height),
-    [held],
-  );
-  const onAbove = useCallback(
-    (event: LayoutChangeEvent) => held('above', event.nativeEvent.layout.height),
-    [held],
-  );
-
-  return { onScroll, onBand, onAbove };
-}
-
-const AboveRows = createContext<((event: LayoutChangeEvent) => void) | null>(null);
-
-export const HoldsAbove = AboveRows.Provider;
-
-/** What sits in the page above its rows and changes height with the band, measured so the rows hold across it too. */
-export function HeldAbove({ children }: { children: ReactNode }) {
-  const onAbove = useContext(AboveRows);
-
-  if (onAbove == null) return children;
-
-  return (
-    <View onLayout={onAbove} collapsable={false}>
-      {children}
-    </View>
-  );
-}
-
-export function BandSlot({
-  onLayout,
-  children,
-}: {
-  onLayout: (event: LayoutChangeEvent) => void;
-  children: ReactNode;
-}) {
-  return (
-    <View onLayout={onLayout} collapsable={false}>
-      {children}
-    </View>
   );
 }
 
