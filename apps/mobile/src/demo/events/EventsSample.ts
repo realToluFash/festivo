@@ -419,9 +419,9 @@ export function currencyRows(held: string): readonly { code: string; name: strin
   return held === '' ? OFFERED : [named(held), ...OFFERED.filter((one) => one.code !== held)];
 }
 
-/** The zones the sample's events are in, for the Dates edit's picker, with sc-190508's Lagos and Aden. */
+/** The zones the sample's events are in, for the Dates edit's picker, with sc-190508's Lagos, Aden and New York. */
 export const ZONES: readonly string[] = [
-  ...new Set([...ROWS.map((row) => row.timeZone), 'Africa/Lagos', 'Asia/Aden']),
+  ...new Set([...ROWS.map((row) => row.timeZone), 'Africa/Lagos', 'Asia/Aden', 'America/New_York']),
 ].sort();
 
 export interface Suggestion {
