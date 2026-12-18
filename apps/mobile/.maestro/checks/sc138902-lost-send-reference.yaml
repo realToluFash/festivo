@@ -1,0 +1,22 @@
+# sc-138902: Lost two-factor's Contact Soirely support after Send the codes (Send the code) is refused with recovery_nobody_to_approve, with Reference, Copy reference and Copied. Needs a two-factor EMAIL in ORG whose only other owner or admin holds APPROVER_TOKEN, and API_URL; that approver leaves once the page is open.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow: ../sign-out.yaml
+- runFlow: ../sc33828-to-code-signed-out.yaml
+- runFlow: ../sc29072-close-code-pad.yaml
+- scrollUntilVisible: { element: { id: 'twoFactor.lostBoth' } }
+- tapOn: { id: 'twoFactor.lostBoth' }
+- extendedWaitUntil: { visible: { id: 'lostTwoFactor.send' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: lost-opened
+- runScript: ../sc138902-approver-leaves.js
+- scrollUntilVisible: { element: { id: 'lostTwoFactor.send' } }
+- tapOn: { id: 'lostTwoFactor.send' }
+- extendedWaitUntil: { visible: { id: 'lostTwoFactor.reference' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: lost-reference
+- tapOn: { id: 'lostTwoFactor.reference.copy' }
+- extendedWaitUntil: { visible: '{{t:supportReference.copied}}', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: lost-copied

@@ -1,0 +1,53 @@
+# sc-1361: Floor of ${EV}, ${TABLE} freshly opened: its top, then Send back Seat 1 (Not right) so the first Undo appears, then Undo; screenshots at the same scroll to see whether anything below the strip moves.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.floor'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.floor'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'floor.row.${TABLE}'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'floor.row.${TABLE}'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.seat.1'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: fresh
+- tapOn:
+    id: 'floor.sendBack.1'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.reason.notRight'
+    timeout: 20000
+- tapOn:
+    id: 'floor.reason.notRight'
+- tapOn:
+    id: 'floor.sendBack.send'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.undo'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: undo-offered
+- tapOn:
+    id: 'floor.undo.press'
+- extendedWaitUntil:
+    notVisible:
+      id: 'floor.undo'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'floor.seat.1'
+- takeScreenshot: undone

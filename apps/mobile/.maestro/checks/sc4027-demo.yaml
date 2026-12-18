@@ -1,0 +1,10 @@
+# sc-4027: the Design demo's Seating at ${STATE}, on the phone.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=${STATE}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Seating'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${STATE}

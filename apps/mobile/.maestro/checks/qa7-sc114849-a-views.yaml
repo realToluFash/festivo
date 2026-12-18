@@ -1,0 +1,42 @@
+# sc-114849: Service upright on ${EV}, each view top to foot. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.going' }, timeout: 30000 }
+- tapOn: { id: 'room.view.going' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: going-top
+- scroll
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: going-mid
+- scroll
+- scroll
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: going-foot
+- scrollUntilVisible: { element: { id: 'room.view.plan' }, direction: UP }
+- tapOn: { id: 'room.view.plan' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: plan-top
+- scroll
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: plan-mid
+- scroll
+- scroll
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: plan-foot
+- scrollUntilVisible: { element: { id: 'room.view.list' }, direction: UP }
+- tapOn: { id: 'room.view.list' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: list-top
+- scroll
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: list-mid
+- scroll
+- scroll
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: list-foot

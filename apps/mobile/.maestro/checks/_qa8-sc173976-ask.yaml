@@ -1,0 +1,40 @@
+# sc-173976 subflow: ask the open Budget assistant Q, then bring the card's "from → to tables" line into view and screenshot ${SHOT}-${NAME}. Pass WANT, the line as a regex. The second ask tap is a retry: if the first send leaves the `!tool cost_change` text in the input, ask again; each WANT is distinct, so a double send still finds one card.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: assistant.input
+- eraseText: 80
+- inputText: ${Q}
+- tapOn:
+    id: assistant.ask
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when: { visible: { text: '!tool cost_change.*', id: assistant.input } }
+    commands:
+      - tapOn: { id: assistant.ask }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.working
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: ${WANT}
+    direction: UP
+    timeout: 15000
+    centerElement: true
+- assertVisible:
+    text: ${WANT}
+- runFlow:
+    when: { true: '${SWIPE == "1"}' }
+    commands:
+      - swipe:
+          start: 50%, 24%
+          end: 50%, 44%
+          duration: 600
+- waitForAnimationToEnd:
+    timeout: 1500
+- assertVisible:
+    text: ${WANT}
+- takeScreenshot: ${SHOT}-${NAME}

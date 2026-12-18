@@ -1,0 +1,22 @@
+# sc-105404: on Floor for ${EV}, ${TBL}: Done on ${RFLAG} after a flag is added (trigger ${TRIG}/flag); the card's line and Done just after the tap and five seconds on. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL}' }
+- extendedWaitUntil: { visible: '(?:Flagged guests|Requests).*', timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.request.done.${RFLAG}' }, timeout: 20000 }
+- assertVisible: { id: 'floor.request.${RFLAG}' }
+- takeScreenshot: flagBefore-${L}
+- evalScript: ${http.get(TRIG + '/flag?name=' + encodeURIComponent(FNAME) + '&a=' + FALLERGEN).body}
+- tapOn: { id: 'floor.request.done.${RFLAG}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'floor.request.${RFLAG}' }, direction: UP, timeout: 10000 }
+- assertVisible: { id: 'floor.request.${RFLAG}' }
+- takeScreenshot: flagRefused-${L}
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { id: 'floor.request.${RFLAG}' }
+- takeScreenshot: flagRefusedLater-${L}

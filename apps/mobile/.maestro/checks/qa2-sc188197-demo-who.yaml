@@ -1,0 +1,42 @@
+# sc-188197 (qa2): the app demo's followUpWho: the To row while writing (keys down and up), the check, and after Change it.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followUpWho
+- extendedWaitUntil:
+    visible:
+      id: messages.to
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow:
+    when:
+      visible: '(?i)(shift|delete|return)'
+    commands:
+      - hideKeyboard
+- assertVisible:
+    id: messages.to
+- takeScreenshot: demo-who-write
+- tapOn:
+    id: messages.body
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.to
+- takeScreenshot: demo-who-write-keys
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.email
+    timeout: 20000
+- takeScreenshot: demo-who-check
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.to
+- takeScreenshot: demo-who-changed

@@ -1,0 +1,19 @@
+# sc-164526: a household guest's details (chief): the reply, Answered as a household and the Household block. Needs ${METRO_URL}, ${EV}, ${CHIEF}, ${CHIEF_NAME}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.search' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'guests.row.${CHIEF}' }, direction: DOWN, timeout: 30000, centerElement: true }
+- tapOn: { id: 'guests.row.${CHIEF}' }
+- extendedWaitUntil: { visible: { id: 'guest.${CHIEF}' }, timeout: 20000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'guest.reply' }, timeout: 10000 }
+- takeScreenshot: top
+- scrollUntilVisible:
+    { element: { id: 'guest.answeredAsHousehold' }, direction: DOWN, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'guest.household' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.household' }
+- takeScreenshot: household
