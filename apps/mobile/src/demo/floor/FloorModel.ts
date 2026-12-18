@@ -399,7 +399,7 @@ export function samplePlaces(): Place[] {
       [{ waiter: ME, plates: 6, stage: 'On its way', paused: false }],
     ),
     place(
-      'Table 9',
+      'Table 15',
       'table',
       'D',
       8,
@@ -438,11 +438,16 @@ export function samplePlaces(): Place[] {
         'Ama Ojo',
       ]),
     ),
+    place('Table 17', 'table', 'D', 8, 'Mains', [
+      ...many(1, 'To serve', ['Dami Oke', 'Lanre Ade', null]),
+      guest(4, 'Kola Ige', 'Vegetable stew', 'To serve', { flags: ['Vegetarian'] }),
+      ...many(5, 'To serve', ['Bose Eze', null, 'Ifeanyi Obi', 'Tola Ibe']),
+    ]),
     place(
       'Table 8',
       'table',
-      'D',
-      10,
+      'B',
+      8,
       'Mains',
       many(1, 'To serve', [
         'Musa Ali',
@@ -453,9 +458,29 @@ export function samplePlaces(): Place[] {
         null,
         'Ronke Bello',
         'Chuka Obi',
-        'Fola Ade',
-        null,
       ]),
+    ),
+    place(
+      'Table 9',
+      'table',
+      'B',
+      10,
+      'Mains',
+      [
+        guest(1, 'Funke Adeyemi', 'Grilled fish · pepper sauce', 'To serve', {
+          flags: ['Peanut allergy'],
+        }),
+        guest(2, 'Hauwa Sani', 'Chicken', 'Dishing', { flags: ['Halal meal'] }),
+        guest(3, null, 'Chicken', 'To serve'),
+        guest(4, 'Adaora Eze', 'Vegetable stew', 'To serve'),
+        guest(5, 'Musa Danjuma', 'Jollof rice · chicken', 'Dishing'),
+        guest(6, null, 'Jollof rice · chicken', 'To serve'),
+        guest(7, 'Chioma Nwosu', 'Goat curry', 'To serve'),
+        guest(8, 'Femi Akande', 'Goat curry', 'Dishing'),
+        guest(9, 'Lola Ibe', null, 'Not here yet'),
+        guest(10, null, null, 'Nothing for this course'),
+      ],
+      [{ waiter: 'Funmi Bakare', plates: 3, stage: 'Dishing', paused: false }],
     ),
     place(
       'Table 7',
@@ -465,7 +490,7 @@ export function samplePlaces(): Place[] {
       'Mains',
       [
         ...many(1, 'Served', ['Hassan Bello', 'Eno Bassey', 'Lami Musa']),
-        ...many(4, 'Dishing', ['Gozie Obi', null, 'Tolu Ade']),
+        ...many(4, 'Dishing', ['Gozie Obi', null, 'Tolu Bankole']),
       ],
       [{ waiter: 'Bisi Lawal', plates: 3, stage: 'Dishing', paused: false }],
     ),

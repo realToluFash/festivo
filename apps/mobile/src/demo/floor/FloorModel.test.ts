@@ -69,15 +69,15 @@ const names = (f: Floor) =>
 describe('Floor’s groups (sc-4021)', () => {
   it('lists Yours for the one section, then every other table naming its section', () => {
     expect(names(floorSeed('yours'))).toEqual([
-      'Yours · Section B: Table 2, Table 4, Table 6, Table 10, Row C, Seats 1 to 10',
-      'Other tables: Table 1, Table 3, Table 5, Table 7, Table 8, Table 9',
+      'Yours · Section B: Table 2, Table 4, Table 6, Table 8, Table 9, Table 10, Row C, Seats 1 to 10',
+      'Other tables: Table 1, Table 3, Table 5, Table 7, Table 15, Table 17',
     ]);
   });
 
   it('gives a waiter on two sections a Yours group for each', () => {
     expect(names(floorSeed('asWell'))).toEqual([
-      'Yours · Section B: Table 2, Table 4, Table 6, Table 10, Row C, Seats 1 to 10',
-      'Yours · Section D: Table 8, Table 9',
+      'Yours · Section B: Table 2, Table 4, Table 6, Table 8, Table 9, Table 10, Row C, Seats 1 to 10',
+      'Yours · Section D: Table 15, Table 17',
       'Other tables: Table 1, Table 3, Table 5, Table 7',
     ]);
   });
@@ -91,7 +91,7 @@ describe('Floor’s groups (sc-4021)', () => {
   it('draws only Other tables, every table, for service.manage with no section', () => {
     const g = groupsOf(floorSeed('manage'));
     expect(g).toHaveLength(1);
-    expect(g[0]?.kind === 'other' ? g[0].places : []).toHaveLength(12);
+    expect(g[0]?.kind === 'other' ? g[0].places : []).toHaveLength(14);
   });
 
   it('keeps Yours for service.manage on a section', () => {
@@ -114,6 +114,8 @@ describe('the order', () => {
       'Table 8',
       'Table 9',
       'Table 10',
+      'Table 15',
+      'Table 17',
       'Row C',
       'Seats 1 to 10',
     ]);
@@ -133,7 +135,7 @@ describe('each row’s word', () => {
   it('reads every word, in its order, down Section B', () => {
     const f = floorSeed('yours');
     const g = groupsOf(f)[0];
-    expect(g?.kind === 'yours' ? g.places.map(wordOf) : []).toEqual([...WORD_ORDER]);
+    expect([...new Set(g?.kind === 'yours' ? g.places.map(wordOf) : [])]).toEqual([...WORD_ORDER]);
   });
 
   it('names an earlier course first', () => {
@@ -419,9 +421,9 @@ describe('a section changing hands', () => {
   it('moves the tables between the groups, keeps them on Floor, and says where the person is', () => {
     const f = movedTo(floorSeed('yours'), 'D');
     expect(f.line).toBe('You’re on Section D now.');
-    expect(names(f)[0]).toBe('Yours · Section D: Table 8, Table 9');
+    expect(names(f)[0]).toBe('Yours · Section D: Table 15, Table 17');
     expect(names(f)[1]).toContain('Table 2');
-    expect(f.places).toHaveLength(12);
+    expect(f.places).toHaveLength(14);
   });
 });
 
