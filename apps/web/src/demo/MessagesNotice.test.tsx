@@ -120,6 +120,31 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     ).toBeDefined();
   });
 
+  it(
+    'offers SMS when their email is unsubscribed and their number never stopped',
+    SLOW,
+    async () => {
+      await messages('noticeUnsubscribedSms');
+
+      expect(
+        screen.getByText(
+          'Your answer goes on Kwame Mensah’s page. Soirely cannot tell them by email.',
+        ),
+      ).toBeDefined();
+      expect(screen.getByText('Unsubscribed')).toBeDefined();
+      expect(screen.queryByText(/No other channel can tell them now/)).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Tell them now by SMS' }));
+
+      expect(
+        screen.getByText('Your answer goes on Kwame Mensah’s page. Soirely tells them by SMS.'),
+      ).toBeDefined();
+      expect(
+        screen.getByText('This text uses 9 credits. Credits after sending: 1,491.'),
+      ).toBeDefined();
+    },
+  );
+
   it('marks a stop with its time, and a stopped number’s reason by Intl', SLOW, async () => {
     await messages('noticeStopped');
     const log = screen.getByRole('log', { name: 'Kwame Mensah' });
