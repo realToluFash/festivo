@@ -5083,7 +5083,7 @@ const helperStep = (ask, file) =>
 const prefixShots = (flow, id) =>
   flow.replace(/^(\s*-\s*takeScreenshot:\s*)(['"]?)([^'"\s]+)\2\s*$/gm, `$1${id}-$3`);
 
-export function batchCheck(flow, check, language, { reset, repeat = 1 }) {
+export function batchCheck(flow, check, language, { reset, repeat = 1, hideKeys = false }) {
   const at = flow.indexOf('\n---\n');
   if (at === -1) throw new Error(`${check}: no --- between its config and its commands`);
   const id = runId({ check, language, repeat });
@@ -5092,6 +5092,7 @@ export function batchCheck(flow, check, language, { reset, repeat = 1 }) {
     flow.slice(0, at + 5),
     helperStep(`/started?check=${encodeURIComponent(id)}`, '../batch/helper.js'),
     reset ? '- runFlow: ../batch/reset.yaml\n' : '',
+    hideKeys ? helperStep('/hide-keys', '../batch/helper.js') : '',
     `${commands}\n`,
     helperStep(`/passed?check=${encodeURIComponent(id)}`, '../batch/helper.js'),
   ].join('');
@@ -5243,7 +5244,7 @@ export function refuseEnglishMatchers(source, name, flow, catalogues) {
 export function composeBatch(
   source,
   target,
-  { checks, languages, cold, catalogues, email, onAndroid },
+  { checks, languages, cold, catalogues, email, onAndroid, keyTo },
 ) {
   const finish = (flow) => (onAndroid ? forAndroid(flow) : flow);
   aloneFlows(source, target, { catalogues, email, onAndroid, skipChecks: true });
@@ -5311,7 +5312,13 @@ export function composeBatch(
     );
     writeFileSync(
       join(target, '_checks', `${id}.yaml`),
-      finish(batchCheck(flow, check, language, { reset: !cold, repeat })),
+      finish(
+        batchCheck(flow, check, language, {
+          reset: !cold,
+          repeat,
+          hideKeys: onAndroid && keyTo === 'off',
+        }),
+      ),
     );
     if (cold) {
       writeFileSync(join(target, `_cold.${id}.yaml`), finish(batchFlow({ runs: [run], cold })));
@@ -5339,6 +5346,11 @@ export function checkOrientation({ ORIENT: orient }) {
   throw new Error(`ORIENT=${orient} is no Maestro orientation: use ${ORIENTATIONS.join(', ')}`);
 }
 
+export function checkKeyTo({ KEYTO: keyTo }) {
+  if (keyTo == null || keyTo === 'off' || keyTo === 'on') return;
+  throw new Error(`KEYTO=${keyTo} is neither off nor on`);
+}
+
 export function parseBatch(args) {
   const positional = [];
   let languages = ['any'];
@@ -5351,11 +5363,12 @@ export function parseBatch(args) {
   const [name, ...checks] = positional;
   if (!name || checks.length === 0 || languages.length === 0) {
     throw new Error(
-      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [SSO=true] [--lang en,es] [--cold]`',
+      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [SSO=true] [KEYTO=off] [--lang en,es] [--cold]`',
     );
   }
   const vars = parseVars(args);
   checkOrientation(vars);
+  checkKeyTo(vars);
   return { name, checks, languages, vars, cold: args.includes('--cold') };
 }
 
@@ -5810,6 +5823,22 @@ function pressEndOnEmulator() {
     throw new Error('adb could not press End');
 }
 
+export function keyboardShown(dump) {
+  const shown = /\bmInputShown=(true|false)\b/.exec(dump ?? '');
+  if (!shown) throw new Error('dumpsys input_method names no mInputShown');
+  return shown[1] === 'true';
+}
+
+// Back closes a shown keyboard and keeps the screen; with none shown it goes back a screen (sc-186075).
+export function hideKeysOnEmulator({ adb = (args) => adbOut(androidTools(), args) } = {}) {
+  const dump = adb(['shell', 'dumpsys', 'input_method']);
+  if (dump === null) throw new Error('adb could not read the keyboard state');
+  if (!keyboardShown(dump)) return false;
+  if (adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK']) === null)
+    throw new Error('adb could not press Back');
+  return true;
+}
+
 // Maestro's setClipboard only fills its own memory and pasteText types the text again, over the
 // same adb link that doubled it (sc-83909). So the address goes onto the device's clipboard here
 // and the paste key goes to the focused field.
@@ -6260,6 +6289,7 @@ export function startHelper({
   paste = pasteOnEmulator,
   pressEnter = pressEnterOnEmulator,
   pressEnd = pressEndOnEmulator,
+  hideKeys = hideKeysOnEmulator,
   keyboard = connectHardwareKeyboard,
   typeKeys = typeHardwareKeys,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
@@ -6361,6 +6391,10 @@ export function startHelper({
         if (!onAndroid) throw new Error('/end is for an Android emulator');
         pressEnd();
         return reply(200, {});
+      }
+      if (url.pathname === '/hide-keys') {
+        if (!onAndroid) throw new Error('/hide-keys is for an Android emulator');
+        return reply(200, { hidden: hideKeys() });
       }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });
@@ -6628,6 +6662,7 @@ async function batch(args) {
     catalogues: catalogues(root),
     email,
     onAndroid,
+    keyTo: vars.KEYTO,
   });
 
   const apiState = composeApi(root, onAndroid);

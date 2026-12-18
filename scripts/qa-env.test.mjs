@@ -54,6 +54,7 @@ import {
   apiStateOf,
   startServices,
   batchCheck,
+  hideKeysOnEmulator,
   bareScreenshots,
   refuseBareScreenshots,
   englishMatchers,
@@ -2931,6 +2932,14 @@ describe('an ORIENT', () => {
     expect(() => parseBatch(['tour', 'home', 'ORIENT=LANDSCAPE'])).toThrow(/LANDSCAPE_LEFT/);
   });
 
+  it('refuses a KEYTO that is neither off nor on', () => {
+    expect(() => parseBatch(['tour', 'home', 'KEYTO=OFF'])).toThrow(
+      'KEYTO=OFF is neither off nor on',
+    );
+    for (const keyTo of ['off', 'on'])
+      expect(parseBatch(['tour', 'home', `KEYTO=${keyTo}`]).vars.KEYTO).toBe(keyTo);
+  });
+
   it("takes Maestro's own four, a lowercase label and none at all", () => {
     for (const orient of [
       'PORTRAIT',
@@ -4301,6 +4310,47 @@ describe('the batch helper', () => {
       android.server.close();
       ios.server.close();
     }
+  });
+
+  it('routes /hide-keys on Android and refuses it on iOS', async () => {
+    const hideKeys = vi.fn(() => true);
+    const android = await helperFor('running', undefined, { onAndroid: true, hideKeys });
+    const ios = await helperFor('running', undefined, { onAndroid: false, hideKeys });
+    try {
+      expect(await android.ask('/hide-keys')).toEqual({ hidden: true });
+      expect(await ios.ask('/hide-keys')).toEqual({
+        error: '/hide-keys is for an Android emulator',
+      });
+      expect(hideKeys).toHaveBeenCalledTimes(1);
+    } finally {
+      android.server.close();
+      ios.server.close();
+    }
+  });
+
+  it('presses Back only when the dump says the keyboard is shown', () => {
+    const calls = [];
+    const on = (dump) => (args) => {
+      calls.push(args.join(' '));
+      return args.includes('dumpsys') ? dump : '';
+    };
+    expect(hideKeysOnEmulator({ adb: on('  mInputShown=false\n') })).toBe(false);
+    expect(calls.some((call) => call.includes('KEYCODE_BACK'))).toBe(false);
+    expect(hideKeysOnEmulator({ adb: on('  mInputShown=true\n') })).toBe(true);
+    expect(calls.at(-1)).toContain('KEYCODE_BACK');
+    expect(() => hideKeysOnEmulator({ adb: () => null })).toThrow('read the keyboard state');
+    expect(() => hideKeysOnEmulator({ adb: on('  mServedView=null\n') })).toThrow(
+      'names no mInputShown',
+    );
+  });
+
+  it('asks for the keyboard to be hidden before each check only when told to', () => {
+    const flow = 'appId: x\n---\n- tapOn: a\n';
+    const asked = (options) => batchCheck(flow, 'c', 'any', options);
+    expect(asked({ reset: true, hideKeys: true })).toMatch(
+      /reset\.yaml\n- runScript:[^]*\/hide-keys[^]*- tapOn: a/,
+    );
+    expect(asked({ reset: true })).not.toContain('/hide-keys');
   });
 
   it('answers keys off only once iOS has had time to take the keyboard, and keys on at once', async () => {
@@ -5694,6 +5744,40 @@ describe('a check that runs a sibling check', () => {
     } finally {
       rmSync(source, { recursive: true, force: true });
       rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it('hides the keys before a check only on Android with KEYTO=off', () => {
+    const source = mkdtempSync(join(tmpdir(), 'qa-source-'));
+    mkdirSync(join(source, 'checks'));
+    writeFileSync(join(source, 'checks', 'home.yaml'), 'appId: x\n---\n- tapOn: a\n');
+    const hides = (onAndroid, keyTo) => {
+      const target = mkdtempSync(join(tmpdir(), 'qa-batch-'));
+      try {
+        composeBatch(source, target, {
+          checks: ['home'],
+          languages: ['any'],
+          cold: false,
+          catalogues: {},
+          email: 'qa@soirely.test',
+          onAndroid,
+          keyTo,
+        });
+        const checks = join(target, '_checks');
+        return readdirSync(checks).some((file) =>
+          readFileSync(join(checks, file), 'utf8').includes('/hide-keys'),
+        );
+      } finally {
+        rmSync(target, { recursive: true, force: true });
+      }
+    };
+    try {
+      expect(hides(true, 'off')).toBe(true);
+      expect(hides(true, undefined)).toBe(false);
+      expect(hides(true, 'on')).toBe(false);
+      expect(hides(false, 'off')).toBe(false);
+    } finally {
+      rmSync(source, { recursive: true, force: true });
     }
   });
 
