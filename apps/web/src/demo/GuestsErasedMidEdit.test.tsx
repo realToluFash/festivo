@@ -81,6 +81,9 @@ describe('Edit recovers a draft after a companion is erased (sc-188765)', () => 
           'Your changes to the place for the companion whose data was erased were not kept. The place still counts towards the total.',
         ),
       ).toBeDefined();
+      expect(
+        (screen.getByPlaceholderText('Guest of Tariq A. Hassan') as HTMLInputElement).value,
+      ).toBe('');
       fireEvent.click(save());
 
       expect(await screen.findByText('Saved', {}, WAIT)).toBeDefined();
