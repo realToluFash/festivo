@@ -99,10 +99,13 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
             return null;
         }
 
-        $texted = $event->textsAnswerReminders() ? Dict\flip(Vec\map(
-            Vec\filter($texts, static fn (PlannedDelivery $text): bool => $text->isQueued()),
-            static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122(),
-        )) : [];
+        $texted = $event->textsAnswerReminders() ? Dict\flip([
+            ...Vec\map(
+                Vec\filter($texts, static fn (PlannedDelivery $text): bool => $text->isQueued()),
+                static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122(),
+            ),
+            ...$this->remindedByText($event, Vec\map(Vec\keys($byGuest), static fn (int|string $id): string => (string) $id)),
+        ]) : [];
         $ids = Vec\map(
             Vec\filter(Vec\keys($byGuest), static fn (int|string $id): bool => !isset($texted[(string) $id])),
             static fn (int|string $id): Uuid => Uuid::fromString((string) $id),
@@ -226,14 +229,18 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
      */
     public function sends(Event $event): array
     {
-        $whatsApp = $event->whatsAppsAnswerReminders() ? Dict\from_entries(Vec\map(
-            $this->whatsAppBySend($event),
-            static fn (array $send): array => [$send['day'], $send['credits']],
-        )) : [];
-        $sends = Vec\map(
-            $this->remindersBySend($event, $this->beforeYouComeTexts($event)),
-            static fn (array $send): array => ['row' => AnswerReminders::REMINDERS, 'rules' => $send['rules'], 'day' => $send['day'], 'credits' => $send['credits'] + ($whatsApp[$send['day']] ?? 0)],
-        );
+        $byDay = [];
+
+        foreach ($this->remindersBySend($event, $this->beforeYouComeTexts($event)) as $send) {
+            $byDay[$send['day']] = ['row' => AnswerReminders::REMINDERS, 'rules' => $send['rules'], 'day' => $send['day'], 'credits' => $send['credits']];
+        }
+
+        foreach ($event->whatsAppsAnswerReminders() ? $this->whatsAppBySend($event) : [] as $send) {
+            $byDay[$send['day']] ??= ['row' => AnswerReminders::REMINDERS, 'rules' => $send['rules'], 'day' => $send['day'], 'credits' => 0];
+            $byDay[$send['day']]['credits'] += $send['credits'];
+        }
+
+        $sends = Vec\values(Dict\sort_by_key($byDay));
 
         if ($event->sendsBeforeYouCome() && !$this->beforeYouComes->dayWent($event)) {
             $credits = $this->beforeYouComeTexts($event) ? $this->beforeYouComeCredits($event, false) : 0;
@@ -299,19 +306,23 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     /**
      * Each send still to go, saved asks included (sc-1363), with what its WhatsApp messages would take were WhatsApp on (sc-181859): one Utility message a guest a day, at their number's country's rate, to a guest invited by WhatsApp who agreed to it and whose language the template is approved in; none on a day Before you come's paid message reaches them.
      *
-     * @return list<array{day: string, credits: int, guests: array<string, array{number: string, text: null}>}>
+     * @return list<array{day: string, rules: list<string>, credits: int, guests: array<string, array{number: string, text: null}>}>
      */
     private function whatsAppBySend(Event $event): array
     {
         /** @var array<string, list<string>> $owedByDay */
         $owedByDay = [];
+        /** @var array<string, list<string>> $rulesByDay */
+        $rulesByDay = [];
 
         foreach ($this->answerReminders->ahead($event) as $send) {
             $owedByDay[$send['day']] = Vec\map(Vec\keys($send['owed']), static fn (int|string $id): string => (string) $id);
+            $rulesByDay[$send['day']] = $send['rules'];
         }
 
         foreach ($this->answerReminders->savedAsksAhead($event) as $ask) {
             $owedByDay[$ask['day']] = Vec\unique([...$owedByDay[$ask['day']] ?? [], ...$ask['guests']]);
+            $rulesByDay[$ask['day']] = Vec\unique([...$rulesByDay[$ask['day']] ?? [], 'ask-again']);
         }
 
         $owedByDay = Dict\sort_by_key($owedByDay);
@@ -346,10 +357,27 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
                 $messages[$id] = ['number' => $number, 'text' => null];
             }
 
-            $bySend[] = ['day' => $sendDay, 'credits' => $this->textsEstimate->credits(Vec\values($messages)), 'guests' => $messages];
+            $bySend[] = ['day' => $sendDay, 'rules' => $rulesByDay[$sendDay] ?? [], 'credits' => $this->textsEstimate->credits(Vec\values($messages)), 'guests' => $messages];
         }
 
         return $bySend;
+    }
+
+    /**
+     * The guests an earlier invitation's text keeps reminding with WhatsApp left off.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<string>
+     */
+    private function remindedByText(Event $event, array $ids): array
+    {
+        $rows = [] === $ids ? [] : $this->guestReach->automatic($event->getId(), Vec\map($ids, Uuid::fromString(...)), [NotificationChannel::Email, NotificationChannel::Sms]);
+
+        return Vec\map(
+            Vec\filter($rows, static fn (array $row): bool => NotificationChannel::Sms === $row[0] && $row[1]->isQueued() && null !== $row[1]->address),
+            static fn (array $row): string => $row[1]->recipientId->toRfc4122(),
+        );
     }
 
     private function beforeYouComeTexts(Event $event): bool

@@ -893,7 +893,7 @@ final class NotificationWorker implements StopsReleasedInterface
         );
     }
 
-    /** A reminder's WhatsApp template lost its Utility approval while it waited (sc-181859): emailed instead, unless that day's email already went to them or they have no address. */
+    /** A reminder's WhatsApp template lost its Utility approval while it waited (sc-181859): emailed instead, unless that day's email already went to them, or failed as an email with No email address, as the fan-out records it. */
     private function emailReminderInstead(string $id, DateTimeImmutable $now): void
     {
         $changed = $this->connection->executeStatement(
@@ -924,7 +924,34 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'the template is not approved as Utility in that language', notSent: DeliveryNotSentReason::WhatsAppNoticeUnavailable);
+        $noAddress = $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries d
+                SET channel = :email, address = NULL
+                FROM guests g
+                WHERE d.id = :id AND g.id = d.recipient_id AND d.channel = :whatsapp AND d.status = :pending AND d.claimed_at = :claimed
+                  AND (g.email IS NULL OR g.email = '')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notification_deliveries e
+                      WHERE e.type = d.type AND e.source_id = d.source_id AND e.recipient_id = d.recipient_id AND e.channel = :email
+                  )
+                SQL,
+            [
+                'email' => NotificationChannel::Email->value,
+                'id' => $id,
+                'whatsapp' => NotificationChannel::WhatsApp->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['claimed' => Types::DATETIME_IMMUTABLE],
+        );
+
+        $this->finishDelivery(
+            $id,
+            NotificationDeliveryStatus::Failed,
+            'the template is not approved as Utility in that language',
+            notSent: 0 < $noAddress ? DeliveryNotSentReason::NoAddress : DeliveryNotSentReason::WhatsAppNoticeUnavailable,
+        );
     }
 
     private function textChangeInstead(string $id, Uuid $organisation, string $number, DateTimeImmutable $now): void
