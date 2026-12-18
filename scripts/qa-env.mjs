@@ -1861,6 +1861,20 @@ export function composeServices(cwd) {
 export const SCHEDULER_OFF = ['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler'];
 export const REBUILD = ['compose', 'up', '-d', '--build', '--remove-orphans'];
 
+// A service a `compose run` stand-in answers for is left out, as startServices leaves it, with
+// --no-deps so nothing that needs it recreates it over the dead record Docker Desktop keeps.
+export function rebuildCommands(services, standing = []) {
+  const wait = servicesToWait(services);
+  if (standing.length === 0) {
+    return [REBUILD, ['compose', 'up', '-d', '--wait', '--no-recreate', ...wait]];
+  }
+  const rest = (names) => names.filter((name) => !standing.includes(name));
+  return [
+    [...REBUILD, '--no-deps', ...rest(Object.keys(services))],
+    ['compose', 'up', '-d', '--wait', '--no-recreate', '--no-deps', ...rest(wait)],
+  ];
+}
+
 export function testerOf(worktree) {
   const match = /^soirely-qa(\d*|-lan)$/.exec(basename(worktree));
   if (!match) return null;
@@ -2481,12 +2495,10 @@ function checkout(args) {
   // A scheduler left up by an earlier story stays up through a rebuild; each story turns it on itself.
   ensureShared(root);
   run('docker', SCHEDULER_OFF, { cwd: root });
-  run('docker', REBUILD, { cwd: root });
-  run(
-    'docker',
-    ['compose', 'up', '-d', '--wait', '--no-recreate', ...servicesToWait(composeServices(root))],
-    { cwd: root },
-  );
+  const built = composeServices(root);
+  for (const args of rebuildCommands(built, Object.keys(built).filter(runStandsIn))) {
+    run('docker', args, { cwd: root });
+  }
 
   proveApiMount(root);
 
@@ -4783,30 +4795,33 @@ export function startServices(
   run(['up', '-d', '--wait', '--no-recreate', '--no-deps', ...names]);
 }
 
+function runStandsIn(name) {
+  return lines(
+    capture('docker', [
+      'ps',
+      '--filter',
+      `name=^${CONFIG.project}-${name}-run`,
+      '--format',
+      '{{.Names}}',
+    ]),
+  ).some((container) =>
+    lines(
+      capture('docker', [
+        'inspect',
+        '--format',
+        '{{range .NetworkSettings.Networks}}{{range .Aliases}}{{.}}{{"\\n"}}{{end}}{{end}}',
+        container,
+      ]),
+    ).includes(name),
+  );
+}
+
 function startAppServices(root) {
   ensureShared(root, { quiet: true });
   const services = composeServices(root);
   startServices(ownServices(APP_SERVICES, services), {
     needs: ownServices(['postgres', 'redis'], services),
-    served: (name) =>
-      lines(
-        capture('docker', [
-          'ps',
-          '--filter',
-          `name=^${CONFIG.project}-${name}-run`,
-          '--format',
-          '{{.Names}}',
-        ]),
-      ).some((container) =>
-        lines(
-          capture('docker', [
-            'inspect',
-            '--format',
-            '{{range .NetworkSettings.Networks}}{{range .Aliases}}{{.}}{{"\\n"}}{{end}}{{end}}',
-            container,
-          ]),
-        ).includes(name),
-      ),
+    served: runStandsIn,
     run: (args) => run('docker', ['compose', ...args], { cwd: root }),
     capture: (args) => capture('docker', ['compose', ...args], { cwd: root }),
   });
@@ -5478,6 +5493,49 @@ async function whatsappDelivered(args) {
   });
   if (!response.ok) throw new Error(`the webhook answered ${response.status}`);
   console.log(`Reported ${id} ${status}: its code stays on WhatsApp.`);
+}
+
+// No provider runs on a QA stack, so a sent email never hears it was delivered and its message
+// never reaches Done. This is Postmark's Delivery report for each email still waiting on one,
+// with the basic auth the mail webhook asks for (sc-184098).
+export function mailDeliveredReport(delivery, address) {
+  return JSON.stringify({
+    RecordType: 'Delivery',
+    ...(address ? { Recipient: address } : {}),
+    Metadata: { delivery },
+  });
+}
+
+export function outstandingEmailsSql(message) {
+  if (message !== undefined && !UUID.test(message)) throw new Error(`MESSAGE=${message} is no id`);
+  return `SELECT id, COALESCE(address, '') FROM notification_deliveries
+  WHERE channel = 'email' AND status = 'sent' AND provider_report IS NULL${
+    message ? ` AND source_id = '${message}'` : ''
+  } ORDER BY created_at`;
+}
+
+async function mailDelivered(args) {
+  const { MESSAGE: message } = parseVars(args);
+  const rows = lines(stackSql(qaWorktree(), outstandingEmailsSql(message)));
+  if (rows.length === 0) {
+    console.log(`No sent email is waiting on a report${message ? ` for ${message}` : ''}.`);
+    return;
+  }
+  const secret = process.env.MAIL_WEBHOOK_SECRET ?? 'postmark:development-webhook-secret';
+  for (const row of rows) {
+    const [delivery, address] = row.split('|');
+    const response = await fetch(`${CONFIG.urls.api}/api/webhooks/mail`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Basic ${Buffer.from(secret).toString('base64')}`,
+      },
+      body: mailDeliveredReport(delivery, address),
+    });
+    if (!response.ok)
+      throw new Error(`the mail webhook answered ${response.status} for ${delivery}`);
+  }
+  console.log(`Reported ${rows.length} email${rows.length === 1 ? '' : 's'} delivered.`);
 }
 
 async function signIn(email, password, secret) {
@@ -8077,6 +8135,7 @@ const COMMANDS = {
   account,
   code,
   'whatsapp-delivered': whatsappDelivered,
+  'mail-delivered': mailDelivered,
   chrome,
   paddle,
   'paddle-stub': paddleStub,

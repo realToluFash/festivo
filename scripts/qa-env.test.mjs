@@ -25,6 +25,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   servicesAfterMigrations,
   deliveredReport,
+  mailDeliveredReport,
+  outstandingEmailsSql,
   talkbackConsoleRotation,
   talkbackSaid,
   sendConsoleSteps,
@@ -117,6 +119,7 @@ import {
   inviteAndAccept,
   secondOwner,
   REBUILD,
+  rebuildCommands,
   SCHEDULER_OFF,
   rerunHints,
   runId,
@@ -5824,6 +5827,25 @@ describe('the harness in .qa/bin', () => {
     expect(REBUILD).toContain('--remove-orphans');
   });
 
+  describe('the rebuild', () => {
+    const services = { postgres: {}, init: { restart: 'no' }, api: {}, mercure: {} };
+    const joined = (standing) => rebuildCommands(services, standing).map((args) => args.join(' '));
+
+    it('rebuilds and waits for everything when no run container stands in', () => {
+      expect(joined([])).toEqual([
+        'compose up -d --build --remove-orphans',
+        'compose up -d --wait --no-recreate postgres api mercure',
+      ]);
+    });
+
+    it('leaves a service a run container answers for, over the dead record up fails on', () => {
+      expect(joined(['mercure'])).toEqual([
+        'compose up -d --build --remove-orphans --no-deps postgres init api',
+        'compose up -d --wait --no-recreate --no-deps postgres api',
+      ]);
+    });
+  });
+
   it('removes a scheduler an earlier story left running', () => {
     expect(SCHEDULER_OFF).toEqual(['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler']);
   });
@@ -7480,6 +7502,41 @@ describe('deliveredReport', () => {
         },
       ],
     });
+  });
+});
+
+describe('mailDeliveredReport', () => {
+  it("is Postmark's Delivery report, naming the delivery the email carried (sc-184098)", () => {
+    expect(JSON.parse(mailDeliveredReport('d-1', 'guest@example.com'))).toEqual({
+      RecordType: 'Delivery',
+      Recipient: 'guest@example.com',
+      Metadata: { delivery: 'd-1' },
+    });
+  });
+
+  it('leaves the address out when the delivery kept none', () => {
+    expect(JSON.parse(mailDeliveredReport('d-1', ''))).toEqual({
+      RecordType: 'Delivery',
+      Metadata: { delivery: 'd-1' },
+    });
+  });
+});
+
+describe('outstandingEmailsSql', () => {
+  const id = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+
+  it('picks the sent emails no report has reached yet', () => {
+    expect(outstandingEmailsSql()).toMatch(
+      /channel = 'email' AND status = 'sent' AND provider_report IS NULL/,
+    );
+  });
+
+  it("narrows to one message's emails", () => {
+    expect(outstandingEmailsSql(id)).toContain(`source_id = '${id}'`);
+  });
+
+  it('refuses a message that is not an id, which goes into the statement', () => {
+    expect(() => outstandingEmailsSql("x' OR '1'='1")).toThrow(/is no id/);
   });
 });
 
