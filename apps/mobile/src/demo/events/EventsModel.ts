@@ -47,11 +47,12 @@ import {
 } from './EventsSample.ts';
 import { W, say } from './EventsWords.ts';
 import { CHANGES_STATES, FINAL_NUMBERS_STATES, kitchenOwed, othersOwed } from './FinalNumbers.ts';
-import { NEW_STATES } from './NewEventModel.ts';
+import { LAGOS, NEW_STATES, UNLISTED_ZONE } from './NewEventModel.ts';
 import { WRITE_STATES } from './GuestsCanWrite.ts';
 import { MAKE_LIVE_STATES } from './MakeLive.ts';
 import { LIVE_ONE_DAY_STATES, dinerDates, liveOneDayClock, liveOneDayOf } from './LiveOneDay.ts';
 import { CARD_STATES, END_STATES, isCardState, isEndState } from './ThankYou.ts';
+import { UNNAMED_CURRENCY, zoneCityOf } from './readableLabels.ts';
 
 export type {
   CardStep,
@@ -207,8 +208,10 @@ export function scheduleLocked(event: Shown): boolean {
 /** A called-off event's locked dates say it was called off (sc-45141); any other locked event keeps the over line. */
 export function datesRow(event: Shown, locale: string): RowWords {
   const row = productDatesRow(event, event.phase, locale, t);
+  if (scheduleLocked(event) && calledOff(event)) return { ...row, line: W.datesCalledOff };
+  const city = zoneCityOf(event.timeZone);
 
-  return scheduleLocked(event) && calledOff(event) ? { ...row, line: W.datesCalledOff } : row;
+  return city == null ? row : { ...row, line: row.line.replace(event.timeZone, city) };
 }
 
 export function hostsRow(event: Omit<SampleEvent, 'photo'>, locale: string): RowWords {
@@ -300,6 +303,28 @@ export function wallOf(moment: string, timeZone: string): { date: string; time: 
   }).format(new Date(moment));
 
   return { date: wallDay(moment, timeZone), time };
+}
+
+/** sc-190508's events: the sample moved to Lagos and naira, or to a zone the list lacks and a code nothing names, each at the same wall times. */
+export function readableSampleOf<
+  E extends { timeZone: string; currency: string; startsAt: string; endsAt: string },
+>(event: E, state: EventDemoState | null): E {
+  const to =
+    state === 'lagos' || state === 'lagosDates' || state === 'lagosCurrency'
+      ? LAGOS
+      : state === 'zoneUnlisted'
+        ? { timeZone: UNLISTED_ZONE, currency: UNNAMED_CURRENCY }
+        : null;
+  if (to == null) return event;
+  const starts = wallOf(event.startsAt, event.timeZone);
+  const ends = wallOf(event.endsAt, event.timeZone);
+
+  return {
+    ...event,
+    ...to,
+    startsAt: instantOf(starts.date, starts.time, to.timeZone),
+    endsAt: instantOf(ends.date, ends.time, to.timeZone),
+  };
 }
 
 export function instantOf(date: string, time: string, timeZone: string): string {
@@ -511,6 +536,11 @@ export const EVENT_STATES = [
   'type',
   'currency',
   'currencyRefused',
+  'currencyNoMatch',
+  'lagos',
+  'lagosDates',
+  'lagosCurrency',
+  'zoneUnlisted',
   'name',
   'nameBlank',
   'nameGone',
@@ -584,6 +614,7 @@ export type EditPart =
 export function editOf(state: EventDemoState | null): EditPart | null {
   switch (state) {
     case 'dates':
+    case 'lagosDates':
     case 'datesZone':
     case 'datesChanged':
     case 'datesError':
@@ -622,6 +653,8 @@ export function editOf(state: EventDemoState | null): EditPart | null {
       return 'type';
     case 'currency':
     case 'currencyRefused':
+    case 'currencyNoMatch':
+    case 'lagosCurrency':
       return 'currency';
     case 'name':
     case 'nameBlank':

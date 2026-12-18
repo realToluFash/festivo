@@ -31,6 +31,11 @@ export const NEW_STATES = [
   'newPhotoRefused',
   'newZone',
   'newZoneVenue',
+  'newLagos',
+  'newLagosZone',
+  'newLagosCurrency',
+  'newAden',
+  'newZoneUnlisted',
 ] as const;
 export type NewState = (typeof NEW_STATES)[number];
 
@@ -126,6 +131,11 @@ export const MOVED: NewTyped = {
 /** A venue's zone as Google's Time Zone API spells it, a link the time zone list does not carry (sc-125903). */
 export const VENUE_SPELLING = 'Asia/Calcutta';
 
+/** sc-190508's examples: a zone the list names, and one it lacks, shown by the last part of its ID. */
+export const LAGOS = { timeZone: 'Africa/Lagos', currency: 'NGN' };
+export const ADEN = 'Asia/Aden';
+export const UNLISTED_ZONE = 'America/Argentina/Rio_Gallegos';
+
 export function typedFor(state: NewState | null): NewTyped {
   switch (state) {
     case null:
@@ -142,6 +152,14 @@ export function typedFor(state: NewState | null): NewTyped {
       return { ...FILLED, photo: true };
     case 'newZoneVenue':
       return { ...FILLED, timeZone: VENUE_SPELLING };
+    case 'newLagos':
+    case 'newLagosZone':
+    case 'newLagosCurrency':
+      return { ...FILLED, ...LAGOS };
+    case 'newAden':
+      return { ...FILLED, timeZone: ADEN };
+    case 'newZoneUnlisted':
+      return { ...FILLED, timeZone: UNLISTED_ZONE };
     default:
       return FILLED;
   }

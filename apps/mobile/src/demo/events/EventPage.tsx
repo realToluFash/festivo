@@ -35,6 +35,7 @@ import {
   AreaPage,
   AreaTitle,
   BellRow,
+  EventBehindAt,
   EventBellAt,
   EventFrame,
   type EventToast,
@@ -75,6 +76,7 @@ import {
   editOf,
   hostsRow,
   instantOf,
+  readableSampleOf,
   manageOf,
   needsName,
   scheduleLocked,
@@ -83,14 +85,7 @@ import {
 import { seedFinalNumbers } from './FinalNumbers.ts';
 import { comingUpShows, seedRunOfShow, stepless } from './LiveOneDay.ts';
 import { ComingUpPart, KeepsHeight } from './LiveOneDayParts.tsx';
-import {
-  type AreaKey,
-  DINER,
-  type SampleEvent,
-  TYPE_WORDS,
-  currencyWords,
-  sampleEvent,
-} from './EventsSample.ts';
+import { type AreaKey, DINER, type SampleEvent, TYPE_WORDS, sampleEvent } from './EventsSample.ts';
 import { LIVE, W, say } from './EventsWords.ts';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { NOTE_WORDS, WIDE_NOTE } from './ArrivalNote.ts';
@@ -190,6 +185,7 @@ import { editsIn, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 import { useDraftMessage } from '../assistant/DraftState.tsx';
 import { type Fields, composerFields, fillActions } from '../assistant/draftMessageModel.ts';
+import { currencyShown } from './readableLabels.ts';
 
 type Mute = 'ok' | 'notLoaded' | 'notSaved';
 
@@ -247,7 +243,7 @@ function startEvent(
   if (state === 'noteNoVenue') return { ...event, venue: null };
   if (state === 'noteWide') return { ...event, arrivalNote: WIDE_NOTE };
 
-  return state === 'photo' ? { ...event, photo: true } : event;
+  return state === 'photo' ? { ...event, photo: true } : readableSampleOf(event, state);
 }
 
 function deleteStart(state: EventDemoState | null): DeleteStart | null {
@@ -870,7 +866,9 @@ export function EventScreen({
   if (linked && at !== linkedAt && !leftLinked) setLeftLinked(true);
   // Every area's frame opens the page's bell, the areas drawn by their own screen included (sc-84453).
   const lend = (node: ReactNode) => (
-    <EventBellAt.Provider value={bell}>{node}</EventBellAt.Provider>
+    <EventBellAt.Provider value={bell}>
+      <EventBehindAt.Provider value={top.behind}>{node}</EventBehindAt.Provider>
+    </EventBellAt.Provider>
   );
 
   if (state === 'loading' || failed != null)
@@ -1255,18 +1253,23 @@ function useBehind(opened: Opened | undefined) {
     else if (way === 'back' && router.canGoBack()) router.back();
     else router.dismissTo((way === 'back' ? BACK_HREF[screen] : way) as Href);
   };
+  const name = backName(screen, words);
   const node = refreshing ? (
     <RefreshingWords words={words('eventsScreen.refreshing')} testID="event.refreshing" />
   ) : null;
 
   return {
-    behind: upright
-      ? { name: backName(screen, words), short: words('frame.back'), onPress: leave }
-      : undefined,
+    behind: {
+      name,
+      short: words('frame.back'),
+      heard: name == null ? words('frame.back') : words('frame.backTo', { place: name }),
+      screen,
+      onPress: leave,
+    },
     besideBack: upright && node != null ? { node, onPlaced: setBeside } : undefined,
     ownLine: upright && node != null && !beside ? <View style={styles.ownLine}>{node}</View> : null,
-    picker: upright ? (
-      <DemoOnly title="Demo only: what the event was opened over. ‹ reads that screen's name and goes back to it, whichever screen it is (Who's here, Settings); a screen with no title, or a name that will not sit whole on ‹'s row, reads Back and goes back to it the same way; a link from outside, a notification that started the app and the event after signing in have nothing behind them and read Events. Refreshing… sits beside ‹ while ‹ stays whole with it, else on its own line above the event's card. Spanish draws the top row in Spanish. On an iPad, another event's page from the bell reads Event and goes back to that event at its Guests, filtered to Coming; deleted meanwhile, that page reads This event is not available. The bell on this page opens over it: a notification for another event opens that event over this page (its Guest replies at Guests, Changed since you looked, where ‹ also reads Event and goes back to this page), one for this event opens here. Nothing is sent.">
+    picker: (
+      <DemoOnly title="Demo only: what the event was opened over. On every tab's root, Overview, Guests, Menu and the rest, and in landscape's sidebar, ‹ reads that screen's name and goes back to it in one tap, however many tabs were visited (sc-190507), whichever screen it is (Who's here, Settings); a screen with no title, or a name that will not sit whole on ‹'s row, reads Back and goes back to it the same way; a link from outside, a notification that started the app and the event after signing in have nothing behind them and read Events. Refreshing… sits beside ‹ while ‹ stays whole with it, else on its own line above the event's card. Spanish draws the top row in Spanish. On an iPad, another event's page from the bell reads Event and goes back to that event at its Guests, filtered to Coming; deleted meanwhile, that page reads This event is not available. The bell on this page opens over it: a notification for another event opens that event over this page (its Guest replies at Guests, Changed since you looked, where ‹ also reads Event and goes back to this page), one for this event opens here. Nothing is sent.">
         <Choices
           heading="Opened over"
           options={openersFor(shell.layout).map((key) => ({
@@ -1295,7 +1298,7 @@ function useBehind(opened: Opened | undefined) {
           prefix="event.behind"
         />
       </DemoOnly>
-    ) : null,
+    ),
   };
 }
 
@@ -1376,7 +1379,7 @@ function Details({
         { part: 'type', title: TYPE_WORDS[shown.type], line: W.type, opens: edits },
         {
           part: 'currency',
-          title: currencyWords(shown.currency),
+          title: currencyShown(shown.currency) ?? W.currencyBlank,
           line: W.currency,
           opens: edits,
           after: last,
