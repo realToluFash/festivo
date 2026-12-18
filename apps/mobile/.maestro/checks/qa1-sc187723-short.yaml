@@ -1,4 +1,4 @@
-# sc-187723 qa1: iPad ${VIEW} on ${ORIENT} (${L}): Amaka Eze's party of 3 picked, Table 4 (1 free) tapped opens the in-view choice; Cancel keeps the pick; again, Seat just, then Undo. Vars: METRO_URL, EV, VIEW, ORIENT, L, T4, AMAKA.
+# sc-187723 qa1: iPad ${VIEW} on ${ORIENT} (${L}): Amaka Eze's party of 3 picked, Table 4 (1 free) tapped opens the in-view choice; Cancel keeps the pick; again, Seat just, then Undo. Vars: METRO_URL, EV, VIEW, ORIENT, L, AMAKA, TARGET (Table 4's id: seating.item.<T4> on plan, its card's id on tables).
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}

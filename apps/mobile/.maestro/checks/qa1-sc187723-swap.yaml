@@ -1,4 +1,4 @@
-# sc-187723 qa1: iPad ${VIEW} on ${ORIENT} (${L}): Ngozi Okafor picked, Tunde Bakare's chair (Table 4 seat 3) tapped opens the in-view swap; Cancel keeps the pick; again, Swap, then Undo. On plan, zoomed in first. Vars: METRO_URL, EV, VIEW, ORIENT, L, NGOZI, CHAIR, ZOOM (0..n taps).
+# sc-187723 qa1: iPad ${VIEW} on ${ORIENT} (${L}): Ngozi Okafor picked, Tunde Bakare's chair (Table 4 seat 3) tapped opens the in-view swap; Cancel keeps the pick; again, Swap, then Undo. On plan, zoomed in first. Vars: METRO_URL, EV, VIEW, ORIENT, L, NGOZI, CHAIR, ZOOM (0..n taps), SCROLL (0..n swipes).
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}

@@ -10,6 +10,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'seating\.party\.${KEMI}' }
 - waitForAnimationToEnd
 - tapOn: { id: 'seating\.item\.${T3}' }
+- extendedWaitUntil: { visible: '{{t:seating.tableFull}}', timeout: 10000 }
 - waitForAnimationToEnd
 - assertNotVisible: { id: 'seating\.choice' }
 - takeScreenshot: full-${L}
