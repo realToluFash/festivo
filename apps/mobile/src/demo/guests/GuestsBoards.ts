@@ -339,6 +339,18 @@ const GUESTS: Record<GuestsState, Board> = {
   otherTooLong: ['Edit, Other over 100', 'Shorten it to 100 characters or fewer.'],
   noteTooLong: ['Edit, Private note over 500', 'Shorten the note to 500 characters or fewer.'],
   companionNeeds: ['Edit, a companion’s needs', 'Rui Duarte’s Their needs: Allergy · Sesame'],
+  otherTick: [
+    'Edit, ticking Other',
+    'sc-190502: Needs and Rui Duarte’s Their needs open, no Other ticked; a tick of Other puts the cursor in its box',
+  ],
+  otherDrafts: [
+    'Edit, two Other drafts',
+    'sc-190502: Other allergy “Kiwi” ticked; Diet’s Other unticked, “No pork” kept for a retick',
+  ],
+  otherSaved: [
+    'Edit, an Other already saved',
+    'sc-190502: Other allergy “Kiwi” ticked as saved, the keys down until a tick or a tap',
+  ],
   editHousehold: [
     'Edit, a household',
     'sc-5223: no Invited as a household here; remove two and the third is refused',
@@ -382,6 +394,10 @@ const GUESTS: Record<GuestsState, Board> = {
   androidRefused: ['contacts refused', 'One person at a time, never asked again'],
   languageAdd: ['Add guest, a language', 'Lucas Moreau, Français'],
   addGroupNeeds: ['Add guest, Group and Needs', 'sc-5519: Work, Allergy · Peanuts, Vegan'],
+  addOtherTick: [
+    'Add guest, ticking Other',
+    'sc-190502: Needs and Kofi Owusu’s Their needs open, nothing ticked; a tick of Other puts the cursor in its box',
+  ],
   review: ['the review list', '3 to fix: a number, an email, no name; 1 already on the list'],
   reviewPressed: ['Add pressed with rows to fix', 'Fix or remove 3 rows to continue'],
   chooseNumber: ['several numbers', 'Choose a number; only that one kept'],
