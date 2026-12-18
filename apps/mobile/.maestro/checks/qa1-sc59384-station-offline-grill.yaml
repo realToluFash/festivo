@@ -14,14 +14,34 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - takeScreenshot: station-${L}-runOutOffline-before-product
 - evalScript: ${http.get(MARK)}
-- extendedWaitUntil: { visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' }, timeout: 240000 }
-- scrollUntilVisible: { element: { id: 'station.runOut.${ITEM}' }, timeout: 20000, centerElement: true }
+- extendedWaitUntil:
+    {
+      visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' },
+      timeout: 240000,
+    }
+- scrollUntilVisible:
+    { element: { id: 'station.runOut.${ITEM}' }, timeout: 20000, centerElement: true }
 - tapOn: { id: 'station.runOut.${ITEM}' }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { text: '(?:Needs a connection to mark ${ITEM_NAME} run out|Se necesita conexión para marcar ${ITEM_NAME} como agotado|Une connexion est nécessaire pour marquer ${ITEM_NAME} comme épuisé|É preciso ligação para marcar ${ITEM_NAME} como esgotado)\..*' }, timeout: 15000 }
+- extendedWaitUntil:
+    {
+      visible:
+        {
+          text: '(?:Needs a connection to mark ${ITEM_NAME} run out|Se necesita conexión para marcar ${ITEM_NAME} como agotado|Une connexion est nécessaire pour marquer ${ITEM_NAME} comme épuisé|É preciso ligação para marcar ${ITEM_NAME} como esgotado)\..*',
+        },
+      timeout: 15000,
+    }
 - takeScreenshot: station-${L}-runOutOffline-product
-- scrollUntilVisible: { element: { id: 'station.available.${RUNOUT}' }, timeout: 20000, centerElement: true }
+- scrollUntilVisible:
+    { element: { id: 'station.available.${RUNOUT}' }, timeout: 20000, centerElement: true }
 - tapOn: { id: 'station.available.${RUNOUT}' }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { text: '(?:Needs a connection to mark ${RUNOUT_NAME} available again|Se necesita conexión para volver a marcar ${RUNOUT_NAME} como disponible|Une connexion est nécessaire pour remettre ${RUNOUT_NAME} à disposition|É preciso ligação para voltar a disponibilizar ${RUNOUT_NAME})\..*' }, timeout: 15000 }
+- extendedWaitUntil:
+    {
+      visible:
+        {
+          text: '(?:Needs a connection to mark ${RUNOUT_NAME} available again|Se necesita conexión para volver a marcar ${RUNOUT_NAME} como disponible|Une connexion est nécessaire pour remettre ${RUNOUT_NAME} à disposition|É preciso ligação para voltar a disponibilizar ${RUNOUT_NAME})\..*',
+        },
+      timeout: 15000,
+    }
 - takeScreenshot: station-${L}-runOutOffline-available-product

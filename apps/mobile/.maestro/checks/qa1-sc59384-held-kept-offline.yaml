@@ -4,16 +4,36 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
 - extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
 - tapOn: { id: 'service.tab.next' }
-- scrollUntilVisible: { element: { id: 'next.held.${ORDER}.now' }, timeout: 30000, centerElement: true }
+- scrollUntilVisible:
+    { element: { id: 'next.held.${ORDER}.now' }, timeout: 30000, centerElement: true }
 - extendedWaitUntil: { visible: { id: 'next.held.${ORDER}.now' }, timeout: 5000 }
 - takeScreenshot: held-${L}-before-offline
-- scrollUntilVisible: { element: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' }, direction: UP, timeout: 240000 }
-- extendedWaitUntil: { visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' }, timeout: 5000 }
-- scrollUntilVisible: { element: { id: 'next.held.${ORDER}.now' }, timeout: 30000, centerElement: true }
+- scrollUntilVisible:
+    {
+      element: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' },
+      direction: UP,
+      timeout: 240000,
+    }
+- extendedWaitUntil:
+    {
+      visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' },
+      timeout: 5000,
+    }
+- scrollUntilVisible:
+    { element: { id: 'next.held.${ORDER}.now' }, timeout: 30000, centerElement: true }
 - tapOn: { id: 'next.held.${ORDER}.now' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - extendedWaitUntil: { visible: { id: 'service.keptStep' }, timeout: 10000 }
 - takeScreenshot: held-${L}-kept-offline
-- scrollUntilVisible: { element: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' }, direction: UP, timeout: 30000 }
-- extendedWaitUntil: { visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' }, timeout: 5000 }
+- scrollUntilVisible:
+    {
+      element: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' },
+      direction: UP,
+      timeout: 30000,
+    }
+- extendedWaitUntil:
+    {
+      visible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação) · .*' },
+      timeout: 5000,
+    }
 - takeScreenshot: held-${L}-kept-offline-top

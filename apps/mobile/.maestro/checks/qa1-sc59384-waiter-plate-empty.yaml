@@ -5,7 +5,8 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
 - extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
 - tapOn: { id: 'service.tab.next' }
-- scrollUntilVisible: { element: { id: 'next.runOut.${PLATE}.chicken' }, timeout: 30000, centerElement: true }
+- scrollUntilVisible:
+    { element: { id: 'next.runOut.${PLATE}.chicken' }, timeout: 30000, centerElement: true }
 - tapOn: { id: 'next.runOut.${PLATE}.chicken' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - extendedWaitUntil: { visible: { id: 'next.*${PLATE}.chicken' }, timeout: 5000 }
