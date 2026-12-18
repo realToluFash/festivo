@@ -2863,7 +2863,7 @@ export function EventMessages({
             />
           }
           value={rowWhen(row.at, now, locale, zone)}
-          tag={tag == null ? undefined : { kind: 'waiting', word: tag, wraps: true }}
+          tag={tag == null ? undefined : { kind: 'notyet', word: tag, wraps: true }}
           selected={selected}
           gutter={10}
           onPress={() => {

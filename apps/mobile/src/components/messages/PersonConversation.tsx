@@ -39,7 +39,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { SearchField } from '../EventsSearch.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { KeysClear } from '../KeysClear.tsx';
-import { DeliveryMark, MessageGlyph } from '../MessageMarks.tsx';
+import { DeliveryMark, MessageGlyph, WhereMark } from '../MessageMarks.tsx';
 import { RadioMark } from '../RadioMark.tsx';
 import { SETTLED_MS } from '../Screen.tsx';
 import { Avatar, Pill } from '../SettingsParts.tsx';
@@ -392,12 +392,16 @@ export function PersonConversation({
                       </Text>
                     </View>
                     <View style={[styles.meta, item.type === 'answer' && styles.answerMeta]}>
-                      {item.type === 'answer' && (
-                        <MessageGlyph name="page" size={14} ink={tokens.colorInkSecondary} />
-                      )}
-                      {item.type === 'theirs' && item.channel === 'whatsapp' && (
-                        <MessageGlyph name="wa" size={14} ink={tokens.colorInkSecondary} />
-                      )}
+                      <WhereMark
+                        where={
+                          item.type === 'answer'
+                            ? 'page'
+                            : item.channel === 'whatsapp'
+                              ? 'wa'
+                              : item.channel
+                        }
+                        ink={tokens.colorInkSecondary}
+                      />
                       <Text
                         size={13}
                         wholeLines={1.45}

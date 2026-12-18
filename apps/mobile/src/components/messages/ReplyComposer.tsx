@@ -233,11 +233,12 @@ export function ReplyComposer({
       </View>
       {closed == null &&
         reasons.map(({ channel, reason }) => (
-          <View key={channel} style={styles.line}>
+          <View key={channel} style={[styles.line, styles.refusalIndent]}>
             <DeliveryMark
               mark={reason === 'opted_out' || reason === 'unsubscribed' ? 'optout' : 'notsent'}
+              side={15}
             />
-            <Text size={13.5} style={styles.grow}>
+            <Text size={14} weight="semibold" wholeLines={1.45} style={styles.grow}>
               {answerNoticeRefusal(
                 { channel, reason },
                 {
@@ -265,7 +266,7 @@ export function ReplyComposer({
         </View>
       )}
       {closed == null && (held != null || refused) && (
-        <View style={held == null ? styles.answer : styles.waits}>
+        <View style={held == null ? [styles.answer, styles.refusalIndent] : styles.waits}>
           {held != null && (
             <>
               <View style={styles.line}>
@@ -348,6 +349,7 @@ export function ReplyComposer({
 
 const styles = StyleSheet.create({
   answer: { gap: tokens.spaceXs },
+  refusalIndent: { paddingLeft: 23 },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },

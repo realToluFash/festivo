@@ -8256,6 +8256,9 @@ it.each([true, false])(
         await screen.findByRole('region', { name: /^Needs you/u }),
       ).findByRole('button', { name: title });
       expect(missed.getAttribute('aria-label')).toContain('Not reached · 3');
+      expect(within(missed).getByText('Not reached · 3').classList.contains('is-waiting')).toBe(
+        true,
+      );
       fireEvent.click(missed);
       const mark = await screen.findByRole('button', { name: 'Mark as done' });
       const actions = mark.closest<HTMLElement>('.mg-head-acts')!;
@@ -8719,6 +8722,45 @@ describe('Guest conversation review cases (sc-3976)', () => {
     } finally {
       await act(() => i18next.changeLanguage('en'));
     }
+  });
+
+  it.each([
+    ['page', 'On the guest’s page'],
+    ['email', 'Email'],
+  ])('names the %s channel in the guest thread and list preview', async (channel, label) => {
+    const text = 'Can I bring another car?';
+    openGuest(
+      {
+        [listPath]: () =>
+          json({
+            waiting: 1,
+            notMatched: 0,
+            conversations: [{ ...row, channel, firstLine: text, section: 'needsYou' }],
+          }),
+        [guestPath]: () =>
+          json({
+            ...guest,
+            items: [
+              {
+                id: 'question',
+                type: 'theirs',
+                kind: 'message',
+                channel,
+                at,
+                text,
+                attachmentsDropped: 0,
+              },
+            ],
+          }),
+        [checkPath]: () => json({ ...check, channels: [] }),
+      },
+      [],
+      { timeZone: 'Asia/Kathmandu' },
+    );
+
+    expect(await screen.findByText(`${label} · ${text}`)).toBeTruthy();
+    const conversation = within(await screen.findByRole('log', { name: guest.name }));
+    expect(await conversation.findByText(`${label} · 18:45`)).toBeTruthy();
   });
 
   it('shows the first look in the event zone alongside the sender of a page-only answer', async () => {
