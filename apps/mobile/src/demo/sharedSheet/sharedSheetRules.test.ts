@@ -14,6 +14,7 @@ import {
   STATES,
   boxesOf,
   chosenAt,
+  docksRight,
   openingOf,
   pickerOf,
   scrollToChosen,
@@ -105,7 +106,21 @@ describe('shared sheet demo (sc-190499)', () => {
 
   it('starts the keyboard states with a form field holding a draft', () => {
     expect(openingOf('keysNoBox', null)).toMatchObject({ focused: 'name', open: null });
+    expect(openingOf('keysType', null)).toMatchObject({ focused: 'name', open: null });
+    expect(openingOf('keysType', null).values.type).toBe(FAR_DOWN.type);
+    expect(openingOf('keysDown', 'currency')).toMatchObject({ focused: null, open: 'currency' });
+    expect(openingOf('keysDown', 'zone')).toMatchObject({ focused: null, open: 'type' });
+    expect(openingOf('keysDown', null)).toMatchObject({ focused: null, open: 'type' });
     expect(openingOf('keysBox', null)).toMatchObject({ focused: 'guest', open: null });
     expect(DRAFT.name).not.toBe('');
+  });
+
+  it('docks only Group at the right, and only on an iPad held sideways', () => {
+    expect(docksRight('group', 'landscape')).toBe(true);
+    expect(docksRight('group', 'portrait')).toBe(false);
+    expect(docksRight('group', 'phone')).toBe(false);
+    for (const picker of ['type', 'zone', 'currency'] as const) {
+      expect(docksRight(picker, 'landscape')).toBe(false);
+    }
   });
 });
