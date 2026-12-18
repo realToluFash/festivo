@@ -78,6 +78,7 @@ import {
   resultOf,
   awaySaidAtOpen,
   isAway,
+  sameOpen,
   sectionsOf,
   spokenAt,
   toChip,
@@ -155,6 +156,13 @@ export function badgeFor(m: Messages): AreaBadge | null {
 }
 
 /** Messages B in the event: the list and a conversation pushed over it on the phone, the two side by side on the iPad. */
+function litRow(m: Messages): string | null {
+  const { top, needs, scheduled, done } = sectionsOf(m);
+  const lit = [...top, ...needs, ...scheduled, ...done].find((id) => sameOpen(m, id));
+
+  return lit == null ? null : rowName(lit);
+}
+
 export function MessagesScreen({
   m,
   dispatch,
@@ -329,13 +337,7 @@ export function MessagesScreen({
     [],
   );
   const listPane = useRef<ScrollViewInstance>(null);
-  const startRow = useRef(
-    m.open == null || m.open.kind === 'reached'
-      ? null
-      : m.open.kind === 'draft'
-        ? (m.thread?.id ?? null)
-        : m.open.key,
-  );
+  const startRow = useRef(litRow(m));
   useEffect(() => {
     const name = startRow.current;
     if (name == null || phone) return undefined;
