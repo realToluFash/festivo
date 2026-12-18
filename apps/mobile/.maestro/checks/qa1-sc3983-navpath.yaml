@@ -1,0 +1,61 @@
+# sc-3983: Back's size in Guests and Seating along a person's path: Guests, More, Seating, Back to Overview, Guests. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+- takeScreenshot: 1-guests
+- tapOn:
+    id: event.nav.more
+- extendedWaitUntil:
+    visible:
+      id: event.nav.more.seating
+    timeout: 10000
+- tapOn:
+    id: event.nav.more.seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+- takeScreenshot: 2-seating
+- tapOn:
+    id: frame.back
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.bell
+- takeScreenshot: 3-overview
+- tapOn:
+    id: event.nav.guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+- takeScreenshot: 4-guests-again
+- tapOn:
+    id: event.nav.more
+- extendedWaitUntil:
+    visible:
+      id: event.nav.more.seating
+    timeout: 10000
+- tapOn:
+    id: event.nav.more.seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+- takeScreenshot: 5-seating-again
