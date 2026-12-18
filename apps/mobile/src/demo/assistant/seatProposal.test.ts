@@ -404,10 +404,20 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(demo).toContain("labelledStacked: { flexDirection: 'column' },");
   });
 
-  it('renders the accepted message with the product receipt and shows Undo while available', () => {
-    expect(demo).toContain("from '../../components/assistant/SeatReceipt.tsx'");
-    expect(demo).toContain('<SeatReceipt');
+  it('renders the accepted message in the receipt and shows Undo while available', () => {
+    expect(demo).toContain("from './SeatReceiptWords.tsx'");
+    expect(demo).toContain('<SeatReceiptWords');
     expect(demo).toContain('onUndo={seat.said.key != null ? seat.undo : null}');
+  });
+
+  it('wraps the receipt message between words from AX1, stepping down rather than break one (sc-147449)', () => {
+    const receipt = readFileSync(join('src', 'demo', 'assistant', 'SeatReceiptWords.tsx'), 'utf8');
+    expect(receipt).toContain("import { GrownWords } from '../../components/Title.tsx';");
+    expect(receipt).toMatch(
+      /<GrownWords\s+size=\{SEAT_SMALL_TEXT_SIZE\}\s+weight="semibold"\s+style=\{styles\.text\}\s+room=\{room\}\s*>\s*\{words\}/u,
+    );
+    expect(receipt).toContain('onLayout={(event) => setRoom(event.nativeEvent.layout.width)}');
+    expect(receipt).not.toContain('maxFontSizeMultiplier');
   });
 
   it('renders the demo table header and pending status with the product components', () => {
