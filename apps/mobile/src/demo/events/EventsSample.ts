@@ -419,14 +419,10 @@ export function currencyRows(held: string): readonly { code: string; name: strin
   return held === '' ? OFFERED : [named(held), ...OFFERED.filter((one) => one.code !== held)];
 }
 
-export function currencyWords(code: string): string {
-  const { name } = named(code);
-
-  return name === code ? code : `${code} · ${name}`;
-}
-
-/** The zones the sample's events are in, for the Dates edit's picker. */
-export const ZONES: readonly string[] = [...new Set(ROWS.map((row) => row.timeZone))].sort();
+/** The zones the sample's events are in, for the Dates edit's picker, with sc-190508's Lagos and Aden. */
+export const ZONES: readonly string[] = [
+  ...new Set([...ROWS.map((row) => row.timeZone), 'Africa/Lagos', 'Asia/Aden']),
+].sort();
 
 export interface Suggestion {
   name: string;
