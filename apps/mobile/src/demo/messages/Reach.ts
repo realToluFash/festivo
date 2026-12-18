@@ -673,17 +673,13 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     pageOnly || of === 'before'
       ? counts.join(' · ')
       : of === 'invite'
-        ? [
-            say.nowInvitedShort(INVITATION.reached),
-            say.seenBy(INVITATION.seen),
-            say.noEmailOrPhoneCount(count('none')),
-          ].join(' · ')
+        ? [say.nowInvitedShort(INVITATION.reached), say.noEmailOrPhoneCount(count('none'))].join(
+            ' · ',
+          )
         : of === 'draft'
-          ? [
-              say.inProgressCount(count('inProgress')),
-              say.cantBeToldCount(count('cant')),
-              say.seenBy(SENDING_REACH.seen),
-            ].join(' · ')
+          ? [say.inProgressCount(count('inProgress')), say.cantBeToldCount(count('cant'))].join(
+              ' · ',
+            )
           : counts.join(' · ');
 
   return {

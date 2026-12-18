@@ -73,6 +73,7 @@ import {
   PHONE_BELL_TOP_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
+import { BAND_HOLDS_BOARDS } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -370,6 +371,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Today · the scrolled band’s title between the tile and Search at the largest text sizes (sc-92248)',
     boards: BAND_TITLE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Offline band · what you were using stays in place as the band comes and goes (sc-188919)',
+    boards: BAND_HOLDS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

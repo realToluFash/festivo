@@ -284,7 +284,7 @@ describe('a text waiting for the morning', () => {
   it('puts Valentina Restrepo first in In progress, one of the 56', () => {
     const m = startOf('reachedQuiet', false);
     const view = viewOf(m);
-    expect(view.line).toBe('56 in progress · 2 can’t be told · seen by 3 on their page');
+    expect(view.line).toBe('56 in progress · 2 can’t be told');
     const progress = view.groups[0];
     expect(progress).toMatchObject({
       word: 'In progress',

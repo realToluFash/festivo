@@ -3,7 +3,9 @@ import { getLocales } from 'expo-localization';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -12,7 +14,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
-import { Text } from '../../components/Text.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -94,6 +97,14 @@ import { sideInsets } from '../../components/bodyEdges.ts';
 import { OfflineBand as ProductOfflineBand } from '../../components/OfflineBand.tsx';
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
+import {
+  BandSlot,
+  HeldAbove,
+  HoldsAbove,
+  ReachBand,
+  useBandHold,
+  useReach,
+} from '../bandHolds/Reach.tsx';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -145,7 +156,17 @@ export function EventsList({
   const [searched, setSearched] = useState(start.typed);
   const [filters, setFilters] = useState<Filters>(start.filters);
   const [pastShown, setPastShown] = useState(start.pastShown);
-  const [offline, setOffline] = useState(state === 'offline' || state === 'eventsOffline');
+  const [offlineState, setOffline] = useState(state === 'offline' || state === 'eventsOffline');
+  const reach = useReach();
+  const offline = offlineState || reach?.band != null;
+  const titleRef = useRef<TextHandle>(null);
+
+  // An answered Try again moves focus to the page's title, as the product's band does (sc-22586).
+  useEffect(() => {
+    reach?.onAnswered(() => moveScreenReaderFocus(titleRef.current));
+
+    return () => reach?.onAnswered(null);
+  }, [reach]);
   const [failed, setFailed] = useState(state === 'failed');
   const [moreFailed, setMoreFailed] = useState(state === 'pastFailed');
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
@@ -271,6 +292,7 @@ export function EventsList({
       <ListTop
         kind={kindOf(shell.layout)}
         title={W.events}
+        titleRef={titleRef}
         pill={<OrgPill />}
         bell={<ListTopEnd />}
         primary={
@@ -356,7 +378,8 @@ export function EventsList({
 
   return (
     <ListFrame
-      offline={offline ? () => setOffline(false) : null}
+      offline={offlineState ? () => setOffline(false) : null}
+      held
       overlay={
         <>
           <EventsFilterMenu
@@ -373,30 +396,32 @@ export function EventsList({
       }
     >
       {top}
-      <SearchRow
-        offline={offline}
-        field={
-          <SearchField
-            typed={typed}
-            off={offline}
-            width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
-            onTyped={setTyped}
-            onSearch={() => setSearched(typed)}
-            onClear={clearSearch}
-            ref={field}
-          />
-        }
-        filter={
-          <FilterButton
-            ref={filterRef}
-            {...filterWords}
-            wraps={!wide}
-            off={offline}
-            open={menuAt != null}
-            onPress={() => anchorUnder(filterRef, setMenuAt)}
-          />
-        }
-      />
+      <HeldAbove>
+        <SearchRow
+          offline={offline}
+          field={
+            <SearchField
+              typed={typed}
+              off={offline}
+              width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
+              onTyped={setTyped}
+              onSearch={() => setSearched(typed)}
+              onClear={clearSearch}
+              ref={field}
+            />
+          }
+          filter={
+            <FilterButton
+              ref={filterRef}
+              {...filterWords}
+              wraps={!wide}
+              off={offline}
+              open={menuAt != null}
+              onPress={() => anchorUnder(filterRef, setMenuAt)}
+            />
+          }
+        />
+      </HeldAbove>
       {tile != null && results == null ? (
         <>
           <View style={styles.tileShown}>
@@ -517,28 +542,50 @@ export function EventsList({
 /** The list in its frame: the tab bar on the phone, the capsule upright, the app's sidebar on its side. */
 export function ListFrame({
   offline,
+  held = false,
   overlay,
   children,
 }: {
   offline: (() => void) | null;
+  /** The loaded list: with the demo's connection on, its band comes and goes with the rows held still, and it pulls to refresh (sc-188919). */
+  held?: boolean;
   overlay?: ReactNode;
   children: ReactNode;
 }) {
   const shell = useShell();
   const insets = useSafeAreaInsets();
-  const band = offline != null && <OfflineBand onRetry={offline} />;
+  const reach = useReach();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const hold = useBandHold(scrollRef);
+  const reaching = reach != null && held;
+  const offlineBand = offline != null && <OfflineBand onRetry={offline} />;
+  const band = reaching ? (
+    <BandSlot onLayout={hold.onBand}>{offlineBand || <ReachBand />}</BandSlot>
+  ) : (
+    offlineBand
+  );
+  const rows = <HoldsAbove value={reaching ? hold.onAbove : null}>{children}</HoldsAbove>;
+  const scroll = {
+    ref: scrollRef,
+    onScroll: hold.onScroll,
+    scrollEventThrottle: 64,
+    refreshControl: reaching ? (
+      <RefreshControl refreshing={reach.refreshing} onRefresh={reach.refresh} />
+    ) : undefined,
+  };
 
   if (shell.layout === 'landscape')
     return (
       <Landscape column={null} at="Events" overlay={overlay}>
         {band}
         <ScrollView
+          {...scroll}
           style={styles.grow}
           contentContainerStyle={[styles.pane, LIST_EDGES.tabletLandscape]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {children}
+          {rows}
         </ScrollView>
       </Landscape>
     );
@@ -552,6 +599,7 @@ export function ListFrame({
       {band}
       <View style={[styles.grow, phone && sideInsets('phone', insets)]}>
         <ScrollView
+          {...scroll}
           style={styles.grow}
           contentContainerStyle={[
             styles.blocks,
@@ -562,7 +610,7 @@ export function ListFrame({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {children}
+          {rows}
         </ScrollView>
       </View>
       {phone && (
