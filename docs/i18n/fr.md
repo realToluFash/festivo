@@ -181,6 +181,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   l’estimation commune « Environ … crédits ». Pendant le calcul, reprendre `briefing.working`.
   Si l’estimation manque, l’indiquer. À zéro, masquer l’estimation. L’avis `savedAsk_*` indique
   la date dans le fuseau horaire de l’événement et vaut pour tous les canaux.
+  Le rappel envoyé aux invités commence par « Un rappel envoyé par {hosts} ».
+  Cette formule convient aussi aux noms commençant par une voyelle.
 
 - **Réponse individuelle dans Messages** (sc-188083, `web|mobile:eventMessages.onGuestPage`). Sous la réponse, afficher « Sur la page de l’invité ». Pour les envois groupés, garder « Sur leur page ».
 
