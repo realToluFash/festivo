@@ -2138,7 +2138,7 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
       expect(screen.getByText('1 of 3 named')).toBeDefined();
       expect(
         screen.getByText(
-          'Your changes to the erased place were not kept. It still counts toward the places.',
+          'Your changes to the place for the companion whose data was erased were not kept. The place still counts towards the total.',
         ),
       ).toBeDefined();
       expect(puts(sent)[0]?.body).toHaveProperty('companions.0.id', 'c_2');
