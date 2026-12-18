@@ -1677,50 +1677,100 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
     }),
   );
 
-  it('keeps an erased place empty and retains its ID through save and reopening (sc-185659)', async () => {
-    let companions = companionPlaces.map((place) =>
-      place.erased === true ? { ...place, fullName: 'Old name' } : place,
-    );
-    const answers = {
-      'GET /api/events/ev_1/guests': () => json(listOf([{ ...NGOZI, companions }])),
-      'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
-      'PUT /api/events/ev_1/guests/g_1': () => {
-        companions = [...companions, { ...companions[1]!, id: 'c_4', fullName: '' }];
+  it.each([
+    {
+      locale: 'en',
+      editLabel: 'Edit',
+      erasedLabel: 'Erased guest',
+      removeErased: 'Remove Erased guest',
+      firstBlank: 'Guest of Ngozi Eze',
+      removeSecondBlank: 'Remove Ngozi Eze’s guest · 2',
+      morePlaces: 'More places',
+      moreCompanions: '1 more companion',
+      before: '1 of 3 named',
+      after: '1 of 4 named',
+      save: 'Save',
+    },
+    {
+      locale: 'es',
+      editLabel: 'Editar',
+      erasedLabel: 'Invitado borrado',
+      removeErased: 'Quitar a Invitado borrado',
+      firstBlank: 'Acompaña a Ngozi Eze',
+      removeSecondBlank: 'Quitar a quien acompaña a Ngozi Eze · 2',
+      morePlaces: 'Más plazas',
+      moreCompanions: '1 acompañante más',
+      before: '1 de 3 con nombre',
+      after: '1 de 4 con nombre',
+      save: 'Guardar',
+    },
+  ])(
+    'keeps blank place numbers consistent through save and reopening in $locale (sc-188774)',
+    async (words) => {
+      let companions = companionPlaces.map((place) =>
+        place.erased === true ? { ...place, fullName: 'Old name' } : place,
+      );
+      const answers = {
+        'GET /api/events/ev_1/guests': () => json(listOf([{ ...NGOZI, companions }])),
+        'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
+        'PUT /api/events/ev_1/guests/g_1': () => {
+          companions = [...companions, { ...companions[1]!, id: 'c_4', fullName: '' }];
 
-        return tagged({ ...DETAILS, companions }, '"2"');
-      },
-    };
-    const sent = await editNgozi(answers);
-    const edit = within(column());
-    const erased = edit.getByPlaceholderText<HTMLInputElement>('Erased guest');
+          return tagged({ ...DETAILS, companions }, '"2"');
+        },
+      };
+      const secondBlank = `${words.firstBlank} · 2`;
+      try {
+        await act(() => i18next.changeLanguage(words.locale));
+        const sent = await openNgozi(answers);
+        fireEvent.click(within(column()).getByRole('button', { name: words.editLabel }));
+        const edit = within(column());
+        const erased = edit.getByPlaceholderText<HTMLInputElement>(words.erasedLabel);
 
-    expect(erased.readOnly).toBe(true);
-    expect(erased.value).toBe('');
-    expect(edit.queryByDisplayValue('Old name')).toBeNull();
-    expect(edit.getByRole('button', { name: 'Remove Erased guest' })).toBeDefined();
-    fireEvent.change(erased, { target: { value: 'Ada' } });
-    expect(erased.value).toBe('');
-    expect(edit.getByText('1 of 3 named')).toBeDefined();
-    fireEvent.click(edit.getByRole('button', { name: 'More places' }));
-    expect(edit.getByText('1 of 4 named')).toBeDefined();
-    fireEvent.click(edit.getByRole('button', { name: 'Save' }));
+        expect(erased.readOnly).toBe(true);
+        expect(erased.value).toBe('');
+        expect(edit.queryByDisplayValue('Old name')).toBeNull();
+        expect(edit.getByRole('button', { name: words.removeErased })).toBeDefined();
+        fireEvent.change(erased, { target: { value: 'Ada' } });
+        expect(erased.value).toBe('');
+        expect(edit.getByText(words.before)).toBeDefined();
+        expect(edit.getByPlaceholderText(words.firstBlank)).toBeDefined();
 
-    const reopen = await within(column()).findByRole('button', { name: 'Edit' });
-    expect(
-      within(column()).getByText('Erased guest', { selector: '.desk-row-name' }),
-    ).toBeDefined();
-    expect(puts(sent)[0]?.body).toMatchObject({
-      companions: [
-        { id: 'c_1', fullName: 'Obi Eze' },
-        { id: 'c_2', fullName: null },
-        { id: 'c_3', fullName: null },
-        { id: null, fullName: null },
-      ],
-    });
-    fireEvent.click(reopen);
-    expect(within(column()).getByPlaceholderText<HTMLInputElement>('Erased guest').value).toBe('');
-    expect(within(column()).getByText('1 of 4 named')).toBeDefined();
-  });
+        fireEvent.click(edit.getByRole('button', { name: words.morePlaces }));
+        expect(edit.getByText(words.after)).toBeDefined();
+        expect(edit.getByPlaceholderText(secondBlank)).toBeDefined();
+        expect(edit.getByRole('button', { name: words.removeSecondBlank })).toBeDefined();
+        fireEvent.click(edit.getByRole('button', { name: words.save }));
+
+        const details = within(column());
+        const reopen = await details.findByRole('button', { name: words.editLabel });
+        const placeNames = ['Obi Eze', words.firstBlank, words.erasedLabel, secondBlank];
+        const rows = details.getAllByText((name) => placeNames.includes(name), {
+          selector: '.desk-row-name',
+        });
+        expect(rows.map((row) => row.textContent)).toEqual(placeNames);
+        expect(puts(sent)[0]?.body).toMatchObject({
+          companions: [
+            { id: 'c_1', fullName: 'Obi Eze' },
+            { id: 'c_2', fullName: null },
+            { id: 'c_3', fullName: null },
+            { id: null, fullName: null },
+          ],
+        });
+
+        fireEvent.click(reopen);
+        const reopened = within(column());
+        expect(reopened.getByPlaceholderText<HTMLInputElement>(words.erasedLabel).value).toBe('');
+        expect(reopened.getByText(words.after)).toBeDefined();
+        fireEvent.click(reopened.getByRole('button', { name: words.moreCompanions }));
+        expect(reopened.getByPlaceholderText(secondBlank)).toBeDefined();
+        expect(reopened.getByRole('button', { name: words.removeSecondBlank })).toBeDefined();
+      } finally {
+        cleanup();
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
 
   it('counts a companion whose name is still present during erasure (sc-185659)', async () => {
     const companions = companionPlaces.map((place) =>

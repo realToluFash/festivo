@@ -610,6 +610,10 @@ export function GuestColumn({
   );
 }
 
+function companionDisplayName(t: TFunction, name: string | null, erased?: boolean): string {
+  return erased === true ? t('theirData.erasedGuest') : (name ?? '');
+}
+
 function GuestView({
   eventId,
   guest,
@@ -833,9 +837,7 @@ function GuestView({
     month: 'short',
     day: 'numeric',
   }).format(new Date(guest.added.at));
-  const names = guest.companions.map((one) =>
-    one.erased === true ? t('theirData.erasedGuest') : one.fullName,
-  );
+  const names = guest.companions.map((one) => companionDisplayName(t, one.fullName, one.erased));
   const household = answeredAsHousehold(guest);
   const companionRows = guest.companions.map((companion, at) => (
     <li
@@ -1741,15 +1743,18 @@ function EditForm({
 
   function differs(theirs: GuestDetails, sent: Values, changed: readonly Field[]): Differs {
     const mine = newGuestOf(typedOf(sent), false);
-    const erased = t('theirData.erasedGuest');
     const erasedIds = new Set(
       theirs.companions.filter((one) => one.erased === true).map((one) => one.id),
     );
     const theirPlaces = theirs.companions.map((one) =>
-      one.erased === true ? erased : one.fullName,
+      companionDisplayName(t, one.fullName, one.erased),
     );
     const myPlaces = sent.companions.map((one) =>
-      one.erased === true || (one.id != null && erasedIds.has(one.id)) ? erased : one.name,
+      companionDisplayName(
+        t,
+        one.name,
+        one.erased === true || (one.id != null && erasedIds.has(one.id)),
+      ),
     );
     const theirNames = theirPlaces.map((_, at) =>
       companionShown(t, theirs.fullName, theirPlaces, at),
@@ -2232,13 +2237,12 @@ function EditCompanions({
   const seen = (at: number) => all || at < SHOWN_COMPANIONS || companions[at]?.id == null;
   const unseen = companions.filter((_, at) => !seen(at)).length;
   const names = companions.map((one) => one.name);
+  const displayNames = companions.map((one) => companionDisplayName(t, one.name, one.erased));
   const labelAt = (at: number) => t('guestList.companionName', { nth: at + 1, total: count });
   function fieldWords(at: number) {
-    if (companions[at]?.erased !== true)
-      return companionFieldWords(t, host, names, at, labelAt(at));
-    const name = t('theirData.erasedGuest');
+    const field = companionFieldWords(t, host, displayNames, at, labelAt(at));
 
-    return { placeholder: name, removeLabel: t('guestList.removeNamed', { name }), shown: name };
+    return companions[at]?.erased === true ? { ...field, placeholder: field.shown } : field;
   }
 
   return (
