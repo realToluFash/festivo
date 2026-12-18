@@ -50,7 +50,7 @@ describe('bars and tabs demo (sc-190505)', () => {
   });
 
   it('curves the highlight with the bar and keeps the bar above the home indicator', () => {
-    expect(highlightRadius(64, 4)).toBe(28);
+    expect(highlightRadius(64, 1, 4)).toBe(27);
     expect(tabBarFootProposed(34)).toBe(20);
     expect(tabBarFootProposed(0)).toBe(12);
     expect(clearsHomeIndicator(tabBarFootProposed(34))).toBe(true);

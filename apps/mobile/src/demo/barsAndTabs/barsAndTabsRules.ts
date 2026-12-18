@@ -40,8 +40,8 @@ export const HIGHLIGHT_INSET = 4;
 export const TAB_BAR_HEIGHT = 64;
 
 /** The highlight follows the bar's corner: the bar's radius less the inset, so both curves share a centre. */
-export function highlightRadius(barHeight: number, inset: number): number {
-  return barHeight / 2 - inset;
+export function highlightRadius(barHeight: number, border: number, inset: number): number {
+  return barHeight / 2 - border - inset;
 }
 
 export function tabBarFootProposed(bottomInset: number): number {
