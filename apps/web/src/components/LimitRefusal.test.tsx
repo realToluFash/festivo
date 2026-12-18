@@ -352,7 +352,9 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
       showWall(true, cutoff);
       expect(await screen.findByText('Moving to Free on 7 January 2027.')).toBeTruthy();
       expect(screen.getByText(line)).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Plan and billing' }).getAttribute('href')).toBe(
+      const billing = screen.getByRole('link', { name: 'Plan and billing' });
+      expect(billing.parentElement?.classList.contains('is-stacked')).toBe(true);
+      expect(billing.getAttribute('href')).toBe(
         '/app/settings/plan-and-billing?organisation=org_1',
       );
       expect(screen.queryByText(/Your renewal is being processed/u)).toBeNull();
