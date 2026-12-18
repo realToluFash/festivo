@@ -38,12 +38,12 @@ appId: host.exp.Exponent
     timeout: 12000
     optional: true
 - assertVisible:
-    id: messages.row.new-2
+    id: messages.row.new-1
 - takeScreenshot: ${LAYOUT}-send-list-zero
 - waitForAnimationToEnd:
     timeout: 8000
 - assertVisible:
-    id: messages.row.new-2
+    id: messages.row.new-1
 - takeScreenshot: ${LAYOUT}-send-list-settled
 - scrollUntilVisible:
     element: '{{t:eventMessages.doneHeading}}'

@@ -33,7 +33,7 @@ appId: host.exp.Exponent
     timeout: 3000
     optional: true
 - assertVisible:
-    id: messages.row.new-2
+    id: messages.row.new-1
 - takeScreenshot: ${LAYOUT}-band-selected-dinner-counting-later
 - extendedWaitUntil:
     visible:
@@ -41,5 +41,5 @@ appId: host.exp.Exponent
     timeout: 10000
     optional: true
 - assertVisible:
-    id: messages.row.new-2
+    id: messages.row.new-1
 - takeScreenshot: ${LAYOUT}-after-deadline
