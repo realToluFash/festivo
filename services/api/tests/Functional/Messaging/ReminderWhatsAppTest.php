@@ -50,7 +50,7 @@ final class ReminderWhatsAppTest extends ApiTestCase
 
     private const array REPLY_DAYS = ['2026-12-05T10:00:00Z', '2026-12-11T10:00:00Z'];
 
-    private const string TEMPLATE = 'soirely_answer_reminder';
+    private const string TEMPLATE = 'soirely_guest_reminder_page';
 
     private User $owner;
 

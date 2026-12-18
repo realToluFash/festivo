@@ -105,10 +105,10 @@
       {{ $category := "MARKETING" }}
       {{ $status := "APPROVED" }}
       {{ if eq $name "soirely_change_notice" }}{{ $category = "UTILITY" }}{{ end }}
-      {{ if eq $name "soirely_answer_reminder" }}{{ $category = "UTILITY" }}{{ end }}
-      {{ if eq $name "soirely_answer_reminder_paused" }}{{ $category = "UTILITY" }}{{ $status = "PAUSED" }}{{ end }}
-      {{ if eq $name "soirely_answer_reminder_disabled" }}{{ $category = "UTILITY" }}{{ $status = "DISABLED" }}{{ end }}
-      {{ if eq $name "soirely_answer_reminder_unapproved" }}{{ $category = "UTILITY" }}{{ $status = "PENDING" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_page" }}{{ $category = "UTILITY" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_page_paused" }}{{ $category = "UTILITY" }}{{ $status = "PAUSED" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_page_disabled" }}{{ $category = "UTILITY" }}{{ $status = "DISABLED" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_page_unapproved" }}{{ $category = "UTILITY" }}{{ $status = "PENDING" }}{{ end }}
       status: 200
       headers:
         Content-Type: [application/json]
