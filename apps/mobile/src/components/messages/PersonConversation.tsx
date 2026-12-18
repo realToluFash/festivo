@@ -205,6 +205,8 @@ export function PersonConversation({
   );
   const contactLine = conversationContact(conversation?.address);
   const headLine = sender ? t('eventMessages.notMatched') : (movedLine ?? contactLine);
+  const phoneActions = (latestId != null || triage != null) && actions;
+  const compactMore = headLine == null && !phoneActions;
 
   const doneAt = conversation == null ? -1 : doneBeforeTap(conversation);
   const doneLine =
@@ -239,24 +241,21 @@ export function PersonConversation({
             headFirst
             startTitle={guestPhone}
             wrapTitle={guestPhone}
+            action={compactMore ? writing.more : undefined}
             detailActions={
-              (actions || writing.more) && (
+              !compactMore && (
                 <>
-                  {actions}
+                  {phoneActions}
                   {writing.more}
                 </>
               )
             }
             detail={
-              conversation == null ? null : (
-                <>
-                  {headLine != null && (
-                    <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
-                      {headLine}
-                    </Text>
-                  )}
-                </>
-              )
+              headLine != null ? (
+                <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
+                  {headLine}
+                </Text>
+              ) : null
             }
             testID="messages.conversation.back"
           />

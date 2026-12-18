@@ -62,6 +62,17 @@ describe('Guest-page first looks use the same event clock (sc-186366)', () => {
     expect(reached).toMatch(/<Person\b[\s\S]*?timeZone=\{timeZone\}/u);
     expect(reached).toContain('formatEventClock(person.pageSeenAt, timeZone, currentLocale())');
   });
+
+  it('labels the guest-page receipt and marks it delivered once seen', () => {
+    const reached = read('WhoReached.tsx');
+    const receipt = reached.match(
+      /person\.pageSeenAt !== undefined && \(\s*<ReachLineRow\s+line=\{\{([\s\S]*?)\}\}\s*\/>/u,
+    )?.[1];
+
+    expect(receipt, 'the guest-page receipt row').toBeDefined();
+    expect(receipt).toContain("word: t('guestList.conversationTheirPage')");
+    expect(receipt).toContain("mark: person.pageSeenAt === null ? 'none' : 'delivered'");
+  });
 });
 
 describe('Before you come uses the interactive receipt', () => {

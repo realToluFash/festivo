@@ -6536,7 +6536,10 @@ function ReachedList({
                           )}
                           {pageSeen != null && (
                             <li>
+                              <DeliveryMark kind={seenAt == null ? 'none' : 'delivered'} />
                               <span>
+                                <strong>{t('guestList.conversationTheirPage')}</strong>
+                                {' · '}
                                 {seenAt == null
                                   ? t('eventMessages.pageNotSeen')
                                   : t('eventMessages.pageSeenAt', {

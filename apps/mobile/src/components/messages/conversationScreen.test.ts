@@ -50,13 +50,13 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(bar).toContain('{!under && moveAction && right}');
   });
 
-  it('starts the guest title after Back and keeps both actions below it, even when it wraps', () => {
+  it('starts the guest title after Back and keeps actions below a contact line', () => {
     const guest = readFileSync(
       join('src', 'components', 'messages', 'PersonConversation.tsx'),
       'utf8',
     );
     expect(guest).toMatch(
-      /startTitle=\{guestPhone\}\s+wrapTitle=\{guestPhone\}\s+detailActions=\{[\s\S]*?\{actions\}\s+\{writing\.more\}/u,
+      /startTitle=\{guestPhone\}\s+wrapTitle=\{guestPhone\}[\s\S]*?detailActions=\{[\s\S]*?\{phoneActions\}\s+\{writing\.more\}/u,
     );
     expect(bar).toContain('const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl)');
     expect(bar).toMatch(
@@ -68,6 +68,16 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(guest).toMatch(
       /if \(!guestPhone\) return undefined;\s*const later = setTimeout\(\(\) => moveScreenReaderFocus\(headRef\.current\), SETTLED_MS\)/u,
     );
+  });
+
+  it('keeps a lone More actions beside the title when there is no contact line', () => {
+    const guest = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(guest).toContain('const compactMore = headLine == null && !phoneActions');
+    expect(guest).toContain('action={compactMore ? writing.more : undefined}');
+    expect(guest).toMatch(/detailActions=\{\s*!compactMore &&/u);
   });
 
   it('reads the title before the way back, then the line', () => {

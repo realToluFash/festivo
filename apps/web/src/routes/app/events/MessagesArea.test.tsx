@@ -9566,6 +9566,7 @@ describe('Who it reached, per person (sc-3966)', () => {
           json({
             message: {
               ...sentWith({}),
+              untold: [{ guestId: 'g_marta', name: 'Marta Silva' }],
               pageSeen: { g_ada: '2026-10-26T23:25:00Z' },
               deliveries: [
                 {
@@ -9586,9 +9587,15 @@ describe('Who it reached, per person (sc-3966)', () => {
         screen.getByText(name).closest('li')?.querySelector('.mg-person-lines > li')?.textContent;
 
       expect(text('Ada Obi')).toBe('Email · Delivered · 00:21');
-      expect(
-        within(screen.getByText('Ada Obi').closest('li')!).getByText('Seen 00:25'),
-      ).toBeTruthy();
+      for (const [name, status, mark] of [
+        ['Ada Obi', 'Seen 00:25', 'delivered'],
+        ['Marta Silva', 'Not seen yet', 'none'],
+      ] as const) {
+        const row = within(screen.getByText(name).closest('li')!);
+        const page = row.getByText('Their page').closest('li');
+        expect(page?.textContent).toBe(`Their page · ${status}`);
+        expect(page?.querySelector(`.mg-mark.is-${mark}`)).not.toBeNull();
+      }
       expect(text('Kemi Bello')).toMatch(/^Email · Reported as spam · .+16:00$/u);
       expect(text('Olu Bello')).not.toMatch(/\d{2}:\d{2}/u);
       expect(text('Sophie Laurent')).toBe('Email · Not sent · Unsubscribed');
@@ -9654,11 +9661,15 @@ describe('Who it reached, per person (sc-3966)', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
         fireEvent.click(screen.getByRole('menuitemradio', { name: /^Everyone/ }));
         const recipient = screen.getByText('Ada Obi').closest('li')!;
-        expect(within(recipient).getByText(`Seen ${seenTime}`)).toBeTruthy();
+        expect(within(recipient).getByText('Their page').parentElement?.textContent).toBe(
+          `Their page · Seen ${seenTime}`,
+        );
 
         try {
           await act(() => i18next.changeLanguage('fr'));
-          expect(within(recipient).getByText(`Vu à ${seenTime}`)).toBeTruthy();
+          expect(within(recipient).getByText('Sa page').parentElement?.textContent).toBe(
+            `Sa page · Vu à ${seenTime}`,
+          );
         } finally {
           await act(() => i18next.changeLanguage('en'));
         }
