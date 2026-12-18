@@ -12,6 +12,7 @@ use App\Domain\Messaging\Interfaces\ChannelsByPayloadInterface;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
+use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -19,6 +20,8 @@ use App\Domain\Messaging\Sms\FirstTexts;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSenders;
+use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\Messaging\WhatsApp\WhatsAppReminderTemplate;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\AnswerDue;
@@ -31,6 +34,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\UsageLine;
+use App\Enum\WhatsAppCategory;
 use App\Locale\ListJoiner;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
@@ -51,8 +55,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** G3, "We still need your answer" (sc-3974): one a guest a day, on their invitation's channels (sc-112821), its SMS only while the host has ticked it (sc-163997), listing what they still owe that day as it stands when it goes, and never more than four days' for an event. */
-final readonly class AnswerReminder implements NotificationTypeInterface, ChannelsByPayloadInterface, ClosesForGuestsInterface, UsageLineInterface
+/** G3, "We still need your answer" (sc-3974): one a guest a day, on their invitation's channels (sc-112821), its SMS and WhatsApp each only while the host has ticked it (sc-163997, sc-181859), listing what they still owe that day as it stands when it goes, and never more than four days' for an event. */
+final readonly class AnswerReminder implements NotificationTypeInterface, ChannelsByPayloadInterface, ClosesForGuestsInterface, UsageLineInterface, WhatsAppTemplateAtHandOverInterface
 {
     public const string NAME = 'guests.answer_reminder';
 
@@ -71,6 +75,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Channe
         private FirstTexts $firstTexts,
         private ListJoiner $listJoiner,
         private BeforeYouCome $beforeYouCome,
+        private WhatsAppReminderTemplate $whatsAppReminderTemplate,
         private Connection $connection,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
@@ -106,13 +111,24 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Channe
 
     public function channels(): array
     {
-        return [NotificationChannel::Email, NotificationChannel::Sms];
+        return [NotificationChannel::Email, NotificationChannel::Sms, NotificationChannel::WhatsApp];
     }
 
-    /** By email only until the host ticks its SMS (sc-163997), read when it goes. */
+    /** By email, and by SMS and WhatsApp each only once the host ticks it (sc-163997, sc-181859), read when it goes. */
     public function channelsFor(array $payload): array
     {
-        return true === $this->event($payload)?->textsAnswerReminders() ? $this->channels() : [NotificationChannel::Email];
+        $event = $this->event($payload);
+
+        return Vec\filter_nulls([
+            NotificationChannel::Email,
+            true === $event?->textsAnswerReminders() ? NotificationChannel::Sms : null,
+            true === $event?->whatsAppsAnswerReminders() ? NotificationChannel::WhatsApp : null,
+        ]);
+    }
+
+    public function whatsAppAvailableAtHandOver(WhatsAppTemplateMessage $message): ?bool
+    {
+        return $message->name === $this->whatsAppReminderTemplate->name ? $this->whatsAppReminderTemplate->availableAtHandOver($message->language) : true;
     }
 
     /** Waits while paused, and none goes once the event is Finished or deleted (epic 36, §9). */
@@ -242,6 +258,10 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Channe
             return $this->text($event, $guest, $owed, $recipient);
         }
 
+        if (NotificationChannel::WhatsApp === $channel) {
+            return $this->whatsApp($event, $guest, $owed, $locale);
+        }
+
         $replyBy = self::replyDay($event);
         $words = [
             'event' => $event->getName(),
@@ -303,6 +323,40 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Channe
             [AnswerDue::Names] === $owed => [['answer_reminder.names.button', '']],
             default => [['answer_reminder.open', '']],
         };
+    }
+
+    /** @param list<AnswerDue> $owed */
+    private function whatsApp(Event $event, Guest $guest, array $owed, string $locale): RenderedNotification
+    {
+        $words = [
+            'hosts' => [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale),
+            'event' => $event->getName(),
+            'date' => $this->day($event->getStartsAt(), $event, $locale, 'yMMMMd'),
+            'list' => $this->whatsAppList($owed, $locale),
+        ];
+        $template = new WhatsAppTemplateMessage(
+            $this->whatsAppReminderTemplate->name,
+            $locale,
+            Vec\values($words),
+            $guest->getLinkToken() ?? throw new LogicException('A reminder needs the guest\'s page.'),
+            WhatsAppCategory::Utility,
+            categoryConfirmed: true,
+        );
+
+        return new RenderedNotification('', $this->trans('answer_reminder.whatsapp', $words, $locale), whatsApp: $template);
+    }
+
+    /** @param list<AnswerDue> $owed */
+    public function whatsAppList(array $owed, string $locale): string
+    {
+        $items = Vec\unique(Vec\map(AnswerDue::ordered($owed), static fn (AnswerDue $due): string => match ($due) {
+            AnswerDue::Reply => 'reply',
+            AnswerDue::NotSure, AnswerDue::AskAgain => 'not_sure',
+            AnswerDue::Names => 'names',
+            AnswerDue::Meals => 'meals',
+        }));
+
+        return $this->listJoiner->join(Vec\map($items, fn (string $item): string => $this->trans('answer_reminder.whatsapp.item.' . $item, [], $locale)), 'and', $locale);
     }
 
     /** @param list<AnswerDue> $owed */

@@ -24,6 +24,7 @@ use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
+use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventState;
 use App\Domain\Messaging\Model\EventVerdict;
@@ -673,6 +674,22 @@ final class NotificationWorker implements StopsReleasedInterface
             }
         }
 
+        if ($type instanceof WhatsAppTemplateAtHandOverInterface && null !== $rendered->whatsApp) {
+            $available = $type->whatsAppAvailableAtHandOver($rendered->whatsApp);
+
+            if (null === $available) {
+                $this->retryChangeApproval($id, $row, $now);
+
+                return;
+            }
+
+            if (!$available) {
+                $this->emailReminderInstead($id, $now);
+
+                return;
+            }
+        }
+
         $reservation = null;
         $use = null;
         $subsidised = $type instanceof WhatsAppTapNotice && $this->whatsAppSubsidy->hasReservation($id);
@@ -874,6 +891,40 @@ final class NotificationWorker implements StopsReleasedInterface
             ],
             ['recheck' => Types::DATETIME_IMMUTABLE, 'claimed' => Types::DATETIME_IMMUTABLE],
         );
+    }
+
+    /** A reminder's WhatsApp template lost its Utility approval while it waited (sc-181859): emailed instead, unless that day's email already went to them or they have no address. */
+    private function emailReminderInstead(string $id, DateTimeImmutable $now): void
+    {
+        $changed = $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries d
+                SET channel = :email, address = g.email, claimed_until = NULL, held = NULL
+                FROM guests g
+                WHERE d.id = :id AND g.id = d.recipient_id AND d.channel = :whatsapp AND d.status = :pending AND d.claimed_at = :claimed
+                  AND g.email IS NOT NULL AND g.email <> ''
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notification_deliveries e
+                      WHERE e.type = d.type AND e.source_id = d.source_id AND e.recipient_id = d.recipient_id AND e.channel = :email
+                  )
+                SQL,
+            [
+                'email' => NotificationChannel::Email->value,
+                'id' => $id,
+                'whatsapp' => NotificationChannel::WhatsApp->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['claimed' => Types::DATETIME_IMMUTABLE],
+        );
+
+        if (0 < $changed) {
+            $this->guestMessagesChanged->afterDelivery($id);
+
+            return;
+        }
+
+        $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'the template is not approved as Utility in that language', notSent: DeliveryNotSentReason::WhatsAppNoticeUnavailable);
     }
 
     private function textChangeInstead(string $id, Uuid $organisation, string $number, DateTimeImmutable $now): void

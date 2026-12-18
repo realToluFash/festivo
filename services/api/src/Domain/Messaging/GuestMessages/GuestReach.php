@@ -12,6 +12,7 @@ use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Sms\SmsQuietHours;
 use App\Domain\Messaging\Sms\SmsRecipientZoneResolver;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppReminderTemplate;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\DeliveryNotSentReason;
@@ -54,6 +55,7 @@ final readonly class GuestReach
         private EmailSuppressions $emailSuppressions,
         private WhatsAppConsents $whatsAppConsents,
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private WhatsAppReminderTemplate $whatsAppReminderTemplate,
         private EventRepository $eventRepository,
         private Connection $connection,
         private ClockInterface $clock,
@@ -121,7 +123,7 @@ final readonly class GuestReach
     }
 
     /**
-     * An automatic message's deliveries (epic 36, §9; sc-112821): on each offered channel the guest's invitation was delivered on, a channel they have stopped since recorded Not sent with why, and by email when none of those is left, as to a guest Soirely delivered no invitation to. Texts follow the invitation, never a number given later.
+     * An automatic message's deliveries (epic 36, §9; sc-112821): on each offered channel the guest's invitation was delivered on, a channel they have stopped since recorded Not sent with why, and by email when none of those is left, as to a guest Soirely delivered no invitation to. Texts and WhatsApp messages follow the invitation, never a number given later. A WhatsApp message goes only while its template is approved as Utility in the guest's language, and takes the place of a text (sc-181859).
      *
      * @param list<Uuid>                $ids
      * @param list<NotificationChannel> $offered
@@ -141,6 +143,7 @@ final readonly class GuestReach
             $this->texts($found, $emails),
             static fn (PlannedDelivery $text): array => [$text->recipientId->toRfc4122(), $text],
         ));
+        $whatsApps = !Iter\contains($offered, NotificationChannel::WhatsApp) ? [] : $this->reminderWhatsApps($found, $emails);
         $invited = $this->invitedBy($event, $ids);
         $rows = [];
 
@@ -148,9 +151,11 @@ final readonly class GuestReach
             $id = $email->recipientId->toRfc4122();
             $went = $invited[$id] ?? [];
             $text = $texts[$id] ?? null;
+            $whatsApp = Iter\contains($went, NotificationChannel::WhatsApp) ? $whatsApps[$id] ?? null : null;
             $byInvitation = Vec\filter_nulls([
                 Iter\contains($went, NotificationChannel::Email) ? [NotificationChannel::Email, $email] : null,
-                null !== $text && Iter\contains($went, NotificationChannel::Sms) ? [NotificationChannel::Sms, $text] : null,
+                null !== $whatsApp ? [NotificationChannel::WhatsApp, $whatsApp] : null,
+                null !== $text && Iter\contains($went, NotificationChannel::Sms) && true !== $whatsApp?->isQueued() ? [NotificationChannel::Sms, $text] : null,
             ]);
 
             if (!Iter\contains($went, NotificationChannel::Email) && !Iter\any($byInvitation, static fn (array $row): bool => $row[1]->isQueued())) {
@@ -161,6 +166,31 @@ final readonly class GuestReach
         }
 
         return $rows;
+    }
+
+    /**
+     * @param list<PlannedDelivery> $emails
+     *
+     * @return array<string, PlannedDelivery> by guest, each WhatsApp message as whatsApp() plans it; none to a guest whose language the template is not approved in as Utility
+     */
+    private function reminderWhatsApps(Event $event, array $emails): array
+    {
+        $guests = Dict\from_entries(Vec\map(
+            Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($emails, static fn (PlannedDelivery $email): Uuid => $email->recipientId)])),
+            static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
+        ));
+        $planned = [];
+
+        foreach ($this->whatsApp($event, $emails) as $message) {
+            $id = $message->recipientId->toRfc4122();
+            $guest = $guests[$id] ?? null;
+
+            if (null !== $guest && (!$message->isQueued() || $this->whatsAppReminderTemplate->available(GuestLanguage::forMessage($guest)))) {
+                $planned[$id] = $message;
+            }
+        }
+
+        return $planned;
     }
 
     /**
@@ -343,7 +373,7 @@ final readonly class GuestReach
                 'event' => $event->toRfc4122(),
                 'invitation' => GuestMessageKind::Invitation->value,
                 'ids' => Vec\map($ids, static fn (Uuid $id): string => $id->toRfc4122()),
-                'channels' => [NotificationChannel::Email->value, NotificationChannel::Sms->value],
+                'channels' => [NotificationChannel::Email->value, NotificationChannel::Sms->value, NotificationChannel::WhatsApp->value],
                 'sent' => NotificationDeliveryStatus::Sent->value,
                 'bounced' => MailProviderReport::Bounced->value,
             ],

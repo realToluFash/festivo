@@ -103,16 +103,21 @@
     script: |
       {{ $name := index .Request.QueryParams.name 0 }}
       {{ $category := "MARKETING" }}
+      {{ $status := "APPROVED" }}
       {{ if eq $name "soirely_change_notice" }}{{ $category = "UTILITY" }}{{ end }}
+      {{ if eq $name "soirely_answer_reminder" }}{{ $category = "UTILITY" }}{{ end }}
+      {{ if eq $name "soirely_answer_reminder_paused" }}{{ $category = "UTILITY" }}{{ $status = "PAUSED" }}{{ end }}
+      {{ if eq $name "soirely_answer_reminder_disabled" }}{{ $category = "UTILITY" }}{{ $status = "DISABLED" }}{{ end }}
+      {{ if eq $name "soirely_answer_reminder_unapproved" }}{{ $category = "UTILITY" }}{{ $status = "PENDING" }}{{ end }}
       status: 200
       headers:
         Content-Type: [application/json]
       body: >
         {"data": [
-          {"name": "{{ $name }}", "language": "en", "category": "{{ $category }}", "status": "APPROVED"},
-          {"name": "{{ $name }}", "language": "es", "category": "{{ $category }}", "status": "APPROVED"},
-          {"name": "{{ $name }}", "language": "fr", "category": "{{ $category }}", "status": "APPROVED"},
-          {"name": "{{ $name }}", "language": "pt_PT", "category": "{{ $category }}", "status": "APPROVED"}
+          {"name": "{{ $name }}", "language": "en", "category": "{{ $category }}", "status": "{{ $status }}"},
+          {"name": "{{ $name }}", "language": "es", "category": "{{ $category }}", "status": "{{ $status }}"},
+          {"name": "{{ $name }}", "language": "fr", "category": "{{ $category }}", "status": "{{ $status }}"},
+          {"name": "{{ $name }}", "language": "pt_PT", "category": "{{ $category }}", "status": "{{ $status }}"}
         ]}
 
 # Meta refusing every message for the account's payment (sc-45470): a code to a number starting

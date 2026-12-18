@@ -169,6 +169,10 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $answerReminderTexts = false;
 
+    /** Reminders to answer by WhatsApp as well (sc-181859): off until the host ticks it, apart from its SMS. */
+    #[ORM\Column(name: 'answer_reminder_whatsapp', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $answerReminderWhatsApp = false;
+
     /** The host's switch for Before you come's email (sc-4329): it goes only once the event is published, whatever this says. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $beforeYouCome = true;
@@ -444,6 +448,16 @@ class Event implements SoftDeletableInterface
     public function setAnswerReminderTexts(bool $on): void
     {
         $this->answerReminderTexts = $on;
+    }
+
+    public function whatsAppsAnswerReminders(): bool
+    {
+        return $this->answerReminderWhatsApp;
+    }
+
+    public function setAnswerReminderWhatsApp(bool $on): void
+    {
+        $this->answerReminderWhatsApp = $on;
     }
 
     public function sendsBeforeYouCome(): bool

@@ -10,6 +10,7 @@ use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\InvitationRemindersInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Sms\FirstTexts;
+use App\Domain\Messaging\WhatsApp\WhatsAppReminderTemplate;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
@@ -39,6 +40,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         private GuestReach $guestReach,
         private GuestRepository $guestRepository,
         private TextsEstimate $textsEstimate,
+        private WhatsAppReminderTemplate $whatsAppReminderTemplate,
         private FirstTexts $firstTexts,
         private ClockInterface $clock,
     ) {
@@ -59,6 +61,58 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         $credits = $this->remindersWith($event, $this->beforeYouComeTexts($event), true);
 
         return $credits > 0 ? $credits : null;
+    }
+
+    /** The row's Also by WhatsApp figure (sc-181859): on, what its messages will spend; off, what switching it on would add, saved asks included while the main switch is off. 0 for none to show. */
+    public function reminderWhatsApp(Event $event): int
+    {
+        return Iter\reduce($this->whatsAppBySend($event), static fn (int $sum, array $send): int => $sum + $send['credits'], 0);
+    }
+
+    /** Counts this send's WhatsApp guests, and those an earlier send invited by WhatsApp or a saved ask still reminds, only when this send goes by WhatsApp to someone. */
+    public function whatsAppOffer(Event $event, array $whatsApp, array $texts): ?array
+    {
+        $queued = Vec\filter($whatsApp, static fn (PlannedDelivery $message): bool => $message->isQueued() && null !== $message->address);
+
+        if (!$this->answerReminders->isOn($event) || [] === $queued) {
+            return null;
+        }
+
+        $guests = $this->guests(Vec\map($queued, static fn (PlannedDelivery $message): Uuid => $message->recipientId));
+        $usable = Vec\filter($queued, fn (PlannedDelivery $message): bool => isset($guests[$message->recipientId->toRfc4122()]) && $this->whatsAppReminderTemplate->available(GuestLanguage::forMessage($guests[$message->recipientId->toRfc4122()])));
+        $byGuest = [] === $usable ? [] : Dict\map(
+            Dict\filter($this->sendMessages($event, $usable), static fn (array $messages): bool => [] !== $messages),
+            static fn (array $messages): array => Vec\map($messages, static fn (array $message): array => ['number' => $message['number'], 'text' => null]),
+        );
+
+        foreach ($this->whatsAppBySend($event) as $send) {
+            foreach ($send['guests'] as $id => $message) {
+                if (!Iter\any($queued, static fn (PlannedDelivery $one): bool => $one->recipientId->toRfc4122() === $id)) {
+                    $byGuest[$id][] = $message;
+                }
+            }
+        }
+
+        $credits = $this->textsEstimate->credits(Vec\flatten(Vec\values($byGuest)));
+
+        if ($credits <= 0) {
+            return null;
+        }
+
+        $texted = $event->textsAnswerReminders() ? Dict\flip(Vec\map(
+            Vec\filter($texts, static fn (PlannedDelivery $text): bool => $text->isQueued()),
+            static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122(),
+        )) : [];
+        $ids = Vec\map(
+            Vec\filter(Vec\keys($byGuest), static fn (int|string $id): bool => !isset($texted[(string) $id])),
+            static fn (int|string $id): Uuid => Uuid::fromString((string) $id),
+        );
+        $noEmail = Vec\filter(
+            $this->guestReach->deliveries($event->getOrganisation()->getId(), $ids),
+            static fn (PlannedDelivery $email): bool => !$email->isQueued(),
+        );
+
+        return ['credits' => $credits, 'noEmail' => Iter\count($noEmail), 'on' => $event->whatsAppsAnswerReminders()];
     }
 
     /** Counts this send's guests and those an earlier send invited by SMS. */
@@ -172,9 +226,13 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
      */
     public function sends(Event $event): array
     {
+        $whatsApp = $event->whatsAppsAnswerReminders() ? Dict\from_entries(Vec\map(
+            $this->whatsAppBySend($event),
+            static fn (array $send): array => [$send['day'], $send['credits']],
+        )) : [];
         $sends = Vec\map(
             $this->remindersBySend($event, $this->beforeYouComeTexts($event)),
-            static fn (array $send): array => ['row' => AnswerReminders::REMINDERS, 'rules' => $send['rules'], 'day' => $send['day'], 'credits' => $send['credits']],
+            static fn (array $send): array => ['row' => AnswerReminders::REMINDERS, 'rules' => $send['rules'], 'day' => $send['day'], 'credits' => $send['credits'] + ($whatsApp[$send['day']] ?? 0)],
         );
 
         if ($event->sendsBeforeYouCome() && !$this->beforeYouComes->dayWent($event)) {
@@ -205,7 +263,9 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         $uuids = Vec\map($ids, Uuid::fromString(...));
         $numbers = [];
 
-        foreach ($this->guestReach->automatic($event->getId(), $uuids, [NotificationChannel::Email, NotificationChannel::Sms]) as [$channel, $delivery]) {
+        $offered = Vec\filter_nulls([NotificationChannel::Email, NotificationChannel::Sms, $event->whatsAppsAnswerReminders() ? NotificationChannel::WhatsApp : null]);
+
+        foreach ($this->guestReach->automatic($event->getId(), $uuids, $offered) as [$channel, $delivery]) {
             if (NotificationChannel::Sms === $channel && $delivery->isQueued() && null !== $delivery->address) {
                 $numbers[$delivery->recipientId->toRfc4122()] = $delivery->address;
             }
@@ -231,6 +291,62 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
             }
 
             $bySend[] = ['day' => $send['day'], 'rules' => $send['rules'], 'credits' => $this->textsEstimate->credits(Vec\values($messages)), 'guests' => $messages];
+        }
+
+        return $bySend;
+    }
+
+    /**
+     * Each send still to go, saved asks included (sc-1363), with what its WhatsApp messages would take were WhatsApp on (sc-181859): one Utility message a guest a day, at their number's country's rate, to a guest invited by WhatsApp who agreed to it and whose language the template is approved in; none on a day Before you come's paid message reaches them.
+     *
+     * @return list<array{day: string, credits: int, guests: array<string, array{number: string, text: null}>}>
+     */
+    private function whatsAppBySend(Event $event): array
+    {
+        /** @var array<string, list<string>> $owedByDay */
+        $owedByDay = [];
+
+        foreach ($this->answerReminders->ahead($event) as $send) {
+            $owedByDay[$send['day']] = Vec\map(Vec\keys($send['owed']), static fn (int|string $id): string => (string) $id);
+        }
+
+        foreach ($this->answerReminders->savedAsksAhead($event) as $ask) {
+            $owedByDay[$ask['day']] = Vec\unique([...$owedByDay[$ask['day']] ?? [], ...$ask['guests']]);
+        }
+
+        $owedByDay = Dict\sort_by_key($owedByDay);
+        $ids = Vec\unique(Vec\flatten(Vec\values($owedByDay)));
+
+        if ([] === $ids) {
+            return [];
+        }
+
+        $numbers = [];
+
+        foreach ($this->guestReach->automatic($event->getId(), Vec\map($ids, Uuid::fromString(...)), [NotificationChannel::Email, NotificationChannel::WhatsApp]) as [$channel, $delivery]) {
+            if (NotificationChannel::WhatsApp === $channel && $delivery->isQueued() && null !== $delivery->address) {
+                $numbers[$delivery->recipientId->toRfc4122()] = $delivery->address;
+            }
+        }
+
+        $day = BeforeYouComes::day($event);
+        $toldByBeforeYouCome = $this->beforeYouComeTexts($event) ? Dict\flip(Vec\map($this->beforeYouComeTexted($event, false), static fn (array $row): string => $row[1]->recipientId->toRfc4122())) : [];
+        $bySend = [];
+
+        foreach ($owedByDay as $sendDay => $owed) {
+            $messages = [];
+
+            foreach ($owed as $id) {
+                $number = $numbers[$id] ?? null;
+
+                if (null === $number || ($sendDay === $day && isset($toldByBeforeYouCome[$id]))) {
+                    continue;
+                }
+
+                $messages[$id] = ['number' => $number, 'text' => null];
+            }
+
+            $bySend[] = ['day' => $sendDay, 'credits' => $this->textsEstimate->credits(Vec\values($messages)), 'guests' => $messages];
         }
 
         return $bySend;
