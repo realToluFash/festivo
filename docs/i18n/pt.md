@@ -1172,3 +1172,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Comparar planos** (sc-183694). Os nomes **Solo** e **Agency** mantêm a grafia. Em Comparar planos, use «lugar de equipa», como no glossário. A forma `many` leva «de» antes do nome.
 
 - **17 dez. 2026. Interrupção dos SMS numa resposta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). A linha de entrega diz «Enviou STOP por SMS». No editor de resposta, o aviso indica a data e a hora no fuso do evento e explica que enviar START permite voltar a receber SMS. Os comandos mantêm-se em maiúsculas.
+
+- **18 dez. 2026. Retomar a edição após o apagamento de dados** (sc-189520).
+  Apagam-se os dados de um acompanhante e o respetivo lugar continua a contar para o total.
+  As alterações pendentes continuam «no formulário» até clicar em «Guardar».

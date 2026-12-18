@@ -1141,3 +1141,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Comparar planes** (sc-183694). Los nombres **Solo** y **Agency** conservan su grafía. En Comparar planes, «plaza de equipo» sigue el glosario y la forma `many` lleva «de» ante el sustantivo.
 
 - **17 dic. 2026. Baja de SMS en una respuesta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). La línea de entrega dice «Envió STOP por SMS». En el editor, la fecha y la hora locales van entre paréntesis y el texto explica que enviar START permite volver a recibir SMS. Se mantienen las palabras clave en mayúsculas.
+
+- **18 dic. 2026. Recuperar una edición tras el borrado de datos** (sc-189520).
+  Se borran los datos de un acompañante y su plaza sigue contando en el total.
+  Si se conservan cambios pendientes, siguen «en el formulario» hasta pulsar «Guardar».

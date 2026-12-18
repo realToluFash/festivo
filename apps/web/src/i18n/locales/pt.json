@@ -4419,14 +4419,14 @@
     "notSaved": "Não foi guardado. Nada foi alterado. Tente novamente.",
     "erasureRecovery": {
       "conflictLine": "«Usar a guardada» preenche os campos indicados com a versão guardada. «Manter a minha» mantém a sua versão. As restantes alterações ficam no formulário. Para guardar as alterações, clique em «Guardar».",
-      "loading": "As alterações não foram guardadas. Os dados de um acompanhante foram apagados durante a edição. A carregar a versão mais recente deste convidado.",
-      "recovered": "As alterações não foram guardadas. Os dados de um acompanhante foram apagados durante a edição.",
-      "recoveredLine": "Esta é a versão mais recente deste convidado, com as suas outras alterações. Reveja-as e selecione Guardar.",
-      "dropped": "As alterações ao lugar do acompanhante cujos dados foram apagados não foram mantidas. O lugar continua a contar para o total.",
-      "nothing": "Todas as suas alterações diziam respeito ao lugar do acompanhante cujos dados foram apagados. Não há mais nada para guardar.",
-      "failed": "As alterações não foram guardadas e não foi possível carregar a versão mais recente deste convidado.",
-      "failedLine": "Os dados de um acompanhante foram apagados durante a edição. As suas alterações foram mantidas e a opção Guardar fica indisponível até carregar a versão mais recente.",
-      "placesWait": "Os lugares para acompanhantes voltam a aparecer quando a versão mais recente for carregada."
+      "loading": "As alterações não foram guardadas. Os dados de um acompanhante foram apagados enquanto editava a ficha. A carregar a versão mais recente.",
+      "recovered": "As alterações não foram guardadas. Os dados de um acompanhante foram apagados enquanto editava a ficha.",
+      "recoveredLine": "A ficha está atualizada e as restantes alterações continuam no formulário. Reveja-as e clique em «Guardar».",
+      "dropped": "Foram descartadas as alterações ao lugar do acompanhante cujos dados foram apagados. O lugar continua a contar para o total.",
+      "nothing": "Só tinha alterado o lugar do acompanhante cujos dados foram apagados. Não há mais nada para guardar.",
+      "failed": "As alterações não foram guardadas. Não foi possível carregar a versão mais recente da ficha.",
+      "failedLine": "Os dados de um acompanhante foram apagados enquanto editava a ficha. As suas alterações continuam no formulário. Poderá clicar em «Guardar» assim que a ficha estiver atualizada.",
+      "placesWait": "Os lugares para acompanhantes voltam a aparecer assim que a ficha estiver atualizada."
     },
     "keepsLink": "Se alterar o endereço de e-mail ou o número de telemóvel, a ligação do convite continua a ser a mesma.",
     "languageNotSet": "Não definido",
