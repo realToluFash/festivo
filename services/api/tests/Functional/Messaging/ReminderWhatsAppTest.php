@@ -250,6 +250,26 @@ final class ReminderWhatsAppTest extends ApiTestCase
     }
 
     #[Test]
+    public function switchingOffWithAMessageWaitingForCreditsToAGuestWithNoEmailRecordsNoEmailAddress(): void
+    {
+        $gozie = $this->add('Gozie Nnaji', null, '+447700900018', agreed: true);
+        $this->invite(['whatsapp'], ['remindersByWhatsApp' => true]);
+        $this->setCredits(0);
+        $this->sendAt(self::REPLY_DAYS[0]);
+
+        $this->switchWhatsApp(false);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertSame([], self::service(RecordingEmailSender::class)->sent);
+        self::assertSame(
+            [['email', 'failed', 'no_address']],
+            self::connection()->fetchAllNumeric('SELECT channel, status, not_sent_reason FROM notification_deliveries WHERE type = :type AND recipient_id = :gozie', ['type' => AnswerReminder::NAME, 'gozie' => $gozie]),
+            'the same reason as a day fired with WhatsApp already off',
+        );
+    }
+
+    #[Test]
     public function theSwitchIsRefused403WithoutMessagesManageAnd409WhileADraft(): void
     {
         $viewer = $this->member('viewer@ire.events', EventRole::CanView);

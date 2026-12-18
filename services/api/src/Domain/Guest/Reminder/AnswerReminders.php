@@ -15,6 +15,7 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\AnswerDue;
 use App\Enum\AskAgain;
+use App\Enum\DeliveryNotSentReason;
 use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
 use App\Enum\EventStatus;
@@ -331,7 +332,7 @@ final readonly class AnswerReminders implements EventDatesMovedInterface, Remind
         }
     }
 
-    /** A WhatsApp message already fanned out and still waiting, for credits or for 09:00, never goes once WhatsApp is off: it goes by email instead to a guest with an address whose day's email has not gone, and otherwise not at all. */
+    /** A WhatsApp message already fanned out and still waiting, for credits or for 09:00, never goes once WhatsApp is off: it goes by email instead to a guest with an address whose day's email has not gone, is recorded as an email with no address for a guest with none, and otherwise does not go at all. */
     private function emailPendingWhatsApp(Event $event): void
     {
         $parameters = [
@@ -358,6 +359,22 @@ final readonly class AnswerReminders implements EventDatesMovedInterface, Remind
                   )
                 SQL,
             $parameters,
+        );
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries d
+                SET channel = :email, address = NULL, held = NULL, status = :failed, not_sent_reason = :noAddress, finished_at = :now, last_error = NULL
+                FROM guests g
+                WHERE g.id = d.recipient_id
+                  AND d.type = :type AND d.event_id = :event AND d.channel = :whatsapp AND d.status = :pending
+                  AND (d.claimed_until IS NULL OR d.claimed_until < :now)
+                  AND (g.email IS NULL OR g.email = '')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notification_deliveries e
+                      WHERE e.type = d.type AND e.source_id = d.source_id AND e.recipient_id = d.recipient_id AND e.channel = :email
+                  )
+                SQL,
+            [...$parameters, 'failed' => NotificationDeliveryStatus::Failed->value, 'noAddress' => DeliveryNotSentReason::NoAddress->value],
         );
         $this->connection->executeStatement(
             <<<'SQL'
