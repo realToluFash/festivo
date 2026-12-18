@@ -1,7 +1,9 @@
 package expo.modules.escapeasback
 
 import android.content.Context
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
@@ -42,6 +44,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       keysAway.isEnabled = keysUp()
       passing.isEnabled = passes()
       passThrough()
+      if (value && SystemClock.uptimeMillis() - keysBackAfterTap < LATE) passBack()
+      keysBackAfterTap = NEVER
     }
 
   private fun passes() = backBeneath || leaving
@@ -65,6 +69,14 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private val keysWatch = ViewTreeObserver.OnGlobalLayoutListener { keysAway.isEnabled = keysUp() }
 
   private var keysBack = false
+
+  private var lastTap = NEVER
+
+  /**
+   * When a Back spent on the keys came hard after a tap. The tap may be the one that closes the
+   * window, and JS says so only after the Back has been read: that Back was the screen's (qa2 #190851).
+   */
+  private var keysBackAfterTap = NEVER
 
   private var dialog: ComponentDialog? = null
 
@@ -125,11 +137,17 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       // window that took focus is sent the release itself. React Native's Modal closes at either, so
       // one early Back on a menu still opening was heard twice (sc-104924, qa2 #126616).
       if (event.isCanceled && (back || event.keyCode == KeyEvent.KEYCODE_ESCAPE)) return true
+      if (event.action == KeyEvent.ACTION_DOWN) keysBackAfterTap = NEVER
       if (back && event.action == KeyEvent.ACTION_DOWN) keysBack = keysUp()
       if (back && keysBack) {
         if (event.action == KeyEvent.ACTION_UP) {
           keysBack = false
-          hideKeys()
+          if (leaving) {
+            passBack()
+          } else {
+            hideKeys()
+            if (event.downTime - lastTap < LATE) keysBackAfterTap = event.eventTime
+          }
         }
         return true
       }
@@ -137,6 +155,17 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       if (event.action == KeyEvent.ACTION_UP) passBack()
       return true
     }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+      if (event.actionMasked == MotionEvent.ACTION_UP) lastTap = event.eventTime
+      if (event.actionMasked == MotionEvent.ACTION_DOWN) keysBackAfterTap = NEVER
+      return inner.dispatchTouchEvent(event)
+    }
+  }
+
+  private companion object {
+    const val NEVER = Long.MIN_VALUE / 2
+    const val LATE = 1000L
   }
 }
 
