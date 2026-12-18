@@ -913,9 +913,9 @@ export const COMPARE_WORDS = {
     updateMethod: 'Mettre à jour le moyen de paiement',
     moving: (plan: string, date: string) => `Passage à ${plan} le ${date}.`,
     keepUntil: (plan: string, at: string) =>
-      `Pour garder le forfait ${plan}, faites-en la demande avant ${at}.`,
+      `Pour garder le forfait ${plan}, faites-en la demande avant le ${at}.`,
     keepUntilAsk: (plan: string, at: string) =>
-      `Si vous changez d’avis, vous pouvez demander à garder le forfait ${plan} avant ${at}.`,
+      `Si vous changez d’avis, vous pouvez demander à garder le forfait ${plan} avant le ${at}.`,
     renewingGoesAhead: (plan: string, date: string) =>
       `Votre renouvellement est en cours. Le passage au forfait ${plan} aura lieu le ${date}.`,
     keepLate: (plan: string, target: string, date: string) =>

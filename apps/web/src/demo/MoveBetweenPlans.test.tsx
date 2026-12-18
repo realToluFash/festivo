@@ -10,11 +10,11 @@ const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
 const AT = '/demo/settings/plan-and-billing';
 
-async function billing(query: string) {
+async function billing(query: string, title = 'Plan and billing') {
   render(
     <RouterProvider router={createMemoryRouter(routes, { initialEntries: [`${AT}${query}`] })} />,
   );
-  await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
+  await screen.findByRole('heading', { level: 1, name: title }, FIRST_LOAD);
 }
 
 function box(plan: string): HTMLElement {
@@ -120,6 +120,20 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
 
 describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it.each([
+    ['move_down_ask', 'Si vous changez d’avis, vous pouvez demander à garder le forfait Agency'],
+    ['move_scheduled', 'Pour garder le forfait Agency, faites-en la demande'],
+  ])('uses “avant le” before the French cutoff date in %s', async (state, sentenceStart) => {
+    await billing(`?state=${state}&lang=fr`, 'Forfait et facturation');
+
+    expect(
+      await screen.findByText((text) =>
+        text.startsWith(`${sentenceStart} avant le 13 décembre 2026`),
+      ),
+    ).toBeDefined();
+    cleanup();
+  });
 
   it('names the last time to keep Agency in the downgrade and on the scheduled move', async () => {
     await billing('?state=move_down_ask');
