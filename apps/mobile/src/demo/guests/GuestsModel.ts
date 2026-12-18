@@ -212,6 +212,9 @@ export const EDIT_STATES = [
   'otherTooLong',
   'noteTooLong',
   'companionNeeds',
+  'otherTick',
+  'otherDrafts',
+  'otherSaved',
   'editHousehold',
   'editHouseholdRefused',
 ] as const;
@@ -250,6 +253,7 @@ export const ADD_STATES = [
   'androidRefused',
   'languageAdd',
   'addGroupNeeds',
+  'addOtherTick',
   'pasteListNothing',
   ...ADD_CHECK_STATES,
 ] as const;
@@ -1850,6 +1854,9 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'guestNeeds':
     case 'guestNeedsViewer':
     case 'companionNeeds':
+    case 'otherTick':
+    case 'otherDrafts':
+    case 'otherSaved':
       return 'ines';
     case 'languageEdit':
     case 'languageGuestChose':

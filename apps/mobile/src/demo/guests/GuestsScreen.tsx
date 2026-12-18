@@ -21,7 +21,8 @@ import {
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { type AreaBadge, type Behind, EventFrame } from '../events/EventFrame.tsx';
+import { type AreaBadge, type Behind, EventFrame, backToEvents } from '../events/EventFrame.tsx';
+import { backName } from '../events/opener.ts';
 import { OfflineBand } from '../events/EventsList.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -935,7 +936,10 @@ export function GuestsScreen({
       behind={behind}
       phoneBack={
         refreshing != null && inPortuguese
-          ? { label: portuguese('eventNav.overview'), onPress: () => onArea('overview') }
+          ? {
+              label: backName(behind?.screen ?? 'events', portuguese) ?? portuguese('frame.back'),
+              onPress: behind?.onPress ?? backToEvents,
+            }
           : undefined
       }
       besideBack={
