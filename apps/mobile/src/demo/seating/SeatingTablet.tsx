@@ -14,8 +14,9 @@ import {
 import Svg, { Circle, Rect } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
-import { useKeyboardTop } from '../../components/keyboardWatch.ts';
+import { useKeyboardTop, useKeysCover } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
+import { useWindowOrigin } from '../../components/Screen.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import {
   Ask,
@@ -63,7 +64,7 @@ import {
 } from './SeatingModel.ts';
 import { LW } from './SeatingLayouts.ts';
 import { LayoutPreview, LayoutsPanel } from './SeatingLayoutsPanel.tsx';
-import { ArrangePanel, SeatPanel, SectionButtons } from './SeatingPanel.tsx';
+import { ArrangePanel, arrangeShows, SeatPanel, SectionButtons } from './SeatingPanel.tsx';
 import { Sheets } from './SeatingSheets.tsx';
 import {
   ChoiceSheet,
@@ -735,15 +736,16 @@ function RoomArea({
   );
 }
 
+/** What the panel shows: Layouts, the loading shapes, or one of its tabs. */
+function panelShows(m: Seating): 'layouts' | 'loading' | 'arrange' | 'seat' {
+  if (m.load === 'layouts') return 'layouts';
+  if (m.load === 'loading') return 'loading';
+  return m.tab === 'Arrange' || m.load === 'start' ? 'arrange' : 'seat';
+}
+
 /** Add a section is the panel's form: what docks its buttons above the keys on its side. */
 function addingSection(m: Seating): boolean {
-  return (
-    m.load !== 'layouts' &&
-    m.load !== 'loading' &&
-    m.load !== 'start' &&
-    m.tab === 'Arrange' &&
-    m.arrange === 'sectionAdd'
-  );
+  return panelShows(m) === 'arrange' && arrangeShows(m) === 'sectionAdd';
 }
 
 function PanelBody({
@@ -757,13 +759,14 @@ function PanelBody({
   upright: boolean;
   docked?: boolean;
 }) {
-  if (m.load === 'layouts')
+  const shows = panelShows(m);
+  if (shows === 'layouts')
     return (
       <View style={styles.panelGap}>
         <LayoutsPanel m={m} go={go} upright={upright} />
       </View>
     );
-  if (m.load === 'loading')
+  if (shows === 'loading')
     return (
       <View style={styles.panelGap} accessible accessibilityLabel={W.loading}>
         {[44, 24, 18, 44, 24, 52, 52, 52, 52].map((h, i) => (
@@ -788,7 +791,7 @@ function PanelBody({
           testID="seating.tab"
         />
       )}
-      {m.tab === 'Arrange' || m.load === 'start' ? (
+      {shows === 'arrange' ? (
         <ArrangePanel key={m.chosen ?? 'none'} m={m} go={go} docked={docked} />
       ) : (
         <SeatPanel m={m} go={go} />
@@ -995,8 +998,9 @@ export function SeatingTablet({
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
   const keysTop = useKeyboardTop();
   const panelBox = useRef<ViewInstance>(null);
-  const [panelFoot, setPanelFoot] = useState(0);
-  const docked = layout === 'landscape' && keysTop != null && panelFoot > 0 && addingSection(m);
+  const docks = layout === 'landscape' && addingSection(m);
+  const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
+  const docked = docks && keys.cover > 0;
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
@@ -1084,13 +1088,7 @@ export function SeatingTablet({
               <RoomArea m={m} go={go} event={event} style={styles.grow} onHold={setHeld} />
             )}
             {panel && (
-              <View
-                ref={panelBox}
-                style={styles.panel}
-                onLayout={() =>
-                  panelBox.current?.measureInWindow((_, y, __, h) => setPanelFoot(y + h))
-                }
-              >
+              <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
                 <ScrollView
                   style={styles.grow}
                   contentContainerStyle={styles.panelInside}
@@ -1101,10 +1099,7 @@ export function SeatingTablet({
                 </ScrollView>
                 {docked && (
                   <View
-                    style={[
-                      styles.dock,
-                      { marginBottom: Math.max(0, panelFoot - (keysTop ?? panelFoot)) },
-                    ]}
+                    style={[styles.dock, { marginBottom: keys.cover }]}
                     testID="seating.section.dock"
                   >
                     <SectionButtons m={m} go={go} />

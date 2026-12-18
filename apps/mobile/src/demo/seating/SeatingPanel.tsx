@@ -868,12 +868,23 @@ function ChairPanel({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chair:
   );
 }
 
+/** Which of its forms Arrange shows, or the chosen item; the tablet docks Add a section's buttons from this (sc-184323). */
+export function arrangeShows(
+  m: Seating,
+): 'start' | 'roomSettings' | 'sectionAdd' | 'sectionEdit' | 'item' {
+  if (m.load === 'start') return 'start';
+  if (m.arrange === 'roomSettings' || m.arrange === 'sectionAdd' || m.arrange === 'sectionEdit')
+    return m.arrange;
+  return 'item';
+}
+
 /** Arrange: the chosen item's fields, each applying as it is entered; with nothing chosen, the room, Snap to grid, Sections and the legend. */
 export function ArrangePanel({ m, go, docked = false }: { m: Seating; go: Go; docked?: boolean }) {
-  if (m.load === 'start') return <StartForm m={m} go={go} />;
-  if (m.arrange === 'roomSettings') return <RoomSettings m={m} go={go} />;
-  if (m.arrange === 'sectionAdd' || m.arrange === 'sectionEdit')
-    return <SectionForm m={m} go={go} docked={docked} />;
+  const shows = arrangeShows(m);
+  if (shows === 'start') return <StartForm m={m} go={go} />;
+  if (shows === 'roomSettings') return <RoomSettings m={m} go={go} />;
+  if (shows === 'sectionAdd' || shows === 'sectionEdit')
+    return <SectionForm m={m} go={go} docked={docked && shows === 'sectionAdd'} />;
   const it = itemOf(m, m.chosen);
   if (it == null) return <NothingChosen m={m} go={go} />;
   if (m.chair != null && isTable(it)) return <ChairPanel m={m} go={go} it={it} chair={m.chair} />;
