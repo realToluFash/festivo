@@ -316,6 +316,11 @@ describe('What changed names the next payment date with its year (sc-181853)', (
 
     expect(termText('next_date', seen, 'en-GB', london)).toBe('13 December 2026');
     expect(termText('next_date', fresh, 'en-GB', london)).toBe('13 January 2027');
+
+    const auckland = moveClockOf('Pacific/Auckland', '11:15');
+
+    expect(termText('next_date', seen, 'en-GB', auckland)).toBe('14 December 2026');
+    expect(termText('next_date', fresh, 'en-GB', auckland)).toBe('14 January 2027');
   });
 });
 
