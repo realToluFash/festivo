@@ -21,7 +21,7 @@ import {
 
 const LOAD_MS = 900;
 
-const LABELS: Record<Field, string> = {
+export const LABELS: Record<Field, string> = {
   name: GW.fullName,
   greetAs: GW.greetAs,
   email: GW.emailAddress,
@@ -32,7 +32,7 @@ const LABELS: Record<Field, string> = {
   household: HW.invitedAsHousehold,
 };
 
-function shown(values: Values, field: Field, groups: readonly GuestGroup[]): string {
+export function shown(values: Values, field: Field, groups: readonly GuestGroup[]): string {
   const value = (() => {
     switch (field) {
       case 'mobile':
@@ -59,7 +59,7 @@ function shown(values: Values, field: Field, groups: readonly GuestGroup[]): str
   return value.trim() === '' ? GW.none : value;
 }
 
-function namesOf(values: Values, ids: readonly string[]): string {
+export function namesOf(values: Values, ids: readonly string[]): string {
   return values.companions
     .filter((one) => one.id != null && ids.includes(one.id))
     .map((one) => one.name)
@@ -106,24 +106,26 @@ export function useErasedRecovery({
 
   useEffect(() => opened(), []);
 
+  function recover(pending: Elsewhere): void {
+    const at = now.current;
+    const latestGuest = latestOf(at.guest, pending);
+    const current = valuesOf(latestGuest);
+    const got = recoverDraft(at.values, at.base, current);
+
+    onLatest(latestGuest);
+    setBase(current);
+    setValues(got.values);
+    setLatest(current);
+    setDiffers(got.differs);
+    setRenamed(got.renamed);
+    setElsewhere(pending.then ?? null);
+    setRefusal({ at: 'recovered', dropped: got.dropped });
+    focus(got.differs.length + got.renamed.length > 0 ? 'conflict' : 'recovery');
+  }
+
   function load(pending: Elsewhere): void {
     setRefusal({ at: 'loading' });
-    later(LOAD_MS, () => {
-      const at = now.current;
-      const latestGuest = latestOf(at.guest, pending);
-      const current = valuesOf(latestGuest);
-      const got = recoverDraft(at.values, at.base, current);
-
-      onLatest(latestGuest);
-      setBase(current);
-      setValues(got.values);
-      setLatest(current);
-      setDiffers(got.differs);
-      setRenamed(got.renamed);
-      setElsewhere(pending.then ?? null);
-      setRefusal({ at: 'recovered', dropped: got.dropped });
-      focus(got.differs.length + got.renamed.length > 0 ? 'conflict' : 'recovery');
-    });
+    later(LOAD_MS, () => recover(pending));
   }
 
   /** The write as sent: refused while a companion was erased elsewhere, and nothing of it lands. */
@@ -147,6 +149,8 @@ export function useErasedRecovery({
 
   return {
     refused,
+    /** sc-191694: a 412's read found a new erasure, so the draft recovers as a 409 would. */
+    recover,
     recovered: refusal?.at === 'recovered',
     held: waiting || asking,
     placesHidden: waiting,
