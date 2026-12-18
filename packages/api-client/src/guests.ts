@@ -520,6 +520,7 @@ export interface GuestOptOuts {
 /** The whole guest as Edit saves it: each companion kept by `id`, one with no id added, one left out removed. */
 export interface GuestEdit extends Omit<NewGuest, 'companions'> {
   companions: { id?: string | null; fullName?: string | null; needs?: NeedsInput }[];
+  erasedCompanionIds?: string[];
 }
 
 export type NeedsInput = Partial<Omit<GuestNeeds, 'changed'>>;

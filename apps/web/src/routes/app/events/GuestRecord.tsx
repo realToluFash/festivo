@@ -23,7 +23,8 @@ import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
-import { Amber, ReplyMark } from './GuestColumn.tsx';
+import { Amber } from './Amber.tsx';
+import { ReplyMark } from './GuestColumn.tsx';
 
 /** Record a reply (sc-3787), in place of the details: the guest's own three answers, how they told you, and who comes with them; nothing chosen when it opens. */
 export function RecordForm({

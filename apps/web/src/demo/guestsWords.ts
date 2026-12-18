@@ -227,19 +227,8 @@ export const GW = {
   keepEditing: 'Keep editing',
   discard: 'Discard changes',
   notSaved: 'Not saved. Nothing was changed. Try again.',
-  erasedLoading:
-    'Not saved. A companion was erased while you were editing. Loading the latest version of this guest.',
-  erasedRecovered: 'Not saved. A companion was erased while you were editing.',
-  erasedRecoveredLine:
-    'This is the latest version of this guest, with your other changes kept. Check them, then press Save.',
-  erasedDropped:
-    'Your changes to the erased place were not kept. It still counts toward the places.',
-  erasedNothing: 'Your changes were all to the erased place, so there is nothing left to save.',
   erasedConflictLine:
     'Use theirs puts their version of these in the form, and Keep mine keeps yours. Your other changes stay, and nothing is saved until you press Save.',
-  erasedLoadFailed: 'Not saved, and the latest version of this guest did not load.',
-  erasedLoadFailedLine:
-    'A companion was erased while you were editing. Your changes are kept, and Save is off until the latest version loads.',
   erasedPlacesWait: 'Places for companions show again once the latest version loads.',
   tryAgain: 'Try again',
   saved: 'Saved',
