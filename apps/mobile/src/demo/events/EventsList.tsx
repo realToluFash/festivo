@@ -97,14 +97,8 @@ import { sideInsets } from '../../components/bodyEdges.ts';
 import { OfflineBand as ProductOfflineBand } from '../../components/OfflineBand.tsx';
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
-import {
-  BandSlot,
-  HeldAbove,
-  HoldsAbove,
-  ReachBand,
-  useBandHold,
-  useReach,
-} from '../bandHolds/Reach.tsx';
+import { BandSlot, HoldsAbove, useBandHold } from '../../components/OfflineScrollHold.tsx';
+import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -396,32 +390,30 @@ export function EventsList({
       }
     >
       {top}
-      <HeldAbove>
-        <SearchRow
-          offline={offline}
-          field={
-            <SearchField
-              typed={typed}
-              off={offline}
-              width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
-              onTyped={setTyped}
-              onSearch={() => setSearched(typed)}
-              onClear={clearSearch}
-              ref={field}
-            />
-          }
-          filter={
-            <FilterButton
-              ref={filterRef}
-              {...filterWords}
-              wraps={!wide}
-              off={offline}
-              open={menuAt != null}
-              onPress={() => anchorUnder(filterRef, setMenuAt)}
-            />
-          }
-        />
-      </HeldAbove>
+      <SearchRow
+        offline={offline}
+        field={
+          <SearchField
+            typed={typed}
+            off={offline}
+            width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
+            onTyped={setTyped}
+            onSearch={() => setSearched(typed)}
+            onClear={clearSearch}
+            ref={field}
+          />
+        }
+        filter={
+          <FilterButton
+            ref={filterRef}
+            {...filterWords}
+            wraps={!wide}
+            off={offline}
+            open={menuAt != null}
+            onPress={() => anchorUnder(filterRef, setMenuAt)}
+          />
+        }
+      />
       {tile != null && results == null ? (
         <>
           <View style={styles.tileShown}>

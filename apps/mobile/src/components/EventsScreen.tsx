@@ -522,7 +522,9 @@ export function EventsScreen({
   );
   const firstVisit = load.kind === 'loaded' && hasNoEvents(load);
   const underTitle =
-    !reads || load.kind !== 'loaded' ? null : load.refreshing ? (
+    !reads || load.kind !== 'loaded' ? null : !firstVisit ? (
+      <EventsSummary load={load} />
+    ) : load.refreshing ? (
       <Text
         size={tokens.typeBodyPhone.size}
         muted
@@ -532,8 +534,6 @@ export function EventsScreen({
       >
         {t('eventsScreen.refreshing')}
       </Text>
-    ) : !firstVisit ? (
-      <EventsSummary load={load} />
     ) : null;
 
   return (
@@ -568,6 +568,7 @@ export function EventsScreen({
         page={null}
         pageInFront={false}
         pageless
+        holdOfflineScroll="list"
         pageKey=""
         back={{ label: t('eventsScreen.back'), onPress: () => undefined, testID: 'events.back' }}
         spacing={SPACING}

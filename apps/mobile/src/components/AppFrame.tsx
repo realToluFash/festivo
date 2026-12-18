@@ -167,6 +167,8 @@ import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
 import { OfflineBand } from './OfflineBand.tsx';
+import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
+import { measureOfflineBand } from './measureOfflineBand.ts';
 import { sideInsets } from './bodyEdges.ts';
 import { LIST_EDGES, useSideFrame } from './listFrame.ts';
 import { type Stale } from '../offline.ts';
@@ -400,6 +402,7 @@ export function AppFrame({
   );
   const [choosing, setChoosing] = useState(false);
   const [bodyTop, setBodyTop] = useState(0);
+  const [bandMeasure] = useState(measureOfflineBand);
   const [creating, setCreating] = useState(false);
   const pill = useRef<ViewInstance>(null);
   const ownTitle = useRef<TextHandle>(null);
@@ -794,7 +797,15 @@ export function AppFrame({
                       <ScreenTop {...header} stays />
                     </View>
                   )}
-                  <View style={bandOnTop && { paddingTop: insets.top }}>
+                  <View
+                    style={bandOnTop && { paddingTop: insets.top }}
+                    collapsable={false}
+                    onLayout={(event) =>
+                      bandMeasure.resize(
+                        event.nativeEvent.layout.height - (bandOnTop ? insets.top : 0),
+                      )
+                    }
+                  >
                     <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
                   </View>
                   {inEvent != null &&
@@ -857,7 +868,11 @@ export function AppFrame({
                                                       value={sidebar && untitled && !bareList}
                                                     >
                                                       <PausedCard.Provider value={pausedCard}>
-                                                        {children}
+                                                        <OfflineBandMeasure.Provider
+                                                          value={bandMeasure}
+                                                        >
+                                                          {children}
+                                                        </OfflineBandMeasure.Provider>
                                                       </PausedCard.Provider>
                                                     </BellInPane.Provider>
                                                   </UnderTabsProvider>
