@@ -67,7 +67,7 @@ describe('no asks open on Next (sc-59426)', () => {
 
   it('reads No asks open under the given tray in the list when no ask is open', () => {
     expect(block(next, 'List')).toMatch(
-      /<GivenTray tray=\{view\.given\} \/>\}\s*\{view\.given != null && view\.asks\.length === 0 && \(\s*<Text[^>]*testID="next\.noAsks">\s*\{t\('service\.ask\.none'\)\}/u,
+      /\{view\.given != null && withRefusal\(<GivenTray tray=\{view\.given\} \/>, view\.tray == null\)\}\s*\{view\.given != null && view\.asks\.length === 0 && \(\s*<Text[^>]*testID="next\.noAsks">\s*\{t\('service\.ask\.none'\)\}/u,
     );
   });
 });
