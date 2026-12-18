@@ -305,8 +305,8 @@ export function AddGuest({
   );
   const answer = (said: CheckAnswer) => {
     const next = afterAnswer(said);
-    if (next === 'confirmed' && sent != null) {
-      onConfirmed(confirmedGuest(sent, `added-${Date.now()}`));
+    if (next === 'confirmed') {
+      if (sent != null) onConfirmed(confirmedGuest(sent, `added-${Date.now()}`));
       return;
     }
     if (next === 'refused') {
