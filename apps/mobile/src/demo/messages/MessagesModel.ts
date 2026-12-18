@@ -795,6 +795,26 @@ export function followChip(draft: Draft): string {
   return `${words} · ${new Intl.NumberFormat('en-US').format(resultOf(draft).count)}`;
 }
 
+/** A thread that follows up what it already sent: its To is locked. */
+export function followsUp(thread: Thread): boolean {
+  return thread.base != null || thread.earlier.length > 0;
+}
+
+/** Whether the To row stays under the bar; with the keys up only a follow-up's does, as in the product (sc-188197). */
+export function headFixedOf({
+  head,
+  headPinned,
+  keysUp,
+  sideways,
+}: {
+  head: boolean;
+  headPinned: boolean;
+  keysUp: boolean;
+  sideways: boolean;
+}): boolean {
+  return head && (!keysUp || (headPinned && !sideways));
+}
+
 /** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
 export function toWordsOf(draft: Draft): string {
   return draft.audience != null && isRich(draft)
@@ -883,6 +903,8 @@ const BASE: Messages = {
 };
 
 const ALL_CHANNELS = { email: true, sms: true, wa: true };
+/** A follow-up goes by email, whatever its first message went by, as the app's and the web's do (sc-129290). */
+const BY_EMAIL = { email: true, sms: false, wa: false };
 
 const DRAFTED: Partial<Record<MessagesState, Draft>> = {
   write: sampleDraft('write'),
@@ -1343,7 +1365,7 @@ function followAudienceStart(state: FollowAudienceState): Messages {
       ...NEW_THREAD,
       earlier: [{ ...sampleDraft('sent'), to: 'all', audience, book, seen: 41 }],
     },
-    draft: { ...blankDraft(), audience, book, body: FOLLOW_UP },
+    draft: { ...blankDraft(), channels: BY_EMAIL, audience, book, body: FOLLOW_UP },
   };
 }
 
@@ -2246,7 +2268,7 @@ function writtenAfter(m: Messages, base: ManyKey | null): Messages {
     draft: {
       ...blankDraft(),
       to: here.draft.to,
-      channels: here.draft.channels,
+      channels: BY_EMAIL,
       ...(here.draft.audience == null ? {} : { audience: here.draft.audience }),
       ...(here.draft.book == null ? {} : { book: here.draft.book }),
     },
