@@ -251,7 +251,6 @@ export const W = {
 
 export type { ReplyKind };
 
-/** One word for one state, on the row, the group, the filter, the tag and the counts: the guest's own (pm, 7 Nov). */
 /** sc-1291, sc-46343 and sc-187551: where a dated reply came from; none is the guest's page itself. */
 export type ReplyVia =
   | 'emailLink'
@@ -279,6 +278,7 @@ export const SAY_ES = {
   whatsAppReminderLink: 'desde el enlace del recordatorio de WhatsApp',
 };
 
+/** One word for one state, on the row, the group, the filter, the tag and the counts: the guest's own (pm, 7 Nov). */
 export const REPLY_WORD: Record<ReplyKind | 'walkin', string> = {
   coming: 'Coming',
   maybe: 'Not sure yet',
