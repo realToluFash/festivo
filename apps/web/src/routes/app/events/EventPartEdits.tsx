@@ -108,16 +108,14 @@ function useSave(
         : {}),
     };
 
-    if (
-      event.timeZoneFallback &&
-      (changes.startsAt !== undefined ||
-        changes.endsAt !== undefined ||
-        changes.timeZone !== undefined)
-    ) {
-      // The API interprets both wall times in the saved zone unless the patch supplies a zone.
-      changes.timeZone = typed.timeZone;
-      changes.startsAt ??= new Date(event.startsAt).toISOString().slice(0, 19);
-      changes.endsAt ??= new Date(event.endsAt).toISOString().slice(0, 19);
+    if (event.timeZoneFallback) {
+      if (changes.timeZone !== undefined) {
+        changes.startsAt ??= new Date(event.startsAt).toISOString().slice(0, 19);
+        changes.endsAt ??= new Date(event.endsAt).toISOString().slice(0, 19);
+      } else {
+        if (changes.startsAt !== undefined) changes.startsAt += 'Z';
+        if (changes.endsAt !== undefined) changes.endsAt += 'Z';
+      }
     }
 
     if (Object.keys(changes).length === 0) return { kind: 'saved' };
