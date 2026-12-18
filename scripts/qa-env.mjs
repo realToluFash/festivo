@@ -193,7 +193,7 @@ export function browserHostOf(text) {
 export function qaConfig(
   tester = 1,
   address = undefined,
-  { browserHost = null, push = null, realPush = null } = {},
+  { browserHost = null, push = null, realPush = null, project: renamed = null } = {},
 ) {
   const lan = tester === LAN;
   if (!lan && !TESTERS.includes(tester)) {
@@ -203,8 +203,9 @@ export function qaConfig(
     throw new Error('the lan stack is reached at its network address over https: no browser host');
   }
   const host = browserHost ? browserHostOf(browserHost) : null;
+  const worktree = lan ? 'soirely-qa-lan' : tester === 1 ? 'soirely-qa' : `soirely-qa${tester}`;
   const { project, ports, urls, browser, overrides, app } = stackConfig(
-    lan ? 'soirely-qa-lan' : tester === 1 ? 'soirely-qa' : `soirely-qa${tester}`,
+    renamed ?? worktree,
     lan ? LAN_OFFSET : testerOffset(tester),
     lan ? (address ?? lanAddress()) : '127.0.0.1',
     { secure: lan, browserHost: host, shared: lan ? null : 'testers' },
@@ -264,6 +265,7 @@ export function qaConfig(
         },
     realPush: Boolean(realPush),
     project,
+    worktree,
     ports,
     urls,
     android,
@@ -1881,7 +1883,7 @@ function mainCheckout() {
   return dirname(resolve(from, git(['rev-parse', '--git-common-dir'], from)));
 }
 
-function qaWorktree(project = CONFIG.project) {
+function qaWorktree(project = CONFIG.worktree) {
   if (INSTALLED) return resolve(HERE, '../..');
   return process.env.SOIRELY_QA_WORKTREE ?? join(dirname(mainCheckout()), project);
 }
@@ -1970,12 +1972,35 @@ export function startupOptions(command) {
   return command === 'checkout' ? { realPush: null } : {};
 }
 
-export function configFor(tester, root = null, read = readFileSync, { realPush } = {}) {
-  const plain = qaConfig(tester);
+// A tester whose usual compose project cannot start (Docker holds a dead container record for it)
+// names another in SOIRELY_QA_COMPOSE_PROJECT. The worktree keeps its name; the stack gets a fresh database.
+export function composeProjectOverride(tester, env = process.env) {
+  const name = env.SOIRELY_QA_COMPOSE_PROJECT?.trim();
+  if (!name) return null;
+  if (tester === LAN) throw new Error('the lan stack keeps its compose project');
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(name)) {
+    throw new Error(`SOIRELY_QA_COMPOSE_PROJECT ${name} is not a compose project name`);
+  }
+  const taken = [...TESTERS, LAN].find((other) => qaConfig(other).project === name);
+  if (taken !== undefined && taken !== tester) {
+    throw new Error(`SOIRELY_QA_COMPOSE_PROJECT ${name} is the usual project of another stack`);
+  }
+  return name === qaConfig(tester).project ? null : name;
+}
+
+export function configFor(
+  tester,
+  root = null,
+  read = readFileSync,
+  { realPush } = {},
+  env = process.env,
+) {
+  const project = composeProjectOverride(tester, env);
+  const plain = qaConfig(tester, undefined, { project });
   if (!plain.simulated) {
     return qaConfig(tester, undefined, { push: savedLanPush(lanPushFile(), read) });
   }
-  const worktree = root ?? qaWorktree(plain.project);
+  const worktree = root ?? qaWorktree(plain.worktree);
   const browserHost = savedBrowserHost(worktree, read);
   let keys = realPush ?? null;
   if (realPush === undefined) {
@@ -1987,7 +2012,9 @@ export function configFor(tester, root = null, read = readFileSync, { realPush }
     }
     keys = marked ? realPushKeys({ read, asked: false }) : null;
   }
-  return browserHost || keys ? qaConfig(tester, undefined, { browserHost, realPush: keys }) : plain;
+  return browserHost || keys
+    ? qaConfig(tester, undefined, { browserHost, realPush: keys, project })
+    : plain;
 }
 
 function browserHost([asked]) {
@@ -2398,6 +2425,11 @@ function checkout(args) {
   assertQaStack(root);
   pinSharedOverlay(root);
   console.log(`  .env for compose project ${CONFIG.project}`);
+  if (CONFIG.project !== CONFIG.worktree) {
+    console.log(
+      `  ${CONFIG.project} stands in for ${CONFIG.worktree}: a new project, so a fresh QA database; ${CONFIG.worktree}'s database and volumes are kept`,
+    );
+  }
   if (CONFIG.simulated) {
     const marker = join(root, REAL_PUSH_FILE);
     if (realPush) {

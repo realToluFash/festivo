@@ -242,6 +242,7 @@ import {
   defaultBrowserHost,
   savedBrowserHost,
   configFor,
+  composeProjectOverride,
   startupOptions,
   BROWSER_HOST_FILE,
   qrPng,
@@ -8060,5 +8061,36 @@ describe('qa-env proxy', () => {
       expect(proxyEnv(stackWith(null), urls, live)).toEqual({});
       expect(proxyEnv(stackWith(4242), { proxy: null }, live)).toEqual({});
     });
+  });
+});
+
+describe('a renamed compose project (sc-182591)', () => {
+  const named = (name) => ({ SOIRELY_QA_COMPOSE_PROJECT: name });
+
+  it('keeps the usual project, ports and worktree with no override', () => {
+    const config = configFor(3, '/nowhere', () => {
+      throw Object.assign(new Error(), { code: 'ENOENT' });
+    }, { realPush: null }, {});
+    expect(config.project).toBe('soirely-qa3');
+    expect(config.worktree).toBe('soirely-qa3');
+    expect(config.overrides.COMPOSE_PROJECT_NAME).toBe('soirely-qa3');
+    expect(config.ports).toEqual(qaConfig(3).ports);
+  });
+
+  it('renames the project but not the ports or the worktree', () => {
+    const config = configFor(3, '/nowhere', () => {
+      throw Object.assign(new Error(), { code: 'ENOENT' });
+    }, { realPush: null }, named('soirely-qa3b'));
+    expect(config.project).toBe('soirely-qa3b');
+    expect(config.worktree).toBe('soirely-qa3');
+    expect(config.overrides.COMPOSE_PROJECT_NAME).toBe('soirely-qa3b');
+    expect(config.ports).toEqual(qaConfig(3).ports);
+  });
+
+  it('refuses another stack’s project, a bad name, and the lan stack', () => {
+    expect(() => composeProjectOverride(3, named('soirely-qa2'))).toThrow(/another stack/);
+    expect(() => composeProjectOverride(3, named('Bad Name'))).toThrow(/not a compose project/);
+    expect(() => composeProjectOverride('lan', named('x'))).toThrow(/lan/);
+    expect(composeProjectOverride(3, named('soirely-qa3'))).toBeNull();
   });
 });
