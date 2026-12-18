@@ -300,6 +300,7 @@ describe('the demo home draws a page’s boards when its heading is pressed (sc-
     '38 · AI assistance',
     '37 · Billing',
     SIGN_IN,
+    '190493 · App presentation uplift',
     '41 · Marketing site',
   ];
 
