@@ -73,6 +73,15 @@ import { DoneLine } from './GuestsParts.tsx';
 import { liftLine, lifterOf } from '../limitReached/planLift.ts';
 import { CEILING } from '../limitReached/limitRules.ts';
 import { GreetAsField } from './GuestGreetAs.tsx';
+import {
+  type CheckAnswer,
+  type SaveCheck,
+  afterAnswer,
+  checkStartOf,
+  confirmedGuest,
+  holds,
+} from './AddCheck.ts';
+import { HeldAdd } from './AddCheckParts.tsx';
 import { LanguageField } from './GuestLanguage.tsx';
 import {
   CONTACTS,
@@ -219,6 +228,7 @@ export function AddGuest({
   opener,
   onClose,
   onAdded,
+  onConfirmed,
   onFromContacts,
   onPasted,
   picking,
@@ -231,6 +241,8 @@ export function AddGuest({
   opener: Opener;
   onClose: () => void;
   onAdded: (guest: SampleGuest) => void;
+  /** sc-190497: the check found the first submission saved: back on Guests with it listed once. */
+  onConfirmed: (guest: SampleGuest) => void;
   onFromContacts: () => void;
   /** sc-171839: the copied text, once it has a line to read. */
   onPasted: (text: string) => void;
@@ -241,36 +253,69 @@ export function AddGuest({
 }) {
   const paste = usePasteList(onPasted, start === 'pasteListNothing');
   const kept = start === 'addNotAdded' || start === 'addOffline';
+  const [checkStart] = useState(() => checkStartOf(start));
+  const sent = checkStart?.sent ?? null;
+  const [check, setCheck] = useState<SaveCheck | null>(
+    checkStart?.check === 'refused' ? null : (checkStart?.check ?? null),
+  );
+  const held = holds(check);
   const lucas = start === 'languageAdd';
   const [name, setName] = useState(
-    start === 'addDuplicate'
-      ? 'Marta Silva'
-      : kept
-        ? BIMPE.name
-        : lucas
-          ? LUCAS.name
-          : start === 'addGroupNeeds'
-            ? 'Abena Owusu'
-            : start === 'addDiscard'
-              ? BIMPE.name
-              : '',
+    sent != null
+      ? sent.name
+      : start === 'addDuplicate'
+        ? 'Marta Silva'
+        : kept
+          ? BIMPE.name
+          : lucas
+            ? LUCAS.name
+            : start === 'addGroupNeeds'
+              ? 'Abena Owusu'
+              : start === 'addDiscard'
+                ? BIMPE.name
+                : '',
   );
   const [email, setEmail] = useState(
-    start === 'addDuplicate' ? 'm.silva@gmail.com' : kept ? BIMPE.email : lucas ? LUCAS.email : '',
+    sent != null
+      ? sent.email
+      : start === 'addDuplicate'
+        ? 'm.silva@gmail.com'
+        : kept
+          ? BIMPE.email
+          : lucas
+            ? LUCAS.email
+            : '',
   );
   const [greetAs, setGreetAs] = useState('');
   const [language, setLanguage] = useState<GuestLanguage | null>(lucas ? LUCAS.language : null);
   const [choosing, setChoosing] = useState(false);
   const [country, setCountry] = useState(START_COUNTRY);
   const [number, setNumber] = useState(
-    start === 'addRefused' ? '7700 90' : kept ? BIMPE.number : '',
+    sent != null ? sent.number : start === 'addRefused' ? '7700 90' : kept ? BIMPE.number : '',
   );
-  const [companions, setCompanions] = useState<string[]>([]);
+  const [companions, setCompanions] = useState<string[]>(() => [...(sent?.companions ?? [])]);
   const [checked, setChecked] = useState(start === 'addRefused');
   const [same, setSame] = useState(start === 'addDuplicate');
   const [failed, setFailed] = useState<'notAdded' | 'offline' | null>(
-    start === 'addNotAdded' ? 'notAdded' : start === 'addOffline' ? 'offline' : null,
+    start === 'addNotAdded' || checkStart?.check === 'refused'
+      ? 'notAdded'
+      : start === 'addOffline'
+        ? 'offline'
+        : null,
   );
+  const answer = (said: CheckAnswer) => {
+    const next = afterAnswer(said);
+    if (next === 'confirmed' && sent != null) {
+      onConfirmed(confirmedGuest(sent, `added-${Date.now()}`));
+      return;
+    }
+    if (next === 'refused') {
+      setCheck(null);
+      setFailed('notAdded');
+      return;
+    }
+    setCheck(next);
+  };
   const [added, setAdded] = useState<string | null>(start === 'added' ? BIMPE.name : null);
   const [discarding, setDiscarding] = useState(start === 'addDiscard');
   const [gn] = useState(() => addNeedsStart(start, guests));
@@ -395,7 +440,8 @@ export function AddGuest({
     <FocusedScreen
       open={open}
       title={W.addGuest}
-      verb={{ label: W.addGuest, on: true, onPress: () => add(), testID: 'guests.add.do' }}
+      verb={{ label: W.addGuest, on: !held, onPress: () => add(), testID: 'guests.add.do' }}
+      waits={check === 'checking' || check === 'resending'}
       onCancel={() => (changed ? setDiscarding(true) : onClose())}
       cancelTestID="guests.add.cancel"
       opener={opener}
@@ -416,179 +462,197 @@ export function AddGuest({
       }
       testID="guests.add"
     >
-      {added != null && <DoneLine text={say.added(added)} />}
-      {failed === 'notAdded' && <AlertLine text={W.notAdded} />}
-      {failed === 'offline' && (
-        <View style={styles.tight}>
-          <AlertLine text={W.offline} />
-          <AmberLine text={W.offlineLine} />
-        </View>
+      {held && sent != null && check != null && (
+        <HeldAdd
+          check={check}
+          sent={sent}
+          resends={checkStart?.resends ?? false}
+          onCheckAgain={() => setCheck('checking')}
+          onSendAgain={() => setCheck('resending')}
+          onAnswer={answer}
+        />
       )}
-      <View style={styles.tight}>
-        <GuestIntakeWays
-          contacts={
-            <FromContactsButton
-              label={W.fromContacts}
-              onPress={onFromContacts}
-              testID="guests.add.fromContacts"
+      {!held && added != null && <DoneLine text={say.added(added)} />}
+      {!held && failed === 'notAdded' && <AlertLine text={W.notAdded} />}
+      {!held && (
+        <>
+          {failed === 'offline' && (
+            <View style={styles.tight}>
+              <AlertLine text={W.offline} />
+              <AmberLine text={W.offlineLine} />
+            </View>
+          )}
+          <View style={styles.tight}>
+            <GuestIntakeWays
+              contacts={
+                <FromContactsButton
+                  label={W.fromContacts}
+                  onPress={onFromContacts}
+                  testID="guests.add.fromContacts"
+                />
+              }
+              label={W.pasteList}
+              onText={paste.onText}
+              notice={paste.nothing ? W.nothingToPasteList : null}
+              testID="guests.add.pasteList"
             />
-          }
-          label={W.pasteList}
-          onText={paste.onText}
-          notice={paste.nothing ? W.nothingToPasteList : null}
-          testID="guests.add.pasteList"
-        />
-        <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
-          {W.fromContactsLine}
-        </Text>
-        <PasteListDemo onText={paste.onText} />
-      </View>
-      {refused && (
-        <Amber title={null} testID="guests.add.refusedContacts">
-          <AmberLine text={W.refusedContacts} ink />
-        </Amber>
-      )}
-      <OrType />
-      <GuestField
-        label={W.fullName}
-        value={name}
-        onChange={setName}
-        error={errors.name}
-        autoFocus={NAME_FOCUS_STARTS.includes(start)}
-        fieldRef={nameRef}
-        testID="guests.add.name"
-      />
-      <GreetAsField
-        value={greetAs}
-        onChange={setGreetAs}
-        error={errors.greetAs}
-        fieldRef={greetAsRef}
-        testID="guests.add.greetAs"
-      />
-      {group.field}
-      <GuestField
-        label={W.emailAddress}
-        value={email}
-        onChange={setEmail}
-        error={errors.email}
-        optional
-        keyboard="email-address"
-        fieldRef={emailRef}
-        testID="guests.add.email"
-      />
-      <PhoneField
-        country={country}
-        number={number}
-        onCountry={setCountry}
-        onNumber={setNumber}
-        error={errors.phone}
-        fieldRef={numberRef}
-        testID="guests.add.phone"
-      />
-      <LanguageField
-        value={language}
-        chose={null}
-        onOpen={() => setChoosing(true)}
-        testID="guests.add.language"
-      />
-      <NeedsSection
-        title={NW.needs}
-        needs={needs}
-        onChange={setNeeds}
-        open={needsOpen}
-        onToggle={() => setNeedsOpen(!needsOpen)}
-        lines={lines}
-        refs={needsRefs}
-        testID="guests.add.needs"
-      />
-      <View style={styles.tight}>
-        <Legend
-          text={W.companions}
-          line={companions.length === 0 ? say.noneYet(0) : say.ofTen(companions.length)}
-        />
-        {companions.map((c, index) => (
-          <View key={`${index}`} style={styles.companionBlock}>
-            <Field label={say.companionNameOf(index + 1, companions.length)}>
-              <View style={styles.companion}>
-                <View style={styles.grow}>
-                  <TextField
-                    value={c}
-                    placeholder={placeholderOf(companions, name, index)}
-                    autoCapitalize="words"
-                    autoCorrect={false}
-                    onChangeText={(text) =>
-                      setCompanions(companions.map((one, i) => (i === index ? text : one)))
-                    }
-                    accessibilityLabel={say.companionNameOf(index + 1, companions.length)}
-                    testID={`guests.add.companion.${index}`}
-                  />
-                </View>
-                <TextAction
-                  label={W.remove}
-                  onPress={() => {
-                    setCompanions(companions.filter((_, at) => at !== index));
-                    setCompanionNeeds(companionNeeds.filter((_, at) => at !== index));
+            <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
+              {W.fromContactsLine}
+            </Text>
+            <PasteListDemo onText={paste.onText} />
+          </View>
+          {refused && (
+            <Amber title={null} testID="guests.add.refusedContacts">
+              <AmberLine text={W.refusedContacts} ink />
+            </Amber>
+          )}
+          <OrType />
+          <GuestField
+            label={W.fullName}
+            value={name}
+            onChange={setName}
+            error={errors.name}
+            autoFocus={NAME_FOCUS_STARTS.includes(start)}
+            fieldRef={nameRef}
+            testID="guests.add.name"
+          />
+          <GreetAsField
+            value={greetAs}
+            onChange={setGreetAs}
+            error={errors.greetAs}
+            fieldRef={greetAsRef}
+            testID="guests.add.greetAs"
+          />
+          {group.field}
+          <GuestField
+            label={W.emailAddress}
+            value={email}
+            onChange={setEmail}
+            error={errors.email}
+            optional
+            keyboard="email-address"
+            fieldRef={emailRef}
+            testID="guests.add.email"
+          />
+          <PhoneField
+            country={country}
+            number={number}
+            onCountry={setCountry}
+            onNumber={setNumber}
+            error={errors.phone}
+            fieldRef={numberRef}
+            testID="guests.add.phone"
+          />
+          <LanguageField
+            value={language}
+            chose={null}
+            onOpen={() => setChoosing(true)}
+            testID="guests.add.language"
+          />
+          <NeedsSection
+            title={NW.needs}
+            needs={needs}
+            onChange={setNeeds}
+            open={needsOpen}
+            onToggle={() => setNeedsOpen(!needsOpen)}
+            lines={lines}
+            refs={needsRefs}
+            testID="guests.add.needs"
+          />
+          <View style={styles.tight}>
+            <Legend
+              text={W.companions}
+              line={companions.length === 0 ? say.noneYet(0) : say.ofTen(companions.length)}
+            />
+            {companions.map((c, index) => (
+              <View key={`${index}`} style={styles.companionBlock}>
+                <Field label={say.companionNameOf(index + 1, companions.length)}>
+                  <View style={styles.companion}>
+                    <View style={styles.grow}>
+                      <TextField
+                        value={c}
+                        placeholder={placeholderOf(companions, name, index)}
+                        autoCapitalize="words"
+                        autoCorrect={false}
+                        onChangeText={(text) =>
+                          setCompanions(companions.map((one, i) => (i === index ? text : one)))
+                        }
+                        accessibilityLabel={say.companionNameOf(index + 1, companions.length)}
+                        testID={`guests.add.companion.${index}`}
+                      />
+                    </View>
+                    <TextAction
+                      label={W.remove}
+                      onPress={() => {
+                        setCompanions(companions.filter((_, at) => at !== index));
+                        setCompanionNeeds(companionNeeds.filter((_, at) => at !== index));
+                        setCompanionOpen(
+                          companionOpen
+                            .filter((at) => at !== index)
+                            .map((at) => (at > index ? at - 1 : at)),
+                        );
+                      }}
+                      accessibilityLabel={removeNameOf(
+                        companions,
+                        name,
+                        index,
+                        say.companionNameOf(index + 1, companions.length),
+                      )}
+                      testID={`guests.add.companion.${index}.remove`}
+                    />
+                  </View>
+                </Field>
+                <NeedsSection
+                  title={NW.theirNeeds}
+                  needs={companionNeeds[index] ?? NO_NEEDS}
+                  onChange={(next) =>
+                    setCompanionNeeds(
+                      companions.map((_, at) =>
+                        at === index ? next : (companionNeeds[at] ?? NO_NEEDS),
+                      ),
+                    )
+                  }
+                  open={companionOpen.includes(index)}
+                  onToggle={() =>
                     setCompanionOpen(
-                      companionOpen
-                        .filter((at) => at !== index)
-                        .map((at) => (at > index ? at - 1 : at)),
-                    );
-                  }}
-                  accessibilityLabel={removeNameOf(
-                    companions,
-                    name,
-                    index,
-                    say.companionNameOf(index + 1, companions.length),
-                  )}
-                  testID={`guests.add.companion.${index}.remove`}
+                      companionOpen.includes(index)
+                        ? companionOpen.filter((at) => at !== index)
+                        : [...companionOpen, index],
+                    )
+                  }
+                  lines={needsChecked ? needsLines(companionNeeds[index] ?? NO_NEEDS) : {}}
+                  refs={companionRefs(index)}
+                  testID={`guests.add.companion.${index}.needs`}
                 />
               </View>
-            </Field>
-            <NeedsSection
-              title={NW.theirNeeds}
-              needs={companionNeeds[index] ?? NO_NEEDS}
-              onChange={(next) =>
-                setCompanionNeeds(
-                  companions.map((_, at) =>
-                    at === index ? next : (companionNeeds[at] ?? NO_NEEDS),
-                  ),
-                )
-              }
-              open={companionOpen.includes(index)}
-              onToggle={() =>
-                setCompanionOpen(
-                  companionOpen.includes(index)
-                    ? companionOpen.filter((at) => at !== index)
-                    : [...companionOpen, index],
-                )
-              }
-              lines={needsChecked ? needsLines(companionNeeds[index] ?? NO_NEEDS) : {}}
-              refs={companionRefs(index)}
-              testID={`guests.add.companion.${index}.needs`}
-            />
+            ))}
+            {companions.length < 10 && (
+              <TextAction
+                label={W.addCompanion}
+                glyph="plus"
+                onPress={() => setCompanions([...companions, ''])}
+                testID="guests.add.addCompanion"
+              />
+            )}
           </View>
-        ))}
-        {companions.length < 10 && (
-          <TextAction
-            label={W.addCompanion}
-            glyph="plus"
-            onPress={() => setCompanions([...companions, ''])}
-            testID="guests.add.addCompanion"
-          />
-        )}
-      </View>
-      {same && (
-        <Amber title={say.sameName(name.trim())} testID="guests.add.same">
-          <AmberChoices
-            primary
-            first={{ label: W.addAnyway, onPress: () => add(true), testID: 'guests.add.anyway' }}
-            second={{
-              label: W.cancel,
-              onPress: () => setSame(false),
-              testID: 'guests.add.sameCancel',
-            }}
-          />
-        </Amber>
+          {same && (
+            <Amber title={say.sameName(name.trim())} testID="guests.add.same">
+              <AmberChoices
+                primary
+                first={{
+                  label: W.addAnyway,
+                  onPress: () => add(true),
+                  testID: 'guests.add.anyway',
+                }}
+                second={{
+                  label: W.cancel,
+                  onPress: () => setSame(false),
+                  testID: 'guests.add.sameCancel',
+                }}
+              />
+            </Amber>
+          )}
+        </>
       )}
     </FocusedScreen>
   );

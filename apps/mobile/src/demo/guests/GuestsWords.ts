@@ -152,6 +152,18 @@ export const W = {
     'Pick one person or many. Soirely takes only their name, one number and one email.',
   orType: 'or type their details',
   notAdded: 'Not added. Nothing was saved. Try again.',
+  // sc-190497: Add guest when its answer was lost, proposed to [en]
+  checkAgain: 'Check again',
+  sendAgain: 'Send again',
+  checkingLine: 'Your details are kept. Nothing is sent again while it checks.',
+  unconfirmedLine:
+    'Your details are kept. Check again before you add anyone, so nobody is added twice.',
+  sendAgainLine: 'Send again sends these same details once. If they were added, nothing changes.',
+  whatYouSent: 'What you sent',
+  checkDemoTitle: 'Demo only: how Soirely answers',
+  answerAdded: 'It was added',
+  answerRefused: 'It was refused',
+  answerUnknown: 'No answer',
   addAnyway: 'Add anyway',
   choosePeople: 'Choose people',
   searchContacts: 'Search contacts',
@@ -403,6 +415,9 @@ export const say = {
   flaggedLine: (name: string) =>
     `Someone who opened ${name}’s link told us it was not meant for them. The reply is unchanged. Replace the link so the old one stops working, then send ${name} the new one.`,
   added: (name: string) => `${name} added.`,
+  checking: (name: string) => `Checking whether ${name} was added…`,
+  sendingAgain: (name: string) => `Sending ${name} again…`,
+  unconfirmed: (name: string) => `Could not confirm whether ${name} was added`,
   tooShort: (country: string) =>
     `That number looks too short for ${country}. Check it and try again.`,
   tooLong: (country: string) =>
