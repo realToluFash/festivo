@@ -188,7 +188,7 @@ final readonly class GuestAnswers
             if ($replied || $chose) {
                 $this->guestReplyRecorder->replied($guest, $previous);
 
-                if (GuestReplySource::WhatsAppButton === $source) {
+                if (GuestReplySource::WhatsAppButton === $source || GuestReplySource::WhatsAppReminderButton === $source) {
                     $this->replyReceipts->cancel($guest);
                 } else {
                     $this->replyReceipts->changed($guest, null !== $recorded);
