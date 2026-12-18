@@ -36,7 +36,7 @@ export const NOTICE_STATES = [
   { key: 'severalSendersAlike', name: 'Two alike senders, without guests.manage' },
   {
     key: 'severalSendersTimed',
-    name: 'Email and SMS senders, both with times, without guests.manage',
+    name: 'Email and SMS senders, neither timed, without guests.manage',
   },
   {
     key: 'severalSendersAlikeUntimed',

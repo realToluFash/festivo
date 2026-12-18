@@ -703,7 +703,6 @@ export function latestSenderOf(senders: readonly Sender[]): number {
   );
 }
 
-/** Without guests.manage the sender has no address to show (AC 27), so its channel names it, numbered in the conversation's order when another sender would read the same (#175588). */
 function alikeOf(sender: Sender, senders: readonly Sender[]): readonly Sender[] {
   return senders.filter(
     (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
@@ -722,6 +721,7 @@ function senderLine(sender: Sender, senders: readonly Sender[]): string {
   return numbered && sender.last != null ? sayNotice.senderLast(line, sender.last) : line;
 }
 
+/** Without guests.manage the sender has no address to show (AC 27), so its channel names it, numbered in the conversation's order when another sender would read the same (#175588). */
 function senderTitle(sender: Sender, senders: readonly Sender[]): string {
   if (sender.address != null) return sender.address;
 
