@@ -51,3 +51,36 @@ describe('where a reply came from: WhatsApp (sc-46343)', () => {
     });
   });
 });
+
+describe('where a reply came from: the WhatsApp reminder (sc-187551)', () => {
+  const of = (state: Parameters<typeof guestsAt>[0], key: string) => {
+    const guest = guestsAt(state).find((one) => one.key === key);
+    if (guest == null) throw new Error(`no ${key}`);
+    return replyLine(guest, 'en-US', REPLY_BY);
+  };
+
+  it('names the reminder’s button and the reminder’s link', () => {
+    expect(of('replyFromReminderButton', 'kwame')).toBe(
+      'Not coming · replied Nov 3 · from the WhatsApp reminder button',
+    );
+    expect(of('replyFromReminderLink', 'sophie')).toBe(
+      'Coming · replied Oct 12 · from the WhatsApp reminder link',
+    );
+  });
+
+  it('says both in Spanish, the longest translation', () => {
+    expect(of('replyFromReminderButtonEs', 'kwame')).toBe(
+      'No viene · respondió el 3 nov · desde el botón del recordatorio de WhatsApp',
+    );
+    expect(of('replyFromReminderLinkEs', 'sophie')).toBe(
+      'Viene · respondió el 12 oct · desde el enlace del recordatorio de WhatsApp',
+    );
+  });
+
+  it('opens on the guest whose answer it shows', () => {
+    expect(guestOf('replyFromReminderButton')).toBe('kwame');
+    expect(guestOf('replyFromReminderButtonEs')).toBe('kwame');
+    expect(guestOf('replyFromReminderLink')).toBe('sophie');
+    expect(guestOf('replyFromReminderLinkEs')).toBe('sophie');
+  });
+});
