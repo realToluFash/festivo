@@ -12,7 +12,6 @@ import { useTranslation } from 'react-i18next';
 import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SeatReceipt } from '../../components/assistant/SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
   SEAT_SMALL_TEXT_SIZE,
@@ -34,6 +33,7 @@ import type { Party } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
 import { StateMark } from '../seating/SeatingParts.tsx';
 import { useAssistant } from './AssistantState.tsx';
+import { SeatReceiptWords } from './SeatReceiptWords.tsx';
 import { AA, workingLine } from './assistantModel.ts';
 import {
   type Card,
@@ -595,7 +595,7 @@ export function SeatTalk({ seat }: { seat: SeatAssist }) {
             <View style={styles.answer}>
               <CardView card={seat.card} seat={seat} off={off} wide={width >= 600} />
               {seat.said != null && (
-                <SeatReceipt
+                <SeatReceiptWords
                   words={seat.said.words}
                   undoLabel={(seat.start.fr ? SP_FR : SP).undo}
                   onUndo={seat.said.key != null ? seat.undo : null}
