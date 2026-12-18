@@ -723,6 +723,7 @@ export function AppFrame({
     kind,
     entries,
     inEvent: inEvent != null,
+    eventArea: inEvent?.area,
     bare: inEvent?.bare === true,
     title,
     titleRef: frameTitle,
@@ -1082,6 +1083,7 @@ interface FrameHeaderProps {
   besideBack: BesideBackNode;
   entries: readonly NavEntry[];
   inEvent: boolean;
+  eventArea: EventPlace | undefined;
   title: string;
   titleRef: RefObject<TextHandle | null> | undefined;
   /** A tapped switch of organisation, which takes screen reader focus to the title. */
@@ -1353,6 +1355,7 @@ function FrameHeader({
   kind,
   entries,
   inEvent,
+  eventArea,
   bare,
   title,
   titleRef,
@@ -1479,7 +1482,12 @@ function FrameHeader({
   }
 
   const eventBackAndBell = (
-    <EventHeaderRow back={backHidden ? undefined : back} cap={cap} beside={besideBack} />
+    <EventHeaderRow
+      key={eventArea}
+      back={backHidden ? undefined : back}
+      cap={cap}
+      beside={besideBack}
+    />
   );
 
   // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the assistant's unavailable line under it, then the area pills, no organisation pill (sc-30413, sc-3983).

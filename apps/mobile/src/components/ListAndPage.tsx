@@ -31,6 +31,7 @@ import { useSystemBack } from './useSystemBack.ts';
 
 export interface ListAndPageSpacing {
   phone: StyleProp<ViewStyle>;
+  phonePage?: StyleProp<ViewStyle>;
   tabletPortrait: StyleProp<ViewStyle>;
   /** Around the heading and both columns on a tablet on its side. */
   landscape: ViewStyle & { paddingHorizontal: number };
@@ -144,6 +145,7 @@ export function ListAndPage<Item = never>({
     : kind === 'phone'
       ? spacing.phone
       : spacing.tabletPortrait;
+  const pageColumn = kind === 'phone' ? (spacing.phonePage ?? column) : column;
   const topStyle = spacing.settingsTitle ? titleFoot(column) : undefined;
 
   return (
@@ -196,7 +198,7 @@ export function ListAndPage<Item = never>({
               holdOfflineScroll={holdOfflineScroll === 'page' && page != null}
               style={styles.fill}
               contentContainerStyle={
-                inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? column)
+                inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? pageColumn)
               }
             >
               {!landscape && pageInFront && <FrameTop style={topStyle} />}

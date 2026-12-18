@@ -23,6 +23,7 @@ use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
+use App\Domain\Messaging\Interfaces\RendersForDeliveryInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
 use App\Domain\Messaging\Model\Audience;
@@ -642,8 +643,8 @@ final class NotificationWorker implements StopsReleasedInterface
         $collapsed = null === $collapseKey ? [] : $this->claimCollapsible($row, $collapseKey, $now);
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
-        $rendered = $type instanceof GuestMessageNotice
-            ? $type->renderGuestMessage($channel, $recipient, $payloads, deliveryId: $id)
+        $rendered = $type instanceof RendersForDeliveryInterface
+            ? $type->renderForDelivery($channel, $recipient, $payloads, $id)
             : $type->render($channel, $recipient, $payloads);
         $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
 
@@ -758,7 +759,7 @@ final class NotificationWorker implements StopsReleasedInterface
             try {
                 $reservation = $this->usageMeter->reserve($organisation, $use);
             } catch (ReservationRefused) {
-                $subsidised = $type instanceof WhatsAppTapNotice && null !== $use->country
+                $subsidised = $type instanceof WhatsAppTapNotice && null !== $use->country && $type->mayBeSubsidised(self::dict($row['payload']))
                     && $this->whatsAppSubsidy->reserve($id, $organisation, $use->country, $now);
 
                 if (!$subsidised) {

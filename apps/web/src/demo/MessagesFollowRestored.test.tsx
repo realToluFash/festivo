@@ -23,6 +23,12 @@ async function refused(): Promise<void> {
   await screen.findByText(REFUSAL, {}, WAIT);
 }
 
+function sectionOf(id: string): string | null | undefined {
+  const row = document.querySelector(`[data-row="${id}"]`);
+
+  return row?.closest('.mg-section')?.querySelector('.mg-section-head')?.firstChild?.textContent;
+}
+
 function gone(): Promise<void> {
   return waitFor(() => expect(screen.queryByText(REFUSAL)).toBeNull(), WAIT);
 }
@@ -77,6 +83,36 @@ describe('Undo elsewhere brings a refused follow-up back (sc-187954)', () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  it('rests Parking in Done while nobody is left, as the product does', SLOW, async () => {
+    await refused();
+
+    expect(sectionOf('parking')).toBe('Done');
+    expect(document.querySelector('[data-row="parking"]')?.textContent).not.toMatch(/Not reached/u);
+    expect(screen.queryByRole('button', { name: 'Mark as done' })).toBeNull();
+
+    await gone();
+
+    await waitFor(() => expect(sectionOf('parking')).toBe('Needs you'), WAIT);
+  });
+
+  it('keeps focus on the Parking row as it moves back to Needs you', SLOW, async () => {
+    await refused();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(REFUSAL), WAIT);
+
+    const row = document.querySelector<HTMLElement>('[data-row="parking"]');
+
+    if (row == null) throw new Error('no Parking row');
+    row.focus();
+
+    await gone();
+
+    await waitFor(() => expect(sectionOf('parking')).toBe('Needs you'), WAIT);
+    await waitFor(
+      () => expect(document.activeElement?.getAttribute('data-row')).toBe('parking'),
+      WAIT,
+    );
+  });
+
   it(
     'reaches Messages while another conversation is open, and Parking opens on the draft',
     SLOW,
@@ -86,9 +122,8 @@ describe('Undo elsewhere brings a refused follow-up back (sc-187954)', () => {
 
       const rows = within(screen.getByRole('region', { name: 'Messages' })).getAllByRole('link');
       const other = rows.find((row) => row.getAttribute('href')?.endsWith('?c=ines'));
-      const parking = rows.find((row) => row.getAttribute('href')?.endsWith('?c=parking'));
 
-      if (other == null || parking == null) throw new Error('no Parking row and another beside it');
+      if (other == null) throw new Error('no conversation beside Parking');
       fireEvent.click(other);
       await gone();
       const moved = document.activeElement;
@@ -96,6 +131,9 @@ describe('Undo elsewhere brings a refused follow-up back (sc-187954)', () => {
       await new Promise((done) => window.setTimeout(done, RESTORED_AFTER_MS + 500));
       expect(document.activeElement).toBe(moved);
 
+      const parking = document.querySelector('[data-row="parking"]');
+
+      if (parking == null) throw new Error('no Parking row');
       fireEvent.click(parking);
       const field = await screen.findByRole('textbox', { name: 'Message' }, WAIT);
 

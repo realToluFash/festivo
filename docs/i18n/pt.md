@@ -50,6 +50,13 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Lembretes de resposta por WhatsApp** (sc-187570, sc-181859). Na revisão do envio,
+  «Enviar também lembretes de resposta por WhatsApp». A estimativa menciona o WhatsApp mesmo
+  com a opção já selecionada. Em Mensagens automáticas, «Também por WhatsApp» usa a estimativa
+  comum «Cerca de … créditos». Durante o cálculo, usar `briefing.working`. Se a estimativa
+  estiver indisponível, indicar esse estado. Se for zero, omitir a estimativa. O aviso
+  `savedAsk_*` indica a data no fuso horário do evento e aplica-se a todos os canais.
+
 - **Resposta individual em Mensagens** (sc-188083, `web|mobile:eventMessages.onGuestPage`). A etiqueta por baixo da resposta é «Na página do convidado». Nas mensagens de grupo mantém-se «Na página de cada um».
 
 - **Avisos registados em A quem chegou** (sc-187811). O estado vazio abrange os avisos pessoais

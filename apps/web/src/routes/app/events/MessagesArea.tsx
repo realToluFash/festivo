@@ -1437,6 +1437,7 @@ export function MessagesArea({
             <Rows
               eventId={event.id}
               timeZone={event.timeZone}
+              focus={focus}
               conversations={conversations}
               people={personList}
               manyRows={manyRows}
@@ -2133,6 +2134,7 @@ type DraftRow = {
 function Rows({
   eventId,
   timeZone,
+  focus,
   conversations,
   people,
   manyRows,
@@ -2146,6 +2148,7 @@ function Rows({
 }: {
   eventId: string;
   timeZone: string;
+  focus: ReturnType<typeof useDeskFocus>['focus'];
   conversations: readonly Conversation[];
   people: readonly PersonRow[];
   manyRows: ReadonlyMap<string, MessageConversationRow>;
@@ -2159,6 +2162,21 @@ function Rows({
 }) {
   const { t } = useTranslation();
   const now = useServerNow();
+  const removedFocus = useRef<string | null>(null);
+  const trackRow = useCallback((button: HTMLButtonElement | null) => {
+    if (button == null) return;
+    return () => {
+      if (button === document.activeElement) removedFocus.current = button.dataset.focus ?? null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const key = removedFocus.current;
+    removedFocus.current = null;
+    if (key != null && document.activeElement === document.body)
+      focus(key, { stay: true, onlyIfBodyFocused: true });
+  });
+
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) =>
     conversationSection(one, manyRows.get(`message:${one.id}`));
@@ -2287,6 +2305,7 @@ function Rows({
     return (
       <li key={conversation.id}>
         <button
+          ref={trackRow}
           type="button"
           className={on ? 'mg-row is-on' : 'mg-row'}
           aria-label={[title, line, when, tag?.word, reachTag]

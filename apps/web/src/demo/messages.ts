@@ -784,6 +784,11 @@ export function parkingLeft(inbox: Inbox): number {
   return Math.max(0, PARKING_OF - (inbox.parkingGone ?? 0));
 }
 
+/** sc-187954: Parking's guests not reached, none once nobody is left on the list, so Parking then rests in Done as the product has it. */
+export function parkingUnreached(inbox: Inbox): readonly Unreached[] {
+  return parkingLeft(inbox) === 0 ? [] : inbox.unreached;
+}
+
 /** sc-174692: Parking's receipt counts only the guests still on the list; the demo's gone guests were among those reached. */
 export function parkingReach(inbox: Inbox, unreached: readonly Unreached[]): Reach {
   return reachFrom(Math.max(parkingLeft(inbox), unreached.length), PARKING_SEEN, unreached);
@@ -5465,7 +5470,7 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
             }),
       ),
       last == null ? PARKING.row : last.at,
-      inbox.unreached.length === 0
+      parkingUnreached(inbox).length === 0
         ? null
         : { kind: 'waiting', word: filled(MW.notReached, { count: inbox.unreached.length }) },
     );
@@ -5638,7 +5643,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
       ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
         (id) => id !== arrived && here(id) && !inbox.done.includes(id) && !answeredOf(inbox, id),
       ),
-      ...(here('parking') && inbox.unreached.length > 0 && !marked('parking')
+      ...(here('parking') && parkingUnreached(inbox).length > 0 && !marked('parking')
         ? (['parking'] as const)
         : []),
       ...(here('receipts') && !marked('receipts') ? (['receipts'] as const) : []),
@@ -5671,7 +5676,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
       sentToRow(id, groups),
     ),
   );
-  if (here('parking') && inbox.unreached.length === 0 && !marked('parking'))
+  if (here('parking') && parkingUnreached(inbox).length === 0 && !marked('parking'))
     done.push(rowOf(inbox, 'parking', groups));
   if (here('auto')) done.push(autoSentRow(inbox));
   if (here('invite')) done.push(rowOf(inbox, 'invite', groups));

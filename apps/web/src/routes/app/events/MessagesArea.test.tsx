@@ -793,6 +793,7 @@ describe('Messages at a desk (sc-3942)', () => {
     ['check', 'on the conversation row'],
     ['send', 'on the refusal'],
     ['send', 'on the conversation row'],
+    ['send', 'on Automatic messages'],
     ['send', 'in another composer'],
   ])('reopens the draft after a refused %s with focus %s', async (stage, focusAt) => {
     const first = { ...SENT, follows: null };
@@ -818,12 +819,31 @@ describe('Messages at a desk (sc-3942)', () => {
       },
       'GET /api/events/ev_1/messages/m_1': () =>
         json({ message: { ...first, followUpRecipients } }),
+      'GET /api/events/ev_1/conversations': () =>
+        json({
+          waiting: followUpRecipients,
+          notMatched: 0,
+          conversations: [
+            {
+              key: 'message:m_1',
+              kind: 'message',
+              messageId: 'm_1',
+              at: first.sentAt,
+              section: followUpRecipients === 0 ? 'done' : 'needsYou',
+              tag: followUpRecipients === 0 ? null : 'notReached',
+              notReached: followUpRecipients,
+              done: null,
+            },
+          ],
+        }),
       'POST /api/events/ev_1/messages/check': () =>
         stage === 'check' ? refusal() : json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
       'POST /api/events/ev_1/messages': refusal,
     });
 
-    const conversation = await screen.findByRole('button', { name: /Dinner starts at seven/ });
+    const rowName = /Dinner starts at seven/;
+    const needsYou = await screen.findByRole('region', { name: 'Needs you' });
+    const conversation = within(needsYou).getByRole('button', { name: rowName });
     fireEvent.click(conversation);
     fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
       target: { value: 'P' },
@@ -855,7 +875,11 @@ describe('Messages at a desk (sc-3942)', () => {
       stage === 'send' ? 1 : 0,
     );
 
-    if (focusAt === 'on the conversation row') conversation.focus();
+    const done = await screen.findByRole('region', { name: 'Done' });
+    const refusedRow = within(done).getByRole('button', { name: rowName });
+    const automatic = screen.getByRole('link', { name: /Automatic messages/ });
+    if (focusAt === 'on the conversation row') refusedRow.focus();
+    if (focusAt === 'on Automatic messages') automatic.focus();
     if (focusAt === 'in another composer') {
       fireEvent.click(screen.getByRole('button', { name: 'New' }));
       const subject = await screen.findByRole('textbox', { name: /Subject/ });
@@ -863,7 +887,9 @@ describe('Messages at a desk (sc-3942)', () => {
     }
     followUpRecipients = 1;
     act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({}));
-    if (focusAt === 'in another composer') fireEvent.click(conversation);
+    const restoredSection = await screen.findByRole('region', { name: 'Needs you' });
+    const restoredRow = within(restoredSection).getByRole('button', { name: rowName });
+    if (focusAt === 'in another composer') fireEvent.click(restoredRow);
 
     const restored = await screen.findByRole('textbox', {
       name: 'Message',
@@ -876,7 +902,8 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(send.getAttribute('aria-disabled')).not.toBe('true');
     expect(screen.queryByText(detail)).toBeNull();
     expect(screen.queryByText(description)).toBeNull();
-    if (focusAt === 'on the conversation row') expect(document.activeElement).toBe(conversation);
+    if (focusAt === 'on the conversation row') expect(document.activeElement).toBe(restoredRow);
+    if (focusAt === 'on Automatic messages') expect(document.activeElement).toBe(automatic);
     if (focusAt === 'in another composer') expect(document.activeElement).not.toBe(restored);
     if (focusAt === 'on the refusal') {
       expect(document.activeElement).toBe(restored);

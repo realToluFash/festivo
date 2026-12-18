@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type Pending = { key: string; stay: boolean };
+type FocusOptions = { stay?: boolean; onlyIfBodyFocused?: boolean };
+type Pending = { key: string } & FocusOptions;
 
 /** Focus moves to the `[data-focus]` element `focus` names once it is in `root` and out of `inert`, trying again on every render, on `shown`, and whenever `root`'s content changes, so a pane that loads its own heading still receives it. With `stay`, focus lands without scrolling to it, for a pane whose host has scrolled away (sc-149332). */
 export function useDeskFocus<T extends HTMLElement>() {
@@ -8,8 +9,8 @@ export function useDeskFocus<T extends HTMLElement>() {
   const pending = useRef<Pending | null>(null);
   const [, setFocusTick] = useState(0);
 
-  const focus = useCallback((key: string, { stay = false }: { stay?: boolean } = {}) => {
-    pending.current = { key, stay };
+  const focus = useCallback((key: string, options?: FocusOptions) => {
+    pending.current = { key, ...options };
     setFocusTick((n) => n + 1);
   }, []);
   const shown = useCallback(() => {
@@ -38,7 +39,11 @@ export function useDeskFocus<T extends HTMLElement>() {
 
 function land(root: HTMLElement, pending: { current: Pending | null }): boolean {
   if (pending.current == null) return true;
-  const { key, stay } = pending.current;
+  const { key, stay = false, onlyIfBodyFocused } = pending.current;
+  if (onlyIfBodyFocused && document.activeElement !== document.body) {
+    pending.current = null;
+    return true;
+  }
 
   const target = [...root.querySelectorAll<HTMLElement>(`[data-focus="${key}"]`)].find(
     (element) => element.closest('[hidden], [inert]') == null,
