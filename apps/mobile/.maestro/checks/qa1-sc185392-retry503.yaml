@@ -1,0 +1,49 @@
+# sc-185392 (qa1) regression: a Cancel refused while the countdown runs: the connection line, then Cancel again (proxy back on) restores.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get(PROXY_URL + '/__ctl/off')}
+- evalScript: ${'failCancel=on'.split(',').forEach(function (m) { if (m && m != 'none') http.get(PROXY_URL + '/__ctl/' + m) })}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 300
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- hideKeyboard
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 9…'
+    timeout: 40000
+- tapOn:
+    point: ${CANCEL_AT}
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: messages.notCancelled
+    timeout: 5000
+- takeScreenshot: retry503-connection-line
+- evalScript: ${http.get(PROXY_URL + '/__ctl/off')}
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 10000
+- takeScreenshot: retry503-cancelled

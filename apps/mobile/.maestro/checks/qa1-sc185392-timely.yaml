@@ -1,0 +1,44 @@
+# sc-185392 (qa1) regression: a timely Cancel restores the follow-up with the banner.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get(PROXY_URL + '/__ctl/off')}
+- evalScript: ${''.split(',').forEach(function (m) { if (m && m != 'none') http.get(PROXY_URL + '/__ctl/' + m) })}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 300
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- hideKeyboard
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) [5-8]…'
+    timeout: 40000
+- tapOn:
+    id: messages.countdown.cancel
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 10000
+- takeScreenshot: timely-cancelled
+- assertVisible: '.*${TAG}.*'
+- assertNotVisible:
+    id: messages.cancelUnconfirmed
