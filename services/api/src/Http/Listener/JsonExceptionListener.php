@@ -16,6 +16,7 @@ use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Symfony\Contracts\Translation\TranslatableInterface;
 use Throwable;
 
 #[AsEventListener(event: KernelEvents::EXCEPTION, priority: -64)]
@@ -79,7 +80,7 @@ final readonly class JsonExceptionListener
     /**
      * The framework's own message is English and quotes the address back, so it is never sent.
      *
-     * @return array{0: string, 1: array<string, int|string>}
+     * @return array{0: string, 1: array<string, int|string|TranslatableInterface>}
      */
     private function detailOf(Throwable $e, ErrorCode $code, Request $request): array
     {
