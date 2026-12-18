@@ -18,7 +18,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible: { id: 'service.tab.next' }
 - takeScreenshot: replay-queued-product
-- extendedWaitUntil: { visible: '{{t:night.sent}}', timeout: 75000 }
+- extendedWaitUntil: { visible: '{{t:service.fresh.connected}}', timeout: 75000 }
 - extendedWaitUntil: { visible: '{{t:service.notSent.heading}}', timeout: 40000 }
 - assertVisible: '{{t:service.notSent.trayNotYours}}'
 - assertVisible: { id: 'service.tab.next' }
