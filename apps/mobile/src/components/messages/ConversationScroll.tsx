@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-nat
 
 import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { afterMount } from '../afterMount.ts';
 
 export function ConversationScroll({
   whole,
@@ -20,24 +21,20 @@ export function ConversationScroll({
   const scroll = useRef<ScrollViewInstance>(null);
   const viewport = useRef(0);
   const transcriptFoot = useRef<number | null>(null);
-  const landed = useRef(false);
-  const pending = useRef<number | null>(null);
+  const initialPositionKept = useRef(false);
+  const cancelLanding = useRef<(() => void) | null>(null);
 
-  useEffect(
-    () => () => {
-      if (pending.current != null) cancelAnimationFrame(pending.current);
-    },
-    [],
-  );
+  useEffect(() => () => cancelLanding.current?.(), []);
 
   const land = () => {
-    if (landed.current || pending.current != null) return;
-    if (whole && (viewport.current === 0 || transcriptFoot.current == null)) return;
-    pending.current = requestAnimationFrame(() => {
-      pending.current = null;
-      if (landed.current || scroll.current == null) return;
-      landed.current = true;
+    if (initialPositionKept.current || cancelLanding.current != null || viewport.current === 0)
+      return;
+    if (whole && transcriptFoot.current == null) return;
+    cancelLanding.current = afterMount(() => {
+      cancelLanding.current = null;
+      if (initialPositionKept.current || scroll.current == null) return;
       if (whole && transcriptFoot.current != null) {
+        initialPositionKept.current = true;
         scroll.current.scrollTo({
           y: bottomScrollOffset(transcriptFoot.current, viewport.current),
           animated: false,
@@ -59,11 +56,11 @@ export function ConversationScroll({
         keyboardDismissMode={whole ? 'interactive' : 'none'}
         onLayout={(event) => {
           viewport.current = event.nativeEvent.layout.height;
-          if (whole) land();
+          land();
         }}
         onContentSizeChange={land}
         onScrollBeginDrag={() => {
-          landed.current = true;
+          initialPositionKept.current = true;
         }}
         testID={testID}
       >
