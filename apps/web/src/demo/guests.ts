@@ -1323,7 +1323,7 @@ export function erasedHouseholds(list: readonly Guest[]): Guest[] {
         ...one,
         companions: [
           { id: 'tariq-hassan-c1', name: 'Amira Hassan', reply: 'coming' },
-          { id: 'tariq-hassan-c2', name: '   ', reply: 'coming' },
+          { id: 'tariq-hassan-c2', name: '', reply: 'coming' },
           erased('tariq-hassan-c3'),
         ],
       };
@@ -1338,7 +1338,7 @@ export function erasedMidEdit(state: string): EditStart {
     { id: 'tariq-hassan-c1', name: amira, needs: NO_NEEDS },
     {
       id: 'tariq-hassan-c2',
-      name: state === 'erasedBothConflict' ? 'Yusuf Hassan' : '   ',
+      name: state === 'erasedBothConflict' ? 'Yusuf Hassan' : '',
       needs: NO_NEEDS,
     },
     { id: 'tariq-hassan-c3', name: bilal, needs: NO_NEEDS },
@@ -1386,7 +1386,7 @@ export function erasurePendingHousehold(list: readonly Guest[]): Guest[] {
           ...one,
           companions: [
             { id: 'tariq-hassan-c1', name: 'Amira Hassan', reply: 'coming' },
-            { id: 'tariq-hassan-c2', name: '   ', reply: 'coming' },
+            { id: 'tariq-hassan-c2', name: '', reply: 'coming' },
             { id: 'tariq-hassan-c3', name: 'Bilal Hassan', reply: 'coming' },
           ],
         }
