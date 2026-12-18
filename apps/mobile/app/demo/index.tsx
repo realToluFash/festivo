@@ -18,6 +18,7 @@ import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
 import { COSTS_BOARDS } from '../../src/demo/costs/CostsModel.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
+import { REQUIRED_FIELDS_BOARDS } from '../../src/demo/requiredFields/RequiredFieldsBoards.ts';
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
@@ -451,6 +452,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'The phone’s tab bars on a 320dp Android phone, every word whole (sc-99214)',
     boards: NARROW_BARS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Required fields · the mark and what Save is missing (sc-190500)',
+    boards: REQUIRED_FIELDS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
