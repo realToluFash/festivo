@@ -561,7 +561,11 @@ function TextsInset({
         </View>
       </View>
       {texts.credits != null && (
-        <View style={styles.coinLine} onLayout={measured('estimate')} testID={`auto.${id}.credits`}>
+        <View
+          style={[styles.coinLine, !beside && styles.coinBelow]}
+          onLayout={measured('estimate')}
+          testID={`auto.${id}.credits`}
+        >
           <Glyph name="coin" size={16} ink={tokens.colorInk} weight={2.2} />
           <Text size={14} weight="semibold" style={styles.figures}>
             {texts.credits}
@@ -712,12 +716,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   paidName: { flexGrow: 1, flexShrink: 1 },
-  coinLine: {
-    flexDirection: 'row',
-    alignSelf: 'flex-start',
-    alignItems: 'center',
-    gap: tokens.spaceXs,
-  },
+  coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  coinBelow: { alignSelf: 'flex-start' },
   sheetActions: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   why: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   whyMark: { paddingTop: 1 },
