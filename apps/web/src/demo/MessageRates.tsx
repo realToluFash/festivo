@@ -1,3 +1,4 @@
+import { formatLongDate } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 
 import { Dialog, TextAction } from '../components/SettingsParts.tsx';
@@ -6,11 +7,11 @@ import { CountryPicker } from './CountryPicker.tsx';
 import type { Lang } from './credits.ts';
 import {
   type Load,
+  ORG_ZONE,
   PROVIDER_PAGES,
   RATES_WORDS,
   type Rate,
   type RatesStart,
-  longDay,
   ratesOf,
   ruleFigures,
 } from './messageRates.ts';
@@ -149,7 +150,7 @@ function RateRow({
       {rate.changes.length > 0 && (
         <ul className="mr-changes">
           {rate.changes.map((change) => {
-            const day = longDay(change.from, locale);
+            const day = formatLongDate(change.from, locale, ORG_ZONE);
 
             return (
               <li key={change.from} className="mr-change">

@@ -1,7 +1,8 @@
+import { shortTimeZoneName } from '@soirely/domain';
 /** sc-3930: a plan's hard limit, or the ceiling, refused where the work is made, as LimitReached.dc.html draws it. */
 
 import { askLiftsAt, liftsAtWords } from './askLimited.ts';
-import { writtenTime, zoneName } from './clock.ts';
+import { writtenTime } from './clock.ts';
 import { type Lifter, type OrgPlan, PLAN_NAME, allowsOn, liftLine, lifterOf } from './planLift.ts';
 
 export const LIMITS = [
@@ -112,7 +113,7 @@ export function untilOf(endsAt: string, timeZone: string): string {
     timeZone,
   }).format(last);
 
-  return `${date} at ${writtenTime(last, 'en-GB', timeZone)} ${zoneName(last, timeZone)}`;
+  return `${date} at ${writtenTime(last, 'en-GB', timeZone)} ${shortTimeZoneName(last, timeZone)}`;
 }
 
 /** The board's English, from The refusal and its dated sections. Lines no AC words are the drawing's, for [en]. */
