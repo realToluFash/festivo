@@ -5299,6 +5299,11 @@ export function checkOrientation({ ORIENT: orient }) {
   throw new Error(`ORIENT=${orient} is no Maestro orientation: use ${ORIENTATIONS.join(', ')}`);
 }
 
+export function checkKeyTo({ KEYTO: keyTo }) {
+  if (keyTo == null || keyTo === 'off' || keyTo === 'on') return;
+  throw new Error(`KEYTO=${keyTo} is neither off nor on`);
+}
+
 export function parseBatch(args) {
   const positional = [];
   let languages = ['any'];
@@ -5311,11 +5316,12 @@ export function parseBatch(args) {
   const [name, ...checks] = positional;
   if (!name || checks.length === 0 || languages.length === 0) {
     throw new Error(
-      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [SSO=true] [--lang en,es] [--cold]`',
+      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [SSO=true] [KEYTO=off] [--lang en,es] [--cold]`',
     );
   }
   const vars = parseVars(args);
   checkOrientation(vars);
+  checkKeyTo(vars);
   return { name, checks, languages, vars, cold: args.includes('--cold') };
 }
 
@@ -5770,9 +5776,13 @@ function pressEndOnEmulator() {
     throw new Error('adb could not press End');
 }
 
-export const keyboardShown = (dump) => /\bmInputShown=true\b/.test(dump ?? '');
+export function keyboardShown(dump) {
+  const shown = /\bmInputShown=(true|false)\b/.exec(dump ?? '');
+  if (!shown) throw new Error('dumpsys input_method names no mInputShown');
+  return shown[1] === 'true';
+}
 
-// Back closes a shown keyboard and leaves the screen; with none shown it would leave the screen (sc-186075).
+// Back closes a shown keyboard and keeps the screen; with none shown it goes back a screen (sc-186075).
 export function hideKeysOnEmulator({ adb = (args) => adbOut(androidTools(), args) } = {}) {
   const dump = adb(['shell', 'dumpsys', 'input_method']);
   if (dump === null) throw new Error('adb could not read the keyboard state');

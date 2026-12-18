@@ -2931,6 +2931,14 @@ describe('an ORIENT', () => {
     expect(() => parseBatch(['tour', 'home', 'ORIENT=LANDSCAPE'])).toThrow(/LANDSCAPE_LEFT/);
   });
 
+  it('refuses a KEYTO that is neither off nor on', () => {
+    expect(() => parseBatch(['tour', 'home', 'KEYTO=OFF'])).toThrow(
+      'KEYTO=OFF is neither off nor on',
+    );
+    for (const keyTo of ['off', 'on'])
+      expect(parseBatch(['tour', 'home', `KEYTO=${keyTo}`]).vars.KEYTO).toBe(keyTo);
+  });
+
   it("takes Maestro's own four, a lowercase label and none at all", () => {
     for (const orient of [
       'PORTRAIT',
@@ -4303,7 +4311,7 @@ describe('the batch helper', () => {
     }
   });
 
-  it('hides the Android keyboard only while it is shown, and refuses iOS', async () => {
+  it('routes /hide-keys on Android and refuses it on iOS', async () => {
     const hideKeys = vi.fn(() => true);
     const android = await helperFor('running', undefined, { onAndroid: true, hideKeys });
     const ios = await helperFor('running', undefined, { onAndroid: false, hideKeys });
@@ -4330,6 +4338,9 @@ describe('the batch helper', () => {
     expect(hideKeysOnEmulator({ adb: on('  mInputShown=true\n') })).toBe(true);
     expect(calls.at(-1)).toContain('KEYCODE_BACK');
     expect(() => hideKeysOnEmulator({ adb: () => null })).toThrow('read the keyboard state');
+    expect(() => hideKeysOnEmulator({ adb: on('  mServedView=null\n') })).toThrow(
+      'names no mInputShown',
+    );
   });
 
   it('asks for the keyboard to be hidden before each check only when told to', () => {
@@ -5732,6 +5743,40 @@ describe('a check that runs a sibling check', () => {
     } finally {
       rmSync(source, { recursive: true, force: true });
       rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it('hides the keys before a check only on Android with KEYTO=off', () => {
+    const source = mkdtempSync(join(tmpdir(), 'qa-source-'));
+    mkdirSync(join(source, 'checks'));
+    writeFileSync(join(source, 'checks', 'home.yaml'), 'appId: x\n---\n- tapOn: a\n');
+    const hides = (onAndroid, keyTo) => {
+      const target = mkdtempSync(join(tmpdir(), 'qa-batch-'));
+      try {
+        composeBatch(source, target, {
+          checks: ['home'],
+          languages: ['any'],
+          cold: false,
+          catalogues: {},
+          email: 'qa@soirely.test',
+          onAndroid,
+          keyTo,
+        });
+        const checks = join(target, '_checks');
+        return readdirSync(checks).some((file) =>
+          readFileSync(join(checks, file), 'utf8').includes('/hide-keys'),
+        );
+      } finally {
+        rmSync(target, { recursive: true, force: true });
+      }
+    };
+    try {
+      expect(hides(true, 'off')).toBe(true);
+      expect(hides(true, undefined)).toBe(false);
+      expect(hides(true, 'on')).toBe(false);
+      expect(hides(false, 'off')).toBe(false);
+    } finally {
+      rmSync(source, { recursive: true, force: true });
     }
   });
 

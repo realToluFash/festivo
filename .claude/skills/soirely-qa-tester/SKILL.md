@@ -427,7 +427,7 @@ node .qa/bin/qa-env.mjs account --two-factor             # the same, two-factor 
 node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in no organisation
 node .qa/bin/qa-env.mjs account --second-owner           # --ready, and a second account an Owner of it (add --two-factor)
 node .qa/bin/qa-env.mjs account --role member             # --ready, and a second account joined as owner, administrator or member; a Member reads no events until added with POST /api/events/{id}/people
-node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [--lang en,es] [--ipad | --se | --android]
+node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [KEYTO=off] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
 node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
@@ -474,6 +474,8 @@ sign-ins inside one 30-second step wait for the next, as the API refuses a code 
 Pass `SSO=true` when the account's email is at a company domain signed in through its identity
 provider: the sign-in then waits for the single sign-on handoff and fails loudly if it never comes.
 Leave it off for any other account.
+Pass `KEYTO=off` on Android to close a keyboard left up before each check starts; `KEYTO=on`
+or none leaves it alone, iOS ignores it, and any other value is refused.
 On the web, where no batch types for you, `code` prints the next code to type, waiting for
 a fresh step if a batch has just used this one; type it at once, as it lasts the rest of its step.
 
