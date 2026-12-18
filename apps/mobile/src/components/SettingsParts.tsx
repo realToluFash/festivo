@@ -344,7 +344,12 @@ export function Pair({
 }
 
 /** A back's word sized by `backWordSize`, measured; the room is relearned when Refreshing… comes or goes beside it (sc-68778) or a turn changes the window or its frame (sc-90463), and a room learned stepped down is dropped once the word is remeasured (sc-74113). */
-export function useBackWord(word: string, back: BackSizing, besideShown = false) {
+export function useBackWord(
+  word: string,
+  back: BackSizing,
+  besideShown = false,
+  { fullSize = false } = {},
+) {
   const { width: windowWidth } = useWindowDimensions();
   const key = `${back.full}|${word}`;
   const [width, setWidth] = useState<{ key: string; width: number } | null>(null);
@@ -357,7 +362,8 @@ export function useBackWord(word: string, back: BackSizing, besideShown = false)
   } | null>(null);
   const measured = width?.key === key ? width.width : null;
   const known = room?.key === roomKey && backRoomStands(back, room, measured) ? room.width : null;
-  const size = measured == null || known == null ? back.full : backWordSize(back, measured, known);
+  const size =
+    fullSize || measured == null || known == null ? back.full : backWordSize(back, measured, known);
 
   return {
     size,
@@ -423,46 +429,40 @@ export function NameOrBack({
   place,
   plain,
   onPress,
+  off,
+  fullSize = false,
   besideShown = false,
   testID,
 }: {
   place: string | null;
   plain: string;
   onPress: () => void;
+  off?: boolean | undefined;
+  fullSize?: boolean;
   besideShown?: boolean;
   testID?: string;
 }) {
+  const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const back = pillBack(backScale(fontScale, useContext(TitleCap)));
-  const name = useBackWord(place ?? plain, back, besideShown);
-  const short = useBackWord(plain, back, besideShown);
+  const name = useBackWord(place ?? plain, back, besideShown, { fullSize: true });
+  const short = useBackWord(plain, back, besideShown, { fullSize });
 
-  if (place != null && nameOrBack(back, name.word, name.room) === 'name')
-    return (
-      <>
-        {name.measure}
-        <BackPill
-          place={place}
-          back={back}
-          size={back.full}
-          onPress={onPress}
-          onLayout={name.onLayout}
-          testID={testID}
-        />
-      </>
-    );
+  const shown = place != null && nameOrBack(back, name.word, name.room) === 'name';
+  const heard = fullSize && place != null ? t('frame.backTo', { place }) : plain;
 
   return (
     <>
       {place != null && name.measure}
-      {short.measure}
+      {!shown && !fullSize && short.measure}
       <BackPill
-        place={plain}
-        heard={plain}
+        place={shown ? place : plain}
+        heard={shown ? undefined : heard}
+        off={off}
         back={back}
-        size={short.size}
+        size={shown || fullSize ? back.full : short.size}
         onPress={onPress}
-        onLayout={short.onLayout}
+        onLayout={shown ? name.onLayout : fullSize ? undefined : short.onLayout}
         testID={testID}
       />
     </>

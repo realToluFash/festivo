@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 
 import { tokens } from '../theme/tokens.ts';
 import { AssistantRows, assistantGoesUnder, widthOf } from './AssistantRows.tsx';
@@ -19,7 +20,7 @@ interface FrameBackProps {
 }
 
 export function EventHeaderRow({
-  back,
+  back: action,
   cap,
   beside,
 }: {
@@ -27,6 +28,18 @@ export function EventHeaderRow({
   cap: number | null;
   beside: BesideBackNode;
 }) {
+  const { t } = useTranslation();
+  const plain = t('frame.back');
+  const back =
+    action == null
+      ? undefined
+      : {
+          ...action,
+          orBack: action.orBack ?? {
+            place: action.label === plain ? null : action.label,
+            plain,
+          },
+        };
   const assistant = useEventAssistant();
   const fromNone = useWayBackToNone();
   const [room, setRoom] = useState(0);
@@ -37,14 +50,14 @@ export function EventHeaderRow({
     visible &&
     back != null &&
     assistantGoesUnder({ room, sides: 0, back: backWidth, assistant: assistantWidth });
-  const shortBack =
-    back?.orBack == null ? back : { ...back, orBack: { ...back.orBack, place: null } };
+  const shortBack = back == null ? undefined : { ...back, orBack: { ...back.orBack, place: null } };
   const bell = <BellButton withAssistant={false} />;
   const backInTopRow = under && !givesWay(beside);
   const besideShown = shownBeside(beside);
   const backPill = back != null && (
     <FrameBack
       key={under ? 'back-beside-bell' : 'back'}
+      fullSize
       back={back}
       cap={cap}
       besideShown={besideShown}
@@ -63,7 +76,13 @@ export function EventHeaderRow({
           importantForAccessibility="no-hide-descendants"
         >
           <View style={styles.naturalBack} onLayout={widthOf(setBackWidth)}>
-            <FrameBack back={shortBack} cap={cap} besideShown={false} testID="frame.back.measure" />
+            <FrameBack
+              back={shortBack}
+              cap={cap}
+              besideShown={false}
+              testID="frame.back.measure"
+              fullSize
+            />
           </View>
         </View>
       )}
@@ -102,11 +121,13 @@ export function FrameBack({
   cap,
   besideShown,
   testID = 'frame.back',
+  fullSize = false,
 }: {
   back: FrameBackProps;
   cap: number | null;
   besideShown: boolean;
   testID?: string;
+  fullSize?: boolean;
 }) {
   return (
     <TitleCap.Provider value={cap}>
@@ -114,6 +135,8 @@ export function FrameBack({
         <NameOrBack
           place={back.orBack.place}
           plain={back.orBack.plain}
+          off={back.off}
+          fullSize={fullSize}
           onPress={back.onPress}
           besideShown={besideShown}
           testID={testID}

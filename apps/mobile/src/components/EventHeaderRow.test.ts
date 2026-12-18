@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { LayoutChangeEvent } from 'react-native';
 import { expect, it, vi } from 'vitest';
 
-import { backScale, backWordSize, pillBack, pillWidth } from '../layout/focusedHeader.ts';
+import { backScale, pillBack, pillWidth } from '../layout/focusedHeader.ts';
 import { titleSize } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame, type InsideEvent } from './AppFrame.tsx';
@@ -17,6 +17,7 @@ const openBell = vi.fn();
 const openAssistant = vi.fn();
 const phone = { width: 375, height: 667 };
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
+let shortBackLabel = 'Back';
 
 const layoutElement = (
   tag: string,
@@ -25,17 +26,20 @@ const layoutElement = (
     testID,
     onLayout,
     onPress,
+    accessibilityLabel,
   }: {
     children: ReactNode;
     testID?: string;
     onLayout?: LayoutHandler;
     onPress?: () => void;
+    accessibilityLabel?: string;
   },
 ) =>
   createElement(
     tag,
     {
       'data-testid': testID,
+      'aria-label': accessibilityLabel,
       onClick: onPress,
       ref: (node: HTMLElement | null) => {
         if (node != null && onLayout != null) layout.set(node, onLayout);
@@ -50,7 +54,18 @@ vi.mock('react-native', () => ({
   Pressable: (props: Parameters<typeof layoutElement>[1]) => layoutElement('button', props),
   useWindowDimensions: () => ({ ...phone, fontScale: 2 }),
 }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: { place: string }) => {
+      if (key === 'frame.back') return shortBackLabel;
+      if (key === 'frame.backTo')
+        return shortBackLabel === 'Retour'
+          ? `Retour à ${values?.place}`
+          : `Back to ${values?.place}`;
+      return key;
+    },
+  }),
+}));
 vi.mock('../layout/useLayout.ts', () => ({
   useWindowFrame: () => phone,
   useLayout: () => ({ kind: 'phone', ...phone }),
@@ -191,6 +206,12 @@ function measure(element: HTMLElement, width: number) {
   act(() => onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } } }));
 }
 
+function measureShortWord(back: HTMLElement, word: string, width: number) {
+  const preceding = back.previousElementSibling;
+  if (preceding instanceof HTMLElement && preceding.dataset.testid === `measure.${word}`)
+    measure(preceding, width);
+}
+
 it.each([
   { room: 335, nameWidth: 170, under: false, backLabel: 'Back' },
   { room: 290, nameWidth: 170, under: true, backLabel: 'Upcoming events' },
@@ -248,7 +269,14 @@ it.each([
       const back = button('frame.back');
       const bell = button('frame.bell');
       const assistant = button('assistant.open');
+      measureShortWord(back, 'Back', 200);
+      const backRoom = under ? room - tokens.sizeHit - tokens.spaceSm : room - 220;
+      if (backLabel === 'Back') measure(back, backRoom);
       expect(back.textContent).toBe(backLabel);
+      expect(back.getAttribute('aria-label')).toBe('Back to Upcoming events');
+      expect(back.querySelector('span')?.getAttribute('data-text-size')).toBe(
+        String(pillBack(backScale(2, null)).full),
+      );
       expect(bell.textContent).toBe('Bell');
       const controls = Array.from(header.querySelectorAll('button')).filter(
         (control) => control !== measurement,
@@ -274,7 +302,11 @@ it.each([
   },
 );
 
-it('keeps Back in place while Seating refreshes and remounts its label at a new fitted size', () => {
+it.each([
+  { destination: 'Overview', short: 'Back', refresh: 'Refreshing…' },
+  { destination: 'Aperçu', short: 'Retour', refresh: 'Actualisation…' },
+])('keeps $short at full size while Seating refreshes', ({ destination, short, refresh }) => {
+  shortBackLabel = short;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const goBack = vi.fn();
   const container = document.createElement('div');
@@ -284,7 +316,7 @@ it('keeps Back in place while Seating refreshes and remounts its label at a new 
     act(() =>
       root.render(
         createElement(EventHeaderRow, {
-          back: { label: 'Overview', onPress: goBack },
+          back: { label: destination, onPress: goBack },
           cap: 43,
           beside,
         }),
@@ -299,11 +331,13 @@ it('keeps Back in place while Seating refreshes and remounts its label at a new 
     const assistant = container.querySelector<HTMLButtonElement>('[data-testid="assistant.open"]')!;
 
     measure(header, 335);
-    measure(measured.parentElement!, 265);
-    measure(assistant.parentElement!, 160);
+    measure(measured.parentElement!, 92);
+    measure(assistant.parentElement!, 230);
 
     const backButton = () =>
       container.querySelector<HTMLButtonElement>('[data-testid="frame.back"]')!;
+    measure(container.querySelector<HTMLElement>(`[data-testid="measure.${destination}"]`)!, 200);
+    measure(backButton(), 220);
     const back = backButton();
     const bell = container.querySelector('[data-testid="frame.bell"]');
     expect(back.parentElement).toBe(header);
@@ -311,39 +345,36 @@ it('keeps Back in place while Seating refreshes and remounts its label at a new 
     expect(header.nextElementSibling?.getAttribute('data-testid')).toBe('event.assistant.under');
 
     const sizing = pillBack(backScale(2, 43));
-    const wordWidth = 200;
-    const expectFittedBack = (room: number) => {
+    const expectFullSizeBack = (room: number) => {
+      measureShortWord(back, short, 200);
       measure(back, room);
-      const size = backWordSize(sizing, wordWidth, room);
-      expect(size).toBeLessThan(sizing.full);
-      expect(back.querySelector('span')?.getAttribute('data-text-size')).toBe(String(size));
+      expect(back.textContent).toBe(short);
+      expect(back.querySelector('span')?.getAttribute('data-text-size')).toBe(String(sizing.full));
     };
-    measure(back.previousElementSibling as HTMLElement, wordWidth);
-    const fullSizeLabel = back.querySelector('span');
-    expectFittedBack(220);
-    expect(back.querySelector('span')).not.toBe(fullSizeLabel);
+    expectFullSizeBack(220);
 
-    render(createElement('span', { 'data-testid': 'events.page.refreshing' }, 'Refreshing…'));
+    render(createElement('span', { 'data-testid': 'events.page.refreshing' }, refresh));
     const status = header.querySelector('[data-testid="events.page.refreshing"]');
     expect(backButton()).toBe(back);
     expect(back.parentElement).toBe(header);
     expect(back.nextElementSibling?.contains(status)).toBe(true);
-    expectFittedBack(190);
+    expectFullSizeBack(190);
 
     render(null);
     expect(header.querySelector('[data-testid="events.page.refreshing"]')).toBeNull();
     expect(backButton()).toBe(back);
-    expectFittedBack(220);
+    expectFullSizeBack(220);
 
     back.click();
     expect(goBack).toHaveBeenCalledOnce();
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
+    shortBackLabel = 'Back';
   }
 });
 
-it('refits the Overview pill when Assistant leaves its row while the refresh slot stays mounted', () => {
+it('restores the full name when Assistant leaves its row while the refresh slot stays mounted', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const container = document.createElement('div');
   const root = createRoot(container);
@@ -361,21 +392,24 @@ it('refits the Overview pill when Assistant leaves its row while the refresh slo
     const sizing = pillBack(backScale(2, null));
     const wordWidth = 170;
     const sharedRoom = 120;
-    const fittedSize = backWordSize(sizing, wordWidth, sharedRoom);
     const fullWidth = pillWidth(sizing, wordWidth, sizing.full);
+    const nameMeasurement = () =>
+      container.querySelector<HTMLElement>('[data-testid="measure.Overview"]')!;
 
     measure(naturalBack.parentElement!.parentElement!, 335);
-    measure(naturalBack, fullWidth);
-    measure(backButton().previousElementSibling as HTMLElement, wordWidth);
+    measure(naturalBack, 92);
+    measure(nameMeasurement(), wordWidth);
     measure(backButton(), sharedRoom);
-    expect(fittedSize).toBeLessThan(sizing.full);
-    expect(labelSize()).toBe(String(fittedSize));
-
-    measure(assistant.parentElement!, 160);
-    expect(container.querySelector('[data-testid="event.assistant.under"]')).not.toBeNull();
-    measure(backButton().previousElementSibling as HTMLElement, wordWidth);
+    measureShortWord(backButton(), 'Back', 200);
+    measure(backButton(), sharedRoom);
+    expect(backButton().textContent).toBe('Back');
     expect(labelSize()).toBe(String(sizing.full));
+
+    measure(assistant.parentElement!, 230);
+    expect(container.querySelector('[data-testid="event.assistant.under"]')).not.toBeNull();
+    measure(nameMeasurement(), wordWidth);
     measure(backButton(), fullWidth);
+    expect(backButton().textContent).toBe('Overview');
     act(() =>
       root.render(
         createElement(EventHeaderRow, {
@@ -393,7 +427,7 @@ it('refits the Overview pill when Assistant leaves its row while the refresh slo
 });
 
 it.each(['guests', 'seating'] as const)(
-  'fits Back afresh when moving from Overview to %s',
+  'keeps Back at full size when moving from Overview to %s',
   (area) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const container = document.createElement('div');
@@ -412,6 +446,8 @@ it.each(['guests', 'seating'] as const)(
       act(() => root.render(createElement(AppFrame, frame)));
     };
     const backButton = () => container.querySelector<HTMLElement>('[data-testid="frame.back"]')!;
+    const nameMeasurement = () =>
+      container.querySelector<HTMLElement>('[data-testid="measure.Overview"]')!;
     const labelSize = (back: HTMLElement) =>
       back.querySelector('span')?.getAttribute('data-text-size');
 
@@ -421,21 +457,22 @@ it.each(['guests', 'seating'] as const)(
         '[data-testid="frame.back.measure"]',
       )!;
       measure(overviewMeasure.parentElement!.parentElement!.parentElement!, 335);
-      measure(overviewMeasure.parentElement!, 210);
+      measure(overviewMeasure.parentElement!, 92);
       measure(
         container.querySelector<HTMLElement>('[data-testid="assistant.open"]')!.parentElement!,
-        180,
+        230,
       );
       expect(container.querySelector('[data-testid="event.assistant.under"]')).not.toBeNull();
       const overviewBack = backButton();
       const sizing = pillBack(backScale(2, null));
       const overviewWordWidth = 200;
       const overviewRoom = 225;
-      measure(overviewBack.previousElementSibling as HTMLElement, overviewWordWidth);
+      measure(nameMeasurement(), overviewWordWidth);
       measure(overviewBack, overviewRoom);
-      const overviewSize = backWordSize(sizing, overviewWordWidth, overviewRoom);
-      expect(overviewSize).toBeLessThan(sizing.full);
-      expect(labelSize(overviewBack)).toBe(String(overviewSize));
+      measureShortWord(overviewBack, 'Back', 200);
+      measure(overviewBack, overviewRoom);
+      expect(backButton().textContent).toBe('Back');
+      expect(labelSize(backButton())).toBe(String(sizing.full));
 
       render(area);
       const areaBack = backButton();
@@ -445,11 +482,12 @@ it.each(['guests', 'seating'] as const)(
 
       const areaWordWidth = 150;
       const areaRoom = 120;
-      measure(areaBack.previousElementSibling as HTMLElement, areaWordWidth);
+      measure(nameMeasurement(), areaWordWidth);
       measure(areaBack, areaRoom);
-      const areaSize = backWordSize(sizing, areaWordWidth, areaRoom);
-      expect(areaSize).toBeLessThan(overviewSize);
-      expect(labelSize(areaBack)).toBe(String(areaSize));
+      measureShortWord(areaBack, 'Back', 200);
+      measure(areaBack, areaRoom);
+      expect(backButton().textContent).toBe('Back');
+      expect(labelSize(backButton())).toBe(String(sizing.full));
     } finally {
       act(() => root.unmount());
       vi.unstubAllGlobals();
