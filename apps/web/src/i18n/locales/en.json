@@ -4212,7 +4212,7 @@
       "recovered": "Not saved. A companion was erased while you were editing.",
       "recoveredLine": "The form shows the latest guest details and still contains your other changes. Check them, then press Save.",
       "dropped": "Your changes to the place for the companion whose data was erased were not kept. The place still counts towards the total.",
-      "nothing": "Your changes were all to the erased place, so there is nothing left to save.",
+      "nothing": "Your changes only affected the place for the companion whose data was erased. There is nothing left to save.",
       "failed": "Not saved, and the latest version of this guest did not load.",
       "failedLine": "A companion’s data was erased while you were editing. Your changes are still in the form. You can press Save once the latest version loads.",
       "placesWait": "Places for companions show again once the latest version loads."

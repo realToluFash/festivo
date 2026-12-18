@@ -228,7 +228,7 @@ describe('Edit recovers a draft after a companion is erased (sc-188765)', () => 
 
     expect(
       screen.getByText(
-        'Your changes were all to the erased place, so there is nothing left to save.',
+        'Your changes only affected the place for the companion whose data was erased. There is nothing left to save.',
       ),
     ).toBeDefined();
     fireEvent.click(save());
