@@ -68,7 +68,6 @@ export default function Organisation() {
   return <Ready state={reading === 'none' ? state : undefined} via={via} />;
 }
 
-/** Sign out unmounts the step, so a read still running is cleared and the welcome screen stays (sc-190530). */
 function Ready({ state, via }: { state: string | undefined; via: string | undefined }) {
   const managed = managedStateOf(state);
   // Start my own organisation instead: the tap the founding fields' heading answers.

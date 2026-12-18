@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { DestructiveButton } from '../../components/Buttons.tsx';
@@ -15,6 +16,7 @@ export function OrganisationBar({
   short?: boolean;
   onSignOut?: () => void;
 }) {
+  const { t } = useTranslation();
   const [step, steps] = barStep(short);
 
   return (
@@ -26,10 +28,10 @@ export function OrganisationBar({
           style={styles.title}
           testID="demo.organisationBar.title"
         >
-          Your organisation
+          {t('steps.organisationTitle')}
         </Text>
         <DestructiveButton
-          label="Sign out"
+          label={t('steps.signOut')}
           stacked={false}
           onPress={onSignOut}
           testID="demo.organisationBar.signOut"

@@ -16,10 +16,14 @@ describe('Your organisation bar demo (sc-190530)', () => {
     expect(barStep(true)).toEqual([1, 2]);
   });
 
-  it('links every state from the demo list, on the organisation step', () => {
-    expect(ORGANISATION_BAR_BOARDS.length).toBeGreaterThan(0);
-    for (const { href } of ORGANISATION_BAR_BOARDS) {
-      expect(href.startsWith('/demo/organisation') || href.startsWith('/demo/invited')).toBe(true);
-    }
+  it('links each state the Design section names, the held loading state among them', () => {
+    expect(ORGANISATION_BAR_BOARDS.map(({ href }) => href)).toEqual([
+      '/demo/organisation?state=loading&hold=1',
+      '/demo/organisation?state=loading',
+      '/demo/organisation',
+      '/demo/organisation?via=google',
+      '/demo/invited',
+      '/demo/organisation?state=waiting',
+    ]);
   });
 });
