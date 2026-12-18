@@ -639,6 +639,19 @@ describe('Reminders to answer by WhatsApp (sc-181859)', () => {
     expect(screen.getByText('Also by WhatsApp is on.')).toBeTruthy();
   });
 
+  it('draws a figure it cannot give in secondary ink with no coin, as the product does', async () => {
+    const shown = () => document.getElementById('am-reminders-whatsapp-credits');
+    for (const state of ['remindersWhatsAppUnavailable', 'remindersWhatsAppLoading']) {
+      await open(state);
+      expect(shown()?.classList.contains('am-paid-note')).toBe(true);
+      expect(shown()?.querySelector('svg')).toBeNull();
+      cleanup();
+    }
+    await open('live');
+    expect(shown()?.classList.contains('am-paid-note')).toBe(false);
+    expect(shown()?.querySelector('svg')).not.toBeNull();
+  });
+
   it('cannot be turned on while its figure cannot be worked out, and can be turned off', async () => {
     await open('remindersWhatsAppUnavailable');
     expect(figure()).toBe('Credit estimate unavailable.');
