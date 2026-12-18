@@ -568,7 +568,7 @@
     "quotes.revision_unchanged": "Altere o valor ou a data da cotação para a rever. Para alterar outra coisa, corrija a cotação.",
     "quotes.payments_already_scheduled": "Foram adicionados pagamentos ao calendário deste fornecedor enquanto preenchia o formulário, por isso nenhum dos seus foi guardado. Verifique os pagamentos que o calendário tem agora antes de adicionar mais.",
     "vendors.archive_refused": "O fornecedor {vendor} não foi arquivado, porque um ou mais eventos ainda têm pagamentos pendentes a este fornecedor.",
-    "access.plan_required": "Disponível no plano Enterprise. Para alterar esta definição, contacte a Soirely sobre o plano Enterprise.",
+    "access.plan_required": "Disponível no plano {plan}.",
     "email_domains.not_listed": "Esse domínio não está na lista.",
     "email_domains.taken": "Outra organização já verificou este domínio. Se for seu, contacte o apoio ao cliente da Soirely.",
     "audit.export_expired": "A transferência desta exportação terminou. Pode exportar novamente.",

@@ -34,6 +34,7 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class EnquiriesTest extends ApiTestCase
 {
@@ -58,11 +59,14 @@ final class EnquiriesTest extends ApiTestCase
     {
         $this->moveTo(Plan::Free);
         $this->signIn($this->owner);
+        $planName = Plan::Solo->label(self::service(TranslatorInterface::class), 'en');
 
         foreach ([['GET', ''], ['POST', ''], ['GET', '/assignees'], ['POST', '/same-client'], ['GET', '/01890000-0000-7000-8000-000000000000']] as [$method, $tail]) {
             $body = $this->send($method, $this->path() . $tail, 'POST' === $method ? ['clientName' => 'Ada', 'phoneNumber' => '0803 123 4567', 'phoneCountryCode' => 'NG'] : null);
             self::assertResponseStatusCodeSame(403, $method . ' ' . $tail);
             self::assertSame([ErrorCode::PlanRequired->type(), PlanFeature::Enquiries->value], [$body['type'], $body['feature']], $method . ' ' . $tail);
+            self::assertSame(Plan::Solo->value, $body['availableOn'] ?? null);
+            self::assertStringContainsString($planName, Type\string()->coerce($body['detail'] ?? null));
         }
 
         $organisations = Type\shape(['organisations' => Type\vec(Type\shape(['features' => Type\vec(Type\string())], true))], true)->coerce($this->send('GET', '/api/orgs'));

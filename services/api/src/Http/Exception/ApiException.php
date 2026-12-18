@@ -63,7 +63,7 @@ class ApiException extends RuntimeException
     {
         $members = ['feature' => $feature->value, ...(null === $availableOn ? [] : ['availableOn' => $availableOn->value])];
 
-        return new self(ErrorCode::PlanRequired, 'access.plan_required', [], null, [], $members);
+        return new self(ErrorCode::PlanRequired, null === $availableOn ? '' : 'access.plan_required', members: $members);
     }
 
     public static function twoFactorRequired(Permission $permission): self

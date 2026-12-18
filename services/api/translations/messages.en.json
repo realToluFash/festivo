@@ -568,7 +568,7 @@
     "quotes.revision_unchanged": "Change the amount or the date quoted to revise this quote. To change anything else, correct the quote instead.",
     "quotes.payments_already_scheduled": "Payments were added to this vendor’s schedule while you were filling this in, so none of yours were saved. Check the payments it has now before adding more.",
     "vendors.archive_refused": "{vendor} was not archived, because one or more events still have payments to it that are not paid or cancelled.",
-    "access.plan_required": "Available on Enterprise. Contact Soirely about Enterprise to change this.",
+    "access.plan_required": "Available on {plan}.",
     "email_domains.not_listed": "That domain is not on the list.",
     "email_domains.taken": "Another organisation has already proved this domain. Contact Soirely support if it is yours.",
     "audit.export_expired": "This export’s download has ended. You can export again.",

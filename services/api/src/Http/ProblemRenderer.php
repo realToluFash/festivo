@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Enum\ErrorCode;
+use App\Enum\Plan;
 use App\Http\Listener\CorrelationIdListener;
 use App\Locale\Listener\RequestLocaleListener;
 use Psl\Regex;
@@ -45,6 +46,13 @@ final readonly class ProblemRenderer
             'title' => $this->titleOf($request, $code, $parameters),
             'status' => $code->status(),
         ];
+
+        if (ErrorCode::PlanRequired === $code && \is_string($members['availableOn'] ?? null)) {
+            $plan = Plan::tryFrom($members['availableOn']);
+            if (null !== $plan) {
+                $parameters['{plan}'] = $plan->label($this->translator, $locale);
+            }
+        }
 
         $detail = $this->worded($detail, $parameters, $locale);
         $violations = Vec\map(
