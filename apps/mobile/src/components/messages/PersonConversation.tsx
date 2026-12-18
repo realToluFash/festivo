@@ -1,6 +1,5 @@
 import type {
   Conversation,
-  GuestMessageDelivery,
   OrganisationEvent,
   PickableGuest,
   WhatsAppTapItem,
@@ -18,7 +17,6 @@ import {
   movedSenderLine,
   matchEmailHint,
   moveSenderHint,
-  conversationNoticeNotSentKey,
   withDayLines,
   whatsAppTapLine,
   whatsAppTapReceipt,
@@ -51,6 +49,7 @@ import { Text, type TextHandle } from '../Text.tsx';
 import { SheetHead } from '../budget/MarkPaid.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
+import { NoticeStatus } from './NoticeStatus.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
 import { SystemLine } from './Unsent.tsx';
@@ -368,6 +367,7 @@ export function PersonConversation({
                             key={`${delivery.channel}.${index}`}
                             delivery={delivery}
                             language={conversation.language}
+                            alignWithFirstLine={item.notice === 'change'}
                           />
                         ))}
                         <PageSeenLine at={item.pageSeenAt} clock={clock} />
@@ -558,58 +558,6 @@ function PageSeenLine({
         ? t('eventMessages.pageNotSeen')
         : t('eventMessages.pageSeenAt', { time: clock(at) })}
     </Text>
-  );
-}
-
-function NoticeStatus({
-  delivery,
-  language,
-  isAnswer = false,
-}: {
-  delivery: GuestMessageDelivery;
-  language?: string | undefined;
-  isAnswer?: boolean;
-}) {
-  const { t } = useTranslation();
-  const channel = channelWord(delivery.channel, t);
-  const wait = delivery.state === 'queued' && delivery.waitsForMorning === true;
-  const off = delivery.state === 'not_sent';
-  const state = off
-    ? t(`eventMessages.${conversationNoticeNotSentKey(delivery, isAnswer)}`, {
-        language: t(`languageNamesInSentence.${language ?? 'en'}`),
-      })
-    : delivery.held === 'credits'
-      ? t('eventMessages.held.waitingForCredits')
-      : wait
-        ? t('eventMessages.waitingUntil', { time: '09:00' })
-        : t(
-            {
-              not_sent: 'eventMessages.stateNotSent',
-              queued: 'eventMessages.sending',
-              sent: 'eventMessages.stateSent',
-              delivered: 'eventMessages.stateDelivered',
-              read: 'eventMessages.stateRead',
-              bounced: 'eventMessages.stateBounced',
-              reported_as_spam: 'eventMessages.stateReportedAsSpam',
-            }[delivery.state],
-          );
-  return (
-    <View style={styles.meta}>
-      <DeliveryMark
-        mark={
-          off
-            ? 'notsent'
-            : delivery.state === 'queued'
-              ? 'sending'
-              : delivery.state === 'bounced'
-                ? 'bounced'
-                : 'delivered'
-        }
-      />
-      <Text size={13} style={styles.secondary}>
-        {[channel, off ? t('eventMessages.stateNotSent') : null, state].filter(Boolean).join(' · ')}
-      </Text>
-    </View>
   );
 }
 
