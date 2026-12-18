@@ -35,14 +35,17 @@ appId: host.exp.Exponent
 - tapOn:
     point: ${CANCEL}
     waitToSettleTimeoutMs: 500
-- assertVisible: 'Parking is round the back'
+- assertNotVisible:
+    id: messages.countdown.cancel
 - takeScreenshot: ${LAYOUT}-cancelled-words-back
 - extendedWaitUntil:
     visible:
       id: qa1.never
     timeout: 12000
     optional: true
-- assertVisible: 'Parking is round the back'
+- assertVisible:
+    id: messages.body
+    text: 'Parking is round the back'
 - takeScreenshot: ${LAYOUT}-cancelled-after-deadline
 - tapOn:
     id: messages.conversation.back
