@@ -28,6 +28,7 @@ use App\Enum\WhatsAppCategory;
 use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
+use App\Tests\Traits\LoadsRateCards;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -48,6 +49,7 @@ use Symfony\Component\Uid\Uuid;
 final class ReminderWhatsAppTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use LoadsRateCards;
     use OnboardsAccounts;
     use PutsPeopleOnEvents;
 
@@ -405,9 +407,17 @@ final class ReminderWhatsAppTest extends ApiTestCase
         $sender = self::service(RecordingWhatsAppSender::class);
         $sender->approved[self::NO_REPLY] = ['en' => WhatsAppCategory::Utility];
         $ada = $this->add('Ada Obi', null, self::ADA, agreed: true, unnamed: 1);
-        $this->add('Bisi Bello', null, self::BISI, agreed: true);
+        $bisi = $this->add('Bisi Bello', null, self::BISI, agreed: true);
         $this->invite(['whatsapp'], ['remindersByWhatsApp' => true]);
         $this->sendAt(self::REPLY_DAYS[0]);
+
+        $removed = $this->guest($bisi);
+        $removed->remove(new DateTimeImmutable(self::REPLY_DAYS[0]), null);
+        self::em()->flush();
+        $this->tap('removed', self::BISI, $this->templateTo(self::BISI)->quickReplies[0]);
+        $this->work();
+        self::assertSame(GuestReply::NoReply, $this->guest($bisi)->getReply(), 'a removed guest\'s tap records nothing');
+        self::assertSame([], $sender->sessionTexts, 'and sends nothing');
 
         $reminder = $this->templateTo(self::ADA);
         self::assertSame(self::NO_REPLY, $reminder->name);
@@ -525,10 +535,15 @@ final class ReminderWhatsAppTest extends ApiTestCase
     {
         $sender = self::service(RecordingWhatsAppSender::class);
         $sender->approved[self::NO_REPLY] = ['en' => WhatsAppCategory::Utility];
+        $sender->approved['soirely_invitation_answers'] = ['en' => WhatsAppCategory::Utility];
         $ada = $this->add('Ada Obi', null, self::ADA, agreed: true);
+        $bisi = $this->add('Bisi Bello', null, self::BISI, agreed: true);
         $this->invite(['whatsapp'], ['remindersByWhatsApp' => true]);
+        $invitation = $this->templateTo(self::BISI);
+        self::assertSame('soirely_invitation_answers', $invitation->name);
         $this->sendAt(self::REPLY_DAYS[0]);
         $no = $this->templateTo(self::ADA)->quickReplies[0];
+        self::putStandIn();
         $this->setCredits(0);
 
         $this->tap('tap-broke', self::ADA, $no);
@@ -538,6 +553,13 @@ final class ReminderWhatsAppTest extends ApiTestCase
         self::assertSame([], $sender->sessionTexts, 'no confirmation is sent or held');
         self::assertContains('tap-broke', $sender->read, 'the tap is marked read');
         self::assertSame(0, Type\int()->coerce(self::connection()->fetchOne('SELECT COUNT(*) FROM whatsapp_subsidised_messages')));
+
+        $this->tap('tap-invitation', self::BISI, $invitation->quickReplies[0]);
+        $this->work();
+
+        self::assertSame(GuestReply::NotComing, $this->guest($bisi)->getReply());
+        self::assertCount(1, $sender->sessionTexts, 'the same tap on the invitation is confirmed on the subsidy');
+        self::assertSame(1, Type\int()->coerce(self::connection()->fetchOne('SELECT COUNT(*) FROM whatsapp_subsidised_messages')));
     }
 
     private function setCredits(int $credits): void
