@@ -35,6 +35,7 @@ import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from '../events/EventsS
 import { W, say } from '../events/EventsWords.ts';
 import { currencyShown } from '../events/readableLabels.ts';
 import { type NewTyped, checkOf } from '../events/NewEventModel.ts';
+import { zonesAtStart } from '../events/startOffsets.ts';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { ZONE_LISTS, heldZoneName } from '../zoneRow/zoneRows.ts';
 import {
@@ -262,6 +263,7 @@ export function NewEventRequired({
                   <ZoneChoices
                     zones={ZONES}
                     value={typed.timeZone}
+                    list={zonesAtStart(ZONE_LISTS.en, typed.start)}
                     onPick={(timeZone) => {
                       change({ timeZone }, 'timeZone');
                       closeSheet();
@@ -535,7 +537,7 @@ export function NewEventRequired({
                 <SelectBox
                   ref={zoneBox}
                   label={W.timeZone}
-                  value={heldZoneName(typed.timeZone, ZONE_LISTS.en)}
+                  value={heldZoneName(typed.timeZone, zonesAtStart(ZONE_LISTS.en, typed.start))}
                   wrong={shown.timeZone != null}
                   onPress={() => openSheet('zone')}
                   testID="required.newEvent.timeZone"

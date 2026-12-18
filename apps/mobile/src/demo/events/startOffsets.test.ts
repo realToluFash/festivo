@@ -20,6 +20,9 @@ describe('the event zone list at the draft start (sc-190508)', () => {
   it('takes the start’s offset across a clock change', () => {
     expect(offsetAt(NEW_YORK, at('2027-03-14', '01:30'))).toBe('-05:00');
     expect(offsetAt(NEW_YORK, at('2027-03-14', '03:30'))).toBe('-04:00');
+    expect(
+      heldZoneName(NEW_YORK, zonesAtStart(ZONE_LISTS.en, typedFor('newClockChange').start)),
+    ).toBe('New York (UTC-05:00)');
   });
 
   it('keeps the list’s own, today’s, offset with no usable start', () => {
