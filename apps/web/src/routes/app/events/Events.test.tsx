@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import type { GuestMessageDetails } from '@soirely/api-client';
-import { connection, forgetEventsTab, serverClock } from '@soirely/domain';
+import { connection, forgetEventsTab, resolvedInstant, serverClock } from '@soirely/domain';
 
 import { api } from '../../../api.ts';
 import { __setConfig, config } from '../../../config.ts';
@@ -3020,6 +3020,121 @@ describe('Change dates opens Dates in place, and Edit details is gone (sc-48602)
       expect(document.activeElement).toBe(within(starts).getByLabelText('Starts, Date')),
     );
   }
+
+  it.each([
+    ['unrecognised', 'Invalid/Zone'],
+    ['null', null],
+    ['omitted', undefined],
+    ['empty', ''],
+  ])('keeps Dates in UTC when the response zone is %s (sc-189079)', async (_, timeZone) => {
+    const original = {
+      startsAt: '2027-03-20T14:00:00-04:00',
+      endsAt: '2027-03-20T22:00:00-04:00',
+    };
+    let saved = original;
+    let serverZone = 'America/New_York';
+    signedIn();
+    const sent = answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...saved, timeZone }) }),
+      'PATCH /api/events/ev_1': (body) => {
+        const patch = body as { startsAt?: string; endsAt?: string; timeZone?: string };
+        serverZone = patch.timeZone ?? serverZone;
+        const instant = (wall: string) =>
+          new Date(
+            resolvedInstant(wall.slice(0, 10), wall.slice(11, 16), serverZone)!,
+          ).toISOString();
+        saved = {
+          startsAt: patch.startsAt == null ? saved.startsAt : instant(patch.startsAt),
+          endsAt: patch.endsAt == null ? saved.endsAt : instant(patch.endsAt),
+        };
+        return json({ event: event({ ...saved, timeZone }) });
+      },
+    });
+
+    const open = async (start: string, end: string) => {
+      const details = await screen.findByRole('region', { name: 'Details' });
+      const row = within(details).getByRole('button', { name: /Dates · 2 days · UTC/u });
+      expect(spaced(row.textContent)).toContain(
+        `Sat, Mar 20, 2027, ${start} – Sun, Mar 21, 2027, ${end}`,
+      );
+      fireEvent.click(row);
+      const dates = within(details).getByRole('group', { name: 'Dates' });
+      const input = (label: string) => within(dates).getByLabelText<HTMLInputElement>(label);
+      expect(input('Starts, Date').value).toBe('2027-03-20');
+      expect(input('Ends, Date').value).toBe('2027-03-21');
+      expect(input('Starts, Time').value).toBe(start);
+      expect(input('Ends, Time').value).toBe(end);
+      expect(
+        within(dates).getByRole<HTMLButtonElement>('button', { name: /^Time zone/u }).value,
+      ).toBe('UTC');
+      return { dates, input, save: within(dates).getByRole('button', { name: 'Save' }) };
+    };
+
+    from('/app/events/ev_1');
+    const unchanged = await open('18:00', '02:00');
+    expect(unchanged.save.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(unchanged.save);
+    fireEvent.click(within(unchanged.dates).getByRole('button', { name: 'Cancel' }));
+    expect(sent.filter(({ line }) => line.startsWith('PATCH'))).toEqual([]);
+
+    const startEdit = await open('18:00', '02:00');
+    fireEvent.change(startEdit.input('Starts, Time'), { target: { value: '19:00' } });
+    expect(startEdit.input('Ends, Time').value).toBe('03:00');
+    fireEvent.click(startEdit.save);
+    await waitFor(() => expect(startEdit.dates.isConnected).toBe(false));
+    expect(saved).toEqual({
+      startsAt: '2027-03-20T19:00:00.000Z',
+      endsAt: '2027-03-21T03:00:00.000Z',
+    });
+    cleanup();
+    from('/app/events/ev_1');
+    await open('19:00', '03:00');
+
+    cleanup();
+    saved = original;
+    serverZone = 'America/New_York';
+    from('/app/events/ev_1');
+    const endEdit = await open('18:00', '02:00');
+    fireEvent.change(endEdit.input('Ends, Time'), { target: { value: '03:00' } });
+    fireEvent.click(endEdit.save);
+    await waitFor(() => expect(endEdit.dates.isConnected).toBe(false));
+    expect(saved).toEqual({
+      startsAt: '2027-03-20T18:00:00.000Z',
+      endsAt: '2027-03-21T03:00:00.000Z',
+    });
+    cleanup();
+    from('/app/events/ev_1');
+    await open('18:00', '03:00');
+  });
+
+  it('shows and saves Dates in a valid event zone (sc-189079)', async () => {
+    const saved = event({
+      startsAt: '2027-03-20T18:00:00Z',
+      endsAt: '2027-03-21T02:00:00Z',
+      timeZone: 'America/New_York',
+    });
+    signedIn();
+    const sent = answering({
+      'GET /api/events/ev_1': () => json({ event: saved }),
+      'PATCH /api/events/ev_1': () => json({ event: { ...saved, endsAt: '2027-03-21T03:00:00Z' } }),
+    });
+    from('/app/events/ev_1');
+
+    const details = await screen.findByRole('region', { name: 'Details' });
+    const row = within(details).getByRole('button', { name: /Dates · America\/New_York/u });
+    expect(spaced(row.textContent)).toContain('Sat, Mar 20, 2027, 14:00 – 22:00');
+    fireEvent.click(row);
+    const dates = within(details).getByRole('group', { name: 'Dates' });
+    expect(within(dates).getByLabelText<HTMLInputElement>('Starts, Time').value).toBe('14:00');
+    const ends = within(dates).getByLabelText<HTMLInputElement>('Ends, Time');
+    expect(ends.value).toBe('22:00');
+    fireEvent.change(ends, { target: { value: '23:00' } });
+    fireEvent.click(within(dates).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(dates.isConnected).toBe(false));
+    expect(sent.filter(({ line }) => line.startsWith('PATCH'))).toEqual([
+      { line: 'PATCH /api/events/ev_1', body: { endsAt: '2027-03-20T23:00' } },
+    ]);
+  });
 
   describe('Show the latest after a 412 in Dates (sc-45141)', () => {
     const ahead = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
