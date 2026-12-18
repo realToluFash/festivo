@@ -42,6 +42,7 @@ import {
   tellingBy,
   draftChip,
   followChip,
+  followsUp,
   toChip,
 } from './MessagesModel.ts';
 import {
@@ -813,7 +814,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   const thread = m.thread;
   if (draft == null || thread == null)
     return { stream: null, align: 'end', foot: null, writing: false };
-  const locked = thread.base != null || thread.earlier.length > 0;
+  const locked = followsUp(thread);
   const toWord = say.toGroup(locked ? followChip(draft) : draftChip(draft));
   const earlier = [
     ...thread.earlier.map((one, index) => (

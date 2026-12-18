@@ -795,6 +795,26 @@ export function followChip(draft: Draft): string {
   return `${words} · ${new Intl.NumberFormat('en-US').format(resultOf(draft).count)}`;
 }
 
+/** A thread that follows up what it already sent: its To is locked. */
+export function followsUp(thread: Thread): boolean {
+  return thread.base != null || thread.earlier.length > 0;
+}
+
+/** Whether the To row stays under the bar; with the keys up only a follow-up's does, as in the product (sc-188197). */
+export function headFixedOf({
+  head,
+  headPinned,
+  keysUp,
+  sideways,
+}: {
+  head: boolean;
+  headPinned: boolean;
+  keysUp: boolean;
+  sideways: boolean;
+}): boolean {
+  return head && (!keysUp || (headPinned && !sideways));
+}
+
 /** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
 export function toWordsOf(draft: Draft): string {
   return draft.audience != null && isRich(draft)

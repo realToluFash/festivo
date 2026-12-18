@@ -4,7 +4,15 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { FOLLOW_AUDIENCE_STATES, LONG_GROUP } from './FollowAudience.ts';
-import { type Messages, followChip, reduce, resultOf, startOf } from './MessagesModel.ts';
+import {
+  type Messages,
+  followChip,
+  followsUp,
+  headFixedOf,
+  reduce,
+  resultOf,
+  startOf,
+} from './MessagesModel.ts';
 
 const audience = readFileSync(
   join('src', 'components', 'messages', 'ComposerAudience.tsx'),
@@ -31,11 +39,6 @@ const lockedHead = composers.slice(
   ),
 );
 const conversation = readFileSync(join('src', 'demo', 'messages', 'Conversation.tsx'), 'utf8');
-const screen = readFileSync(join('src', 'demo', 'messages', 'MessagesScreen.tsx'), 'utf8');
-const phoneHead = screen.slice(
-  screen.indexOf('const headFixed ='),
-  screen.indexOf('const draft = talk.m.draft;', screen.indexOf('const headFixed =')),
-);
 const followFoot = conversation.slice(
   conversation.indexOf('foot: talk.m.resending ? null : ('),
   conversation.indexOf('placeholder={followUp}'),
@@ -126,8 +129,39 @@ describe('a follow-up to conditions or a group shows To once (sc-188197)', () =>
     expect(lockedHead).not.toContain('onPress');
   });
 
-  it('keeps the follow-up head under the bar with the keys up, on a phone upright', () => {
-    expect(conversation.match(/headPinned: locked,/g)).toHaveLength(2);
-    expect(phoneHead).toContain('parts.headPinned === true && !sideways');
+  it.each(FOLLOW_AUDIENCE_STATES)('%s: a follow-up, so its To row is pinned', (state) => {
+    const thread = startOf(state, false).thread;
+    if (thread == null) throw new Error('no thread');
+
+    expect(followsUp(thread)).toBe(true);
+    expect(followsUp({ ...thread, base: null, earlier: [] })).toBe(false);
+  });
+
+  it.each([
+    { keysUp: false, sideways: false, fixed: true },
+    { keysUp: true, sideways: false, fixed: true },
+    { keysUp: true, sideways: true, fixed: false },
+  ])(
+    'a follow-up head with keys up $keysUp, on its side $sideways: fixed $fixed',
+    ({ keysUp, sideways, fixed }) => {
+      expect(headFixedOf({ head: true, headPinned: true, keysUp, sideways })).toBe(fixed);
+    },
+  );
+
+  it.each([
+    { keysUp: false, sideways: false, fixed: true },
+    { keysUp: true, sideways: false, fixed: false },
+    { keysUp: true, sideways: true, fixed: false },
+  ])(
+    'a new message head with keys up $keysUp, on its side $sideways: fixed $fixed',
+    ({ keysUp, sideways, fixed }) => {
+      expect(headFixedOf({ head: true, headPinned: false, keysUp, sideways })).toBe(fixed);
+    },
+  );
+
+  it('fixes no head when there is none', () => {
+    expect(headFixedOf({ head: false, headPinned: true, keysUp: false, sideways: false })).toBe(
+      false,
+    );
   });
 });

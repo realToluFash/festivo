@@ -65,6 +65,7 @@ import {
   type ReachedOf,
   type RowId,
   anyOnItsWay,
+  headFixedOf,
   holding,
   badgeShown,
   checkOf,
@@ -1408,8 +1409,14 @@ function PhoneConversation({
   // it. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556, #153893).
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
-  // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370).
-  const headFixed = parts.head != null && (!keysUp || (parts.headPinned === true && !sideways));
+  // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
+  // a follow-up's To row, which stays pinned as in the product (sc-188197).
+  const headFixed = headFixedOf({
+    head: parts.head != null,
+    headPinned: parts.headPinned === true,
+    keysUp,
+    sideways,
+  });
   const draft = talk.m.draft;
   const refusedAt = refusedAtOf(draft);
   const [refusals, setRefusals] = useState(0);
