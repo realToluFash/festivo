@@ -44,6 +44,7 @@ export const PLAN_CHANGE_STATES = [
   'buy_checkout',
   'buy_confirming',
   'on_solo',
+  'on_solo_yearly',
   'compare_solo',
   'compare_solo_before_move',
   'compare_elsewhere',
@@ -51,6 +52,7 @@ export const PLAN_CHANGE_STATES = [
   'compare_lookup_failed',
   'buy_elsewhere',
   'on_agency',
+  'on_agency_yearly',
   'compare_agency',
   'compare_agency_before_move',
   'move_up_ask',
@@ -242,6 +244,8 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...base, plan: 'confirming', paidAgo: 4000, buying: buyingSolo };
     case 'on_solo':
       return onSolo;
+    case 'on_solo_yearly':
+      return { ...onSolo, period: 'year', renews: NEXT_YEAR };
     case 'compare_solo':
       return { ...soloMid, compare: true };
     case 'compare_solo_before_move':
@@ -270,6 +274,8 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...soloMid, plan: 'agency' };
     case 'on_agency':
       return onAgency;
+    case 'on_agency_yearly':
+      return agencyYearly;
     case 'compare_agency':
       return { ...onAgency, compare: true };
     case 'compare_agency_before_move':

@@ -49,6 +49,7 @@ export const BILLING_STATES = [
   'buy_checkout',
   'buy_confirming',
   'on_solo',
+  'on_solo_yearly',
   'compare_solo',
   'compare_solo_before_move',
   'compare_elsewhere',
@@ -56,6 +57,7 @@ export const BILLING_STATES = [
   'compare_lookup_failed',
   'buy_elsewhere',
   'on_agency',
+  'on_agency_yearly',
   'compare_agency',
   'compare_agency_before_move',
   'move_up_ask',
@@ -230,6 +232,16 @@ const at = (state: BillingState, name: string, more = ''): DemoLink => ({
   name,
 });
 
+/** sc-191502's other two readers of the same instant: London, and a browser that gives no zone (UTC). */
+const LONDON = '&zone=Europe/London&renewal=11:15';
+const NO_ZONE = '&zone=none&renewal=11:15';
+
+/** sc-3934's Your plan for Free and Enterprise, whose states are not plan changes. */
+const onA = (state: string, name: string, more = ''): DemoLink => ({
+  to: `/demo/settings/plan-and-billing?state=${state}${more}`,
+  name,
+});
+
 export const BILLING_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'Buying credits',
@@ -399,6 +411,59 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('cancel_late', 'Cancel Agency?: confirmed after the renewal cutoff started'),
       at('free_downgrade_late', 'Downgrade to Free?: confirmed after the renewal cutoff started'),
       at('moved_down', 'On Solo after the move: nothing deleted'),
+    ],
+  },
+  {
+    name: 'Your plan’s renewal date in the viewer’s time zone (sc-191502)',
+    states: [
+      at(
+        'on_agency',
+        'Agency, monthly, read in Auckland, the period ending 11:15 UTC: renews 14 Dec 2026',
+        AUCKLAND,
+      ),
+      at('on_agency', 'Agency, monthly, read in London: renews 13 Dec 2026', LONDON),
+      at(
+        'on_agency',
+        'Agency, monthly, the browser gives no zone: renews 13 Dec 2026, in UTC',
+        NO_ZONE,
+      ),
+      at(
+        'move_scheduled',
+        'Agency moving to Solo, read in Auckland: renews 14 Dec 2026, moves 14 December 2026',
+        AUCKLAND,
+      ),
+      at('move_scheduled', 'Agency moving to Solo, read in London: both on 13 December', LONDON),
+      at(
+        'move_scheduled',
+        'Agency moving to Solo, the browser gives no zone: both on 13 December',
+        NO_ZONE,
+      ),
+      at(
+        'on_agency',
+        'Agency, read in Auckland, as an Admin: the Owner’s date, no actions',
+        `${AUCKLAND}&as=julien`,
+      ),
+      at(
+        'move_scheduled',
+        'Agency moving to Solo, read in Auckland, as an Admin: the Owner’s dates',
+        `${AUCKLAND}&as=julien`,
+      ),
+      at('on_agency', 'Agency, read in Auckland, in French', `${AUCKLAND}&lang=fr`),
+      at('on_agency_yearly', 'Agency, yearly, read in Auckland: renews 29 Nov 2027', AUCKLAND),
+      at('on_solo', 'Solo, monthly, read in Auckland: renews 29 Dec 2026', AUCKLAND),
+      at('on_solo_yearly', 'Solo, yearly, read in Auckland: renews 29 Nov 2027', AUCKLAND),
+      onA('a', 'Enterprise, monthly, read in Auckland: renews 3 Dec 2026', AUCKLAND),
+      onA('a-yearly', 'Enterprise, yearly, read in Auckland: renews 3 Nov 2027', AUCKLAND),
+      onA(
+        'a-contract',
+        'Enterprise on a contract, read in Auckland: runs until 1 Oct 2027',
+        AUCKLAND,
+      ),
+      onA('trial', 'An Enterprise trial, read in Auckland: ends 11 Jan 2027', AUCKLAND),
+      onA('a-free', 'Free: no renewal date, nothing added', AUCKLAND),
+      onA('a-not-sold', 'Free where plans are not sold: no renewal date', AUCKLAND),
+      at('on_solo_yearly', 'Solo, yearly, in this browser’s zone'),
+      at('on_agency_yearly', 'Agency, yearly, in this browser’s zone'),
     ],
   },
   {

@@ -1,6 +1,7 @@
 import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
 import { formatLongDate } from '@soirely/domain';
 
+import { shortDate } from '../routes/app/settings/planAndBilling.ts';
 import { renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, money } from './billing.ts';
 import { writtenTime } from './clock.ts';
@@ -313,6 +314,11 @@ function renewalInstant(renews: string, clock: MoveClock): string {
 /** The long date a Solo or Agency move lands, a next payment falls, in the viewer's zone. */
 export function moveDate(renews: string, locale: string, clock: MoveClock): string {
   return formatLongDate(renewalInstant(renews, clock), locale, clock.zone);
+}
+
+/** Your plan's renewal date (sc-191502): the same instant as a move's, in the plan's short date and the viewer's zone. */
+export function renewsOn(renews: string, locale: string, clock: MoveClock): string {
+  return shortDate(renewalInstant(renews, clock), locale, clock.zone);
 }
 
 export function cutoffText(renews: string, locale: string, clock: MoveClock): string {

@@ -19,9 +19,10 @@ import {
   houseDate,
   moveDate,
   renewalAfter,
+  renewsOn,
 } from './comparePlans.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
-import { A_WORDS, shortDate } from './planBillingA.ts';
+import { A_WORDS } from './planBillingA.ts';
 import { type Buying, type PlanChangeStart, startFor } from './planChange.ts';
 import { priceDiffers, tierOf, tieredCatalogue } from './priceTier.ts';
 
@@ -89,7 +90,7 @@ export function PlanChange({
   const planLine = (on: Period = period, until = renews) =>
     (on === 'year' ? w.yearly : w.monthly)(
       money(catalogue[onPlan ?? 'enterprise'].prices[currency][on], currency, locale),
-      shortDate(until, locale),
+      renewsOn(until, locale, clock),
     );
 
   useEffect(() => {
@@ -149,7 +150,7 @@ export function PlanChange({
       setPlan(to);
       setDowngraded(false);
       setSaid(
-        `${cw.yourPlan}: ${pw.names[to]}. ${(period === 'year' ? w.yearly : w.monthly)(money(tieredCatalogue(listed, country)[to].prices[currency][period], currency, locale), shortDate(renews, locale))}.`,
+        `${cw.yourPlan}: ${pw.names[to]}. ${(period === 'year' ? w.yearly : w.monthly)(money(tieredCatalogue(listed, country)[to].prices[currency][period], currency, locale), renewsOn(renews, locale, clock))}.`,
       );
       focusLater(() => planName.current);
     } else if (kind === 'yearly') {
@@ -221,7 +222,7 @@ export function PlanChange({
     setPlanPaidAt(null);
     setDowngraded(false);
     setSaid(
-      `${cw.yourPlan}: ${bought === 'enterprise' ? W.enterprise : pw.names[bought]}. ${(on === 'year' ? w.yearly : w.monthly)(money(catalogue[bought].prices[currency][on], currency, locale), shortDate(until, locale))}.`,
+      `${cw.yourPlan}: ${bought === 'enterprise' ? W.enterprise : pw.names[bought]}. ${(on === 'year' ? w.yearly : w.monthly)(money(catalogue[bought].prices[currency][on], currency, locale), renewsOn(until, locale, clock))}.`,
     );
     focusLater(() => changePlan.current);
   };
