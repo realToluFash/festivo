@@ -1,6 +1,44 @@
 import { describe, expect, it } from 'vitest';
 
-import { heldAcross, heldOffset } from './heldOffset.ts';
+import { heldAcross, heldOffset, viewportFloor } from './heldOffset.ts';
+
+describe('scroll room for a page shorter than its viewport', () => {
+  it('preserves the prior floor when a short page resizes before the band is measured', () => {
+    const before = viewportFloor(800, 0, false);
+    const during = viewportFloor(743, 0, true) ?? before;
+
+    expect(during).toBe(743 + 57);
+    expect(viewportFloor(743, 57, true)).toBe(800);
+  });
+
+  it('waits for a stale band measurement to clear when the band is hidden', () => {
+    expect(viewportFloor(800, 57, false)).toBeUndefined();
+    expect(viewportFloor(800, 0, false)).toBe(800);
+  });
+
+  it('keeps the full viewport height as the band appears, wraps and clears', () => {
+    expect(viewportFloor(800, 0)).toBe(800);
+    expect(viewportFloor(743, 57)).toBe(800);
+    expect(viewportFloor(609, 191)).toBe(800);
+    expect(viewportFloor(800, 0)).toBe(800);
+  });
+
+  it('waits for the viewport to be measured', () => {
+    expect(viewportFloor(undefined, 57)).toBeUndefined();
+  });
+
+  it('uses the offset from before the expanding viewport clamped it', () => {
+    const shown = new Map([['band', 57]]);
+
+    expect(heldAcross(555, shown, 'band', 0, { offset: 609, growth: 57 })).toBe(552);
+  });
+
+  it('uses the current offset when viewport growth is unrelated to the band', () => {
+    const shown = new Map([['band', 57]]);
+
+    expect(heldAcross(555, shown, 'band', 0, { offset: 609, growth: 80 })).toBe(498);
+  });
+});
 
 describe('what stays in place as the band comes and goes', () => {
   it('scrolls on by the band’s height as it comes', () => {
