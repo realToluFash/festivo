@@ -222,6 +222,9 @@ export const BILLING_WORDS = {
 
 export const billingAt = (state: BillingState) => `/demo/settings/plan-and-billing?state=${state}`;
 
+/** sc-191451's midnight case: the viewer in Auckland, the period ending 11:15 UTC, so the move and its cutoff fall either side of midnight there. */
+const AUCKLAND = '&zone=Pacific/Auckland&renewal=11:15';
+
 const at = (state: BillingState, name: string, more = ''): DemoLink => ({
   to: `${billingAt(state)}${more}`,
   name,
@@ -353,6 +356,40 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         '&as=julien',
       ),
       at('keep_late', 'Keep Agency pressed after the renewal cutoff started'),
+      at(
+        'move_up_ask',
+        'Move to Agency?, read in Auckland, the period ending 11:15 UTC: next payment 14 December',
+        AUCKLAND,
+      ),
+      at(
+        'move_up_changed',
+        'Move to Agency?, terms changed, read in Auckland: the dates in the viewer’s zone',
+        AUCKLAND,
+      ),
+      at(
+        'move_down_ask',
+        'Downgrade to Solo?, read in Auckland: moves 14 December, cutoff 13 December 23:45',
+        AUCKLAND,
+      ),
+      at('move_down_late', 'Downgrade to Solo? too late, read in Auckland', AUCKLAND),
+      at('move_scheduled', 'Moving to Solo, read in Auckland: two dates, two days', AUCKLAND),
+      at(
+        'move_scheduled',
+        'Moving to Solo, read in Auckland, as an Admin',
+        `${AUCKLAND}&as=julien`,
+      ),
+      at(
+        'move_scheduled_renewing',
+        'Moving to Solo during the renewal, read in Auckland',
+        AUCKLAND,
+      ),
+      at('keep_late', 'Keep Agency pressed late, read in Auckland', AUCKLAND),
+      at(
+        'move_scheduled',
+        'Moving to Solo, read in New York, the period ending 02:00 UTC: 12 December',
+        '&zone=America/New_York&renewal=02:00',
+      ),
+      at('move_scheduled', 'Moving to Solo, the browser gives no zone: dated in UTC', '&zone=none'),
       at('plan_renewing', 'Your plan during the renewal, monthly: no Cancel plan…'),
       at('plan_renewing_yearly', 'Your plan during the renewal, yearly: no Cancel plan…'),
       at(

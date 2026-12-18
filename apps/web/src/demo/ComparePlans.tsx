@@ -5,13 +5,15 @@ import { BillingCountryConfirmation } from '../components/BillingCountryConfirma
 import { ComparePriceLookup } from '../components/ComparePriceLookup.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
-import { type Currency, longDate, money } from './billing.ts';
+import { type Currency, money } from './billing.ts';
 import {
   type Buyer,
   COMPARE_WORDS,
+  type MoveClock,
   type MoveTerms,
   RECHECK_DRIFT,
   cutoffText,
+  moveDate,
   moveTerms,
   termText,
   termsChanged,
@@ -560,6 +562,7 @@ export function PlanAsk({
   lang,
   locale,
   ends,
+  clock,
   today = TODAY,
   period = 'month',
   to = 'free',
@@ -579,6 +582,8 @@ export function PlanAsk({
   to?: PlanKey;
   /** The day the period ends: when a downgrade takes effect, and what a switch to yearly credits back. */
   ends: string;
+  /** The viewer's zone and the period end's time, which date a move between Solo and Agency (sc-191451). */
+  clock: MoveClock;
   /** The sample's today, from which a move up counts the days left. */
   today?: string;
   previewed: boolean;
@@ -609,7 +614,7 @@ export function PlanAsk({
   const target = kind === 'cancel' ? 'free' : to;
   const enterprise = catalogue.enterprise;
   const onPlan = catalogue[current];
-  const end = target === 'solo' ? longDate(ends, locale) : houseDate(ends, locale);
+  const end = target === 'solo' ? moveDate(ends, locale, clock) : houseDate(ends, locale);
 
   if (kind === 'upgrade') {
     return (
@@ -740,8 +745,8 @@ export function PlanAsk({
                 {termsChanged(seen, shown).map((change) => (
                   <li key={change}>
                     {w.changedLine[change](
-                      termText(change, seen, locale),
-                      termText(change, shown, locale),
+                      termText(change, seen, locale, clock),
+                      termText(change, shown, locale, clock),
                     )}
                   </li>
                 ))}
@@ -758,7 +763,7 @@ export function PlanAsk({
               <p>{w.moveDays(days, count(days, locale), w.names[target])}</p>
               <p>
                 {w.moveNext(
-                  longDate(ends, locale),
+                  moveDate(ends, locale, clock),
                   period === 'month' ? w.perMonth(next) : w.perYear(next),
                 )}
               </p>
@@ -824,7 +829,7 @@ export function PlanAsk({
     >
       <div id={listId} className="cp-ask">
         {kind === 'downgrade' && target !== 'free' && (
-          <p>{w.keepUntilAsk(now, cutoffText(ends, locale))}</p>
+          <p>{w.keepUntilAsk(now, cutoffText(ends, locale, clock))}</p>
         )}
         <ChangeList
           lines={changesFor(catalogue[target], catalogue[current], meter, locale, lang)}
