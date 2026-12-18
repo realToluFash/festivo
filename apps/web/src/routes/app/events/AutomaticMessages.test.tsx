@@ -658,6 +658,8 @@ describe('Reminders to answer by WhatsApp, its own switch (sc-181859)', () => {
     expect(document.getElementById('am-reminders-whatsapp-credits')?.textContent).toBe(
       'Credit estimate unavailable.',
     );
+    expect(whatsApp().getAttribute('aria-disabled')).toBe('true');
+    expect(whatsApp().getAttribute('data-dim')).toBe('true');
     expect(sent.some(({ line }) => line === path)).toBe(false);
   });
 
@@ -667,7 +669,9 @@ describe('Reminders to answer by WhatsApp, its own switch (sc-181859)', () => {
       [path]: () => json(card({ whatsApp: false })),
     });
 
-    fireEvent.click(await screen.findByRole('switch', { name: 'Also by WhatsApp' }));
+    await screen.findByRole('switch', { name: 'Also by WhatsApp' });
+    expect(whatsApp().getAttribute('aria-disabled')).toBe('false');
+    fireEvent.click(whatsApp());
 
     await waitFor(() =>
       expect(sent.filter(({ line }) => line === path).map(({ body }) => body)).toEqual([
