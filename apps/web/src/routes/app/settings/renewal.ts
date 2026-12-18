@@ -3,15 +3,15 @@ import { formatLongDate, formatTimeOfDay, shortTimeZoneName } from '@soirely/dom
 
 const CUTOFF_MS = 30 * 60 * 1000;
 
+export function browserZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
 export function renewalCutoff(end: string): number {
   return Date.parse(end) - CUTOFF_MS;
 }
 
-export function renewalCutoffText(
-  end: string,
-  locale: string,
-  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-): string {
+export function renewalCutoffText(end: string, locale: string, timeZone = browserZone()): string {
   const at = new Date(renewalCutoff(end));
 
   return `${formatLongDate(at, locale, timeZone)}, ${formatTimeOfDay(at, locale, timeZone)} ${shortTimeZoneName(at, timeZone)}`;
