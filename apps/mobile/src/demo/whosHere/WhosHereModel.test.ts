@@ -78,7 +78,7 @@ describe('the lists', () => {
   it('shows a station lead only their station, with no Cover', () => {
     const s = seed('station_lead');
 
-    expect(notHere(s).every((r) => r.p.station === 'Section A · T1–T6' && !r.canCover)).toBe(true);
+    expect(notHere(s).every((r) => r.p.station === 'Section A' && !r.canCover)).toBe(true);
   });
 
   it('names who is on each station tonight', () => {
@@ -241,7 +241,7 @@ describe('Cover', () => {
   it('lists people here who are not on that station, by name', () => {
     const s = seed('populated');
 
-    expect(names(coverCandidates(s, 'Section B · T7–T12'))[0]).toBe('Bisi Adeyemi');
+    expect(names(coverCandidates(s, 'Section B'))[0]).toBe('Bisi Adeyemi');
   });
 
   it('moves nobody until someone is chosen', () => {
@@ -255,7 +255,7 @@ describe('Cover', () => {
 
     expect(notHere(s).find((r) => r.p.id === 4)?.coveredBy).toEqual(['Grace Okon']);
     expect(toastWords(s)).toBe(
-      'Grace Okon is on Section B · T7–T12. Nobody on Section A · T1–T6. Grace Okon left Section A · T1–T6, so it has no lead now.',
+      'Grace Okon is on Section B. Nobody on Section A. Grace Okon left Section A, so it has no lead now.',
     );
   });
 
@@ -264,7 +264,7 @@ describe('Cover', () => {
 
     expect(notHere(s).find((r) => r.p.id === 4)?.coveredBy).toEqual(['Samuel Okafor']);
     expect(W.coveredBy(['Samuel Okafor'])).toBe('Covered by Samuel Okafor');
-    expect(toastWords(s)).toBe('Samuel Okafor is on Section B · T7–T12. Bisi Adeyemi is on Door.');
+    expect(toastWords(s)).toBe('Samuel Okafor is on Section B. Bisi Adeyemi is on Door.');
   });
 });
 
@@ -276,8 +276,8 @@ describe('Cover and a station’s lead (sc-102659)', () => {
 
   it('reads the lead line, then Leaves, on a lead who is alone on their station', () => {
     expect(warns(5)).toEqual([
-      'Leads Section A · T1–T6. If they move, it has no lead.',
-      'Leaves Section A · T1–T6 with nobody here',
+      'Leads Section A. If they move, it has no lead.',
+      'Leaves Section A with nobody here',
     ]);
   });
 
@@ -291,8 +291,8 @@ describe('Cover and a station’s lead (sc-102659)', () => {
   });
 
   it('reads the two warnings as two sentences, each with its own full stop', () => {
-    expect(choiceLabel('Grace Okon', 'On Section A · T1–T6', warns(5))).toBe(
-      'Grace Okon, On Section A · T1–T6. Leads Section A · T1–T6. If they move, it has no lead. Leaves Section A · T1–T6 with nobody here.',
+    expect(choiceLabel('Grace Okon', 'On Section A', warns(5))).toBe(
+      'Grace Okon, On Section A. Leads Section A. If they move, it has no lead. Leaves Section A with nobody here.',
     );
   });
 
@@ -300,7 +300,7 @@ describe('Cover and a station’s lead (sc-102659)', () => {
     const s = moveChosen(choose(openCover(seed('populated'), 4), 5));
 
     expect(leadsOf(s, 5)).toBeNull();
-    expect(s.leads['Section A · T1–T6']).toBeUndefined();
+    expect(s.leads['Section A']).toBeUndefined();
     expect(s.leads.Door).toBe(2);
   });
 });
@@ -318,7 +318,7 @@ describe('a row covered more than once (sc-102659)', () => {
       'Covered by Grace Okon, Samuel Okafor and Joy Okoro',
     );
     expect(toastWords(s)).toBe(
-      'Oluwaseun Adebayo-Williamson Okonkwo is on Section B · T7–T12. Kelechi Nnamdi is on Pass.',
+      'Oluwaseun Adebayo-Williamson Okonkwo is on Section B. Kelechi Nnamdi is on Pass.',
     );
   });
 
@@ -330,9 +330,7 @@ describe('a row covered more than once (sc-102659)', () => {
       'Grace Okon',
       'Samuel Okafor',
     ]);
-    expect(toastWords(twice)).toBe(
-      'Samuel Okafor is on Section B · T7–T12. Bisi Adeyemi is on Door.',
-    );
+    expect(toastWords(twice)).toBe('Samuel Okafor is on Section B. Bisi Adeyemi is on Door.');
   });
 
   it('drops a coverer moved off the station, and reads as before any cover with nobody left', () => {
@@ -359,8 +357,8 @@ describe('the lead who stops leading (sc-102659)', () => {
     const s = loseLead(seed('lost_lead_return'), 'ended');
 
     expect(s.lostRead).toBe('ended');
-    expect(s.leads['Section A · T1–T6']).toBe(NEW_LEAD);
-    expect(s.list.find((p) => p.id === 5)?.station).toBe('Section A · T1–T6');
+    expect(s.leads['Section A']).toBe(NEW_LEAD);
+    expect(s.list.find((p) => p.id === 5)?.station).toBe('Section A');
   });
 
   it('goes back at once when a press in the open sheet is refused', () => {
@@ -377,7 +375,7 @@ describe('a Cover that fails', () => {
     const failed = moveChosen({ ...chosen, failNext: true });
 
     expect(failed.sheet).toMatchObject({ kind: 'cover', chosen: 5, failed: true });
-    expect(failed.list.find((p) => p.id === 5)?.station).toBe('Section A · T1–T6');
+    expect(failed.list.find((p) => p.id === 5)?.station).toBe('Section A');
     expect(W.coverFailed('Grace Okon')).toBe(
       'Nothing was changed. Grace Okon was not moved. Try again.',
     );
@@ -403,7 +401,7 @@ describe('the empty states', () => {
   it('has nobody to move when everyone here is on that station', () => {
     const s = seed('cover_nobody_to_move');
 
-    expect(coverCandidates(s, 'Section A · T1–T6')).toEqual([]);
+    expect(coverCandidates(s, 'Section A')).toEqual([]);
     expect(names(here(s))).toEqual(['Grace Okon']);
   });
 });
