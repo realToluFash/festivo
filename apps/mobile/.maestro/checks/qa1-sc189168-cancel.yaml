@@ -1,0 +1,52 @@
+# sc-189168 (qa1): Dinner starts at seven, follow-up countdown left for the list (cancel). LAYOUT names the screenshots.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=newCancelledInFollowUp
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 60000
+- takeScreenshot: ${LAYOUT}-typed
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- takeScreenshot: ${LAYOUT}-countdown-open
+- tapOn:
+    id: messages.conversation.back
+    waitToSettleTimeoutMs: 500
+- assertVisible:
+    id: messages.row.new-1
+- takeScreenshot: ${LAYOUT}-list-after-back
+- tapOn:
+    id: messages.row.new-1
+    waitToSettleTimeoutMs: 500
+- tapOn:
+    point: ${CANCEL}
+    waitToSettleTimeoutMs: 500
+- assertVisible:
+    id: messages.body
+- takeScreenshot: ${LAYOUT}-cancelled-words-back
+- extendedWaitUntil:
+    visible:
+      id: qa1.never
+    timeout: 12000
+    optional: true
+- assertVisible:
+    id: messages.body
+- takeScreenshot: ${LAYOUT}-cancelled-after-deadline
+- tapOn:
+    id: messages.conversation.back
+- extendedWaitUntil:
+    visible:
+      id: messages.row.new-1
+    timeout: 5000
+- takeScreenshot: ${LAYOUT}-cancelled-list
