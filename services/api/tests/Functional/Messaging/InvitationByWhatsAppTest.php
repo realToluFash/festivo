@@ -487,6 +487,8 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         $this->tap('repeat-three', self::NIGERIAN, $answer->quickReplies[$button]);
         $this->work();
         self::assertCount(3, $sender->sessionTexts);
+        self::assertSame([], $this->guestEmailSubjects($emeka));
+        self::assertSame([], $this->replyReceiptStates($emeka));
 
         $other = GuestReply::NotComing === $reply ? GuestReply::Maybe : GuestReply::NotComing;
         $this->tap('changed-answer', self::NIGERIAN, $answer->quickReplies[1 - $button]);
@@ -572,6 +574,51 @@ final class InvitationByWhatsAppTest extends ApiTestCase
             'subsidised' => ['delivered', null],
             default => ['bounced', null],
         }, [$receipt['state'], $receipt['reason']]);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T15:26:00+00:00'));
+        $this->work();
+        self::assertSame([], $this->guestEmailSubjects($guest));
+        self::assertSame([], $this->replyReceiptStates($guest));
+    }
+
+    #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function onlyAQuickReplyThatChangesTheAnswerCancelsItsPendingEmail(bool $changes): void
+    {
+        $guest = $this->agreed($this->add('Emeka Nwosu', self::NIGERIAN));
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->approved['soirely_invitation_answers_no_date'] = ['en' => WhatsAppCategory::Utility];
+        $this->send(['whatsapp']);
+        $this->work();
+        $invitation = $sender->templates[0]['message'];
+
+        $this->as('POST', '/api/guest-links/reply', ['token' => $invitation->button, 'answer' => GuestReply::NotComing->value]);
+        self::assertSame(200, $this->statusCode());
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T15:22:00+00:00'));
+        $this->tap('pending-receipt-tap', self::NIGERIAN, $invitation->quickReplies[$changes ? 1 : 0]);
+        self::mockTime(new DateTimeImmutable('2026-11-21T15:25:00+00:00'));
+        $this->work();
+        self::assertSame($changes ? [] : ["Amara & Tobi's wedding: you’re not coming"], $this->guestEmailSubjects($guest));
+        self::assertSame($changes ? [] : ['sent'], $this->replyReceiptStates($guest));
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T15:28:00+00:00'));
+        $this->work();
+        self::assertSame($changes ? [] : ['sent'], $this->replyReceiptStates($guest));
+
+        $this->as('POST', '/api/guest-links/reply', ['token' => $invitation->button, 'answer' => GuestReply::Coming->value, 'whatsAppLink' => true]);
+        self::assertSame(200, $this->statusCode());
+        self::em()->clear();
+        self::assertSame(GuestReplySource::WhatsAppLink, $this->guest($guest)->getReplySource());
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T15:33:00+00:00'));
+        $this->work();
+        self::assertSame($changes ? ['sent'] : ['sent', 'sent'], $this->replyReceiptStates($guest));
+        self::assertSame([
+            ...$changes ? [] : ["Amara & Tobi's wedding: you’re not coming"],
+            "Amara & Tobi's wedding: you’re coming",
+        ], $this->guestEmailSubjects($guest));
     }
 
     #[Test]
@@ -961,6 +1008,24 @@ final class InvitationByWhatsAppTest extends ApiTestCase
         while ($steps < 50 && $worker->step()) {
             ++$steps;
         }
+    }
+
+    /** @return list<string> */
+    private function guestEmailSubjects(string $guest): array
+    {
+        $emails = Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $sent): bool => $guest === $sent['recipient']->id->toRfc4122());
+
+        return Vec\map($emails, static fn (array $sent): string => $sent['notification']->subject);
+    }
+
+    /** @return list<string> */
+    private function replyReceiptStates(string $guest): array
+    {
+        $response = $this->as('GET', '/api/events/' . $this->eventId . '/guests/' . $guest);
+        self::assertSame(200, $this->statusCode());
+        $details = Type\shape(['replyReceipts' => Type\vec(Type\shape(['state' => Type\string()], true))], true)->coerce($response['guest'] ?? null);
+
+        return Vec\map($details['replyReceipts'], static fn (array $receipt): string => $receipt['state']);
     }
 
     private function tap(string $id, string $from, string $payload, bool $signed = true): void
