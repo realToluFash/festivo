@@ -1,13 +1,14 @@
-import { Children, Fragment, type ReactNode, useId, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Children, Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Switch, View, type ViewInstance } from 'react-native';
 
 import { PrimaryButton } from '../../components/Buttons.tsx';
-import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
-import { TextField } from '../../components/Field.tsx';
+import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { ShapeMark } from '../../components/StatusMark.tsx';
+import { type Anchor, AnchoredMenu } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
+import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { useModalOpen } from '../../updateRequired.ts';
 import { PROPOSED } from './pagePatternTokens.ts';
 import { settingWord } from './pagePatternRules.ts';
 
@@ -18,6 +19,7 @@ export function PageTopBar({
   onBack,
   onActions,
   actionsOpen = false,
+  actionsRef,
   onBell,
   side,
   onHeight,
@@ -25,6 +27,7 @@ export function PageTopBar({
   back: string;
   onBack: () => void;
   onActions?: (() => void) | undefined;
+  actionsRef?: RefObject<ViewInstance | null> | undefined;
   actionsOpen?: boolean;
   onBell: () => void;
   side: number;
@@ -54,6 +57,7 @@ export function PageTopBar({
             label="Page actions"
             lit={actionsOpen}
             onPress={onActions}
+            ref={actionsRef}
             testID="demo.pattern.actions"
           />
         )}
@@ -68,16 +72,19 @@ function BarButton({
   label,
   lit = false,
   onPress,
+  ref,
   testID,
 }: {
   glyph: GlyphName;
   label: string;
   lit?: boolean;
   onPress: () => void;
+  ref?: RefObject<ViewInstance | null> | undefined;
   testID: string;
 }) {
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       hitSlop={tokens.spaceXxs}
       style={({ pressed }) => [styles.round, lit && styles.roundLit, pressed && styles.pressed]}
@@ -86,7 +93,7 @@ function BarButton({
       accessibilityState={glyph === 'dots' ? { expanded: lit } : {}}
       testID={testID}
     >
-      <Glyph name={glyph} size={19} ink={tokens.colorInk} />
+      <Glyph name={glyph} size={PROPOSED.sizeBarGlyph} ink={tokens.colorInk} />
     </Pressable>
   );
 }
@@ -109,7 +116,7 @@ export function PageHeader({
       <Text size={type.size} weight="bold" wholeLines={1.15} accessibilityRole="header">
         {title}
       </Text>
-      {status != null && <StatusMark word={status} />}
+      {status != null && <StatusPill word={status} />}
       {keyLine != null && (
         <Text size={tokens.typeBodyPhone.size} muted wholeLines={1.4}>
           {keyLine}
@@ -119,10 +126,10 @@ export function PageHeader({
   );
 }
 
-export function StatusMark({ word }: { word: string }) {
+export function StatusPill({ word }: { word: string }) {
   return (
     <View style={styles.status}>
-      <View style={styles.ring} />
+      <ShapeMark kind="notyet" ink={tokens.colorInkSecondary} />
       <Text
         size={PROPOSED.typeStatus.size}
         weight={PROPOSED.typeStatus.weight}
@@ -247,7 +254,7 @@ export function TapRow({
     >
       <Glyph name={glyph} size={tokens.sizeMark} ink={tokens.colorAccent} />
       <LabelThenValue label={label} value={value} />
-      <Glyph name="chevron" size={18} ink={tokens.colorInkSecondary} />
+      <Glyph name="chevron" size={PROPOSED.sizeChevron} ink={tokens.colorInkSecondary} />
     </Pressable>
   );
 }
@@ -265,30 +272,12 @@ function LabelThenValue({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** The board draws this label in tokens.typeRowTitle (15/600), a change proposed to Field's own typeButton (14/600). */
 export function PatternField({ label, help }: { label: string; help: string }) {
-  const labelID = useId();
-
   return (
-    <View style={styles.field}>
-      <Text
-        nativeID={labelID}
-        size={tokens.typeRowTitle.size}
-        weight="semibold"
-        wholeLines={tokens.typeRowTitle.lineHeight}
-      >
-        {label}
-      </Text>
-      <TextField
-        accessibilityLabel={label}
-        accessibilityHint={help}
-        accessibilityLabelledBy={labelID}
-        style={styles.input}
-        testID="demo.pattern.field"
-      />
-      <Text size={tokens.typeSmall.size} muted wholeLines={tokens.typeSmall.lineHeight}>
-        {help}
-      </Text>
-    </View>
+    <Field label={label} help={help} helpInHint>
+      <TextField accessibilityHint={help} style={styles.input} testID="demo.pattern.field" />
+    </Field>
   );
 }
 
@@ -323,63 +312,50 @@ export interface MenuItem {
 }
 
 export function ActionsMenu({
-  open,
-  top,
-  right,
+  at,
+  opener,
   items,
   onClose,
 }: {
-  open: boolean;
-  top: number;
-  right: number;
+  at: Anchor | null;
+  opener: RefObject<ViewInstance | null>;
   items: readonly MenuItem[];
   onClose: () => void;
 }) {
-  const visible = useModalOpen(open);
+  const first = useRef<ViewInstance>(null);
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onClose}
+    <AnchoredMenu
+      at={at}
+      opener={opener as RefObject<ScreenReaderTarget | null>}
+      first={first as RefObject<ScreenReaderTarget | null>}
+      onClose={onClose}
+      width={PROPOSED.sizeMenu}
+      align="end"
+      testID="demo.pattern.menu"
     >
-      <EscapeAsBack />
-      <Pressable
-        style={StyleSheet.absoluteFill}
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel="Close the page actions"
-        testID="demo.pattern.menuClose"
-      />
-      <View
-        style={[styles.menu, { top, right }]}
-        accessibilityViewIsModal
-        onAccessibilityEscape={onClose}
-      >
-        {items.map((item, index) => (
-          <Fragment key={item.testID}>
-            {index > 0 && <View style={styles.menuHairline} />}
-            <Pressable
-              onPress={() => {
-                onClose();
-                item.onPress();
-              }}
-              style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={item.label}
-              testID={item.testID}
-            >
-              <Glyph name={item.glyph} size={tokens.sizeMark} ink={tokens.colorInk} />
-              <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
-                {item.label}
-              </Text>
-            </Pressable>
-          </Fragment>
-        ))}
-      </View>
-    </Modal>
+      {items.map((item, index) => (
+        <Fragment key={item.testID}>
+          {index > 0 && <View style={styles.menuHairline} />}
+          <Pressable
+            ref={index === 0 ? first : undefined}
+            onPress={() => {
+              onClose();
+              item.onPress();
+            }}
+            style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
+            accessibilityRole="menuitem"
+            accessibilityLabel={item.label}
+            testID={item.testID}
+          >
+            <Glyph name={item.glyph} size={tokens.sizeMark} ink={tokens.colorInk} />
+            <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
+              {item.label}
+            </Text>
+          </Pressable>
+        </Fragment>
+      ))}
+    </AnchoredMenu>
   );
 }
 
@@ -395,7 +371,7 @@ export function EmptyState({
   return (
     <View style={styles.empty}>
       <View style={styles.emptyMark}>
-        <Glyph name="inbox" size={28} ink={tokens.colorAccent} />
+        <Glyph name="inbox" size={PROPOSED.sizeEmptyGlyph} ink={tokens.colorAccent} />
       </View>
       <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.centred}>
         {sentence}
@@ -440,17 +416,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceXs,
-    minHeight: 28,
+    minHeight: PROPOSED.sizeStatusPill,
     paddingHorizontal: tokens.spaceMd,
     borderRadius: tokens.radiusPill,
     backgroundColor: tokens.colorNeutralFill,
-  },
-  ring: {
-    width: tokens.spaceMd,
-    height: tokens.spaceMd,
-    borderRadius: tokens.spaceMd / 2,
-    borderWidth: 1.5,
-    borderColor: tokens.colorInkSecondary,
   },
   facts: { flexDirection: 'row', gap: tokens.spaceLg },
   tile: {
@@ -464,7 +433,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   group: { gap: tokens.spaceLg },
-  groupName: { textTransform: 'uppercase', letterSpacing: 1.2 },
+  groupName: { textTransform: 'uppercase', letterSpacing: PROPOSED.trackingGroupName },
   card: {
     padding: tokens.spaceXl,
     gap: tokens.spaceXs,
@@ -490,22 +459,7 @@ const styles = StyleSheet.create({
   },
   label: { flexShrink: 1 },
   value: { flexShrink: 1, textAlign: 'right' },
-  field: { gap: tokens.spaceXs, paddingVertical: tokens.spaceXs },
   input: { fontSize: CONTROL.size, minHeight: tokens.sizeHitPhonePrimary },
-  menu: {
-    position: 'absolute',
-    width: PROPOSED.sizeMenu,
-    borderRadius: tokens.radiusInset,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-    shadowColor: tokens.colorInk,
-    shadowOpacity: 0.16,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-    overflow: 'hidden',
-  },
   menuItem: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',

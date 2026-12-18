@@ -1,11 +1,20 @@
 import { type Href, router } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { type Anchor, anchorUnder } from '../../components/Summary.tsx';
 
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { openOnceSettled } from '../menuSettles.ts';
 import {
   ActionsMenu,
   EmptyState,
@@ -29,6 +38,8 @@ import {
 } from './pagePatternRules.ts';
 import { PROPOSED } from './pagePatternTokens.ts';
 
+const MENU_AFTER_MS = 600;
+
 export interface PagePatternStart {
   state: PatternState;
   menu: boolean;
@@ -46,7 +57,7 @@ export function PatternPage({
   back,
   onActions,
   actionsOpen = false,
-  onBarHeight,
+  actionsRef,
   menu,
   children,
   scrollTo,
@@ -54,7 +65,7 @@ export function PatternPage({
   back: string;
   onActions?: (() => void) | undefined;
   actionsOpen?: boolean;
-  onBarHeight?: ((height: number) => void) | undefined;
+  actionsRef?: RefObject<ViewInstance | null> | undefined;
   menu?: ReactNode;
   children: (side: number, tablet: boolean) => ReactNode;
   scrollTo?: number | undefined;
@@ -76,9 +87,9 @@ export function PatternPage({
         onBack={goBack}
         onActions={onActions}
         actionsOpen={actionsOpen}
+        actionsRef={actionsRef}
         onBell={open('bell')}
         side={side}
-        onHeight={onBarHeight}
       />
       <ScrollView
         ref={scroll}
@@ -95,15 +106,24 @@ export function PatternPage({
 }
 
 export function PagePatternScreen({ start }: { start: PagePatternStart }) {
-  const insets = useSafeAreaInsets();
   const { kind } = useLayout();
+  const actions = useRef<ViewInstance>(null);
   const [menuOpen, setMenuOpen] = useState(start.menu);
-  const [barHeight, setBarHeight] = useState<number>(tokens.sizeTopBar);
+  const [at, setAt] = useState<Anchor | null>(null);
   const [headerEnd, setHeaderEnd] = useState(0);
   const state = start.state;
   const beside = groupsSideBySide(kind, state);
   const tablet = kind !== 'phone';
-  const side = pageSide(tablet);
+
+  useEffect(() => {
+    if (!menuOpen || at != null) return;
+    return openOnceSettled((then) => anchorUnder(actions, then), setAt, MENU_AFTER_MS);
+  }, [menuOpen, at]);
+
+  const closeMenu = () => {
+    setAt(null);
+    setMenuOpen(false);
+  };
 
   const about =
     state === 'populated' ? (
@@ -166,16 +186,18 @@ export function PagePatternScreen({ start }: { start: PagePatternStart }) {
   return (
     <PatternPage
       back="Demo"
-      onActions={() => setMenuOpen(true)}
+      onActions={() => {
+        setMenuOpen(true);
+        anchorUnder(actions, setAt);
+      }}
       actionsOpen={menuOpen}
-      onBarHeight={setBarHeight}
+      actionsRef={actions}
       scrollTo={start.menu ? headerEnd + tokens.space3xl : undefined}
       menu={
         <ActionsMenu
-          open={menuOpen}
-          top={insets.top + barHeight - tokens.spaceXs}
-          right={side}
-          onClose={() => setMenuOpen(false)}
+          at={menuOpen ? at : null}
+          opener={actions}
+          onClose={closeMenu}
           items={[
             {
               glyph: 'edit',
