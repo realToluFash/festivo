@@ -338,7 +338,7 @@ export function MessagesScreen({
   );
   useEffect(() => {
     const name = startRow.current;
-    if (phone || name == null) return undefined;
+    if (name == null || phone) return undefined;
     const frame = requestAnimationFrame(() =>
       bringIntoView(refs.current[`row.${name}`], listPane.current, tokens.spaceLg, false),
     );
