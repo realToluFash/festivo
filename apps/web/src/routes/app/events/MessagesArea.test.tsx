@@ -8256,6 +8256,9 @@ it.each([true, false])(
         await screen.findByRole('region', { name: /^Needs you/u }),
       ).findByRole('button', { name: title });
       expect(missed.getAttribute('aria-label')).toContain('Not reached · 3');
+      expect(within(missed).getByText('Not reached · 3').classList.contains('is-waiting')).toBe(
+        true,
+      );
       fireEvent.click(missed);
       const mark = await screen.findByRole('button', { name: 'Mark as done' });
       const actions = mark.closest<HTMLElement>('.mg-head-acts')!;
