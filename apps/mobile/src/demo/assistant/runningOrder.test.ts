@@ -108,6 +108,7 @@ describe('left out', () => {
 
   it('has the fr placeholder and every English reason', () => {
     expect(LEFT_FR.outOfReach.length).toBe(45);
+    expect(LEFT_FR.label).toBe('Hors proposition\u00a0:');
     expect(Object.keys(LEFT_REASON)).toHaveLength(6);
   });
 });

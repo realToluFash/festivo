@@ -1,3 +1,4 @@
+import fr from '../../i18n/locales/fr.json';
 import { writtenTime } from '../clock.ts';
 import { ALLOWANCE, type Allowance, charged } from '../enquiries/AssistantDraftModel.ts';
 
@@ -89,7 +90,7 @@ export const LEFT_REASON: Record<LeftReason, string> = {
 };
 
 export const LEFT_FR = {
-  label: 'Hors proposition :',
+  label: fr.runningOrder.leftOutLine,
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
 } as const;
 
