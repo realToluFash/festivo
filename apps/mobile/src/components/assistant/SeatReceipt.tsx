@@ -1,10 +1,11 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { TextAction } from '../SummaryRows.tsx';
-import { Text } from '../Text.tsx';
+import { GrownWords } from '../Title.tsx';
 import { SEAT_SMALL_LINE_HEIGHT, SEAT_SMALL_TEXT_SIZE } from './SeatRowHeading.tsx';
 
 export function SeatReceipt({
@@ -21,15 +22,16 @@ export function SeatReceipt({
   testID: string;
 }) {
   const stacked = useAccessibilitySizes();
+  const [room, setRoom] = useState(0);
 
   return (
     <View style={[styles.receipt, stacked && styles.stacked]} testID={testID}>
       <View style={[styles.message, stacked ? styles.firstLine : styles.grow]}>
         <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.4} />
-        <View style={styles.grow}>
-          <Text size={SEAT_SMALL_TEXT_SIZE} weight="semibold" style={styles.text}>
+        <View style={styles.grow} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+          <GrownWords size={SEAT_SMALL_TEXT_SIZE} weight="semibold" style={styles.text} room={room}>
             {words}
-          </Text>
+          </GrownWords>
         </View>
       </View>
       {onUndo != null && (

@@ -1,0 +1,257 @@
+import {
+  type EventFormField,
+  type Typed as GuestTyped,
+  eventFormProblems,
+  hostProblems,
+  newEventHosts,
+  problemsOf,
+} from '@soirely/domain';
+
+import { W } from '../events/EventsWords.ts';
+import { BLANK, FILLED, type NewTyped, draftOf } from '../events/NewEventModel.ts';
+
+export type RequiredForm = 'newEvent' | 'addGuest';
+
+export type RequiredState = 'start' | 'refused' | 'filled';
+
+interface Refused {
+  label: string;
+  missing: boolean;
+}
+
+export interface Check {
+  missing: string[];
+  others: string[];
+}
+
+const EMPTY_PROBLEMS: ReadonlySet<string> = new Set([
+  'nameBlank',
+  'typeMissing',
+  'startMissing',
+  'endMissing',
+  'currencyBlank',
+  'hostBlank',
+  'blank',
+]);
+
+const EVENT_LABELS: Record<EventFormField, string> = {
+  name: W.eventName,
+  type: W.type,
+  startsAt: W.starts,
+  endsAt: W.ends,
+  venueName: W.venueName,
+  venueAddress: 'Address',
+  arrivalNote: 'Arrival note',
+  timeZone: W.timeZone,
+  currency: W.currency,
+};
+
+const ABOVE_HOSTS: ReadonlySet<EventFormField> = new Set(['name', 'type']);
+
+function eventProblemsOf(typed: NewTyped): Partial<Record<EventFormField, string>> {
+  const found: Partial<Record<EventFormField, string>> = {};
+  for (const one of eventFormProblems({
+    draft: draftOf(typed),
+    venue: {
+      name: typed.venueName,
+      address: typed.venueAddress,
+      addressId: null,
+      note: typed.note,
+    },
+    timeZone: typed.timeZone,
+    currency: typed.currency,
+  }))
+    found[one.field] = one.problem;
+
+  return found;
+}
+
+/** The fields the domain refuses when they are left empty, found by asking it about a form with nothing in it. */
+const EVENT_REQUIRED: ReadonlySet<EventFormField> = new Set(
+  Object.entries(eventProblemsOf({ ...BLANK, timeZone: '', currency: '' }))
+    .filter(([, problem]) => EMPTY_PROBLEMS.has(problem))
+    .map(([field]) => field as EventFormField),
+);
+
+export function eventFieldRequired(field: EventFormField): boolean {
+  return EVENT_REQUIRED.has(field);
+}
+
+/** A lone Host 1 left empty is dropped on create; once there are two rows, every row needs a name (newEventHosts). */
+export function hostsRequired(hosts: NewTyped['hosts']): boolean {
+  return newEventHosts(hosts.map((row) => ({ ...row, name: '' }))).length > 0;
+}
+
+export function hostLabel(at: number): string {
+  return `Host ${at + 1}`;
+}
+
+/** Every refusal Create makes, in the order New event shows its fields: about, hosts, then the rest. */
+export function eventCheck(typed: NewTyped): Check {
+  const problems = eventProblemsOf(typed);
+  const sent = newEventHosts(typed.hosts);
+  const hosts: Refused[] =
+    sent.length === 0
+      ? []
+      : hostProblems(typed.hosts.map((row) => row.name)).flatMap((one, at) =>
+          one == null ? [] : [{ label: hostLabel(at), missing: one.problem === 'hostBlank' }],
+        );
+  const fields = (above: boolean): Refused[] =>
+    (Object.keys(EVENT_LABELS) as EventFormField[])
+      .filter((field) => ABOVE_HOSTS.has(field) === above && problems[field] != null)
+      .map((field) => ({
+        label: EVENT_LABELS[field],
+        missing: EMPTY_PROBLEMS.has(problems[field] ?? ''),
+      }));
+
+  return split([...fields(true), ...hosts, ...fields(false)]);
+}
+
+export function eventStart(state: RequiredState): NewTyped {
+  if (state === 'filled') return { ...FILLED, hosts: [{ key: 0, name: 'Adaeze Obi' }] };
+  if (state === 'refused')
+    return { ...BLANK, venueName: 'The Ashcombe Rooms', hosts: [{ key: 0, name: 'Adaeze Obi' }] };
+
+  return BLANK;
+}
+
+export interface GuestDraft {
+  fullName: string;
+  greetAs: string;
+  email: string;
+  mobile: string;
+  language: string | null;
+  companions: string[];
+}
+
+const GUEST_LABELS: Record<string, string> = {
+  fullName: 'Full name',
+  greetAs: 'Greet as',
+  email: 'Email address',
+  mobile: 'Mobile number',
+};
+
+export const GUEST_COUNTRY = 'GB';
+
+function guestTyped(draft: GuestDraft): GuestTyped {
+  return {
+    fullName: draft.fullName,
+    greetAs: draft.greetAs,
+    email: draft.email,
+    country: GUEST_COUNTRY,
+    number: draft.mobile,
+    companions: draft.companions,
+    language: draft.language,
+  };
+}
+
+export function guestProblems(draft: GuestDraft) {
+  return problemsOf(guestTyped(draft));
+}
+
+const BLANK_GUEST: GuestDraft = {
+  fullName: '',
+  greetAs: '',
+  email: '',
+  mobile: '',
+  language: null,
+  companions: [],
+};
+
+const GUEST_REQUIRED: ReadonlySet<string> = new Set(
+  Object.entries(guestProblems(BLANK_GUEST))
+    .filter(([, problem]) => typeof problem === 'string' && EMPTY_PROBLEMS.has(problem))
+    .map(([key]) => key),
+);
+
+export function guestFieldRequired(key: string): boolean {
+  return GUEST_REQUIRED.has(key);
+}
+
+export function guestCheck(draft: GuestDraft): Check {
+  const problems = guestProblems(draft);
+  const order = [
+    ...Object.keys(GUEST_LABELS),
+    ...draft.companions.map((_, at) => `companion-${at}`),
+  ];
+
+  return split(
+    order.flatMap((key) => {
+      const problem = problems[key];
+      if (problem == null) return [];
+
+      return [
+        {
+          label: GUEST_LABELS[key] ?? `Companion ${Number(key.slice('companion-'.length)) + 1}`,
+          missing: typeof problem === 'string' && EMPTY_PROBLEMS.has(problem),
+        },
+      ];
+    }),
+  );
+}
+
+const TYPED_GUEST: GuestDraft = { ...BLANK_GUEST, email: 'bimpe.adeyemi@gmail.com' };
+
+export function guestStart(state: RequiredState): GuestDraft {
+  if (state === 'filled') return { ...TYPED_GUEST, fullName: 'Bimpe Adeyemi' };
+
+  return state === 'refused' ? TYPED_GUEST : BLANK_GUEST;
+}
+
+function split(refused: readonly Refused[]): Check {
+  return {
+    missing: refused.filter((one) => one.missing).map((one) => one.label),
+    others: refused.filter((one) => !one.missing).map((one) => one.label),
+  };
+}
+
+export interface Summary {
+  title: string;
+  body: string;
+}
+
+/** The notice at the form's top while a required value is missing: the exact count, the labels, then any other field the save refused. */
+export function summaryOf(check: Check): Summary | null {
+  const { missing, others } = check;
+  if (missing.length === 0) return null;
+
+  return {
+    title:
+      missing.length === 1
+        ? '1 required field is missing'
+        : `${missing.length} required fields are missing`,
+    body: `${missing.join(', ')}.${others.length === 0 ? '' : ` Also fix: ${others.join(', ')}.`}`,
+  };
+}
+
+export function eventFootLine(check: Check): string | null {
+  const count = check.others.length;
+  if (check.missing.length > 0 || count === 0) return null;
+
+  return count === 1
+    ? '1 field needs fixing, so nothing was sent.'
+    : `${count} fields need fixing, so nothing was sent.`;
+}
+
+export function guestReadLine(check: Check): string | null {
+  const count = check.others.length;
+  if (check.missing.length > 0 || count === 0) return null;
+
+  return count === 1
+    ? 'One field needs fixing. Nothing was saved.'
+    : `${count} fields need fixing. Nothing was saved.`;
+}
+
+export const REQUIRED_WORD = 'Required';
+
+export function markOf(required: boolean): string | undefined {
+  return required ? REQUIRED_WORD : undefined;
+}
+
+export function formOf(value: string | undefined): RequiredForm | null {
+  return value === 'newEvent' || value === 'addGuest' ? value : null;
+}
+
+export function stateOf(value: string | undefined): RequiredState {
+  return value === 'refused' || value === 'filled' ? value : 'start';
+}

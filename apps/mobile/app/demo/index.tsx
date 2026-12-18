@@ -18,11 +18,14 @@ import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
 import { COSTS_BOARDS } from '../../src/demo/costs/CostsModel.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
+import { REQUIRED_FIELDS_BOARDS } from '../../src/demo/requiredFields/RequiredFieldsBoards.ts';
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
 import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeNoteMarksBoards.ts';
 import { GROWING_FIELD_BOARDS } from '../../src/demo/growingField/GrowingFieldBoards.ts';
+import { BARS_AND_TABS_BOARDS } from '../../src/demo/barsAndTabs/BarsAndTabsBoards.ts';
+import { SHARED_SHEET_BOARDS } from '../../src/demo/sharedSheet/SharedSheetBoards.ts';
 import { DATA_BOARDS } from '../../src/demo/settings/DataBoards.ts';
 import { PLAN_BOARDS } from '../../src/demo/settings/PlanModel.ts';
 import { SSO_BOARDS } from '../../src/demo/settings/SingleSignOnBoards.ts';
@@ -451,6 +454,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'The phone’s tab bars on a 320dp Android phone, every word whole (sc-99214)',
     boards: NARROW_BARS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Required fields · the mark and what Save is missing (sc-190500)',
+    boards: REQUIRED_FIELDS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -2686,6 +2697,31 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-wed-4?state=currencyRefused',
       },
       {
+        title: 'Currency · no match',
+        what: 'zzz searched: the no-match line (sc-190508)',
+        href: '/demo/events/evt-wed-4?state=currencyNoMatch',
+      },
+      {
+        title: 'Lagos and naira',
+        what: 'Dates · Lagos, and Nigerian Naira (NGN) (sc-190508)',
+        href: '/demo/events/evt-wed-4?state=lagos',
+      },
+      {
+        title: 'Lagos · Dates',
+        what: 'Lagos (UTC+01:00); the pickers say Times in Lagos',
+        href: '/demo/events/evt-wed-4?state=lagosDates',
+      },
+      {
+        title: 'Lagos · Currency',
+        what: 'Nigerian Naira (NGN) chosen, the code once',
+        href: '/demo/events/evt-wed-4?state=lagosCurrency',
+      },
+      {
+        title: 'A zone with no city name, a code with no name',
+        what: 'Dates · Rio Gallegos, and ZWL (no longer in use) (sc-190508)',
+        href: '/demo/events/evt-wed-4?state=zoneUnlisted',
+      },
+      {
         title: 'Event name',
         what: 'The name, with its count',
         href: '/demo/events/evt-wed-4?state=name',
@@ -2759,6 +2795,31 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'New event · a venue’s zone',
         what: 'A spelling the list lacks: its city alone',
         href: '/demo/events?state=newZoneVenue',
+      },
+      {
+        title: 'New event · Lagos and naira',
+        what: 'Times in Lagos, once; Nigerian Naira (NGN) (sc-190508)',
+        href: '/demo/events?state=newLagos',
+      },
+      {
+        title: 'New event · Lagos · time zone list',
+        what: 'Lagos chosen, as the field names it',
+        href: '/demo/events?state=newLagosZone',
+      },
+      {
+        title: 'New event · Lagos · currency list',
+        what: 'Each currency by name, then its code once',
+        href: '/demo/events?state=newLagosCurrency',
+      },
+      {
+        title: 'New event · Aden · start time',
+        what: 'The picker’s title: Times in Aden',
+        href: '/demo/events?state=newAden',
+      },
+      {
+        title: 'New event · a zone with no city name',
+        what: 'The last part of its ID: Rio Gallegos',
+        href: '/demo/events?state=newZoneUnlisted',
       },
       {
         title: 'New event · offline',
@@ -3293,6 +3354,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: MESSAGES_BOARDS.filter(({ state }) => isBeforeSentState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
     ),
+  },
+  {
+    page: 'Top bar, tab bar and iPad tab row: spacing, backdrop, highlight and scroll cue (sc-190505) · phone and iPad upright',
+    boards: BARS_AND_TABS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Shared sheet: opens at the current choice, pins its head, takes the caret (sc-190499) · phone, tablet portrait and landscape',
+    boards: SHARED_SHEET_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Growing text fields centre one line (sc-190498) · phone, tablet portrait and landscape',
