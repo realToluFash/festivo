@@ -481,7 +481,7 @@ function FloorList({
           testID="floor.demo.served"
         />
         <SecondaryButton
-          label="The floor lead moves Bisi to Section D"
+          label="The floor lead moves Grace to Section D"
           onPress={() => setF(movedTo(f, 'D'))}
           testID="floor.demo.move"
         />

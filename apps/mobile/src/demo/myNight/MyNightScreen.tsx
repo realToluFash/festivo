@@ -71,9 +71,9 @@ function FromTheEvent({ night }: { night: Night }) {
       shown={{
         id: 'evt-adebayo-60',
         name: night.event,
-        day: '2026-11-28',
+        day: '2026-11-07',
         starts: night.starts,
-        ends: { date: '2026-11-29', time: night.linkEnds },
+        ends: { date: '2026-11-08', time: night.linkEnds },
         venue: 'The Ashcombe Rooms, London',
         job: night.job,
       }}
