@@ -6,6 +6,7 @@ import {
   useContext,
   useLayoutEffect,
   useRef,
+  useState,
 } from 'react';
 import {
   type LayoutChangeEvent,
@@ -16,19 +17,69 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { heldAcross } from './heldOffset.ts';
+import { heldAcross, viewportFloor, type ViewportClamp } from './heldOffset.ts';
 import { type measureOfflineBand } from './measureOfflineBand.ts';
 
-export const OfflineBandMeasure = createContext<ReturnType<typeof measureOfflineBand> | null>(null);
+export const OfflineBandMeasure = createContext<{
+  measure: ReturnType<typeof measureOfflineBand>;
+  visible: boolean;
+} | null>(null);
 
-export function useBandHold(scroll: RefObject<ScrollViewInstance | null>, followsFrame = false) {
+export function useBandHold(
+  scroll: RefObject<ScrollViewInstance | null>,
+  followsFrame = false,
+  localBandVisible?: boolean,
+) {
   const frame = useContext(OfflineBandMeasure);
+  const measure = followsFrame ? frame?.measure : undefined;
+  const bandVisible = followsFrame ? frame?.visible : localBandVisible;
+  const visible = useRef(bandVisible);
   const offset = useRef(0);
   const heights = useRef(new Map([['band', 0]]));
+  const viewport = useRef<number | undefined>(undefined);
+  const lastScrollViewport = useRef<number | undefined>(undefined);
+  const clamp = useRef<ViewportClamp | null>(null);
+  const floorFrame = useRef<number | undefined>(undefined);
+  const [floor, setFloor] = useState<number>();
+
+  const updateFloor = useCallback(() => {
+    if (viewport.current == null || floorFrame.current != null) return;
+    floorFrame.current = requestAnimationFrame(() => {
+      floorFrame.current = undefined;
+      const next = viewportFloor(
+        viewport.current,
+        heights.current.get('band') ?? 0,
+        visible.current,
+      );
+      if (next != null) setFloor(next);
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    visible.current = bandVisible;
+    updateFloor();
+  }, [bandVisible, updateFloor]);
+
+  useLayoutEffect(
+    () => () => {
+      if (floorFrame.current != null) cancelAnimationFrame(floorFrame.current);
+      floorFrame.current = undefined;
+    },
+    [],
+  );
+
+  const onViewport = useCallback(
+    (event: LayoutChangeEvent) => {
+      viewport.current = event.nativeEvent.layout.height;
+      updateFloor();
+    },
+    [updateFloor],
+  );
 
   const hold = useCallback(
     (slot: string, height: number) => {
-      const y = heldAcross(offset.current, heights.current, slot, height);
+      const y = heldAcross(offset.current, heights.current, slot, height, clamp.current);
+      if (slot === 'band') clamp.current = null;
       if (y === offset.current || scroll.current == null) return;
       offset.current = y;
       scroll.current.scrollTo({ y, animated: false });
@@ -36,15 +87,24 @@ export function useBandHold(scroll: RefObject<ScrollViewInstance | null>, follow
     [scroll],
   );
 
+  const onBandHeight = useCallback(
+    (height: number) => {
+      hold('band', height);
+      updateFloor();
+    },
+    [hold, updateFloor],
+  );
+
   useLayoutEffect(() => {
-    if (!followsFrame || frame == null) return;
-    heights.current.set('band', frame.height());
-    return frame.subscribe((height) => hold('band', height));
-  }, [followsFrame, frame, hold]);
+    if (measure == null) return;
+    heights.current.set('band', measure.height());
+    updateFloor();
+    return measure.subscribe(onBandHeight);
+  }, [measure, onBandHeight, updateFloor]);
 
   const onBand = useCallback(
-    (event: LayoutChangeEvent) => hold('band', event.nativeEvent.layout.height),
-    [hold],
+    (event: LayoutChangeEvent) => onBandHeight(event.nativeEvent.layout.height),
+    [onBandHeight],
   );
   const onAbove = useCallback(
     (event: LayoutChangeEvent) => hold('above', event.nativeEvent.layout.height),
@@ -52,10 +112,26 @@ export function useBandHold(scroll: RefObject<ScrollViewInstance | null>, follow
   );
 
   const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    offset.current = event.nativeEvent.contentOffset.y;
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const y = contentOffset.y;
+    const height = layoutMeasurement.height;
+    const growth = height - (lastScrollViewport.current ?? height);
+    // The viewport can grow and clamp the scroll offset before the band reports its removal.
+    if (
+      viewport.current != null &&
+      growth > 0 &&
+      y < offset.current &&
+      Math.abs(y - Math.max(0, contentSize.height - height)) < 1
+    ) {
+      clamp.current = { offset: offset.current, growth };
+    } else if (y !== offset.current || growth !== 0) {
+      clamp.current = null;
+    }
+    lastScrollViewport.current = height;
+    offset.current = y;
   }, []);
 
-  return { onScroll, onBand, onAbove };
+  return { onScroll, onBand, onAbove, onViewport, viewportFloor: floor };
 }
 
 const AboveRows = createContext<((event: LayoutChangeEvent) => void) | null>(null);

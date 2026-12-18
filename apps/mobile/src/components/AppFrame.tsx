@@ -672,6 +672,12 @@ export function AppFrame({
   const ownTop = framed && top != null && standIn == null;
   // A body that draws its own top, as Today's cover, starts under the band, and the band under the status bar (sc-93).
   const bandOnTop = !framed && offline != null;
+  const stale = standIn == null ? offline : null;
+  const bandVisible = stale != null;
+  const bandLayout = useMemo(
+    () => ({ measure: bandMeasure, visible: bandVisible }),
+    [bandMeasure, bandVisible],
+  );
   const underTabs =
     floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
   // A top that stays sits outside any Screen, so it and the body under it clear the side bars here, as a Screen does for Events (sc-52423).
@@ -807,7 +813,7 @@ export function AppFrame({
                       )
                     }
                   >
-                    <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
+                    <OfflineBand stale={stale} inFront={inFront} />
                   </View>
                   {inEvent != null &&
                     inEvent.bare !== true &&
@@ -870,7 +876,7 @@ export function AppFrame({
                                                     >
                                                       <PausedCard.Provider value={pausedCard}>
                                                         <OfflineBandMeasure.Provider
-                                                          value={bandMeasure}
+                                                          value={bandLayout}
                                                         >
                                                           {children}
                                                         </OfflineBandMeasure.Provider>

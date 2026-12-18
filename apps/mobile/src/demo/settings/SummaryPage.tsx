@@ -55,10 +55,11 @@ export function SummaryPage({
   const reach = useReach();
   const fallback = useRef<ScrollViewInstance>(null);
   const scroll = scrollRef ?? fallback;
-  const hold = useBandHold(scroll);
+  const banded = band != null || reach?.band != null;
+  const hold = useBandHold(scroll, false, banded);
   const slot =
     reach == null ? band : <BandSlot onLayout={hold.onBand}>{band ?? <ReachBand />}</BandSlot>;
-  const banded = band != null || reach?.band != null;
+  const viewportFloor = reach != null && { minHeight: hold.viewportFloor };
   const scrolled = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     hold.onScroll(event);
     onScroll?.(event);
@@ -69,10 +70,11 @@ export function SummaryPage({
       <Landscape column={column ?? shell.listColumn} band={slot}>
         <ScrollView
           ref={scroll}
+          onLayout={reach == null ? undefined : hold.onViewport}
           onScroll={scrolled}
           scrollEventThrottle={64}
           style={styles.grow}
-          contentContainerStyle={styles.pane}
+          contentContainerStyle={[styles.pane, viewportFloor]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -95,10 +97,11 @@ export function SummaryPage({
       {slot}
       <ScrollView
         ref={scroll}
+        onLayout={reach == null ? undefined : hold.onViewport}
         onScroll={scrolled}
         scrollEventThrottle={64}
         style={styles.grow}
-        contentContainerStyle={
+        contentContainerStyle={[
           phone
             ? {
                 paddingTop: (banded ? 0 : insets.top) + tokens.spaceXxs,
@@ -109,8 +112,9 @@ export function SummaryPage({
                 paddingTop: tokens.spaceXl,
                 paddingHorizontal: tokens.space5xl,
                 paddingBottom: insets.bottom + tokens.space6xl * 2,
-              }
-        }
+              },
+          viewportFloor,
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

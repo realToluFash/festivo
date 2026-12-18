@@ -1045,7 +1045,11 @@ export function useBodyScreenScroll(
 }
 
 /** The scroll context a ScrollView provides, and the props that keep it in step with that view; `top` is how far below the window's top the frame measureInWindow reads starts, as an iPad's sheet does. */
-export function useScreenScrollView(top = 0, holdOfflineScroll = false) {
+export function useScreenScrollView(
+  top = 0,
+  holdOfflineScroll = false,
+  keepBandRoom = holdOfflineScroll,
+) {
   const windowOrigin = useContext(Origin) - top;
   const origin = useRef(windowOrigin);
   const scrollView = useRef<ScrollViewInstance>(null);
@@ -1131,6 +1135,9 @@ export function useScreenScrollView(top = 0, holdOfflineScroll = false) {
     }
   };
 
+  const bandFloor = keepBandRoom ? band.viewportFloor : undefined;
+  const minHeight = bandFloor == null ? held : Math.max(bandFloor, held ?? 0);
+
   return {
     screenScroll,
     onAboveBand: band.onAbove,
@@ -1139,6 +1146,7 @@ export function useScreenScrollView(top = 0, holdOfflineScroll = false) {
       onLayout: (event: LayoutChangeEvent) => {
         screenScroll.resized.forEach((resized) => resized());
         scrollLaidOut(screenScroll, event.nativeEvent.layout.height);
+        if (keepBandRoom) band.onViewport(event);
       },
       onScroll: follow,
       scrollEventThrottle: holdOfflineScroll ? 16 : undefined,
@@ -1146,7 +1154,7 @@ export function useScreenScrollView(top = 0, holdOfflineScroll = false) {
       onMomentumScrollEnd: follow,
       scrollsChildToFocus: !stepClosing,
     },
-    heldStyle: held == null ? undefined : { minHeight: held },
+    heldStyle: minHeight == null ? undefined : { minHeight },
     onContentLayout: (event: LayoutChangeEvent) => {
       contentHeight.current = event.nativeEvent.layout.height;
     },
@@ -1189,8 +1197,9 @@ export function ScrollColumn<Item>({
   rows?: ColumnRows<Item> | undefined;
   holdOfflineScroll?: boolean;
 }) {
+  const holdsBand = holdOfflineScroll && !away;
   const { screenScroll, scrollProps, heldStyle, onContentLayout, contentSized, onAboveBand } =
-    useScreenScrollView(0, holdOfflineScroll && !away);
+    useScreenScrollView(0, holdsBand, holdsBand && rows == null);
   const docked = useContext(Dock)?.docked ?? false;
   const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
