@@ -1404,12 +1404,12 @@ function PhoneConversation({
     kept: false,
   });
   const toEnd = parts.align === 'end';
-  // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
-  // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370).
-  const headFixed = parts.head != null && !keysUp;
   // On a phone on its side the keys leave the stream 0 high, so the whole page under the bar scrolls, the composer with
   // it. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556, #153893).
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
+  // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
+  // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370).
+  const headFixed = parts.head != null && (!keysUp || (parts.headPinned === true && !sideways));
   const draft = talk.m.draft;
   const refusedAt = refusedAtOf(draft);
   const [refusals, setRefusals] = useState(0);

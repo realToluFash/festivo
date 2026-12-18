@@ -883,6 +883,8 @@ const BASE: Messages = {
 };
 
 const ALL_CHANNELS = { email: true, sms: true, wa: true };
+/** A follow-up goes by email, whatever its first message went by, as the app's and the web's do (sc-129290). */
+const BY_EMAIL = { email: true, sms: false, wa: false };
 
 const DRAFTED: Partial<Record<MessagesState, Draft>> = {
   write: sampleDraft('write'),
@@ -1343,7 +1345,7 @@ function followAudienceStart(state: FollowAudienceState): Messages {
       ...NEW_THREAD,
       earlier: [{ ...sampleDraft('sent'), to: 'all', audience, book, seen: 41 }],
     },
-    draft: { ...blankDraft(), audience, book, body: FOLLOW_UP },
+    draft: { ...blankDraft(), channels: BY_EMAIL, audience, book, body: FOLLOW_UP },
   };
 }
 
@@ -2246,7 +2248,7 @@ function writtenAfter(m: Messages, base: ManyKey | null): Messages {
     draft: {
       ...blankDraft(),
       to: here.draft.to,
-      channels: here.draft.channels,
+      channels: BY_EMAIL,
       ...(here.draft.audience == null ? {} : { audience: here.draft.audience }),
       ...(here.draft.book == null ? {} : { book: here.draft.book }),
     },

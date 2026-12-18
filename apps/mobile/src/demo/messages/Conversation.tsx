@@ -191,6 +191,8 @@ export interface Parts {
   right?: ReactNode;
   lead?: ReactNode;
   head?: ReactNode;
+  /** A follow-up's head, To alone, stays under the bar with the keys up, as the product's does (sc-188197). */
+  headPinned?: boolean | undefined;
   under?: ReactNode;
   stream: ReactNode;
   align: 'end' | 'start';
@@ -795,6 +797,7 @@ function SentMessage({
 
 interface Own {
   head?: ReactNode;
+  headPinned?: boolean | undefined;
   line?: string | undefined;
   stream: ReactNode;
   bare?: boolean | undefined;
@@ -855,6 +858,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft.step === 'write')
     return {
       head,
+      headPinned: locked,
       stream: (
         <>
           {earlier}
@@ -897,6 +901,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft.step === 'check')
     return {
       head: talk.wide ? head : undefined,
+      headPinned: locked,
       line: talk.wide ? undefined : `${toWord} · ${toldBy(draft.channels, talk.locale)}`,
       stream: (
         <>
@@ -1186,6 +1191,7 @@ function draftParts(talk: Talk): Parts {
     line: own.line,
     lead: <GroupTile side={44} />,
     head: own.head,
+    headPinned: own.headPinned,
     bare: own.bare,
     stream:
       own.bare === true || (own.writing && !sent) ? (
@@ -1284,6 +1290,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
+      headPinned: own?.headPinned,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1338,6 +1345,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
+      headPinned: own?.headPinned,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1382,6 +1390,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           : `${W.toAllGuests} · ${ALL} · ${channelsWords(SAMPLE_CHANNELS, talk.locale)}`,
       lead: <GroupTile side={44} />,
       head: own?.writing === true ? own.head : undefined,
+      headPinned: own?.headPinned,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
