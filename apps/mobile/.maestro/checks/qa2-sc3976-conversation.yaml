@@ -7,6 +7,8 @@ appId: host.exp.Exponent
     timeout: 45000
 - waitForAnimationToEnd
 - takeScreenshot: ${SHOT}-list
+- scrollUntilVisible:
+    element: '.*${GUEST}.*'
 - tapOn: '.*${GUEST}.*'
 - waitForAnimationToEnd
 - extendedWaitUntil:
