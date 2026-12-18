@@ -1,4 +1,4 @@
-# sc-180450 (qa5): regressions on the phone or tablet. New with a Subject and Message, Send, Send to N people; during the countdown the top shows the subject and To line, then Cancel ends it (sc-176552). Then the first sent conversation in Done (SENT, its subject) opens with its title and To line. Same variables as qa5-sc180450-new-past-zero; SENT is a sent message's subject; no delay.
+# sc-180450 (qa5): regressions on the phone or tablet. New with a Subject and Message, Send, Send to N people; during the countdown the top shows the subject and To line, then Cancel ends it (sc-176552). Then the first sent conversation in Done (SENT, its subject) opens with its title and To line. Same variables as qa3-sc180450-new-past-zero; SENT is a sent message's subject; no delay.
 appId: host.exp.Exponent
 ---
 - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}

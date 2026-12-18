@@ -1,4 +1,4 @@
-# sc-180450 (qa3): after zero, every request through the slow proxy on ${PROXY} answers 503 for HOLD seconds, then the proxy is put back to DELAY ms. Screenshots at 5, 15, 30 and 60 seconds after recovery show whether the bubble settles on sent and the row stays in Done, selected. Same variables as qa3-sc180450-new-past-zero (EV, SUBJ, BODY, ORIENT, CASE, LAYOUT, DELAY); HOLD is the outage in seconds after zero. Frames are taken outside Maestro.
+# sc-180450 (qa3; waits for the composer after New, as it renders after the tap): after zero, every request through the slow proxy on ${PROXY} answers 503 for HOLD seconds, then the proxy is put back to DELAY ms. Screenshots at 5, 15, 30 and 60 seconds after recovery show whether the bubble settles on sent and the row stays in Done, selected. Same variables as qa3-sc180450-new-past-zero (EV, SUBJ, BODY, ORIENT, CASE, LAYOUT, DELAY); HOLD is the outage in seconds after zero. Frames are taken outside Maestro.
 appId: host.exp.Exponent
 ---
 - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
@@ -16,6 +16,11 @@ appId: host.exp.Exponent
     commands:
       - tapOn:
           id: messages.new
+      - extendedWaitUntil:
+          visible:
+            id: messages.subject
+          timeout: 5000
+          optional: true
 - runFlow:
     when:
       notVisible:
@@ -71,8 +76,6 @@ appId: host.exp.Exponent
     id: 'messages\..*'
 - takeScreenshot: ${CASE}-${LAYOUT}-recovered-30s
 - evalScript: ${var e = Date.now() + 30000; while (Date.now() < e) {}; true}
-- assertVisible:
-    id: 'messages\..*'
 - assertVisible:
     id: 'messages\..*'
 - takeScreenshot: ${CASE}-${LAYOUT}-recovered-60s
