@@ -1,8 +1,9 @@
-# sc-185392 (qa1) regression: a timely Cancel restores the follow-up with the banner.
+# sc-185392 (qa1) regression: a timely Cancel restores the follow-up with the banner. PROXY_URL is QA_API_URL pointed at node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0; /__qa/reads fails the event's messages and conversations GETs (its default --reads).
 appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
 ---
-- evalScript: ${http.get(PROXY_URL + '/__ctl/off')}
-- evalScript: ${''.split(',').forEach(function (m) { if (m && m != 'none') http.get(PROXY_URL + '/__ctl/' + m) })}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
 - extendedWaitUntil:
     visible:

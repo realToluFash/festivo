@@ -1,8 +1,10 @@
-# sc-185392 (qa1) edge: a Cancel refused near the end of the countdown, then 0 with reads working. a Cancel refused while the countdown runs: the connection line, then Cancel again (proxy back on) restores.
+# sc-185392 (qa1) edge: a Cancel refused near the end of the countdown, then 0 with reads working. a Cancel refused while the countdown runs: the connection line, then Cancel again (proxy back on) restores. PROXY_URL is QA_API_URL pointed at node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0; /__qa/reads fails the event's messages and conversations GETs (its default --reads).
 appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
 ---
-- evalScript: ${http.get(PROXY_URL + '/__ctl/off')}
-- evalScript: ${'dropCancel=on'.split(',').forEach(function (m) { if (m && m != 'none') http.get(PROXY_URL + '/__ctl/' + m) })}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/drop')}
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
 - extendedWaitUntil:
     visible:

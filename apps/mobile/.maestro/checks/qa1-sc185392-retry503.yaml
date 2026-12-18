@@ -1,8 +1,10 @@
-# sc-185392 (qa1) regression: a Cancel refused (503) while the countdown runs, then Cancel pressed again at once (proxy back on) restores.
+# sc-185392 (qa1) regression: a Cancel refused (503) while the countdown runs, then Cancel pressed again at once (proxy back on) restores. PROXY_URL is QA_API_URL pointed at node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0; /__qa/reads fails the event's messages and conversations GETs (its default --reads).
 appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
 ---
-- evalScript: ${http.get(PROXY_URL + '/__ctl/off')}
-- evalScript: ${'failCancel=on,once'.split(',').forEach(function (m) { if (m && m != 'none') http.get(PROXY_URL + '/__ctl/' + m) })}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/holds/status:503')}
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
 - extendedWaitUntil:
     visible:
@@ -31,7 +33,7 @@ appId: host.exp.Exponent
     point: ${GO_AT}
     waitToSettleTimeoutMs: 1
     retryTapIfNoChange: false
-- evalScript: ${http.get(PROXY_URL + '/__ctl/sleep/1200')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/sleep/1200')}
 - tapOn:
     point: ${CANCEL_AT}
     waitToSettleTimeoutMs: 1

@@ -1,9 +1,12 @@
-# sc-185392 (qa1) iPad, early Cancel (more than 5 s left), list beside the conversation (ORIENT, L): Cancel reaches Soirely, its 204 held, rereads failing: the unconfirmed status in the conversation and its list row, kept through failed rereads and leaving/reopening; then the 204 released: one banner, the words back once.
+# sc-185392 (qa1) iPad, early Cancel (more than 5 s left), list beside the conversation (ORIENT, L): Cancel reaches Soirely, its 204 held, rereads failing: the unconfirmed status in the conversation and its list row, kept through failed rereads and leaving/reopening; then the 204 released: one banner, the words back once. PROXY_URL is QA_API_URL pointed at node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0; /__qa/reads fails the event's messages and conversations GETs (its default --reads).
 appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
 ---
 - setOrientation: ${ORIENT}
-- evalScript: ${http.get(PROXY_URL + '/__ctl/off')}
-- evalScript: ${'holdCancel=on,failReads=on'.split(',').forEach(function (m) { if (m) http.get(PROXY_URL + '/__ctl/' + m) })}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/holds/held')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reads/status:503')}
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
 - extendedWaitUntil:
     visible:
@@ -33,7 +36,7 @@ appId: host.exp.Exponent
     point: ${GO_AT}
     waitToSettleTimeoutMs: 1
     retryTapIfNoChange: false
-- evalScript: ${http.get(PROXY_URL + '/__ctl/sleep/1200')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/sleep/1200')}
 - tapOn:
     point: ${CANCEL_AT}
     waitToSettleTimeoutMs: 1
@@ -48,7 +51,7 @@ appId: host.exp.Exponent
     id: messages.countdown.cancel
 - assertNotVisible: '{{t:eventMessages.notCancelledWent}}'
 - assertNotVisible: '{{t:eventMessages.cancelledBack}}'
-- evalScript: ${http.get(PROXY_URL + '/__ctl/sleep/14000')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/sleep/14000')}
 - assertVisible:
     id: messages.cancelUnconfirmed
 - takeScreenshot: ipad-early-${L}-unconfirmed-after-failed-rereads
@@ -61,13 +64,19 @@ appId: host.exp.Exponent
       id: messages.cancelUnconfirmed
     timeout: 10000
 - takeScreenshot: ipad-early-${L}-reopened
-- evalScript: ${http.get(PROXY_URL + '/__ctl/release')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/release')}
 - extendedWaitUntil:
     notVisible:
       id: messages.cancelUnconfirmed
     timeout: 15000
 - waitForAnimationToEnd
-- assertVisible: '.*${TAG}.*'
+- assertVisible:
+    id: messages.body
+    text: '.*${TAG}.*'
+- assertNotVisible: '.*${TAG}.*${TAG}.*'
+- assertNotVisible:
+    text: '.*${TAG}.*'
+    index: 1
 - takeScreenshot: ipad-early-${L}-settled
 - assertVisible: '{{t:eventMessages.cancelledBack}}'
 - takeScreenshot: ipad-early-${L}-banner
