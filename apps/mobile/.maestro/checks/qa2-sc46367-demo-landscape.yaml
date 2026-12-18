@@ -1,0 +1,11 @@
+# sc-46367 (qa2), tablet landscape split pane: the app demo's Messages conversation in tap state ${STATE}, screenshotted as ${SHOT}. Needs ${STATE}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      text: '{{t:eventMessages.writeAnswer}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}

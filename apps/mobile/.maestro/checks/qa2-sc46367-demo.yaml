@@ -1,0 +1,10 @@
+# sc-46367 (qa2): the app demo's Messages conversation in tap state ${STATE}, screenshotted as ${SHOT}. Needs ${STATE}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}
