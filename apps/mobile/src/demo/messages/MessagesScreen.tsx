@@ -49,7 +49,7 @@ import { Bell } from '../settings/Frame.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
-import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx';
+import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { MiniComposer } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { KeysClear } from './KeysClear.tsx';
@@ -328,6 +328,23 @@ export function MessagesScreen({
     },
     [],
   );
+  const listPane = useRef<ScrollViewInstance>(null);
+  const startRow = useRef(
+    m.open == null || m.open.kind === 'reached'
+      ? null
+      : m.open.kind === 'draft'
+        ? (m.thread?.id ?? null)
+        : m.open.key,
+  );
+  useEffect(() => {
+    const name = startRow.current;
+    if (phone || name == null) return undefined;
+    const frame = requestAnimationFrame(() =>
+      bringIntoView(refs.current[`row.${name}`], listPane.current, tokens.spaceLg, false),
+    );
+
+    return () => cancelAnimationFrame(frame);
+  }, [phone]);
   const from = (key: string) => {
     opener.current = refs.current[key] ?? null;
   };
@@ -1229,6 +1246,7 @@ export function MessagesScreen({
           {banners != null && <View style={styles.across}>{banners}</View>}
           <View style={[styles.panes, !landscape && styles.panesUp]}>
             <ScrollView
+              ref={listPane}
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
               contentContainerStyle={styles.listBody}
               showsVerticalScrollIndicator={false}
