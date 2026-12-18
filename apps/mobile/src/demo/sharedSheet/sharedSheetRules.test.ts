@@ -106,6 +106,16 @@ describe('shared sheet demo (sc-190499)', () => {
   it('starts the keyboard states with a form field holding a draft', () => {
     expect(openingOf('keysNoBox', null)).toMatchObject({ focused: 'name', open: null });
     expect(openingOf('keysBox', null)).toMatchObject({ focused: 'guest', open: null });
+    expect(openingOf('keysType', null)).toMatchObject({ focused: 'name', open: null });
+    expect(sheetFocus(boxesOf('type'))).toBe('search');
     expect(DRAFT.name).not.toBe('');
+  });
+
+  it('opens a picker with a text box over nothing focused for the keyboard-down state', () => {
+    expect(openingOf('keysDown', 'group')).toMatchObject({ focused: null, open: 'group' });
+    expect(openingOf('keysDown', 'currency')).toMatchObject({ focused: null, open: 'currency' });
+    expect(openingOf('keysDown', null)).toMatchObject({ focused: null, open: 'type' });
+    expect(openingOf('keysDown', 'zone').open).toBe('type');
+    expect(openingOf('keysDown', 'type').values.type).toBe(FAR_DOWN.type);
   });
 });

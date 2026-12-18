@@ -24,7 +24,8 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NavBar } from '../DemoScreen.tsx';
 import { EventField, SelectBox } from '../events/EventEdits.tsx';
-import { TYPE_WORDS, currencyRows, currencyWords } from '../events/EventsSample.ts';
+import { TYPE_WORDS, currencyRows } from '../events/EventsSample.ts';
+import { currencyShown } from '../events/readableLabels.ts';
 import { W, say } from '../events/EventsWords.ts';
 import { GW, type GuestGroup, fullGroups, groupOptions, returnPick } from '../guests/GuestNeeds.ts';
 import { GroupField } from '../guests/GuestNeedsParts.tsx';
@@ -201,7 +202,7 @@ export function SharedSheetScreen({
             <SelectBox
               ref={currencyOpener}
               label={W.currency}
-              value={values.currency === '' ? null : currencyWords(values.currency)}
+              value={currencyShown(values.currency)}
               placeholder={W.currencyBlank}
               onPress={() => openSheet('currency')}
               testID="demo.sharedSheet.currency"
@@ -370,7 +371,7 @@ function Sheet({
         lead={search(W.searchCurrencies)}
         rows={shown.map((one) => ({
           key: one.code,
-          title: `${one.code} · ${one.name}`,
+          title: currencyShown(one.code) ?? one.code,
           on: one.code === values.currency,
           mark: 'radio',
           onPress: () => onChoose({ currency: one.code }),
@@ -467,6 +468,7 @@ function Sheet({
         rows.map((row) => row.key),
         values.group ?? (typed.trim() === '' ? 'none' : null),
       )}
+      dock
       testID={testID}
     />
   );

@@ -4,7 +4,7 @@ export interface SharedSheetBoard {
   href: string;
 }
 
-/** sc-190499's states, each on a phone upright and an iPad either way: the shared sheet opens at the current choice, pins its head, and owns the caret while it is open. */
+/** sc-190499's states, each on a phone upright and an iPad either way (Group docked on the right in landscape): the shared sheet opens at the current choice, pins its head, and owns the caret while it is open. */
 export const SHARED_SHEET_BOARDS: readonly SharedSheetBoard[] = [
   {
     title: 'Current choice below the fold · Time zone',
@@ -23,7 +23,7 @@ export const SHARED_SHEET_BOARDS: readonly SharedSheetBoard[] = [
   },
   {
     title: 'Current choice below the fold · Group',
-    what: 'Table 9 friends chosen, near the end of 51 rows: open at it, Choose or type pinned',
+    what: 'Table 9 friends chosen, near the end of 51 rows: open at it, Choose or type pinned; on iPad landscape in its full-height panel docked on the right',
     href: '/demo/shared-sheet?state=below&picker=group',
   },
   {
@@ -58,8 +58,28 @@ export const SHARED_SHEET_BOARDS: readonly SharedSheetBoard[] = [
   },
   {
     title: 'Keyboard up, with a text box',
-    what: 'Full name holds the caret; open Group: the caret moves to Choose or type, the keys stay, the head stays, the last row reachable',
+    what: 'Full name holds the caret; open Group: the caret moves to Choose or type, the keys stay, the head stays, the last row reachable; on iPad landscape the docked panel ends above the keys',
     href: '/demo/shared-sheet?state=keysBox',
+  },
+  {
+    title: 'Keyboard up, Event type',
+    what: 'Event name holds the caret and a draft; open Event type: the caret moves to its Search box, the keys stay for typing, the draft behind keeps its words',
+    href: '/demo/shared-sheet?state=keysType',
+  },
+  {
+    title: 'Keyboard down, with a text box · Event type',
+    what: 'Nothing holds the caret; Event type opens at its choice with the keys down and no box focused; tap Search and the keys come up',
+    href: '/demo/shared-sheet?state=keysDown&picker=type',
+  },
+  {
+    title: 'Keyboard down, with a text box · Currency',
+    what: 'Currency opens at its choice, the keys down, its search unfocused until tapped',
+    href: '/demo/shared-sheet?state=keysDown&picker=currency',
+  },
+  {
+    title: 'Keyboard down, with a text box · Group',
+    what: 'Group opens at its choice, the keys down, Choose or type unfocused until tapped; on iPad landscape in its panel docked on the right',
+    href: '/demo/shared-sheet?state=keysDown&picker=group',
   },
   {
     title: 'Closing',
