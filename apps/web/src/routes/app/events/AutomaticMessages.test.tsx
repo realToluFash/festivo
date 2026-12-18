@@ -663,6 +663,20 @@ describe('Reminders to answer by WhatsApp, its own switch (sc-181859)', () => {
     expect(sent.some(({ line }) => line === path)).toBe(false);
   });
 
+  it('cannot be turned on while its figure is still being worked out', async () => {
+    const { sent } = at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(card({ whatsAppCredits: 12 })),
+      [path]: () => new Promise<Response>(() => undefined),
+    });
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Also by WhatsApp' }));
+
+    await waitFor(() => expect(whatsApp().getAttribute('aria-disabled')).toBe('true'));
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+    expect(whatsApp().getAttribute('data-dim')).toBe('true');
+    expect(sent.filter(({ line }) => line === path)).toHaveLength(1);
+  });
+
   it('can always be switched off, even with its figure unavailable', async () => {
     const { sent } = at(`${MESSAGES}/automatic`, {
       [CARD_PATH]: () => json(card({ whatsApp: true })),
