@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { breakableName, wordsIn } from './nameBreaks.ts';
+import { breakableName, linesFor } from './nameBreaks.ts';
 
 const BREAK = '\u200B';
 
@@ -30,17 +30,17 @@ describe('breakableName', () => {
   });
 });
 
-describe('wordsIn', () => {
+describe('linesFor', () => {
   it('counts a single word as one line', () => {
-    expect(wordsIn('Bordeaux')).toBe(1);
+    expect(linesFor('Bordeaux')).toBe(1);
   });
 
   it('counts each word either side of a space', () => {
-    expect(wordsIn('Bleu canard')).toBe(2);
+    expect(linesFor('Bleu canard')).toBe(2);
   });
 
   it('counts each side of a hyphen, so a hyphenated name has a line per part', () => {
-    expect(wordsIn('Verde-azeitona')).toBe(2);
-    expect(wordsIn(breakableName('Verde-azeitona'))).toBe(2);
+    expect(linesFor('Verde-azeitona')).toBe(2);
+    expect(linesFor(breakableName('Verde-azeitona'))).toBe(2);
   });
 });
