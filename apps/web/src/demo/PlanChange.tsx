@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Card, CardStep, Dialog, OnCard, Says, type Tell } from '../components/SettingsParts.tsx';
-import { BILLING_WORDS as W, WAIT_MS, money, slowIn, waitLook } from './billing.ts';
+import { BILLING_WORDS as W, WAIT_MS, longDate, money, slowIn, waitLook } from './billing.ts';
 import { HostedStandIn, WaitInset } from './BillingStandIns.tsx';
 import { ComparePlans, PlanAsk, type PlanAskKind, PriceForAsk } from './ComparePlans.tsx';
 import {
@@ -375,7 +375,7 @@ export function PlanChange({
           )}
           {scheduled && (
             <button type="button" className="desk-text" onClick={periodEnds}>
-              {movingOn(to, renews, locale, clock)} comes
+              {to === 'solo' ? moveDate(renews, locale, clock) : longDate(renews, locale)} comes
             </button>
           )}
           {(planWaiting || yearPaidAt != null) && (
