@@ -63,8 +63,8 @@ export function NewEventRequired({
 }) {
   const insets = useSafeAreaInsets();
   const [typed, setTyped] = useState<NewTyped>(() => eventStart(start));
-  const [tried, setTried] = useState(start === 'refused');
-  const [attempt, setAttempt] = useState(start === 'refused' ? 1 : 0);
+  const [tried, setTried] = useState(start !== 'start');
+  const [attempt, setAttempt] = useState(start === 'start' ? 0 : 1);
   const [toTop, setToTop] = useState(0);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [created, setCreated] = useState(false);

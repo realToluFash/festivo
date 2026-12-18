@@ -13,7 +13,7 @@ export const REQUIRED_FIELDS_BOARDS: readonly RequiredFieldsBoard[] = [
   },
   {
     title: 'New event · before a save',
-    what: 'Required on Event name, Type, Starts, Ends, Time zone and Currency; no Optional pills; no summary',
+    what: 'Required on Event name, Type, Starts, Ends and Currency; no Optional pills; no summary',
     href: '/demo/required-fields?form=newEvent',
   },
   {
