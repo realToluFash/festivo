@@ -46,8 +46,8 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
-import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { BellPlace } from './BellPlace.tsx';
+import { PhoneBar } from './PhoneBarBeside.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx';
@@ -1472,6 +1472,7 @@ function PhoneConversation({
         headRef={headRef}
         startTitle={open.kind === 'guest'}
         wrapTitle={open.kind === 'guest'}
+        besideTitle={parts.moreAlone === true}
         testID="messages.conversation.back"
         action={parts.right}
         below={band}

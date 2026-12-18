@@ -190,6 +190,8 @@ export interface Parts {
   titleLines?: number;
   line?: string | undefined;
   right?: ReactNode;
+  /** The right is More actions alone, so a wrapped name keeps it beside its first line (sc-191337). */
+  moreAlone?: boolean;
   lead?: ReactNode;
   head?: ReactNode;
   /** A follow-up's head, To alone, stays under the bar with the keys up, as the product's does (sc-188197). */
@@ -502,6 +504,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     title: name,
     line: headLine === '' ? undefined : headLine,
     right,
+    moreAlone: head === 'doneAndMore' && doneOrWaiting == null && change === false,
     lead: (
       <Avatar
         initials={guest.initials}

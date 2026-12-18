@@ -18,6 +18,7 @@ import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { NW, sayNotice } from './NoticeWords.ts';
 import type { SmsCount } from './Sms.ts';
 import { NO_STOPS } from './StopWriting.ts';
+import { LONG_NAME_60 } from './moreBeside.ts';
 
 export const NOTICE_STATES = [
   'noticeNoConsent',
@@ -48,6 +49,7 @@ export const NOTICE_STATES = [
   'unnamedNoChannel',
   'unnamedRefused',
   'longName',
+  'longNameNoChannel',
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number];
@@ -309,6 +311,14 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       };
     case 'longName':
       return { key: 'kwame', turn: { name: LONG_NAME, initials: 'AO' } };
+    case 'longNameNoChannel':
+      return {
+        key: 'marta',
+        turn: { name: LONG_NAME_60, initials: 'AO', head: '' },
+        others: [],
+        noChannel: true,
+        answered: { seen: ANSWERED_SEEN },
+      };
     default:
       return null;
   }
