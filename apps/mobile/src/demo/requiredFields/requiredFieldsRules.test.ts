@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   eventCheck,
+  eventEmpty,
   eventFieldRequired,
   eventFootLine,
+  eventLabelOf,
+  eventOrder,
   eventStart,
   formOf,
   guestCheck,
@@ -77,6 +80,47 @@ describe('New event', () => {
   });
 });
 
+describe('New event refusals (sc-190501)', () => {
+  it('orders focus as the form shows it: about, each host row, then the rest', () => {
+    const typed = {
+      ...filled,
+      hosts: [
+        { key: 0, name: '' },
+        { key: 3, name: '' },
+      ],
+    };
+
+    expect(eventOrder(typed).slice(0, 5)).toEqual(['name', 'type', 'host-0', 'host-3', 'startsAt']);
+    expect(eventLabelOf(typed, 'host-3')).toBe('Host 2');
+  });
+
+  it('keeps a required error until the value is there, and Starts until both its date and time are', () => {
+    expect([...eventEmpty(eventStart('refused'))]).toEqual(
+      expect.arrayContaining(['name', 'type', 'startsAt', 'endsAt']),
+    );
+    expect(eventEmpty(eventStart('oneFixed')).has('name')).toBe(false);
+    const halfStart = { ...filled, start: { date: '2027-03-13', time: '' } };
+    expect(eventEmpty(halfStart).has('startsAt')).toBe(true);
+  });
+
+  it('starts with only Ends missing for the check from lower down', () => {
+    expect([...eventEmpty(eventStart('endsMissing'))]).toEqual(['endsAt']);
+    expect(eventCheck(eventStart('endsMissing'))).toEqual({ missing: ['Ends'], others: [] });
+  });
+
+  it('asks a lone blank Host 1 for nothing, and a blank second row for a name', () => {
+    expect(eventEmpty(eventStart('start')).has('host-0')).toBe(false);
+    const two = {
+      ...filled,
+      hosts: [
+        { key: 0, name: 'Adaeze Obi' },
+        { key: 1, name: '' },
+      ],
+    };
+    expect(eventEmpty(two).has('host-1')).toBe(true);
+  });
+});
+
 describe('Add guest', () => {
   it('needs only Full name', () => {
     expect(guestFieldRequired('fullName')).toBe(true);
@@ -112,6 +156,7 @@ describe('the route', () => {
     expect(formOf('addGuest')).toBe('addGuest');
     expect(formOf('other')).toBeNull();
     expect(stateOf('refused')).toBe('refused');
+    expect(stateOf('endsMissing')).toBe('endsMissing');
     expect(stateOf(undefined)).toBe('start');
   });
 });

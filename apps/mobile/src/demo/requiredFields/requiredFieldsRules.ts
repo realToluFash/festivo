@@ -12,7 +12,19 @@ import { BLANK, FILLED, type NewTyped, draftOf } from '../events/NewEventModel.t
 
 export type RequiredForm = 'newEvent' | 'addGuest';
 
-export type RequiredState = 'start' | 'refused' | 'filled';
+/** sc-190501 adds a required field put right while another is still refused, New event with only Ends left to fill, a wrong email left, and a server refusal. */
+export type RequiredState =
+  'start' | 'refused' | 'filled' | 'oneFixed' | 'endsMissing' | 'badEmail' | 'serverRefused';
+
+const STATES: readonly RequiredState[] = [
+  'start',
+  'refused',
+  'filled',
+  'oneFixed',
+  'endsMissing',
+  'badEmail',
+  'serverRefused',
+];
 
 interface Refused {
   label: string;
@@ -73,6 +85,11 @@ const EVENT_REQUIRED: ReadonlySet<EventFormField> = new Set(
     .map(([field]) => field as EventFormField),
 );
 
+/** A problem the domain gives a field left empty, which the form shows as a required error rather than a format one. */
+export function emptyProblem(problem: unknown): boolean {
+  return typeof problem === 'string' && EMPTY_PROBLEMS.has(problem);
+}
+
 export function eventFieldRequired(field: EventFormField): boolean {
   return EVENT_REQUIRED.has(field);
 }
@@ -107,10 +124,47 @@ export function eventCheck(typed: NewTyped): Check {
   return split([...fields(true), ...hosts, ...fields(false)]);
 }
 
+/** Where focus may land on New event, in the order it shows its fields: about, each host row by its key, then the rest (sc-190501). */
+export function eventOrder(typed: NewTyped): string[] {
+  const fields = Object.keys(EVENT_LABELS) as EventFormField[];
+
+  return [
+    ...fields.filter((field) => ABOVE_HOSTS.has(field)),
+    ...typed.hosts.map((row) => `host-${row.key}`),
+    ...fields.filter((field) => !ABOVE_HOSTS.has(field)),
+  ];
+}
+
+export function eventLabelOf(typed: NewTyped, key: string): string {
+  const at = typed.hosts.findIndex((row) => `host-${row.key}` === key);
+
+  return at >= 0 ? hostLabel(at) : (EVENT_LABELS[key as EventFormField] ?? key);
+}
+
+/** Which refused keys are refused only for being empty now: a required error clears once its key leaves this set. */
+export function eventEmpty(typed: NewTyped): ReadonlySet<string> {
+  const empty = new Set<string>();
+  for (const [field, problem] of Object.entries(eventProblemsOf(typed)))
+    if (emptyProblem(problem)) empty.add(field);
+  if (newEventHosts(typed.hosts).length > 0)
+    hostProblems(typed.hosts.map((row) => row.name)).forEach((one, at) => {
+      if (one?.problem === 'hostBlank') empty.add(`host-${typed.hosts[at]?.key}`);
+    });
+
+  return empty;
+}
+
 export function eventStart(state: RequiredState): NewTyped {
-  if (state === 'filled') return { ...FILLED, hosts: [{ key: 0, name: 'Adaeze Obi' }] };
-  if (state === 'refused')
-    return { ...BLANK, venueName: 'The Ashcombe Rooms', hosts: [{ key: 0, name: 'Adaeze Obi' }] };
+  const filled: NewTyped = { ...FILLED, hosts: [{ key: 0, name: 'Adaeze Obi' }] };
+  if (state === 'filled') return filled;
+  if (state === 'endsMissing') return { ...filled, end: { date: '', time: '' } };
+  const refused: NewTyped = {
+    ...BLANK,
+    venueName: 'The Ashcombe Rooms',
+    hosts: [{ key: 0, name: 'Adaeze Obi' }],
+  };
+  if (state === 'refused') return refused;
+  if (state === 'oneFixed') return { ...refused, name: FILLED.name };
 
   return BLANK;
 }
@@ -124,7 +178,7 @@ export interface GuestDraft {
   companions: string[];
 }
 
-const GUEST_LABELS: Record<string, string> = {
+export const GUEST_LABELS: Record<string, string> = {
   fullName: 'Full name',
   greetAs: 'Greet as',
   email: 'Email address',
@@ -168,6 +222,20 @@ export function guestFieldRequired(key: string): boolean {
   return GUEST_REQUIRED.has(key);
 }
 
+/** A number of a length the United Kingdom uses that the server's parser still refuses: a landline, not a mobile. */
+export const SERVER_REFUSED_MOBILE = '01632 960000';
+
+/** The API's phone_invalid refusal, as it reads for a United Kingdom number. */
+export const MOBILE_REFUSED =
+  'That is not a mobile number for United Kingdom. Check it and try again.';
+
+/** The demo stands in for the server's number check: a United Kingdom mobile number has 11 digits from its 0. */
+export function serverRefusesMobile(mobile: string): boolean {
+  const digits = mobile.replace(/\D/g, '');
+
+  return digits !== '' && !(digits.length === 11 && digits.startsWith('07'));
+}
+
 export function guestCheck(draft: GuestDraft): Check {
   const problems = guestProblems(draft);
   const order = [
@@ -194,6 +262,10 @@ const TYPED_GUEST: GuestDraft = { ...BLANK_GUEST, email: 'bimpe.adeyemi@gmail.co
 
 export function guestStart(state: RequiredState): GuestDraft {
   if (state === 'filled') return { ...TYPED_GUEST, fullName: 'Bimpe Adeyemi' };
+  if (state === 'badEmail')
+    return { ...BLANK_GUEST, fullName: 'Bimpe Adeyemi', email: 'bimpe@gmail' };
+  if (state === 'serverRefused')
+    return { ...BLANK_GUEST, fullName: 'Bimpe Adeyemi', mobile: SERVER_REFUSED_MOBILE };
 
   return state === 'refused' ? TYPED_GUEST : BLANK_GUEST;
 }
@@ -253,5 +325,5 @@ export function formOf(value: string | undefined): RequiredForm | null {
 }
 
 export function stateOf(value: string | undefined): RequiredState {
-  return value === 'refused' || value === 'filled' ? value : 'start';
+  return STATES.find((state) => state === value) ?? 'start';
 }

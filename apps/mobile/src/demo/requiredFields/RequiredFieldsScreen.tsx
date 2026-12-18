@@ -76,7 +76,8 @@ export function RequiredFieldsScreen({
             <Text size={14} weight="medium" style={styles.lines}>
               Date and time boxes take the sample 13 Mar 2027, 14:00 to 23:00 in place of the
               picker. Cover photo and Group are drawn and not wired. Nothing is sent: Create event
-              and Add guest stay on the form.
+              and Add guest stay on the form. Add guest answers as the server would, and refuses a
+              Mobile number of the right length that does not start 07.
             </Text>
           </DemoOnly>
         </View>

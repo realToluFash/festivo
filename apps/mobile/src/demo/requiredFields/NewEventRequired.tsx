@@ -1,14 +1,24 @@
 import { eventNameLength } from '@soirely/domain';
-import { type RefObject, useState } from 'react';
-import { Keyboard, StyleSheet, View } from 'react-native';
+import { type RefObject, useRef, useState } from 'react';
+import {
+  Keyboard,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { EventField } from '../../components/EventField.tsx';
 import { DoneLine, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
+import { focusChecked } from '../../components/Field.tsx';
 import { BoxField } from '../../components/MomentPick.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
-import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
+import {
+  type ScreenReaderTarget,
+  moveScreenReaderFocus,
+} from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { FocusedBodyScroll, FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -31,19 +41,78 @@ import { type NewTyped, checkOf } from '../events/NewEventModel.ts';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { ZONE_LISTS, heldZoneName } from '../zoneRow/zoneRows.ts';
 import {
+  type ShownError,
+  type ShownErrors,
+  afterChange,
+  afterLeave,
+  firstRefused,
+  shownCheck,
+} from './formErrorRules.ts';
+import {
   type RequiredState,
-  eventCheck,
+  eventEmpty,
   eventFieldRequired,
   eventFootLine,
+  eventLabelOf,
+  eventOrder,
   eventStart,
   hostLabel,
   hostsRequired,
   markOf,
   summaryOf,
 } from './requiredFieldsRules.ts';
-import { MissingSummary, MomentField, Part } from './RequiredParts.tsx';
+import {
+  BringRefused,
+  MissingSummary,
+  MomentField,
+  Part,
+  type Refusal,
+  Ringed,
+  Shown,
+} from './RequiredParts.tsx';
 
 type Sheet = 'type' | 'zone' | 'currency';
+
+type Box = 'type' | 'timeZone' | 'currency' | 'startsAt' | 'endsAt';
+
+type Ring = Box | 'startsAt.time' | 'endsAt.time' | null;
+
+const PICKERS: ReadonlySet<string> = new Set<Box>([
+  'type',
+  'timeZone',
+  'currency',
+  'startsAt',
+  'endsAt',
+]);
+
+/** What Create refuses now, each as a required error or one about the value (sc-190501). */
+function checked(typed: NewTyped): ShownErrors {
+  const lines = checkOf(typed);
+  const empty = eventEmpty(typed);
+  const found: Record<string, ShownError> = {};
+  const add = (key: string, line: string | null | undefined) => {
+    if (line != null) found[key] = { kind: empty.has(key) ? 'required' : 'format', line };
+  };
+  for (const [field, line] of Object.entries(lines.refusals)) add(field, line);
+  lines.hosts.forEach((line, at) => add(`host-${typed.hosts[at]?.key}`, line));
+
+  return found;
+}
+
+/** What leaving a field rechecks: what it says of the value, never that it is empty. */
+function formatLine(typed: NewTyped, key: string): string | null {
+  const error = checked(typed)[key];
+
+  return error?.kind === 'format' ? error.line : null;
+}
+
+/** Starts and Ends ring whichever box is missing first: the date, then the time. */
+function ringOf(key: Box, typed: NewTyped): Exclude<Ring, null> {
+  if (key === 'startsAt' && typed.start.date !== '') return 'startsAt.time';
+  if (key === 'endsAt' && typed.end.date !== '') return 'endsAt.time';
+
+  return key;
+}
 
 const SAMPLE_DAY = '2027-03-13';
 const DAY_WORDS: Record<string, string> = { [SAMPLE_DAY]: 'Sat 13 Mar 2027' };
@@ -63,31 +132,104 @@ export function NewEventRequired({
 }) {
   const insets = useSafeAreaInsets();
   const [typed, setTyped] = useState<NewTyped>(() => eventStart(start));
-  const [tried, setTried] = useState(start !== 'start');
-  const [attempt, setAttempt] = useState(start === 'start' ? 0 : 1);
+  const refusedStart = start === 'refused' || start === 'oneFixed';
+  const [errors, setErrors] = useState<ShownErrors>(() =>
+    refusedStart ? checked(eventStart(start)) : {},
+  );
+  const [attempt, setAttempt] = useState(refusedStart ? 1 : 0);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [ring, setRing] = useState<Ring>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [created, setCreated] = useState(false);
-  const now = eventCheck(typed);
-  const lines = checkOf(typed);
-  const summary = tried ? summaryOf(now) : null;
-  const foot = tried ? eventFootLine(now) : null;
-  const shown = tried ? lines.refusals : {};
+  const [views] = useState(() => ({
+    inputs: new Map<string, TextInputInstance>(),
+    fields: new Map<string, ViewInstance>(),
+  }));
+  const summaryView = useRef<ViewInstance>(null);
+  const typeBox = useRef<ViewInstance>(null);
+  const zoneBox = useRef<ViewInstance>(null);
+  const currencyBox = useRef<ViewInstance>(null);
+  const startDateBox = useRef<ViewInstance>(null);
+  const startTimeBox = useRef<ViewInstance>(null);
+  const endDateBox = useRef<ViewInstance>(null);
+  const endTimeBox = useRef<ViewInstance>(null);
+  const order = eventOrder(typed);
+  const check = shownCheck(order, errors, (key) => eventLabelOf(typed, key));
+  const summary = summaryOf(check);
+  const foot = eventFootLine(check);
+  const shown = errors;
+  const lineOf = (key: string) => shown[key]?.line ?? null;
+  const input = (key: string) => (view: TextInputInstance | null) => keep(views.inputs, key, view);
+  const field = (key: string) => (view: ViewInstance | null) => keep(views.fields, key, view);
   const hostsMarked = hostsRequired(typed.hosts);
   const required = (field: Parameters<typeof eventFieldRequired>[0]) =>
     markOf(eventFieldRequired(field));
-  const change = (part: Partial<NewTyped>) => {
-    setTyped((was) => ({ ...was, ...part }));
+  /** A required error clears once its value is there; a removed host row takes its error with it; a picked value is rechecked as a left field is. */
+  const change = (part: Partial<NewTyped>, picked?: string) => {
+    const next = { ...typed, ...part };
+    const empty = eventEmpty(next);
+    const keys = new Set(eventOrder(next));
+    let left: ShownErrors = Object.fromEntries(
+      Object.entries(errors).filter(([key]) => keys.has(key)),
+    );
+    for (const key of Object.keys(left)) left = afterChange(left, key, !empty.has(key));
+    if (picked != null) left = afterLeave(left, picked, formatLine(next, picked));
+    setTyped(next);
+    setErrors(left);
     setCreated(false);
   };
+  const leave = (key: string) => setErrors(afterLeave(errors, key, formatLine(typed, key)));
   const create = () => {
-    Keyboard.dismiss();
-    setTried(true);
-    if (now.missing.length + now.others.length > 0) {
-      setAttempt(attempt + 1);
+    setRing(null);
+    const found = checked(typed);
+    setErrors(found);
+    const first = firstRefused(order, found);
+    if (first == null) {
+      Keyboard.dismiss();
+      setCreated(true);
       return;
     }
-    setCreated(true);
+    setAttempt(attempt + 1);
+    focusFirst(first);
   };
+  const shownOf = (key: string) => ({ current: views.fields.get(key) ?? null });
+
+  /** A text field takes the caret and the keys; a picker stays closed, the keys go down and it takes the ring, and the screen reader moves to it once the scroll has settled. */
+  function focusFirst(key: string) {
+    if (!PICKERS.has(key)) {
+      focusChecked({ current: views.inputs.get(key) ?? null });
+      setRefusal({ shown: shownOf(key), keep: summaryView, settled: () => {} });
+      return;
+    }
+    Keyboard.dismiss();
+    const box = ringOf(key as Box, typed);
+    const boxes: Record<Exclude<Ring, null>, RefObject<ViewInstance | null>> = {
+      type: typeBox,
+      timeZone: zoneBox,
+      currency: currencyBox,
+      startsAt: startDateBox,
+      'startsAt.time': startTimeBox,
+      endsAt: endDateBox,
+      'endsAt.time': endTimeBox,
+    };
+    setRing(box);
+    setRefusal({
+      shown: shownOf(key),
+      keep: summaryView,
+      settled: () => moveScreenReaderFocus(boxes[box].current),
+    });
+  }
+
+  function pick(part: Partial<NewTyped>, key: string) {
+    setRing(null);
+    change(part, key);
+  }
+
+  function openSheet(which: Sheet) {
+    setRing(null);
+    setSheet(which);
+  }
+
   const closeSheet = () => setSheet(null);
   const over =
     sheet == null
@@ -104,7 +246,7 @@ export function NewEventRequired({
                   <TypeChoices
                     type={typed.type === '' ? null : typed.type}
                     onPick={(type) => {
-                      change({ type });
+                      change({ type }, 'type');
                       closeSheet();
                     }}
                     testID="required.newEvent.typeChoices"
@@ -114,7 +256,7 @@ export function NewEventRequired({
                     zones={ZONES}
                     value={typed.timeZone}
                     onPick={(timeZone) => {
-                      change({ timeZone });
+                      change({ timeZone }, 'timeZone');
                       closeSheet();
                     }}
                     testID="required.newEvent.zoneChoices"
@@ -124,7 +266,7 @@ export function NewEventRequired({
                     code={typed.currency}
                     rows={currencyRows('')}
                     onPick={(currency) => {
-                      change({ currency });
+                      change({ currency }, 'currency');
                       closeSheet();
                     }}
                     testID="required.newEvent.currencyChoices"
@@ -154,84 +296,102 @@ export function NewEventRequired({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {summary != null && <MissingSummary summary={summary} attempt={attempt} />}
+        <BringRefused refusal={refusal} />
+        {summary != null && (
+          <MissingSummary summary={summary} attempt={attempt} shown={summaryView} />
+        )}
         <Part head={W.aboutHeading}>
-          <EventField
-            label={W.eventName}
-            optional={required('name')}
-            error={shown.name ?? null}
-            errorAttempt={attempt}
-            help={say.nameCount(eventNameLength(typed.name))}
-          >
-            <BoxField
-              value={typed.name}
-              wrong={shown.name != null}
-              onChangeText={(name) => change({ name })}
-              autoCorrect={false}
-              accessibilityLabel={W.eventName}
-              testID="required.newEvent.name"
-            />
-          </EventField>
-          <EventField
-            label={W.type}
-            optional={required('type')}
-            error={shown.type ?? null}
-            errorAttempt={attempt}
-          >
-            <SelectBox
+          <Shown shown={field('name')}>
+            <EventField
+              label={W.eventName}
+              optional={required('name')}
+              error={lineOf('name')}
+              errorAttempt={attempt}
+              help={say.nameCount(eventNameLength(typed.name))}
+            >
+              <BoxField
+                ref={input('name')}
+                value={typed.name}
+                wrong={shown.name != null}
+                onChangeText={(name) => change({ name })}
+                onFocus={() => setRing(null)}
+                onBlur={() => leave('name')}
+                autoCorrect={false}
+                accessibilityLabel={W.eventName}
+                testID="required.newEvent.name"
+              />
+            </EventField>
+          </Shown>
+          <Shown shown={field('type')}>
+            <EventField
               label={W.type}
-              value={typed.type === '' ? null : TYPE_WORDS[typed.type]}
-              placeholder={W.typePlaceholder}
-              wrong={shown.type != null}
-              onPress={() => setSheet('type')}
-              testID="required.newEvent.type"
-            />
-          </EventField>
+              optional={required('type')}
+              error={lineOf('type')}
+              errorAttempt={attempt}
+            >
+              <Ringed on={ring === 'type'}>
+                <SelectBox
+                  ref={typeBox}
+                  label={W.type}
+                  value={typed.type === '' ? null : TYPE_WORDS[typed.type]}
+                  placeholder={W.typePlaceholder}
+                  wrong={shown.type != null}
+                  onPress={() => openSheet('type')}
+                  testID="required.newEvent.type"
+                />
+              </Ringed>
+            </EventField>
+          </Shown>
         </Part>
 
         <Part head={W.hostedBy}>
           {typed.hosts.map((host, at) => {
             const label = hostLabel(at);
-            const error = tried ? (lines.hosts[at] ?? null) : null;
+            const key = `host-${host.key}`;
+            const error = lineOf(key);
 
             return (
-              <EventField
-                key={host.key}
-                label={label}
-                optional={markOf(hostsMarked)}
-                error={error}
-                errorAttempt={attempt}
-              >
-                <View style={styles.row}>
-                  <View style={styles.grow}>
-                    <BoxField
-                      value={host.name}
-                      wrong={error != null}
-                      onChangeText={(name) =>
-                        change({
-                          hosts: typed.hosts.map((one) =>
-                            one.key === host.key ? { ...one, name } : one,
-                          ),
-                        })
-                      }
-                      autoCapitalize="words"
-                      autoCorrect={false}
-                      accessibilityLabel={label}
-                      testID={`required.newEvent.host.${at}`}
-                    />
+              <Shown key={host.key} shown={field(key)}>
+                <EventField
+                  label={label}
+                  optional={markOf(hostsMarked)}
+                  error={error}
+                  errorAttempt={attempt}
+                >
+                  <View style={styles.row}>
+                    <View style={styles.grow}>
+                      <BoxField
+                        ref={input(key)}
+                        onFocus={() => setRing(null)}
+                        onBlur={() => leave(key)}
+                        value={host.name}
+                        wrong={error != null}
+                        onChangeText={(name) =>
+                          change({
+                            hosts: typed.hosts.map((one) =>
+                              one.key === host.key ? { ...one, name } : one,
+                            ),
+                          })
+                        }
+                        autoCapitalize="words"
+                        autoCorrect={false}
+                        accessibilityLabel={label}
+                        testID={`required.newEvent.host.${at}`}
+                      />
+                    </View>
+                    {typed.hosts.length > 1 && (
+                      <TextAction
+                        label="Remove"
+                        onPress={() =>
+                          change({ hosts: typed.hosts.filter((one) => one.key !== host.key) })
+                        }
+                        accessibilityLabel={`Remove ${label}`}
+                        testID={`required.newEvent.host.${at}.remove`}
+                      />
+                    )}
                   </View>
-                  {typed.hosts.length > 1 && (
-                    <TextAction
-                      label="Remove"
-                      onPress={() =>
-                        change({ hosts: typed.hosts.filter((one) => one.key !== host.key) })
-                      }
-                      accessibilityLabel={`Remove ${label}`}
-                      testID={`required.newEvent.host.${at}.remove`}
-                    />
-                  )}
-                </View>
-              </EventField>
+                </EventField>
+              </Shown>
             );
           })}
           {typed.hosts.length < HOSTS_MOST && (
@@ -266,9 +426,13 @@ export function NewEventRequired({
             required={eventFieldRequired('startsAt')}
             date={DAY_WORDS[typed.start.date] ?? null}
             time={typed.start.time === '' ? null : typed.start.time}
-            error={shown.startsAt ?? null}
-            onDate={() => change({ start: { ...typed.start, date: SAMPLE_DAY } })}
-            onTime={() => change({ start: { ...typed.start, time: '14:00' } })}
+            error={lineOf('startsAt')}
+            onDate={() => pick({ start: { ...typed.start, date: SAMPLE_DAY } }, 'startsAt')}
+            onTime={() => pick({ start: { ...typed.start, time: '14:00' } }, 'startsAt')}
+            ring={ring === 'startsAt' ? 'date' : ring === 'startsAt.time' ? 'time' : null}
+            shown={field('startsAt')}
+            dateBox={startDateBox}
+            timeBox={startTimeBox}
             testID="required.newEvent.starts"
           />
           <MomentField
@@ -276,94 +440,123 @@ export function NewEventRequired({
             required={eventFieldRequired('endsAt')}
             date={DAY_WORDS[typed.end.date] ?? null}
             time={typed.end.time === '' ? null : typed.end.time}
-            error={shown.endsAt ?? null}
-            onDate={() => change({ end: { ...typed.end, date: SAMPLE_DAY } })}
-            onTime={() => change({ end: { ...typed.end, time: '23:00' } })}
+            error={lineOf('endsAt')}
+            onDate={() => pick({ end: { ...typed.end, date: SAMPLE_DAY } }, 'endsAt')}
+            onTime={() => pick({ end: { ...typed.end, time: '23:00' } }, 'endsAt')}
+            ring={ring === 'endsAt' ? 'date' : ring === 'endsAt.time' ? 'time' : null}
+            shown={field('endsAt')}
+            dateBox={endDateBox}
+            timeBox={endTimeBox}
             testID="required.newEvent.ends"
           />
         </Part>
 
         <Part head={W.venue}>
-          <EventField
-            label={W.venueName}
-            optional={required('venueName')}
-            error={shown.venueName ?? null}
-            errorAttempt={attempt}
-          >
-            <BoxField
-              value={typed.venueName}
-              wrong={shown.venueName != null}
-              onChangeText={(venueName) => change({ venueName })}
-              autoCorrect={false}
-              accessibilityLabel={W.venueName}
-              testID="required.newEvent.venueName"
-            />
-          </EventField>
-          <EventField
-            label="Address"
-            optional={required('venueAddress')}
-            error={shown.venueAddress ?? null}
-            errorAttempt={attempt}
-          >
-            <BoxField
-              value={typed.venueAddress}
-              wrong={shown.venueAddress != null}
-              onChangeText={(venueAddress) => change({ venueAddress })}
-              autoCorrect={false}
-              accessibilityLabel="Address"
-              testID="required.newEvent.venueAddress"
-            />
-          </EventField>
-          <EventField
-            label="Arrival note"
-            optional={required('arrivalNote')}
-            error={shown.arrivalNote ?? null}
-            errorAttempt={attempt}
-            help="Guests read this before they arrive."
-          >
-            <BoxField
-              value={typed.note}
-              wrong={shown.arrivalNote != null}
-              onChangeText={(note) => change({ note })}
-              multiline
-              accessibilityLabel="Arrival note"
-              testID="required.newEvent.note"
-            />
-          </EventField>
+          <Shown shown={field('venueName')}>
+            <EventField
+              label={W.venueName}
+              optional={required('venueName')}
+              error={lineOf('venueName')}
+              errorAttempt={attempt}
+            >
+              <BoxField
+                ref={input('venueName')}
+                onFocus={() => setRing(null)}
+                onBlur={() => leave('venueName')}
+                value={typed.venueName}
+                wrong={shown.venueName != null}
+                onChangeText={(venueName) => change({ venueName })}
+                autoCorrect={false}
+                accessibilityLabel={W.venueName}
+                testID="required.newEvent.venueName"
+              />
+            </EventField>
+          </Shown>
+          <Shown shown={field('venueAddress')}>
+            <EventField
+              label="Address"
+              optional={required('venueAddress')}
+              error={lineOf('venueAddress')}
+              errorAttempt={attempt}
+            >
+              <BoxField
+                ref={input('venueAddress')}
+                onFocus={() => setRing(null)}
+                onBlur={() => leave('venueAddress')}
+                value={typed.venueAddress}
+                wrong={shown.venueAddress != null}
+                onChangeText={(venueAddress) => change({ venueAddress })}
+                autoCorrect={false}
+                accessibilityLabel="Address"
+                testID="required.newEvent.venueAddress"
+              />
+            </EventField>
+          </Shown>
+          <Shown shown={field('arrivalNote')}>
+            <EventField
+              label="Arrival note"
+              optional={required('arrivalNote')}
+              error={lineOf('arrivalNote')}
+              errorAttempt={attempt}
+              help="Guests read this before they arrive."
+            >
+              <BoxField
+                ref={input('arrivalNote')}
+                onFocus={() => setRing(null)}
+                onBlur={() => leave('arrivalNote')}
+                value={typed.note}
+                wrong={shown.arrivalNote != null}
+                onChangeText={(note) => change({ note })}
+                multiline
+                accessibilityLabel="Arrival note"
+                testID="required.newEvent.note"
+              />
+            </EventField>
+          </Shown>
         </Part>
 
         <Part head={W.zoneHeading}>
-          <EventField
-            label={W.timeZone}
-            optional={required('timeZone')}
-            error={shown.timeZone ?? null}
-            errorAttempt={attempt}
-            help={say.timesIn(typed.timeZone)}
-          >
-            <SelectBox
+          <Shown shown={field('timeZone')}>
+            <EventField
               label={W.timeZone}
-              value={heldZoneName(typed.timeZone, ZONE_LISTS.en)}
-              wrong={shown.timeZone != null}
-              onPress={() => setSheet('zone')}
-              testID="required.newEvent.timeZone"
-            />
-          </EventField>
-          <EventField
-            label={W.currency}
-            optional={required('currency')}
-            error={shown.currency ?? null}
-            errorAttempt={attempt}
-            help={say.defaultsHint(ORGANISATION)}
-          >
-            <SelectBox
+              optional={required('timeZone')}
+              error={lineOf('timeZone')}
+              errorAttempt={attempt}
+              help={say.timesIn(typed.timeZone)}
+            >
+              <Ringed on={ring === 'timeZone'}>
+                <SelectBox
+                  ref={zoneBox}
+                  label={W.timeZone}
+                  value={heldZoneName(typed.timeZone, ZONE_LISTS.en)}
+                  wrong={shown.timeZone != null}
+                  onPress={() => openSheet('zone')}
+                  testID="required.newEvent.timeZone"
+                />
+              </Ringed>
+            </EventField>
+          </Shown>
+          <Shown shown={field('currency')}>
+            <EventField
               label={W.currency}
-              value={typed.currency === '' ? null : currencyWords(typed.currency)}
-              placeholder={W.currencyBlank}
-              wrong={shown.currency != null}
-              onPress={() => setSheet('currency')}
-              testID="required.newEvent.currency"
-            />
-          </EventField>
+              optional={required('currency')}
+              error={lineOf('currency')}
+              errorAttempt={attempt}
+              help={say.defaultsHint(ORGANISATION)}
+            >
+              <Ringed on={ring === 'currency'}>
+                <SelectBox
+                  ref={currencyBox}
+                  label={W.currency}
+                  value={typed.currency === '' ? null : currencyWords(typed.currency)}
+                  placeholder={W.currencyBlank}
+                  wrong={shown.currency != null}
+                  onPress={() => openSheet('currency')}
+                  testID="required.newEvent.currency"
+                />
+              </Ringed>
+            </EventField>
+          </Shown>
         </Part>
       </FocusedBodyScroll>
       <View style={[styles.foot, { paddingBottom: insets.bottom > 0 ? 12 : 34 }]}>
@@ -377,6 +570,12 @@ export function NewEventRequired({
       </View>
     </FocusedScreen>
   );
+}
+
+/** Keeps a field's view by its key while it is drawn, for the refusal that focuses it. */
+function keep<T>(views: Map<string, T>, key: string, view: T | null): void {
+  if (view == null) views.delete(key);
+  else views.set(key, view);
 }
 
 const styles = StyleSheet.create({
