@@ -223,7 +223,7 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
-import { Screen, useWindowOrigin } from '../Screen.tsx';
+import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
   focusField,
   moveScreenReaderFocus,
@@ -274,7 +274,7 @@ import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
-import { OverFrame } from '../FrameOverlay.tsx';
+import { OverFrame, OverTabs } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
 import {
   AutomaticSent,
@@ -630,6 +630,7 @@ export function EventMessages({
   const [told, setTold] = useState<{ words: string; n: number } | null>(null);
   const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));
   const [navBottom, setNavBottom] = useState<number | null>(null);
+  const bodyTop = useContext(BodyTop);
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
   const [failedId, setFailedId] = useState<string | null>(null);
@@ -1194,7 +1195,6 @@ export function EventMessages({
         setWaitingNews((was) => keepWaitingNew(was, { id, draft }));
       }
       setLater((was) => (was?.for === 'new' ? null : was));
-      setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
       setDraft(null);
     } else if (open?.kind === 'message' && draft.follows != null && draft.follows.id === openId) {
       const { id } = draft.follows;
@@ -1205,7 +1205,6 @@ export function EventMessages({
           cancelled: restored.current.get(id)?.cancelled ?? false,
         });
       else if (!waits(draft.step) && !draft.scheduling) restored.current.delete(id);
-      setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
       setDraft(null);
     }
   };
@@ -4287,7 +4286,14 @@ export function EventMessages({
   const toast =
     told != null ? (
       <View
-        style={[styles.topToast, { top: (navBottom ?? insets.top) + tokens.spaceXxs }]}
+        style={[
+          styles.topToast,
+          {
+            top:
+              (navBottom == null ? insets.top : navBottom + (pushedOpen ? 0 : bodyTop)) +
+              tokens.spaceXxs,
+          },
+        ]}
         pointerEvents="box-none"
         testID="messages.topToast"
       >
@@ -4325,10 +4331,7 @@ export function EventMessages({
             {toast}
           </OverFrame>
         ) : (
-          <>
-            {pushed}
-            {toast}
-          </>
+          <OverTabs>{toast}</OverTabs>
         )}
       </Screen>
     );

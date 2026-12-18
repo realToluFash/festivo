@@ -38,10 +38,10 @@ describe('on a phone, Send takes a Cancel’s banner down (sc-170623)', () => {
     expect(check.slice(guard, check.indexOf(takesDown))).toMatch(/\)\s*return;\s*$/);
   });
 
-  it('leaves it up while the host types and clears it when they leave either composer', () => {
+  it('leaves it up while the host types, and goes with them to the list on Back (sc-186625)', () => {
     expect(write).not.toMatch(/setTold\(|tell\(/);
-    expect(leave.split(takesDown)).toHaveLength(3);
-    expect(page.match(/setTold\(/g)).toHaveLength(5);
+    expect(leave).not.toMatch(/setTold\(|tell\(/);
+    expect(page.match(/setTold\(/g)).toHaveLength(3);
     expect(page).toContain('onClose={() => setTold(null)}');
   });
 

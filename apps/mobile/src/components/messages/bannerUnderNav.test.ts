@@ -19,6 +19,12 @@ describe('on a phone the Cancelled banner sits under the nav bar (sc-186625)', (
     expect(page).toContain('onNavBottom={setNavBottom}');
     expect(page).toContain('onBottom={setNavBottom}');
     expect(page).toContain('onBottom={onNavBottom}');
-    expect(page).toMatch(/top: \(navBottom \?\? insets\.top\) \+ tokens\.spaceXxs/u);
+    expect(page).toContain(
+      '(navBottom == null ? insets.top : navBottom + (pushedOpen ? 0 : bodyTop)) +',
+    );
+  });
+
+  it('draws it over the frame on the list, 4 pt under the status bar, as the demo does', () => {
+    expect(source('EventMessages.tsx')).toContain('<OverTabs>{toast}</OverTabs>');
   });
 });
