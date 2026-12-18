@@ -313,6 +313,9 @@ import {
   withStackPassword,
 } from './qa-env.mjs';
 
+// Node may run a timer a millisecond before Date.now() says it is due.
+const TIMER_EARLY_MS = 1;
+
 // A port left at its development default is two stacks fighting over it, and a
 // missing project name is the QA reset dropping the developer's database.
 // Google's testing web client lists each stack's return on localhost, which it takes and 127.0.0.1 it may not (sc-135116).
@@ -4363,7 +4366,7 @@ describe('the batch helper', () => {
     try {
       let started = Date.now();
       expect(await ios.ask('/keys?to=off')).toEqual({ keys: 'off' });
-      expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(300 - TIMER_EARLY_MS);
       started = Date.now();
       expect(await ios.ask('/keys?to=on')).toEqual({ keys: 'on' });
       expect(Date.now() - started).toBeLessThan(300);
@@ -4395,7 +4398,7 @@ describe('the batch helper', () => {
         ['SE', true],
         ['SE', 'shift+g', 'o', 'space', 'a', 'period', expect.any(Number)],
       ]);
-      expect(events[1].at(-1) - started).toBeGreaterThanOrEqual(20);
+      expect(events[1].at(-1) - started).toBeGreaterThanOrEqual(20 - TIMER_EARLY_MS);
     } finally {
       ios.server.close();
       android.server.close();
