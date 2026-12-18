@@ -8068,9 +8068,15 @@ describe('a renamed compose project (sc-182591)', () => {
   const named = (name) => ({ SOIRELY_QA_COMPOSE_PROJECT: name });
 
   it('keeps the usual project, ports and worktree with no override', () => {
-    const config = configFor(3, '/nowhere', () => {
-      throw Object.assign(new Error(), { code: 'ENOENT' });
-    }, { realPush: null }, {});
+    const config = configFor(
+      3,
+      '/nowhere',
+      () => {
+        throw Object.assign(new Error(), { code: 'ENOENT' });
+      },
+      { realPush: null },
+      {},
+    );
     expect(config.project).toBe('soirely-qa3');
     expect(config.worktree).toBe('soirely-qa3');
     expect(config.overrides.COMPOSE_PROJECT_NAME).toBe('soirely-qa3');
@@ -8078,9 +8084,15 @@ describe('a renamed compose project (sc-182591)', () => {
   });
 
   it('renames the project but not the ports or the worktree', () => {
-    const config = configFor(3, '/nowhere', () => {
-      throw Object.assign(new Error(), { code: 'ENOENT' });
-    }, { realPush: null }, named('soirely-qa3b'));
+    const config = configFor(
+      3,
+      '/nowhere',
+      () => {
+        throw Object.assign(new Error(), { code: 'ENOENT' });
+      },
+      { realPush: null },
+      named('soirely-qa3b'),
+    );
     expect(config.project).toBe('soirely-qa3b');
     expect(config.worktree).toBe('soirely-qa3');
     expect(config.overrides.COMPOSE_PROJECT_NAME).toBe('soirely-qa3b');
