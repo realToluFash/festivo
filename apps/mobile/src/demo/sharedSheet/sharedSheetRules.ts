@@ -1,5 +1,14 @@
 export type SheetState =
-  'below' | 'none' | 'absent' | 'empty' | 'scrolled' | 'keysNoBox' | 'keysBox' | 'closing';
+  | 'below'
+  | 'none'
+  | 'absent'
+  | 'empty'
+  | 'scrolled'
+  | 'keysNoBox'
+  | 'keysBox'
+  | 'keysType'
+  | 'keysDown'
+  | 'closing';
 
 export type PickerKey = 'type' | 'zone' | 'currency' | 'group';
 
@@ -11,6 +20,8 @@ export const STATES: readonly SheetState[] = [
   'scrolled',
   'keysNoBox',
   'keysBox',
+  'keysType',
+  'keysDown',
   'closing',
 ];
 
@@ -98,6 +109,10 @@ export function openingOf(state: SheetState, picker: PickerKey | null): Opening 
       return { ...start, values: { ...DRAFT, zone: FAR_DOWN.zone }, focused: 'name' };
     case 'keysBox':
       return { ...start, values: { ...DRAFT, group: FAR_DOWN.group }, focused: 'guest' };
+    case 'keysType':
+      return { ...start, values: { ...DRAFT, type: FAR_DOWN.type }, focused: 'name' };
+    case 'keysDown':
+      return { ...start, open: picker == null || picker === 'zone' ? 'type' : picker };
     case 'closing':
       return { ...start, values: { ...DRAFT, zone: FAR_DOWN.zone } };
   }
@@ -129,6 +144,11 @@ export function scrollToChosen({
   const most = Math.max(0, content - viewport);
 
   return Math.min(Math.max(0, rowTop - gap), most);
+}
+
+/** Group keeps its own frame on an iPad held sideways: the full-height panel docked at the right (sc-3785). Every other picker, and Group elsewhere, is the shared sheet. */
+export function docksRight(picker: PickerKey, layout: 'phone' | 'portrait' | 'landscape'): boolean {
+  return picker === 'group' && layout === 'landscape';
 }
 
 export interface SheetBox {
