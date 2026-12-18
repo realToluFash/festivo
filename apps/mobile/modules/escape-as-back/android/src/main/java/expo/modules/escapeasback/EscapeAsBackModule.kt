@@ -70,6 +70,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private var keysBack = false
 
+  private var passingBack = false
+
   private var lastTap = NEVER
 
   /**
@@ -134,6 +136,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
       if (event.action == KeyEvent.ACTION_DOWN) keysBackAfterTap = NEVER
+      if (back && event.action == KeyEvent.ACTION_DOWN) passingBack = passes() && !keysUp()
       if (back && event.action == KeyEvent.ACTION_DOWN) keysBack = keysUp()
       if (back && keysBack) {
         if (event.action == KeyEvent.ACTION_UP) {
@@ -148,6 +151,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
         }
         return true
       }
+      // A leaving window gives up focus as it goes, so a Back it took the key-down of was released cancelled
+      // here and never reached the screen (qa2 #192598).
+      if (back && event.isCanceled && passingBack && leaving) passBack()
+      if (back && event.action == KeyEvent.ACTION_UP) passingBack = false
       // A window that loses focus while Back is down is sent the key's release as cancelled, and the
       // window that took focus is sent the release itself. React Native's Modal closes at either, so
       // one early Back on a menu still opening was heard twice (sc-104924, qa2 #126616).
