@@ -1463,6 +1463,7 @@ function PhoneConversation({
         onBack={onBack}
         backLabel={backLabel}
         headRef={headRef}
+        startTitle={open.kind === 'guest'}
         wrapTitle={open.kind === 'guest'}
         testID="messages.conversation.back"
         action={parts.right}
@@ -1559,7 +1560,7 @@ function PaneConversation({
   return (
     <KeysClear style={styles.fill}>
       {parts.bare !== true && (
-        <View style={styles.paneHead}>
+        <View style={[styles.paneHead, open.kind !== 'guest' && styles.paneHeadRule]}>
           {parts.head ?? (
             <View style={styles.paneHeadRow}>
               {parts.lead}
@@ -1685,11 +1686,8 @@ const styles = StyleSheet.create({
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
   pane: { flex: 1, minWidth: 0, paddingTop: 22 },
-  paneHead: {
-    paddingBottom: tokens.spaceLg,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
+  paneHead: { paddingBottom: tokens.spaceLg },
+  paneHeadRule: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },
   paneHeadRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
   paneTitle: { lineHeight: 18 * 1.25 },
   paneStream: { flexGrow: 1, gap: 14, paddingVertical: 14 },

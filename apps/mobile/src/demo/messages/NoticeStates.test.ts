@@ -263,7 +263,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(headLineOf(m, 'marta')).toBe('');
     expect(tellNowBy(m, 'marta')).toEqual([]);
     expect(noticeLineOf(nameOf(guestOf(m, 'marta')), caseFor(m, 'marta') ?? {}, 'WhatsApp')).toBe(
-      'Your answer goes on Marta Silva’s page. No channel can tell them. They see your answer when they next open their page.',
+      'Your answer goes on Marta Silva’s page.\nNo channel can tell them. They see your answer when they next open their page.',
     );
     expect(sent.answers.marta?.untold).toBe(true);
     expect(tellsOfAnswer(sent.answers.marta ?? {})).toBe(false);
@@ -323,7 +323,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(headLineOf(m, 'marta')).toBe('');
     expect(tellNowBy(m, 'marta')).toEqual([]);
     expect(noticeLineOf(nameOf(guestOf(m, 'marta')), caseFor(m, 'marta') ?? {}, 'WhatsApp')).toBe(
-      'Your answer goes on their page. No channel can tell them. They see your answer when they next open their page.',
+      'Your answer goes on their page.\nNo channel can tell them. They see your answer when they next open their page.',
     );
     expect(sent.answers.marta?.untold).toBe(true);
     expect(tellsOfAnswer(sent.answers.marta ?? {})).toBe(false);
