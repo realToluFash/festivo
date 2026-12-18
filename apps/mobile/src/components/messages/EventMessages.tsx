@@ -2859,7 +2859,7 @@ export function EventMessages({
             <Avatar
               initials={row.kind === 'sender' ? '?' : conversationInitials(row.name)}
               side={40}
-              tone={0}
+              tone={row.section === 'done' ? 4 : 0}
             />
           }
           value={rowWhen(row.at, now, locale, zone)}
