@@ -203,3 +203,7 @@
   color: var(--colorInkSecondary);
   font: var(--typeBody);
 }
+
+.ev-opened .cc-frame {
+  max-width: 480px;
+}
