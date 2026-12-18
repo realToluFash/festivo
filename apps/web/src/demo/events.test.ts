@@ -5,6 +5,7 @@ import {
   CLOCKS,
   EVENTS_PAGES,
   EVENT_STATES,
+  UTC_FALLBACK,
   type EventStateName,
   type SampleEvent,
   cardOf,
@@ -176,6 +177,7 @@ describe('Events in A at a desk, the model (sc-30304)', () => {
       'UTC',
     ]);
     expect(usableZone('America/New_York')).toBe('America/New_York');
+    expect(UTC_FALLBACK.timeZone).toBe('Invalid/Zone');
     expect(utc.timeZone).toBe('UTC');
     expect(wallOf(utc.startsAt, utc.timeZone)).toEqual({ date: '2027-03-20', time: '18:00' });
     expect(wallOf(utc.endsAt, utc.timeZone)).toEqual({ date: '2027-03-21', time: '02:00' });

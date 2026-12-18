@@ -404,7 +404,7 @@ export const UTC_FALLBACK: SampleEvent = sample(
   'Funmi & Dayo’s after-party',
   'party',
   'draft',
-  ['2027-03-20T18:00:00Z', '2027-03-21T02:00:00Z', usableZone('Invalid/Zone')],
+  ['2027-03-20T18:00:00Z', '2027-03-21T02:00:00Z', 'Invalid/Zone'],
   null,
   [],
   'GBP',
@@ -425,12 +425,15 @@ export function sampleEvents(): SampleEvent[] {
     .filter((event): event is SampleEvent => event != null);
 }
 
+/** Where the demo reads an event response: an unusable zone becomes UTC here, before any wall time or formatter sees it, as the product must (sc-189079). */
 export function sampleEvent(id: string | undefined): SampleEvent | null {
-  return (
-    sampleEvents().find((event) => event.id === id) ??
-    [REUNION, DINER, UTC_FALLBACK].find((event) => event.id === id) ??
-    null
-  );
+  const event =
+    sampleEvents().find((one) => one.id === id) ??
+    [REUNION, DINER, UTC_FALLBACK].find((one) => one.id === id) ??
+    null;
+  if (event == null) return null;
+  const zone = usableZone(event.timeZone);
+  return zone === event.timeZone ? event : { ...event, timeZone: zone };
 }
 
 export function keepChange(event: SampleEvent): void {
