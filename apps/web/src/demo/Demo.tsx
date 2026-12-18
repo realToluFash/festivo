@@ -240,18 +240,21 @@ import { VendorsMoved } from './Vendors.tsx';
 import { VENDORS_PAGES } from './vendors.ts';
 import { WaysInBoard } from './WaysIn.tsx';
 import {
+  backIn,
+  emailLineOnLeave,
+  fieldLines,
   type FieldLines,
   GET_BACK_IN_PAGES,
+  lineAfterTyping,
   LOCK_MS,
   NEW_ACCOUNT_PAGES,
-  SAMPLE,
-  TWO_FACTOR_PAGES,
-  WAYS_IN_PAGES,
-  backIn,
-  fieldLines,
   refuse,
+  SAMPLE,
   timeOfDay,
+  TWO_FACTOR_PAGES,
   twoFactorAt,
+  WAYS_IN_PAGES,
+  withLine,
 } from './rules.ts';
 import './demo.css';
 
@@ -1420,8 +1423,14 @@ function SignInForm({ state }: { state: string }) {
   function edited(field: keyof FieldLines): void {
     if (lines[field] == null) return;
 
-    const now = fieldLines(email.current?.value ?? '', password.current?.value ?? '');
-    setLines((was) => ({ ...was, [field]: now[field] }));
+    const typed = (field === 'email' ? email : password).current?.value ?? '';
+    setLines((was) => withLine(was, field, lineAfterTyping(was[field], typed)));
+  }
+
+  function leftEmail(): void {
+    setLines((was) =>
+      withLine(was, 'email', emailLineOnLeave(was.email, email.current?.value ?? '')),
+    );
   }
 
   function provider(): void {
@@ -1512,6 +1521,7 @@ function SignInForm({ state }: { state: string }) {
                     setAddress(event.target.value);
                     setGone(false);
                   }}
+                  onBlur={leftEmail}
                 />
                 {lines.email != null && (
                   <p className="demo-line" id="email-line">
