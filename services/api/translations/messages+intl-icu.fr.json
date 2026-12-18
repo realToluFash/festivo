@@ -1000,7 +1000,7 @@
     "answer_reminder.sms.item.reply": "votre réponse",
     "answer_reminder.sms.item.names": "le nom des personnes qui vous accompagnent",
     "answer_reminder.sms.item.meals": "vos choix de plats",
-    "answer_reminder.whatsapp": "Un rappel de la part de {hosts} pour l’événement {event}, le {date}. Il manque encore {list}. Ouvrez votre page pour compléter ces informations. Merci de ne pas transférer ce message.",
+    "answer_reminder.whatsapp": "Un rappel envoyé par {hosts} pour l’événement {event}, le {date}. Il manque encore {list}. Ouvrez votre page pour compléter ces informations. Merci de ne pas transférer ce message.",
     "answer_reminder.whatsapp.item.reply": "votre réponse",
     "answer_reminder.whatsapp.item.not_sure": "votre réponse si vous savez maintenant si vous venez",
     "answer_reminder.whatsapp.item.names": "le nom des personnes qui vous accompagneront",
