@@ -29,29 +29,37 @@ const names = (items: readonly { name: string }[]) => items.map((one) => one.nam
 
 describe('the list draft', () => {
   it('removes only the chosen item and remembers it with its place', () => {
-    const draft = removedAt(draftOf(hostsOf('many')), 1);
+    const draft = removedAt(draftOf(hostsOf('many')), 1, 'Mr Bayo Adeyemi');
 
     expect(names(draft.items)).toEqual(['Mrs Folake Adeyemi', 'Chief Emeka Okafor']);
-    expect(draft.removed).toEqual({ item: { key: 2, name: 'Mr Bayo Adeyemi' }, at: 1 });
+    expect(draft.removed).toEqual({
+      item: { key: 2, name: 'Mr Bayo Adeyemi' },
+      at: 1,
+      name: 'Mr Bayo Adeyemi',
+    });
   });
 
   it('puts the latest removal back at its place with every value', () => {
     const companions = companionsOf('many');
-    const draft = undone(removedAt(draftOf(companions), 0));
+    const draft = undone(removedAt(draftOf(companions), 0, 'Nadia’s guest'));
 
     expect(draft.items).toEqual(companions);
     expect(draft.removed).toBeNull();
   });
 
   it('puts it back at the end once the list has grown shorter than its place', () => {
-    const once = removedAt(draftOf(hostsOf('many')), 2);
+    const once = removedAt(draftOf(hostsOf('many')), 2, 'Chief Emeka Okafor');
     const shorter = { ...once, items: once.items.slice(0, 1) };
 
     expect(names(undone(shorter).items)).toEqual(['Mrs Folake Adeyemi', 'Chief Emeka Okafor']);
   });
 
   it('brings back only the latest of two removals', () => {
-    const draft = removedAt(removedAt(draftOf(hostsOf('many')), 0), 0);
+    const draft = removedAt(
+      removedAt(draftOf(hostsOf('many')), 0, 'Mrs Folake Adeyemi'),
+      0,
+      'Mr Bayo Adeyemi',
+    );
 
     expect(names(undone(draft).items)).toEqual(['Mr Bayo Adeyemi', 'Chief Emeka Okafor']);
     expect(undone(undone(draft)).items).toEqual(undone(draft).items);
@@ -59,14 +67,14 @@ describe('the list draft', () => {
 
   it('undoes the removal of the only item, leaving the list as it was', () => {
     const hosts = hostsOf('one');
-    const emptied = removedAt(draftOf(hosts), 0);
+    const emptied = removedAt(draftOf(hosts), 0, 'Mrs Folake Adeyemi');
 
     expect(emptied.items).toEqual([]);
     expect(undone(emptied).items).toEqual(hosts);
   });
 
   it('keeps Undo across an add and a move, and ends it on a save', () => {
-    const removed = removedAt(draftOf(hostsOf('many')), 0);
+    const removed = removedAt(draftOf(hostsOf('many')), 0, 'Mrs Folake Adeyemi');
     const later = movedTo(added(removed, { key: nextKey(removed), name: '' }), 0, 1);
 
     expect(later.removed).toEqual(removed.removed);
@@ -74,7 +82,7 @@ describe('the list draft', () => {
   });
 
   it('gives an added item a key no item and no removal has', () => {
-    const removed = removedAt(draftOf(hostsOf('many')), 2);
+    const removed = removedAt(draftOf(hostsOf('many')), 2, 'Chief Emeka Okafor');
 
     expect(nextKey(removed)).toBe(4);
     expect(nextKey(draftOf([]))).toBe(1);

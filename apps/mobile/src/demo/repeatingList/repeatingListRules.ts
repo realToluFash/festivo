@@ -20,6 +20,7 @@ export interface Keyed {
 export interface Removal<T extends Keyed> {
   item: T;
   at: number;
+  name: string;
 }
 
 /** A form's repeating list as the draft holds it: removals edit only this, and the form's save applies them. */
@@ -44,11 +45,16 @@ export function added<T extends Keyed>(draft: ListDraft<T>, item: T): ListDraft<
   return { ...draft, items: [...draft.items, item] };
 }
 
-export function removedAt<T extends Keyed>(draft: ListDraft<T>, at: number): ListDraft<T> {
+/** `name` is the item as the list called it before the removal, so Undo still says "host 3 of 3" once the list is shorter. */
+export function removedAt<T extends Keyed>(
+  draft: ListDraft<T>,
+  at: number,
+  name: string,
+): ListDraft<T> {
   const item = draft.items[at];
   if (item == null) return draft;
 
-  return { items: draft.items.filter((_, here) => here !== at), removed: { item, at } };
+  return { items: draft.items.filter((_, here) => here !== at), removed: { item, at, name } };
 }
 
 /** Puts the latest removal back where it was, or at the end if the list has since grown shorter. */

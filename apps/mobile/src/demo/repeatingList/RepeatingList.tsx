@@ -82,7 +82,7 @@ export function RepeatingList<T extends Keyed>({
   const boxes = useRef(new Map<number, RowBox>());
   const count = draft.items.length;
   const handles = reorders(count);
-  const removedName = draft.removed == null ? null : nameOf(draft.removed.item, draft.removed.at);
+  const removedName = draft.removed?.name ?? null;
 
   const remove = (at: number) => {
     const item = draft.items[at];
@@ -90,7 +90,7 @@ export function RepeatingList<T extends Keyed>({
     const name = nameOf(item, at);
     setOpenKey(null);
     setMovesKey(null);
-    onDraft(removedAt(draft, at));
+    onDraft(removedAt(draft, at, name));
     readOut(`${name} removed. Undo is under the list.`);
   };
 
@@ -140,6 +140,7 @@ export function RepeatingList<T extends Keyed>({
                 open={openKey === item.key}
                 movesOpen={movesKey === item.key}
                 dragged={drag?.key === item.key}
+                listDragging={drag != null}
                 shift={drag == null ? 0 : shiftOf(at, drag.from, drag.target, drag.span)}
                 onOpen={(open) => setOpenKey(open ? item.key : null)}
                 onMoves={() => setMovesKey((was) => (was === item.key ? null : item.key))}
@@ -217,6 +218,7 @@ function ListRow({
   open,
   movesOpen,
   dragged,
+  listDragging,
   shift,
   onOpen,
   onMoves,
@@ -236,6 +238,7 @@ function ListRow({
   open: boolean;
   movesOpen: boolean;
   dragged: boolean;
+  listDragging: boolean;
   shift: number;
   onOpen: (open: boolean) => void;
   onMoves: () => void;
@@ -261,10 +264,15 @@ function ListRow({
     glide(across, open ? -SWIPE_REVEAL : 0, duration).start();
   }, [open, across, duration]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (dragged) return;
+    if (!listDragging) {
+      down.setValue(0);
+      aside.setValue(0);
+      return;
+    }
     glide(aside, shift, duration).start();
-  }, [shift, dragged, aside, duration]);
+  }, [shift, dragged, listDragging, down, aside, duration]);
 
   const actions = [
     ...(moves.up ? [{ name: 'moveUp', label: `Move ${name} up` }] : []),
@@ -327,7 +335,6 @@ function ListRow({
           <View style={styles.grow}>{children}</View>
           <Pressable
             onPress={onRemove}
-            hitSlop={0}
             style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel={`Remove ${name}`}
@@ -395,7 +402,6 @@ function rowGestures(first: RowNow) {
       return;
     }
     dragging = false;
-    down.setValue(0);
     now.onDragEnd(dy);
   };
 
