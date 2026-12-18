@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import { type ReactNode, type RefObject, useRef } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -19,6 +19,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { PAGE_TITLE, PANE_TITLE, pageTitle, paneTitle } from '../../components/topTitle.ts';
 import { Bell, Landscape, OrgPill, PortraitTop, SettingsTabBar } from './Frame.tsx';
 import { useWayBackToNone } from '../../components/wayBackToNone.ts';
+import { BandSlot, useBandHold } from '../../components/OfflineScrollHold.tsx';
+import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
 
 /** A section page in B, summary first: back and the bell on top, the title, then the card and the lists. Back draws no larger than the title (sc-67471). */
 export function SummaryPage({
@@ -34,7 +36,7 @@ export function SummaryPage({
   title?: string;
   back?: { label?: string; onPress: () => void } | null;
   column?: ReactNode;
-  scrollRef?: Ref<ScrollViewInstance>;
+  scrollRef?: RefObject<ScrollViewInstance | null>;
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   toast?: PageToastProps | null | undefined;
   /** The offline band, under the top and across the page, as the product's AppFrame places it. */
@@ -49,13 +51,25 @@ export function SummaryPage({
   const drawn = useTitleCap(`${titled}|${title ?? ''}`, titled);
   const cap = title == null ? null : drawn.cap;
   const onDrawn = drawn.onDrawn;
+  // With the demo's connection on, the band's slot stays mounted and the page holds still as the band comes and goes (sc-188919).
+  const reach = useReach();
+  const fallback = useRef<ScrollViewInstance>(null);
+  const scroll = scrollRef ?? fallback;
+  const hold = useBandHold(scroll);
+  const slot =
+    reach == null ? band : <BandSlot onLayout={hold.onBand}>{band ?? <ReachBand />}</BandSlot>;
+  const banded = band != null || reach?.band != null;
+  const scrolled = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    hold.onScroll(event);
+    onScroll?.(event);
+  };
 
   if (shell.layout === 'landscape')
     return (
-      <Landscape column={column ?? shell.listColumn} band={band}>
+      <Landscape column={column ?? shell.listColumn} band={slot}>
         <ScrollView
-          ref={scrollRef}
-          onScroll={onScroll}
+          ref={scroll}
+          onScroll={scrolled}
           scrollEventThrottle={64}
           style={styles.grow}
           contentContainerStyle={styles.pane}
@@ -77,17 +91,17 @@ export function SummaryPage({
   return (
     <View style={styles.page}>
       {!phone && <PortraitTop />}
-      {phone && band != null && <View style={{ height: insets.top }} />}
-      {band}
+      {phone && banded && <View style={{ height: insets.top }} />}
+      {slot}
       <ScrollView
-        ref={scrollRef}
-        onScroll={onScroll}
+        ref={scroll}
+        onScroll={scrolled}
         scrollEventThrottle={64}
         style={styles.grow}
         contentContainerStyle={
           phone
             ? {
-                paddingTop: (band == null ? insets.top : 0) + tokens.spaceXxs,
+                paddingTop: (banded ? 0 : insets.top) + tokens.spaceXxs,
                 paddingHorizontal: tokens.spaceXxl,
                 paddingBottom: foot + bar + tokens.space6xl * 2,
               }

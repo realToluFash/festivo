@@ -17,6 +17,10 @@ final readonly class WhatsAppInvitationTemplate
         private string $name,
         #[Autowire(env: 'WHATSAPP_INVITATION_NO_DATE_TEMPLATE')]
         private string $noDateName,
+        #[Autowire(env: 'WHATSAPP_INVITATION_ANSWERS_TEMPLATE')]
+        private string $answersName,
+        #[Autowire(env: 'WHATSAPP_INVITATION_ANSWERS_NO_DATE_TEMPLATE')]
+        private string $answersNoDateName,
     ) {
     }
 
@@ -33,11 +37,36 @@ final readonly class WhatsAppInvitationTemplate
     /** @return array<string, WhatsAppCategory> */
     public function categories(bool $noDate): array
     {
-        return $this->approvals->categories($this->name($noDate));
+        return [
+            ...$this->approvals->categories($this->name($noDate)),
+            ...$this->approvals->categories($this->answersName($noDate)),
+        ];
     }
 
-    public function categoryAtHandOver(bool $noDate, string $locale): ?WhatsAppCategory
+    /** @return array{name: string, category: ?WhatsAppCategory, answers: bool} */
+    public function forGuest(bool $noDate, string $locale, bool $preview): array
     {
-        return $this->approvals->categoryAtHandOver($this->name($noDate), $locale);
+        $answers = $this->answersName($noDate);
+        $name = $this->name($noDate);
+        $category = $preview
+            ? ($this->approvals->categories($answers)[$locale] ?? null)
+            : $this->approvals->categoryAtHandOver($answers, $locale);
+
+        if (null !== $category) {
+            return ['name' => $answers, 'category' => $category, 'answers' => true];
+        }
+
+        return [
+            'name' => $name,
+            'category' => $preview
+                ? ($this->approvals->categories($name)[$locale] ?? null)
+                : $this->approvals->categoryAtHandOver($name, $locale),
+            'answers' => false,
+        ];
+    }
+
+    private function answersName(bool $noDate): string
+    {
+        return $noDate ? $this->answersNoDateName : $this->answersName;
     }
 }

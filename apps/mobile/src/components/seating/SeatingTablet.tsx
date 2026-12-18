@@ -7,7 +7,7 @@ import {
   TABLE_DEFAULTS,
   type TableShape,
 } from '@soirely/api-client';
-import type { TrayFilter, WaitingParty } from '@soirely/domain';
+import { type TrayFilter, type WaitingParty, boxOf } from '@soirely/domain';
 import {
   type ReactNode,
   type RefObject,
@@ -20,6 +20,7 @@ import {
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -54,8 +55,9 @@ import { PaneTitleRow } from '../PaneTitleRow.tsx';
 import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatCard.tsx';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
-import { putKeysAway, useKeyboardTop } from '../keyboardWatch.ts';
+import { putKeysAway, useKeyboardTop, useKeysCover } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
+import { useWindowOrigin } from '../Screen.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
@@ -72,6 +74,7 @@ import { SeatingMiniMap } from './SeatingMiniMap.tsx';
 import { SeatingPeopleList, SeatingPresence } from './SeatingPresence.tsx';
 import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
+import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
@@ -86,6 +89,10 @@ const UPRIGHT_ROOM_LEAST = 160;
 const UPRIGHT_PANEL_END = tokens.space6xl * 3;
 const VIEWS_TOP = 76;
 const VIEWS_TOP_UNDER_BAR = 140;
+const CHOICE_WIDTH = 330;
+const CHOICE_ROOM = 200;
+const CHOICE_BELOW = 50;
+const CHOICE_LEAD = 150;
 const ADD_SHAPES: readonly TableShape[] = ['round', 'rectangular', 'head', 'cocktail'];
 const SHAPE_KEY = {
   round: 'seating.shapeRound',
@@ -93,6 +100,16 @@ const SHAPE_KEY = {
   head: 'seating.shapeHead',
   cocktail: 'seating.shapeCocktail',
 } as const;
+
+/** The short-table or swap choice a tap on Floor plan or Tables opens in the room, in place of a sheet (sc-187723). */
+export interface RoomChoice {
+  id: string;
+  words: string;
+  go: string;
+  off: boolean;
+  onGo: () => void;
+  onCancel: () => void;
+}
 
 /** Seating on an iPad or Android tablet (sc-5033, seating-a-spec §2): on its side the room beside the panel, upright the room across with the panel under it. */
 export function SeatingTablet({
@@ -121,6 +138,7 @@ export function SeatingTablet({
   onSaving,
   list,
   sheets,
+  choice,
   bar,
   summary,
   titleRef,
@@ -157,6 +175,7 @@ export function SeatingTablet({
   /** The List owns its scroll, so it can show what a tap opens under a row (sc-138425); `top` is the room the bar and the view switcher take over it. */
   list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) => ReactNode;
   sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
+  choice: RoomChoice | null;
   bar: ReactNode;
   summary: ReactNode;
   titleRef: RefObject<TextHandle | null>;
@@ -196,6 +215,16 @@ export function SeatingTablet({
     onAdded: () => onTab('arrange'),
   });
   const keysTop = useKeyboardTop();
+  const panelBox = useRef<ViewInstance>(null);
+  const canDockSection =
+    Platform.OS === 'ios' &&
+    kind === 'tabletLandscape' &&
+    plan != null &&
+    tab === 'arrange' &&
+    manages &&
+    arrange.shows.kind === 'sectionAdd';
+  const keys = useKeysCover(panelBox, useWindowOrigin(), { on: canDockSection });
+  const sectionDocked = canDockSection && keys.cover > 0;
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
@@ -362,6 +391,7 @@ export function SeatingTablet({
         printStart={printStart}
         bar={bar != null || arrange.placing != null ? barBox : null}
         rings={presence.rings}
+        choice={choice}
       />
     ) : view === 'tables' ? (
       <SeatingTables
@@ -371,6 +401,7 @@ export function SeatingTablet({
         top={viewsTop}
         rings={presence.rings}
         held={party?.lead.seat ?? null}
+        picking={party != null}
         onTap={onTapPlace}
         onTapChair={onTapChair}
       />
@@ -441,71 +472,99 @@ export function SeatingTablet({
             )}
           </View>
         )}
+      {plan != null && view === 'tables' && choice != null && (
+        <ChoiceCard
+          choice={choice}
+          at={{
+            left: tokens.spaceXl,
+            top: bar != null && barBox != null ? barBox.bottom + tokens.spaceMd : VIEWS_TOP,
+            width: CHOICE_WIDTH,
+            maxWidth: '90%',
+          }}
+        />
+      )}
     </View>
   );
 
-  const panel = (
-    <View style={styles.panelGap}>
-      {plan != null && manages && (
-        <SeatingSegments
-          items={[
-            { key: 'arrange', label: t('seating.arrangeTab') },
-            { key: 'seat', label: t('seating.seatBlock') },
-          ]}
-          on={tab}
-          onPick={(next) => {
-            onTab(next);
-            arrange.choose(null);
-          }}
-          testID="seating.tab"
+  const panelTabs = plan != null && manages && (
+    <SeatingSegments
+      items={[
+        { key: 'arrange', label: t('seating.arrangeTab') },
+        { key: 'seat', label: t('seating.seatBlock') },
+      ]}
+      on={tab}
+      onPick={(next) => {
+        onTab(next);
+        arrange.choose(null);
+      }}
+      testID="seating.tab"
+    />
+  );
+  const layoutSection = (headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => (
+    <SeatingSidePanel
+      testID="seating.sidePanel"
+      dock={sectionDocked ? { colourField, buttons, keyboardCover: keys.cover } : undefined}
+    >
+      <View style={styles.panelGap}>
+        {panelTabs}
+        {headAndName}
+        {!sectionDocked && colourField}
+        {!sectionDocked && buttons}
+      </View>
+    </SeatingSidePanel>
+  );
+  const panelBody =
+    plan == null ? (
+      picking ? (
+        <LayoutsPanel
+          pick={pick}
+          system={seating.measurementSystem}
+          upright={kind !== 'tabletLandscape'}
+          offline={offline}
+          onClose={() => setPicking(false)}
         />
-      )}
-      {plan == null ? (
-        picking ? (
-          <LayoutsPanel
-            pick={pick}
-            system={seating.measurementSystem}
-            upright={kind !== 'tabletLandscape'}
-            offline={offline}
-            onClose={() => setPicking(false)}
-          />
-        ) : starting ? (
-          <StartForm
-            event={event}
-            seating={seating}
-            off={offline}
-            onStarted={(now) => {
-              adopt(now);
-              setStarting(false);
-            }}
-          />
-        ) : null
-      ) : tab === 'arrange' && manages ? (
-        <SeatingArrangePanel
-          key={arrange.chosen ?? 'room'}
+      ) : starting ? (
+        <StartForm
           event={event}
           seating={seating}
-          plan={plan}
-          arrange={arrange}
-          editable={editable}
-          refused={refused}
-          colleagues={presence.rings}
-          onMark={onMark}
-          onDeletePlan={() => setDeleting(true)}
+          off={offline}
+          onStarted={(now) => {
+            adopt(now);
+            setStarting(false);
+          }}
         />
-      ) : (
-        <SeatingTray
-          plan={plan}
-          open
-          fixed
-          filter={filter}
-          picked={party?.lead.id ?? null}
-          readOnly={!editable}
-          onOpen={() => undefined}
-          onFilter={onFilter}
-          onPick={onPick}
-        />
-      )}
+      ) : null
+    ) : tab === 'arrange' && manages ? (
+      <SeatingArrangePanel
+        key={arrange.chosen ?? 'room'}
+        event={event}
+        seating={seating}
+        plan={plan}
+        arrange={arrange}
+        editable={editable}
+        refused={refused}
+        colleagues={presence.rings}
+        onMark={onMark}
+        onDeletePlan={() => setDeleting(true)}
+        layoutSection={canDockSection ? layoutSection : undefined}
+      />
+    ) : (
+      <SeatingTray
+        plan={plan}
+        open
+        fixed
+        filter={filter}
+        picked={party?.lead.id ?? null}
+        readOnly={!editable}
+        onOpen={() => undefined}
+        onFilter={onFilter}
+        onPick={onPick}
+      />
+    );
+  const panel = (
+    <View style={styles.panelGap}>
+      {panelTabs}
+      {panelBody}
     </View>
   );
 
@@ -591,15 +650,13 @@ export function SeatingTablet({
         <View style={styles.side}>
           {roomArea(styles.grow)}
           {!cardOnly && (
-            <ScrollView
-              style={styles.panel}
-              contentContainerStyle={styles.panelInside}
-              testID="seating.sidePanel"
-              keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets
-            >
-              {panel}
-            </ScrollView>
+            <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
+              {canDockSection ? (
+                panelBody
+              ) : (
+                <SeatingSidePanel testID="seating.sidePanel">{panel}</SeatingSidePanel>
+              )}
+            </View>
           )}
         </View>
         {deleteAsk}
@@ -674,6 +731,7 @@ function RoomPlan({
   printStart,
   bar,
   rings,
+  choice,
 }: {
   plan: SeatingPlan;
   rows: readonly ListRow[];
@@ -690,9 +748,11 @@ function RoomPlan({
   printStart: number;
   bar: RoomCaption['bar'];
   rings: Readonly<Record<string, readonly ColleagueRing[]>>;
+  choice: RoomChoice | null;
 }) {
   const { t } = useTranslation();
   const side = (cm: number) => sideWords(t, dateLocale(), cm, system);
+  const choiceRow = choice == null ? null : (rows.find((row) => row.id === choice.id) ?? null);
   const size = { width: side(plan.widthCm), roomLength: side(plan.lengthCm) };
   const caption: RoomCaption = {
     line:
@@ -827,6 +887,60 @@ function RoomPlan({
           </View>
         </View>
       )}
+      {box != null && view != null && choice != null && choiceRow != null && (
+        <ChoiceCard choice={choice} at={choiceBeside(choiceRow, view, box)} />
+      )}
+    </View>
+  );
+}
+
+/** Beside the table it is about, as the demo places it: under the table's middle, or under the whole table once a zoom draws it larger, kept inside the room (sc-187723). */
+function choiceBeside(row: ListRow, view: RoomView, box: { w: number; h: number }) {
+  const x = view.ox + row.item.one.xCm * view.s;
+  const below = Math.max(
+    view.oy + row.item.one.yCm * view.s + CHOICE_BELOW,
+    view.oy + boxOf(row.item).y1 * view.s + tokens.spaceSm,
+  );
+
+  return {
+    left: Math.max(
+      tokens.spaceLg,
+      Math.min(box.w - CHOICE_WIDTH - tokens.spaceLg, x - CHOICE_LEAD),
+    ),
+    top: Math.max(tokens.spaceLg, Math.min(box.h - CHOICE_ROOM, below)),
+    width: CHOICE_WIDTH,
+  };
+}
+
+/** One line that wraps, then Cancel and the confirming action, with no title and nothing dimmed behind it (sc-187723). */
+function ChoiceCard({ choice, at }: { choice: RoomChoice; at: object }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={[styles.choice, at]} testID="seating.choice">
+      <ReadOut words={choice.words}>
+        <Text size={15} weight="semibold" style={styles.choiceText}>
+          {choice.words}
+        </Text>
+      </ReadOut>
+      <View style={styles.choicePair}>
+        <Pill
+          label={t('seating.cancel')}
+          kind="secondary"
+          full={false}
+          height={tokens.sizeHit}
+          onPress={choice.onCancel}
+          testID="seating.choice.cancel"
+        />
+        <Pill
+          label={choice.go}
+          kind={choice.off ? 'off' : 'primary'}
+          full={false}
+          height={tokens.sizeHit}
+          onPress={choice.onGo}
+          testID="seating.choice.go"
+        />
+      </View>
     </View>
   );
 }
@@ -1326,7 +1440,6 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: tokens.colorBorder,
   },
-  panelInside: { padding: tokens.spaceXl, paddingBottom: tokens.space6xl * 2 },
   panelGap: { gap: 14 },
   upright: { gap: 14 },
   uprightRoom: {
@@ -1452,4 +1565,15 @@ const styles = StyleSheet.create({
   half: { flex: 1, minWidth: 0 },
   ask: { gap: tokens.spaceLg, padding: tokens.spaceXxl },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceXl },
+  choice: {
+    position: 'absolute',
+    padding: tokens.spaceXl,
+    gap: tokens.spaceMd,
+    borderRadius: 18,
+    backgroundColor: tokens.colorCard,
+    ...tokens.elevationNative.raised.ios,
+    elevation: 8,
+  },
+  choiceText: { lineHeight: 15 * 1.4 },
+  choicePair: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceMd },
 });

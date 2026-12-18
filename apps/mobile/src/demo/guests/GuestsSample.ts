@@ -1,7 +1,7 @@
 import { LOCALES } from '@soirely/domain';
 
 import { type Needs, needsOf } from './GuestNeeds.ts';
-import type { ReplyKind } from './GuestsWords.ts';
+import type { ReplyKind, ReplyVia } from './GuestsWords.ts';
 import { RAISED } from '../limitReached/limitRules.ts';
 import type { OptOuts } from './OptOuts.ts';
 import type { WhatsAppConsent } from './WhatsAppConsent.ts';
@@ -92,8 +92,10 @@ export interface SampleGuest {
   group?: string | null;
   /** sc-5519: their needs (sc-3777), seen only with guests.manage; none is None recorded. */
   needs?: Needs;
-  /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link. */
-  via?: 'emailLink' | 'whatsAppButton' | 'whatsAppLink';
+  /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link, sc-187551 the reminder's. */
+  via?: ReplyVia;
+  /** sc-187551: the reply row in Spanish, the longest translation of its dated source. */
+  replyLang?: 'es';
   /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
   receipts?: readonly Receipt[];
   receiptLang?: RowLang;
@@ -441,7 +443,7 @@ export const PICKED: readonly Picked[] = [
 
 /** reviewLongName: the nameless contact's name field holds a note, as a phone allows; 205 characters, past sc-1468's 200. */
 export const LONG_CONTACT_NAME =
-  'Chief Mrs Adaeze Okonkwo, met at the Lagos wedding fair in March, sister of the bride, asked to be seated near the family table and to be sent the order of service before the day, prefers WhatsApp to email';
+  'Chief Mrs Adaeze Okonkwo, met at the London wedding fair in March, sister of the bride, asked to be seated near the family table and to be sent the order of service before the day, prefers WhatsApp to email';
 
 export const CONTACTS = [
   { name: 'Bimpe Adeyemi', number: '+44 7700 900877', ticked: true },

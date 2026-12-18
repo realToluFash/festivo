@@ -7,6 +7,7 @@ import {
   type GuestPage,
   type GuestPagePhase,
   type MealCourse,
+  type WhatsAppAnswerLink,
   type WhatsAppShown,
   realtimeTopic,
 } from '@soirely/api-client';
@@ -132,7 +133,12 @@ type Load =
 type StepFrom = 'answer' | 'changing' | 'link';
 
 type View =
-  | { kind: 'answer'; busy: GuestAnswer | null; note: 'unsent' | 'notSentTap' | null }
+  | {
+      kind: 'answer';
+      fromLink?: true;
+      busy: GuestAnswer | null;
+      note: 'unsent' | 'notSentTap' | null;
+    }
   | { kind: 'link'; picked: GuestAnswer; busy: boolean; failed: boolean }
   | { kind: 'withYou'; from: StepFrom }
   | {
@@ -299,11 +305,13 @@ function focused(): { on: string | null; was: Element } | null {
 }
 
 /** The guest's own page in A · The cover card (sc-1526). Opening it records nothing; only an answer sent does (sc-1439). */
-export function Invitation() {
+export function Invitation({ fromWhatsApp = null }: { fromWhatsApp?: WhatsAppAnswerLink | null }) {
   const token = useOutletContext<string>();
   const [search] = useSearchParams();
-  const [linked] = useState(
-    () => GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null,
+  const [linked] = useState(() =>
+    fromWhatsApp != null
+      ? 'coming'
+      : (GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null),
   );
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -349,7 +357,7 @@ export function Invitation() {
 
   if (load.kind === 'loading') return <PageLoading />;
 
-  return <Card token={token} first={load.page} linked={linked} />;
+  return <Card token={token} first={load.page} linked={linked} whatsAppLink={fromWhatsApp} />;
 }
 
 export function PageUnreachable({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
@@ -484,12 +492,15 @@ export function Card({
   token,
   first,
   linked = null,
+  whatsAppLink = null,
   preview = null,
 }: {
   token: string;
   first: GuestPage;
   /** The answer an answer link in the invitation email carries (sc-1291): chosen, and recorded only once confirmed. */
   linked?: GuestAnswer | null;
+  /** The WhatsApp Yes button it was opened from, invitation's or reminder's (sc-46343, sc-187551): Coming chosen, and its source recorded only once sent. */
+  whatsAppLink?: WhatsAppAnswerLink | null;
   preview?: { onClose: () => void } | null;
 }) {
   const { t } = useTranslation();
@@ -624,9 +635,10 @@ export function Card({
         companions,
         me == null ? null : needsOf(me),
         unnamed,
-        link,
+        link && whatsAppLink == null,
         whatsApp,
         household && answer !== 'maybe' ? coming && party.own : null,
+        link ? whatsAppLink : null,
       )
       .then(
         (next) => {
@@ -701,7 +713,7 @@ export function Card({
   function whoNext(): void {
     if (view.kind !== 'answer' && view.kind !== 'changing') return;
     if (view.busy != null) return;
-    const from = view.kind;
+    const from = view.kind === 'answer' && view.fromLink === true ? 'link' : view.kind;
     if (from === 'answer') markStarted(token);
     if (householdReply(party) === 'coming') {
       toKitchen(from);
@@ -784,7 +796,7 @@ export function Card({
     if (answer === 'coming') {
       markStarted(token);
       if (asksWho(party)) {
-        setView({ kind: 'answer', busy: null, note: null });
+        setView({ kind: 'answer', fromLink: true, busy: null, note: null });
         focus('whoHead');
       } else if (hasStep(party)) {
         setView({ kind: 'withYou', from: 'link' });

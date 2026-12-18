@@ -164,7 +164,7 @@ describe('the invitation by WhatsApp (sc-45251)', () => {
 
   it('links its fourteen states in their own group', () => {
     for (const { key } of WA_INVITE_STATES) expect(seedOf(key), key).toBeDefined();
-    expect(WA_INVITE_STATES).toHaveLength(14);
+    expect(WA_INVITE_STATES).toHaveLength(17);
   });
 });
 

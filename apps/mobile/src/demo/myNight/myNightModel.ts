@@ -135,19 +135,37 @@ const g = (name: string, diet: string | null = null): Guest => ({ name, diet });
 
 const SECTION_B: readonly Table[] = [
   {
-    name: 'Table 7',
+    name: 'Table 6',
     guests: [
-      g('Folake Adeyemi', 'Vegetarian'),
-      g('Chidi Nwosu'),
-      g('Amara Eze', 'No nuts'),
-      g('Kunle Ajayi'),
+      g('Lola Ojo'),
+      g('Chidi Eze'),
+      g('Femi Ade', 'Shellfish allergy'),
+      g('Nkem Uzo'),
+      g('Dapo Ige'),
+      g('Ireti Doyle'),
+      g('Bayo Sanni'),
+      g('Ngozi Ike'),
     ],
   },
-  { name: 'Table 8', guests: [g('Ngozi Obi'), g('Seun Bakare', 'Halal'), g('Ifeoma Uche')] },
+  {
+    name: 'Table 10',
+    guests: [
+      g('Bola Ige'),
+      g('Ife Ojo'),
+      g('Tunde Bello'),
+      g('Sola Kuti'),
+      g('Remi Ojo'),
+      g('Efe Ige'),
+      g('Nike Ade'),
+      g('Tobi Eko'),
+      g('Simi Ojo'),
+      g('Kola Ade'),
+    ],
+  },
 ];
 
 const SECTION_C: readonly Table[] = [
-  { name: 'Table 11', guests: [g('Tolu Ade'), g('Bisi Lawal', 'Gluten free'), g('Emeka Okoro')] },
+  { name: 'Table 11', guests: [g('Tolu Ade'), g('Remi Lawson', 'Gluten free'), g('Emeka Okoro')] },
 ];
 
 const RULES =
@@ -161,15 +179,15 @@ const TIMING: readonly Moment[] = [
   { at: '23:30', what: 'Last orders at the bar', for: 'staff' },
 ];
 
-const DAYO: Lead = { name: 'Dayo Okafor', phone: '+2348031234567', floor: false };
-const KEMI: Lead = { name: 'Kemi Adeyinka', phone: '+2348059876543', floor: true };
-const IFEANYI: Lead = { name: 'Ifeanyi Obi', phone: '+2348027654321', floor: false };
+const DAYO: Lead = { name: 'Dayo Okafor', phone: '+447700900101', floor: false };
+const KEMI: Lead = { name: 'Kemi Adeyinka', phone: '+447700900602', floor: true };
+const IFEANYI: Lead = { name: 'Ifeanyi Obi', phone: '+447700900603', floor: false };
 
 const NIGHT: Night = {
   state: 'night',
-  event: 'Adébáyọ̀ at 60',
+  event: STATION_EVENT,
   linkEnds: '02:00',
-  linkEndsDay: 'Sun, Nov 29',
+  linkEndsDay: 'Sun, Nov 8',
   name: 'Grace Okon',
   station: 'Section B',
   job: 'Waiter',
@@ -195,7 +213,7 @@ const NIGHT: Night = {
   whosHere: null,
 };
 
-const RONKE: Lead = { name: 'Ronke Alade', phone: '+2348034567890', floor: false };
+const RONKE: Lead = { name: 'Ronke Alade', phone: '+447700900005', floor: false };
 
 /** Gbenga Salami on the Fryer, on the station's own sample (sc-4015). */
 const KITCHEN: Night = {
@@ -268,7 +286,7 @@ export function nightOf(state: MyNightState): Night {
         name: 'Ronke Alade',
         station: 'Pass',
         job: 'Pass lead',
-        lead: { name: 'Bimpe Ojo', phone: '+2348091112223', floor: true },
+        lead: { name: 'Bimpe Ojo', phone: '+447700900604', floor: true },
         kind: { kind: 'kitchen', name: 'Pass', dishes: 2 },
         opens: '/demo/kitchen-station?from=night&on=pass',
       };
@@ -279,7 +297,7 @@ export function nightOf(state: MyNightState): Night {
         name: 'Ronke Alade',
         station: 'Pass',
         job: 'Pass lead',
-        lead: { name: 'Bimpe Ojo', phone: '+2348091112223', floor: true },
+        lead: { name: 'Bimpe Ojo', phone: '+447700900604', floor: true },
         kind: { kind: 'kitchen', name: 'Pass', dishes: 2 },
         access: 'Lead',
         opens: '/demo/kitchen-station?from=night&on=pass',
@@ -317,7 +335,7 @@ export function nightOf(state: MyNightState): Night {
         ...night,
         station: 'Section A · T1–T6',
         kind: { kind: 'section', name: 'Section A · T1–T6' },
-        lead: { name: 'Dayo Okafor', phone: '+2348035550101', floor: true },
+        lead: { name: 'Dayo Okafor', phone: '+447700900101', floor: true },
         access: 'Lead',
         inApp: true,
         whosHere: '/demo/whos-here?state=station_lead',
@@ -327,7 +345,7 @@ export function nightOf(state: MyNightState): Night {
         ...night,
         station: 'Section B · T7–T12',
         kind: { kind: 'section', name: 'Section B · T7–T12' },
-        lead: { name: 'Dayo Okafor', phone: '+2348035550101', floor: true },
+        lead: { name: 'Dayo Okafor', phone: '+447700900101', floor: true },
         inApp: true,
         updated: 'Section B · T7–T12',
       };
@@ -336,7 +354,7 @@ export function nightOf(state: MyNightState): Night {
         ...night,
         station: 'Section A · T1–T6',
         kind: { kind: 'section', name: 'Section A · T1–T6' },
-        lead: { name: 'Joy Okoro', phone: '+2348125550209', floor: false },
+        lead: { name: 'Joy Okoro', phone: '+447700900111', floor: false },
         inApp: true,
       };
     case 'section_app':

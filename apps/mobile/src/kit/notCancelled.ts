@@ -11,8 +11,11 @@ export function afterRefusal(
   missed: Missed | null,
   counting: Counting,
   error: unknown,
-): { stopped: true } | { stopped: false; missed: Missed } {
+  confirmed: ReadonlySet<string>,
+): { stopped: true } | { stopped: false; missed: Missed } | null {
   const { id } = counting;
+  if (confirmed.has(id)) return null;
+
   holdCountdown(counting, null);
   const refusal = cancelRefusal(error, countdownRunOut(counting));
   if (refusal === 'cancelled') return { stopped: true };

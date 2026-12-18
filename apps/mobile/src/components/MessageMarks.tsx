@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { tokens } from '../theme/tokens.ts';
+import { Glyph } from './Glyph.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 
 export type MarkKey =
@@ -58,6 +59,20 @@ const PATHS = {
 } satisfies Record<string, readonly Shape[]>;
 
 export type MarkName = keyof typeof PATHS;
+
+export function WhereMark({
+  where,
+  ink,
+  size = 14,
+}: {
+  where: 'page' | 'email' | 'sms' | 'wa';
+  ink: string;
+  size?: number;
+}) {
+  if (where === 'email') return <Glyph name="mail" size={size} ink={ink} />;
+
+  return <MessageGlyph name={where} size={size} ink={ink} />;
+}
 
 /** Messaging's own marks, drawn as the boards draw them; always beside the words that say the same. */
 export function MessageGlyph({

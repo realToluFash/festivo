@@ -67,7 +67,6 @@ import { ToPopover } from './MessagesTo.tsx';
 import { WaitBlock } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
-import { WaAnswers } from './MessagesTap.tsx';
 import { demoWords } from './demoWords.ts';
 import './messagesInvite.css';
 
@@ -561,6 +560,7 @@ function InviteCard({
   const alreadyId = useId();
   const choice = useId();
   const [ticked, setTicked] = useState(false);
+  const [whatsAppTicked, setWhatsAppTicked] = useState(false);
   const listing =
     invite.seeAll === 'already' && result.kind === 'check' && result.already > 0
       ? { head: iw.many('alreadyHave', result.already), people: result.alreadyAll }
@@ -696,6 +696,16 @@ function InviteCard({
           {result.reminders != null && <p className="mg-credits">{result.reminders}</p>}
           {result.tick != null && (
             <RemindersTickBox tick={result.tick} ticked={ticked} onTick={setTicked} />
+          )}
+          {result.whatsAppReminders != null && (
+            <p className="mg-credits">{result.whatsAppReminders}</p>
+          )}
+          {result.whatsAppTick != null && (
+            <RemindersTickBox
+              tick={result.whatsAppTick}
+              ticked={whatsAppTicked}
+              onTick={setWhatsAppTicked}
+            />
           )}
         </>
       )}
@@ -836,13 +846,8 @@ function InvitePreview({ draft, invite }: { draft: Draft; invite: InviteDraft })
                     label={MW.whatsAppTemplate}
                     lines={wa.lines}
                     lang={wa.lang === 'en' ? undefined : wa.lang}
-                    reply={
-                      wa.answers == null ? (
-                        <span>{wa.button}</span>
-                      ) : (
-                        <WaAnswers answers={wa.answers} />
-                      )
-                    }
+                    button={wa.button}
+                    answers={wa.answers}
                   />
                 )}
               </section>

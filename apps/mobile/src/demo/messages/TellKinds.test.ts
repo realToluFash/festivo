@@ -247,7 +247,7 @@ describe('sc-4330: tell guests about a change', () => {
 
   it('each kind carries the story’s words', () => {
     expect(sheet('tellVenueGone').lines).toEqual([
-      'The venue is to be confirmed (was The Landmark).',
+      'The venue is to be confirmed (was The Ashcombe Rooms).',
     ]);
     expect(sheet('tellVenueGone').what).toEqual([W.venueTbc]);
     expect(sheet('tellDates').what).toEqual([W.newDate]);
@@ -269,7 +269,7 @@ describe('sc-4330: tell guests about a change', () => {
         'The dates are now Friday, Nov 6 to Sunday, Nov 8 (was Thursday, Nov 5 to Saturday, Nov 7).',
         '2 guests affected',
       ],
-      [W.newVenue, expect.stringContaining('Rosewood London'), '3 guests affected'],
+      [W.newVenue, expect.stringContaining('Larkspur Hall'), '3 guests affected'],
     ]);
     expect(parts('tellMixedOne')?.map((part) => part.at(-1))).toEqual([
       '1 guest affected',

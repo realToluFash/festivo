@@ -73,6 +73,16 @@ export interface RowView {
   unavailable: string | null;
   /** Also by SMS (sc-163997): shown only while the row is on, with what its texts would take beside it. */
   texts: TextsView | null;
+  /** Also by WhatsApp (sc-181859): shown while the row is on, a saved ask is due, or it is on itself. */
+  whatsApp: WhatsAppView | null;
+  /** With the row off, one line for each day saved asks are still due. */
+  savedAsks: string[];
+}
+
+export interface WhatsAppView extends TextsView {
+  /** Working out the cost, or unavailable, in the figure's place: an off switch cannot then be turned on. */
+  note: string | null;
+  canTurnOn: boolean;
 }
 
 export interface TextsView {
@@ -112,6 +122,8 @@ export function rowView(
   row: AutomaticMessageRow,
   locale: string,
   manages: boolean,
+  published = true,
+  whatsAppWorking = false,
 ): RowView {
   const on = shownOn(row);
   const when = t(row.noReplyBy ? `${KEY}.remindersWhenNoDate` : `${KEY}.remindersWhen`);
@@ -130,6 +142,39 @@ export function rowView(
         : null,
     unavailable: row.unavailable ? t(`${KEY}.unavailable`) : null,
     texts: on ? textsView(t, row, t(`${KEY}.remindersTexts`), manages) : null,
+    whatsApp:
+      published && (on || (row.savedAsks ?? []).length > 0 || row.whatsApp === true)
+        ? whatsAppView(t, row, manages, whatsAppWorking)
+        : null,
+    savedAsks: on
+      ? []
+      : (row.savedAsks ?? []).map((ask) =>
+          t(`${KEY}.savedAsk`, { date: nextDay(ask.date, locale), count: ask.count }),
+        ),
+  };
+}
+
+function whatsAppView(
+  t: TFunction,
+  row: AutomaticMessageRow,
+  manages: boolean,
+  working: boolean,
+): WhatsAppView {
+  const note = working
+    ? t('briefing.working')
+    : row.whatsAppCredits == null
+      ? t(`${KEY}.creditsUnavailable`)
+      : null;
+  const credits = note == null ? creditsOf(t, row.whatsAppCredits) : null;
+  const hint = [manages ? null : t(`${KEY}.noSwitch`), credits ?? note].filter(Boolean).join(' ');
+
+  return {
+    name: t(`${KEY}.remindersWhatsApp`),
+    on: row.whatsApp === true,
+    credits,
+    note,
+    canTurnOn: note == null,
+    hint: hint === '' ? null : hint,
   };
 }
 

@@ -77,6 +77,17 @@ final readonly class AutomaticMessagesController
         return $this->card($event);
     }
 
+    /** Reminders to answer by WhatsApp as well (sc-181859); refused 409 `event_state_invalid` while the event is a draft. */
+    #[Route('/api/events/{eventId}/automatic-messages/reminders/whatsapp', name: 'automatic_messages_reminders_whatsapp', methods: ['PUT'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function switchWhatsApp(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $this->answerReminders->switchWhatsApp($event, $this->on($request), $this->user());
+
+        return $this->card($event);
+    }
+
     /** Before you come by SMS and WhatsApp as well; refused 409 `event_state_invalid` while the event is a draft. */
     #[Route('/api/events/{eventId}/automatic-messages/before-you-come/texts', name: 'automatic_messages_before_you_come_texts', methods: ['PUT'])]
     #[InEvent(Permission::MessagesManage)]
@@ -88,15 +99,16 @@ final readonly class AutomaticMessagesController
         return $this->card($event);
     }
 
-    /** Each row's second switch with what it will spend by SMS and WhatsApp as things stand (sc-5937), or would add switched on (sc-163997), as `textsCredits`; null for none to show. `creditsWarnings` are the sends warned about, in send order, for the banners and the row marks (sc-163882): `credits` is that one send's. */
+    /** Each row's second switch with what it will spend by SMS and WhatsApp as things stand (sc-5937), or would add switched on (sc-163997), as `textsCredits`; null for none to show. Reminders to answer's `whatsAppCredits` is the same for its WhatsApp switch (sc-181859): 0 for none to show. `creditsWarnings` are the sends warned about, in send order, for the banners and the row marks (sc-163882): `credits` is that one send's. */
     private function card(Event $event): JsonResponse
     {
         $card = $this->answerReminders->card($event);
         $reminders = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($card['rows']);
         $credits = $this->automaticCredits->reminderTexts($event);
+        $whatsAppCredits = $this->automaticCredits->reminderWhatsApp($event);
 
         return new JsonResponse([...$card, 'rows' => [
-            ...Vec\map($reminders, static fn (array $row): array => [...$row, 'textsCredits' => $credits]),
+            ...Vec\map($reminders, static fn (array $row): array => [...$row, 'textsCredits' => $credits, 'whatsAppCredits' => $whatsAppCredits]),
             [...$this->beforeYouComes->row($event), 'textsCredits' => $this->automaticCredits->beforeYouCome($event)],
         ], 'creditsWarnings' => Vec\map($this->creditsWarningRepository->findStandingOn($event), static fn (CreditsWarning $warning): array => [
             'id' => $warning->getId()->toRfc4122(),

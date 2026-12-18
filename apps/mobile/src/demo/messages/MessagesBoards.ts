@@ -4,6 +4,7 @@ import { BELL_BOARDS } from './BellStates.ts';
 import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
 import { CREDITS_BOARDS } from './CreditsWarning.ts';
 import { CANCELLED_AWAY_BOARDS, FOLLOW_UP_ON_REACHED_BOARD } from './CancelledAway.ts';
+import { FOLLOW_AUDIENCE_BOARDS } from './FollowAudience.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
@@ -12,6 +13,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...CREDITS_BOARDS,
   ...CANCELLED_AWAY_BOARDS,
   ...FOLLOW_UP_ON_REACHED_BOARD,
+  ...FOLLOW_AUDIENCE_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   messagesStopped: [
     'stopped by Soirely',
@@ -69,13 +71,24 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'an automatic send by email and SMS',
     'Email and SMS in the head, each guest’s text beside their email',
   ],
+  automaticSentWhatsApp: [
+    'Reminders to answer by WhatsApp too',
+    'WhatsApp · Held: waiting for credits, and WhatsApp · Not sent: too late (sc-181859)',
+  ],
   inUse: ['in use', 'Needs you · 5, Scheduled · 1, Done'],
   conversation: ['a conversation', 'Inês Duarte asked on their page'],
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],
-  answered: ['a reply answered', 'On their page, told by email, seen; in Done'],
+  answered: [
+    'a reply answered',
+    'On the guest’s page, told by email, seen; in Done with neither Mark as done nor Mark as waiting',
+  ],
+  answeredWritesAgain: [
+    'an answered guest writing again',
+    'Inês Duarte writes after the answer: back in Needs you, with Mark as done',
+  ],
   manyNeedsYou: [
     'a message to many in Needs you',
-    'Parking at The Landmark, Not reached: Mark as done moves it to Done',
+    'Parking at The Ashcombe Rooms, Not reached: Mark as done moves it to Done',
   ],
   manyDone: [
     'a message to many marked done',
@@ -332,7 +345,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a follow-up that went before its Cancel reached Soirely',
     'Not cancelled. It went before your Cancel reached Soirely.',
   ],
-  tellPlace: ['tell guests, a new place', 'The venue is now Rosewood London'],
+  tellPlace: ['tell guests, a new place', 'The venue is now Larkspur Hall'],
   added: [
     'after Add an email address',
     'Joaquín Ruiz: An email address has been added since; Send again or Not now',
@@ -513,11 +526,11 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noChannelNotSeen: [
     'a guest no channel can tell, answered',
-    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Not seen yet, no notice line',
+    'Marta Silva: On the guest’s page · Folake Adeyemi · 09:20 · Not seen yet, no notice line; in Done with neither Mark as done nor Mark as waiting',
   ],
   noChannelSeen: [
     'a guest no channel can tell, answer seen',
-    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Seen 09:31, no notice line',
+    'Marta Silva: On the guest’s page · Folake Adeyemi · 09:20 · Seen 09:31, no notice line; in Done with neither Mark as done nor Mark as waiting',
   ],
   unnamedGuest: [
     'a guest with no name',
@@ -530,6 +543,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   unnamedRefused: [
     'refused: a guest with no name',
     'Unnamed guest: Your answer goes on their page. Soirely cannot tell them by WhatsApp; Tell them now by email',
+  ],
+  longName: [
+    'a guest with a long name',
+    'Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá: whole under the bar on a phone, wrapping beside Mark as done on a tablet',
   ],
   tapNotComing: [
     'A tap: Not coming, with companions',
@@ -676,14 +693,17 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   tellVenueAdded: [
     'tell guests, a venue added',
-    'The venue is now Rosewood London; the email adds its address',
+    'The venue is now Larkspur Hall; the email adds its address',
   ],
   tellVenueGone: [
     'tell guests, a venue removed',
-    'The venue is to be confirmed (was The Landmark)',
+    'The venue is to be confirmed (was The Ashcombe Rooms)',
   ],
   tellAddress: ['tell guests, only the address changed', 'Both sides give the address'],
-  tellAddressAdded: ['tell guests, an address added', 'The Landmark is at 222 Marylebone Road'],
+  tellAddressAdded: [
+    'tell guests, an address added',
+    'The Ashcombe Rooms is at 14 Wrenfield Square',
+  ],
   tellPause: ['tell guests, Pause', 'Over the paused page: paused for now'],
   tellCallOff: ['tell guests, Call off', 'Everyone invited, 142: called off'],
   tellResume: ['tell guests, Resume', 'Everyone who was told it was paused: back on'],

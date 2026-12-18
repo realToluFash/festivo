@@ -22,6 +22,7 @@ import {
   phoneShown,
   replyByOf,
   replyTail,
+  replyWord,
   repliesClosed,
   weekdayOf,
 } from './guests.ts';
@@ -193,7 +194,7 @@ export function GuestView({
           <ul className="desk-rows gs-rows">
             <li className="desk-row">
               <MarkLead reply={guest.reply} />
-              <RowWords title={REPLY_WORDS[guest.reply]} lines={[replyTail(guest, replyBy)]} />
+              <RowWords title={replyWord(guest)} lines={[replyTail(guest, replyBy)]} />
             </li>
             {answeredAsHousehold(guest) && (
               <li className="desk-row">

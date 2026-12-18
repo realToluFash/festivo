@@ -121,7 +121,7 @@ final readonly class GuestPageController
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
-    /** `emailLink` is true for a reply confirmed from one of the invitation email's answer links (sc-1291), which the host's list names. `whatsApp` is the ticked Send me updates on WhatsApp, with its words as shown (sc-3950), recorded only once the answer is: a refused send records no agreement. Refused 422 for an answer the page does not offer, for WhatsApp words left out, a place that is not the guest's, or one sent as unnamed that has a name (sc-48740), or a need it does not know (sc-3778), and 422 `guest_not_household` for `coming` false from a guest not invited as a household (sc-5223), 409 `event_paused` or `event_concluded` by the event's phase, and 409 `replies_closed` from the start; answers the page as it now stands. */
+    /** `emailLink` is true for a reply confirmed from one of the invitation email's answer links (sc-1291), which the host's list names; `whatsAppLink` and `whatsAppReminderLink` for a Coming confirmed from the WhatsApp invitation's or reminder's Yes button (sc-46343, sc-187551). `whatsApp` is the ticked Send me updates on WhatsApp, with its words as shown (sc-3950), recorded only once the answer is: a refused send records no agreement. Refused 422 for an answer the page does not offer, for WhatsApp words left out, a place that is not the guest's, or one sent as unnamed that has a name (sc-48740), or a need it does not know (sc-3778), and 422 `guest_not_household` for `coming` false from a guest not invited as a household (sc-5223), 409 `event_paused` or `event_concluded` by the event's phase, and 409 `replies_closed` from the start; answers the page as it now stands. */
     #[Route('/api/guest-links/reply', name: 'guest_links_reply', methods: ['POST'])]
     #[PublicAccess]
     public function reply(Request $request): JsonResponse
@@ -130,6 +130,8 @@ final readonly class GuestPageController
             'token' => Type\string(),
             'answer' => Type\string(),
             'emailLink' => Type\optional(Type\bool()),
+            'whatsAppLink' => Type\optional(Type\bool()),
+            'whatsAppReminderLink' => Type\optional(Type\bool()),
             'companions' => Type\optional(Type\vec(Type\shape([
                 'id' => Type\string(),
                 'fullName' => Type\string(),
@@ -165,7 +167,12 @@ final readonly class GuestPageController
             $guest,
             $answer,
             $this->guestRules->pageReply($body['companions'] ?? [], $body['needs'] ?? null, $body['unnamed'] ?? [], $body['coming'] ?? null),
-            source: ($body['emailLink'] ?? false) ? GuestReplySource::EmailLink : GuestReplySource::GuestPage,
+            source: match (true) {
+                GuestReply::Coming === $answer && ($body['whatsAppReminderLink'] ?? false) => GuestReplySource::WhatsAppReminderLink,
+                GuestReply::Coming === $answer && ($body['whatsAppLink'] ?? false) => GuestReplySource::WhatsAppLink,
+                $body['emailLink'] ?? false => GuestReplySource::EmailLink,
+                default => GuestReplySource::GuestPage,
+            },
         );
 
         if (null !== $whatsApp) {

@@ -338,3 +338,30 @@ describe('forwarding through the proxy', () => {
     expect(answer.status).toBe(502);
   });
 });
+
+describe('the modes a check switches the whole API by', () => {
+  it('switches a running proxy by /__qa/mode and drops a request when offline', async () => {
+    const api = createServer((_, res) => res.end('api'));
+    await new Promise((ok) => api.listen(0, '127.0.0.1', ok));
+    const proxy = await startProxy({
+      target: `http://127.0.0.1:${api.address().port}`,
+      delay: 0,
+      pattern: /^\/api\//,
+      method: '*',
+    });
+    const base = `http://127.0.0.1:${proxy.address().port}`;
+    try {
+      expect(await (await fetch(`${base}/api/x`)).text()).toBe('api');
+      await fetch(`${base}/__qa/mode/status:500`);
+      expect((await fetch(`${base}/api/x`)).status).toBe(500);
+      await fetch(`${base}/__qa/mode/drop`);
+      await expect(fetch(`${base}/api/x`)).rejects.toThrow();
+      await fetch(`${base}/__qa/mode/off`);
+      expect(await (await fetch(`${base}/api/x`)).text()).toBe('api');
+      expect((await fetch(`${base}/__qa/mode/sideways`)).status).toBe(400);
+    } finally {
+      proxy.close();
+      api.close();
+    }
+  });
+});

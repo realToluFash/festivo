@@ -511,6 +511,14 @@ function conditionWord(t: TFunction, shown: ShownCondition): string {
   });
 }
 
+function conditionAudienceWords(t: TFunction, conditions: readonly ShownCondition[]): string {
+  const only = conditions.length === 1 ? conditions[0]?.type : undefined;
+
+  return only === 'coming' || only === 'notReplied'
+    ? t(TO_WORD[only])
+    : `${t('eventMessages.guestsWho')} ${conditions.map((one) => conditionWord(t, one)).join(' · ')}`;
+}
+
 export function toWords(
   t: TFunction,
   message: Pick<GuestMessageSummary, 'audience' | 'conditions'> &
@@ -520,14 +528,9 @@ export function toWords(
   if (message.audience === 'all') return t('eventMessages.toAll');
   if (message.audience !== 'conditions') return t('eventMessages.toChosen');
 
-  const conditions = message.conditions ?? [];
-  const only = conditions.length === 1 ? conditions[0]?.type : undefined;
-  const audience =
-    only === 'coming' || only === 'notReplied'
-      ? t(TO_WORD[only])
-      : `${t('eventMessages.guestsWho')} ${conditions.map((one) => conditionWord(t, one)).join(' · ')}`;
-
-  return t('eventMessages.toAudience', { audience });
+  return t('eventMessages.toAudience', {
+    audience: conditionAudienceWords(t, message.conditions ?? []),
+  });
 }
 
 const CHANNEL_WORD: Record<GuestMessageChannel, string> = {
@@ -903,14 +906,20 @@ export function followAudience(
     return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
   }
 
-  const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
-  const chipWord =
-    first.audience === 'all'
-      ? t('eventMessages.allGuests')
-      : first.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
-        ? t(TO_WORD[only])
-        : null;
-  const chip = `${chipWord ?? toWords(t, first)} · ${numberFormat(locale).format(people)}`;
+  const count = numberFormat(locale).format(people);
+  if (first.kind !== 'change' && first.audience === 'conditions') {
+    const audience = conditionAudienceWords(t, first.conditions ?? []);
+    return {
+      chip: `${audience} · ${count}`,
+      to: `${t('eventMessages.toAudience', { audience })} · ${count}`,
+    };
+  }
 
-  return { chip, to: chipWord == null ? chip : t('eventMessages.toAudience', { audience: chip }) };
+  if (first.audience === 'all') {
+    const chip = `${t('eventMessages.allGuests')} · ${count}`;
+    return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
+  }
+
+  const chip = `${toWords(t, first)} · ${count}`;
+  return { chip, to: chip };
 }

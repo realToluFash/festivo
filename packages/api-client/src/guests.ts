@@ -1,5 +1,6 @@
 import type { EventCover } from './client.ts';
 import type { DeliveryState, NotSentReason } from './guestMessages.ts';
+import { isPlan } from './planChange.ts';
 import type { Problem } from './problem.ts';
 
 /** An event's guest list as the API answers it (sc-1468). A companion is a guest of their own, listed under their host. */
@@ -225,6 +226,8 @@ export interface Guest {
   askAgain?: HostAskAgain | null;
   /** A reply confirmed from one of the invitation email's answer links (sc-1291); false for any other, and absent reads as false. */
   fromEmailLink?: boolean;
+  /** Which WhatsApp answer gave the reply: the invitation's (sc-46343) or the reminder's (sc-187551), by quick reply or by its Coming link; absent for any other. */
+  whatsAppReplySource?: WhatsAppReplySource;
   /** A reply a host recorded for them (sc-3787): who, and how the guest told them; null for the guest's own, and absent reads as null. */
   replyRecorded?: GuestReplyRecorded | null;
   /** Added at the door with a name and nothing else (sc-1454): their reply reads Walk-in. */
@@ -240,6 +243,21 @@ export interface Guest {
 }
 
 /** How a guest told the host who recorded their reply (sc-3787). */
+export const WHATSAPP_REPLY_SOURCES = [
+  'whatsAppButton',
+  'whatsAppLink',
+  'whatsAppReminderButton',
+  'whatsAppReminderLink',
+] as const;
+export type WhatsAppReplySource = (typeof WHATSAPP_REPLY_SOURCES)[number];
+
+/** The WhatsApp Yes button a guest page was opened from, which a Coming sent from it records as its source. */
+export type WhatsAppAnswerLink = 'invitation' | 'reminder';
+
+function isWhatsAppReplySource(value: unknown): value is WhatsAppReplySource {
+  return WHATSAPP_REPLY_SOURCES.some((one) => one === value);
+}
+
 export type GuestReplyHow = 'phone' | 'inPerson' | 'message' | 'other';
 export const GUEST_REPLY_HOWS: readonly GuestReplyHow[] = ['phone', 'inPerson', 'message', 'other'];
 
@@ -461,6 +479,18 @@ export interface GuestRoom {
   /** Whose plan it is, which Ask an owner sends to, and whether it is on a contract, which offers no ask (sc-100169). */
   organisationId: string | null;
   onContract: boolean;
+  ceiling?: number;
+  higherAllowances?: NonNullable<Problem['lift']>[];
+}
+
+export function higherAllowancesOf(value: unknown): NonNullable<Problem['lift']>[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.filter((option): option is NonNullable<Problem['lift']> => {
+    if (typeof option !== 'object' || option == null) return false;
+    const { plan, allowed } = option as Record<string, unknown>;
+    return isPlan(plan) && (allowed === null || whole(allowed) != null);
+  });
 }
 
 /** One guest as their details show them (sc-3773). */
@@ -506,6 +536,7 @@ export interface GuestOptOuts {
 /** The whole guest as Edit saves it: each companion kept by `id`, one with no id added, one left out removed. */
 export interface GuestEdit extends Omit<NewGuest, 'companions'> {
   companions: { id?: string | null; fullName?: string | null; needs?: NeedsInput }[];
+  erasedCompanionIds?: string[];
 }
 
 export type NeedsInput = Partial<Omit<GuestNeeds, 'changed'>>;
@@ -1061,6 +1092,9 @@ export function asGuest(value: unknown): Guest | null {
     askAgain: reply === 'maybe' ? asHostAskAgain(row.askAgain) : null,
     replyRecorded: reply === 'noReply' ? null : asRecorded(row.replyRecorded),
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
+    ...(reply !== 'noReply' && isWhatsAppReplySource(row.replySource)
+      ? { whatsAppReplySource: row.replySource }
+      : {}),
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
     erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,

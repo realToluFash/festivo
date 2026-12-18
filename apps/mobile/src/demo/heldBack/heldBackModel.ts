@@ -18,7 +18,7 @@ export const LEVEL_OF: Record<HeldLevel, InsideLevel> = {
 /** Your night's event, whose name ‹ reads over it. */
 export const NIGHT_EVENT = 'Adébáyọ̀ at 60';
 /** sc-113614's fit check: 40 characters, whole on ‹'s row or Back. */
-export const LONG_NIGHT_EVENT = 'Adaeze and Tunde’s wedding at Eko Hotels';
+export const LONG_NIGHT_EVENT = 'Adaeze and Tunde’s wedding, The Ashcombe';
 
 /** sc-169463: the assistant on the bare Overview, closed, open empty, open on one of Overview's questions, Off or Unavailable, or on the All dates its Summarise answer opened, the conversation kept. */
 export const HELD_ASKS = [

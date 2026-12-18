@@ -148,8 +148,9 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toContain('followUpRecipientCount(first, messagePeople(first))');
     expect(page).toContain('follows: { id: follows, people: recipients }');
     expect(opened).toContain(
-      '<FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />',
+      'const followCount = followRecipients ?? draft?.follows?.people ?? followPeople;',
     );
+    expect(opened).toContain('<FollowLine count={followCount} />');
     expect(page).toContain('draft?.follows?.id === openId && followRecipients !== 0');
     expect(opened).toMatch(
       /kept=\{\s*followRefusal\?\.body \?\?\s*\(draft\?\.follows\?\.id === openId \? draft\.written\.message : undefined\)/u,

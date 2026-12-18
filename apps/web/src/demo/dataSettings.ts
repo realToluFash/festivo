@@ -1,4 +1,6 @@
-import { writtenTime, zoneName } from './clock.ts';
+import { shortTimeZoneName } from '@soirely/domain';
+
+import { writtenTime } from './clock.ts';
 import type { Load } from './members.ts';
 import { SAMPLE } from './rules.ts';
 import { VIEWERS, type Viewer } from './settings.ts';
@@ -100,7 +102,7 @@ function dayWords(at: string, zone: ReaderZone, locale: string, year = false): s
 }
 
 export function instantWords(at: string, zone: ReaderZone, locale: string): string {
-  return `${dayWords(at, zone, locale)} at ${writtenTime(at, locale, zone ?? 'UTC')} ${zoneName(at, zone)}`;
+  return `${dayWords(at, zone, locale)} at ${writtenTime(at, locale, zone ?? 'UTC')} ${shortTimeZoneName(at, zone)}`;
 }
 
 export function endedWords(event: PastEvent, zone: ReaderZone, locale: string): string {

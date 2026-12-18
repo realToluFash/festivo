@@ -14,6 +14,7 @@ import {
   keysLeft,
   keysOn,
   movePanelKeys,
+  movePanelKeysOnOpen,
   openedPanel,
   panelHadKeysAtTurn,
   pressSettles,
@@ -238,11 +239,11 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
   });
 
   it('keeps a touch-only TalkBack opening on the heading upright and on its side', () => {
-    expect(room).toMatch(
-      /const reader = screenReaderNow\(\);[\s\S]*?const keys = movePanelKeys\(reader, focusedStop\.current === from\);/u,
-    );
-    expect(focusOnOpen(movePanelKeys(true, false), true)).toBe('panel');
-    expect(focusOnOpen(movePanelKeys(true, true), true)).toBe('panelKeys');
+    const opener = 'go.alert-1';
+    expect(focusOnOpen(movePanelKeysOnOpen(true, null, opener, []), true)).toBe('panel');
+    expect(movePanelKeysOnOpen(true, null, opener, [opener])).toBe(false);
+    expect(movePanelKeysOnOpen(true, 'Table 1', opener, [opener])).toBe(false);
+    expect(focusOnOpen(movePanelKeysOnOpen(true, opener, opener, []), true)).toBe('panelKeys');
   });
 
   it('releases the pending Tab handoff when docking is abandoned', () => {
@@ -282,14 +283,18 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
   });
 });
 
-describe('TalkBack going to a table from Plan on its side (sc-180876)', () => {
+describe('TalkBack going to a table from Plan or List on its side (sc-180876)', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('keeps the activated alert mounted while the panel docks over the page', () => {
+  it('uses the same Alerts opener on both views and keeps it mounted until focus moves', () => {
     expect(room).toMatch(
-      /const holdAlert\s*=\s*byAlert && !column && view === 'plan' && Platform\.OS === 'android' && reader !== false;\s*setAlertInHandoff\(holdAlert \? \{ open: next\.open, keys \} : null\);\s*setPanel\(next\);/u,
+      /\{view === 'plan' \? plan : list\}\s*<\/View>\s*\{\(openTable == null \|\| keepAlerts\) && read\.manage && alertsCard\}/u,
     );
-    expect(room).toMatch(/\(openTable == null \|\| keepAlerts\) && read\.manage && alertsCard/u);
+    expect(room).toContain('onGo={(alert) => void openFromAlert(alert)}');
+    expect(room).toContain('openPanel(alert.table, top, from, true)');
+    expect(room).toMatch(
+      /const holdAlert\s*=\s*byAlert && !column && Platform\.OS === 'android' && reader !== false;\s*const keys = movePanelKeysOnOpen\(\s*reader,\s*focusedStop\.current,\s*from,\s*holdAlert \? alertStops : \[\],?\s*\);\s*setAlertInHandoff\(holdAlert \? \{ open: next\.open, keys \} : null\);\s*setPanel\(next\);/u,
+    );
     expect(room).toMatch(/style=\{\[styles\.docked, keepAlerts && styles\.docking\]\}/u);
     expect(room).toContain('onHeadingLayout={keepAlerts ? () => setLaidOutDock(open) : undefined}');
     expect(room).toContain('onLayout={onHeadingLayout}');
@@ -309,6 +314,48 @@ describe('TalkBack going to a table from Plan on its side (sc-180876)', () => {
       'takeScreenReaderFocus(title);',
       'moveScreenReaderFocus(title);',
     ]);
+  });
+
+  it.each([
+    ['go.alert-1', 'go.alert-2', 'Table 14'],
+    ['go.alert-2', 'go.alert-1', 'Table 9'],
+  ])('moves keyboard focus from %s when TalkBack activates %s', async (focused, touched, table) => {
+    vi.useFakeTimers();
+    const selected = openedPanel(table, null, touched);
+    const alertStops = ['go.alert-1', 'go.alert-2'];
+    const moveKeys = movePanelKeysOnOpen(true, focused, touched, alertStops);
+    const heading = `${selected.open?.key} heading`;
+    const close = `${selected.open?.key} Close`;
+    const stops: string[] = [];
+    let keyboardFocus = focused;
+    let readerFocus = touched;
+
+    focusDockedAlertPanel({
+      moveKeysToClose: moveKeys
+        ? () => {
+            keyboardFocus = close;
+            stops.push(keyboardFocus);
+          }
+        : null,
+      panelHasKeys: () => keyboardFocus === close,
+      focusHeading: () => {
+        readerFocus = heading;
+        stops.push(readerFocus);
+        return Promise.resolve();
+      },
+      releaseAlert: () => {
+        if (alertStops.includes(keyboardFocus)) {
+          keyboardFocus = 'background row';
+          readerFocus = keyboardFocus;
+        }
+        stops.push('remove Alerts');
+      },
+    });
+
+    await vi.runAllTimersAsync();
+    expect(stops).toEqual([close, heading, 'remove Alerts']);
+    expect(keyboardFocus).toBe(close);
+    expect(readerFocus).toBe(heading);
   });
 
   it('retries a missed keyboard move and keeps the opener until both focus moves have run', async () => {
@@ -354,7 +401,27 @@ describe('TalkBack going to a table from Plan on its side (sc-180876)', () => {
     expect(releaseAlert).not.toHaveBeenCalled();
   });
 
-  it('moves only the reader for touch and cancels release when the dock closes during the move', async () => {
+  it('moves only the reader to the heading for touch before releasing Go to table', async () => {
+    vi.useFakeTimers();
+    const stops: string[] = [];
+    const panelHasKeys = vi.fn();
+    focusDockedAlertPanel({
+      moveKeysToClose: null,
+      panelHasKeys,
+      focusHeading: () => {
+        stops.push('heading');
+        return Promise.resolve();
+      },
+      releaseAlert: () => stops.push('remove Go to table'),
+    });
+
+    expect(stops).toEqual([]);
+    await vi.runAllTimersAsync();
+    expect(panelHasKeys).not.toHaveBeenCalled();
+    expect(stops).toEqual(['heading', 'remove Go to table']);
+  });
+
+  it('cancels release when the dock closes during the screen reader move', async () => {
     vi.useFakeTimers();
     const releaseAlert = vi.fn();
     const focusHeading = vi.fn(async (active: () => boolean) => {

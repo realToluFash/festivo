@@ -18,6 +18,7 @@ export function drops(method, url, pattern) {
 
 export function holdMode(text) {
   if (text === 'off') return { off: true };
+  if (text === 'drop') return { drop: true };
   const status = /^status:(\d{3})$/.exec(text);
   if (status && Number(status[1]) >= 100 && Number(status[1]) <= 599)
     return { status: Number(status[1]) };
@@ -71,7 +72,7 @@ export function startProxy({
       if (next === undefined) {
         res.writeHead(400);
         return res.end(
-          'qa-slow-proxy: mode is off, status:<code>, delay:<ms>, answer:<ms> or reset\n',
+          'qa-slow-proxy: mode is off, drop, status:<code>, delay:<ms>, answer:<ms> or reset\n',
         );
       }
       mode = next ?? undefined;
@@ -115,6 +116,8 @@ export function startProxy({
     }
 
     if (drops(req.method, req.url, drop)) {
+      req.socket.destroy();
+    } else if (mode?.drop && holds(req.method, req.url, pattern, method, query)) {
       req.socket.destroy();
     } else if (mode?.answer !== undefined && holds(req.method, req.url, pattern, method, query)) {
       forward(mode.answer);

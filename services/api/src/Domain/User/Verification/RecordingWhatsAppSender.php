@@ -39,6 +39,10 @@ final class RecordingWhatsAppSender implements WhatsAppSenderInterface, WhatsApp
             throw new RuntimeException('The approval lookup timed out.');
         }
 
+        if (!isset($this->approved[$template]) && Iter\contains(['soirely_invitation_answers', 'soirely_invitation_answers_no_date', 'soirely_guest_reminder_no_reply', 'soirely_guest_reminder_not_sure_yet'], $template)) {
+            return [];
+        }
+
         return $this->approved[$template] ?? ['en' => WhatsAppCategory::Utility, 'es' => WhatsAppCategory::Utility, 'fr' => WhatsAppCategory::Utility, 'pt' => WhatsAppCategory::Utility];
     }
 
@@ -64,6 +68,14 @@ final class RecordingWhatsAppSender implements WhatsAppSenderInterface, WhatsApp
         $this->templates[] = ['to' => $to, 'message' => $message, 'id' => $id];
 
         return $id;
+    }
+
+    /** @var list<string> */
+    public array $read = [];
+
+    public function markRead(string $messageId): void
+    {
+        $this->read[] = $messageId;
     }
 
     public function sendSessionText(string $to, string $text): string

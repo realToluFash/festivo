@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Conversations;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Entity\Event;
 use App\Enum\GuestMessageKind;
+use App\Enum\InboundKind;
 use App\Repository\GuestMessageRepository;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -53,16 +54,28 @@ final readonly class ConversationList
         return ['waiting' => $needing('guest'), 'notMatched' => $needing('sender')];
     }
 
-    /** @return ?array{by: string, at: string} */
-    public function guestDone(string $eventId, string $guestId): ?array
+    /** @return array{done: ?array{by: string, at: string}, triage: 'markDone'|'markWaiting'|null} */
+    public function guestTriage(string $eventId, string $guestId): array
     {
-        $row = $this->guestConversationQuery->markedGuest($eventId, $guestId);
+        $row = $this->guestConversationQuery->forGuest($eventId, $guestId);
+        if (null === $row) {
+            return ['done' => null, 'triage' => null];
+        }
 
-        return null === $row ? null : self::personDone(
-            null === $row['wrote_at'] ? null : new DateTimeImmutable($row['wrote_at']),
-            null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at']),
-            $row['done_by_name'],
-        );
+        $wroteAt = null === $row['wrote_at'] ? null : new DateTimeImmutable($row['wrote_at']);
+        $answeredAt = null === $row['answered_at'] ? null : new DateTimeImmutable($row['answered_at']);
+        $doneAt = null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at']);
+        $sectionWithoutMark = ConversationSection::ofPerson($wroteAt, $answeredAt, null);
+        $done = self::personDone($sectionWithoutMark, $wroteAt, $doneAt, $row['done_by_name']);
+
+        return [
+            'done' => $done,
+            'triage' => match (true) {
+                ConversationSection::Done === $sectionWithoutMark => null,
+                null === $done => 'markDone',
+                default => 'markWaiting',
+            },
+        ];
     }
 
     /** @return ?array{by: string, at: string} */
@@ -85,10 +98,14 @@ final readonly class ConversationList
     private function guests(string $eventId, bool $addresses): array
     {
         return Vec\map($this->guestConversationQuery->forList($eventId), static function (array $row) use ($addresses): array {
+            $kind = InboundKind::tryFrom($row['kind'] ?? '');
+            $tap = true === $kind?->isWhatsAppAnswer();
             $key = 'guest:' . $row['guest_id'];
             $doneAt = null === $row['done_at'] ? null : new DateTimeImmutable($row['done_at']);
             $wroteAt = null === $row['wrote_at'] ? null : new DateTimeImmutable($row['wrote_at']);
-            $section = ConversationSection::ofPerson($wroteAt, null === $row['answered_at'] ? null : new DateTimeImmutable($row['answered_at']), $doneAt);
+            $answeredAt = null === $row['answered_at'] ? null : new DateTimeImmutable($row['answered_at']);
+            $section = ConversationSection::ofPerson($wroteAt, $answeredAt, $doneAt);
+            $sectionWithoutMark = ConversationSection::ofPerson($wroteAt, $answeredAt, null);
 
             return [
                 'key' => $key,
@@ -98,10 +115,11 @@ final readonly class ConversationList
                 ...($addresses ? ['address' => $row['email'] ?? $row['mobile']] : []),
                 'channel' => $row['channel'],
                 'firstLine' => self::firstLine($row['line'] ?? ''),
-                'at' => self::atom(null !== $wroteAt && ConversationSection::NeedsYou === $section ? $wroteAt : new DateTimeImmutable($row['last_at'])),
+                ...$tap ? ['tap' => ['answer' => $row['line'], 'recorded' => InboundKind::TapReply === $kind]] : [],
+                'at' => self::atom(!$tap && null !== $wroteAt && ConversationSection::NeedsYou === $section ? $wroteAt : new DateTimeImmutable($row['last_at'])),
                 'section' => $section->value,
                 'tag' => null,
-                'done' => self::personDone($wroteAt, $doneAt, $row['done_by_name']),
+                'done' => self::personDone($sectionWithoutMark, $wroteAt, $doneAt, $row['done_by_name']),
             ];
         });
     }
@@ -142,7 +160,7 @@ final readonly class ConversationList
                 'at' => self::atom($wroteAt),
                 'section' => $section->value,
                 'tag' => 'notMatched',
-                'done' => self::personDone($wroteAt, $mark['at'] ?? null, $mark['by'] ?? null),
+                'done' => self::personDone(ConversationSection::NeedsYou, $wroteAt, $mark['at'] ?? null, $mark['by'] ?? null),
             ];
         });
     }
@@ -188,9 +206,9 @@ final readonly class ConversationList
     }
 
     /** @return ?array{by: string, at: string} */
-    private static function personDone(?DateTimeImmutable $wroteAt, ?DateTimeImmutable $doneAt, ?string $by): ?array
+    private static function personDone(ConversationSection $sectionWithoutMark, ?DateTimeImmutable $wroteAt, ?DateTimeImmutable $doneAt, ?string $by): ?array
     {
-        return null !== $doneAt && null !== $by && ConversationSection::isMarkedDone($wroteAt, $doneAt)
+        return ConversationSection::NeedsYou === $sectionWithoutMark && null !== $doneAt && null !== $by && ConversationSection::isMarkedDone($wroteAt, $doneAt)
             ? ['by' => $by, 'at' => self::atom($doneAt)]
             : null;
     }

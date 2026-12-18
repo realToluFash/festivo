@@ -106,7 +106,7 @@ describe('Who it reached: every reason and Try SMS instead at a desk (sc-3966)',
     expect(
       await screen.findByRole('heading', { level: 3, name: 'Skipped · 1' }, WAIT),
     ).toBeDefined();
-    expect(screen.getByText(/· 1 held ·/u)).toBeDefined();
+    expect(screen.getByText(/^1 held ·/u)).toBeDefined();
     cleanup();
     resetInbox();
 

@@ -21,7 +21,7 @@ final readonly class GuestMessageCheckSerialiser
     ) {
     }
 
-    /** @return array<string, mixed> an invitation's with `reminders`, what Reminders to answer would then take for the guests it texts if none of them answers (sc-5937), while their SMS is on; and `remindersTexts`, the Also send Reminders to answer by SMS checkbox's figures while it is off (sc-163997); null on any other message */
+    /** @return array<string, mixed> an invitation's with `reminders`, what Reminders to answer would then take for the guests it texts if none of them answers (sc-5937), while their SMS is on; and `remindersTexts`, the Also send Reminders to answer by SMS checkbox's figures while it is off (sc-163997); `remindersWhatsApp`, its WhatsApp checkbox's, or its figure alone once on (sc-181859); null on any other message */
     public function of(Event $event, GuestMessagePlan $plan, ?GuestMessageKind $kind): array
     {
         $invitation = GuestMessageKind::Invitation === $kind;
@@ -52,6 +52,7 @@ final readonly class GuestMessageCheckSerialiser
             'credits' => $plan->credits(),
             'reminders' => $invitation && $texts ? $this->invitationReminders->credits($event, $plan->texts()) : null,
             'remindersTexts' => $invitation && !$texts ? $this->invitationReminders->offer($event, $plan->texts()) : null,
+            'remindersWhatsApp' => $invitation ? $this->invitationReminders->whatsAppOffer($event, $plan->whatsApp(), $plan->texts()) : null,
             'alreadyInvited' => $plan->alreadyInvited,
             'alreadyInvitedChoice' => $plan->choice,
             'rates' => $this->checkedRateSealer->seal($event->getId(), $plan->rates),

@@ -95,7 +95,7 @@ import { GlyphTile, SeatIcon, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
 import { PrintButton, SeatingPrintSheet } from './SeatingPrintSheet.tsx';
 import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
-import { SeatingTablet } from './SeatingTablet.tsx';
+import { type RoomChoice, SeatingTablet } from './SeatingTablet.tsx';
 import { SeatingTabletList } from './SeatingTabletList.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { usePlanLive } from './usePlanPresence.ts';
@@ -116,7 +116,7 @@ type Open =
       party: number;
       inPlace?: boolean;
     }
-  | { kind: 'swap'; id: string; seat: number };
+  | { kind: 'swap'; id: string; seat: number; inPlace?: boolean };
 
 interface Message {
   tone: 'amber' | 'done' | 'tint';
@@ -155,6 +155,7 @@ export function EventSeating({
   titleRef,
   opens,
   onOpened,
+  refreshStatus,
   switched = null,
 }: {
   event: OrganisationEvent;
@@ -163,6 +164,7 @@ export function EventSeating({
   titleRef: RefObject<TextHandle | null>;
   opens: SeatingOpens | null;
   onOpened: () => void;
+  refreshStatus?: ReactNode;
   /** Now working in ‹name›. under the title, once a link from another organisation moved the account here (sc-133431). */
   switched?: ReactNode;
 }) {
@@ -519,7 +521,8 @@ export function EventSeating({
     setOpen({ kind: 'place', id: row.id });
   };
 
-  const tap = (row: ListRow, seat: number | null) => {
+  /** `inPlace` for a tap on a tablet's Floor plan or Tables, whose short and swap choices open in the room (sc-187723). */
+  const tap = (row: ListRow, seat: number | null, inPlace = false) => {
     const there = plan == null || seat == null ? null : seatedAt(plan, row.id, seat);
     const outcome = tapOutcome({
       builds: false,
@@ -530,8 +533,9 @@ export function EventSeating({
     });
 
     if (outcome === 'none') return;
-    if (outcome === 'seat') seatAt(row, seat);
-    else if (outcome === 'swap' && seat != null) setOpen({ kind: 'swap', id: row.id, seat });
+    if (outcome === 'seat') seatAt(row, seat, false, inPlace);
+    else if (outcome === 'swap' && seat != null)
+      setOpen({ kind: 'swap', id: row.id, seat, inPlace });
     else openPlace(row, seat);
   };
 
@@ -799,6 +803,7 @@ export function EventSeating({
                 }),
         });
   const sheetRow = open == null ? undefined : rowOf(open.id);
+  const inRoom = (open?.kind === 'short' || open?.kind === 'swap') && open.inPlace === true;
   const there =
     plan == null || open == null || (open.kind !== 'move' && open.kind !== 'swap')
       ? null
@@ -856,7 +861,7 @@ export function EventSeating({
 
   const sheetsWith = (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => (
     <Sheet
-      open={plan != null && sheetRow != null && !(open?.kind === 'short' && open.inPlace === true)}
+      open={plan != null && sheetRow != null && !inRoom}
       onClose={closeSheet}
       scrimLabel={t('seating.close')}
       opener={opener}
@@ -910,7 +915,7 @@ export function EventSeating({
           }}
         />
       )}
-      {plan != null && sheetRow != null && open?.kind === 'swap' && there != null && (
+      {plan != null && sheetRow != null && open?.kind === 'swap' && !inRoom && there != null && (
         <ChoiceSheet
           title={placeName(t, sheetRow)}
           line={t('seating.swapLine', {
@@ -926,6 +931,40 @@ export function EventSeating({
       )}
     </Sheet>
   );
+
+  const roomChoice = ((): RoomChoice | null => {
+    if (!inRoom || sheetRow == null || party == null) return null;
+    const name = seatingName(t, party.lead);
+
+    if (open.kind === 'short')
+      return {
+        id: open.id,
+        words: t('seating.listShortLine', {
+          short: t('seating.tableShort', { table: placeName(t, sheetRow), count: open.free }),
+          party: t('seating.tableShortParty', { name, party: open.party }),
+        }),
+        go: t('seating.seatJust', { name }),
+        off: offline,
+        onGo: () => {
+          close();
+          seatAt(sheetRow, open.seat, true, true);
+        },
+        onCancel: close,
+      };
+    if (there == null) return null;
+    return {
+      id: open.id,
+      words: t('seating.swapLine', {
+        table: placeName(t, sheetRow),
+        n: open.seat,
+        name: there.fullName ?? '',
+      }),
+      go: t('seating.swapWith', { name: there.fullName ?? '' }),
+      off: offline,
+      onGo: () => swap(open.id, open.seat),
+      onCancel: close,
+    };
+  })();
 
   const printSheet = (
     <SeatingPrintSheet
@@ -967,8 +1006,8 @@ export function EventSeating({
               setChair(null);
               setPicked(id);
             }}
-            onTapPlace={(row) => tap(row, null)}
-            onTapChair={tap}
+            onTapPlace={(row) => tap(row, null, true)}
+            onTapChair={(row, seat) => tap(row, seat, true)}
             onMark={mark}
             opened={open?.kind === 'place' ? { id: open.id, chair } : null}
             setRefused={setRefused}
@@ -996,7 +1035,9 @@ export function EventSeating({
             }
             titleRef={titleRef}
             sheets={sheetsWith}
+            choice={roomChoice}
             onView={(was, now) => {
+              if (was !== now && inRoom) close();
               if (openAfterView(listOpen, was, now) !== listOpen) listClosed();
             }}
             live={live}
@@ -1031,6 +1072,7 @@ export function EventSeating({
               {event.name}
             </Text>
           </View>
+          {refreshStatus}
           {switched}
           {body}
           {bar != null && (

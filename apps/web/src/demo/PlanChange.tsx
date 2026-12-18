@@ -156,7 +156,7 @@ export function PlanChange({
       focusLater(() => planName.current);
     } else {
       setScheduled(true);
-      setSaid(pw.moving(pw.names[to], houseDate(renews, locale)));
+      setSaid(pw.moving(pw.names[to], movingOn(to, renews, locale)));
       focusLater(() => keepPlan.current);
     }
   };
@@ -294,15 +294,17 @@ export function PlanChange({
             <div className="bl-inset cp-plan-inset">
               <Glyph name="clock" size={18} weight={2.2} />
               <div className="bl-inset-words">
-                <p>{pw.moving(pw.names[to], houseDate(renews, locale))}</p>
+                <p>{pw.moving(pw.names[to], movingOn(to, renews, locale))}</p>
                 {manages && to !== 'free' && !renewing && (
                   <p>{pw.keepUntil(onName, cutoffText(renews, locale))}</p>
                 )}
                 {manages && to !== 'free' && renewing && !keepRefused && !start.late && (
-                  <p>{pw.renewingGoesAhead(pw.names[to], houseDate(renews, locale))}</p>
+                  <p>{pw.renewingGoesAhead(pw.names[to], movingOn(to, renews, locale))}</p>
                 )}
                 {keepRefused && (
-                  <p role="alert">{pw.keepLate(onName, pw.names[to], houseDate(renews, locale))}</p>
+                  <p role="alert">
+                    {pw.keepLate(onName, pw.names[to], movingOn(to, renews, locale))}
+                  </p>
                 )}
               </div>
               {manages && !keepRefused && (!renewing || start.late) && (
@@ -482,4 +484,8 @@ export function PlanChange({
       )}
     </>
   );
+}
+
+function movingOn(to: string, renews: string, locale: string): string {
+  return to === 'solo' ? longDate(renews, locale) : houseDate(renews, locale);
 }

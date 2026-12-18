@@ -222,7 +222,7 @@ function Organisation() {
       back={alone ? backToSettings(t('settings.title')) : undefined}
     >
       <SettingsSplit open="organisation">
-        <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]}>
+        <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]} holdOfflineScroll>
           {alone && <FrameTop style={titleFoot(CONTENT[kind])} />}
           {!alone && (
             <View style={[besideRow.row, PANE_TITLE_ROW]}>

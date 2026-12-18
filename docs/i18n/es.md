@@ -50,6 +50,25 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Recordatorios de respuesta por WhatsApp** (sc-187570, sc-181859). En la revisión del envío,
+  «Enviar también recordatorios de respuesta por WhatsApp». La estimación menciona WhatsApp
+  aunque la casilla ya esté marcada. En Mensajes automáticos, «También por WhatsApp» comparte
+  la estimación «Aproximadamente … créditos». Durante el cálculo se usa `briefing.working`.
+  Si falta la estimación, se indica que no está disponible. Si es cero, se omite. El aviso
+  `savedAsk_*` indica la fecha en el huso horario del evento y se aplica a todos los canales.
+
+- **Respuesta individual en Mensajes** (sc-188083, `web|mobile:eventMessages.onGuestPage`). La etiqueta bajo la respuesta es «En la página del invitado». En los justificantes de grupo se usa «En su página».
+
+- **Avisos registrados en A quién ha llegado** (sc-187811). El estado vacío abarca los avisos
+  en persona y por WhatsApp. Tras el punto medio se muestra la hora o la fecha con la hora,
+  según el día.
+
+- **17 dic. 2026. El plan que permite continuar** (sc-184897). En la hoja de límites, se
+  usan «eventos publicados», «personas por evento» y «plazas de equipo» tanto en la web como
+  en la aplicación. En el bloqueo se lee «Disponible con el plan {{plan}}». En el menú y en
+  el correo al propietario se nombra la función, Consultas o Margen, y se hace la
+  concordancia.
+
 - **17 dic. 2026. Invitados afectados por cada cambio** (sc-184419). La ficha del cambio enviado y la ventana Avisar a los invitados usan la misma línea: «1 invitado afectado», «2 invitados afectados», «1 000 000 de invitados afectados». Si no se conoce la cifra, «Número de invitados no disponible».
 
 - **Avisos por WhatsApp en A quién ha llegado** (sc-183930, `web:eventMessages.who`).
@@ -1129,3 +1148,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Comparar planes** (sc-183694). Los nombres **Solo** y **Agency** conservan su grafía. En Comparar planes, «plaza de equipo» sigue el glosario y la forma `many` lleva «de» ante el sustantivo.
 
 - **17 dic. 2026. Baja de SMS en una respuesta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). La línea de entrega dice «Envió STOP por SMS». En el editor, la fecha y la hora locales van entre paréntesis y el texto explica que enviar START permite volver a recibir SMS. Se mantienen las palabras clave en mayúsculas.
+
+- **18 dic. 2026. Recuperar una edición tras el borrado de datos** (sc-189520).
+  Se borran los datos de un acompañante y su plaza sigue contando en el total.
+  Si se conservan cambios pendientes, siguen «en el formulario» hasta pulsar «Guardar».

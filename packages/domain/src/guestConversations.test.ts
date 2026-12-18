@@ -7,8 +7,10 @@ import type {
 } from '@soirely/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  conversationContact,
   conversationInitials,
   conversationSenders,
+  conversationTriage,
   guestConversationSummary,
   matchEmailHint,
   moveSenderHint,
@@ -16,6 +18,44 @@ import {
   personRowWords,
   withDayLines,
 } from './guestConversations.ts';
+
+describe('conversationContact', () => {
+  it('formats the phone number supplied when the guest has no email', () => {
+    expect(conversationContact('+525512345678')).toBe('+52 55 1234 5678');
+  });
+
+  it('preserves the email and leaves a redacted contact absent', () => {
+    expect(conversationContact('marta@example.test')).toBe('marta@example.test');
+    expect(conversationContact(undefined)).toBeNull();
+  });
+});
+
+describe('conversationTriage', () => {
+  const done = { by: 'Folake', at: '2026-11-04T00:15:00Z' };
+
+  it('hides both actions for an answered guest even with a stale list or a manual mark', () => {
+    expect(conversationTriage({ kind: 'guest', triage: null, done: null }, true)).toBeNull();
+    expect(conversationTriage({ kind: 'guest', triage: null, done }, false)).toBeNull();
+  });
+
+  it('uses the action from the detail when the list has yet to catch up', () => {
+    expect(conversationTriage({ kind: 'guest', triage: 'markDone', done }, false)).toBe('markDone');
+    expect(conversationTriage({ kind: 'guest', triage: 'markWaiting', done: null }, true)).toBe(
+      'markWaiting',
+    );
+  });
+
+  it('falls back to the manual mark for unmatched senders', () => {
+    expect(conversationTriage({ kind: 'sender', done: null }, false)).toBe('markDone');
+    expect(conversationTriage({ kind: 'sender', done }, true)).toBe('markWaiting');
+  });
+
+  it('uses list state for older guest detail without triage', () => {
+    expect(conversationTriage({ kind: 'guest', done: null }, false)).toBeNull();
+    expect(conversationTriage({ kind: 'guest', done: null }, true)).toBe('markDone');
+    expect(conversationTriage({ kind: 'guest', done }, false)).toBe('markWaiting');
+  });
+});
 
 const words: Record<string, string> = {
   'eventMessages.email': 'Email',

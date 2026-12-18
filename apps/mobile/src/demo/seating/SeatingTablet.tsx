@@ -14,8 +14,10 @@ import {
 import Svg, { Circle, Rect } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
-import { useKeyboardTop } from '../../components/keyboardWatch.ts';
+import { useKeyboardTop, useKeysCover } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
+import { useWindowOrigin } from '../../components/Screen.tsx';
+import { SeatingSidePanel } from '../../components/seating/SeatingSidePanel.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import {
   Ask,
@@ -33,7 +35,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EventFrame, PaneBell } from '../events/EventFrame.tsx';
+import { EventFrame, PaneBell, useFrameWord } from '../events/EventFrame.tsx';
 import { PaneTitleRow } from '../events/PaneTitleRow.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatProposal.tsx';
@@ -63,7 +65,13 @@ import {
 } from './SeatingModel.ts';
 import { LW } from './SeatingLayouts.ts';
 import { LayoutPreview, LayoutsPanel } from './SeatingLayoutsPanel.tsx';
-import { ArrangePanel, SeatPanel } from './SeatingPanel.tsx';
+import {
+  ArrangePanel,
+  arrangeShows,
+  SeatPanel,
+  SectionButtons,
+  SectionColour,
+} from './SeatingPanel.tsx';
 import { Sheets } from './SeatingSheets.tsx';
 import {
   ChoiceSheet,
@@ -213,7 +221,19 @@ function FootPart({
   );
 }
 
-function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot: OnFoot }) {
+function Pop({
+  m,
+  go,
+  out,
+  onFoot,
+  tablesTop,
+}: {
+  m: Seating;
+  go: Go;
+  out: boolean;
+  onFoot: OnFoot;
+  tablesTop: number;
+}) {
   const pop = m.pop;
   const v = m.shown;
   if (pop == null || v == null || m.size == null) return null;
@@ -274,10 +294,13 @@ function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot:
   if (pop.kind === 'select') return null;
   const it = itemOf(m, pop.id);
   if (it == null) return null;
-  const at = {
-    left: Math.min(m.size.w - 346, Math.max(16, v.ox + it.x * v.s - 150)),
-    top: Math.min(m.size.h - 200, v.oy + it.y * v.s + 50),
-  };
+  const at =
+    m.view === 'Tables'
+      ? { left: tokens.spaceXl, top: tablesTop, maxWidth: m.size.w - 2 * tokens.spaceXl }
+      : {
+          left: Math.min(m.size.w - 346, Math.max(16, v.ox + it.x * v.s - 150)),
+          top: Math.min(m.size.h - 200, v.oy + it.y * v.s + 50),
+        };
   const party = partyOf(m, m.picked);
   if (party == null) return null;
   const lead = partyWho(party);
@@ -296,7 +319,7 @@ function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot:
           kind="secondary"
           full={false}
           height={tokens.sizeHit}
-          onPress={() => (short ? go({ type: 'cancelPick' }) : go({ type: 'pop', pop: null }))}
+          onPress={() => go({ type: 'closeChoice' })}
           testID="seating.pop.cancel"
         />
         <Pill
@@ -456,6 +479,7 @@ function RoomOverlays({
   onPrint,
   onBar,
   onFoot,
+  tablesTop,
 }: {
   m: Seating;
   go: Go;
@@ -463,6 +487,7 @@ function RoomOverlays({
   onPrint: (start: number) => void;
   onBar: (bar: BarBox) => void;
   onFoot: OnFoot;
+  tablesTop: number;
 }) {
   const plan = m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
@@ -509,7 +534,7 @@ function RoomOverlays({
           <ZoomTools go={go} p={p} onWidth={setZoomWidth} />
         </FootPart>
       )}
-      <Pop m={m} go={go} out={false} onFoot={onFoot} />
+      <Pop m={m} go={go} out={false} onFoot={onFoot} tablesTop={tablesTop} />
     </>
   );
 }
@@ -576,7 +601,7 @@ function RoomOutside({
             <MiniMap m={m} v={m.shown} width={m.size.w} height={m.size.h} />
           </FootPart>
         )}
-        {ready && <Pop m={m} go={go} out onFoot={onFoot} />}
+        {ready && <Pop m={m} go={go} out onFoot={onFoot} tablesTop={tokens.spaceXl} />}
       </View>
       {foot && (
         <View style={styles.strip}>
@@ -706,6 +731,7 @@ function RoomArea({
           onPrint={setPrintStart}
           onBar={setBarBox}
           onFoot={onFoot}
+          tablesTop={m.bar != null && barBox != null ? barBox.bottom + tokens.spaceMd : 76}
         />
       )}
       {m.load === 'loading' && (
@@ -717,14 +743,37 @@ function RoomArea({
   );
 }
 
-function PanelBody({ m, go, upright }: { m: Seating; go: Go; upright: boolean }) {
-  if (m.load === 'layouts')
+/** What the panel shows: Layouts, the loading shapes, or one of its tabs. */
+function panelShows(m: Seating): 'layouts' | 'loading' | 'arrange' | 'seat' {
+  if (m.load === 'layouts') return 'layouts';
+  if (m.load === 'loading') return 'loading';
+  return m.tab === 'Arrange' || m.load === 'start' ? 'arrange' : 'seat';
+}
+
+/** Add a section is the panel's form: what docks its buttons above the keys on its side. */
+function addingSection(m: Seating): boolean {
+  return panelShows(m) === 'arrange' && arrangeShows(m) === 'sectionAdd';
+}
+
+function PanelBody({
+  m,
+  go,
+  upright,
+  docked = false,
+}: {
+  m: Seating;
+  go: Go;
+  upright: boolean;
+  docked?: boolean;
+}) {
+  const shows = panelShows(m);
+  if (shows === 'layouts')
     return (
       <View style={styles.panelGap}>
         <LayoutsPanel m={m} go={go} upright={upright} />
       </View>
     );
-  if (m.load === 'loading')
+  if (shows === 'loading')
     return (
       <View style={styles.panelGap} accessible accessibilityLabel={W.loading}>
         {[44, 24, 18, 44, 24, 52, 52, 52, 52].map((h, i) => (
@@ -749,8 +798,8 @@ function PanelBody({ m, go, upright }: { m: Seating; go: Go; upright: boolean })
           testID="seating.tab"
         />
       )}
-      {m.tab === 'Arrange' || m.load === 'start' ? (
-        <ArrangePanel key={m.chosen ?? 'none'} m={m} go={go} />
+      {shows === 'arrange' ? (
+        <ArrangePanel key={m.chosen ?? 'none'} m={m} go={go} docked={docked} />
       ) : (
         <SeatPanel m={m} go={go} />
       )}
@@ -947,14 +996,19 @@ export function SeatingTablet({
   onArea: (area: AreaKey) => void;
 }) {
   const { layout } = useShell();
+  const frameWord = useFrameWord();
   const insets = useSafeAreaInsets();
   const barRoom = useSeatBarRoom();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const assistant = useAssistant();
   const [held, setHeld] = useState(false);
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
-  const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} />;
   const keysTop = useKeyboardTop();
+  const panelBox = useRef<ViewInstance>(null);
+  const docks = layout === 'landscape' && addingSection(m);
+  const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
+  const docked = docks && keys.cover > 0;
+  const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
@@ -998,7 +1052,7 @@ export function SeatingTablet({
                   accessibilityRole="header"
                   style={[styles.titleGrow, styles.title24]}
                 >
-                  {W.seating}
+                  {frameWord('seating')}
                 </Title>
                 <HeadParts m={m} go={go} />
               </>
@@ -1011,7 +1065,7 @@ export function SeatingTablet({
                       accessibilityRole="header"
                       style={[styles.grow, styles.title24]}
                     >
-                      {W.seating}
+                      {frameWord('seating')}
                     </Title>
                   }
                   beside={<HeadBeside m={m} go={go} />}
@@ -1041,14 +1095,21 @@ export function SeatingTablet({
               <RoomArea m={m} go={go} event={event} style={styles.grow} onHold={setHeld} />
             )}
             {panel && (
-              <ScrollView
-                style={styles.panel}
-                contentContainerStyle={styles.panelInside}
-                keyboardShouldPersistTaps="handled"
-                automaticallyAdjustKeyboardInsets
-              >
-                {panelBody}
-              </ScrollView>
+              <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
+                <SeatingSidePanel
+                  dock={
+                    docked
+                      ? {
+                          colourField: <SectionColour m={m} go={go} />,
+                          buttons: <SectionButtons m={m} go={go} />,
+                          keyboardCover: keys.cover,
+                        }
+                      : undefined
+                  }
+                >
+                  {panelBody}
+                </SeatingSidePanel>
+              </View>
             )}
           </View>
         </View>
@@ -1063,7 +1124,7 @@ export function SeatingTablet({
           accessibilityRole="header"
           style={[styles.titleGrow, styles.title30]}
         >
-          {W.seating}
+          {frameWord('seating')}
         </Title>
         <HeadParts m={m} go={go} />
       </View>
@@ -1185,7 +1246,6 @@ const styles = StyleSheet.create({
   body: { flex: 1, flexDirection: 'row' },
   room: { backgroundColor: tokens.colorInset, overflow: 'hidden' },
   panel: { width: 300, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
-  panelInside: { padding: tokens.spaceXl, paddingBottom: tokens.space6xl * 2 },
   panelGap: { gap: 14 },
   shape: { borderRadius: tokens.spaceMd, backgroundColor: SUNK },
   upright: { flex: 1 },

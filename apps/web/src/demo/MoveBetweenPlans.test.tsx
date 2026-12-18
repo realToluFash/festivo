@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { buyerOf, moveTerms, termText } from './comparePlans.ts';
 
 const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
@@ -40,7 +41,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
       ),
     ).toBeDefined();
     expect(
-      within(ask).getByText(/^Next payment .+: \$129 plus sales tax a month\.$/u),
+      within(ask).getByText(/^Next payment .*13.*2026: \$129 plus sales tax a month\.$/u),
     ).toBeDefined();
 
     fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
@@ -90,7 +91,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     expect(within(ask).getByText(/Branding\.$/u)).toBeDefined();
 
     fireEvent.click(within(ask).getByRole('button', { name: 'Downgrade' }));
-    expect(within(yourPlan()).getByText(/^Moving to Solo on .*13\.$/u)).toBeDefined();
+    expect(within(yourPlan()).getByText(/^Moving to Solo on .*13.*2026\.$/u)).toBeDefined();
     expect(within(yourPlan()).queryByRole('button', { name: 'Change plan' })).toBeNull();
     expect(within(yourPlan()).queryByRole('button', { name: 'Cancel plan…' })).toBeNull();
 
@@ -125,7 +126,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' });
     expect(
       within(ask).getByText(
-        /^If you change your mind, you can keep Agency by acting before .*13.*08:44 GMT\.$/u,
+        /^If you change your mind, you can keep Agency by acting before .*13.*2026.*08:44 GMT\.$/u,
       ),
     ).toBeDefined();
     cleanup();
@@ -138,7 +139,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
     expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
     expect(
       within(yourPlan()).getByText(
-        /^Your renewal is being processed\. The move to Solo will go ahead/u,
+        /^Your renewal is being processed\. The move to Solo will go ahead on .*13.*2026\.$/u,
       ),
     ).toBeDefined();
     cleanup();
@@ -160,7 +161,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
     await billing('?state=keep_late');
     fireEvent.click(within(yourPlan()).getByRole('button', { name: 'Keep Agency' }));
     expect(within(yourPlan()).getByRole('alert').textContent).toMatch(
-      /^It is too late to keep Agency\. Your renewal is being processed/u,
+      /^It is too late to keep Agency\. Your renewal is being processed.* on .*13.*2026\.$/u,
     );
     expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
     expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
@@ -303,4 +304,15 @@ describe('Compare plans on Solo or Agency before the move between them (sc-18185
       cleanup();
     },
   );
+});
+
+describe('What changed names the next payment date with its year (sc-181853)', () => {
+  it('writes both dates of a moved next payment in full', () => {
+    const buyer = buyerOf('USD', false);
+    const seen = moveTerms(80, buyer, 'USD', '2026-12-13', 129);
+    const fresh = moveTerms(80, buyer, 'USD', '2027-01-13', 129);
+
+    expect(termText('next_date', seen, 'en-GB')).toBe('13 December 2026');
+    expect(termText('next_date', fresh, 'en-GB')).toBe('13 January 2027');
+  });
 });

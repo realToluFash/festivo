@@ -444,7 +444,9 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     expect(within(log).getByText('You are welcome, Marta. See you on Thursday.')).toBeDefined();
     expect(within(log).queryByText(/Told by|Not sent/)).toBeNull();
     expect(within(log).getByText(/Not seen yet/)).toBeDefined();
-    await vi.waitFor(() => expect(said()).toContain('Your answer to Marta Silva: On their page.'));
+    await vi.waitFor(() =>
+      expect(said()).toContain('Your answer to Marta Silva: On the guest’s page.'),
+    );
   });
 
   it('reads Seen under an answer no channel told once they have looked', SLOW, async () => {
@@ -462,6 +464,20 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     expect(within(notSeen).getByText(/Not seen yet/)).toBeDefined();
     expect(within(notSeen).queryByText(/Told by|Not sent|Seen 09/)).toBeNull();
   });
+
+  it.each(['noChannelNotSeen', 'noChannelSeen'] as const)(
+    'names the guest’s page and offers no triage action once %s is answered',
+    SLOW,
+    async (state) => {
+      await messages(state);
+      const log = screen.getByRole('log', { name: 'Marta Silva' });
+
+      expect(within(log).getByText('On the guest’s page')).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Mark as waiting' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Mark as done' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'More actions' })).toBeDefined();
+    },
+  );
 
   it('names a guest with no name Unnamed guest, and their page as theirs', SLOW, async () => {
     await messages('unnamedGuest');
@@ -502,7 +518,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       expect(within(log).queryByText(/Told by|Not sent/)).toBeNull();
       expect(within(log).getByText(/Not seen yet/)).toBeDefined();
       await vi.waitFor(() =>
-        expect(said()).toContain('Your answer to Unnamed guest: On their page.'),
+        expect(said()).toContain('Your answer to Unnamed guest: On the guest’s page.'),
       );
     },
   );
@@ -528,4 +544,19 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       expect(screen.queryByText('Has not agreed to WhatsApp')).toBeNull();
     },
   );
+
+  it('heads a guest’s conversation with their one contact (QA #187747)', SLOW, async () => {
+    await messages('conversation');
+
+    for (const [name, contact] of [
+      ['Lucía Ortega', 'lucia.ortega@gmail.com'],
+      ['Kwame Mensah', '+44 7700 900412'],
+    ] as const) {
+      fireEvent.click(within(list()).getByRole('link', { name: new RegExp(`^${name}`) }));
+      const heading = await screen.findByRole('heading', { level: 2, name }, WAIT);
+      const head = heading.closest('.mg-head') as HTMLElement;
+
+      expect(head.querySelector('.mg-head-words p')?.textContent).toBe(contact);
+    }
+  });
 });

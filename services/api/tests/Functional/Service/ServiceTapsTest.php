@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Service;
 
+use App\Domain\Service\ServiceTaps;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\StaffRoster;
 use App\Entity\Event;
 use App\Entity\SeatingSection;
+use App\Entity\ServiceTap;
 use App\Entity\StaffStation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use App\Enum\StationKind;
+use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Locale\NameNormaliser;
 use App\Repository\EmailAddressRepository;
 use DateTimeImmutable;
@@ -22,6 +28,7 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Symfony\Component\Uid\Uuid;
@@ -255,6 +262,26 @@ final class ServiceTapsTest extends ServiceTestCase
 
         $this->assertRefused(429, ErrorCode::TooManyAttempts->type());
         self::assertGreaterThan(0, (int) $this->client->getResponse()->headers->get('Retry-After'));
+    }
+
+    #[Test]
+    public function aKeptPlanRefusalIsReplayedWithItsPlanStillToWord(): void
+    {
+        $taps = self::service(ServiceTaps::class);
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $sent = IdempotencyKey::sent(Request::create('/tap', 'POST', server: self::key()), ServiceTap::KEY_MAXIMUM, 'service.idempotency_key_required');
+        $replay = null;
+
+        foreach ([static fn (): never => throw ApiException::planRequired(PlanFeature::GuestDataDeletion, Plan::Agency), static fn (): never => self::fail('the second send runs nothing')] as $write) {
+            try {
+                $taps->once($event, $owner, $sent, $write);
+            } catch (ApiException $refusal) {
+                $replay = $refusal;
+            }
+        }
+
+        self::assertEquals(['{plan}' => Plan::Agency->name()], $replay?->parameters, 'the plan is kept as its key, not as {} from json_encode');
     }
 
     /** @return array<array-key, mixed> */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type Messages,
+  answeredOf,
   badgeOf,
   badgeShown,
   noticeCostOf,
@@ -73,6 +74,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'valentina',
       'marta',
       'valentina',
+      'kwame',
     ]);
     expect(startOf('noticeNoConsent', false).typed.kwame).toBe(
       'Formal: suits and long dresses are welcome.',
@@ -246,7 +248,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'Spanish',
       'English',
     ]);
-    expect(headLineOf(startOf(null, false), 'lucia')).toBe('+34 612 345 678 · Spanish');
+    expect(headLineOf(startOf(null, false), 'lucia')).toBe('lucia.ortega@gmail.com');
     expect(sayNotice.sharedBy('+44 7700 900412', 2)).toBe('+44 7700 900412 · shared by 2 guests');
     expect(sayNotice.attachmentsNotKept(1)).toBe('1 attachment not kept');
     expect(sayNotice.attachmentsNotKept(2)).toBe('2 attachments not kept');
@@ -283,15 +285,21 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     if (notSeen == null || seen == null) throw new Error('marta has no answer');
 
     expect(answerBits(notSeen, READER).map((bit) => bit.word)).toEqual([
-      W.onTheirPage,
+      W.onGuestPage,
       say.byAt(READER, '09:20'),
       W.notSeenYet,
     ]);
     expect(answerBits(seen, READER).map((bit) => bit.word)).toEqual([
-      W.onTheirPage,
+      W.onGuestPage,
       say.byAt(READER, '09:20'),
       say.seenAt('09:31'),
     ]);
+  });
+
+  it('leaves an answer no channel told in Done with neither triage action', () => {
+    expect(answeredOf(startOf('noChannelNotSeen', false), 'marta')).toBe(true);
+    expect(answeredOf(startOf('noChannelSeen', true), 'marta')).toBe(true);
+    expect(answeredOf(startOf('noChannel', false), 'marta')).toBe(false);
   });
 
   it('names a guest with no name Unnamed guest, and keeps their number', () => {
@@ -300,7 +308,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
 
     expect(nameOf(guest)).toBe('Unnamed guest');
     expect(guest.initials).toBe('');
-    expect(headLineOf(m, 'valentina')).toBe('+57 310 555 0142 · Spanish');
+    expect(headLineOf(m, 'valentina')).toBe('+57 310 555 0142');
     expect(noticeLineOf(nameOf(guest), caseFor(m, 'valentina') ?? {}, 'WhatsApp')).toBe(
       'Your answer goes on their page. Soirely tells them by WhatsApp.',
     );

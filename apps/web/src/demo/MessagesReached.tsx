@@ -390,7 +390,7 @@ export function ReachedView({
         </h2>
         {!gone && (
           <>
-            <p className="mg-reached-line">{who.line}</p>
+            {who.line !== '' && <p className="mg-reached-line">{who.line}</p>}
             <ReachBar reach={reach} size="big" />
             <Legend reach={reach} />
             {list}

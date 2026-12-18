@@ -50,6 +50,24 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Lembretes de resposta por WhatsApp** (sc-187570, sc-181859). Na revisão do envio,
+  «Enviar também lembretes de resposta por WhatsApp». A estimativa menciona o WhatsApp mesmo
+  com a opção já selecionada. Em Mensagens automáticas, «Também por WhatsApp» usa a estimativa
+  comum «Cerca de … créditos». Durante o cálculo, usar `briefing.working`. Se a estimativa
+  estiver indisponível, indicar esse estado. Se for zero, omitir a estimativa. O aviso
+  `savedAsk_*` indica a data no fuso horário do evento e aplica-se a todos os canais.
+
+- **Resposta individual em Mensagens** (sc-188083, `web|mobile:eventMessages.onGuestPage`). A etiqueta por baixo da resposta é «Na página do convidado». Nas mensagens de grupo mantém-se «Na página de cada um».
+
+- **Avisos registados em A quem chegou** (sc-187811). O estado vazio abrange os avisos pessoais
+  e por WhatsApp. Após o ponto médio, apresenta-se só a hora ou a data e a hora, consoante o
+  dia.
+
+- **17 dez. 2026. O plano que permite continuar** (sc-184897). A folha de recusa usa
+  «eventos publicados», «pessoas por evento» e «lugares de equipa» na web e na aplicação. No
+  cartão, lê-se «Disponível no plano {{plan}}». O menu e o e-mail ao proprietário indicam a
+  funcionalidade, Pedidos ou Margem, e fazem a concordância.
+
 - **17 dez. 2026. Convidados abrangidos por cada alteração** (sc-184419). Em Avisar os convidados e no registo do envio, usar «Alteração para 1 convidado» ou «Alteração para 2 convidados». Em `many`, «Alteração para 1 000 000 de convidados». Se o número for desconhecido, mostrar «Número de convidados indisponível».
 
 - **Avisos por WhatsApp em A quem chegou** (sc-183930, `web:eventMessages.who`).
@@ -1161,3 +1179,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Comparar planos** (sc-183694). Os nomes **Solo** e **Agency** mantêm a grafia. Em Comparar planos, use «lugar de equipa», como no glossário. A forma `many` leva «de» antes do nome.
 
 - **17 dez. 2026. Interrupção dos SMS numa resposta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). A linha de entrega diz «Enviou STOP por SMS». No editor de resposta, o aviso indica a data e a hora no fuso do evento e explica que enviar START permite voltar a receber SMS. Os comandos mantêm-se em maiúsculas.
+
+- **18 dez. 2026. Retomar a edição após o apagamento de dados** (sc-189520).
+  Apagam-se os dados de um acompanhante e o respetivo lugar continua a contar para o total.
+  As alterações pendentes continuam «no formulário» até clicar em «Guardar».

@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Event\Interfaces\EventDatesMovedInterface;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Interfaces\ReminderTextsInterface;
+use App\Domain\Messaging\Interfaces\ReminderWhatsAppInterface;
 use App\Domain\Messaging\NotificationScheduler;
 use App\Entity\Event;
 use App\Entity\User;
@@ -37,11 +38,13 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Reminders to answer (sc-3974): one send a day for each day the event's dates plan, written again whenever those dates, the menu's closes, the event's state or the switch change, and the Messages page's Automatic messages card. */
-final readonly class AnswerReminders implements EventDatesMovedInterface, ReminderTextsInterface
+final readonly class AnswerReminders implements EventDatesMovedInterface, ReminderTextsInterface, ReminderWhatsAppInterface
 {
     public const string SWITCHED = 'guests.answer_reminders_switched';
 
     public const string TEXTS_SWITCHED = 'guests.answer_reminder_texts_switched';
+
+    public const string WHATSAPP_SWITCHED = 'guests.answer_reminder_whatsapp_switched';
 
     public const string REMINDERS = 'reminders';
 
@@ -161,6 +164,26 @@ final readonly class AnswerReminders implements EventDatesMovedInterface, Remind
         return $event->textsAnswerReminders();
     }
 
+    /** By WhatsApp as well (sc-181859), from its own switch: refused while the event is a draft. Off, a WhatsApp message still waiting never goes and is emailed instead, unless that day's email already went. */
+    public function switchWhatsApp(Event $event, bool $on, User $by): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($event, $on, $by): void {
+            if (EventStatus::Draft === $event->getStatus()) {
+                throw new ApiException(ErrorCode::EventStateInvalid, $this->translator->trans('automatic_messages.draft'));
+            }
+
+            $this->setWhatsApp($event, $on, $by->getId(), $by->getName());
+        });
+    }
+
+    /** Ticked in an invitation's check: on once the invitation goes, in the caller's transaction (sc-181859). */
+    public function whatsAppTickedBy(Event $event, Uuid $by, string $name): void
+    {
+        if (EventStatus::Draft !== $event->getStatus()) {
+            $this->setWhatsApp($event, true, $by, $name);
+        }
+    }
+
     /**
      * The card's one row for this story: `next` the first day still ahead with how many it would go to as things stand, `waiting` every send it holds after one a day and four an event, which the off confirm counts.
      *
@@ -181,6 +204,8 @@ final readonly class AnswerReminders implements EventDatesMovedInterface, Remind
                 'key' => self::REMINDERS,
                 'on' => $on,
                 'texts' => $event->textsAnswerReminders(),
+                'whatsApp' => $event->whatsAppsAnswerReminders(),
+                'savedAsks' => $published ? $this->savedAsks($event) : [],
                 'available' => $published && !$unavailable,
                 'unavailable' => $unavailable,
                 'noReplyBy' => null === $event->getReplyBy(),
@@ -235,6 +260,32 @@ final readonly class AnswerReminders implements EventDatesMovedInterface, Remind
         return $sends;
     }
 
+    /** @return list<array{day: string, guests: list<string>}> the saved asks still to go (sc-1363), which go whatever the main switch says */
+    public function savedAsksAhead(Event $event): array
+    {
+        $now = $this->clock->now();
+
+        if (!self::live($event, $now)) {
+            return [];
+        }
+
+        $byDay = [];
+
+        foreach ($this->guestRepository->findOnList($event) as $guest) {
+            $on = $guest->getAskAgainOn();
+
+            if (AskAgain::On !== $guest->getAskAgain() || GuestReply::Maybe !== $guest->getReply() || null === $on || AskAgainDates::asked($guest, $now)) {
+                continue;
+            }
+
+            $byDay[$on->format('Y-m-d')][] = $guest->getId()->toRfc4122();
+        }
+
+        $days = Vec\sort(Vec\keys($byDay));
+
+        return Vec\map($days, static fn (string $day): array => ['day' => $day, 'guests' => $byDay[$day]]);
+    }
+
     /** @return int how many days' reminders a guest the event has never reminded can still be sent asking for their reply */
     public function replyDaysAhead(Event $event): int
     {
@@ -263,6 +314,70 @@ final readonly class AnswerReminders implements EventDatesMovedInterface, Remind
         if (!$on) {
             $this->cancelPendingTexts($event);
         }
+    }
+
+    private function setWhatsApp(Event $event, bool $on, Uuid $by, string $name): void
+    {
+        if ($event->whatsAppsAnswerReminders() === $on) {
+            return;
+        }
+
+        $event->setAnswerReminderWhatsApp($on);
+        $this->auditor->record(self::WHATSAPP_SWITCHED, 'Event', $event->getId(), Actor::User, $by, $name, ['answerReminderWhatsApp' => [!$on, $on]]);
+        $this->entityManager->flush();
+
+        if (!$on) {
+            $this->emailPendingWhatsApp($event);
+        }
+    }
+
+    /** A WhatsApp message already fanned out and still waiting, for credits or for 09:00, never goes once WhatsApp is off: it goes by email instead to a guest with an address whose day's email has not gone, and otherwise not at all. */
+    private function emailPendingWhatsApp(Event $event): void
+    {
+        $parameters = [
+            'now' => $this->clock->now()->format('Y-m-d H:i:s'),
+            'type' => AnswerReminder::NAME,
+            'event' => $event->getId()->toRfc4122(),
+            'whatsapp' => NotificationChannel::WhatsApp->value,
+            'email' => NotificationChannel::Email->value,
+            'pending' => NotificationDeliveryStatus::Pending->value,
+        ];
+
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries d
+                SET channel = :email, address = g.email, held = NULL, next_attempt_at = :now, last_error = NULL
+                FROM guests g
+                WHERE g.id = d.recipient_id
+                  AND d.type = :type AND d.event_id = :event AND d.channel = :whatsapp AND d.status = :pending
+                  AND (d.claimed_until IS NULL OR d.claimed_until < :now)
+                  AND g.email IS NOT NULL AND g.email <> ''
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notification_deliveries e
+                      WHERE e.type = d.type AND e.source_id = d.source_id AND e.recipient_id = d.recipient_id AND e.channel = :email
+                  )
+                SQL,
+            $parameters,
+        );
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries
+                SET status = :cancelled, finished_at = :now
+                WHERE type = :type AND event_id = :event AND channel = :whatsapp AND status = :pending
+                  AND (claimed_until IS NULL OR claimed_until < :now)
+                SQL,
+            [...Dict\filter_keys($parameters, static fn (string $key): bool => 'email' !== $key), 'cancelled' => NotificationDeliveryStatus::Cancelled->value],
+        );
+    }
+
+    /** @return list<array{date: string, count: int}> */
+    private function savedAsks(Event $event): array
+    {
+        if ($event->remindsGuestsToAnswer()) {
+            return [];
+        }
+
+        return Vec\map($this->savedAsksAhead($event), static fn (array $ask): array => ['date' => $ask['day'], 'count' => Iter\count($ask['guests'])]);
     }
 
     /** A text already fanned out and still waiting, for credits or for 09:00 (sc-112821), never goes once its SMS is off; its email still does. */

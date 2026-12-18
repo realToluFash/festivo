@@ -891,6 +891,78 @@ describe('The invitation in New message (sc-3971)', () => {
     ).not.toHaveProperty('remindersBySms');
   });
 
+  it('offers Reminders to answer by WhatsApp unticked under SMS’s, and the send carries its own tick (sc-181859)', async () => {
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () => json({ message: COUNTING_INVITATION }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          toldByWhatsApp: 1,
+          reminders: null,
+          remindersTexts: { credits: 8, noEmail: 0 },
+          remindersWhatsApp: { credits: 20, noEmail: 1, on: false },
+        }),
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    const tick = within(check).getByRole('checkbox', {
+      name: 'Also send Reminders to answer by WhatsApp',
+    });
+    expect((tick as HTMLInputElement).checked).toBe(false);
+    expect(within(check).getByText('Up to about 20 credits for WhatsApp reminders.')).toBeTruthy();
+    expect(
+      within(check).getByText(
+        'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
+      ),
+    ).toBeTruthy();
+    const boxes = within(check).getAllByRole('checkbox', { name: /^Also send Reminders/u });
+    expect(boxes.map((box) => box.parentElement?.textContent)).toEqual([
+      'Also send Reminders to answer by SMS',
+      'Also send Reminders to answer by WhatsApp',
+    ]);
+
+    fireEvent.click(tick);
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+      ).toMatchObject({ remindersByWhatsApp: true }),
+    );
+    expect(
+      sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+    ).not.toHaveProperty('remindersBySms');
+  });
+
+  it('shows the WhatsApp figure alone once its reminders are on, and nothing when the send has no WhatsApp (sc-181859)', async () => {
+    const answer = {
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          toldByWhatsApp: 1,
+          reminders: null,
+          remindersWhatsApp: { credits: 22, noEmail: 0, on: true },
+        }),
+    };
+    inviting(answer);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).getByTestId('invite-reminders-whatsapp').textContent).toBe(
+      'Up to about 22 credits for WhatsApp reminders.',
+    );
+    expect(within(check).queryByRole('checkbox', { name: /by WhatsApp$/u })).toBeNull();
+    cleanup();
+
+    inviting(answer);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    const without = await screen.findByRole('alertdialog');
+    expect(within(without).queryByTestId('invite-reminders-whatsapp')).toBeNull();
+  });
+
   it('offers no SMS box while the credit lines cannot be worked out (sc-163997)', async () => {
     inviting({
       'POST /api/events/ev_1/messages/check': () =>

@@ -66,6 +66,24 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **WhatsApp reminders to answer** (sc-187570 for sc-181859). The invitation check uses
+  “Also send Reminders to answer by WhatsApp”. The standalone credit estimate names WhatsApp
+  even when the checkbox is already on. In Automatic messages, “Also by WhatsApp” sits with the
+  shared “About … credits” estimate. Use `briefing.working` while calculating, the unavailable
+  line when no estimate is available, and omit the estimate at zero. The saved reminder notice
+  uses `savedAsk_*` with the event-local date and applies across channels.
+
+- **Individual answer in Messages** (sc-188083, `web|mobile:eventMessages.onGuestPage`). Use “On the guest’s page” under an answer in an individual conversation. Group receipts use “On their page”.
+
+- **Recorded notices in Who it reached** (sc-187811). The empty state covers notices recorded
+  in person or through the WhatsApp action. The row puts the localised clock time or date and
+  time after a middle dot.
+
+- **17 Dec 2026. The plan that lifts a limit or unlocks a feature** (sc-184897). Keep the
+  allowance line identical on web and in the app. “Live events” includes paused events.
+  “People per event” includes companions. Use “Available on {{plan}}” on the lock card and
+  name the feature in the sidebar and the owner’s email.
+
 - **17 Dec 2026. Guest counts for individual changes** (sc-184419). Use “1 guest affected” or “{count} guests affected” under each change in Tell guests and in the opened receipt. “Audience count unavailable” means the count is unknown. Delivery outcomes appear in Who it reached.
 
 - **16 Dec 2026. Opened change receipts** (sc-182576). Use “on their page” for one guest and for a group. Add “· told by {{channels}}” when channels were used. The mobile follow-up chip says “A guest no longer on the guest list” beside the separate “To” label.

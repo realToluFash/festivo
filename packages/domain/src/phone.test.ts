@@ -42,6 +42,19 @@ describe('the phone check before sending', () => {
   it('leaves a number of a length its country uses that no longer number would make one (sc-183962)', () => {
     expect(phoneOutOfLength('+44 7700 900123')).toBeNull();
     expect(phoneOutOfLength('07700 900123', 'GB')).toBeNull();
+    expect(phoneOutOfLength('+1 123 456 7890')).toBeNull();
+    expect(phoneOutOfLength('123 456 7890', 'US')).toBeNull();
+  });
+
+  it('says short when the longer number parses with its national dialing prefix removed', () => {
+    expect(phoneOutOfLength('0803 111 222', 'NG')).toBe('short');
+    expect(phoneOutOfLength('+234 0803 111 222')).toBe('short');
+    expect(phoneOutOfLength('1 202 555 012', 'US')).toBe('short');
+  });
+
+  it('keeps an unseparated leading 1 in a ten-digit US number', () => {
+    expect(phoneOutOfLength('1202555012', 'US')).toBeNull();
+    expect(phoneOutOfLength('1234567890', 'US')).toBeNull();
   });
 
   it('checks only presence for a country it has no lengths for', () => {

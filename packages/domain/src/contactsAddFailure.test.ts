@@ -1,8 +1,15 @@
 import { ApiError, ApiUnreachableError } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { peopleLimitWords } from './limitRefusal.ts';
-import { contactsAddFailureOf, planRoom } from './contactsReview.ts';
+import { peopleCeilingWords, peopleLimitWords } from './limitRefusal.ts';
+import {
+  batchCapacityOf,
+  contactsAddFailureOf,
+  peopleIn,
+  peopleLimitLift,
+  planRoom,
+  reviewRowsOf,
+} from './contactsReview.ts';
 import { type Translate } from './eventWords.ts';
 
 import { PLAN_NAMES } from './planNames.ts';
@@ -88,6 +95,86 @@ describe("From contacts' plan-limit words (sc-169213)", () => {
       title: 'limitReached.title.people {"count":100}',
       raised: null,
       figure: 'limitReached.figure.people {"count":102,"allowed":100,"plan":"Free"}',
+    });
+  });
+});
+
+it('uses the first catalogue allowance that covers the whole batch before and after Add', () => {
+  const higherAllowances = [
+    { plan: 'solo', allowed: 110 },
+    { plan: 'agency', allowed: 120 },
+    { plan: 'enterprise', allowed: null },
+  ] as const;
+  const room = {
+    plan: 'free',
+    allowed: 100,
+    people: 95,
+    ceiling: 10_000,
+    raised: null,
+    organisationId: 'org',
+    onContract: false,
+    higherAllowances: [...higherAllowances],
+  };
+  expect(peopleLimitLift(room, 110)).toEqual(higherAllowances[0]);
+  expect(peopleLimitLift(room, 111)).toEqual(higherAllowances[1]);
+  expect(peopleLimitLift(room, 121)).toEqual(higherAllowances[2]);
+  expect(peopleLimitLift(room, 10_001)).toBeNull();
+  expect(peopleLimitLift({ ...room, onContract: true }, 110)).toBeNull();
+
+  const failure = contactsAddFailureOf(
+    new ApiError({
+      type: 'https://soirely.com/errors/plan_limit_reached',
+      title: 'No.',
+      status: 403,
+      plan: room.plan,
+      allowed: room.allowed,
+      used: room.people,
+      ceiling: room.ceiling,
+      higherAllowances: room.higherAllowances,
+    }),
+    t,
+    'Ìrè Events',
+  );
+  if (failure.kind !== 'planLimit' || failure.room == null)
+    throw new Error('Expected a room in the refusal');
+  expect(peopleLimitLift(failure.room, 121)).toEqual(higherAllowances[2]);
+});
+
+describe('the guest batch capacity ceiling (sc-181860)', () => {
+  it('counts companions on an uncapped plan and refuses only above the event ceiling', () => {
+    const { rows } = reviewRowsOf([{ name: 'Ireti', numbers: [], email: null }], 'NG');
+    const room = { people: 9_998, allowed: null, ceiling: 10_000 };
+    rows[0]!.places = 1;
+    expect(planRoom(room, peopleIn(rows))).toBeNull();
+    expect(batchCapacityOf(room.people, peopleIn(rows), room.ceiling)).toBeNull();
+
+    rows[0]!.places = 2;
+    expect(batchCapacityOf(room.people, peopleIn(rows), room.ceiling)).toEqual({
+      ceiling: 10_000,
+      onEvent: 9_998,
+      after: 10_001,
+    });
+  });
+
+  it('uses the server’s counts in Not added when the event fills during review', () => {
+    const failure = contactsAddFailureOf(
+      new ApiError({
+        type: 'https://soirely.com/errors/event_capacity_reached',
+        title: 'No.',
+        status: 403,
+        ceiling: 10_000,
+        onEvent: 9_995,
+        adding: 9,
+      }),
+      t,
+      'Ìrè Events',
+    );
+    if (failure.kind !== 'capacity') throw new Error('Expected an event capacity refusal');
+    expect(failure.capacity).toEqual({ ceiling: 10_000, onEvent: 9_995, after: 10_004 });
+    expect(peopleCeilingWords(failure.capacity.ceiling, failure.capacity.after, t)).toEqual({
+      title: 'limitReached.title.ceiling {"ceiling":10000}',
+      figure: 'limitReached.figure.ceiling {"count":10004,"ceiling":10000}',
+      raised: null,
     });
   });
 });

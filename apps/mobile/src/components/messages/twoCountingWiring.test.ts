@@ -10,9 +10,11 @@ describe('two follow-ups counting in one conversation, in the app (lead’s #171
     expect(page).toMatch(
       /setSent\(\(one\) => \(one\?\.id === id \? null : one\)\);\s*setNewMessages\(\(was\) => was\.filter\(\(one\) => one\.id !== id\)\);\s*setMissed\(\(one\) => \(one\?\.id === id \? null : one\)\);/,
     );
-    expect(page).toContain(
-      'setMissed((one) => (one?.id === id ? null : one));\n    const snapshot = sentSnapshot(message, id);\n    let stop = true;',
+    const stopCountdown = page.slice(
+      page.indexOf('const stopCountdown ='),
+      page.indexOf('const stopped ='),
     );
+    expect(stopCountdown).toContain('setMissed((one) => (one?.id === id ? null : one));');
     expect(page).not.toMatch(/setSent\(null\);\n\s*setMissed\(null\);/);
   });
 

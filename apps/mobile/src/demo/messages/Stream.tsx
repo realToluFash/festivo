@@ -520,12 +520,12 @@ export function CountdownLine({
   );
 }
 
-export function SendingLine({ soFar, of }: { soFar: number; of: number }) {
+export function SendingLine({ reach }: { reach?: { soFar: number; of: number } }) {
   return (
     <View style={styles.sending}>
       <TurningMark side={18} />
       <Text size={14} weight="semibold" style={styles.figures}>
-        {`${W.sending} · ${say.soFar(soFar, of)}`}
+        {reach == null ? W.sending : `${W.sending} · ${say.soFar(reach.soFar, reach.of)}`}
       </Text>
     </View>
   );

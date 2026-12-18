@@ -1,4 +1,5 @@
 import { ApiError, type AgencyQuote, type PlanComparison } from '@soirely/api-client';
+import { formatLongDate } from '@soirely/domain';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,12 +8,12 @@ import { Ask } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { money } from './planAndBilling.ts';
 import { ChangeList } from './PlanAsk.tsx';
-import { longDay, planName } from './planChange.ts';
+import { planName } from './planChange.ts';
 import { isRenewalConflict } from './renewal.ts';
 
 type QuoteState =
   | { kind: 'loading' | 'unavailable' | 'refused' | 'renewing' }
-  | { kind: 'ready'; quote: AgencyQuote; previous?: AgencyQuote };
+  | { kind: 'ready'; quote: AgencyQuote; comparison: PlanComparison; previous?: AgencyQuote };
 
 const DAY_MS = 86_400_000;
 
@@ -25,7 +26,7 @@ export function AgencyAsk({
   onUpdate,
 }: {
   organisation: { id: string; name: string };
-  comparison: PlanComparison;
+  comparison: PlanComparison | null;
   interval: 'month' | 'year';
   onKeep: () => void;
   onRenewing: () => void;
@@ -47,8 +48,11 @@ export function AgencyAsk({
 
   useEffect(() => {
     let live = true;
-    api.agencyPreview(organisation.id, interval).then(
-      (quote) => live && setState({ kind: 'ready', quote }),
+    Promise.all([
+      api.agencyPreview(organisation.id, interval),
+      comparison ?? api.planComparison(organisation.id),
+    ]).then(
+      ([quote, plans]) => live && setState({ kind: 'ready', quote, comparison: plans }),
       (error: unknown) =>
         live &&
         setState({
@@ -59,7 +63,7 @@ export function AgencyAsk({
     return () => {
       live = false;
     };
-  }, [attempt, interval, organisation.id]);
+  }, [attempt, comparison, interval, organisation.id]);
 
   if (state.kind === 'renewing') {
     return (
@@ -100,20 +104,21 @@ export function AgencyAsk({
     );
   }
 
-  const quote = state.kind === 'ready' ? state.quote : null;
-  const previous = state.kind === 'ready' ? state.previous : undefined;
+  const ready = state.kind === 'ready' ? state : null;
+  const quote = ready?.quote ?? null;
+  const previous = ready?.previous;
   const amount = (minor: number, currency: string) => money(minor, currency, locale);
-  const date = (at: string) => longDay(at, locale);
+  const date = (at: string) => formatLongDate(at, locale);
 
   const confirm = () => {
-    if (quote == null || sending) return;
+    if (ready == null || sending) return;
     setSending(true);
     api
-      .confirmAgency(organisation.id, interval, quote)
+      .confirmAgency(organisation.id, interval, ready.quote)
       .then(
         (answer) => {
           if (answer.status === 'changed')
-            setState({ kind: 'ready', quote: answer.preview, previous: quote });
+            setState({ ...ready, quote: answer.preview, previous: ready.quote });
           else setState({ kind: 'unavailable' });
         },
         (error: unknown) => {
@@ -129,11 +134,12 @@ export function AgencyAsk({
   const changed =
     quote != null && previous != null ? quoteChanges(previous, quote, amount, date) : [];
   const tax = quote == null ? 0 : quote.due - quote.dueBeforeTax;
-  const taxName = t(`planAndBilling.taxNames.${comparison.tax.name}`);
+  const plans = ready?.comparison ?? comparison;
+  const taxName = plans == null ? '' : t(`planAndBilling.taxNames.${plans.tax.name}`);
   const next =
     quote == null
       ? ''
-      : comparison.tax.shown === 'plus'
+      : plans?.tax.shown === 'plus'
         ? t('planAndBilling.compare.plusTax', {
             price: amount(quote.nextBeforeTax, quote.currency),
             tax: taxName,
@@ -180,7 +186,7 @@ export function AgencyAsk({
             </p>
             <p>
               {t(
-                comparison.tax.shown === 'plus'
+                plans?.tax.shown === 'plus'
                   ? 'planAndBilling.compare.taxAdded'
                   : 'planAndBilling.compare.taxIn',
                 {
@@ -212,7 +218,9 @@ export function AgencyAsk({
             </p>
           </>
         )}
-        <ChangeList organisation={organisation} comparison={comparison} plan="agency" />
+        {plans != null && (
+          <ChangeList organisation={organisation} comparison={plans} plan="agency" />
+        )}
       </div>
     </Ask>
   );

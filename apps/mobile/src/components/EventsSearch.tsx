@@ -45,6 +45,7 @@ import { tokens } from '../theme/tokens.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, type Picking, PickerLayer, pick } from './MomentPick.tsx';
+import { HeldAbove } from './OfflineScrollHold.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -960,7 +961,7 @@ export function SearchRow({
   const [held, setHeld] = useState(false);
 
   return (
-    <View style={styles.searchBlock}>
+    <HeldAbove style={styles.searchBlock}>
       <View
         style={[styles.searchRow, held && styles.held]}
         pointerEvents={held ? 'none' : 'auto'}
@@ -977,7 +978,7 @@ export function SearchRow({
           {t('eventsSearch.searchOff')}
         </Text>
       )}
-    </View>
+    </HeldAbove>
   );
 }
 

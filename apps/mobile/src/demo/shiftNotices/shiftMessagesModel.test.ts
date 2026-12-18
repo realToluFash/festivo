@@ -50,7 +50,7 @@ describe('a change to the shift (S2)', () => {
     expect(messageOf('several', 'push').lines).toEqual([
       'Your start time is now 15:00 (was 17:00).',
       'Your job is now Runner (was Waiter).',
-      'The venue is now The Landmark (was Eko Hotel).',
+      'The venue is now The Ashcombe Rooms (was The Kestrel Hotel).',
     ]);
   });
 
@@ -172,10 +172,10 @@ describe('the reminder the day before (S3)', () => {
   it('states its date, never tomorrow', () => {
     expect(messageOf('reminder', 'push')).toMatchObject({
       title: 'Your shift starts Saturday, Oct 17 at 17:00 · Adaeze & Tunde’s wedding',
-      lines: ['Waiter at The Landmark.'],
+      lines: ['Waiter at The Ashcombe Rooms.'],
     });
     expect(messageOf('reminder', 'sms').text).toBe(
-      `Ire Events: your shift at Adaeze & Tunde’s wedding starts on Saturday, Oct 17 at 17:00, at The Landmark. Job: Waiter. Your shift page: ${LINK}`,
+      `Ire Events: your shift at Adaeze & Tunde’s wedding starts on Saturday, Oct 17 at 17:00, at The Ashcombe Rooms. Job: Waiter. Your shift page: ${LINK}`,
     );
     expect(messageOf('reminder', 'whatsApp').button).toBe(MY_SHIFT);
     for (const channel of CHANNELS)

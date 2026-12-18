@@ -157,6 +157,7 @@ function firstFocus(start: GuestsStart): string[] {
   if (pane.kind === 'guest' && pane.note === 'backOnList') return ['guest-heading'];
   if (pane.kind === 'edit') {
     if (pane.start.conflict === true) return ['conflict'];
+    if (pane.start.refusedAt != null) return ['conflict', 'recovery'];
     if (pane.start.duplicate === true) return ['duplicate'];
     return [pane.start.at ?? 'name'];
   }
@@ -973,7 +974,13 @@ function GuestsPage({
                       asked={!paused && asked.has(paneGuest.id)}
                       askFailed={start.askFailed}
                       reminds={reminds}
-                      erase={paneGuest.id === EMEKA.id ? erase : null}
+                      erase={
+                        paneGuest.id === EMEKA.id
+                          ? erase
+                          : paneGuest.erased === true
+                            ? 'erased'
+                            : null
+                      }
                       erasedLine={erasedLine(locale, zoneFor(their.viewer))}
                       theirData={
                         paneGuest.id === EMEKA.id &&
@@ -1014,6 +1021,14 @@ function GuestsPage({
                         tell(GW.saved);
                         focus('edit');
                       }}
+                      onUnchanged={() => {
+                        setDirty(false);
+                        setPane({ kind: 'guest', id: paneGuest.id });
+                        focus('edit');
+                      }}
+                      onLatest={(latest) =>
+                        setList((was) => was.map((one) => (one.id === latest.id ? latest : one)))
+                      }
                     />
                   )}
                   {pane.kind === 'record' && paneGuest != null && (

@@ -9,6 +9,7 @@ import type {
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { orderPlanFeatures } from '../../../planFeatures.ts';
 import { money, size } from './planAndBilling.ts';
 
 export const LIMITS = [
@@ -31,8 +32,8 @@ const MET: Readonly<Record<string, LimitKey>> = {
 
 /** The first plan that allows more of the limit that was met, as a refusal or its email's link names it (sc-100169); Enterprise itself from a locked Enterprise page (sc-72241); null for any other word. */
 export function roomierPlan(comparison: PlanComparison, met: string | null): Plan | null {
-  if (met === 'enterprise') {
-    return comparison.plans.find((one) => one.plan === 'enterprise')?.plan ?? null;
+  if (met === 'solo' || met === 'agency' || met === 'enterprise') {
+    return comparison.plans.find((one) => one.plan === met)?.plan ?? null;
   }
 
   const key = met == null ? undefined : MET[met];
@@ -249,7 +250,9 @@ export function changeLines(
   }
   if (changes.adds.length > 0) {
     lines.push(
-      t('planAndBilling.compare.adds', { names: list(changes.adds.map(feature), locale) }),
+      t('planAndBilling.compare.adds', {
+        names: list(orderPlanFeatures(changes.adds).map(feature), locale),
+      }),
     );
   }
 

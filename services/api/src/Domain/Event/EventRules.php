@@ -25,6 +25,8 @@ final readonly class EventRules
 {
     private const string LOCAL_TIME = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/';
 
+    private const string UTC_TIME = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/';
+
     public function __construct(
         private TranslatorInterface $translator,
         private VenueResolver $venueResolver,
@@ -41,11 +43,12 @@ final readonly class EventRules
      *
      * @return array{name: string, type: EventType, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, currency: string, venue?: ?Venue, arrivalNote?: ?string, hosts?: list<string>, replyBy?: ?DateTimeImmutable}
      */
-    public function check(array $fields, User $by, ?string $held = null, ?Venue $heldVenue = null): array
+    public function check(array $fields, User $by, ?string $held = null, ?Venue $heldVenue = null, ?DateTimeZone $savedZone = null): array
     {
         $name = Str\trim($fields['name'] ?? '');
         $currency = Str\uppercase(Str\trim($fields['currency']));
-        $zone = AccountTimeZone::canonical(Str\trim($fields['timeZone']));
+        $zoneName = $savedZone?->getName() ?? AccountTimeZone::canonical(Str\trim($fields['timeZone']));
+        $zone = null === $zoneName ? null : new DateTimeZone($zoneName);
         $violations = [];
 
         if ('' === $name) {
@@ -60,8 +63,8 @@ final readonly class EventRules
             $violations[] = $this->violation('type', 'validation.event_type_required');
         }
 
-        $startsAt = $this->wallClock($fields['startsAt'], 'startsAt', 'validation.event_start_required', $violations);
-        $endsAt = $this->wallClock($fields['endsAt'], 'endsAt', 'validation.event_end_required', $violations);
+        $startsAt = $this->scheduleTime($fields['startsAt'], 'startsAt', 'validation.event_start_required', $violations, $zone, null !== $savedZone);
+        $endsAt = $this->scheduleTime($fields['endsAt'], 'endsAt', 'validation.event_end_required', $violations, $zone, null !== $savedZone);
 
         if (null === $zone) {
             $violations[] = $this->violation('timeZone', 'validation.timezone_invalid');
@@ -96,9 +99,6 @@ final readonly class EventRules
         $replyBy = Iter\contains_key($fields, 'replyBy') ? $this->day($fields['replyBy'], $violations) : null;
 
         if (null !== $zone && null !== $startsAt && null !== $endsAt) {
-            $startsAt = LocalTimeResolver::resolve($startsAt, new DateTimeZone($zone));
-            $endsAt = LocalTimeResolver::resolve($endsAt, new DateTimeZone($zone));
-
             if ($endsAt < $startsAt) {
                 $violations[] = $this->violation('endsAt', 'validation.event_end_before_start');
             }
@@ -203,6 +203,22 @@ final readonly class EventRules
         }
 
         return $parsed;
+    }
+
+    /**
+     * @param list<array{propertyPath: string, message: string, code: string}> $violations
+     */
+    private function scheduleTime(?string $typed, string $path, string $missing, array &$violations, ?DateTimeZone $zone, bool $allowUtcInstants): ?DateTimeImmutable
+    {
+        $value = Str\trim($typed ?? '');
+        $utc = $allowUtcInstants && Regex\matches($value, self::UTC_TIME);
+        $parsed = $this->wallClock($utc ? Str\strip_suffix($value, 'Z') : $value, $path, $missing, $violations);
+
+        if (null === $parsed || null === $zone) {
+            return $parsed;
+        }
+
+        return $utc ? $parsed->setTimezone($zone) : LocalTimeResolver::resolve($parsed, $zone);
     }
 
     /**

@@ -104,14 +104,17 @@ final readonly class HardLimits implements HardLimitsInterface
     {
         $organisation = $event->getOrganisation();
         [$plan, $allowance] = $this->allowance($organisation, CatalogueLimit::GuestsPerEvent);
+        $raised = $this->raisedMember($organisation, CatalogueLimit::GuestsPerEvent, $allowance);
+        $onContract = $this->onContract($organisation);
 
         return [
             'plan' => $plan->value,
             'allowed' => $allowance->amount,
             'people' => $this->guestRepository->countPeople($event),
-            'raised' => $this->raisedMember($organisation, CatalogueLimit::GuestsPerEvent, $allowance),
+            'raised' => $raised,
             'organisationId' => $organisation->getId()->toRfc4122(),
-            'onContract' => $this->onContract($organisation),
+            'onContract' => $onContract,
+            ...$this->peopleCapacity($organisation, null !== $raised || $onContract),
         ];
     }
 
@@ -246,6 +249,10 @@ final readonly class HardLimits implements HardLimitsInterface
     {
         $raised = $this->raisedMember($organisation, $limit, $allowance);
         $parameters = ['limit' => $allowance->amount ?? 0, 'count' => $extra['adding'] ?? $used, 'plan' => $plan->label($this->translator)];
+        $members = $this->members($organisation, $limit, $plan, $used, $allowance);
+        $lift = null === $raised && !$members['onContract']
+            ? $this->limitLift($organisation, $limit, $used + Type\int()->coerce($extra['adding'] ?? 1))
+            : null;
 
         return new ApiException(
             ErrorCode::PlanLimitReached,
@@ -256,8 +263,40 @@ final readonly class HardLimits implements HardLimitsInterface
                     'planLimit' => $raised['planAllowed'],
                     'until' => $raised['until'],
                 ]),
-            members: [...$this->members($organisation, $limit, $plan, $used, $allowance), 'raised' => $raised, ...$extra],
+            members: [
+                ...$members,
+                'raised' => $raised,
+                'lift' => $lift,
+                ...(CatalogueLimit::GuestsPerEvent === $limit
+                    ? $this->peopleCapacity($organisation, null !== $raised || $members['onContract'])
+                    : []),
+                ...$extra,
+            ],
         );
+    }
+
+    /** @return array{ceiling: int, higherAllowances: list<array{plan: string, allowed: ?int}>} */
+    private function peopleCapacity(Organisation $organisation, bool $fixed): array
+    {
+        $options = [];
+        if (!$fixed) {
+            $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+            $options = $this->catalogue->soldTo($subscription)->higherAllowances($subscription->getPlan(), CatalogueLimit::GuestsPerEvent);
+        }
+
+        return ['ceiling' => self::EVENT_CAPACITY, 'higherAllowances' => $options];
+    }
+
+    /** @return ?array{plan: string, allowed: ?int} */
+    public function limitLift(Organisation $organisation, CatalogueLimit $limit, int $needed): ?array
+    {
+        if (CatalogueLimit::GuestsPerEvent === $limit && $needed > self::EVENT_CAPACITY) {
+            return null;
+        }
+
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+
+        return $this->catalogue->soldTo($subscription)->limitLift($subscription->getPlan(), $limit, $needed);
     }
 
     /** @return ?array{planAllowed: int, endsAt: string, until: string} */

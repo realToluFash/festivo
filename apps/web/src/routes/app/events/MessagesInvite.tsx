@@ -24,7 +24,7 @@ import {
 } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { WholeWords } from './WholeWords.tsx';
-import { remindersFigure, remindersTextsOffer } from './makeLiveOffer.ts';
+import { remindersFigure, remindersTextsOffer, remindersWhatsAppOffer } from './makeLiveOffer.ts';
 import { RemindersTick } from './RemindersTick.tsx';
 import { type InviteStep, type Unreachable } from './messagesInvite.ts';
 import './messagesInvite.css';
@@ -169,6 +169,16 @@ export function inviteRemindersOffer(
   return remindersTextsOffer(check, creditLinesShown(check, channels));
 }
 
+/** Reminders to answer by WhatsApp as the check shows it (sc-181859): its checkbox while off, its figure alone once on. */
+export function inviteRemindersWhatsApp(
+  check: GuestMessageCheck,
+  channels: readonly GuestMessageChannel[],
+): { credits: number; noEmail: number; on: boolean } | null {
+  return channels.includes('whatsapp')
+    ? remindersWhatsAppOffer(check, creditLinesShown(check, channels))
+    : null;
+}
+
 /** The invitation's check (sc-3971), as B's card with an invitation's differences: no sentence about their page, who already has it under the title, who can't be reached, and no Later…; or why it cannot go at all. */
 export function InviteCard({
   step,
@@ -178,6 +188,8 @@ export function InviteCard({
   untold,
   ticked,
   onTick,
+  whatsAppTicked,
+  onWhatsAppTick,
   onAgain,
   onSeeAll,
   onChannels,
@@ -188,6 +200,8 @@ export function InviteCard({
   again: boolean;
   ticked: boolean;
   onTick: (ticked: boolean) => void;
+  whatsAppTicked: boolean;
+  onWhatsAppTick: (ticked: boolean) => void;
   channels: readonly GuestMessageChannel[];
   event: { id: string; organisationId: string; timeZone: string };
   untold: (one: GuestMessageCheck['cantBeTold'][number]) => string;
@@ -312,6 +326,7 @@ export function InviteCard({
   const whatsApp = channels.includes('whatsapp');
   const reminders = remindersFigure(check, creditLinesShown(check, channels));
   const offer = inviteRemindersOffer(check, channels);
+  const whatsAppOffer = inviteRemindersWhatsApp(check, channels);
   const open = step.kind === 'check' ? step.seeAll : null;
 
   return (
@@ -454,6 +469,20 @@ export function InviteCard({
               ticked={ticked}
               onTick={onTick}
               disabled={step.kind === 'sending'}
+            />
+          )}
+          {whatsAppOffer?.on === true && (
+            <p className="mg-credits" data-testid="invite-reminders-whatsapp">
+              {t('eventMessages.remindersWhatsApp.credits', { count: whatsAppOffer.credits })}
+            </p>
+          )}
+          {whatsAppOffer?.on === false && (
+            <RemindersTick
+              offer={whatsAppOffer}
+              ticked={whatsAppTicked}
+              onTick={onWhatsAppTick}
+              disabled={step.kind === 'sending'}
+              channel="whatsapp"
             />
           )}
         </>

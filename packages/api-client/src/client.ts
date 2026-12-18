@@ -105,11 +105,13 @@ import {
   asImportReversed,
   asImportRun,
   type GuestRoom,
+  higherAllowancesOf,
   type PageNeeds,
   type PlaceChoice,
   type PlaceNeeds,
   type RecordedReplyInput,
   type TaggedGuest,
+  type WhatsAppAnswerLink,
   type WhatsAppConsentHow,
   type WhatsAppShown,
 } from './guests.ts';
@@ -453,6 +455,7 @@ import {
   asPlanComparison,
   asPublicPricing,
   asUpgradePreview,
+  isPlan,
 } from './planChange.ts';
 import {
   type InvoiceFilter,
@@ -934,8 +937,9 @@ export interface Organisation {
   plan: Plan;
   /** Any member reads it; who pays is `GET /api/orgs/{id}/billing-account`, with billing.read (sc-3927). */
   subscription: OrganisationSubscription;
-  /** What the plan switches on, such as `enquiries` (sc-31226): a feature not listed is shown nowhere. */
+  /** What the plan switches on, such as `enquiries`. */
   features: string[];
+  enquiriesAvailableOn?: Plan | null;
   /** When Soirely support stopped its messages to guests, staff and clients (sc-156159); null while they go. Every Send is refused `messages_stopped` meanwhile. */
   messagesStoppedAt?: string | null;
 }
@@ -1150,6 +1154,7 @@ export interface OrganisationEvent {
   startsAt: string;
   endsAt: string;
   timeZone: string;
+  timeZoneFallback?: true;
   /** The calendar dates in `timeZone` the event touches, at least 1; an end at 00:00 does not touch the new date (sc-98). */
   dayCount: number;
   currency: string;
@@ -1287,7 +1292,9 @@ export interface PickedAddress extends VenueAddress {
   timeZone: string | null;
 }
 
-/** What an edit sends: any of the fields, those left out keep their value (sc-3587); `hosts` is the whole list (sc-6713). */
+/** Omitted fields keep their value (sc-3587). `hosts` replaces the whole list (sc-6713).
+ * Omit `timeZone` to send either `startsAt` or `endsAt` as a UTC instant ending in `Z`.
+ * Sending a `Z` timestamp with `timeZone` returns 422. */
 export type EventChanges = Partial<NewEvent>;
 
 /** An event with its `ETag`, which an edit sends back as `If-Match`. */
@@ -3083,10 +3090,33 @@ export class ApiClient {
   }
 
   /** Ask an owner: how many owners were emailed the link to Compare plans, which can be none (sc-100169). */
-  async askOwners(organisationId: string, limit: HardLimitKey, eventId?: string): Promise<number> {
+  async askOwners(
+    organisationId: string,
+    limit: HardLimitKey,
+    eventId?: string,
+    needed?: number,
+  ): Promise<number> {
     const body = await this.post<{ owners?: unknown }>(
       `/api/orgs/${encodeURIComponent(organisationId)}/plan-asks`,
-      eventId == null ? { limit } : { limit, eventId },
+      { limit, eventId, needed },
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  async askOwnersForEnquiries(organisationId: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/enquiries/plan-asks`,
+      {},
+    );
+
+    return typeof body.owners === 'number' ? body.owners : 0;
+  }
+
+  async askOwnersForMargin(eventId: string): Promise<number> {
+    const body = await this.post<{ owners?: unknown }>(
+      `/api/events/${encodeURIComponent(eventId)}/budget/margin/plan-asks`,
+      {},
     );
 
     return typeof body.owners === 'number' ? body.owners : 0;
@@ -5908,6 +5938,14 @@ export class ApiClient {
     );
   }
 
+  /** Reminders to answer also by WhatsApp (sc-181859): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchAnswerReminderWhatsApp(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders/whatsapp`,
+      { on },
+    );
+  }
+
   /** Before you come on or off (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
   async switchBeforeYouCome(eventId: string, on: boolean): Promise<AutomaticMessages> {
     return this.put<AutomaticMessages>(
@@ -6110,6 +6148,7 @@ export class ApiClient {
     key: string,
     rates: string | null = null,
     remindersBySms = false,
+    remindersByWhatsApp = false,
   ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
@@ -6118,6 +6157,7 @@ export class ApiClient {
         goes: 'now',
         ...(rates == null ? {} : { rates }),
         ...(remindersBySms ? { remindersBySms } : {}),
+        ...(remindersByWhatsApp ? { remindersByWhatsApp } : {}),
       },
       { headers: { 'Idempotency-Key': key } },
     );
@@ -7791,6 +7831,8 @@ export class ApiClient {
       plan: typeof body?.plan === 'string' ? body.plan : '',
       allowed: typeof body?.allowed === 'number' ? body.allowed : null,
       people: typeof body?.people === 'number' ? body.people : 0,
+      ...(typeof body?.ceiling === 'number' ? { ceiling: body.ceiling } : {}),
+      higherAllowances: higherAllowancesOf(body?.higherAllowances),
       organisationId: typeof body?.organisationId === 'string' ? body.organisationId : null,
       onContract: body?.onContract === true,
     };
@@ -8584,7 +8626,7 @@ export class ApiClient {
     await this.post<undefined>('/api/guest-links/messages/seen', { token, messages });
   }
 
-  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and `coming` for a household's named guest's own toggle (sc-5223), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 422 `guest_not_household` for `coming` false from a guest who isn't a household, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
+  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), `whatsAppLink` for one sent from a WhatsApp invitation's or reminder's Yes button (sc-46343, sc-187551), `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and `coming` for a household's named guest's own toggle (sc-5223), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 422 `guest_not_household` for `coming` false from a guest who isn't a household, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
   async sendGuestAnswer(
     token: string,
     answer: GuestAnswer,
@@ -8594,6 +8636,7 @@ export class ApiClient {
     emailLink = false,
     whatsApp: WhatsAppShown | null = null,
     coming: boolean | null = null,
+    whatsAppLink: WhatsAppAnswerLink | null = null,
   ): Promise<GuestPage> {
     return this.guestPageOf(
       await this.post<unknown>(
@@ -8606,6 +8649,8 @@ export class ApiClient {
           ...(needs == null ? {} : { needs }),
           ...(unnamed.length === 0 ? {} : { unnamed }),
           ...(emailLink ? { emailLink } : {}),
+          ...(whatsAppLink === 'invitation' ? { whatsAppLink: true } : {}),
+          ...(whatsAppLink === 'reminder' ? { whatsAppReminderLink: true } : {}),
           ...(whatsApp == null ? {} : { whatsApp }),
         },
         { anonymous: true },
@@ -10752,6 +10797,9 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
   )
     return null;
 
+  const usableZone =
+    typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : null;
+
   return {
     id: candidate.id as string,
     organisationId: candidate.organisationId as string,
@@ -10763,7 +10811,9 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     status,
     startsAt: candidate.startsAt as string,
     endsAt: candidate.endsAt as string,
-    timeZone: typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : 'UTC',
+    ...(usableZone == null
+      ? { timeZone: 'UTC', timeZoneFallback: true }
+      : { timeZone: usableZone }),
     dayCount,
     currency: candidate.currency as string,
     cover,
@@ -11200,11 +11250,14 @@ function asOrganisation(raw: unknown): Organisation | null {
     timezone: candidate.timezone as string,
     contactAddress: candidate.contactAddress as string,
     locale: candidate.locale as string,
-    plan: candidate.plan === 'enterprise' ? 'enterprise' : 'free',
+    plan: isPlan(candidate.plan) ? candidate.plan : 'free',
     subscription: subscriptionFrom(candidate.subscription),
     features: Array.isArray(candidate.features)
       ? candidate.features.filter((feature): feature is string => typeof feature === 'string')
       : [],
+    ...(isPlan(candidate.enquiriesAvailableOn)
+      ? { enquiriesAvailableOn: candidate.enquiriesAvailableOn }
+      : {}),
     messagesStoppedAt:
       typeof candidate.messagesStoppedAt === 'string' ? candidate.messagesStoppedAt : null,
   };

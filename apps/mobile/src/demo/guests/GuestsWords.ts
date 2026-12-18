@@ -152,6 +152,21 @@ export const W = {
     'Pick one person or many. Soirely takes only their name, one number and one email.',
   orType: 'or type their details',
   notAdded: 'Not added. Nothing was saved. Try again.',
+  // sc-190497: Add guest when its answer was lost, proposed to [en]
+  checkAgain: 'Check again',
+  sendAgain: 'Send again',
+  checkingLine: 'Your details are kept. Nothing is sent again while it checks.',
+  unconfirmedLine:
+    'Your details are kept. Check again before you add anyone, so nobody is added twice.',
+  sendAgainLine: 'Send again sends these same details once. If they were added, nothing changes.',
+  whatYouSent: 'What you sent',
+  leaveHeldTitle: 'Leave before it is confirmed?',
+  stay: 'Stay',
+  leave: 'Leave',
+  checkDemoTitle: 'Demo only: how Soirely answers',
+  answerAdded: 'It was added',
+  answerRefused: 'It was refused',
+  answerUnknown: 'No answer',
   addAnyway: 'Add anyway',
   choosePeople: 'Choose people',
   searchContacts: 'Search contacts',
@@ -251,6 +266,33 @@ export const W = {
 
 export type { ReplyKind };
 
+/** sc-1291, sc-46343 and sc-187551: where a dated reply came from; none is the guest's page itself. */
+export type ReplyVia =
+  | 'emailLink'
+  | 'whatsAppButton'
+  | 'whatsAppLink'
+  | 'whatsAppReminderButton'
+  | 'whatsAppReminderLink';
+
+/** sc-187551: the reply row in Spanish, the longest of the four translations of its dated source. */
+export const SAY_ES = {
+  reply: {
+    coming: 'Viene',
+    maybe: 'Por confirmar',
+    notcoming: 'No viene',
+    held: 'En espera',
+    noreply: 'Sin respuesta',
+    notyet: 'Sin invitar',
+    walkin: 'En la puerta',
+  } satisfies Record<ReplyKind | 'walkin', string>,
+  repliedOn: (date: string) => `respondió el ${date}`,
+  emailLink: 'desde el enlace del correo',
+  whatsAppButton: 'desde el botón de WhatsApp',
+  whatsAppLink: 'desde el enlace de WhatsApp',
+  whatsAppReminderButton: 'desde el botón del recordatorio de WhatsApp',
+  whatsAppReminderLink: 'desde el enlace del recordatorio de WhatsApp',
+};
+
 /** One word for one state, on the row, the group, the filter, the tag and the counts: the guest's own (pm, 7 Nov). */
 export const REPLY_WORD: Record<ReplyKind | 'walkin', string> = {
   coming: 'Coming',
@@ -305,6 +347,8 @@ export const say = {
   emailLink: 'from the email link',
   whatsAppButton: 'from the WhatsApp button',
   whatsAppLink: 'from the WhatsApp link',
+  whatsAppReminderButton: 'from the WhatsApp reminder button',
+  whatsAppReminderLink: 'from the WhatsApp reminder link',
   askedBy: (date: string) => `asked to decide by ${date}`,
   willBeAskedAgain: (date: string) => `will be asked again ${date}`,
   askedAgain: (date: string) => `asked again ${date}`,
@@ -374,6 +418,11 @@ export const say = {
   flaggedLine: (name: string) =>
     `Someone who opened ${name}’s link told us it was not meant for them. The reply is unchanged. Replace the link so the old one stops working, then send ${name} the new one.`,
   added: (name: string) => `${name} added.`,
+  checking: (name: string) => `Checking whether ${name} was added…`,
+  sendingAgain: (name: string) => `Sending ${name} again…`,
+  unconfirmed: (name: string) => `Could not confirm whether ${name} was added`,
+  leaveHeldLine: (name: string) =>
+    `Soirely could not confirm whether ${name} was added. Look for them on Guests before you add them again.`,
   tooShort: (country: string) =>
     `That number looks too short for ${country}. Check it and try again.`,
   tooLong: (country: string) =>

@@ -31,6 +31,11 @@ export const NEW_STATES = [
   'newPhotoRefused',
   'newZone',
   'newZoneVenue',
+  'newLagos',
+  'newLagosZone',
+  'newLagosCurrency',
+  'newAden',
+  'newZoneUnlisted',
 ] as const;
 export type NewState = (typeof NEW_STATES)[number];
 
@@ -59,7 +64,7 @@ export interface NewTyped {
   currency: string;
 }
 
-export const ORG_DEFAULTS = { timeZone: 'Africa/Lagos', currency: 'NGN' };
+export const ORG_DEFAULTS = { timeZone: 'Europe/London', currency: 'GBP' };
 
 export const BLANK: NewTyped = {
   name: '',
@@ -88,9 +93,9 @@ export const FILLED: NewTyped = {
   described: '',
   start: { date: '2027-03-13', time: '14:00' },
   end: { date: '2027-03-13', time: '23:00' },
-  venueName: 'Eko Hotel',
-  venueAddress: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-  note: 'Use the hotel’s main entrance on Adetokunbo Ademola Street. Parking is in the hotel’s car park.',
+  venueName: 'The Ashcombe Rooms',
+  venueAddress: '14 Wrenfield Square, London W1',
+  note: ARRIVAL_NOTE,
   ...ORG_DEFAULTS,
 };
 
@@ -115,11 +120,6 @@ const SKIPPED: NewTyped = {
   hosts: [{ key: 0, name: 'Ireti Adeyemi' }],
   start: { date: '2027-03-28', time: '01:30' },
   end: { date: '2027-03-28', time: '05:00' },
-  venueName: 'The Landmark',
-  venueAddress: '222 Marylebone Road, London NW1 6JQ',
-  note: ARRIVAL_NOTE,
-  timeZone: 'Europe/London',
-  currency: 'GBP',
 };
 
 export const MOVED: NewTyped = {
@@ -130,6 +130,11 @@ export const MOVED: NewTyped = {
 
 /** A venue's zone as Google's Time Zone API spells it, a link the time zone list does not carry (sc-125903). */
 export const VENUE_SPELLING = 'Asia/Calcutta';
+
+/** sc-190508's examples: a zone the list names, and one it lacks, shown by the last part of its ID. */
+export const LAGOS = { timeZone: 'Africa/Lagos', currency: 'NGN' };
+export const ADEN = 'Asia/Aden';
+export const UNLISTED_ZONE = 'America/Argentina/Rio_Gallegos';
 
 export function typedFor(state: NewState | null): NewTyped {
   switch (state) {
@@ -147,6 +152,14 @@ export function typedFor(state: NewState | null): NewTyped {
       return { ...FILLED, photo: true };
     case 'newZoneVenue':
       return { ...FILLED, timeZone: VENUE_SPELLING };
+    case 'newLagos':
+    case 'newLagosZone':
+    case 'newLagosCurrency':
+      return { ...FILLED, ...LAGOS };
+    case 'newAden':
+      return { ...FILLED, timeZone: ADEN };
+    case 'newZoneUnlisted':
+      return { ...FILLED, timeZone: UNLISTED_ZONE };
     default:
       return FILLED;
   }

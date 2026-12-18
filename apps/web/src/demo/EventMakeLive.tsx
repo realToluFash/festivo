@@ -53,6 +53,7 @@ export function MakeLiveAsk({
   const [blank, setBlank] = useState(first.at === 'ask' && first.blank);
   const [refusals, setRefusals] = useState(0);
   const [ticked, setTicked] = useState(false);
+  const [whatsAppTicked, setWhatsAppTicked] = useState(false);
   const asking = phase.at === 'ask' || phase.at === 'making';
   const told = phase.at === 'told' ? phase.why : null;
   const busy = phase.at === 'making' || phase.at === 'sending';
@@ -164,6 +165,14 @@ export function MakeLiveAsk({
                   tick={cost.tick}
                   ticked={ticked}
                   onTick={setTicked}
+                  disabled={phase.at === 'sending'}
+                />
+              )}
+              {cost.whatsAppTick != null && (
+                <RemindersTickBox
+                  tick={cost.whatsAppTick}
+                  ticked={whatsAppTicked}
+                  onTick={setWhatsAppTicked}
                   disabled={phase.at === 'sending'}
                 />
               )}

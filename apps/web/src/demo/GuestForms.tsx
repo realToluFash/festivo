@@ -23,6 +23,7 @@ import {
   namedIn,
   phoneShown,
   placeName,
+  placeNames,
   placesTo,
   removePlaceName,
   sameName,
@@ -45,6 +46,8 @@ import { GW, HOW_TOLD, type HowTold, REPLY_WORDS } from './guestsWords.ts';
 import { NEEDS_FIELDS, NO_NEEDS, NW } from './guestNeeds.ts';
 import { NeedsSection } from './GuestNeeds.tsx';
 import { useLater } from '../useLater.ts';
+import { openingOf } from './erasedRecovery.ts';
+import { useErasedRecovery } from './GuestsRecovery.tsx';
 import { GroupField } from './GuestGroups.tsx';
 import { RMW, companionArrived } from './guestRemove.ts';
 import type { GuestGroup } from './guestGroups.ts';
@@ -267,13 +270,7 @@ function CompanionFields({
     onChange({ companions: step.companions });
   }
   const placeholder = (at: number) =>
-    host === ''
-      ? ''
-      : placeName(
-          host,
-          values.companions.map((one) => one.name),
-          at,
-        );
+    host === '' ? '' : placeName(host, placeNames(values.companions), at);
   const shownAt = (at: number) => {
     if (values.companions[at]?.erased === true) return GW.erasedGuest;
     const name = values.companions[at]?.name.trim() ?? '';
@@ -446,12 +443,7 @@ function CompanionFields({
                   aria-label={
                     companion.erased === true
                       ? GW.removeNamed(shown)
-                      : removePlaceName(
-                          host,
-                          values.companions.map((one) => one.name),
-                          at,
-                          shown,
-                        )
+                      : removePlaceName(host, placeNames(values.companions), at, shown)
                   }
                   onClick={() => {
                     const after = removeCompanion(values, at);
@@ -566,6 +558,8 @@ export function EditForm({
   onDirty,
   onCancel,
   onSave,
+  onUnchanged,
+  onLatest,
 }: {
   guest: Guest;
   list: readonly Guest[];
@@ -575,10 +569,24 @@ export function EditForm({
   onDirty: (dirty: boolean) => void;
   onCancel: () => void;
   onSave: (values: Values) => void;
+  onUnchanged: () => void;
+  onLatest: (guest: Guest) => void;
 }) {
   const later = useLater();
-  const [base] = useState(() => valuesOf(guest));
-  const [values, setValues] = useState<Values>(() => ({ ...base, ...start.values }));
+  const [opening] = useState(() => openingOf(guest, start));
+  const [base, setBase] = useState(opening.base);
+  const [values, setValues] = useState<Values>(opening.values);
+  const recovery = useErasedRecovery({
+    guest,
+    opening,
+    values,
+    base,
+    setValues,
+    setBase,
+    focus,
+    onLatest,
+    groups,
+  });
   const [tried, setTried] = useState(start.tried ?? false);
   const [duplicate, setDuplicate] = useState<'asked' | 'kept' | null>(
     start.duplicate === true ? 'asked' : null,
@@ -610,8 +618,16 @@ export function EditForm({
     if (next.name != null && duplicate === 'asked') setDuplicate(null);
   }
 
+  function send(): void {
+    setBusy(true);
+    later(SAVE_MS, () => {
+      if (recovery.refused()) setBusy(false);
+      else onSave(values);
+    });
+  }
+
   function save(): void {
-    if (busy || conflict) return;
+    if (busy || conflict || recovery.held) return;
     const found = linesOf(values, groups);
     const first = firstFailing(found);
 
@@ -621,23 +637,27 @@ export function EditForm({
       focus(first);
       return;
     }
+    if (recovery.recovered && !dirty) {
+      onUnchanged();
+      return;
+    }
     if (duplicate !== 'kept' && sameName(list, values.name, guest.id) != null) {
       setDuplicate('asked');
       focus('duplicate');
       return;
     }
     setFailed(false);
-    setBusy(true);
-    later(SAVE_MS, () => onSave(values));
+    send();
   }
 
   return (
     <div className="gs-form">
       <ColumnHead title={GW.editGuest}>
         <Verb label={GW.cancel} onClick={onCancel} />
-        <Verb label={GW.save} busy={busy} held={conflict} onClick={save} />
+        <Verb label={GW.save} busy={busy} held={conflict || recovery.held} onClick={save} />
       </ColumnHead>
       {failed && <Refused>{GW.notSaved}</Refused>}
+      {recovery.panel(!dirty)}
       <NeedsRefused lines={lines} />
       {conflict && (
         <Amber title={GW.conflict} focusKey="conflict">
@@ -687,8 +707,7 @@ export function EditForm({
               label={GW.saveAnyway}
               onClick={() => {
                 setDuplicate('kept');
-                setBusy(true);
-                later(SAVE_MS, () => onSave(values));
+                send();
               }}
             />
             <Pill
@@ -743,24 +762,28 @@ export function EditForm({
           onOpen={(open) => opened.toggle('guest', open)}
           onChange={(needs) => change({ needs })}
         />
-        <CompanionFields
-          host={values.name.trim()}
-          values={values}
-          said={said}
-          onChange={change}
-          onSaid={setSaid}
-          onAsk={setRemoving}
-          seated={(id) => seatedOf(guest, id)}
-          arrived={(id) => companionArrived(guest, id)}
-          focus={focus}
-          refusedStart={start.placesRefused === true}
-          needs={{ lines, open: opened.open, toggle: opened.toggle }}
-          guard={{
-            name: guest.name,
-            refuses: (next) => householdRefused(guest, next),
-            ...(start.householdRefused == null ? {} : { start: start.householdRefused }),
-          }}
-        />
+        {recovery.placesHidden ? (
+          <p className="gs-amber-line">{GW.erasedPlacesWait}</p>
+        ) : (
+          <CompanionFields
+            host={values.name.trim()}
+            values={values}
+            said={said}
+            onChange={change}
+            onSaid={setSaid}
+            onAsk={setRemoving}
+            seated={(id) => seatedOf(guest, id)}
+            arrived={(id) => companionArrived(guest, id)}
+            focus={focus}
+            refusedStart={start.placesRefused === true}
+            needs={{ lines, open: opened.open, toggle: opened.toggle }}
+            guard={{
+              name: guest.name,
+              refuses: (next) => householdRefused(guest, next),
+              ...(start.householdRefused == null ? {} : { start: start.householdRefused }),
+            }}
+          />
+        )}
       </div>
       {removing != null && asking != null && (
         <Ask

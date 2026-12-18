@@ -4,7 +4,7 @@ import {
   type SeatingPlan,
   chosenBy,
 } from '@soirely/api-client';
-import { CHAIR_RADIUS_CM, boxOf } from '@soirely/domain';
+import { CHAIR_RADIUS_CM, boxOf, seatedAt } from '@soirely/domain';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
@@ -24,6 +24,7 @@ import {
   seatRingsAt,
 } from '../../kit/seatingPresence.ts';
 import { CHAIRS_FROM_SCALE, chairPoints } from '../../kit/seatingRoom.ts';
+import { cardChairTargets } from '../../kit/seatingActs.ts';
 import { chairTarget } from '../../kit/seatingTap.ts';
 import { proposedChairSaid, proposedSeatsAt } from '../../kit/seatingProposed.ts';
 import { placeName, placeOccupancySaid, sectionWords } from '../../kit/seatingWords.ts';
@@ -31,7 +32,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { ProposedLine, SECTION_INK, presenceInk } from './SeatingMarks.tsx';
 import { hidden, placeShape } from './SeatingShapes.tsx';
-import { useProposedSeats } from './proposedSeats.ts';
+import { useChairWord, useProposedSeats } from './proposedSeats.ts';
 import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 
 const CARD_WIDTH = 212;
@@ -56,6 +57,7 @@ export function SeatingTables({
   top,
   rings,
   held,
+  picking,
   onTap,
   onTapChair,
 }: {
@@ -65,6 +67,7 @@ export function SeatingTables({
   top: number;
   rings: Readonly<Record<string, readonly ColleagueRing[]>>;
   held: SeatingChair | null;
+  picking: boolean;
   onTap: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
 }) {
@@ -108,7 +111,8 @@ export function SeatingTables({
             row={row}
             lit={lit.includes(row.id)}
             rings={rings[row.id] ?? NO_RINGS}
-            heldSeat={held?.id === row.id ? held.seat : null}
+            held={held}
+            picking={picking}
             onPress={() => onTap(row)}
             onChair={(seat) => onTapChair(row, seat)}
           />
@@ -153,7 +157,8 @@ function TableCard({
   row,
   lit,
   rings,
-  heldSeat,
+  held,
+  picking,
   onPress,
   onChair,
 }: {
@@ -161,7 +166,8 @@ function TableCard({
   row: ListRow;
   lit: boolean;
   rings: readonly ColleagueRing[];
-  heldSeat: number | null;
+  held: SeatingChair | null;
+  picking: boolean;
   onPress: () => void;
   onChair: (seat: number) => void;
 }) {
@@ -187,10 +193,10 @@ function TableCard({
     ...proposedSeats.map((seat) => proposedChairSaid(t, proposed, row.id, seat, name)),
   ].join('. ');
   const [drawnAt, setDrawnAt] = useState<{ x: number; y: number } | null>(null);
-  const target =
-    heldSeat == null || s < CHAIRS_FROM_SCALE
-      ? null
-      : chairTarget(chairPoints(row.item, v), heldSeat, CHAIR_RADIUS_CM * s);
+  const chairWord = useChairWord();
+  const points = chairPoints(row.item, v);
+  const targets =
+    s < CHAIRS_FROM_SCALE || drawnAt == null ? [] : cardChairTargets(plan, row, held, picking);
 
   return (
     <View style={styles.cardRoom}>
@@ -235,20 +241,37 @@ function TableCard({
           {s >= CHAIRS_FROM_SCALE && <SeatRings row={row} v={v} rings={rings} />}
         </View>
       </Pressable>
-      {target != null && heldSeat != null && drawnAt != null && (
-        <Pressable
-          {...hidden}
-          onPress={() => onChair(heldSeat)}
-          style={{
-            position: 'absolute',
-            left: drawnAt.x + target.x - target.side / 2,
-            top: drawnAt.y + target.y - target.side / 2,
-            width: target.side,
-            height: target.side,
-          }}
-          testID={`seating.card.${row.id}.chair.${heldSeat}`}
-        />
-      )}
+      {drawnAt != null &&
+        targets.map(({ seat, mine }) => {
+          const target = chairTarget(points, seat, CHAIR_RADIUS_CM * s);
+          if (target == null) return null;
+          const guest = mine ? null : seatedAt(plan, row.id, seat);
+
+          return (
+            <Pressable
+              key={seat}
+              {...(mine ? hidden : {})}
+              onPress={() => onChair(seat)}
+              accessibilityRole={mine ? undefined : 'button'}
+              accessibilityLabel={
+                mine
+                  ? undefined
+                  : `${name}, ${t('seating.seatSaid', {
+                      seat,
+                      state: chairWord(row.id, { seat, state: 'taken', guest }).word,
+                    })}`
+              }
+              style={{
+                position: 'absolute',
+                left: drawnAt.x + target.x - target.side / 2,
+                top: drawnAt.y + target.y - target.side / 2,
+                width: target.side,
+                height: target.side,
+              }}
+              testID={`seating.card.${row.id}.chair.${seat}`}
+            />
+          );
+        })}
       {cardRingsOf(rings).map((mark) => (
         <CardRing key={mark.ring.userId} mark={mark} />
       ))}

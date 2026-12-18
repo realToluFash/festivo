@@ -2,6 +2,7 @@ import {
   type InvitationOutcome,
   type LimitRefusal,
   type LimitWay,
+  limitLiftLine,
   limitRefusalOf,
   planStepOf,
 } from '@soirely/domain';
@@ -108,7 +109,7 @@ export function LimitRefusalDialog({
           </ul>
         )}
         {refusal.untick != null && <p className="desk-line is-ink">{refusal.untick}</p>}
-        <PlanStep refusal={refusal} eventId={eventId} />
+        <PlanStep refusal={refusal} eventId={eventId} onWay={onWay} />
         {!inPlace && (
           <div className="lr-back">
             <button type="button" className="button" onClick={onBack}>
@@ -122,7 +123,16 @@ export function LimitRefusalDialog({
 }
 
 /** The plan's way, the last of the ways past. */
-function PlanStep({ refusal, eventId }: { refusal: LimitRefusal; eventId: string | undefined }) {
+function PlanStep({
+  refusal,
+  eventId,
+  onWay,
+}: {
+  refusal: LimitRefusal;
+  eventId: string | undefined;
+  onWay: () => void;
+}) {
+  const { t } = useTranslation();
   const state = useSessionState();
   const session = state.status === 'signedIn' ? state.session : null;
   const organisation = session?.organisation ?? null;
@@ -135,11 +145,19 @@ function PlanStep({ refusal, eventId }: { refusal: LimitRefusal; eventId: string
     organisation?.id === planWay.organisationId &&
     can(session, 'billing.manage');
   const step = planStepOf(refusal, manages);
+  const line = limitLiftLine(planWay, t);
 
   if (step === 'change' && organisation != null)
-    return <ChangePlanWay planWay={planWay} organisation={organisation} />;
+    return (
+      <ChangePlanWay planWay={planWay} organisation={organisation} line={line} onWay={onWay} />
+    );
 
-  return <AskOwnerWay planWay={planWay} eventId={eventId} />;
+  return (
+    <>
+      {line != null && <p className="desk-line is-ink">{line}</p>}
+      <AskOwnerWay planWay={planWay} eventId={eventId} />
+    </>
+  );
 }
 
 /** A way past closes the refusal as it opens the page, which may be the one under it. */

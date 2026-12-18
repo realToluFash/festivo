@@ -51,12 +51,23 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface, Wha
         return $this->send($to, $message->name, $message->language, [
             ['type' => 'body', 'parameters' => Vec\map($message->body, static fn (string $text): array => ['type' => 'text', 'text' => $text])],
             ...null === $message->button ? [] : [['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $message->button]]]],
+            ...Vec\map_with_key($message->quickReplies, static fn (int $index, string $payload): array => [
+                'type' => 'button',
+                'sub_type' => 'quick_reply',
+                'index' => (string) ($index + 1),
+                'parameters' => [['type' => 'payload', 'payload' => $payload]],
+            ]),
         ], $this->noticeTimeout);
     }
 
     public function sendSessionText(string $to, string $text): string
     {
         return $this->post($to, ['type' => 'text', 'text' => ['body' => $text]], $this->noticeTimeout);
+    }
+
+    public function markRead(string $messageId): void
+    {
+        $this->request(['status' => 'read', 'message_id' => $messageId], $this->noticeTimeout);
     }
 
     public function approvedCategories(string $template): array
@@ -103,12 +114,21 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface, Wha
     /** @param array<string, mixed> $message */
     private function post(string $to, array $message, int $timeout): string
     {
+        $response = $this->request(['to' => $to, ...$message], $timeout);
+        $body = Type\shape(['messages' => Type\vec(Type\shape(['id' => Type\string()], true))], true)->coerce($response->toArray());
+
+        return $body['messages'][0]['id'] ?? throw new RuntimeException('WhatsApp answered with no message id.');
+    }
+
+    /** @param array<string, mixed> $message */
+    private function request(array $message, int $timeout): \Symfony\Contracts\HttpClient\ResponseInterface
+    {
         $response = $this->http->request(
             'POST',
             Str\trim_right($this->apiBase, '/') . '/' . \rawurlencode($this->phoneNumberId) . '/messages',
             [
                 'auth_bearer' => $this->accessToken,
-                'json' => ['messaging_product' => 'whatsapp', 'to' => $to, ...$message],
+                'json' => ['messaging_product' => 'whatsapp', ...$message],
                 'timeout' => $timeout,
                 'max_duration' => $timeout,
             ],
@@ -120,9 +140,7 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface, Wha
             throw new RuntimeException('WhatsApp refused the message with ' . $response->getStatusCode() . '.');
         }
 
-        $body = Type\shape(['messages' => Type\vec(Type\shape(['id' => Type\string()], true))], true)->coerce($response->toArray());
-
-        return $body['messages'][0]['id'] ?? throw new RuntimeException('WhatsApp answered with no message id.');
+        return $response;
     }
 
     /** @return list<array{code?: int, title?: string, message?: string, ...}> Meta's error object, or nothing when the body is not one */

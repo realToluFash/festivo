@@ -695,6 +695,7 @@ export default function MembersScreen() {
             list={list}
             listRows={people}
             page={page || undefined}
+            holdOfflineScroll="page"
             nothingOpen={landscape && load.kind === 'loaded' ? <NobodyPicked /> : undefined}
             pageKey={member?.id ?? ''}
             pageInFront={listBehind}

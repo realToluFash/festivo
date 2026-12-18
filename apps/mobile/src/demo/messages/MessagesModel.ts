@@ -99,6 +99,7 @@ import {
   type Unloaded,
   type Refusal as ToRefusal,
   TO_STATES,
+  audienceWords,
   baseOf as toBaseOf,
   chipWords,
   chosenAudience,
@@ -109,6 +110,12 @@ import {
   toStartOf,
 } from './ToAudience.ts';
 import { idOf } from './ToSample.ts';
+import {
+  FOLLOW_AUDIENCES,
+  FOLLOW_AUDIENCE_STATES,
+  type FollowAudienceState,
+  isFollowAudienceState,
+} from './FollowAudience.ts';
 import { pageOnlyOf, pageOnlyPerson } from './PageOnlySample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import {
@@ -193,6 +200,7 @@ export const MESSAGES_STATES = [
   'conversation',
   'replyArrived',
   'answered',
+  'answeredWritesAgain',
   'channelReply',
   'noticeCost',
   'noticeWaits',
@@ -305,10 +313,12 @@ export const MESSAGES_STATES = [
   'automaticSentOpen',
   'automaticSentLoading',
   'automaticSentBoth',
+  'automaticSentWhatsApp',
   ...BEFORE_SENT_STATES,
   'checkNoTicks',
   ...CANCELLED_AWAY_STATES,
   FOLLOW_UP_ON_REACHED,
+  ...FOLLOW_AUDIENCE_STATES,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
@@ -577,6 +587,10 @@ export interface Messages {
   /** A message to many marked done, and when (AC 23): it stays in Done, whatever bounces later. */
   manyDone: Partial<Record<ManyKey, string>>;
   answers: Partial<Record<GuestKey, Answer>>;
+  /** sc-3976 (Decided, 17 Dec): guests whose latest message is answered; they sit in Done with neither Mark as done nor Mark as waiting until they write again. */
+  answered?: readonly GuestKey[];
+  /** Answered guests who wrote again: the answer they had, shown above what they wrote. */
+  wroteAgain?: Partial<Record<GuestKey, Answer>>;
   typed: Partial<Record<GuestKey, string>>;
   balance: number;
   tellBy: Partial<Record<GuestKey, ChannelKey>>;
@@ -646,8 +660,8 @@ export interface Messages {
   autoSent?: boolean;
   /** Opened while its deliveries load: the head and line show, the receipt is quiet shapes (pm, 29 Nov, on #108146). */
   autoSentLoading?: boolean;
-  /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
-  autoBoth?: boolean;
+  /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels; 'whatsApp' by WhatsApp too (sc-181859). */
+  autoBoth?: boolean | 'whatsApp';
   /** sc-152467: the invitation sent from the web's composer with the hosts' note, with no words to fill it in, or while its words load. */
   inviteAs?: 'note' | 'plain' | 'loading';
   /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
@@ -771,6 +785,16 @@ export function draftChip(draft: Draft): string {
     : toChip(draft.to, draft.zero);
 }
 
+/** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. */
+export function followChip(draft: Draft): string {
+  const audience = draft.audience;
+  if (audience == null || !isRich(draft) || audience.kind !== 'who' || audience.pick === 'chosen')
+    return draftChip(draft);
+  const words = audienceWords(audience, (draft.book ?? BOOK).groups);
+
+  return `${words} · ${new Intl.NumberFormat('en-US').format(resultOf(draft).count)}`;
+}
+
 /** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
 export function toWordsOf(draft: Draft): string {
   return draft.audience != null && isRich(draft)
@@ -798,6 +822,19 @@ const SCHED: Kept = {
 };
 
 const NEW_THREAD: Thread = { id: 'new-1', base: null, earlier: [] };
+
+const INES_ANSWERED: Answer = {
+  text: ANSWERS.ines ?? '',
+  time: '09:20',
+  seen: '09:31',
+  by: 'email',
+  notice: 'told',
+};
+
+/** A guest whose latest message the hosts answered: in Done, offering neither Mark as done nor Mark as waiting (sc-3976, Decided, 17 Dec). */
+export function answeredOf(m: Pick<Messages, 'answered'>, key: GuestKey): boolean {
+  return (m.answered ?? []).includes(key);
+}
 
 const BASE: Messages = {
   phase: 'list',
@@ -1095,8 +1132,7 @@ function unconfirmedStart(state: UnconfirmedState): Messages {
   };
 }
 
-export const GATES =
-  'The gates open at 17:30, not 17:00. Come to the side gate on Marylebone Road.';
+export const GATES = 'The gates open at 17:30, not 17:00. Come to the side gate on Wrenfield Mews.';
 
 export const NOT_SCHEDULED_AT: Moment = { date: '2026-11-05', time: '17:00' };
 
@@ -1295,8 +1331,25 @@ function cancelledAwayStart(state: CancelledAwayState, wide: boolean): Messages 
   }
 }
 
+/** sc-188197: a sent message to guests matching conditions or a group, and its follow-up being written. */
+function followAudienceStart(state: FollowAudienceState): Messages {
+  const { audience, book } = FOLLOW_AUDIENCES[state];
+
+  return {
+    ...BASE,
+    book,
+    open: { kind: 'draft' },
+    thread: {
+      ...NEW_THREAD,
+      earlier: [{ ...sampleDraft('sent'), to: 'all', audience, book, seen: 41 }],
+    },
+    draft: { ...blankDraft(), audience, book, body: FOLLOW_UP },
+  };
+}
+
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
+  if (isFollowAudienceState(state)) return followAudienceStart(state);
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
@@ -1396,6 +1449,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       };
     case 'automaticSentBoth':
       return { ...BASE, autoSent: true, autoBoth: true, open: { kind: 'many', key: 'auto' } };
+    case 'automaticSentWhatsApp':
+      return {
+        ...BASE,
+        autoSent: true,
+        autoBoth: 'whatsApp',
+        open: { kind: 'many', key: 'auto' },
+      };
     case 'conversation':
       return { ...BASE, open: ines };
     case 'replyArrived':
@@ -1423,20 +1483,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         stopping: { ...NO_STOPS, manage: false },
       };
     case 'answered':
+      return { ...BASE, open: ines, answered: ['ines'], answers: { ines: INES_ANSWERED } };
+    case 'answeredWritesAgain':
       return {
         ...BASE,
         open: ines,
-        done: ['ines'],
-        doneAt: { ines: '09:20' },
-        answers: {
-          ines: {
-            text: ANSWERS.ines ?? '',
-            time: '09:20',
-            seen: '09:31',
-            by: 'email',
-            notice: 'told',
-          },
-        },
+        wroteAgain: { ines: INES_ANSWERED },
+        told: say.arrived('Inês Duarte'),
       };
     case 'channelReply':
       return {
@@ -1590,7 +1643,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         telling: true,
         change: {
-          lines: [say.venueMoved(PLACE.name, 'The Landmark')],
+          lines: [say.venueMoved(PLACE.name, 'The Ashcombe Rooms')],
           what: [W.newVenue],
           address: true,
         },
@@ -2190,7 +2243,13 @@ function writtenAfter(m: Messages, base: ManyKey | null): Messages {
   return {
     ...anotherDraft(here),
     thread: { ...here.thread, earlier: [...here.thread.earlier, here.draft] },
-    draft: { ...blankDraft(), to: here.draft.to, channels: here.draft.channels },
+    draft: {
+      ...blankDraft(),
+      to: here.draft.to,
+      channels: here.draft.channels,
+      ...(here.draft.audience == null ? {} : { audience: here.draft.audience }),
+      ...(here.draft.book == null ? {} : { book: here.draft.book }),
+    },
   };
 }
 
@@ -2545,6 +2604,9 @@ export function reduce(m: Messages, action: Action): Messages {
               : { waits: sayNotice.waitingUntil(kase.quiet) }),
           },
         },
+        ...(action.key !== 'unknown' && !answeredOf(m, action.key)
+          ? { answered: [...(m.answered ?? []), action.key] }
+          : {}),
         typed: { ...m.typed, [action.key]: '' },
         balance: cost == null || cost.waits ? m.balance : cost.after,
         ...(kase?.windowClosed === true ? { notice: { ...kase, windowClosed: false } } : {}),
@@ -2559,7 +2621,9 @@ export function reduce(m: Messages, action: Action): Messages {
         doneAt: { ...m.doneAt, [action.key]: m.answers[action.key]?.time ?? NOW },
       };
     case 'markWaiting':
-      return { ...m, done: m.done.filter((key) => key !== action.key) };
+      return answeredOf(m, action.key)
+        ? m
+        : { ...m, done: m.done.filter((key) => key !== action.key) };
     case 'markManyDone':
       return readsOnly(m) ? m : { ...m, manyDone: { ...m.manyDone, [action.key]: NOW } };
     case 'markManyWaiting':
@@ -2798,10 +2862,13 @@ export function waitingGuests(m: Pick<Messages, 'notice'>): GuestKey[] {
 
 export function sectionsOf(m: Messages): Sections {
   const sent: ManyKey = m.receipts ? 'receipts' : 'parking';
-  const first = m.arrived && !m.done.includes('lucia') ? [guest('lucia')] : [];
+  const first =
+    m.arrived && !m.done.includes('lucia') && !answeredOf(m, 'lucia') ? [guest('lucia')] : [];
   const rest: RowId[] = [
     ...waitingGuests(m)
-      .filter((key) => !m.done.includes(key) && !(m.arrived && key === 'lucia'))
+      .filter(
+        (key) => !m.done.includes(key) && !answeredOf(m, key) && !(m.arrived && key === 'lucia'),
+      )
       .map(guest),
     ...(m.done.includes('unknown') ? [] : [guest('unknown')]),
     ...(m.manyDone[sent] == null ? [many(sent)] : []),
@@ -2842,7 +2909,9 @@ export function sectionsOf(m: Messages): Sections {
       ...markedDone,
       ...changeDone,
       ...mine.filter(settled).map(own),
-      ...m.done.filter((key) => key !== 'marta').map(guest),
+      ...[...new Set([...(m.answered ?? []), ...m.done])]
+        .filter((key) => key !== 'marta')
+        .map(guest),
       guest('marta'),
       ...(m.autoSent === true ? [many('auto')] : []),
       many('invite'),
@@ -2856,7 +2925,9 @@ export function badgeOf(
   if (m.phase !== 'list' || m.forbidden) return null;
   const guests: GuestKey[] =
     m.matched == null ? waitingGuests(m) : [...waitingGuests(m), 'unknown'];
-  const waiting = guests.filter((key) => !m.done.includes(key)).length + (m.arrived ? 1 : 0);
+  const waiting =
+    guests.filter((key) => !m.done.includes(key) && !answeredOf(m, key)).length +
+    (m.arrived && !answeredOf(m, 'lucia') ? 1 : 0);
   const notMatched = m.matched == null && !m.done.includes('unknown') ? 1 : 0;
 
   return { waiting, notMatched, total: waiting + notMatched };
@@ -3126,8 +3197,8 @@ export type UnderLine =
   | { kind: 'unconfirmed'; status: Unconfirmed };
 
 /** The lines under a sent message's bubble, in the order drawn: sending, then queued, then not cancelled (sc-161763's Design section). */
-export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
-  const queued = queuedLine(draft, last);
+export function linesUnder(draft: Draft, last: boolean, held = false): UnderLine[] {
+  const queued = held ? null : queuedLine(draft, last);
   const lines: UnderLine[] = [];
   if (draft.step === 'sending') lines.push({ kind: 'sending' });
   if (queued != null) lines.push({ kind: 'queued', text: queued });
@@ -3183,9 +3254,15 @@ export function rowDay(date: string, time: string, locale = 'en-US'): string {
 }
 
 /** sc-160355: a New message's row has no time while it is still being written; the countdown is the first step with one. */
-export function draftRowTime(draft: Draft | undefined, locale = 'en-US'): string {
+export function draftRowTime(
+  draft: Draft | undefined,
+  locale = 'en-US',
+  thread: Thread | null = null,
+): string {
   if (draft?.outcome === 'nobody' && draft.at != null) return rowDay(draft.at.date, '', locale);
   if (draft?.caught === true) return rowDay(STOP_AT.date, '', locale);
+  if (draft != null && thread != null && showsLatestSent(draft, thread))
+    return latestSentTime(thread, locale);
   if (draft == null || isScheduled(draft) || draft.outcome === 'tooLate' || writing(draft))
     return '';
   return draft.time || NOW;
@@ -3197,8 +3274,9 @@ export function ownRowTime(
   id: string,
   draft: Draft | undefined,
   locale = 'en-US',
+  thread: Thread | null = null,
 ): string {
-  return draft != null && isAway(m, id) ? draft.time || NOW : draftRowTime(draft, locale);
+  return draft != null && isAway(m, id) ? draft.time || NOW : draftRowTime(draft, locale, thread);
 }
 
 export function justNow(locale = 'en-US'): string {
@@ -3232,7 +3310,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'failed':
         return W.nothingWasSent;
       default:
-        return followUp && thread != null
+        return thread != null && showsLatestSent(draft, thread)
           ? latestSentLine(thread, locale)
           : say.notSentYet(toWordsOf(draft));
     }
@@ -3243,17 +3321,47 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   return busy && followUp ? say.followUpRow(line) : line;
 }
 
-/** sc-186623: until a follow-up's countdown, its conversation's row still says what the latest sent message reached. */
-function latestSentLine(thread: Thread, locale: string): string {
-  const earlier = thread.earlier.slice(0, -1);
-  const latest = thread.earlier[thread.earlier.length - 1];
+/** sc-186623: until a follow-up's countdown, its conversation's row still says what the latest sent message reached, and when. */
+function showsLatestSent(draft: Draft, thread: Thread): boolean {
+  return (
+    thread.earlier.length > 0 &&
+    writing(draft) &&
+    draft.at == null &&
+    draft.outcome == null &&
+    !(draft.unconfirmed != null && unconfirmedShown(draft))
+  );
+}
 
-  return latest == null ? '' : draftLine(latest, { ...thread, earlier }, locale);
+function latestSentOf(thread: Thread): { latest: Draft | undefined; before: Thread } {
+  return {
+    latest: thread.earlier[thread.earlier.length - 1],
+    before: { ...thread, earlier: thread.earlier.slice(0, -1) },
+  };
+}
+
+function latestSentLine(thread: Thread, locale: string): string {
+  const { latest, before } = latestSentOf(thread);
+
+  return latest == null ? '' : draftLine(latest, before, locale);
+}
+
+function latestSentTime(thread: Thread, locale: string): string {
+  const { latest, before } = latestSentOf(thread);
+
+  return latest == null ? '' : draftRowTime(latest, locale, before);
 }
 
 /** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */
 export function bubbleHeld(m: Messages, draft: Draft): boolean {
   return draft === m.draft && draft.step === 'sending' && m.listSent === m.thread?.id;
+}
+
+/** What Sending… under the open New counts as reached, none while its bubble is held (#186714). */
+export function sendingReach(m: Messages, draft: Draft): { soFar: number; of: number } | undefined {
+  if (bubbleHeld(m, draft)) return undefined;
+  const result = resultOf(draft);
+
+  return { soFar: result.soFar, of: result.count };
 }
 
 /** How many the composer's follow-up goes to, once the message under it is on its way (#184006). */

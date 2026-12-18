@@ -45,7 +45,7 @@ export const CLOCKS = {
 export const READER_ZONE = 'Europe/London';
 export const OFFLINE_AS_OF = '09:32';
 export const RESTORE_UNTIL = 'Monday, Nov 16 at 14:20 GMT';
-export const PHOTO_DESCRIPTION = 'Adaeze and Tunde under the arch at The Landmark';
+export const PHOTO_DESCRIPTION = 'Adaeze and Tunde under the arch at The Ashcombe Rooms';
 
 interface Row {
   id: string;
@@ -68,14 +68,13 @@ function venue(name: string, address: string, town: string): SampleVenue {
 
 const LONDON = 'Europe/London';
 const LISBON = 'Europe/Lisbon';
-const LAGOS = 'Africa/Lagos';
 
 const ROWS: readonly Row[] = [
   {
     id: 'evt-wed-4',
     name: 'Adaeze & Tunde’s wedding',
     type: 'wedding',
-    venue: venue('The Landmark', '222 Marylebone Road, London NW1 6JQ', 'London'),
+    venue: venue('The Ashcombe Rooms', '14 Wrenfield Square, London W1', 'London'),
     arrivalNote: ARRIVAL_NOTE,
     timeZone: LONDON,
     at: ['2026-11-05T18:00:00Z', '2026-11-07T15:00:00Z'],
@@ -87,7 +86,7 @@ const ROWS: readonly Row[] = [
     id: 'evt-ireti-2',
     name: 'Ireti at 40',
     type: 'birthday',
-    venue: venue('Oslo Hall', '1 Oslo Street, London E2 8AB', 'London'),
+    venue: venue('Larkspur Hall', '3 Tallow Yard, London E2', 'London'),
     timeZone: LONDON,
     at: ['2026-11-13T19:00:00Z', '2026-11-14T01:00:00Z'],
     hosts: ['Ireti Bankole'],
@@ -110,7 +109,7 @@ const ROWS: readonly Row[] = [
     id: 'evt-party-2',
     name: 'Ire Events end-of-year party',
     type: 'corporate',
-    venue: venue('The Clerk’s House', '235 Shoreditch High Street, London E1 6PJ', 'London'),
+    venue: venue('The Copperfield Loft', '41 Fennel Street, London E1', 'London'),
     timeZone: LONDON,
     at: ['2026-12-03T18:30:00Z', '2026-12-03T23:30:00Z'],
     hosts: ['Ire Events'],
@@ -121,7 +120,7 @@ const ROWS: readonly Row[] = [
     id: 'evt-shower-2',
     name: 'Kemi’s baby shower',
     type: 'baby_shower',
-    venue: venue('The Orangery', 'Kensington Gardens, London W8 4PX', 'London'),
+    venue: venue('The Glasshouse at Linden Park', 'Linden Park, London W8', 'London'),
     timeZone: LONDON,
     at: ['2026-10-24T12:00:00Z', '2026-10-24T16:00:00Z'],
     hosts: ['Kemi Adebayo'],
@@ -216,7 +215,7 @@ const ROWS: readonly Row[] = [
     'birthday',
     ['2026-09-26T18:00:00Z', '2026-09-26T22:00:00Z'],
     {
-      venue: venue('The Book Club', 'London', 'London'),
+      venue: venue('The Fernley Club', 'London', 'London'),
       timeZone: LONDON,
       hosts: ['Chidi Okafor'],
       currency: 'GBP',
@@ -228,10 +227,10 @@ const ROWS: readonly Row[] = [
     'cultural',
     ['2026-09-18T10:00:00Z', '2026-09-18T14:00:00Z'],
     {
-      venue: venue('The Wheatbaker', 'Lagos', 'Lagos'),
-      timeZone: LAGOS,
+      venue: venue('Bramwell House', 'London', 'London'),
+      timeZone: LONDON,
       hosts: ['Nkem Eze'],
-      currency: 'NGN',
+      currency: 'GBP',
     },
   ),
   past(
@@ -240,7 +239,7 @@ const ROWS: readonly Row[] = [
     'party',
     ['2026-08-22T12:00:00Z', '2026-08-22T17:00:00Z'],
     {
-      venue: venue('Sky Garden', 'London', 'London'),
+      venue: venue('Marlowe Terrace', 'London', 'London'),
       timeZone: LONDON,
       hosts: ['Ire Events'],
       currency: 'GBP',
@@ -252,10 +251,10 @@ const ROWS: readonly Row[] = [
     'anniversary',
     ['2026-07-18T15:00:00Z', '2026-07-18T21:00:00Z'],
     {
-      venue: venue('Eko Hotel', 'Lagos', 'Lagos'),
-      timeZone: LAGOS,
+      venue: venue('The Kestrel Hotel', 'Southwark, London', 'London'),
+      timeZone: LONDON,
       hosts: ['Funmilayo Adéṣínà-Ọláolúwa'],
-      currency: 'NGN',
+      currency: 'GBP',
     },
   ),
   past(
@@ -373,7 +372,7 @@ export const DINER: SampleEvent = {
   id: 'evt-diner-1',
   name: 'Dîner en direct',
   type: 'party',
-  venue: venue('The Clerk’s House', '235 Shoreditch High Street, London E1 6PJ', 'London'),
+  venue: venue('The Copperfield Loft', '41 Fennel Street, London E1', 'London'),
   arrivalNote: null,
   timeZone: LONDON,
   startsAt: '2026-11-03T19:00:00Z',
@@ -420,14 +419,10 @@ export function currencyRows(held: string): readonly { code: string; name: strin
   return held === '' ? OFFERED : [named(held), ...OFFERED.filter((one) => one.code !== held)];
 }
 
-export function currencyWords(code: string): string {
-  const { name } = named(code);
-
-  return name === code ? code : `${code} · ${name}`;
-}
-
-/** The zones the sample's events are in, for the Dates edit's picker. */
-export const ZONES: readonly string[] = [...new Set(ROWS.map((row) => row.timeZone))].sort();
+/** The zones the sample's events are in, for the Dates edit's picker, with sc-190508's Lagos and Aden. */
+export const ZONES: readonly string[] = [
+  ...new Set([...ROWS.map((row) => row.timeZone), 'Africa/Lagos', 'Asia/Aden']),
+].sort();
 
 export interface Suggestion {
   name: string;
@@ -436,18 +431,10 @@ export interface Suggestion {
 }
 
 export const SUGGESTIONS: readonly Suggestion[] = [
-  {
-    name: 'Eko Hotel',
-    address: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-    timeZone: LAGOS,
-  },
-  {
-    name: 'Eko Hotel Convention Centre',
-    address: '1415 Adetokunbo Ademola Street, Lagos',
-    timeZone: LAGOS,
-  },
-  { name: 'Eko Signature', address: 'Plot 1415 Adetokunbo Ademola Street, Lagos', timeZone: LAGOS },
-  { name: 'The Landmark', address: '222 Marylebone Road, London NW1 6JQ', timeZone: LONDON },
+  { name: 'Ashcombe House', address: '9 Rue des Tanneurs, 75003 Paris', timeZone: 'Europe/Paris' },
+  { name: 'The Ashcombe Rooms', address: '14 Wrenfield Square, London W1', timeZone: LONDON },
+  { name: 'Ashcombe Court Hotel', address: '2 Wrenfield Mews, London W1', timeZone: LONDON },
+  { name: 'Larkspur Hall', address: '3 Tallow Yard, London E2', timeZone: LONDON },
 ];
 
 export const SIX_HOSTS: readonly string[] = [

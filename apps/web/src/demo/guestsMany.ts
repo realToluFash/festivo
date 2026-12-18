@@ -13,24 +13,28 @@ import {
   putBack,
   staysBecause,
 } from './guestRemove.ts';
-import type { EventState } from '@soirely/domain';
+import { type EventState, listFormat } from '@soirely/domain';
 
+import { emptyGuestCardRevealBy } from '../guestRemovalReveal.ts';
 import {
   type Choice,
   DRAFT,
   type Guest,
   type ListView,
+  type Reply,
   WALK_IN,
   WEDDING,
+  replyByOf,
   sampleGuests,
   sorted,
+  viewOf,
 } from './guests.ts';
 import { MOST_AT_ONCE } from './guestsMark.ts';
 import { type LeftOut, nobodyWords, reminderOf } from './guestsRemind.ts';
 import { figure } from './guestsWords.ts';
 import type { DemoLink } from './settings.ts';
 
-const LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
+const LIST = listFormat('en', { style: 'long', type: 'conjunction' });
 
 function counted(count: number, one: string, many: string): string {
   return `${figure(count)} ${count === 1 ? one : many}`;
@@ -144,6 +148,23 @@ export function shownGuests(view: ListView): string[] {
   const rows = view.kind === 'groups' ? view.groups.flatMap((group) => group.rows) : view.rows;
 
   return rows.filter((row) => row.person.companion == null).map((row) => row.person.id);
+}
+
+export const EVERY_REPLY: ReadonlySet<Reply> = new Set<Reply>([
+  'coming',
+  'notSure',
+  'noReply',
+  'notComing',
+  'notYet',
+  'held',
+  'walkIn',
+]);
+
+/** The guests' rows top to bottom as the page opens on them, so a state's result names who stays as its rows do (sc-184313). */
+function rowsOf(list: readonly Guest[], groupFilters: readonly GroupFilter[] = []): string[] {
+  return shownGuests(
+    viewOf(list, 'all', '', EVERY_REPLY, replyByOf(WEDDING), true, false, groupFilters).view,
+  );
 }
 
 /** True when the list shows rows but none of them a guest's, as on the Held tab: the note says where companions are selected. */
@@ -261,6 +282,21 @@ export function removeMany(
   };
 }
 
+/** sc-187956: a check-in from another session, as a live update brings it while Remove from the list is asking. */
+export interface Arrival {
+  id: string;
+  who: 'guest' | 'companion';
+}
+
+/** How long after the question opens, and after each arrival, the next one comes in the demo. */
+export const ARRIVE_MS = 2500;
+
+export function arrive(list: readonly Guest[], one: Arrival): Guest[] {
+  return one.who === 'guest'
+    ? arrivedIn(list, one.id, '18:05')
+    : companionArrivedIn(list, one.id, '18:05');
+}
+
 /** Undo puts every guest back where they were, in the order they were taken. */
 export function undoMany(list: readonly Guest[], removed: readonly Removed[]): Guest[] {
   return [...removed]
@@ -299,6 +335,8 @@ export interface ManyStart {
   status: EventState | null;
   /** sc-4025: seating.manage on an event with a seat plan, so the bar carries Assign table. */
   seats: boolean;
+  /** sc-187956: the check-ins another session makes, one at a time, while the removal question is open. */
+  arrivals: Arrival[];
 }
 
 export const MANY_STATES = [
@@ -319,6 +357,14 @@ export const MANY_STATES = [
   { key: 'movedRemoved', name: 'Partly moved: 1 not changed, someone else removed them' },
   { key: 'remove', name: 'Remove from the list: the question, an arrived guest named' },
   { key: 'removeNoCompanions', name: 'Remove from the list: no companions, the clause dropped' },
+  {
+    key: 'removeArriving',
+    name: 'Remove from the list as both guests arrive elsewhere: 1 left, then Nothing removed with no press (sc-187956)',
+  },
+  {
+    key: 'removeArrivingCompanion',
+    name: 'Remove from the list as a guest and then a companion arrive elsewhere: the same (sc-187956)',
+  },
   { key: 'removed', name: 'Removed, with Undo for 10 seconds' },
   {
     key: 'removedAll',
@@ -515,6 +561,8 @@ export const MANY_PAGES: readonly { name: string; states: readonly DemoLink[] }[
 
 const SOME = ['sophie', 'tomas', 'nadia', 'seun'];
 const NO_COMPANIONS = ['tomas', 'nadia', 'seun'];
+/** Ticked out of row order; Nadia Haddad arrives first, then Sophie Laurent or her companion (sc-187956). */
+const ARRIVING = ['sophie', 'nadia'];
 /** Ticked out of row order, and those who stay added out of it too, so the line visibly follows the rows (sc-184313). */
 const REMOVING = ['yusuf', 'kwame', 'tomas', 'sipho-dlamini', 'nadia', 'carlos-mendoza', 'sophie'];
 const STAYING = ['yusuf', 'kwame', 'sipho-dlamini'];
@@ -573,6 +621,7 @@ export function manyStart(state: ManyState): ManyStart {
     event: WEDDING,
     status: null,
     seats: false,
+    arrivals: [],
   };
   const some = { ...start, selected: SOME };
   const arrived = removingArrived(list);
@@ -625,13 +674,33 @@ export function manyStart(state: ManyState): ManyStart {
       return { ...start, list: arrived, selected: REMOVING, asking: true };
     case 'removeNoCompanions':
       return { ...start, selected: NO_COMPANIONS, asking: true };
+    case 'removeArriving':
+      return {
+        ...start,
+        selected: ARRIVING,
+        asking: true,
+        arrivals: [
+          { id: 'nadia', who: 'guest' },
+          { id: 'sophie', who: 'guest' },
+        ],
+      };
+    case 'removeArrivingCompanion':
+      return {
+        ...start,
+        selected: ARRIVING,
+        asking: true,
+        arrivals: [
+          { id: 'nadia', who: 'guest' },
+          { id: 'sophie', who: 'companion' },
+        ],
+      };
     case 'removed': {
-      const done = removeMany(arrived, new Set(REMOVING));
+      const done = removeMany(arrived, new Set(REMOVING), rowsOf(arrived));
 
       return { ...start, list: done.list, line: done.line, undo: done.removed };
     }
     case 'removedAll': {
-      const done = removeMany(list, new Set(list.map((one) => one.id)));
+      const done = removeMany(list, new Set(list.map((one) => one.id)), rowsOf(list));
 
       return { ...start, list: done.list, line: done.line, undo: done.removed };
     }
@@ -654,7 +723,7 @@ export function manyStart(state: ManyState): ManyStart {
     }
     case 'removedAllFiltered': {
       const work = list.filter((one) => one.group === 'g-work');
-      const done = removeMany(work, new Set(work.map((one) => one.id)));
+      const done = removeMany(work, new Set(work.map((one) => one.id)), rowsOf(work, ['g-work']));
 
       return {
         ...start,
@@ -666,7 +735,7 @@ export function manyStart(state: ManyState): ManyStart {
     }
     case 'removedFiltered': {
       const work = list.filter((one) => one.group === 'g-work').map((one) => one.id);
-      const done = removeMany(list, new Set(work));
+      const done = removeMany(list, new Set(work), rowsOf(list, ['g-work']));
 
       return {
         ...start,
@@ -691,7 +760,7 @@ export function manyStart(state: ManyState): ManyStart {
       };
     case 'nothingRemovedTwelve': {
       const twelve = twelveArrived(list);
-      const done = removeMany(twelve.list, new Set(twelve.arrived));
+      const done = removeMany(twelve.list, new Set(twelve.arrived), rowsOf(twelve.list));
 
       return { ...start, list: twelve.list, selected: twelve.arrived, line: done.line };
     }
@@ -704,7 +773,7 @@ export function manyStart(state: ManyState): ManyStart {
           .slice(0, 4)
           .map((one) => one.id),
       ];
-      const done = removeMany(twelve.list, new Set(picked));
+      const done = removeMany(twelve.list, new Set(picked), rowsOf(twelve.list));
 
       return { ...start, list: done.list, line: done.line, undo: done.removed };
     }
@@ -760,8 +829,13 @@ export function emptyRevealBy(
   gap: number,
 ): number {
   if (cardFoot > 0) return 0;
-  const by = actionFoot + gap - dockTop;
-  if (headingTop >= by || actionFoot - headingTop > dockTop) return by;
 
-  return headingTop;
+  return emptyGuestCardRevealBy(headingTop, actionFoot, dockTop, gap);
+}
+
+/** sc-178168 (#187784): how far the window moves once a removal that leaves guests shown has taken the last row, or No guests match, wholly above the window at 320, as the product's reveal after removal (#7340, #7480). No guests match comes to rest with its top at the window's top; the last row with its top at the window's top too, or its foot on the docked line if it is taller than the room above it. Anything still in view moves nothing (sc-173674). */
+export function listRevealBy(top: number, foot: number, dockTop: number, panel: boolean): number {
+  if (foot > 0 || dockTop <= 0) return 0;
+
+  return panel ? top : Math.max(top, foot - dockTop);
 }

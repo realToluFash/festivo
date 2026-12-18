@@ -260,6 +260,7 @@ node .qa/bin/qa-env.mjs checkout 36          # the PR under test: fetch, check o
 node .qa/bin/qa-env.mjs checkout sc-55       # or by story, when one remote branch names it
 node .qa/bin/qa-env.mjs checkout e58c423     # or a commit, such as main before a merge
 node .qa/bin/qa-env.mjs status               # what is checked out, and whether it answers
+# Docker holds a ghost container for your project? Name another, built from yours (soirely-qa3b), in the worktree's .claude/settings.local.json "env" so every call carries it: SOIRELY_QA_COMPOSE_PROJECT=soirely-qa3b. The next checkout prints the switch.
 node .qa/bin/qa-env.mjs scheduler on          # the crontab's timed jobs run on this stack; off stops them (off by default)
 node .qa/bin/qa-env.mjs account --json       # a throwaway account, on this stack
 node .qa/bin/qa-env.mjs paddle-stub          # Add credits pays in a stub of Paddle.js; keep it running (sc-135113)

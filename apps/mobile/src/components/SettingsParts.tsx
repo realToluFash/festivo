@@ -167,13 +167,15 @@ export function Pill({
   const off = busy || kind === 'off';
   const textSize = height >= tokens.sizeHitPhonePrimary ? 16 : TYPE.body;
   const ring = look.ring == null ? 0 : 1.5;
+  const shape = full ? styles.pillFull : styles.pillFit;
+  const quiet = kind === 'quiet' ? styles.pillQuiet : undefined;
   const grown = useGrownLabel({
     on: grows,
     label: shown,
     size: textSize,
     glyph: busy || glyph == null ? 0 : PILL_GLYPH_SIZE / textSize,
     beside: busy ? TURNING_SIDE + tokens.spaceSm : glyph == null ? 0 : tokens.spaceSm,
-    chrome: 2 * (tokens.spaceXxl + ring),
+    chrome: 2 * ((quiet ?? shape).paddingHorizontal + ring),
     pad: grownPad(height, textSize, ring) + ring,
     ring,
   });
@@ -193,8 +195,8 @@ export function Pill({
             ]
           : { height, borderRadius: height / 2 },
         { backgroundColor: look.fill, borderWidth: ring, borderColor: look.ring },
-        full ? styles.pillFull : styles.pillFit,
-        kind === 'quiet' && styles.pillQuiet,
+        shape,
+        quiet,
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
@@ -507,6 +509,7 @@ export function BackPill({
         weight={2.4}
       />
       <Text
+        key={size}
         size={size}
         weight="semibold"
         muted={off}

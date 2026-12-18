@@ -441,7 +441,47 @@ function ColourGrid({
   );
 }
 
-function SectionForm({ m, go }: { m: Seating; go: Go }) {
+/** Add a section's Cancel and Add section; on its side with the keys up the tablet docks them above the keys (sc-184323, #189637). */
+export function SectionButtons({ m, go }: { m: Seating; go: Go }) {
+  return (
+    <View style={styles.pair}>
+      <Pill
+        label={W.cancel}
+        kind="secondary"
+        full={false}
+        height={tokens.sizeHit}
+        onPress={() => go({ type: 'arrange', shows: 'room' })}
+        testID="seating.section.cancel"
+      />
+      <Pill
+        label={W.addSectionVerb}
+        kind={m.offline ? 'off' : 'primary'}
+        full={false}
+        height={tokens.sizeHit}
+        onPress={() => go({ type: 'sectionAdd' })}
+        testID="seating.section.submit"
+      />
+    </View>
+  );
+}
+
+/** A section's Colour; on its side with the keys up it scrolls on its own under a pinned Name (#190126). */
+export function SectionColour({ m, go }: { m: Seating; go: Go }) {
+  return (
+    <>
+      <Text size={tokens.typeButton.size} weight="medium">
+        {W.colour}
+      </Text>
+      <ColourGrid
+        on={m.sectionForm.colour}
+        off={m.offline}
+        onPick={(colour) => go({ type: 'sectionColour', colour })}
+      />
+    </>
+  );
+}
+
+function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean }) {
   const f = m.sectionForm;
   const adding = m.arrange === 'sectionAdd';
   const section = sectionOf(m, m.sectionKey);
@@ -464,33 +504,9 @@ function SectionForm({ m, go }: { m: Seating; go: Go }) {
         onSubmit={adding ? () => go({ type: 'sectionAdd' }) : undefined}
         testID="seating.section.name"
       />
-      <Text size={tokens.typeButton.size} weight="medium">
-        {W.colour}
-      </Text>
-      <ColourGrid
-        on={f.colour}
-        off={off}
-        onPick={(colour) => go({ type: 'sectionColour', colour })}
-      />
+      {!docked && <SectionColour m={m} go={go} />}
       {adding ? (
-        <View style={styles.pair}>
-          <Pill
-            label={W.cancel}
-            kind="secondary"
-            full={false}
-            height={tokens.sizeHit}
-            onPress={() => go({ type: 'arrange', shows: 'room' })}
-            testID="seating.section.cancel"
-          />
-          <Pill
-            label={W.addSectionVerb}
-            kind={off ? 'off' : 'primary'}
-            full={false}
-            height={tokens.sizeHit}
-            onPress={() => go({ type: 'sectionAdd' })}
-            testID="seating.section.submit"
-          />
-        </View>
+        !docked && <SectionButtons m={m} go={go} />
       ) : (
         <TextAction
           label={W.deleteSectionOpener}
@@ -861,12 +877,23 @@ function ChairPanel({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chair:
   );
 }
 
+/** Which of its forms Arrange shows, or the chosen item; the tablet docks Add a section's buttons from this (sc-184323). */
+export function arrangeShows(
+  m: Seating,
+): 'start' | 'roomSettings' | 'sectionAdd' | 'sectionEdit' | 'item' {
+  if (m.load === 'start') return 'start';
+  if (m.arrange === 'roomSettings' || m.arrange === 'sectionAdd' || m.arrange === 'sectionEdit')
+    return m.arrange;
+  return 'item';
+}
+
 /** Arrange: the chosen item's fields, each applying as it is entered; with nothing chosen, the room, Snap to grid, Sections and the legend. */
-export function ArrangePanel({ m, go }: { m: Seating; go: Go }) {
-  if (m.load === 'start') return <StartForm m={m} go={go} />;
-  if (m.arrange === 'roomSettings') return <RoomSettings m={m} go={go} />;
-  if (m.arrange === 'sectionAdd' || m.arrange === 'sectionEdit')
-    return <SectionForm m={m} go={go} />;
+export function ArrangePanel({ m, go, docked = false }: { m: Seating; go: Go; docked?: boolean }) {
+  const shows = arrangeShows(m);
+  if (shows === 'start') return <StartForm m={m} go={go} />;
+  if (shows === 'roomSettings') return <RoomSettings m={m} go={go} />;
+  if (shows === 'sectionAdd' || shows === 'sectionEdit')
+    return <SectionForm m={m} go={go} docked={docked && shows === 'sectionAdd'} />;
   const it = itemOf(m, m.chosen);
   if (it == null) return <NothingChosen m={m} go={go} />;
   if (m.chair != null && isTable(it)) return <ChairPanel m={m} go={go} it={it} chair={m.chair} />;

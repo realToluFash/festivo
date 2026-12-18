@@ -64,14 +64,26 @@ import { useAssistant } from '../assistant/AssistantState.tsx';
 import { RunBar } from '../assistant/RunningOrder.tsx';
 import { useSeatAssist } from '../assistant/SeatProposal.tsx';
 import { SP } from '../assistant/seatProposal.ts';
-import { formOf } from '../assistant/assistantModel.ts';
+import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
+import { type FrameKey, frameWordOf } from './frameWords.ts';
+import { useTranslation } from 'react-i18next';
+import type { BackScreen } from './opener.ts';
+import { rootBackOf, sidebarBackOf } from './rootBack.ts';
 
 const PANE_SIDE = 30;
 
-const PHONE_BAR: readonly (readonly [string, GlyphName])[] = [
-  ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area]] as const),
-  [W.more, 'dots'],
+const PHONE_BAR: readonly (readonly [string, GlyphName, AreaKey | 'more'])[] = [
+  ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area], area] as const),
+  [W.more, 'dots', 'more'],
 ];
+
+/** The frame's navigation words in its locale (sc-3983, qa3's #187391). */
+export function useFrameWord(): (key: FrameKey) => string {
+  const { i18n } = useTranslation();
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+
+  return frameWordOf(frameIn, frameIn === 'en' ? String : i18n.getFixedT(frameIn));
+}
 
 export function backToEvents(): void {
   router.dismissTo('/demo/events');
@@ -132,12 +144,18 @@ export interface AreaBadge {
   words: string;
 }
 
-/** Overview's ‹ over the screen the event was opened over. */
+/** ‹ over the screen the event was opened over, at every tab root (sc-83008, sc-190507). */
 export interface Behind {
   name: string | null;
   short: string;
+  /** Heard as Back to that screen, the short Back too, so it still names where it goes (sc-3983). */
+  heard: string;
+  screen: BackScreen;
   onPress: () => void;
 }
+
+/** The event page lends its ‹ to every area's frame, those drawn by their own screen too, as People and Seating, so a tab switch keeps the opener (sc-190507). */
+export const EventBehindAt = createContext<Behind | null>(null);
 
 /** An event in its frame: its own tab bar on the phone, the area pills upright, its own sidebar on its side; `fill` hands an area the room to lay out itself. */
 export function EventFrame({
@@ -156,7 +174,7 @@ export function EventFrame({
   bellRef,
   back: pushed,
   phoneBack,
-  behind,
+  behind: given,
   besideBack,
   without,
   loading = false,
@@ -178,9 +196,9 @@ export function EventFrame({
   bellRef?: Ref<ViewInstance> | undefined;
   /** A page an area pushes in its own column: ‹ and the area it goes back to. */
   back?: { label: string; onPress: () => void } | null;
-  /** On the phone, a way back other than Overview, as Seating's ‹ Guests; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
+  /** On the phone, a way back other than the opener, as Seating's ‹ Guests for a guest; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
   phoneBack?: { label: string; onPress: () => void; plain?: boolean } | undefined;
-  /** On Overview, ‹ and the screen the event was opened over, in place of Events (sc-83008): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). */
+  /** At every tab root, ‹ and the screen the event was opened over, in place of Events (sc-83008, sc-190507): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). Lent by the event page where not given. */
   behind?: Behind | undefined;
   /** A status beside Back, as Guests' Refreshing… and Overview's; pass it on a phone or upright only, since landscape has no ‹ to sit beside. Told whether it had room there (sc-71821, sc-83008). */
   besideBack?: BesideBackStatus | undefined;
@@ -194,12 +212,15 @@ export function EventFrame({
   const insets = useSafeAreaInsets();
   const large = useAccessibilitySizes();
   const lent = useContext(EventBellAt);
+  const lentBehind = useContext(EventBehindAt);
+  const behind = given ?? lentBehind ?? undefined;
   const ownBell = onBell != null;
   const bellPress = ownBell ? onBell : lent?.onBell;
   const bellAt = ownBell ? bellRef : lent?.bellRef;
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
   const assistant = useAssistant();
+  const frameWord = useFrameWord();
   const [room, setRoom] = useState(0);
   const [backWidth, setBackWidth] = useState(0);
   const [assistantWidth, setAssistantWidth] = useState(0);
@@ -272,6 +293,7 @@ export function EventFrame({
               badge={badge}
               without={without}
               loading={loading}
+              behind={behind}
             />
           </TitleCap.Provider>
         }
@@ -321,15 +343,20 @@ export function EventFrame({
     );
   }
 
+  const way = rootBackOf({
+    layout: shell.layout,
+    pushed: pushed != null,
+    contextual: phoneBack != null,
+    opener: behind != null,
+  });
   const back =
-    pushed ??
-    (phone && phoneBack != null
-      ? phoneBack
-      : phone && area !== 'overview'
-        ? { label: W.overview, onPress: () => onArea('overview') }
-        : behind == null
-          ? { label: W.backToEvents, onPress: backToEvents }
-          : null);
+    way === 'pushed'
+      ? pushed
+      : way === 'contextual'
+        ? phoneBack
+        : way === 'events'
+          ? { label: frameWord('events'), onPress: backToEvents }
+          : null;
   const backNode = (drawn: boolean) =>
     back == null && behind != null ? (
       <NameOrBack
@@ -544,13 +571,14 @@ function MoreSheet({
 }) {
   const opener = useRef<ViewInstance>(null);
   const insets = useSafeAreaInsets();
+  const frameWord = useFrameWord();
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
       opener={opener}
-      scrimLabel={W.closeMore}
+      scrimLabel={frameWord('closeMore')}
       testID="event.more"
     >
       <View style={[styles.more, { paddingBottom: Math.max(MORE_FOOT - insets.bottom, 0) }]}>
@@ -561,13 +589,13 @@ function MoreSheet({
             accessibilityRole="header"
             style={[styles.grow, styles.moreTitle]}
           >
-            {W.more}
+            {frameWord('more')}
           </Text>
           <Pressable
             onPress={onClose}
             style={({ pressed }) => [styles.close, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={W.closeMore}
+            accessibilityLabel={frameWord('closeMore')}
             testID="event.more.close"
           >
             <Glyph name="x" size={18} ink={tokens.colorInk} weight={2.4} />
@@ -580,7 +608,7 @@ function MoreSheet({
             selected: one === area,
             row: (
               <Row
-                title={AREA_WORDS[one]}
+                title={frameWord(one)}
                 lead={<MoreGlyph name={AREA_GLYPH[one]} on={one === area} />}
                 opens
                 selected={one === area}
@@ -628,8 +656,9 @@ function EventBar({
   const { fontScale, width } = useWindowDimensions();
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
   const [slot, setSlot] = useState(0);
+  const frameWord = useFrameWord();
   const start = eventBarStart(fontScale);
-  const words = wordsIn(PHONE_BAR.map(([label]) => label));
+  const words = wordsIn(PHONE_BAR.map(([, , key]) => frameWord(key)));
   const widths = words.map((word) => measured[`${start}|${word}`]);
   const widest = widths.every((width) => width != null) ? Math.max(...widths.map(Number)) : 0;
   const size = eventBarLabelSize(fontScale, widest, slot);
@@ -646,7 +675,8 @@ function EventBar({
           setMeasured((now) => (now[key] === width ? now : { ...now, [key]: width }));
         }}
       />
-      {PHONE_BAR.map(([label, glyph], index) => {
+      {PHONE_BAR.map(([label, glyph, key], index) => {
+        const shown = frameWord(key);
         const on = label === at;
         const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
         const counted = badge != null && label === AREA_WORDS.messages;
@@ -658,7 +688,7 @@ function EventBar({
             style={[styles.tab, on && styles.tabOn]}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={counted ? badge.name : label}
+            accessibilityLabel={counted ? badge.name : shown}
             testID={`tab-${label.toLowerCase()}`}
             onLayout={
               index === 0
@@ -677,7 +707,7 @@ function EventBar({
               accessible={false}
               style={[styles.tabLabel, { color: ink }]}
             >
-              {label}
+              {shown}
             </Text>
             {counted && (
               <View
@@ -709,6 +739,7 @@ function AreaPills({
   without: AreaKey | undefined;
 }) {
   const strip = useRef<ScrollViewInstance>(null);
+  const frameWord = useFrameWord();
   const ends = useRef<Partial<Record<AreaKey, number>>>({});
   const shown = useRef(0);
   const content = useRef(0);
@@ -758,12 +789,12 @@ function AreaPills({
               style={[areaTrack.tab, on && areaTrack.on]}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={counted ? badge.name : AREA_WORDS[one]}
+              accessibilityLabel={counted ? badge.name : frameWord(one)}
               testID={`event.area.${one}`}
             >
               <Glyph name={AREA_GLYPH[one]} size={18} ink={ink} />
               <Text size={15} weight="semibold" accessible={false} style={{ color: ink }}>
-                {AREA_WORDS[one]}
+                {frameWord(one)}
               </Text>
               {counted && (
                 <Text
@@ -783,7 +814,7 @@ function AreaPills({
   );
 }
 
-/** The event's own sidebar in the shell's place: back to Events, the event as a card, its ten areas, then Settings and you. */
+/** The event's own sidebar in the shell's place: back to the screen it was opened over, else Events, the event as a card, its ten areas, then Settings and you. */
 function EventSidebar({
   event,
   now,
@@ -792,6 +823,7 @@ function EventSidebar({
   badge,
   without,
   loading,
+  behind,
 }: {
   event: Shown;
   now: Date;
@@ -800,16 +832,20 @@ function EventSidebar({
   badge: AreaBadge | null;
   without: AreaKey | undefined;
   loading: boolean;
+  behind: Behind | undefined;
 }) {
   const shell = useShell();
+  const frameWord = useFrameWord();
   return (
     <TodayShellProvider value={{ ...demoShell(shell.tell), person: shell.looking }}>
       <SidebarColumn>
         <SidebarHead search={false} />
         <SidebarBack
-          label={W.events}
-          heard={`Back to ${W.events}`}
-          onPress={backToEvents}
+          {...sidebarBackOf(behind, {
+            label: frameWord('events'),
+            heard: frameWord('backToEvents'),
+            onPress: backToEvents,
+          })}
           testID="event.side.back"
         />
         <SidebarEventCard event={loading ? null : event} now={now} />
@@ -820,7 +856,7 @@ function EventSidebar({
             ) : (
               <SidebarPlace
                 key={one}
-                label={AREA_WORDS[one]}
+                label={frameWord(one)}
                 glyph={AREA_GLYPH[one]}
                 on={one === area}
                 onPress={() => onArea(one)}

@@ -180,4 +180,30 @@ describe('a Cancel Soirely never answers (sc-134174, qa #138171)', () => {
       cancelAnswered(Promise.reject(refused), () => false, { timers: timers() }),
     ).rejects.toBe(refused);
   });
+
+  it('hands on a late yes after an early follow-up Cancel timed out (sc-185392)', async () => {
+    const clock = timers();
+    let over = false;
+    let answer = (): void => undefined;
+    const cancel = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const heard: void[] = [];
+    const waiting = cancelAnswered(cancel, () => over, {
+      timers: clock,
+      late: (one) => heard.push(one),
+      lateAfterShortWait: true,
+    });
+
+    clock.due[0]!.run();
+    await expect(waiting).rejects.toBeInstanceOf(ApiUnreachableError);
+    expect(clock.due.map((d) => d.ms)).toEqual([CANCEL_ANSWER_MS]);
+    expect(heard).toEqual([]);
+
+    over = true;
+    answer();
+    await cancel;
+
+    expect(heard).toEqual([undefined]);
+  });
 });

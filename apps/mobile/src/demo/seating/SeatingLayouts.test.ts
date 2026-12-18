@@ -43,7 +43,7 @@ describe('the organisation’s layouts (sc-158852)', () => {
     expect(byName(sampleLayouts()).map((l) => l.name)).toEqual([
       'Ceremony lawn, Ashby Manor',
       'Garden room, Hotel Lumière',
-      'Main hall, The Landmark',
+      'Main hall, The Ashcombe Rooms',
     ]);
   });
 

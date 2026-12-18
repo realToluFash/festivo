@@ -1,9 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
+import { NextTrayRefusal } from '../../components/NextTrayRefusal.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
@@ -38,6 +40,7 @@ const ROW_LABEL: Record<
 };
 
 function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [s, setS] = useState<NextState>(() => nextSeed(start));
   const [tab, setTab] = useState<TabId>('next');
@@ -75,14 +78,7 @@ function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
         ) : (
           <>
             {s.refused !== '' && (
-              <View accessibilityRole="alert" style={styles.refused}>
-                <Text size={16} weight="semibold">
-                  {s.refused}
-                </Text>
-                <Text size={14} style={shared.secondary}>
-                  Your Next goes on to your next tray.
-                </Text>
-              </View>
+              <NextTrayRefusal line={s.refused} following={t('service.next.afterTrayRefusal')} />
             )}
             {s.rows.map((r, i) => {
               const label = ROW_LABEL[r.kind];
@@ -166,10 +162,4 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
-  refused: {
-    padding: tokens.spaceMd,
-    borderRadius: 12,
-    backgroundColor: tokens.colorInset,
-    gap: 4,
-  },
 });

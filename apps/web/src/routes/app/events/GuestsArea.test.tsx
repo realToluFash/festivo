@@ -1382,6 +1382,73 @@ describe('Guests, live (sc-1468)', () => {
     expect(await screen.findByText('Not yet invited · tomas@example.com')).toBeDefined();
     expect(reads()).toBe(before + 1);
   });
+
+  it.each([
+    ['guest', 'Ngozi Eze has arrived, so they stay on the list.'],
+    ['companion', 'A companion of Ngozi Eze has arrived, so they stay on the list.'],
+  ])('closes bulk removal when the last arrival is a %s (sc-187956)', async (who, reason) => {
+    const arrival = { at: '2030-11-14T15:10:00Z', by: 'Door' };
+    let listed = listOf([NGOZI, AMAKA]);
+    const { sent, source } = await live(() => listed);
+    const ngozi = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Select Ngozi Eze' });
+    const amaka = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Select Chief Amaka Obi',
+    });
+
+    fireEvent.click(ngozi);
+    fireEvent.click(amaka);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 guests and their 3 companions?',
+    });
+    const keep = within(question).getByRole('button', { name: 'Keep on the list' });
+    keep.focus();
+
+    const arrived = { ...AMAKA, arrival };
+    listed = listOf([NGOZI, arrived]);
+    source.publish(listed);
+
+    const one = await screen.findByRole('alertdialog', {
+      name: 'Remove 1 guest and their 3 companions?',
+    });
+    const firstReason = 'Chief Amaka Obi has arrived, so they stay on the list.';
+    expect(within(one).getByText(firstReason)).toBeDefined();
+    expect(document.activeElement).toBe(keep);
+
+    const last =
+      who === 'guest'
+        ? { ...NGOZI, arrival }
+        : {
+            ...NGOZI,
+            companions: NGOZI.companions.map((companion, index) =>
+              index === 0 ? { ...companion, arrival } : companion,
+            ),
+          };
+    listed = listOf([last, arrived]);
+    source.publish(listed);
+
+    const heading = await screen.findByText('Nothing removed.');
+    const result = heading.closest<HTMLElement>('[role="status"]')!;
+    expect([...result.querySelectorAll('p > span')].map((word) => word.textContent)).toEqual([
+      'Nothing removed.',
+      reason,
+      firstReason,
+    ]);
+    expect(document.activeElement).toBe(result);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove 0' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(ngozi.checked).toBe(true);
+    expect(amaka.checked).toBe(true);
+    expect(sent.some((request) => request.line.includes('/guests/removals'))).toBe(false);
+
+    fireEvent.click(within(result).getByRole('button', { name: 'Back to the selection' }));
+    const selectAll = screen.getByRole('checkbox', { name: 'Select all 2 shown' });
+    await waitFor(() => expect(document.activeElement).toBe(selectAll));
+    expect(
+      within(screen.getByRole('region', { name: 'Selected guests' })).getByText('2 selected'),
+    ).toBeDefined();
+  });
 });
 
 function tagged(body: unknown, tag: string, status = 200): Response {
@@ -1610,50 +1677,100 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
     }),
   );
 
-  it('keeps an erased place empty and retains its ID through save and reopening (sc-185659)', async () => {
-    let companions = companionPlaces.map((place) =>
-      place.erased === true ? { ...place, fullName: 'Old name' } : place,
-    );
-    const answers = {
-      'GET /api/events/ev_1/guests': () => json(listOf([{ ...NGOZI, companions }])),
-      'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
-      'PUT /api/events/ev_1/guests/g_1': () => {
-        companions = [...companions, { ...companions[1]!, id: 'c_4', fullName: '' }];
+  it.each([
+    {
+      locale: 'en',
+      editLabel: 'Edit',
+      erasedLabel: 'Erased guest',
+      removeErased: 'Remove Erased guest',
+      firstBlank: 'Guest of Ngozi Eze',
+      removeSecondBlank: 'Remove Ngozi Eze’s guest · 2',
+      morePlaces: 'More places',
+      moreCompanions: '1 more companion',
+      before: '1 of 3 named',
+      after: '1 of 4 named',
+      save: 'Save',
+    },
+    {
+      locale: 'es',
+      editLabel: 'Editar',
+      erasedLabel: 'Invitado borrado',
+      removeErased: 'Quitar a Invitado borrado',
+      firstBlank: 'Acompaña a Ngozi Eze',
+      removeSecondBlank: 'Quitar a quien acompaña a Ngozi Eze · 2',
+      morePlaces: 'Más plazas',
+      moreCompanions: '1 acompañante más',
+      before: '1 de 3 con nombre',
+      after: '1 de 4 con nombre',
+      save: 'Guardar',
+    },
+  ])(
+    'keeps blank place numbers consistent through save and reopening in $locale (sc-188774)',
+    async (words) => {
+      let companions = companionPlaces.map((place) =>
+        place.erased === true ? { ...place, fullName: 'Old name' } : place,
+      );
+      const answers = {
+        'GET /api/events/ev_1/guests': () => json(listOf([{ ...NGOZI, companions }])),
+        'GET /api/events/ev_1/guests/g_1': () => tagged({ ...DETAILS, companions }, '"1"'),
+        'PUT /api/events/ev_1/guests/g_1': () => {
+          companions = [...companions, { ...companions[1]!, id: 'c_4', fullName: '' }];
 
-        return tagged({ ...DETAILS, companions }, '"2"');
-      },
-    };
-    const sent = await editNgozi(answers);
-    const edit = within(column());
-    const erased = edit.getByPlaceholderText<HTMLInputElement>('Erased guest');
+          return tagged({ ...DETAILS, companions }, '"2"');
+        },
+      };
+      const secondBlank = `${words.firstBlank} · 2`;
+      try {
+        await act(() => i18next.changeLanguage(words.locale));
+        const sent = await openNgozi(answers);
+        fireEvent.click(within(column()).getByRole('button', { name: words.editLabel }));
+        const edit = within(column());
+        const erased = edit.getByPlaceholderText<HTMLInputElement>(words.erasedLabel);
 
-    expect(erased.readOnly).toBe(true);
-    expect(erased.value).toBe('');
-    expect(edit.queryByDisplayValue('Old name')).toBeNull();
-    expect(edit.getByRole('button', { name: 'Remove Erased guest' })).toBeDefined();
-    fireEvent.change(erased, { target: { value: 'Ada' } });
-    expect(erased.value).toBe('');
-    expect(edit.getByText('1 of 3 named')).toBeDefined();
-    fireEvent.click(edit.getByRole('button', { name: 'More places' }));
-    expect(edit.getByText('1 of 4 named')).toBeDefined();
-    fireEvent.click(edit.getByRole('button', { name: 'Save' }));
+        expect(erased.readOnly).toBe(true);
+        expect(erased.value).toBe('');
+        expect(edit.queryByDisplayValue('Old name')).toBeNull();
+        expect(edit.getByRole('button', { name: words.removeErased })).toBeDefined();
+        fireEvent.change(erased, { target: { value: 'Ada' } });
+        expect(erased.value).toBe('');
+        expect(edit.getByText(words.before)).toBeDefined();
+        expect(edit.getByPlaceholderText(words.firstBlank)).toBeDefined();
 
-    const reopen = await within(column()).findByRole('button', { name: 'Edit' });
-    expect(
-      within(column()).getByText('Erased guest', { selector: '.desk-row-name' }),
-    ).toBeDefined();
-    expect(puts(sent)[0]?.body).toMatchObject({
-      companions: [
-        { id: 'c_1', fullName: 'Obi Eze' },
-        { id: 'c_2', fullName: null },
-        { id: 'c_3', fullName: null },
-        { id: null, fullName: null },
-      ],
-    });
-    fireEvent.click(reopen);
-    expect(within(column()).getByPlaceholderText<HTMLInputElement>('Erased guest').value).toBe('');
-    expect(within(column()).getByText('1 of 4 named')).toBeDefined();
-  });
+        fireEvent.click(edit.getByRole('button', { name: words.morePlaces }));
+        expect(edit.getByText(words.after)).toBeDefined();
+        expect(edit.getByPlaceholderText(secondBlank)).toBeDefined();
+        expect(edit.getByRole('button', { name: words.removeSecondBlank })).toBeDefined();
+        fireEvent.click(edit.getByRole('button', { name: words.save }));
+
+        const details = within(column());
+        const reopen = await details.findByRole('button', { name: words.editLabel });
+        const placeNames = ['Obi Eze', words.firstBlank, words.erasedLabel, secondBlank];
+        const rows = details.getAllByText((name) => placeNames.includes(name), {
+          selector: '.desk-row-name',
+        });
+        expect(rows.map((row) => row.textContent)).toEqual(placeNames);
+        expect(puts(sent)[0]?.body).toMatchObject({
+          companions: [
+            { id: 'c_1', fullName: 'Obi Eze' },
+            { id: 'c_2', fullName: null },
+            { id: 'c_3', fullName: null },
+            { id: null, fullName: null },
+          ],
+        });
+
+        fireEvent.click(reopen);
+        const reopened = within(column());
+        expect(reopened.getByPlaceholderText<HTMLInputElement>(words.erasedLabel).value).toBe('');
+        expect(reopened.getByText(words.after)).toBeDefined();
+        fireEvent.click(reopened.getByRole('button', { name: words.moreCompanions }));
+        expect(reopened.getByPlaceholderText(secondBlank)).toBeDefined();
+        expect(reopened.getByRole('button', { name: words.removeSecondBlank })).toBeDefined();
+      } finally {
+        cleanup();
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
 
   it('counts a companion whose name is still present during erasure (sc-185659)', async () => {
     const companions = companionPlaces.map((place) =>
@@ -1876,6 +1993,7 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
     expect(await screen.findByText('Saved')).toBeDefined();
     expect(ifMatch).toBe('"1"');
     expect(puts(sent)[0]?.body).toEqual({
+      erasedCompanionIds: [],
       fullName: 'Ngozi Eze-Okafor',
       greetAs: null,
       email: 'ngozi@example.com',
@@ -1885,6 +2003,375 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
       needs: NONE,
     });
     expect(screen.getByRole('heading', { level: 2, name: 'Ngozi Eze-Okafor' })).toBeDefined();
+  });
+
+  describe('Edit recovers after a companion is erased (sc-188765)', () => {
+    const originalPlace = DETAILS.companions[0]!;
+    const places = [
+      originalPlace,
+      { ...originalPlace, id: 'c_2', fullName: 'Chi Eze' },
+      { ...originalPlace, id: 'c_3', fullName: null },
+    ] as const;
+    const opening = { ...DETAILS, companions: places };
+    const erased = { ...places[0], fullName: 'Erased guest', erased: true };
+    const current = {
+      ...opening,
+      greetAs: 'Mrs Eze',
+      companions: [erased, places[1], places[2]],
+    };
+    const panel = 'Not saved. A companion was erased while you were editing.';
+    const conflictTitle = 'Someone else changed this guest. Here is their version.';
+    const first = 'Companion’s full name, 1 of 3';
+    const second = 'Companion’s full name, 2 of 3';
+    const third = 'Companion’s full name, 3 of 3';
+    const save = () => screen.getByRole('button', { name: 'Save' });
+
+    it.each([
+      ['Use theirs', 409, 'Ngozi Eze-Ade', 'Chi Eze-Ade'],
+      ['Keep mine', 412, 'Ngozi N. Eze', 'Chi N. Eze'],
+    ])(
+      'resolves both conflict rows with %s and waits for an explicit Save',
+      async (choice, status, fullName, companionName) => {
+        const latest = {
+          ...current,
+          fullName: 'Ngozi Eze-Ade',
+          companions: [erased, { ...places[1], fullName: 'Chi Eze-Ade' }, places[2]],
+        };
+        let reads = 0;
+        let writes = 0;
+        const sent = await editNgozi({
+          'GET /api/events/ev_1/guests/g_1': () =>
+            reads++ === 0 ? tagged(opening, '"1"') : tagged(latest, '"2"'),
+          'PUT /api/events/ev_1/guests/g_1': () =>
+            writes++ === 0
+              ? problem(status === 409 ? 'guest_erased' : 'precondition_failed', status)
+              : tagged({ ...latest, fullName }, '"3"'),
+        });
+        const tags: (string | null)[] = [];
+        const fetch = vi.mocked(globalThis.fetch);
+        const answer = fetch.getMockImplementation()!;
+        fetch.mockImplementation(async (input, init) => {
+          if (init?.method === 'PUT') tags.push(new Headers(init.headers).get('If-Match'));
+          return answer(input, init);
+        });
+
+        type('Full name', 'Ngozi N. Eze');
+        type(first, 'Obi N. Eze');
+        type(second, 'Chi N. Eze');
+        type(third, 'Ife Eze');
+        fireEvent.click(save());
+
+        const heading = await screen.findByRole('heading', { name: conflictTitle });
+        await waitFor(() => expect(document.activeElement).toBe(heading));
+        expect(screen.getByRole('heading', { name: panel })).toBeDefined();
+        expect(Array.from(screen.getAllByRole('term'), (one) => one.textContent)).toEqual([
+          'Full name',
+          'Companions',
+        ]);
+        const comparisons = within(heading.closest('[role="alert"]')!);
+        expect(comparisons.getByText('Chi Eze-Ade')).toBeDefined();
+        expect(comparisons.getByText('Chi N. Eze')).toBeDefined();
+        expect(
+          comparisons.getByText(
+            'Use theirs puts their version of these in the form, and Keep mine keeps yours. Your other changes stay, and nothing is saved until you press Save.',
+          ),
+        ).toBeDefined();
+        expect(screen.queryByText('Obi N. Eze')).toBeNull();
+        const erasedInput = screen.getByPlaceholderText<HTMLInputElement>('Erased guest');
+        expect([erasedInput.value, erasedInput.readOnly]).toEqual(['', true]);
+        expect(save().getAttribute('aria-disabled')).toBe('true');
+        fireEvent.click(save());
+        fireEvent.click(screen.getByRole('button', { name: choice }));
+        expect(screen.queryByText(conflictTitle)).toBeNull();
+        expect(puts(sent)).toHaveLength(1);
+        expect(field('Full name').value).toBe(fullName);
+        expect(field(second).value).toBe(companionName);
+        expect(field(third).value).toBe('Ife Eze');
+        expect(field(/^Greet as/u).value).toBe('Mrs Eze');
+
+        fireEvent.click(save());
+
+        expect(await screen.findByText('Saved')).toBeDefined();
+        expect(tags).toEqual(['"1"', '"2"']);
+        expect(puts(sent)[1]?.body).toMatchObject({
+          fullName,
+          greetAs: 'Mrs Eze',
+          companions: [
+            { id: 'c_1' },
+            { id: 'c_2', fullName: companionName, needs: NONE },
+            { id: 'c_3', fullName: 'Ife Eze', needs: NONE },
+          ],
+        });
+        expect(puts(sent)[1]?.body).toHaveProperty('companions.0', { id: 'c_1', fullName: null });
+      },
+    );
+
+    function editWithRecovery(
+      versions: readonly { companions: readonly { id: string; fullName: string | null }[] }[] = [
+        current,
+      ],
+      replies: (() => Response)[] = [() => problem('guest_erased', 409)],
+    ) {
+      let reads = 0;
+      let writes = 0;
+      const guests = [opening, ...versions];
+
+      return editNgozi({
+        'GET /api/events/ev_1/guests/g_1': () => {
+          const at = Math.min(reads++, guests.length - 1);
+          return tagged(guests[at], `"${at + 1}"`);
+        },
+        'PUT /api/events/ev_1/guests/g_1': () =>
+          replies[writes++]?.() ?? tagged(versions.at(-1), `"${versions.length + 2}"`),
+      });
+    }
+
+    it('drops a staged removal of a newly erased place and retains its ID on Save', async () => {
+      const sent = await editWithRecovery();
+      type('Full name', 'Ngozi N. Eze');
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Obi Eze' }));
+      expect(screen.queryByDisplayValue('Obi Eze')).toBeNull();
+      fireEvent.click(save());
+
+      await screen.findByRole('heading', { name: panel });
+      expect(screen.getByPlaceholderText<HTMLInputElement>('Erased guest').readOnly).toBe(true);
+      expect(screen.getByText('1 of 3 named')).toBeDefined();
+      expect(
+        screen.getByText(
+          'Your changes to the place for the companion whose data was erased were not kept. The place still counts towards the total.',
+        ),
+      ).toBeDefined();
+      expect(puts(sent)[0]?.body).toHaveProperty('companions.0.id', 'c_2');
+      fireEvent.click(save());
+
+      await screen.findByText('Saved');
+      expect(puts(sent)[1]?.body).toHaveProperty('companions.0', { id: 'c_1', fullName: null });
+    });
+
+    it('recovers the same companion rename in both sessions without asking for a choice', async () => {
+      const renamed = {
+        ...current,
+        companions: [erased, { ...places[1], fullName: 'Chi N. Eze' }, places[2]],
+      };
+      const sent = await editWithRecovery([renamed]);
+      type('Full name', 'Ngozi N. Eze');
+      type(second, 'Chi N. Eze');
+      fireEvent.click(save());
+
+      await screen.findByRole('heading', { name: panel });
+      expect(screen.queryByRole('heading', { name: conflictTitle })).toBeNull();
+      expect(field(second).value).toBe('Chi N. Eze');
+      expect(save().getAttribute('aria-disabled')).toBe('false');
+      fireEvent.click(save());
+
+      await screen.findByText('Saved');
+      expect(puts(sent)[1]?.body).toHaveProperty('companions.1.fullName', 'Chi N. Eze');
+    });
+
+    it.each([
+      ['Use theirs', 'Chi Eze-Ade'],
+      ['Keep mine', 'Chi N. Eze'],
+    ])(
+      'settles a companion-only conflict with %s before the explicit Save',
+      async (choice, name) => {
+        const latest = {
+          ...current,
+          companions: [erased, { ...places[1], fullName: 'Chi Eze-Ade' }, places[2]],
+        };
+        const sent = await editWithRecovery([latest]);
+        type('Full name', 'Ngozi N. Eze');
+        type(second, 'Chi N. Eze');
+        fireEvent.click(save());
+
+        const heading = await screen.findByRole('heading', { name: conflictTitle });
+        const comparisons = within(heading.closest('[role="alert"]')!);
+        expect(comparisons.getAllByRole('term').map((term) => term.textContent)).toEqual([
+          'Companions',
+        ]);
+        expect(comparisons.getAllByRole('definition').map((value) => value.textContent)).toEqual([
+          'TheirsChi Eze-Ade',
+          'YoursChi N. Eze',
+        ]);
+        expect(save().getAttribute('aria-disabled')).toBe('true');
+        fireEvent.click(save());
+        fireEvent.click(comparisons.getByRole('button', { name: choice }));
+
+        expect(screen.queryByRole('heading', { name: conflictTitle })).toBeNull();
+        expect(puts(sent)).toHaveLength(1);
+        expect(field('Full name').value).toBe('Ngozi N. Eze');
+        expect(field(/^Greet as/u).value).toBe('Mrs Eze');
+        expect(field(second).value).toBe(name);
+        fireEvent.click(save());
+
+        await screen.findByText('Saved');
+        expect(puts(sent)[1]?.body).toMatchObject({ fullName: 'Ngozi N. Eze', greetAs: 'Mrs Eze' });
+        expect(puts(sent)[1]?.body).toHaveProperty('companions.1.fullName', name);
+      },
+    );
+
+    it('keeps an explicitly added place and a permitted removal on the next Save', async () => {
+      const sent = await editWithRecovery();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Chi Eze' }));
+      fireEvent.click(screen.getByRole('button', { name: 'More places' }));
+      type(third, 'Ife Eze');
+      fireEvent.click(save());
+
+      await screen.findByRole('heading', { name: panel });
+      expect(screen.queryByDisplayValue('Chi Eze')).toBeNull();
+      expect(field(third).value).toBe('Ife Eze');
+      fireEvent.click(save());
+
+      await screen.findByText('Saved');
+      expect(puts(sent)[1]?.body).toHaveProperty('companions', [
+        { id: 'c_1', fullName: null },
+        { id: 'c_3', fullName: null, needs: NONE },
+        { id: null, fullName: 'Ife Eze', needs: NONE },
+      ]);
+    });
+
+    it('recovers again against the updated places when a second companion is erased', async () => {
+      const erasedAgain = {
+        ...current,
+        greetAs: 'The Ezes',
+        companions: [erased, { ...places[1], fullName: 'Erased guest', erased: true }, places[2]],
+      };
+      const refused = () => problem('guest_erased', 409);
+      const sent = await editWithRecovery([current, erasedAgain], [refused, refused]);
+      type('Full name', 'Ngozi N. Eze');
+      type(second, 'Chi N. Eze');
+      fireEvent.click(save());
+
+      await screen.findByRole('heading', { name: panel });
+      expect(field(second).value).toBe('Chi N. Eze');
+      expect(screen.getByText('1 of 3 named')).toBeDefined();
+      fireEvent.click(save());
+
+      await screen.findByText('0 of 3 named');
+      expect(screen.getAllByPlaceholderText('Erased guest')).toHaveLength(2);
+      expect(screen.queryByDisplayValue('Chi N. Eze')).toBeNull();
+      expect(field('Full name').value).toBe('Ngozi N. Eze');
+      expect(field(/^Greet as/u).value).toBe('The Ezes');
+      expect(puts(sent)[1]?.body).toHaveProperty('erasedCompanionIds', ['c_1']);
+      fireEvent.click(save());
+
+      await screen.findByText('Saved');
+      expect(puts(sent)[2]?.body).toMatchObject({
+        fullName: 'Ngozi N. Eze',
+        greetAs: 'The Ezes',
+        erasedCompanionIds: ['c_1', 'c_2'],
+      });
+      expect(puts(sent)[2]?.body).toHaveProperty('companions', [
+        { id: 'c_1', fullName: null },
+        { id: 'c_2', fullName: null },
+        { id: 'c_3', fullName: null, needs: NONE },
+      ]);
+    });
+
+    it('holds Save when permission is withdrawn after recovering the draft', async () => {
+      const sent = await editWithRecovery(
+        [current],
+        [() => problem('guest_erased', 409), () => problem('forbidden', 403)],
+      );
+      type('Full name', 'Ngozi N. Eze');
+      fireEvent.click(save());
+      await screen.findByRole('heading', { name: panel });
+
+      fireEvent.click(save());
+      await screen.findByText('Not saved. Nothing was changed. Try again.');
+      expect(field('Full name').value).toBe('Ngozi N. Eze');
+      expect(save().getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(save());
+      expect(puts(sent)).toHaveLength(2);
+    });
+
+    it('closes Edit and focuses the guest heading if recovery finds the holder erased', async () => {
+      const erasedHolder = {
+        ...current,
+        fullName: 'Erased guest',
+        erasedAt: '2026-11-05T14:20:07+00:00',
+        email: null,
+        mobile: null,
+        greetAs: null,
+        companions: current.companions.map((place) => ({
+          ...place,
+          fullName: 'Erased guest',
+          erased: true,
+        })),
+      };
+      const sent = await editWithRecovery([erasedHolder]);
+      type('Full name', 'Ngozi N. Eze');
+      fireEvent.click(save());
+
+      const heading = await screen.findByRole('heading', { name: 'Erased guest', level: 2 });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(screen.queryByRole('button', { name: /^(?:Edit|Save)$/u })).toBeNull();
+      expect(puts(sent)).toHaveLength(1);
+    });
+
+    it('replaces the recovery status when a later save finds an ordinary conflict', async () => {
+      const latest = { ...current, fullName: 'Ngozi Eze-Ade' };
+      const sent = await editWithRecovery(
+        [current, latest],
+        [
+          () => problem('guest_erased', 409),
+          () => problem('precondition_failed', 412),
+          () => problem('forbidden', 403),
+        ],
+      );
+      type('Full name', 'Ngozi N. Eze');
+      fireEvent.click(save());
+      await screen.findByRole('heading', { name: panel });
+
+      fireEvent.click(save());
+      await screen.findByRole('heading', { name: conflictTitle });
+      expect(screen.queryByRole('heading', { name: panel })).toBeNull();
+      expect(save().getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(screen.getByRole('button', { name: 'Keep mine' }));
+
+      await screen.findByText('Not saved. Nothing was changed. Try again.');
+      expect(save().getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(save());
+      expect(puts(sent)).toHaveLength(3);
+    });
+
+    it('hides companion details through a failed refresh and retries without resending the draft', async () => {
+      let reads = 0;
+      const sent = await editNgozi({
+        'GET /api/events/ev_1/guests/g_1': () => {
+          reads += 1;
+          if (reads === 1) return tagged(opening, '"1"');
+          if (reads === 2) return problem('unavailable', 503);
+          return tagged(current, '"2"');
+        },
+        'PUT /api/events/ev_1/guests/g_1': () => problem('guest_erased', 409),
+      });
+      type(first, 'Obi N. Eze');
+      fireEvent.click(save());
+
+      const failure = await screen.findByRole('heading', {
+        name: 'Not saved, and the latest version of this guest did not load.',
+      });
+      await waitFor(() => expect(document.activeElement).toBe(failure));
+      expect(screen.queryByDisplayValue('Obi N. Eze')).toBeNull();
+      expect(screen.queryByDisplayValue('Chi Eze')).toBeNull();
+      expect(save().getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(save());
+      fireEvent.click(
+        within(failure.closest('[role="alert"]')!).getByRole('button', { name: 'Try again' }),
+      );
+
+      expect(
+        await screen.findByText(
+          'Your changes only affected the place for the companion whose data was erased. There is nothing left to save.',
+        ),
+      ).toBeDefined();
+      expect(screen.getByText('1 of 3 named')).toBeDefined();
+      fireEvent.click(save());
+
+      expect(await screen.findByRole('heading', { name: 'Ngozi Eze', level: 2 })).toBeDefined();
+      expect(puts(sent)).toHaveLength(1);
+      expect(screen.queryByText('Saved')).toBeNull();
+    });
   });
 
   it('refuses a blank name before sending, as Add guest does', async () => {
@@ -3388,6 +3875,35 @@ describe('Not yet invited, and Mark as invited (sc-3788)', () => {
     ).toBeDefined();
     expect(screen.getByText('replied Nov 13 · from the email link')).toBeDefined();
   });
+
+  it.each([
+    ['notComing', 'whatsAppButton', 'Not coming', 'button'],
+    ['coming', 'whatsAppLink', 'Coming', 'link'],
+    ['notComing', 'whatsAppReminderButton', 'Not coming', 'reminder button'],
+    ['coming', 'whatsAppReminderLink', 'Coming', 'reminder link'],
+  ])(
+    'shows a %s reply from WhatsApp in the guest details',
+    async (reply, replySource, word, source) => {
+      await openBisi({
+        'GET /api/events/ev_1/guests/g_4': () =>
+          tagged(
+            {
+              ...BISI_DETAILS,
+              reply,
+              repliedAt: '2026-11-13T10:00:00+01:00',
+              replySource,
+              invitation: { at: '2026-11-12T10:00:00+01:00', how: 'soirelyMessage', by: null },
+            },
+            '"1"',
+          ),
+      });
+
+      expect(
+        await screen.findByText(`${word} · replied Nov 13 · from the WhatsApp ${source}`),
+      ).toBeDefined();
+      expect(screen.getByText(`replied Nov 13 · from the WhatsApp ${source}`)).toBeDefined();
+    },
+  );
 
   it('records the reply of a guest nobody invited, which invites them (sc-52829)', async () => {
     const REPLIED = {
@@ -5205,6 +5721,7 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     content: { top: number; height: number },
     docked = true,
     headingHeight = 55,
+    guidanceHeight = 0,
   ) {
     const dockTop = 256 - 10 - 128;
     let scroll = 0;
@@ -5224,7 +5741,7 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
       if (this.matches('.gm-dock')) return new DOMRect(10, dockTop, 300, 128);
       if (this.matches('.gs-says')) return new DOMRect(10, top + 18, 200, headingHeight);
       if (this.matches('.gs-card-inner .desk-step')) {
-        return new DOMRect(10, top + 18 + headingHeight + 13, 110, 44);
+        return new DOMRect(10, top + 18 + headingHeight + guidanceHeight + 13, 110, 44);
       }
       if (target === '.gs-none' && this.matches('.gs-none h2')) {
         return new DOMRect(10, top, 280, headingHeight);
@@ -5307,6 +5824,65 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     expect(heading.getBoundingClientRect().top).toBeGreaterThan(0);
     expect(add.getBoundingClientRect().bottom).toBe(dockTop - 8);
   });
+
+  it.each([
+    { locale: 'en', filtered: false, headingHeight: 28, guidanceHeight: 47 },
+    { locale: 'fr', filtered: false, headingHeight: 55, guidanceHeight: 68 },
+    { locale: 'pt', filtered: true, headingHeight: 55, guidanceHeight: 68 },
+  ])(
+    'reveals the full Add guest button when the $locale Draft card is too tall (filtered: $filtered)',
+    async ({ locale, filtered, headingHeight, guidanceHeight }) => {
+      const bride = { ...BRIDE, counts: { people: 6, guests: 3, companions: 3 } };
+      const guests = [NGOZI, AMAKA, KEMI].map((guest) => ({ ...guest, group: bride }));
+      await selecting({
+        'GET /api/events/ev_1': () =>
+          json({
+            event: {
+              ...EVENT,
+              status: 'draft',
+              phase: 'draft',
+              madeLiveAt: null,
+              permissions: OWNER_PERMISSIONS,
+            },
+          }),
+        'GET /api/events/ev_1/guests': () => json({ ...listOf(guests), groups: [bride] }),
+        'POST /api/events/ev_1/guests/removals': () =>
+          json({ removal: 'rm_1', guests: 3, companions: 3, gone: 0 }),
+      });
+      if (filtered) {
+        fireEvent.click(
+          within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', {
+            name: bride.name,
+          }),
+        );
+      }
+      const confirm = await confirmRemoval('Select all 3 shown', 3);
+      const { dockTop, scrollBy } = removalLayout(
+        '.gs-card.is-page',
+        { top: -300, height: 270 },
+        true,
+        headingHeight,
+        guidanceHeight,
+      );
+
+      try {
+        await act(() => i18next.changeLanguage(locale));
+        fireEvent.click(confirm);
+        const heading = await screen.findByText(i18next.t('guestList.noGuests'));
+        const card = heading.closest<HTMLElement>('.gs-card')!;
+        const add = within(card).getByRole('button', { name: i18next.t('guestList.addGuest') });
+        expect(within(card).getByText(i18next.t('eventLive.guestsBlocked'))).toBeDefined();
+        expect(heading.getBoundingClientRect().top).toBeLessThan(0);
+        expect(add.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(add.getBoundingClientRect().bottom).toBe(dockTop - 8);
+        expect(scrollBy).toHaveBeenCalledTimes(1);
+        const undo = screen.getByRole('button', { name: i18next.t('toast.undo') });
+        await waitFor(() => expect(document.activeElement).toBe(undo.closest('.gm-said')));
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
 
   it('brings back a guest with Undo without scrolling again after a docked removal', async () => {
     let listed = grouped();

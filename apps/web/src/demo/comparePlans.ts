@@ -1,5 +1,7 @@
-import { type Currency, money } from './billing.ts';
-import { writtenTime, zoneName } from './clock.ts';
+import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
+import { renewalCutoffText } from '../routes/app/settings/renewal.ts';
+import { type Currency, longDate, money } from './billing.ts';
+import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
@@ -13,23 +15,7 @@ type Amount = number | 'unlimited';
 export type LimitKey =
   'liveEvents' | 'peoplePerEvent' | 'seats' | 'emails' | 'assistant' | 'storageGb' | 'credits';
 
-export type Feature =
-  | 'service_floor'
-  | 'guest_list'
-  | 'seating'
-  | 'invitations'
-  | 'budget'
-  | 'vendors'
-  | 'sms_channel'
-  | 'whatsapp_channel'
-  | 'assistant'
-  | 'email_domains'
-  | 'audit_log'
-  | 'guest_data_deletion'
-  | 'margin'
-  | 'branding'
-  | 'api'
-  | 'enquiries';
+export type Feature = (typeof PLAN_FEATURE_ORDER)[number];
 
 export interface PlanTerms {
   key: PlanKey;
@@ -152,15 +138,7 @@ export const LIMIT_ORDER: readonly LimitKey[] = [
   'storageGb',
   'credits',
 ];
-export const FEATURE_ORDER: readonly Feature[] = [
-  ...FREE_FEATURES,
-  'margin',
-  'enquiries',
-  'branding',
-  'email_domains',
-  'audit_log',
-  'api',
-];
+export { PLAN_FEATURE_ORDER as FEATURE_ORDER };
 
 export type Catalogue = Readonly<Record<PlanKey, PlanTerms>>;
 
@@ -295,21 +273,11 @@ export function moveDue(
 }
 
 const RENEWS_AT = 'T09:14:00Z';
-/** Paddle refuses subscription item changes from 30 minutes before a renewal (sc-181853, Decided 16 Dec, renewal cutoff). */
-const CUTOFF_MS = 30 * 60 * 1000;
 /** The sample viewer's time zone. The product shows the viewer's own; the demo fixes one so every frame reads the same. */
 export const SAMPLE_ZONE = 'Europe/London';
 
 export function cutoffText(renews: string, locale: string, timeZone: string = SAMPLE_ZONE): string {
-  const at = new Date(Date.parse(`${renews}${RENEWS_AT}`) - CUTOFF_MS);
-  const day = new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    timeZone,
-  }).format(at);
-
-  return `${day}, ${writtenTime(at, locale, timeZone)} ${zoneName(at, timeZone)}`;
+  return renewalCutoffText(`${renews}${RENEWS_AT}`, locale, timeZone);
 }
 
 /** A sample sales tax for the United States buyer, whose catalogue prices are before tax: Paddle's preview adds it by the billing address. */
@@ -361,6 +329,15 @@ export function termsChanged(seen: MoveTerms, fresh: MoveTerms): TermChange[] {
   if (seen.nextPrice !== fresh.nextPrice) changes.push('next_price');
 
   return changes;
+}
+
+export function termText(change: TermChange, terms: MoveTerms, locale: string): string {
+  if (change === 'currency') return terms.currency;
+  if (change === 'next_date') return longDate(terms.nextDate, locale);
+  if (change === 'tax') return money(terms.tax, terms.currency, locale);
+  if (change === 'next_price') return money(terms.nextPrice, terms.currency, locale);
+
+  return money(terms.total, terms.currency, locale);
 }
 
 export function renewalAfter(iso: string, period: Period): string {
@@ -666,13 +643,15 @@ export const COMPARE_WORDS = {
     seatsOver: (have: string, allows: string) =>
       `You have ${have} team seats; this plan allows ${allows}. Everyone keeps their seat; you can’t invite anyone until you’re under ${allows}.`,
     eventsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
-      `You have ${have} live events; ${plan} allows ${allowed}. ${now == null ? 'This plan has no limit.' : `This plan allows ${now}.`}`,
+      now == null
+        ? `You have ${have} live events; ${plan} allows ${allowed}. This plan has no limit.`
+        : `You have ${have} live events. ${plan} allows up to ${allowed}. This plan allows up to ${now}.`,
     peopleFreed: (n: number, shown: string) =>
       n === 1
         ? '1 of your events has more than 100 people. This plan has no limit, so you can add to it again.'
         : `${shown} of your events have more than 100 people. This plan has no limit, so you can add to them again.`,
     seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
-      `You use ${have} team seats; ${plan} allows ${allowed}. ${now == null ? 'This plan has no limit.' : `This plan allows ${now}.`}`,
+      `You use ${have} team seats. ${plan} allows up to ${allowed}. ${now == null ? 'This plan has no seat limit.' : `This plan allows up to ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
       `Each month includes ${now[0]} emails, ${now[1]} assistant requests, ${now[2]} of storage and ${now[3]} credits, instead of ${was}.`,
     settingsOff: (plan: string, names: string) =>
@@ -704,7 +683,7 @@ export const COMPARE_WORDS = {
     backToPlans: 'Back to plans',
     buy: (plan: string) => `Buy ${plan}`,
     buyLine: (price: string) =>
-      `Opens the payment provider’s checkout at ${price}. The plan starts once the payment is confirmed.`,
+      `Pay ${price} at the payment provider’s checkout. Your plan starts when payment is confirmed.`,
     elsewhere: 'Moving between paid plans is not offered here yet.',
     moveUp: (plan: string) => `Move to ${plan}…`,
     moveUpLine: 'Shows the amount due today before anything is charged.',

@@ -43,7 +43,7 @@
     "follows": "Su idioma le sigue en todos los dispositivos."
   },
   "welcome": {
-    "tagline": "Organice el evento. Dirija el día.",
+    "tagline": "Organice el evento.\nDirija el día.",
     "withEmail": "Iniciar sesión con su correo",
     "doorCode": "Introduzca un código de acceso"
   },
@@ -2636,6 +2636,14 @@
     "repliedOn": "respondió el {{date}}",
     "repliedOnFromEmailLink": "respondió el {{date}} · desde el enlace del correo",
     "repliedFromEmailLink": "{{reply}} · respondió el {{date}} · desde el enlace del correo",
+    "repliedOnFromWhatsAppButton": "respondió el {{date}} · desde el botón de WhatsApp",
+    "repliedOnFromWhatsAppLink": "respondió el {{date}} · desde el enlace de WhatsApp",
+    "repliedFromWhatsAppButton": "{{reply}} · respondió el {{date}} · desde el botón de WhatsApp",
+    "repliedFromWhatsAppLink": "{{reply}} · respondió el {{date}} · desde el enlace de WhatsApp",
+    "repliedOnFromWhatsAppReminderButton": "respondió el {{date}} · desde el botón del recordatorio de WhatsApp",
+    "repliedOnFromWhatsAppReminderLink": "respondió el {{date}} · desde el enlace del recordatorio de WhatsApp",
+    "repliedFromWhatsAppReminderButton": "{{reply}} · respondió el {{date}} · desde el botón del recordatorio de WhatsApp",
+    "repliedFromWhatsAppReminderLink": "{{reply}} · respondió el {{date}} · desde el enlace del recordatorio de WhatsApp",
     "replyHeading": "Respuesta",
     "replyReceived": "Respuesta recibida",
     "recordReply": "Registrar respuesta",
@@ -4145,6 +4153,7 @@
       "answer": "Se necesita conexión para registrar una respuesta. No se guarda nada para enviarlo después."
     },
     "next": {
+      "afterTrayRefusal": "En Siguiente ya aparece su próxima bandeja.",
       "title": "Siguiente",
       "trayInHand": "Bandeja en curso",
       "trayTitle_one": "{{table}} · {{count, number}} plato",
@@ -5301,6 +5310,26 @@
     "asked_other": "Ya se ha consultado a los propietarios sobre Enterprise en las últimas 24 horas."
   },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "El plan {{plan}} permite {{count, number}} evento publicado a la vez.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} eventos publicados a la vez.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de eventos publicados a la vez.",
+        "unlimited": "El plan {{plan}} no limita el número de eventos publicados."
+      },
+      "guests_per_event": {
+        "allowed_one": "El plan {{plan}} permite {{count, number}} persona por evento.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} personas por evento.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de personas por evento.",
+        "unlimited": "El plan {{plan}} no limita el número de personas por evento."
+      },
+      "team_seats": {
+        "allowed_one": "El plan {{plan}} permite {{count, number}} plaza de equipo.",
+        "allowed_other": "El plan {{plan}} permite {{count, number}} plazas de equipo.",
+        "allowed_many": "El plan {{plan}} permite {{count, number}} de plazas de equipo.",
+        "unlimited": "El plan {{plan}} no limita las plazas de equipo."
+      }
+    },
     "title": {
       "live_one": "Su plan permite {{count, number}} evento publicado a la vez",
       "live_other": "Su plan permite {{count, number}} eventos publicados a la vez",
@@ -5808,6 +5837,7 @@
     "loading": "Cargando los mensajes…",
     "loadFailed": "Los mensajes no se han cargado.",
     "tryAgain": "Reintentar",
+    "onGuestPage": "En la página del invitado",
     "onTheirPage": "En su página",
     "pageSeenAt": "Visto a las {{time}}",
     "pageNotSeen": "Aún no se ha visto",
@@ -5884,6 +5914,7 @@
     "stateRead": "Leído",
     "stateReportedAsSpam": "Marcado como spam",
     "stateBounced": "Rebotado",
+    "stateFailed": "Fallido",
     "stateNotSent": "No enviado",
     "stateQueued": "Enviando…",
     "noRecipientsLeft": "Ya no hay destinatarios en la lista de invitados",
@@ -5911,8 +5942,8 @@
       "unmarkedSaid": "Se ha quitado la marca de aviso a {{name}}.",
       "markNotSaved": "No se ha guardado el cambio. {{name}} sigue en la lista de personas sin avisar. Vuelva a intentarlo.",
       "undoNotSaved": "No se ha guardado el cambio. El aviso a {{name}} sigue registrado. Vuelva a intentarlo.",
-      "markedToldLine": "{{who}} registró el aviso el {{when}}",
-      "nobodyMarked": "Aún no se ha registrado ningún aviso en persona.",
+      "markedToldLine": "{{who}} registró el aviso · {{when}}",
+      "nobodyMarked": "Todavía no hay avisos registrados.",
       "nobodyLeft": "Ya se ha avisado a todos.",
       "nobodyReached": "El mensaje aún no ha llegado a nadie.",
       "showNotReached": "Ver a quién no ha llegado",
@@ -6016,7 +6047,7 @@
     "automatic": {
       "heading": "Mensajes automáticos",
       "draft": "Están desactivados mientras el evento sea un borrador y se activan al publicarlo.",
-      "footerByInvitation": "Cada invitado los recibe por correo, por SMS o por ambos, según cómo le llegó la invitación, y por correo si le llegó de otra forma. Cada mensaje enviado aparece en Todos los mensajes, con las personas a las que ha llegado.",
+      "footerByInvitation": "El envío automático depende de cómo se invitó a cada persona. Solo se usa SMS o WhatsApp si esa opción está activada para el mensaje. El correo electrónico puede servir de alternativa. En Todos los mensajes puede ver a quién llegó cada mensaje.",
       "reminders": "Recordatorios de respuesta",
       "remindersWhen": "A los invitados que aún tengan pendiente la respuesta, la elección del menú o los nombres de sus acompañantes, 7 días y 1 día antes de que termine cada plazo. Quien respondió «Por confirmar» recibe un recordatorio más, 3 días antes de que termine el plazo de respuesta.",
       "remindersWhenNoDate": "A los invitados que aún tengan pendiente la respuesta, la elección del menú o los nombres de sus acompañantes, 7 días y 1 día antes de que termine cada plazo. Quien respondió «Por confirmar» recibe un recordatorio más, 14 días antes del evento.",
@@ -6048,6 +6079,11 @@
       "tooLateNoCredits": "No quedaban créditos al empezar el evento. No se ha cobrado el envío.",
       "beforeTexts": "Por SMS y WhatsApp",
       "remindersTexts": "También por SMS",
+      "remindersWhatsApp": "También por WhatsApp",
+      "creditsUnavailable": "Estimación de créditos no disponible.",
+      "savedAsk_one": "El recordatorio que pidió {{count, number}} invitado sigue previsto para el {{date}}.",
+      "savedAsk_other": "El recordatorio que pidieron {{count, number}} invitados sigue previsto para el {{date}}.",
+      "savedAsk_many": "El recordatorio que pidieron {{count, number}} de invitados sigue previsto para el {{date}}.",
       "credits_one": "Aproximadamente {{count, number}} crédito",
       "credits_other": "Aproximadamente {{count, number}} créditos",
       "credits_many": "Aproximadamente {{count, number}} de créditos",
@@ -6078,6 +6114,13 @@
     "noPhone": "Sin número de teléfono",
     "hasNotAgreedWhatsApp": "No ha aceptado WhatsApp",
     "hasUsNumber": "Tiene un número de EE. UU.",
+    "stoppedWhatsAppLine": "{{name}} ha dejado de recibir WhatsApp",
+    "tapAnsweredNo": "{{name}} respondió «No viene» por WhatsApp.",
+    "tapAnsweredMaybe": "{{name}} respondió «Por confirmar» por WhatsApp.",
+    "tapUnchangedNo": "{{name}} pulsó «No viene» en WhatsApp. No cambió nada.",
+    "tapUnchangedMaybe": "{{name}} pulsó «Por confirmar» en WhatsApp. No cambió nada.",
+    "tapNoCredits": "Créditos insuficientes",
+    "tapNotSent": "No enviado · {{reason}}",
     "stoppedWhatsApp": "Ha dejado de recibir WhatsApp",
     "textedStop": "Envió STOP por SMS",
     "textedStopOn": "Envió STOP por SMS ({{date}}, {{time}}). Si envía START, volverá a recibir SMS.",
@@ -6204,6 +6247,15 @@
       "noEmail_one": "Sin SMS, {{count, number}} invitado sin correo electrónico no recibirá estos recordatorios.",
       "noEmail_other": "Sin SMS, {{count, number}} invitados sin correo electrónico no recibirán estos recordatorios.",
       "noEmail_many": "Sin SMS, {{count, number}} de invitados sin correo electrónico no recibirán estos recordatorios."
+    },
+    "remindersWhatsApp": {
+      "label": "Enviar también recordatorios de respuesta por WhatsApp",
+      "credits_one": "Hasta aproximadamente {{count, number}} crédito para los recordatorios por WhatsApp.",
+      "credits_other": "Hasta aproximadamente {{count, number}} créditos para los recordatorios por WhatsApp.",
+      "credits_many": "Hasta aproximadamente {{count, number}} de créditos para los recordatorios por WhatsApp.",
+      "noEmail_one": "Sin WhatsApp, {{count, number}} invitado sin una dirección de correo válida para el envío se quedará sin estos recordatorios.",
+      "noEmail_other": "Sin WhatsApp, {{count, number}} invitados sin una dirección de correo válida para el envío se quedarán sin estos recordatorios.",
+      "noEmail_many": "Sin WhatsApp, {{count, number}} de invitados sin una dirección de correo válida para el envío se quedarán sin estos recordatorios."
     },
     "whatsAppUse_one": "Los mensajes de WhatsApp usan {{count, number}} crédito.",
     "whatsAppUse_other": "Los mensajes de WhatsApp usan {{count, number}} créditos.",

@@ -1,8 +1,8 @@
-import { writtenSecond, writtenTime } from '../clock.ts';
+import { writtenSecond, writtenTime, zoneName } from '../clock.ts';
 
-/** One "now" for every page: Monday, Oct 19, 2026 at 10:12 in Lagos (enterprise-b-spec.md §2). */
+/** One "now" for every page: Monday, Oct 19, 2026 at 10:12 in London (enterprise-b-spec.md §2). */
 export const NOW = '2026-10-19T09:12:00Z';
-export const ZONE = 'Africa/Lagos';
+export const ZONE = 'Europe/London';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -69,26 +69,17 @@ export const WAITING_IRE_EVENTS: Domain = {
   onlyAt: null,
 };
 
-export type DataZone = typeof ZONE | 'Europe/London';
+export type DataZone = typeof ZONE | 'Europe/Paris';
 
 export function zoneFor(viewer: string): DataZone {
-  return viewer === 'julien' ? 'Europe/London' : ZONE;
+  return viewer === 'julien' ? 'Europe/Paris' : ZONE;
 }
 
 function zoneWord(iso: string, zone: DataZone): string {
-  if (zone === ZONE) return 'WAT';
-
-  const at = new Date(iso);
-  const lastSunday = (month: number) => {
-    const end = new Date(Date.UTC(at.getUTCFullYear(), month + 1, 0, 1));
-
-    return end.getTime() - end.getUTCDay() * DAY_MS;
-  };
-
-  return at.getTime() >= lastSunday(2) && at.getTime() < lastSunday(9) ? 'BST' : 'GMT';
+  return zoneName(iso, zone);
 }
 
-/** Dates in the reader's own zone, named (sc-868): Julien, an admin, reads in London. */
+/** Dates in the reader's own zone, named (sc-868): Julien, an admin, reads in Paris. */
 export interface DataSay {
   at(iso: string): string;
   day(iso: string): string;

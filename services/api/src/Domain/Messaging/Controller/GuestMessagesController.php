@@ -292,7 +292,7 @@ final readonly class GuestMessagesController
             'notices' => [
                 ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body, ...$invitation ? ['from' => $email->senderName] : []],
                 ...null === $sms ? [] : [['channel' => 'sms', 'subject' => null, 'text' => $sms->text, 'parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters, 'firstText' => $sms->first]],
-                ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject]],
+                ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject, ...null === $whatsApp->whatsApp?->answerLabels ? [] : ['answers' => $whatsApp->whatsApp->answerLabels]]],
             ],
         ]);
     }
@@ -439,6 +439,7 @@ final readonly class GuestMessagesController
             'pressedAt' => Type\optional(Type\nullable(Type\string())),
             'rates' => Type\optional(Type\nullable(Type\string())),
             'remindersBySms' => Type\optional(Type\bool()),
+            'remindersByWhatsApp' => Type\optional(Type\bool()),
         ]));
         $event = $this->event($eventId);
         $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
@@ -446,7 +447,7 @@ final readonly class GuestMessagesController
         $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
         $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
         $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null), remindersBySms: $body['remindersBySms'] ?? false);
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null), remindersBySms: $body['remindersBySms'] ?? false, remindersByWhatsApp: $body['remindersByWhatsApp'] ?? false);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([

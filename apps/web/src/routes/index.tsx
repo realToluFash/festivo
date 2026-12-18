@@ -237,6 +237,16 @@ export const routes = [
           { path: 'messages', element: <YourMessagesFromPage /> },
         ],
       },
+      {
+        path: '/i/whatsapp/:token',
+        element: <GuestLayout />,
+        children: [{ index: true, element: <Invitation fromWhatsApp="invitation" /> }],
+      },
+      {
+        path: '/i/whatsapp/reminder/:token',
+        element: <GuestLayout />,
+        children: [{ index: true, element: <Invitation fromWhatsApp="reminder" /> }],
+      },
       { path: '/s/:token', element: <RoomScreenPage /> },
       { path: '/b/:token', element: <SharedBudgetPage /> },
       { path: '/c/:token', element: <CuePageRoute /> },

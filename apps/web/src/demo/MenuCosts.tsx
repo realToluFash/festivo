@@ -560,7 +560,7 @@ function CostLine({
           {row.variant == null ? CSW.costPerCover : CSW.cost}
         </span>
         <div className="vr-cost mcost-cost">
-          <span id={`${id}-code`} className="vr-currency">
+          <span id={`${id}-code`} className="vr-currency mcost-code">
             {currency}
           </span>
           <div className={error == null ? 'desk-box mcost-box' : 'desk-box mcost-box is-wrong'}>

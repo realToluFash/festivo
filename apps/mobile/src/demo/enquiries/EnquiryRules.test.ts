@@ -150,7 +150,7 @@ describe('the same client', () => {
     ),
   });
 
-  it.each(['07400 123456', '+44 7400 123456', '0044 7400 123456', '7400123456'])(
+  it.each(['07700 900701', '+44 7700 900701', '0044 7700 900701', '7700900701'])(
     'finds Ada’s Open enquiry from %s',
     (number) => {
       const found = by({ number }).phone;
@@ -168,7 +168,7 @@ describe('the same client', () => {
   });
 
   it('tells a Member only that someone else has it', () => {
-    expect(by({ number: '07400 123456' }, PEOPLE.tunde).phone).toEqual({
+    expect(by({ number: '07700 900701' }, PEOPLE.tunde).phone).toEqual({
       by: 'phone',
       seen: false,
     });
@@ -179,7 +179,7 @@ describe('the same client', () => {
       sameClient(
         ENQUIRIES,
         'phone',
-        { number: '07400 123456', country: 'GB', email: '' },
+        { number: '07700 900701', country: 'GB', email: '' },
         PEOPLE.folake,
         'enq-ada',
       ),
@@ -187,7 +187,7 @@ describe('the same client', () => {
   });
 
   it('says nothing for a number the account would refuse', () => {
-    expect(by({ number: '0740' }).phone).toBeNull();
+    expect(by({ number: '0770' }).phone).toBeNull();
   });
 });
 

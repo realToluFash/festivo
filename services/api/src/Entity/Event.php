@@ -169,6 +169,10 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $answerReminderTexts = false;
 
+    /** Reminders to answer by WhatsApp as well (sc-181859): off until the host ticks it, apart from its SMS. */
+    #[ORM\Column(name: 'answer_reminder_whatsapp', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $answerReminderWhatsApp = false;
+
     /** The host's switch for Before you come's email (sc-4329): it goes only once the event is published, whatever this says. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $beforeYouCome = true;
@@ -446,6 +450,16 @@ class Event implements SoftDeletableInterface
         $this->answerReminderTexts = $on;
     }
 
+    public function whatsAppsAnswerReminders(): bool
+    {
+        return $this->answerReminderWhatsApp;
+    }
+
+    public function setAnswerReminderWhatsApp(bool $on): void
+    {
+        $this->answerReminderWhatsApp = $on;
+    }
+
     public function sendsBeforeYouCome(): bool
     {
         return $this->beforeYouCome;
@@ -583,8 +597,8 @@ class Event implements SoftDeletableInterface
     {
         $zone = new DateTimeZone($this->timeZone);
         $utc = new DateTimeZone('UTC');
-        $startsAtUtc = $resolve($this->startsAt, $zone)->setTimezone($utc);
-        $endsAtUtc = $resolve($this->endsAt, $zone)->setTimezone($utc);
+        $startsAtUtc = (self::matchingInstant($this->startsAt, $this->startsAtUtc, $zone) ?? $resolve($this->startsAt, $zone))->setTimezone($utc);
+        $endsAtUtc = (self::matchingInstant($this->endsAt, $this->endsAtUtc, $zone) ?? $resolve($this->endsAt, $zone))->setTimezone($utc);
 
         if ($startsAtUtc->format('Y-m-d H:i:s') === $this->startsAtUtc->format('Y-m-d H:i:s') && $endsAtUtc->format('Y-m-d H:i:s') === $this->endsAtUtc->format('Y-m-d H:i:s')) {
             return false;
@@ -596,15 +610,18 @@ class Event implements SoftDeletableInterface
         return true;
     }
 
-    /** The saved instant while it still reads as the wall-clock time, which keeps a repeated hour's earlier offset; rebuilt once the zone's rules have moved. */
     private function zoned(DateTimeImmutable $wallClock, DateTimeImmutable $utc): DateTimeImmutable
     {
         $zone = new DateTimeZone($this->timeZone);
+
+        return self::matchingInstant($wallClock, $utc, $zone) ?? new DateTimeImmutable($wallClock->format('Y-m-d H:i:s'), $zone);
+    }
+
+    private static function matchingInstant(DateTimeImmutable $wallClock, DateTimeImmutable $utc, DateTimeZone $zone): ?DateTimeImmutable
+    {
         $saved = new DateTimeImmutable($utc->format('Y-m-d H:i:s'), new DateTimeZone('UTC'))->setTimezone($zone);
 
-        return $saved->format('Y-m-d H:i:s') === $wallClock->format('Y-m-d H:i:s')
-            ? $saved
-            : new DateTimeImmutable($wallClock->format('Y-m-d H:i:s'), $zone);
+        return $saved->format('Y-m-d H:i:s') === $wallClock->format('Y-m-d H:i:s') ? $saved : null;
     }
 
     private static function wallClock(DateTimeImmutable $zoned): DateTimeImmutable

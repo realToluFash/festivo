@@ -66,12 +66,44 @@ export function emailLine(email: string): string | null {
     : 'That does not look like an email address. Check it has an @ and a domain.';
 }
 
+/** After a refused sign-in, typing clears a line once something is there, and leaves a shape line for leaving the field (sc-190501). */
+export function lineAfterTyping(shown: string | undefined, typed: string): string | undefined {
+  if (shown == null) return undefined;
+
+  return shown === emailLine('') || shown === PASSWORD_BLANK
+    ? typed.trim() === ''
+      ? shown
+      : undefined
+    : shown;
+}
+
+/** Leaving Email rechecks its shape: a wrong address says so, a right or empty one clears it, and Enter your email address waits for the next submit. */
+export function emailLineOnLeave(shown: string | undefined, typed: string): string | undefined {
+  if (shown === emailLine('')) return shown;
+  if (typed.trim() === '') return undefined;
+
+  return emailLine(typed) ?? undefined;
+}
+
+const PASSWORD_BLANK = 'Enter your password.';
+
+export function withLine(
+  lines: FieldLines,
+  field: keyof FieldLines,
+  line: string | undefined,
+): FieldLines {
+  const rest = { ...lines };
+  delete rest[field];
+
+  return line == null ? rest : { ...rest, [field]: line };
+}
+
 export function fieldLines(email: string, password: string): FieldLines {
   const lines: FieldLines = {};
   const line = emailLine(email);
 
   if (line != null) lines.email = line;
-  if (password === '') lines.password = 'Enter your password.';
+  if (password === '') lines.password = PASSWORD_BLANK;
 
   return lines;
 }

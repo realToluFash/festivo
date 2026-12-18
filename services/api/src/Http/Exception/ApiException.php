@@ -6,6 +6,7 @@ namespace App\Http\Exception;
 
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -13,6 +14,7 @@ use Psl\Math;
 use Psr\Log\LogLevel;
 use RuntimeException;
 use Symfony\Component\HttpKernel\Attribute\WithLogLevel;
+use Symfony\Component\Translation\TranslatableMessage;
 use Throwable;
 
 /** An answer we chose, not an accident: JsonExceptionListener writes the `error` line a 5xx deserves, so the framework's own line stays out of the alerts (sc-80876). */
@@ -23,7 +25,7 @@ class ApiException extends RuntimeException
      * @param list<array{propertyPath: string, message: string, code: string, parameters?: array<string, int|string>}> $violations each message a key, its slots in parameters
      * @param array<string, string>                                                                                    $headers    Retry-After on a 429, and little else
      * @param array<string, mixed>                                                                                     $members    extra problem members, such as the permission, or a 412's item as it now stands
-     * @param array<string, int|string>                                                                                $parameters the slots in the message's key
+     * @param array<string, int|string|TranslatableMessage>                                                            $parameters the slots in the message's key, a translatable one worded in the reader's locale
      */
     public function __construct(
         public readonly ErrorCode $errorCode,
@@ -58,9 +60,18 @@ class ApiException extends RuntimeException
         return new self(ErrorCode::PermissionRequired, 'access.permission_required', [], null, [], ['permission' => $permission->value, ...$members], ['{permission}' => $permission->value]);
     }
 
-    public static function planRequired(PlanFeature $feature): self
+    public static function planRequired(PlanFeature $feature, ?Plan $availableOn = null): self
     {
-        return new self(ErrorCode::PlanRequired, 'access.plan_required', [], null, [], ['feature' => $feature->value]);
+        if (null === $availableOn) {
+            return new self(ErrorCode::PlanRequired, members: ['feature' => $feature->value]);
+        }
+
+        return new self(
+            ErrorCode::PlanRequired,
+            'access.plan_required',
+            members: ['feature' => $feature->value, 'availableOn' => $availableOn->value],
+            parameters: ['{plan}' => $availableOn->name()],
+        );
     }
 
     public static function twoFactorRequired(Permission $permission): self

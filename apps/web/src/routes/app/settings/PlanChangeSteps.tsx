@@ -1,4 +1,5 @@
 import type { BillingPlan, Membership, Plan, PlanComparison } from '@soirely/api-client';
+import { formatLongDate } from '@soirely/domain';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -267,12 +268,10 @@ export function PlanSteps({
   if (scheduled != null) {
     const movingToSolo = scheduled.plan === 'solo';
     const keepRefused = keepRefusedAt === scheduled.at;
+    const locale = dateLocale();
     const date = movingToSolo
-      ? new Intl.DateTimeFormat(dateLocale(), {
-          dateStyle: 'long',
-          timeZone: plan.timeZone,
-        }).format(new Date(scheduled.at))
-      : longDay(scheduled.at, dateLocale());
+      ? formatLongDate(scheduled.at, locale, plan.timeZone)
+      : longDay(scheduled.at, locale);
     const current = planName(plan.plan, t);
     const target = planName(scheduled.plan, t);
     const keep = () => {
@@ -315,7 +314,7 @@ export function PlanSteps({
                 <p>
                   {t('planAndBilling.compare.keepUntil', {
                     plan: current,
-                    at: renewalCutoffText(scheduled.at, dateLocale()),
+                    at: renewalCutoffText(scheduled.at, locale),
                   })}
                 </p>
               ))}
@@ -455,7 +454,7 @@ export function PlanChangeLayers({
           onClosed={change.refresh}
         />
       )}
-      {asking?.kind === 'agency' && loaded != null && (
+      {asking?.kind === 'agency' && (
         <AgencyAsk
           organisation={organisation}
           comparison={loaded}
@@ -481,6 +480,7 @@ export function PlanChangeLayers({
           target={asking.plan}
           cancels={asking.cancels}
           ends={plan.periodEnd}
+          timeZone={plan.timeZone}
           interval={plan.interval}
           onKeep={keep}
           onRenewing={() => change.afterRenewalRefusal(asking.plan)}

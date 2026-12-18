@@ -45,6 +45,12 @@ export const DEVELOPMENT_PORTS = {
   AGENT_GATEWAY_PORT: 8095,
 };
 
+// The failure proxy `qa-env proxy` runs: 13491 on the development stack, up by the stack's offset.
+// The lan stack's offset takes it past the last port, so that stack has no proxy.
+export const PROXY_BASE_PORT = 13491;
+const proxyPortFor = (offset) =>
+  PROXY_BASE_PORT + offset <= 65535 ? PROXY_BASE_PORT + offset : null;
+
 export const SHARED_PROJECT = 'soirely-shared';
 export const SHARED_OIDC_PORTS = { developers: 8189, testers: 8190 };
 export const STACK_DATABASE_PASSWORD = 'STACK_DATABASE_PASSWORD';
@@ -120,6 +126,7 @@ export function stackConfig(
     mercure: `${HOST}:${ports.MERCURE_PORT}/.well-known/mercure`,
     metro: `exp://${address}:${ports.METRO_PORT}`,
     oidc: `${HOST}:${ports.OIDC_PORT}`,
+    proxy: proxyPortFor(offset) === null ? null : `${PLAIN}:${proxyPortFor(offset)}`,
   };
   const browser = {
     api: `${BROWSER}:${ports.API_PORT}`,
@@ -186,7 +193,7 @@ export function browserHostOf(text) {
 export function qaConfig(
   tester = 1,
   address = undefined,
-  { browserHost = null, push = null, realPush = null } = {},
+  { browserHost = null, push = null, realPush = null, project: renamed = null } = {},
 ) {
   const lan = tester === LAN;
   if (!lan && !TESTERS.includes(tester)) {
@@ -196,8 +203,9 @@ export function qaConfig(
     throw new Error('the lan stack is reached at its network address over https: no browser host');
   }
   const host = browserHost ? browserHostOf(browserHost) : null;
+  const worktree = lan ? 'soirely-qa-lan' : tester === 1 ? 'soirely-qa' : `soirely-qa${tester}`;
   const { project, ports, urls, browser, overrides, app } = stackConfig(
-    lan ? 'soirely-qa-lan' : tester === 1 ? 'soirely-qa' : `soirely-qa${tester}`,
+    renamed ?? worktree,
     lan ? LAN_OFFSET : testerOffset(tester),
     lan ? (address ?? lanAddress()) : '127.0.0.1',
     { secure: lan, browserHost: host, shared: lan ? null : 'testers' },
@@ -257,6 +265,7 @@ export function qaConfig(
         },
     realPush: Boolean(realPush),
     project,
+    worktree,
     ports,
     urls,
     android,
@@ -1164,6 +1173,7 @@ export const flowUrls = (urls) => ({
   SMOCKER_URL: urls.smocker,
   API_URL: urls.api,
   WEB_URL: urls.web,
+  ...(urls.proxy ? { PROXY_URL: urls.proxy } : {}),
 });
 
 // Android's package is lower case, and every flow, an old commit's included, names iOS's.
@@ -1873,7 +1883,7 @@ function mainCheckout() {
   return dirname(resolve(from, git(['rev-parse', '--git-common-dir'], from)));
 }
 
-function qaWorktree(project = CONFIG.project) {
+function qaWorktree(project = CONFIG.worktree) {
   if (INSTALLED) return resolve(HERE, '../..');
   return process.env.SOIRELY_QA_WORKTREE ?? join(dirname(mainCheckout()), project);
 }
@@ -1962,12 +1972,39 @@ export function startupOptions(command) {
   return command === 'checkout' ? { realPush: null } : {};
 }
 
-export function configFor(tester, root = null, read = readFileSync, { realPush } = {}) {
-  const plain = qaConfig(tester);
+// A tester whose usual compose project cannot start (Docker holds a dead container record for it)
+// names another in SOIRELY_QA_COMPOSE_PROJECT. The worktree keeps its name; the stack gets a fresh database.
+export function composeProjectOverride(tester, env = process.env) {
+  const name = env.SOIRELY_QA_COMPOSE_PROJECT?.trim();
+  if (!name) return null;
+  if (tester === LAN) throw new Error('the lan stack keeps its compose project');
+  const usual = qaConfig(tester).project;
+  if (name === usual) return null;
+  if (!new RegExp(`^${usual}-?[a-z][a-z0-9_-]*$`).test(name)) {
+    throw new Error(
+      `SOIRELY_QA_COMPOSE_PROJECT ${name} is not a compose project name built from ${usual} (such as ${usual}b)`,
+    );
+  }
+  const taken = [...TESTERS, LAN].find((other) => qaConfig(other).project === name);
+  if (taken !== undefined && taken !== tester) {
+    throw new Error(`SOIRELY_QA_COMPOSE_PROJECT ${name} is the usual project of another stack`);
+  }
+  return name;
+}
+
+export function configFor(
+  tester,
+  root = null,
+  read = readFileSync,
+  { realPush } = {},
+  env = process.env,
+) {
+  const project = composeProjectOverride(tester, env);
+  const plain = qaConfig(tester, undefined, { project });
   if (!plain.simulated) {
     return qaConfig(tester, undefined, { push: savedLanPush(lanPushFile(), read) });
   }
-  const worktree = root ?? qaWorktree(plain.project);
+  const worktree = root ?? qaWorktree(plain.worktree);
   const browserHost = savedBrowserHost(worktree, read);
   let keys = realPush ?? null;
   if (realPush === undefined) {
@@ -1979,7 +2016,9 @@ export function configFor(tester, root = null, read = readFileSync, { realPush }
     }
     keys = marked ? realPushKeys({ read, asked: false }) : null;
   }
-  return browserHost || keys ? qaConfig(tester, undefined, { browserHost, realPush: keys }) : plain;
+  return browserHost || keys
+    ? qaConfig(tester, undefined, { browserHost, realPush: keys, project })
+    : plain;
 }
 
 function browserHost([asked]) {
@@ -1995,6 +2034,7 @@ function browserHost([asked]) {
   }
   CONFIG = configFor(CONFIG.tester);
   step('The environment');
+  announceProjectSwitch(root);
   writeSecretEnv(
     join(root, '.env'),
     renderQaEnv(
@@ -2058,6 +2098,15 @@ function assertQaStack(root) {
   const env = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
   if (!env.includes(`COMPOSE_PROJECT_NAME=${CONFIG.project}\n`)) {
     throw new Error(`${root}/.env does not name the ${CONFIG.project} compose project`);
+  }
+}
+
+function announceProjectSwitch(root) {
+  const earlier = envValue(stackEnvText(root), 'COMPOSE_PROJECT_NAME');
+  if (earlier && earlier !== CONFIG.project) {
+    console.log(
+      `  was ${earlier}, now ${CONFIG.project}: set SOIRELY_QA_COMPOSE_PROJECT=${earlier} to stay on it`,
+    );
   }
 }
 
@@ -2377,6 +2426,7 @@ function checkout(args) {
   clearApiCache(root);
 
   step('The environment');
+  announceProjectSwitch(root);
   writeSecretEnv(
     join(root, '.env'),
     renderQaEnv(
@@ -2390,6 +2440,11 @@ function checkout(args) {
   assertQaStack(root);
   pinSharedOverlay(root);
   console.log(`  .env for compose project ${CONFIG.project}`);
+  if (CONFIG.project !== CONFIG.worktree) {
+    console.log(
+      `  ${CONFIG.project} stands in for ${CONFIG.worktree}: a new project, so a fresh QA database; ${CONFIG.worktree}'s database and volumes are kept`,
+    );
+  }
   if (CONFIG.simulated) {
     const marker = join(root, REAL_PUSH_FILE);
     if (realPush) {
@@ -3318,7 +3373,10 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const env = bundlerEnv({ PATH: process.env.PATH, HOME: homedir() }, CONFIG.app);
+  const env = bundlerEnv(
+    { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
+    CONFIG.app,
+  );
   const npx = join(dirname(process.execPath), 'npx');
 
   step('The bundler, left running');
@@ -3332,7 +3390,7 @@ async function serve() {
   if (CONFIG.android) {
     const android = CONFIG.android;
     const androidEnv = bundlerEnv(
-      { PATH: process.env.PATH, HOME: homedir() },
+      { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
       { ...CONFIG.app, ...android.app },
     );
     const started = await serveBundler(root, npx, androidEnv, android.ports.METRO_PORT, '-android');
@@ -3548,7 +3606,7 @@ export async function reversePorts(
   {
     see = seeRemoteEmulator,
     adb = (args) => adbOut(tools, args),
-    ports = reversedPorts(CONFIG.ports),
+    ports = reversedPorts(CONFIG.ports, proxyEnv(qaWorktree())),
     wait = pause,
   } = {},
 ) {
@@ -7861,7 +7919,96 @@ function scheduler([state = 'status']) {
   }
 }
 
+// Which requests the proxy touches: every call to the API, whatever its method.
+export function proxyArgs(urls, root) {
+  const port = new URL(urls.proxy).port;
+  return [
+    join(root, 'scripts/qa-slow-proxy.mjs'),
+    '--target',
+    urls.api,
+    '--method',
+    '*',
+    '--path',
+    '^/api/',
+    '--delay',
+    '0',
+    '--port',
+    port,
+  ];
+}
+
+const psArgs = (pid) =>
+  spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
+
+// The pid file outlives the process: a pid is the proxy's only while its command line says so.
+export function isProxy(pid, args = psArgs) {
+  return Number.isInteger(pid) && pid > 0 && String(args(pid)).includes('qa-slow-proxy.mjs');
+}
+
+function proxyPid(root, args = psArgs) {
+  const file = join(root, '.qa/proxy.pid');
+  if (!existsSync(file)) return null;
+  const pid = Number(readFileSync(file, 'utf8'));
+  return isProxy(pid, args) ? pid : null;
+}
+
+// What the bundler and the reversed ports are told while this stack's proxy is running.
+export function proxyEnv(root, urls = CONFIG.urls, args = psArgs) {
+  return urls.proxy && proxyPid(root, args) !== null ? { QA_API_URL: urls.proxy } : {};
+}
+
+async function proxy([action = 'status']) {
+  const root = qaWorktree();
+  const pidFile = join(root, '.qa/proxy.pid');
+  const url = CONFIG.urls.proxy;
+  if (!url) {
+    throw new Error(`the ${CONFIG.project} stack has no proxy: its port would pass 65535`);
+  }
+  const answers = async () => {
+    try {
+      return (await fetch(`${url}/__qa/mode/off`, { signal: AbortSignal.timeout(2000) })).ok;
+    } catch {
+      return false;
+    }
+  };
+  const stopRunning = () => {
+    const pid = proxyPid(root);
+    if (pid !== null) process.kill(-pid, 'SIGTERM');
+    rmSync(pidFile, { force: true });
+  };
+  if (action === 'status') {
+    const up = proxyPid(root) !== null && (await answers());
+    console.log(up ? `proxy up at ${url}, reaching ${CONFIG.urls.api}` : 'proxy not running');
+    return;
+  }
+  if (action === 'stop') {
+    stopRunning();
+    console.log(
+      'proxy stopped\nA bundler started while it ran still points the app at it: restart it with qa-env serve.',
+    );
+    return;
+  }
+  if (action !== 'start') throw new Error(`proxy ${action}: one of start, stop, status`);
+  stopRunning();
+  mkdirSync(join(root, '.qa'), { recursive: true });
+  const log = openSync(join(root, '.qa/proxy.log'), 'a');
+  const child = spawn(process.execPath, proxyArgs(CONFIG.urls, root), {
+    cwd: root,
+    detached: true,
+    stdio: ['ignore', log, log],
+    env: withoutRunMark(process.env),
+  });
+  writeFileSync(pidFile, String(child.pid));
+  child.unref();
+  for (let i = 0; i < 20 && !(await answers()); i++) await pause(250);
+  if (!(await answers())) throw new Error(`the proxy did not answer at ${url}: see .qa/proxy.log`);
+  console.log(
+    `proxy up at ${url} → ${CONFIG.urls.api}\nRestart the bundler with qa-env serve: it points the app at the proxy while the proxy runs.\nFlows switch it with ${'${PROXY_URL}'}/__qa/mode/<off|delay:<ms>|drop|status:<code>>\nTo stop it: qa-env proxy stop`,
+  );
+}
+
 const COMMANDS = {
+  proxy,
   scheduler,
   setup,
   'browser-host': browserHost,

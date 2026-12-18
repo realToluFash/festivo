@@ -233,6 +233,20 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aUtcEndEditSendsNoShiftNoticeAndAStartMovedToAnotherDayDoes(): void
+    {
+        $this->as($this->owner, 'DELETE', $this->path('shifts/' . $this->evening . '/people/' . $this->ada));
+        $this->briefed($this->ada);
+        $this->editEvent(['endsAt' => '2027-03-07T02:00Z']);
+        self::assertSame(['notice' => null, 'briefing' => 'sent'], $this->row($this->ada));
+
+        $this->editEvent(['startsAt' => '2027-03-13T15:00Z', 'endsAt' => '2027-03-14T01:00Z']);
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame(['The date is now Saturday 13 Mar (was Saturday 6 Mar).'], $this->pushes()[0][1] ?? null);
+    }
+
+    #[Test]
     public function theToldLineGoesOnceTheBriefingIsMarkedSentAgain(): void
     {
         $this->briefed($this->ada);

@@ -43,7 +43,7 @@
     "follows": "Votre langue vous suit sur tous vos appareils."
   },
   "welcome": {
-    "tagline": "Préparez l’événement. Pilotez le jour J.",
+    "tagline": "Préparez l’événement.\nPilotez le jour J.",
     "withEmail": "Se connecter par e-mail",
     "doorCode": "Saisissez un code d’accès"
   },
@@ -2636,6 +2636,14 @@
     "repliedOn": "a répondu le {{date}}",
     "repliedOnFromEmailLink": "a répondu le {{date}} · via le lien de l’e-mail",
     "repliedFromEmailLink": "{{reply}} · a répondu le {{date}} · via le lien de l’e-mail",
+    "repliedOnFromWhatsAppButton": "a répondu le {{date}} · via le bouton WhatsApp",
+    "repliedOnFromWhatsAppLink": "a répondu le {{date}} · via le lien WhatsApp",
+    "repliedFromWhatsAppButton": "{{reply}} · a répondu le {{date}} · via le bouton WhatsApp",
+    "repliedFromWhatsAppLink": "{{reply}} · a répondu le {{date}} · via le lien WhatsApp",
+    "repliedOnFromWhatsAppReminderButton": "a répondu le {{date}} · via le bouton du rappel WhatsApp",
+    "repliedOnFromWhatsAppReminderLink": "a répondu le {{date}} · via le lien du rappel WhatsApp",
+    "repliedFromWhatsAppReminderButton": "{{reply}} · a répondu le {{date}} · via le bouton du rappel WhatsApp",
+    "repliedFromWhatsAppReminderLink": "{{reply}} · a répondu le {{date}} · via le lien du rappel WhatsApp",
     "replyHeading": "Réponse",
     "replyReceived": "Réponse reçue",
     "recordReply": "Saisir la réponse",
@@ -4145,6 +4153,7 @@
       "answer": "Une connexion est nécessaire pour enregistrer une réponse. Rien n’est gardé pour être envoyé plus tard."
     },
     "next": {
+      "afterTrayRefusal": "Votre prochain plateau s’affiche dans Suivant.",
       "title": "Suivant",
       "trayInHand": "Plateau en cours",
       "trayTitle_one": "{{table}} · {{count, number}} assiette",
@@ -5301,6 +5310,26 @@
     "asked_other": "Une demande au sujet du forfait Enterprise a déjà été envoyée aux propriétaires au cours des dernières 24 heures."
   },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} événement publié à la fois.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} événements publiés à la fois.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} d’événements publiés à la fois.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre d’événements publiés."
+      },
+      "guests_per_event": {
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} personne par événement.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} personnes par événement.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de personnes par événement."
+      },
+      "team_seats": {
+        "allowed_one": "Le forfait {{plan}} permet {{count, number}} place d’équipe.",
+        "allowed_other": "Le forfait {{plan}} permet {{count, number}} places d’équipe.",
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de places d’équipe.",
+        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de places d’équipe."
+      }
+    },
     "title": {
       "live_one": "Votre forfait permet {{count, number}} événement publié à la fois",
       "live_other": "Votre forfait permet {{count, number}} événements publiés à la fois",
@@ -5808,6 +5837,7 @@
     "loading": "Chargement des messages…",
     "loadFailed": "Les messages ne se sont pas chargés.",
     "tryAgain": "Réessayer",
+    "onGuestPage": "Sur la page de l’invité",
     "onTheirPage": "Sur leur page",
     "pageSeenAt": "Vu à {{time}}",
     "pageNotSeen": "Pas encore vu",
@@ -5884,6 +5914,7 @@
     "stateRead": "Lu",
     "stateReportedAsSpam": "Signalé comme spam",
     "stateBounced": "Rejeté",
+    "stateFailed": "Échec",
     "stateNotSent": "Non envoyé",
     "stateQueued": "Envoi en cours…",
     "noRecipientsLeft": "Plus aucun destinataire sur la liste des invités",
@@ -5911,8 +5942,8 @@
       "unmarkedSaid": "La mention de l’avis pour {{name}} a été retirée.",
       "markNotSaved": "La modification n’a pas été enregistrée. {{name}} figure toujours parmi les personnes à prévenir. Réessayez.",
       "undoNotSaved": "La modification n’a pas été enregistrée. L’avis pour {{name}} reste enregistré. Réessayez.",
-      "markedToldLine": "Avis enregistré par {{who}} le {{when}}",
-      "nobodyMarked": "Aucun avis de vive voix n’a encore été enregistré.",
+      "markedToldLine": "Avis enregistré par {{who}} · {{when}}",
+      "nobodyMarked": "Aucun avis enregistré pour l’instant.",
       "nobodyLeft": "Tout le monde a été prévenu.",
       "nobodyReached": "Personne n’a encore reçu le message.",
       "showNotReached": "Voir qui ne l’a pas reçu",
@@ -6016,7 +6047,7 @@
     "automatic": {
       "heading": "Messages automatiques",
       "draft": "Ils sont désactivés tant que l’événement est un brouillon, et s’activent dès que vous le publiez.",
-      "footerByInvitation": "Chaque invité les reçoit par e-mail, par SMS ou les deux, selon la façon dont son invitation lui est parvenue, et par e-mail si elle lui est parvenue autrement. Chaque message envoyé apparaît dans Tous les messages, avec les personnes qui l’ont reçu.",
+      "footerByInvitation": "L’envoi automatique dépend de la façon dont chaque invité a été convié. Le SMS et WhatsApp ne sont utilisés que si l’option correspondante est activée pour le message. L’e-mail peut prendre le relais. Dans Tous les messages, vous pouvez voir qui a reçu chaque message.",
       "reminders": "Rappels de réponse",
       "remindersWhen": "Aux invités qui n’ont pas encore donné leur réponse, leurs choix de menu ou le nom de leurs accompagnants, 7 jours puis 1 jour avant chaque date limite. Ceux qui ont répondu « À confirmer » reçoivent une relance de plus, 3 jours avant la clôture des réponses.",
       "remindersWhenNoDate": "Aux invités qui n’ont pas encore donné leur réponse, leurs choix de menu ou le nom de leurs accompagnants, 7 jours puis 1 jour avant chaque date limite. Ceux qui ont répondu « À confirmer » reçoivent une relance de plus, 14 jours avant l’événement.",
@@ -6048,6 +6079,11 @@
       "tooLateNoCredits": "Il ne restait plus de crédits au début de l’événement. Aucun crédit n’a été débité.",
       "beforeTexts": "Par SMS et WhatsApp",
       "remindersTexts": "Aussi par SMS",
+      "remindersWhatsApp": "Aussi par WhatsApp",
+      "creditsUnavailable": "Estimation des crédits indisponible.",
+      "savedAsk_one": "Le rappel demandé par {{count, number}} invité reste prévu le {{date}}.",
+      "savedAsk_other": "Le rappel demandé par {{count, number}} invités reste prévu le {{date}}.",
+      "savedAsk_many": "Le rappel demandé par {{count, number}} d’invités reste prévu le {{date}}.",
       "credits_one": "Environ {{count, number}} crédit",
       "credits_other": "Environ {{count, number}} crédits",
       "credits_many": "Environ {{count, number}} de crédits",
@@ -6078,6 +6114,13 @@
     "noPhone": "Aucun numéro de téléphone",
     "hasNotAgreedWhatsApp": "N’a pas donné son accord pour WhatsApp",
     "hasUsNumber": "A un numéro américain",
+    "stoppedWhatsAppLine": "{{name}} a arrêté les messages WhatsApp",
+    "tapAnsweredNo": "{{name}} a répondu « Ne vient pas » par WhatsApp.",
+    "tapAnsweredMaybe": "{{name}} a répondu « À confirmer » par WhatsApp.",
+    "tapUnchangedNo": "{{name}} a appuyé sur « Ne vient pas » dans WhatsApp. Rien n’a changé.",
+    "tapUnchangedMaybe": "{{name}} a appuyé sur « À confirmer » dans WhatsApp. Rien n’a changé.",
+    "tapNoCredits": "Crédits insuffisants",
+    "tapNotSent": "Non envoyé · {{reason}}",
     "stoppedWhatsApp": "A arrêté les messages WhatsApp",
     "textedStop": "A envoyé STOP par SMS",
     "textedStopOn": "A envoyé STOP par SMS le {{date}} à {{time}}. En envoyant START, la personne pourra de nouveau recevoir des SMS.",
@@ -6204,6 +6247,15 @@
       "noEmail_one": "Sans SMS, {{count, number}} invité sans adresse e-mail ne recevra pas ces rappels.",
       "noEmail_other": "Sans SMS, {{count, number}} invités sans adresse e-mail ne recevront pas ces rappels.",
       "noEmail_many": "Sans SMS, {{count, number}} d’invités sans adresse e-mail ne recevront pas ces rappels."
+    },
+    "remindersWhatsApp": {
+      "label": "Envoyer aussi les rappels de réponse par WhatsApp",
+      "credits_one": "Jusqu’à environ {{count, number}} crédit pour les rappels par WhatsApp.",
+      "credits_other": "Jusqu’à environ {{count, number}} crédits pour les rappels par WhatsApp.",
+      "credits_many": "Jusqu’à environ {{count, number}} de crédits pour les rappels par WhatsApp.",
+      "noEmail_one": "Sans WhatsApp, {{count, number}} invité sans adresse e-mail utilisable ne recevra pas ces rappels.",
+      "noEmail_other": "Sans WhatsApp, {{count, number}} invités sans adresse e-mail utilisable ne recevront pas ces rappels.",
+      "noEmail_many": "Sans WhatsApp, {{count, number}} d’invités sans adresse e-mail utilisable ne recevront pas ces rappels."
     },
     "whatsAppUse_one": "Les messages WhatsApp utilisent {{count, number}} crédit.",
     "whatsAppUse_other": "Les messages WhatsApp utilisent {{count, number}} crédits.",
@@ -8002,7 +8054,7 @@
     "remove": "Supprimer…",
     "removeLabel": "Supprimer : {{factor}}. {{line}}",
     "turnOffNote": "La désactivation supprime tous vos moyens de double authentification, y compris les clés d’accès. Nous enverrons une confirmation par e-mail à {{email}}.",
-    "makeLine": "Suivez les instructions à l’écran pour enregistrer une clé d’accès. Enregistrez-la sur votre propre téléphone ou ordinateur.",
+    "makeLine": "Suivez les étapes à l’écran pour enregistrer une clé d’accès. Enregistrez-la uniquement sur votre propre téléphone ou ordinateur.",
     "removeAppTitle": "Supprimer l’application d’authentification ?",
     "removeAppLine": "Ses codes cessent aussitôt de fonctionner pour Soirely. Vos clés d’accès et vos codes de récupération restent valides. Nous signalerons la suppression par e-mail à {{email}}.",
     "keepApp": "Garder l’application",

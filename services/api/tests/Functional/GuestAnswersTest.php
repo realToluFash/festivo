@@ -172,6 +172,34 @@ final class GuestAnswersTest extends ApiTestCase
     }
 
     #[Test]
+    public function aWhatsAppAnswerLinkRecordsItsSourceOnlyWhenSent(): void
+    {
+        $guest = $this->add(self::ADAEZE);
+        $token = $this->token($guest);
+
+        $this->anonymous('/api/guest-links/page', ['token' => $token]);
+        self::assertNull($this->row($guest)['replySource']);
+
+        $this->anonymous('/api/guest-links/reply', ['token' => $token, 'answer' => 'coming', 'whatsAppLink' => true]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['coming', 'whatsAppLink'], [$this->row($guest)['reply'], $this->row($guest)['replySource']]);
+    }
+
+    #[Test]
+    public function theWhatsAppRemindersComingLinkRecordsItsOwnSourceOnlyWhenSent(): void
+    {
+        $guest = $this->add(self::ADAEZE);
+        $token = $this->token($guest);
+
+        $this->anonymous('/api/guest-links/page', ['token' => $token]);
+        self::assertNull($this->row($guest)['replySource']);
+
+        $this->anonymous('/api/guest-links/reply', ['token' => $token, 'answer' => 'coming', 'whatsAppReminderLink' => true]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['coming', 'whatsAppReminderLink'], [$this->row($guest)['reply'], $this->row($guest)['replySource']]);
+    }
+
+    #[Test]
     public function anAnswerLinkIsTheGuestsOwnLinkWithTheAnswerInIt(): void
     {
         $guest = $this->add(self::ADAEZE);

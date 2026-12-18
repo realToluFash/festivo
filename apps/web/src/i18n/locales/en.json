@@ -4093,6 +4093,14 @@
     "repliedOn": "replied {{date}}",
     "repliedOnFromEmailLink": "replied {{date}} · from the email link",
     "repliedFromEmailLink": "{{reply}} · replied {{date}} · from the email link",
+    "repliedOnFromWhatsAppButton": "replied {{date}} · from the WhatsApp button",
+    "repliedOnFromWhatsAppLink": "replied {{date}} · from the WhatsApp link",
+    "repliedFromWhatsAppButton": "{{reply}} · replied {{date}} · from the WhatsApp button",
+    "repliedFromWhatsAppLink": "{{reply}} · replied {{date}} · from the WhatsApp link",
+    "repliedOnFromWhatsAppReminderButton": "replied {{date}} · from the WhatsApp reminder button",
+    "repliedOnFromWhatsAppReminderLink": "replied {{date}} · from the WhatsApp reminder link",
+    "repliedFromWhatsAppReminderButton": "{{reply}} · replied {{date}} · from the WhatsApp reminder button",
+    "repliedFromWhatsAppReminderLink": "{{reply}} · replied {{date}} · from the WhatsApp reminder link",
     "askedToDecide": "asked to decide by {{date}}",
     "askedToDecideRow": "{{reply}} · asked to decide by {{date}}",
     "willBeAskedAgain": "will be asked again {{date}}",
@@ -4202,6 +4210,17 @@
     "saving": "Saving…",
     "saved": "Saved",
     "notSaved": "Not saved. Nothing was changed. Try again.",
+    "erasureRecovery": {
+      "conflictLine": "Use theirs puts their version of these in the form, and Keep mine keeps yours. Your other changes stay, and nothing is saved until you press Save.",
+      "loading": "Not saved. A companion was erased while you were editing. Loading the latest version of this guest.",
+      "recovered": "Not saved. A companion was erased while you were editing.",
+      "recoveredLine": "The form shows the latest guest details and still contains your other changes. Check them, then press Save.",
+      "dropped": "Your changes to the place for the companion whose data was erased were not kept. The place still counts towards the total.",
+      "nothing": "Your changes only affected the place for the companion whose data was erased. There is nothing left to save.",
+      "failed": "Not saved, and the latest version of this guest did not load.",
+      "failedLine": "A companion’s data was erased while you were editing. Your changes are still in the form. You can press Save once the latest version loads.",
+      "placesWait": "Places for companions show again once the latest version loads."
+    },
     "keepsLink": "Changing the email address or mobile number keeps their invitation link as it is.",
     "languageNotSet": "Not set",
     "languageHint": "Their page opens in their browser’s language when Soirely offers it, otherwise in this language. Messages use this language. When this is Not set, both use your organisation’s language.",
@@ -7968,6 +7987,7 @@
     "loading": "Loading messages…",
     "loadFailed": "The messages did not load.",
     "tryAgain": "Try again",
+    "onGuestPage": "On the guest’s page",
     "onTheirPage": "On their page",
     "pageSeenAt": "Seen {{time}}",
     "pageNotSeen": "Not seen yet",
@@ -8056,6 +8076,13 @@
       "noEmail_one": "Without SMS, {{count, number}} guest with no email address will miss these reminders.",
       "noEmail_other": "Without SMS, {{count, number}} guests with no email address will miss these reminders."
     },
+    "remindersWhatsApp": {
+      "label": "Also send Reminders to answer by WhatsApp",
+      "credits_one": "Up to about {{count, number}} credit for WhatsApp reminders.",
+      "credits_other": "Up to about {{count, number}} credits for WhatsApp reminders.",
+      "noEmail_one": "Without WhatsApp, {{count, number}} guest with no usable email address will miss these reminders.",
+      "noEmail_other": "Without WhatsApp, {{count, number}} guests with no usable email address will miss these reminders."
+    },
     "whatsAppUse_one": "WhatsApp messages use {{count, number}} credit.",
     "whatsAppUse_other": "WhatsApp messages use {{count, number}} credits.",
     "textsAndWhatsAppUse_one": "Texts and WhatsApp messages use {{count, number}} credit.",
@@ -8083,6 +8110,13 @@
     "noPhone": "No phone number",
     "hasNotAgreedWhatsApp": "Has not agreed to WhatsApp",
     "hasUsNumber": "Has a US number",
+    "stoppedWhatsAppLine": "{{name}} stopped WhatsApp",
+    "tapAnsweredNo": "{{name}} answered Not coming by WhatsApp.",
+    "tapAnsweredMaybe": "{{name}} answered Not sure yet by WhatsApp.",
+    "tapUnchangedNo": "{{name}} tapped Not coming in WhatsApp. Nothing changed.",
+    "tapUnchangedMaybe": "{{name}} tapped Not sure yet in WhatsApp. Nothing changed.",
+    "tapNoCredits": "Not enough credits",
+    "tapNotSent": "Not sent · {{reason}}",
     "stoppedWhatsApp": "Stopped WhatsApp",
     "addressBouncing": "Address is bouncing",
     "complained": "Reported an earlier email as spam",
@@ -8255,7 +8289,7 @@
     "automatic": {
       "heading": "Automatic messages",
       "draft": "These are off while the event is a draft, and turn on when you publish it.",
-      "footerByInvitation": "Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.",
+      "footerByInvitation": "Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.",
       "viewOnly": "Only someone who can change {{area}} can turn these on or off.",
       "reminders": "Reminders to answer",
       "remindersWhen": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 3 days before replies close.",
@@ -8285,6 +8319,10 @@
       "tooLateNoCredits": "No credits left when the event started. It was not charged.",
       "beforeTexts": "Also by SMS and WhatsApp",
       "remindersTexts": "Also by SMS",
+      "remindersWhatsApp": "Also by WhatsApp",
+      "creditsUnavailable": "Credit estimate unavailable.",
+      "savedAsk_one": "The reminder requested by {{count, number}} guest is still scheduled for {{date}}.",
+      "savedAsk_other": "The reminder requested by {{count, number}} guests is still scheduled for {{date}}.",
       "credits_one": "About {{count, number}} credit",
       "credits_other": "About {{count, number}} credits",
       "beforeTitle": "Turn off Before you come?",
@@ -8453,8 +8491,8 @@
       "unmarkedSaid": "{{name}} is no longer marked as told.",
       "markNotSaved": "Not saved. {{name}} is still not reached. Try again.",
       "undoNotSaved": "Not saved. {{name}} is still marked as told. Try again.",
-      "markedToldLine": "Marked as told by {{who}} at {{when}}",
-      "nobodyMarked": "Nobody is marked as told yet.",
+      "markedToldLine": "Marked as told by {{who}} · {{when}}",
+      "nobodyMarked": "No notices recorded yet.",
       "nobodyLeft": "Nobody is left to reach.",
       "nobodyReached": "Nobody has been reached yet.",
       "showNotReached": "Show not reached",
@@ -9325,7 +9363,28 @@
     "asked_one": "The owner was asked about Enterprise in the last 24 hours.",
     "asked_other": "The owners were asked about Enterprise in the last 24 hours."
   },
+  "planLock": {
+    "availableOn": "Available on {{plan}}",
+    "enquiriesNav": "Enquiries, available on {{plan}}"
+  },
   "limitReached": {
+    "lift": {
+      "live_events": {
+        "allowed_one": "{{plan}} allows {{count, number}} live event at once.",
+        "allowed_other": "{{plan}} allows {{count, number}} live events at once.",
+        "unlimited": "{{plan}} has no limit on live events."
+      },
+      "guests_per_event": {
+        "allowed_one": "{{plan}} allows {{count, number}} person per event.",
+        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
+        "unlimited": "{{plan}} has no limit on people per event."
+      },
+      "team_seats": {
+        "allowed_one": "{{plan}} allows {{count, number}} team seat.",
+        "allowed_other": "{{plan}} allows {{count, number}} team seats.",
+        "unlimited": "{{plan}} has no limit on team seats."
+      }
+    },
     "title": {
       "live_one": "Your plan allows {{count, number}} live event at once",
       "live_other": "Your plan allows {{count, number}} live events at once",
@@ -9601,7 +9660,6 @@
       },
       "perYear": "{{price}} a year",
       "buy": "Buy {{plan}}",
-      "elsewhere": "You cannot switch between paid plans here yet.",
       "buyLine": "Pay {{price}} at the payment provider’s checkout. Your plan starts when payment is confirmed.",
       "eventsRaised_one": "You have {{count, number}} live event. {{plan}} allows up to {{allowed, number}}. This plan allows up to {{next, number}}.",
       "eventsRaised_other": "You have {{count, number}} live events. {{plan}} allows up to {{allowed, number}}. This plan allows up to {{next, number}}.",
@@ -9688,8 +9746,8 @@
       "eventsFreed_other": "You have {{count, number}} live events; {{plan}} allows {{allowed, number}}. This plan has no limit.",
       "peopleFreed_one": "{{count, number}} of your events has more than {{allowed, number}} people. This plan has no limit, so you can add to it again.",
       "peopleFreed_other": "{{count, number}} of your events have more than {{allowed, number}} people. This plan has no limit, so you can add to them again.",
-      "seatsFreed_one": "You use {{count, number}} team seat; {{plan}} allows {{allowed, number}}. This plan has no limit.",
-      "seatsFreed_other": "You use {{count, number}} team seats; {{plan}} allows {{allowed, number}}. This plan has no limit.",
+      "seatsFreed_one": "You use {{count, number}} team seat. {{plan}} allows up to {{allowed, number}}. This plan has no seat limit.",
+      "seatsFreed_other": "You use {{count, number}} team seats. {{plan}} allows up to {{allowed, number}}. This plan has no seat limit.",
       "monthly": "Each month includes {{now}}, instead of {{was}}.",
       "monthlyItem": {
         "email_one": "{{count, number}} email",

@@ -155,8 +155,8 @@ function everyoneOn(onEvent: readonly OnEvent[]): OnEvent[] {
 
 /** Added by her address and not joined yet, so the API has no name for her. */
 export const BISI: OnEvent = {
-  id: 'bisi@lagoslights.example',
-  name: 'bisi@lagoslights.example',
+  id: 'bisi@northlights.example',
+  name: 'bisi@northlights.example',
   initials: null,
   tone: 5,
   role: 'Can check guests in',
@@ -171,7 +171,7 @@ function outsiderBy(id: string, name: string, tone: number, label: string): OnEv
 export const AMAKA = 'amaka.outside@soirely.test';
 export const DOTTED = 'fundacao.comunitaria.de.oyo.e.artes@soirely.test';
 export const UNBROKEN = 'fundacaocomunitariadeoyoeartescontemporaneas@soirely.test';
-export const LONG_MOBILE = '+2348031234567';
+export const LONG_MOBILE = '+447700900618';
 
 /** sc-90472: an organisation whose name makes the Outside tag wider than its line at the accessibility sizes, with the AC's own names. */
 export const LONG_ORGANISATION = 'Fundação Comunitária de Ọ̀yọ́ e Artes Contemporâneas Lisboa';
@@ -183,7 +183,7 @@ export function longOutsiders(): OnEvent[] {
     outsiderBy(AMAKA, AMAKA, 5, 'Photography'),
     outsiderBy(DOTTED, DOTTED, 6, 'Decor'),
     outsiderBy(UNBROKEN, UNBROKEN, 7, 'Music'),
-    outsiderBy(LONG_MOBILE, '+234 803 123 4567', 8, 'Transport'),
+    outsiderBy(LONG_MOBILE, '+44 7700 900618', 8, 'Transport'),
   ];
 }
 
@@ -205,13 +205,13 @@ export function sampleOnEvent(): OnEvent[] {
       label: 'Bar and drinks',
     },
     {
-      id: 'sade@thelandmark.example',
+      id: 'sade@ashcomberooms.example',
       name: 'Sade Bello',
       initials: 'SB',
       tone: 4,
       role: 'Can view',
       outside: true,
-      label: 'The Landmark’s coordinator',
+      label: 'The Ashcombe Rooms’ coordinator',
     },
   ];
 }
@@ -541,7 +541,7 @@ export interface PeopleWorld {
 }
 
 export function ireWorld(): PeopleWorld {
-  return { organisation: ORGANISATION, country: 'NG', event: EVENT, members: sampleMembers() };
+  return { organisation: ORGANISATION, country: 'GB', event: EVENT, members: sampleMembers() };
 }
 
 export type Removing = 'ask' | 'sending' | null;
@@ -595,13 +595,13 @@ export function peopleStart(state: PeopleState): PeopleStart {
     case 'everyoneOn':
       return { ...base, adding: true, onEvent: everyoneOn(base.onEvent) };
     case 'addOutside':
-      return { ...base, adding: true, addTyped: 'bisi@lagoslights.example' };
+      return { ...base, adding: true, addTyped: 'bisi@northlights.example' };
     case 'addMobile':
       return { ...base, adding: true, addTyped: '0803 555 0142' };
     case 'addUnusable':
-      return { ...base, adding: true, addTyped: 'bisi@lagos' };
+      return { ...base, adding: true, addTyped: 'bisi@north' };
     case 'addLeadOutside':
-      return { ...base, adding: true, addTyped: 'bisi@lagoslights.example', addRole: 'Lead' };
+      return { ...base, adding: true, addTyped: 'bisi@northlights.example', addRole: 'Lead' };
     case 'addMemberAddress':
       return { ...base, adding: true, addTyped: 'kofi@ire.events' };
     case 'longAddress':

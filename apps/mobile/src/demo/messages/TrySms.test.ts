@@ -80,9 +80,7 @@ describe('every reason', () => {
   it('counts Parking told by Email only, in the AC’s group order', () => {
     const view = viewOf(startOf('reasons', false));
     expect(view.title).toBe('Reached 133 of 142');
-    expect(view.line).toBe(
-      'Seen by 87 on their page · 2 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone',
-    );
+    expect(view.line).toBe('2 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone');
     expect(view.parts.map((part) => [part.count, part.word])).toEqual([
       [133, 'Reached'],
       [2, 'Bounced'],
@@ -196,7 +194,7 @@ describe('after Send by SMS', () => {
       head: 'Bounced · 1',
       resend: 8,
       title: 'Reached 133 of 142',
-      line: 'Seen by 87 on their page · 1 in progress · 1 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone',
+      line: '1 in progress · 1 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone',
     });
     expect(groupsOf(m)).toEqual([['Bounced', 1]]);
     expect(resendOf(m, 'parking').n).toBe(8);
@@ -233,7 +231,7 @@ describe('after Send by SMS', () => {
       resend: 8,
     });
     expect(viewOf(m).line).toBe(
-      'Seen by 87 on their page · 1 held · 2 bounced · 2 failed · 1 opted out · 1 skipped · 2 no email or phone',
+      '1 held · 2 bounced · 2 failed · 1 opted out · 1 skipped · 2 no email or phone',
     );
     const sent = run(
       { ...m, balance: 1500 },
@@ -286,7 +284,7 @@ describe('a text waiting for the morning', () => {
   it('puts Valentina Restrepo first in In progress, one of the 56', () => {
     const m = startOf('reachedQuiet', false);
     const view = viewOf(m);
-    expect(view.line).toBe('56 in progress · 2 can’t be told · seen by 3 on their page');
+    expect(view.line).toBe('56 in progress · 2 can’t be told');
     const progress = view.groups[0];
     expect(progress).toMatchObject({
       word: 'In progress',

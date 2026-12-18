@@ -1,4 +1,5 @@
 import type { BillingCredits, CreditPack } from '@soirely/api-client';
+import { formatLongDate } from '@soirely/domain';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -6,7 +7,6 @@ import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { CardLedger } from './CreditLines.tsx';
 import { MessageRates } from './MessageRates.tsx';
-import { longDay } from './messageRates.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { money, riseLines } from './planAndBilling.ts';
 import { type PackPurchase, keepPackPurchases, readPackPurchases } from './packPurchases.ts';
@@ -179,7 +179,7 @@ export function CreditsCard({
         {credits.whatsAppRise != null && (
           <p>
             {t('planAndBilling.rates.whatsAppRise', {
-              date: longDay(credits.whatsAppRise, locale, credits.timeZone),
+              date: formatLongDate(credits.whatsAppRise, locale, credits.timeZone),
             })}
           </p>
         )}

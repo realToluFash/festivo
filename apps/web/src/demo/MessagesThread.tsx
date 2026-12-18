@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
+import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from 'react';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
@@ -13,6 +13,7 @@ import {
   type Out,
   type Sched,
   ANSWERS,
+  WROTE_AGAIN,
   HELD_TOO_LONG,
   MATCHES,
   MW,
@@ -35,6 +36,7 @@ import {
   freshId,
   guestOf,
   isFixedThread,
+  answeredOf,
   isGuest,
   isSched,
   listed,
@@ -328,6 +330,7 @@ function Thread({
       <AutomaticSent
         loading={state === 'automaticSentLoading'}
         both={inbox.autoBoth === true}
+        whatsApp={inbox.autoWhatsApp === true}
         before={inbox.autoBefore}
         state={state}
       />
@@ -369,6 +372,9 @@ function GuestThread({
   const name = guest?.name ?? match?.name ?? (unaddressed ? NW.unknownSender : UNKNOWN.address);
   const reader = readerOf(state)?.name ?? READER;
   const answers = inbox.answers[id] ?? [];
+  const answered = answeredOf(inbox, id);
+  const againAfter = guest == null ? undefined : inbox.wroteAgain?.[id as GuestId];
+  const again = guest == null ? undefined : WROTE_AGAIN[id as GuestId];
   const doneAt = inbox.doneAt[id];
   const toldBy = guest?.toldBy ?? 'email';
   const stop = useStopWriting(id, state);
@@ -383,7 +389,7 @@ function GuestThread({
     if (!doneFail.fails()) onDone(id);
   };
   useEffect(() => {
-    onSortKey((one) => one === id && (done ? waitFail.fails() : doneFail.fails()));
+    onSortKey((one) => one === id && !answered && (done ? waitFail.fails() : doneFail.fails()));
     return () => {
       onSortKey(null);
     };
@@ -410,7 +416,7 @@ function GuestThread({
           {french ? NW.markAsDoneFr : MW.markAsDone}
         </button>
       </>
-    ) : !to.manage ? null : done ? (
+    ) : !to.manage || answered ? null : done ? (
       <button
         type="button"
         className="desk-text"
@@ -587,13 +593,23 @@ function GuestThread({
         )}
         {kase?.extras != null && <NoticeExtras extras={kase.extras} name={name} />}
         {answers.map((answer, index) => (
-          <HostBubble
-            key={index}
-            body={answer.text}
-            bits={answerBits(answer, toldBy, reader)}
-            look={answer.stage === 'sending' ? 'arriving' : 'sent'}
-          />
+          <Fragment key={index}>
+            {index === againAfter && again != null && guest != null && (
+              <GuestBubble text={again} bits={whereBits(guest.where, NOW)} />
+            )}
+            <HostBubble
+              body={answer.text}
+              bits={answerBits(answer, toldBy, reader)}
+              look={answer.stage === 'sending' ? 'arriving' : 'sent'}
+            />
+          </Fragment>
         ))}
+        {againAfter != null && againAfter >= answers.length && again != null && guest != null && (
+          <GuestBubble
+            text={again}
+            bits={whereBits(guest.where, inbox.fresh === id ? MW.now : NOW)}
+          />
+        )}
         {done && doneAt != null && (
           <SystemLine glyph="tick">{filled(MW.doneBy, { name: reader, time: doneAt })}</SystemLine>
         )}

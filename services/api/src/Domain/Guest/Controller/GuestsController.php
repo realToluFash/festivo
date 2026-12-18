@@ -171,6 +171,7 @@ final readonly class GuestsController
             'group' => Type\optional(Type\nullable(self::groupShape())),
             'invitedAsHousehold' => Type\optional(Type\bool()),
             'allowDuplicate' => Type\optional(Type\bool()),
+            'erasedCompanionIds' => Type\optional(Type\vec(Type\string())),
         ]));
         $companions = $body['companions'] ?? [];
 
@@ -189,7 +190,7 @@ final readonly class GuestsController
         $ids = Vec\map($companions, static fn (array $companion): ?string => $companion['id'] ?? null);
 
         return $this->tagged(
-            $this->guestEditor->edit($guest, $request->headers->get('If-Match'), $new, $ids, $this->user(), $body['allowDuplicate'] ?? false),
+            $this->guestEditor->edit($guest, $request->headers->get('If-Match'), $new, $ids, $this->user(), $body['allowDuplicate'] ?? false, $body['erasedCompanionIds'] ?? null),
             contacts: true,
         );
     }

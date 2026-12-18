@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
@@ -48,6 +49,7 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         parent::setUp();
         $this->client->disableReboot();
         self::mockTime(new DateTimeImmutable(self::NOW));
+        $this->pinPlanPublications();
         $this->owner = $this->account('ada@lumen.pt', 'Europe/Lisbon');
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Lumen', 'PT', 'Europe/Lisbon');
         self::em()->flush();
@@ -175,11 +177,11 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::assertSame($paid, $subscription->getPlan());
         self::assertSame($before, $this->as($this->owner, 'GET', $this->path()));
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $event, 'reason' => 'A claim.']);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'DELETE', $this->path('/holds/' . $event));
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
 
         $cancelAt = new DateTimeImmutable('2026-12-21T13:20:00+00:00');
         self::mockTime($cancelAt);
@@ -205,11 +207,11 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::service(GuestDataRetentions::class)->runDue();
 
         $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'A claim.']);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'DELETE', $this->path('/holds/' . $old));
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
     }
 
     #[Test]
@@ -270,7 +272,7 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::assertSame(['left', 90, null], [$page['plan'], $page['periodDays'], $page['nextRun']]);
         self::assertSame($old, Type\vec(Type\shape(['eventId' => Type\string()], true))->coerce($page['held'])[0]['eventId']);
         $this->as($this->owner, 'DELETE', $this->path('/holds/' . $old));
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         self::assertNotNull($this->guestRow($guest)['full_name']);
     }
 
@@ -288,9 +290,9 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         $page = $this->as($this->owner, 'GET', $this->path());
         self::assertSame(['free', 365, null], [$page['plan'], $page['periodDays'], $page['firstRun']], 'the override does not put it on Enterprise');
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
         $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'A claim.']);
-        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        self::assertSame(['plan_required', 403, 'enterprise'], [$this->code(), $this->statusCode(), $this->last()['availableOn'] ?? null]);
 
         self::mockTime(new DateTimeImmutable(self::RUN_AT));
         self::assertSame(1, self::service(GuestDataRetentions::class)->runDue(), 'the run comes due while the override is active');
@@ -320,6 +322,30 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('gone');
         self::em()->persist(new GuestDataRetention($organisation, true));
         self::em()->flush();
+    }
+
+    private function pinPlanPublications(): void
+    {
+        $connection = self::service(Connection::class);
+        $connection->executeStatement('ALTER TABLE catalogue_versions DISABLE TRIGGER catalogue_version_unchanged');
+        $versions = self::service(CatalogueVersionRepository::class);
+        foreach ([
+            '2026-12-01 non-payment' => '2026-12-01 18:00:00',
+            '2026-12-08 enquiries' => '2026-12-08 21:00:00',
+            '2026-12-13 support overrides' => '2026-12-13 16:00:00',
+            '2026-12-13 enterprise trial' => '2026-12-13 18:00:00',
+            '2026-12-16 solo and agency' => '2026-12-16 13:00:00',
+            self::FOUR_PLANS => '2026-12-16 15:00:00',
+        ] as $name => $publishedAt) {
+            $connection->executeStatement(
+                'UPDATE catalogue_versions SET published_at = :publishedAt, effective_from = :publishedAt WHERE part = :part AND name = :name',
+                ['publishedAt' => $publishedAt, 'part' => CataloguePart::Plans->value, 'name' => $name],
+            );
+            $version = $versions->findOneByName(CataloguePart::Plans, $name) ?? self::fail("Plan catalogue {$name} is missing.");
+            self::em()->refresh($version);
+        }
+        $connection->executeStatement('ALTER TABLE catalogue_versions ENABLE TRIGGER catalogue_version_unchanged');
+        self::service(Catalogue::class)->forget();
     }
 
     private function moveToFourPlanCatalogue(): void

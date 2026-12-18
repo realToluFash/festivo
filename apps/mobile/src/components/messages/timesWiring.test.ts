@@ -36,7 +36,7 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
 });
 
 describe('Guest-page first looks use the same event clock (sc-186366)', () => {
-  it('uses the conversation clock for the sent time and both page lines', () => {
+  it('uses the conversation clock for sent times and all page receipts', () => {
     const conversation = read('PersonConversation.tsx');
     expect(conversation).toContain('const { id: eventId, timeZone } = event;');
     expect(conversation).toContain('withDayLines(conversation.items, timeZone)');
@@ -46,7 +46,13 @@ describe('Guest-page first looks use the same event clock (sc-186366)', () => {
     expect(conversation).toContain('clock(item.at)');
     expect(
       conversation.match(/<PageSeenLine at=\{item\.pageSeenAt\} clock=\{clock\} \/>/gu),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
+    expect(conversation).toMatch(
+      /item\.deliveries\.length === 0 &&\s*item\.pageSeenAt !== undefined && \(\s*<View style=\{styles\.metaBit\}>[\s\S]*?<PageSeenLine at=\{item\.pageSeenAt\} clock=\{clock\} \/>/u,
+    );
+    expect(conversation).toMatch(
+      /item\.deliveries\.length > 0 && \(\s*<PageSeenLine at=\{item\.pageSeenAt\} clock=\{clock\} \/>/u,
+    );
     expect(conversation).toContain("t('eventMessages.pageSeenAt', { time: clock(at) })");
   });
 
@@ -55,6 +61,17 @@ describe('Guest-page first looks use the same event clock (sc-186366)', () => {
     expect(who).toMatch(/<WhoReached\b[\s\S]*?timeZone=\{event\.timeZone\}/u);
     expect(reached).toMatch(/<Person\b[\s\S]*?timeZone=\{timeZone\}/u);
     expect(reached).toContain('formatEventClock(person.pageSeenAt, timeZone, currentLocale())');
+  });
+
+  it('labels the guest-page receipt and marks it delivered once seen', () => {
+    const reached = read('WhoReached.tsx');
+    const receipt = reached.match(
+      /person\.pageSeenAt !== undefined && \(\s*<ReachLineRow\s+line=\{\{([\s\S]*?)\}\}\s*\/>/u,
+    )?.[1];
+
+    expect(receipt, 'the guest-page receipt row').toBeDefined();
+    expect(receipt).toContain("word: t('guestList.conversationTheirPage')");
+    expect(receipt).toContain("mark: person.pageSeenAt === null ? 'none' : 'delivered'");
   });
 });
 

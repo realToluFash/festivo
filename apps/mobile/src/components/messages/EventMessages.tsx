@@ -223,11 +223,12 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
-import { Screen, useWindowOrigin } from '../Screen.tsx';
+import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
   focusField,
   moveScreenReaderFocus,
   stopFocusHandoff,
+  takeScreenReaderFocus,
   watchFocusHandoff,
   watchListFocus,
 } from '../screenReaderFocus.ts';
@@ -273,7 +274,7 @@ import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
-import { OverFrame } from '../FrameOverlay.tsx';
+import { OverFrame, OverTabs } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
 import {
   AutomaticSent,
@@ -446,6 +447,7 @@ function CountingOn({
   eventId,
   cancelRef,
   countdownFocus,
+  phone = false,
   onCancel,
   onOver,
   cancelOut,
@@ -459,6 +461,7 @@ function CountingOn({
   eventId: string;
   cancelRef: RefObject<ViewInstance | null>;
   countdownFocus?: string | undefined;
+  phone?: boolean;
   onCancel: () => void;
   onOver: () => void;
 }) {
@@ -476,6 +479,9 @@ function CountingOn({
           message={message}
           cancelRef={cancelRef}
           countdownFocus={countdownFocus}
+          countdownLineFocus={
+            phone && countdownFocus != null ? `${countdownFocus}.line` : undefined
+          }
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
           cancelOut={cancelOut}
@@ -621,8 +627,16 @@ export function EventMessages({
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
   const sentDetails = useRef(new Map<string, GuestMessageDetails>());
   // Counted so a second Cancel in the same words draws the banner afresh and is read out again (sc-161764).
-  const [told, setTold] = useState<{ words: string; n: number } | null>(null);
-  const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));
+  const [told, setTold] = useState<{
+    words: string;
+    n: number;
+    at: number;
+    shown: boolean;
+  } | null>(null);
+  const tell = (words: string) =>
+    setTold((was) => ({ words, n: (was?.n ?? 0) + 1, at: Date.now(), shown: false }));
+  const [navBottom, setNavBottom] = useState<number | null>(null);
+  const bodyTop = useContext(BodyTop);
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
   const [failedId, setFailedId] = useState<string | null>(null);
@@ -739,17 +753,6 @@ export function EventMessages({
   const previewedLast = useRef<Previewing | null>(null);
 
   const again = useCallback(() => setFollowUpReads((was) => ({ ...was, ask: was.ask + 1 })), []);
-  useEffect(() => {
-    if (!reads) return;
-    const request = new AbortController();
-    api.conversations(event.id, { signal: request.signal }).then(
-      (found) => {
-        if (!request.signal.aborted) setInbox(found.conversations);
-      },
-      () => undefined,
-    );
-    return () => request.abort();
-  }, [reads, event.id, ask]);
   const [failing] = useState(() =>
     readAgainAfterFailing<'list' | 'open' | 'follows'>(again, READ_EVERY_MS),
   );
@@ -784,11 +787,16 @@ export function EventMessages({
     let current = true;
 
     gate(
-      (signal) => api.guestMessages(event.id, { signal }),
+      (signal) =>
+        Promise.all([
+          api.guestMessages(event.id, { signal }),
+          api.conversations(event.id, { signal }).then((answer) => answer.conversations),
+        ]),
       () => !current,
     ).then(
-      (found) => {
+      ([found, conversations]) => {
         if (!current) return;
+        setInbox(conversations);
         const previous = lastListed.current?.eventId === event.id ? lastListed.current.rows : null;
         const listed = new Map(found.messages.map((row) => [row.id, row.state]));
         lastListed.current = { eventId: event.id, rows: listed };
@@ -1187,7 +1195,6 @@ export function EventMessages({
         setWaitingNews((was) => keepWaitingNew(was, { id, draft }));
       }
       setLater((was) => (was?.for === 'new' ? null : was));
-      setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
       setDraft(null);
     } else if (open?.kind === 'message' && draft.follows != null && draft.follows.id === openId) {
       const { id } = draft.follows;
@@ -1198,7 +1205,6 @@ export function EventMessages({
           cancelled: restored.current.get(id)?.cancelled ?? false,
         });
       else if (!waits(draft.step) && !draft.scheduling) restored.current.delete(id);
-      setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
       setDraft(null);
     }
   };
@@ -1299,10 +1305,13 @@ export function EventMessages({
   useSystemBack(goesBack && open != null, () => back?.());
   const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());
 
+  const guestPhone = phone && open?.kind === 'person' && open.key.startsWith('guest:');
+  const focusPaneHeading = Platform.OS === 'android' && !phone && open?.kind === 'message';
   const arrived = arrivalFocusKey(
-    backKey,
-    detail?.id === openId,
+    guestPhone ? '' : backKey,
+    focusPaneHeading ? conversation != null : detail?.id === openId,
     open?.kind === 'message' && open.openedOnCancel === true,
+    focusPaneHeading,
   );
 
   useEffect(() => {
@@ -1311,14 +1320,30 @@ export function EventMessages({
       subjectPending.current = false;
       return undefined;
     }
+    let cancelled = false;
     const later = setTimeout(() => {
-      if (focusBody.current) focusMessage();
-      else moveScreenReaderFocus(headRef.current ?? chipRef.current);
+      const body = focusBody.current;
       focusBody.current = false;
+      if (body) {
+        focusMessage();
+        return;
+      }
+
+      const heading = headRef.current;
+      if (focusPaneHeading && heading != null) {
+        void takeScreenReaderFocus(heading).then((focused) => {
+          if (!focused && !cancelled && headRef.current === heading) moveScreenReaderFocus(heading);
+        });
+        return;
+      }
+      moveScreenReaderFocus(heading ?? chipRef.current);
     }, 400);
 
-    return () => clearTimeout(later);
-  }, [arrived, focusMessage]);
+    return () => {
+      cancelled = true;
+      clearTimeout(later);
+    };
+  }, [arrived, focusMessage, focusPaneHeading]);
 
   const stepKind = draft?.step.kind;
 
@@ -1830,10 +1855,11 @@ export function EventMessages({
     const was = missed;
     setMissed((one) => (one?.id === id ? null : one));
     const snapshot = sentSnapshot(message, id);
+    const isFollowUp = snapshot?.follows != null && message?.goes !== 'later';
     let stop = true;
 
     const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));
-    if (snapshot?.follows != null && message?.goes !== 'later') {
+    if (isFollowUp) {
       void cancel.catch((error: unknown) => {
         if (!waitingForOutcome.current.has(id) || !(error instanceof ApiError)) return;
         if (error.status === 404 || (error.status === 409 && error.problem.state === 'cancelled')) {
@@ -1846,18 +1872,18 @@ export function EventMessages({
       });
     }
 
-    cancelAnswered(cancel, () => countdownRunOut(counting), { late: () => stopped(message, id) })
+    cancelAnswered(cancel, () => countdownRunOut(counting), {
+      late: () => stopped(message, id, snapshot),
+      lateAfterShortWait: isFollowUp,
+    })
       .then(
         () => stopped(message, id),
         (error: unknown) => {
-          const after = afterRefusal(was, counting, error);
+          const after = afterRefusal(was, counting, error, backInTheBoxOnce.current);
+          if (after == null) return;
           stop = after.stopped;
           if (after.stopped) stopped(message, id);
-          else if (
-            snapshot?.follows != null &&
-            message?.goes !== 'later' &&
-            followUpCancelUnconfirmed(counting, error)
-          ) {
+          else if (isFollowUp && followUpCancelUnconfirmed(counting, error)) {
             cancelUnconfirmed(snapshot, after.missed.tries);
           } else setMissed(after.missed);
         },
@@ -2837,7 +2863,7 @@ export function EventMessages({
             />
           }
           value={rowWhen(row.at, now, locale, zone)}
-          tag={tag == null ? undefined : { kind: 'waiting', word: tag, wraps: true }}
+          tag={tag == null ? undefined : { kind: 'notyet', word: tag, wraps: true }}
           selected={selected}
           gutter={10}
           onPress={() => {
@@ -3238,6 +3264,7 @@ export function EventMessages({
             eventId={event.id}
             cancelRef={cancelRefOf(pendingNew.id)}
             countdownFocus={countdownFocus}
+            phone={phone}
             onCancel={() => stopCountdown(null, pendingNew)}
             onOver={() => overAfterMissed(null, pendingNew.id)}
           />
@@ -3420,6 +3447,7 @@ export function EventMessages({
         offline={offline}
         onBack={() => latestBack.current?.()}
         backLabel={backLabel}
+        onNavBottom={setNavBottom}
         draft={draft}
         picks={picks}
         onPicks={setPicks}
@@ -3507,6 +3535,7 @@ export function EventMessages({
         conversationKey={open.key}
         event={event}
         version={ask}
+        waiting={personRows.some((row) => row.key === open.key && row.section === 'needsYou')}
         phone={phone}
         manages={manages}
         billing={organisation != null && roleHolds(organisation, 'billing.manage')}
@@ -3533,7 +3562,11 @@ export function EventMessages({
       sent.sendsAt != null
         ? sent
         : null;
-    const audience = shown == null ? null : followAudience(t, shown, followPeople, currentLocale());
+    const followCount = followRecipients ?? draft?.follows?.people ?? followPeople;
+    const audience =
+      shown == null
+        ? null
+        : followAudience(t, shown, followingOpen ? followCount : followPeople, currentLocale());
     const followTo = audience?.chip ?? (justSent != null ? chip(justSent.written.to) : '');
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const resending = open.kind === 'message' ? open.resend : undefined;
@@ -3727,7 +3760,7 @@ export function EventMessages({
           ))}
         {followingOpen && draft != null && (
           <>
-            <FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />
+            <FollowLine count={followCount} />
             {draft.cancelled === true && draft.step.kind === 'write' && (
               <StatusLine words={t('eventMessages.cancelledBack')} />
             )}
@@ -3853,6 +3886,7 @@ export function EventMessages({
           eventId={event.id}
           cancelRef={cancelRefOf(shown.id)}
           countdownFocus={countdownFocus}
+          phone={phone}
           onCancel={() => stopCountdown(shown, shown)}
           onOver={() => overAfterMissed(shown, shown.id)}
         />
@@ -4165,6 +4199,7 @@ export function EventMessages({
             backLabel={backLabel}
             headRef={headRef}
             headFirst
+            onBottom={setNavBottom}
             testID="messages.conversation.back"
             action={bulkAction}
             below={
@@ -4199,6 +4234,7 @@ export function EventMessages({
             <GroupLead eventId={event.id} side={44} />
             <View style={styles.grow}>
               <Text
+                key={focusPaneHeading ? openId : undefined}
                 ref={headRef}
                 size={18}
                 weight="bold"
@@ -4250,10 +4286,25 @@ export function EventMessages({
   const toast =
     told != null ? (
       <View
-        style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
+        style={[
+          styles.topToast,
+          {
+            top:
+              (navBottom == null ? insets.top : navBottom + (pushedOpen ? 0 : bodyTop)) +
+              tokens.spaceXxs,
+          },
+        ]}
         pointerEvents="box-none"
+        testID="messages.topToast"
       >
-        <Toast key={told.n} words={told.words} onClose={() => setTold(null)} />
+        <Toast
+          key={told.n}
+          words={told.words}
+          since={told.at}
+          resumed={told.shown}
+          onShown={() => setTold((was) => (was?.n === told.n ? { ...was, shown: true } : was))}
+          onClose={() => setTold(null)}
+        />
       </View>
     ) : null;
   const pushed = pushedOpen ? (
@@ -4287,10 +4338,7 @@ export function EventMessages({
             {toast}
           </OverFrame>
         ) : (
-          <>
-            {pushed}
-            {toast}
-          </>
+          <OverTabs>{toast}</OverTabs>
         )}
       </Screen>
     );
@@ -4614,6 +4662,7 @@ function NewPage({
   offline,
   onBack,
   backLabel,
+  onNavBottom,
   picks,
   onPicks,
   draft,
@@ -4655,6 +4704,7 @@ function NewPage({
   offline: Stale | null;
   onBack: () => void;
   backLabel: string;
+  onNavBottom: (bottom: number | null) => void;
   picks: boolean;
   onPicks: (picks: boolean) => void;
   draft: Draft;
@@ -4890,6 +4940,7 @@ function NewPage({
       title={heading}
       onBack={onBack}
       backLabel={backLabel}
+      onBottom={onNavBottom}
       headRef={headRef}
       testID="messages.new.back"
     />
