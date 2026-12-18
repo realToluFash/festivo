@@ -16,7 +16,7 @@ import {
   YouTag,
   leadSide,
 } from '../../components/CalendarDay.tsx';
-import type { FeedSource } from '../../components/CalendarSubscribe.tsx';
+import { CalendarFeed, type FeedSource } from '../../components/CalendarSubscribe.tsx';
 import { onArrival } from '../../components/arrivalFocus.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, PhoneTabBar, TabBarFade } from '../../components/TodayCover.tsx';
@@ -45,7 +45,6 @@ import {
   startOf,
 } from './CalendarModel.ts';
 import { CW } from './CalendarWords.ts';
-import { CalendarFeed } from './SubscribeFeed.tsx';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import { ListTop } from '../../components/ListTop.tsx';
