@@ -303,11 +303,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         return $bySend;
     }
 
-    /**
-     * Each send still to go, saved asks included (sc-1363), with what its WhatsApp messages would take were WhatsApp on (sc-181859): one Utility message a guest a day, at their number's country's rate, to a guest invited by WhatsApp who agreed to it and whose language the template is approved in; none on a day Before you come's paid message reaches them.
-     *
-     * @return list<array{day: string, rules: list<string>, credits: int, guests: array<string, array{number: string, text: null}>}>
-     */
+    /** @return list<array{day: string, rules: list<string>, credits: int, guests: array<string, array{number: string, text: null}>}> */
     private function whatsAppBySend(Event $event): array
     {
         /** @var array<string, list<string>> $owedByDay */
@@ -364,8 +360,6 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     }
 
     /**
-     * The guests an earlier invitation's text keeps reminding with WhatsApp left off.
-     *
      * @param list<string> $ids
      *
      * @return list<string>
