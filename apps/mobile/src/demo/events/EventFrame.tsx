@@ -68,7 +68,7 @@ import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
 import { type FrameKey, frameWordOf } from './frameWords.ts';
 import { useTranslation } from 'react-i18next';
 import type { BackScreen } from './opener.ts';
-import { rootBackOf } from './rootBack.ts';
+import { rootBackOf, sidebarBackOf } from './rootBack.ts';
 
 const PANE_SIDE = 30;
 
@@ -345,7 +345,6 @@ export function EventFrame({
 
   const way = rootBackOf({
     layout: shell.layout,
-    area,
     pushed: pushed != null,
     contextual: phoneBack != null,
     opener: behind != null,
@@ -842,9 +841,11 @@ function EventSidebar({
       <SidebarColumn>
         <SidebarHead search={false} />
         <SidebarBack
-          label={behind == null ? frameWord('events') : (behind.name ?? behind.short)}
-          heard={behind == null ? frameWord('backToEvents') : behind.heard}
-          onPress={behind == null ? backToEvents : behind.onPress}
+          {...sidebarBackOf(behind, {
+            label: frameWord('events'),
+            heard: frameWord('backToEvents'),
+            onPress: backToEvents,
+          })}
           testID="event.side.back"
         />
         <SidebarEventCard event={loading ? null : event} now={now} />

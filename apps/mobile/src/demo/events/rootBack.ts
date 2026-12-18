@@ -1,25 +1,39 @@
 import type { CoverLayout } from '../../components/TodayCover.tsx';
-import type { AreaKey } from './EventsSample.ts';
 
 export type RootBack = 'pushed' | 'contextual' | 'opener' | 'events';
 
-/** One exit from the event at every tab root, on the phone, upright and in landscape's sidebar (sc-190507): the screen the event was opened over, else Events. The area chosen plays no part, so a tab switch keeps it; a page pushed inside an area goes back within it, and a contextual way back, as Seating's ‹ Guests for a guest, stays. */
+/** One exit from the event at every tab root, on the phone and upright (sc-190507): the screen the event was opened over, else Events. A page pushed inside an area goes back within it, and a contextual way back, as Seating's ‹ Guests for a guest, stays on the phone. Landscape's Back is the sidebar's, `sidebarBackOf`. */
 export function rootBackOf({
   layout,
   pushed,
   contextual,
   opener,
 }: {
-  layout: CoverLayout;
-  area: AreaKey;
+  layout: Exclude<CoverLayout, 'landscape'>;
   pushed: boolean;
   contextual: boolean;
   opener: boolean;
 }): RootBack {
-  if (pushed && layout !== 'landscape') return 'pushed';
+  if (pushed) return 'pushed';
   if (contextual && layout === 'phone') return 'contextual';
 
   return opener ? 'opener' : 'events';
+}
+
+export interface SidebarBack {
+  label: string;
+  heard: string;
+  onPress: () => void;
+}
+
+/** Landscape's sidebar Back: the screen the event was opened over, else Events, whatever page sits beside it (sc-190507). */
+export function sidebarBackOf(
+  behind: { name: string | null; short: string; heard: string; onPress: () => void } | undefined,
+  events: SidebarBack,
+): SidebarBack {
+  if (behind == null) return events;
+
+  return { label: behind.name ?? behind.short, heard: behind.heard, onPress: behind.onPress };
 }
 
 const EVENT = '/demo/events/evt-wed-4';
