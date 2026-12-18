@@ -11,7 +11,6 @@ export {
 /** Where the submission stands: checking and resending wait for an answer, unconfirmed has none, refused is definite. */
 export type SaveCheck = 'checking' | 'resending' | 'unconfirmed' | 'refused';
 
-/** What the demo makes the check, or a resend, answer. */
 export type CheckAnswer = 'added' | 'refused' | 'unknown';
 
 export interface Submission {
