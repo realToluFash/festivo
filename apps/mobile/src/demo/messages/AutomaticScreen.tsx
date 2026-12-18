@@ -50,7 +50,7 @@ import {
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CreditsRowMark } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
-import { CUT_DRAFT, CopyCut, copyCutOf, cutFooter, cutRow } from './CopyCut.ts';
+import { CUT, CopyCut, copyCutOf, cutDelivery, cutRow } from './CopyCut.ts';
 import { TipLine } from './CopyCutParts.tsx';
 
 const REPLY_BY = '/demo/events/evt-draft-4?state=replyByEmpty' as Href;
@@ -248,7 +248,10 @@ function Card({
           {AW.heading}
         </Text>
       )}
-      {!manage && (
+      {cut && (
+        <TipLine cut={cutDelivery(footerOf(s), manage ? null : NO_SWITCH)} testID="auto.delivery" />
+      )}
+      {!manage && !cut && (
         <View style={styles.why} testID="auto.why">
           <View style={styles.whyMark}>
             <Mark name="info" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
@@ -261,23 +264,15 @@ function Card({
       {draft != null && (
         <View style={styles.inset}>
           <View style={styles.ring} />
-          {cut ? (
-            <View style={styles.grow}>
-              <TipLine cut={CUT_DRAFT} strong testID="auto.draft" />
-            </View>
-          ) : (
-            <Text size={14} weight="semibold" style={styles.grow}>
-              {draft}
-            </Text>
-          )}
+          <Text size={14} weight="semibold" style={styles.grow}>
+            {cut ? CUT.draft : draft}
+          </Text>
         </View>
       )}
       {AUTO_KEYS.map((key) => (
         <Row key={key} s={s} k={key} apply={apply} switches={switches} manage={manage} />
       ))}
-      {cut ? (
-        <TipLine cut={cutFooter(footerOf(s))} testID="auto.footer" />
-      ) : (
+      {!cut && (
         <Text size={14} style={styles.secondary}>
           {footerOf(s)}
         </Text>
@@ -336,11 +331,11 @@ function Row({
               {row.limit}
             </Text>
           )}
+          <Text size={14} style={styles.secondary}>
+            {row.time}
+          </Text>
         </>
       )}
-      <Text size={14} style={styles.secondary}>
-        {row.time}
-      </Text>
       {row.paid != null && (
         <PaidInset
           paid={row.paid}
@@ -386,7 +381,15 @@ function Row({
           </Text>
         </View>
       )}
-      {row.unavailable != null && (
+      {row.unavailable != null && cut && !manage && (
+        <View style={styles.inset}>
+          <View style={styles.ring} />
+          <Text size={14} weight="semibold" style={styles.grow}>
+            {row.unavailable}
+          </Text>
+        </View>
+      )}
+      {row.unavailable != null && (!cut || manage) && (
         <View style={styles.inset}>
           <View style={styles.ring} />
           <Pressable
@@ -397,7 +400,7 @@ function Row({
             testID="auto.replyBy"
           >
             <Text size={14} weight="semibold" style={styles.accentText}>
-              {row.unavailable}
+              {cut ? CUT.replyBy : row.unavailable}
             </Text>
           </Pressable>
         </View>

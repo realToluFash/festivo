@@ -7,26 +7,13 @@ import { tokens } from '../../theme/tokens.ts';
 import type { CutLines } from './CopyCut.ts';
 
 /** One line of helper copy with an info tip beside it; the tip opens in place under the line, so it reads and wraps at any text size. */
-export function TipLine({
-  cut,
-  strong = false,
-  testID,
-}: {
-  cut: CutLines;
-  strong?: boolean;
-  testID: string;
-}) {
+export function TipLine({ cut, testID }: { cut: CutLines; testID: string }) {
   const [open, setOpen] = useState(false);
 
   return (
     <View style={styles.wrap}>
       <View style={styles.top}>
-        <Text
-          size={14}
-          weight={strong ? 'semibold' : 'regular'}
-          style={[styles.grow, !strong && styles.secondary]}
-          testID={`${testID}.line`}
-        >
+        <Text size={14} weight="medium" style={styles.grow} testID={`${testID}.line`}>
           {cut.line}
         </Text>
         <Pressable

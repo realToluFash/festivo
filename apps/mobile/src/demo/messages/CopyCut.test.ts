@@ -1,33 +1,41 @@
 import { describe, expect, it } from 'vitest';
 
-import { AW, autoStateOf, rowOf, seed } from './AutomaticModel.ts';
-import { COPY_CUT_BOARDS, CUT, CUT_DRAFT, cutFooter, cutRow } from './CopyCut.ts';
+import { AW, NO_SWITCH, autoStateOf, rowOf, seed } from './AutomaticModel.ts';
+import { COPY_CUT_BOARDS, CUT, cutDelivery, cutRow } from './CopyCut.ts';
 
 const PHONE_LINE = 44;
 
 describe('Automatic messages with the copy cut (sc-190495)', () => {
-  it('says the messages turn on when the event goes live, never when it is published', () => {
-    for (const words of [CUT_DRAFT.line, ...CUT_DRAFT.tip])
-      expect(words.toLowerCase()).not.toContain('publish');
-    expect(CUT_DRAFT.line).toContain('goes live');
+  it('says the messages are on when the event goes live, never when it is published', () => {
+    expect(CUT.draft).toBe('On when the event goes live.');
+    expect(CUT.draft.toLowerCase()).not.toContain('publish');
   });
 
   it('keeps each line short enough for one line on a phone in English', () => {
-    for (const line of [CUT.draft, CUT.remindersLine, CUT.beforeLine, CUT.footerLine])
+    for (const line of [CUT.draft, CUT.remindersLine, CUT.beforeLine, CUT.delivery, CUT.replyBy])
       expect(line.length).toBeLessThanOrEqual(PHONE_LINE);
   });
 
-  it('keeps every condition the paragraphs gave in the tips', () => {
+  it('keeps every condition the rows gave in their tips', () => {
     const s = seed(autoStateOf('live'));
-    const reminders = cutRow(rowOf(s, 'reminders'));
-    const before = cutRow(rowOf(s, 'before'));
+    const reminders = rowOf(s, 'reminders');
+    const before = rowOf(s, 'before');
 
-    expect(reminders.tip).toEqual([AW.remindersWhen, AW.limit]);
-    expect(before.tip).toEqual([AW.beforeWhen]);
-    expect(cutFooter(AW.footer).tip).toEqual([AW.footer]);
+    expect(cutRow(reminders).tip).toEqual([AW.remindersWhen, AW.limit, reminders.time]);
+    expect(cutRow(before).tip).toEqual([AW.beforeWhen, before.time]);
   });
 
-  it('names each tip for what it opens', () => {
+  it('keeps the 14-day rule when there is no reply-by date', () => {
+    const s = seed(autoStateOf('noReplyBy'));
+    expect(cutRow(rowOf(s, 'reminders')).tip[0]).toBe(AW.remindersWhenNoDate);
+  });
+
+  it('puts the delivery rules, and without manage why the switches are fixed, in one tip', () => {
+    expect(cutDelivery(AW.footer, null).tip).toEqual([AW.footer]);
+    expect(cutDelivery(AW.footer, NO_SWITCH).tip).toEqual([NO_SWITCH, AW.footer]);
+  });
+
+  it('names each row’s tip for what it opens', () => {
     const s = seed(autoStateOf('live'));
     expect(cutRow(rowOf(s, 'reminders')).label).toBe('About Reminders to answer');
   });
