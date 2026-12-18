@@ -70,9 +70,29 @@ describe('a follow-up left on its countdown keeps counting (sc-189168)', () => {
     const left = reduce(ticked(counting(false), 2), { type: 'back' });
     const sent = ticked(left, 20);
 
+    let sending = left;
+    while (dinnerDraft(sending)?.step === 'countdown') sending = reduce(sending, { type: 'tick' });
+
+    expect(dinnerDraft(sending)?.step).toBe('sending');
+    expect(lineOf(sending, DINNER)).toMatch(/^Follow-up · /);
+
     expect(dinnerDraft(sent)?.step).toBe('sent');
     expect(listed(sent, DINNER)).toBe(1);
     expect(doneHas(sent, DINNER)).toBe(true);
+    expect(lineOf(sent, DINNER)).toMatch(/^To .+ · Reached \d+ of \d+$/);
+
+    const own = ownThreads(sent).find((one) => one.id === DINNER);
+    const earlierReachedNobody = own?.thread && {
+      ...own.thread,
+      earlier: own.thread.earlier.map((one) => ({
+        ...one,
+        channels: { ...one.channels, email: false, sms: false, wa: false },
+      })),
+    };
+
+    expect(own && earlierReachedNobody && draftLine(own.draft, earlierReachedNobody)).toBe(
+      lineOf(sent, DINNER),
+    );
 
     const reopened = reduce(sent, { type: 'openThread', id: DINNER });
     const copies = [...(reopened.thread?.earlier ?? []), reopened.draft].filter(
