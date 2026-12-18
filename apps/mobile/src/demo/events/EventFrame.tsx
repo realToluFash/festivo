@@ -67,6 +67,8 @@ import { SP } from '../assistant/seatProposal.ts';
 import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
 import { type FrameKey, frameWordOf } from './frameWords.ts';
 import { useTranslation } from 'react-i18next';
+import type { BackScreen } from './opener.ts';
+import { rootBackOf } from './rootBack.ts';
 
 const PANE_SIDE = 30;
 
@@ -142,12 +144,18 @@ export interface AreaBadge {
   words: string;
 }
 
-/** Overview's ‹ over the screen the event was opened over. */
+/** ‹ over the screen the event was opened over, at every tab root (sc-83008, sc-190507). */
 export interface Behind {
   name: string | null;
   short: string;
+  /** Heard as Back to that screen, the short Back too, so it still names where it goes (sc-3983). */
+  heard: string;
+  screen: BackScreen;
   onPress: () => void;
 }
+
+/** The event page lends its ‹ to every area's frame, those drawn by their own screen too, as People and Seating, so a tab switch keeps the opener (sc-190507). */
+export const EventBehindAt = createContext<Behind | null>(null);
 
 /** An event in its frame: its own tab bar on the phone, the area pills upright, its own sidebar on its side; `fill` hands an area the room to lay out itself. */
 export function EventFrame({
@@ -166,7 +174,7 @@ export function EventFrame({
   bellRef,
   back: pushed,
   phoneBack,
-  behind,
+  behind: given,
   besideBack,
   without,
   loading = false,
@@ -188,9 +196,9 @@ export function EventFrame({
   bellRef?: Ref<ViewInstance> | undefined;
   /** A page an area pushes in its own column: ‹ and the area it goes back to. */
   back?: { label: string; onPress: () => void } | null;
-  /** On the phone, a way back other than Overview, as Seating's ‹ Guests; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
+  /** On the phone, a way back other than the opener, as Seating's ‹ Guests for a guest; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
   phoneBack?: { label: string; onPress: () => void; plain?: boolean } | undefined;
-  /** On Overview, ‹ and the screen the event was opened over, in place of Events (sc-83008): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). */
+  /** At every tab root, ‹ and the screen the event was opened over, in place of Events (sc-83008, sc-190507): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). Lent by the event page where not given. */
   behind?: Behind | undefined;
   /** A status beside Back, as Guests' Refreshing… and Overview's; pass it on a phone or upright only, since landscape has no ‹ to sit beside. Told whether it had room there (sc-71821, sc-83008). */
   besideBack?: BesideBackStatus | undefined;
@@ -204,6 +212,8 @@ export function EventFrame({
   const insets = useSafeAreaInsets();
   const large = useAccessibilitySizes();
   const lent = useContext(EventBellAt);
+  const lentBehind = useContext(EventBehindAt);
+  const behind = given ?? lentBehind ?? undefined;
   const ownBell = onBell != null;
   const bellPress = ownBell ? onBell : lent?.onBell;
   const bellAt = ownBell ? bellRef : lent?.bellRef;
@@ -283,6 +293,7 @@ export function EventFrame({
               badge={badge}
               without={without}
               loading={loading}
+              behind={behind}
             />
           </TitleCap.Provider>
         }
@@ -332,15 +343,21 @@ export function EventFrame({
     );
   }
 
+  const way = rootBackOf({
+    layout: shell.layout,
+    area,
+    pushed: pushed != null,
+    contextual: phoneBack != null,
+    opener: behind != null,
+  });
   const back =
-    pushed ??
-    (phone && phoneBack != null
-      ? phoneBack
-      : phone && area !== 'overview'
-        ? { label: frameWord('overview'), onPress: () => onArea('overview') }
-        : behind == null
+    way === 'pushed'
+      ? pushed
+      : way === 'contextual'
+        ? phoneBack
+        : way === 'events'
           ? { label: frameWord('events'), onPress: backToEvents }
-          : null);
+          : null;
   const backNode = (drawn: boolean) =>
     back == null && behind != null ? (
       <NameOrBack
@@ -798,7 +815,7 @@ function AreaPills({
   );
 }
 
-/** The event's own sidebar in the shell's place: back to Events, the event as a card, its ten areas, then Settings and you. */
+/** The event's own sidebar in the shell's place: back to the screen it was opened over, else Events, the event as a card, its ten areas, then Settings and you. */
 function EventSidebar({
   event,
   now,
@@ -807,6 +824,7 @@ function EventSidebar({
   badge,
   without,
   loading,
+  behind,
 }: {
   event: Shown;
   now: Date;
@@ -815,6 +833,7 @@ function EventSidebar({
   badge: AreaBadge | null;
   without: AreaKey | undefined;
   loading: boolean;
+  behind: Behind | undefined;
 }) {
   const shell = useShell();
   const frameWord = useFrameWord();
@@ -823,9 +842,9 @@ function EventSidebar({
       <SidebarColumn>
         <SidebarHead search={false} />
         <SidebarBack
-          label={frameWord('events')}
-          heard={frameWord('backToEvents')}
-          onPress={backToEvents}
+          label={behind == null ? frameWord('events') : (behind.name ?? behind.short)}
+          heard={behind == null ? frameWord('backToEvents') : behind.heard}
+          onPress={behind == null ? backToEvents : behind.onPress}
           testID="event.side.back"
         />
         <SidebarEventCard event={loading ? null : event} now={now} />
