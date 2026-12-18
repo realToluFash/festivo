@@ -333,8 +333,8 @@ export function nightOf(state: MyNightState): Night {
     case 'station_lead':
       return {
         ...night,
-        station: 'Section A · T1–T6',
-        kind: { kind: 'section', name: 'Section A · T1–T6' },
+        station: 'Section A',
+        kind: { kind: 'section', name: 'Section A' },
         lead: { name: 'Dayo Okafor', phone: '+447700900101', floor: true },
         access: 'Lead',
         inApp: true,
@@ -343,17 +343,17 @@ export function nightOf(state: MyNightState): Night {
     case 'lead_moved':
       return {
         ...night,
-        station: 'Section B · T7–T12',
-        kind: { kind: 'section', name: 'Section B · T7–T12' },
+        station: 'Section B',
+        kind: { kind: 'section', name: 'Section B' },
         lead: { name: 'Dayo Okafor', phone: '+447700900101', floor: true },
         inApp: true,
-        updated: 'Section B · T7–T12',
+        updated: 'Section B',
       };
     case 'lead_ended':
       return {
         ...night,
-        station: 'Section A · T1–T6',
-        kind: { kind: 'section', name: 'Section A · T1–T6' },
+        station: 'Section A',
+        kind: { kind: 'section', name: 'Section A' },
         lead: { name: 'Joy Okoro', phone: '+447700900111', floor: false },
         inApp: true,
       };
@@ -505,7 +505,7 @@ const LEAD: Record<MyNightState, readonly [string, string]> = {
   ],
   lead_moved: [
     'After Who’s here, moved by Cover',
-    'Grace no longer leads Section A: no Who’s here button, Updated: you’re now on Section B · T7–T12',
+    'Grace no longer leads Section A: no Who’s here button, Updated: you’re now on Section B',
   ],
   lead_ended: [
     'After Who’s here, lead picked in Stations',
