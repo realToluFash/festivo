@@ -1,6 +1,6 @@
 import { formatLongDate, numberFormat } from '@soirely/domain';
 import { CREDITS_WORDS, count, signed } from './credits.ts';
-import type { AState } from './planBillingA.ts';
+import { yourPlanLink } from './planBillingA.ts';
 import type { DemoLink } from './settings.ts';
 
 export const BILLING_STATES = [
@@ -237,12 +237,6 @@ const at = (state: BillingState, name: string, more = ''): DemoLink => ({
 const LONDON = '&zone=Europe/London&renewal=11:15';
 const NO_ZONE = '&zone=none&renewal=11:15';
 
-/** sc-3934's Your plan for Free and Enterprise, whose states are not plan changes. */
-const onA = (state: AState, name: string, more = ''): DemoLink => ({
-  to: `/demo/settings/plan-and-billing?state=${state}${more}`,
-  name,
-});
-
 export const BILLING_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'Buying credits',
@@ -453,38 +447,42 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('on_agency_yearly', 'Agency, yearly, read in Auckland: renews 29 Nov 2027', AUCKLAND),
       at('on_solo', 'Solo, monthly, read in Auckland: renews 29 Dec 2026', AUCKLAND),
       at('on_solo_yearly', 'Solo, yearly, read in Auckland: renews 29 Nov 2027', AUCKLAND),
-      onA('a', 'Enterprise, monthly, read in Auckland: renews 3 Dec 2026', AUCKLAND),
-      onA('a-yearly', 'Enterprise, yearly, read in Auckland: renews 3 Nov 2027', AUCKLAND),
-      onA(
+      yourPlanLink('a', 'Enterprise, monthly, read in Auckland: renews 3 Dec 2026', AUCKLAND),
+      yourPlanLink('a-yearly', 'Enterprise, yearly, read in Auckland: renews 3 Nov 2027', AUCKLAND),
+      yourPlanLink(
         'a-contract',
         'Enterprise on a contract, read in Auckland: runs until 1 Oct 2027',
         AUCKLAND,
       ),
-      onA('trial', 'An Enterprise trial, read in Auckland: ends 11 Jan 2027', AUCKLAND),
-      onA(
+      yourPlanLink('trial', 'An Enterprise trial, read in Auckland: ends 11 Jan 2027', AUCKLAND),
+      yourPlanLink(
         'a-contract-13-dec',
         'Enterprise contract ending 11:15 UTC on 13 December 2026, read in Auckland: runs until 14 Dec 2026',
         AUCKLAND,
       ),
-      onA('a-contract-13-dec', 'That contract read in London: runs until 13 Dec 2026', LONDON),
-      onA(
+      yourPlanLink(
+        'a-contract-13-dec',
+        'That contract read in London: runs until 13 Dec 2026',
+        LONDON,
+      ),
+      yourPlanLink(
         'a-contract-13-dec',
         'That contract, the browser gives no zone: runs until 13 Dec 2026, in UTC',
         NO_ZONE,
       ),
-      onA(
+      yourPlanLink(
         'trial-13-dec',
         'Enterprise trial ending 11:15 UTC on 13 December 2026, read in Auckland: ends 14 Dec 2026',
         AUCKLAND,
       ),
-      onA('trial-13-dec', 'That trial read in London: ends 13 Dec 2026', LONDON),
-      onA(
+      yourPlanLink('trial-13-dec', 'That trial read in London: ends 13 Dec 2026', LONDON),
+      yourPlanLink(
         'trial-13-dec',
         'That trial, the browser gives no zone: ends 13 Dec 2026, in UTC',
         NO_ZONE,
       ),
-      onA('a-free', 'Free: no renewal date, nothing added', AUCKLAND),
-      onA('a-not-sold', 'Free where plans are not sold: no renewal date', AUCKLAND),
+      yourPlanLink('a-free', 'Free: no renewal date, nothing added', AUCKLAND),
+      yourPlanLink('a-not-sold', 'Free where plans are not sold: no renewal date', AUCKLAND),
       at('on_solo_yearly', 'Solo, yearly, in this browser’s zone'),
       at('on_agency_yearly', 'Agency, yearly, in this browser’s zone'),
     ],
