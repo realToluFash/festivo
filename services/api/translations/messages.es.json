@@ -111,6 +111,7 @@
     "owner_claims.who_may_stop": "Solo puede detener esta solicitud alguien con el rol Administrador o la persona con el rol Propietario suspendida.",
     "access.sign_in": "Inicie sesión para continuar.",
     "access.not_found": "No se ha encontrado.",
+    "access.guest_page_writing_unavailable": "You cannot send messages from this guest page.",
     "access.two_factor_overdue": "Esta organización exige la verificación en dos pasos. Actívela en Seguridad para continuar.",
     "access.provider_only_unlinked": "Esta organización solo admite el inicio de sesión con Google o Apple. Vincule una de las dos cuentas para poder hacer cambios.",
     "access.two_factor_required": "Esta organización exige la verificación en dos pasos para esto. Actívela en Seguridad.",

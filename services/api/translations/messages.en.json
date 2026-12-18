@@ -111,6 +111,7 @@
     "owner_claims.who_may_stop": "Only an admin or a suspended owner can stop this claim.",
     "access.sign_in": "Please sign in to continue.",
     "access.not_found": "Not found.",
+    "access.guest_page_writing_unavailable": "You cannot send messages from this guest page.",
     "access.two_factor_overdue": "This organisation requires two-factor. Turn it on in Security to carry on.",
     "access.provider_only_unlinked": "This organisation signs in with Google or Apple only. Link one to make changes.",
     "access.two_factor_required": "This organisation requires two-factor for this. Turn it on in Security.",
