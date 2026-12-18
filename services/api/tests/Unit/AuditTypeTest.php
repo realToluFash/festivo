@@ -73,6 +73,7 @@ final class AuditTypeTest extends TestCase
         'guest_group.renamed',
         'guests.answer_reminders_switched',
         'guests.answer_reminder_texts_switched',
+        'guests.answer_reminder_whatsapp_switched',
         'guests.before_you_come_switched',
         'guests.before_you_come_texts_switched',
         'payer.changed',

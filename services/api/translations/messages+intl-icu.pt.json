@@ -305,6 +305,7 @@
     "audit.what.guests.import_reverse_undone": "Anulou a reversão de uma importação de convidados",
     "audit.what.guests.answer_reminders_switched": "Alterou os lembretes de resposta",
     "audit.what.guests.answer_reminder_texts_switched": "Alterou o envio por SMS dos lembretes de resposta",
+    "audit.what.guests.answer_reminder_whatsapp_switched": "Alterou o envio por WhatsApp dos lembretes de resposta",
     "audit.what.guests.before_you_come_switched": "Alterou «Antes de ir»",
     "audit.what.guests.before_you_come_texts_switched": "Alterou «Antes de ir» por SMS e WhatsApp",
     "audit.what.guest_message.sent": "Enviou uma mensagem aos convidados",
