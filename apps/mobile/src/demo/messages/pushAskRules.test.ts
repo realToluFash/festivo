@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import fr from '../../i18n/locales/fr.json';
 import { piecesIn } from '../../layout/textSize.ts';
 import { PUSH_REASON, PUSH_TITLE, pushAskSize } from './pushAskRules.ts';
 
 describe('Turn on push?’s words on an iPhone (sc-192307)', () => {
-  it('keeps “push ?” one piece in French, its narrow no-break space unbroken', () => {
-    expect(piecesIn(['Activer les notifications push ?'], 'ios')).toEqual([
+  it('keeps “push ?” one piece in French, the translation’s no-break space unbroken', () => {
+    expect(piecesIn([fr.notifications.pushAsk.title], 'ios')).toEqual([
       'Activer',
       'les',
       'notifications',
-      'push ?',
+      'push\u00a0?',
     ]);
   });
 
