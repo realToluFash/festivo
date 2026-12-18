@@ -321,7 +321,7 @@ function NewEventCover({ start }: { start: CoverStart }) {
       <TitleRow title="New event" />
       <section className="desk-block" aria-labelledby="cc-new-cover">
         <Head title={<span id="cc-new-cover">Cover</span>} />
-        <div className="ev-opened">
+        <div className="ev-opened cc-opened">
           <CoverFields
             saved={start.saved}
             draft={draft}

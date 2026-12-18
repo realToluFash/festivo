@@ -204,6 +204,6 @@
   font: var(--typeBody);
 }
 
-.ev-opened .cc-frame {
+.cc-opened .cc-frame {
   max-width: 480px;
 }
