@@ -1,4 +1,4 @@
-# sc-189255: the Calendar's Subscribe panel with its link loaded, in the account's language: the action pair (row or stack), Copied in the same place, and Open in calendar app's outcome (a calendar app, or the no-app notice with the panel still open). Needs ORIENT.
+# sc-189255: the Calendar's Subscribe panel with its link loaded, in the account's language: the action pair (row or stack), Copied in the same place, and Open in calendar app's no-app notice with the panel still open. Needs ORIENT and a device with no webcal handler (open-handler.yaml covers a device with one).
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -17,9 +17,6 @@ appId: host.exp.Exponent
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: panel
-- copyTextFrom:
-    id: 'calendarFeed.url'
-- evalScript: ${output.shown = maestro.copiedText}
 - tapOn:
     id: 'calendarFeed.copy'
 - assertVisible: '{{t:calendarFeed.copied}}'

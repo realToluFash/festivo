@@ -29,4 +29,9 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible:
     text: '.*calendar-feeds/.*\.ics'
+- copyTextFrom:
+    id: 'search.field'
+- assertTrue:
+    condition: ${maestro.copiedText.replace(/\s/g, '') == output.shown}
+    label: 'Pasted text reads the same as the link shown'
 - takeScreenshot: pasted
