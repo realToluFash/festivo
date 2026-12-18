@@ -1,4 +1,6 @@
-import { writtenTime, zoneName } from './clock.ts';
+import { shortTimeZoneName } from '@soirely/domain';
+
+import { writtenTime } from './clock.ts';
 import { SAMPLE } from './rules.ts';
 import type { EventKey } from './today.ts';
 
@@ -184,7 +186,7 @@ export function settingsSayIn(locale: string): SettingsSay {
     // The sample's deadlines are wall clock in London, so they are read in UTC and named as London is on that date.
     deadline: (at) => {
       const when = new Date(`${at}Z`);
-      return `${weekday.format(when)} at ${writtenTime(at, locale)} ${zoneName(when, 'Europe/London')}`;
+      return `${weekday.format(when)} at ${writtenTime(at, locale)} ${shortTimeZoneName(when, 'Europe/London')}`;
     },
   };
 }

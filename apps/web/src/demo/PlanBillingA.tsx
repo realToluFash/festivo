@@ -1,4 +1,4 @@
-import { formattingLocale } from '@soirely/domain';
+import { formatLongDate, formattingLocale } from '@soirely/domain';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -28,7 +28,7 @@ import {
   RATES_WORDS,
   type RatesStart,
   type World,
-  longDay,
+  ORG_ZONE,
   ratesStartOf,
   whatsAppRiseDay,
   worldOf,
@@ -608,7 +608,7 @@ function RatesOnCard({
 
   return (
     <div className={day == null ? 'mr-on-card' : 'mr-on-card is-line'}>
-      {day != null && <p>{w.whatsAppRise(longDay(day, locale))}</p>}
+      {day != null && <p>{w.whatsAppRise(formatLongDate(day, locale, ORG_ZONE))}</p>}
       <button ref={buttonRef} type="button" className="desk-text" onClick={onOpen}>
         {w.open}
       </button>
