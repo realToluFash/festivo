@@ -1,0 +1,15 @@
+# sc-123317: a contracts-run billing status entry in the audit log reads What and Changes, with no Reason row.
+# The audit list must hold a Payment overdue → Read-only billing status entry (run the contracts run on an overdue
+# invoice first); the check opens the first row whose text shows Read-only, and fails at the scroll if there is none.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: 'Audit log', timeout: 30000 }
+- takeScreenshot: audit-list
+- scrollUntilVisible: { element: '.*Read-only.*', timeout: 20000 }
+- tapOn: '.*Read-only.*'
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*Payment overdue.*Read-only.*', timeout: 15000 }
+- assertNotVisible: 'Reason'
+- takeScreenshot: audit-entry-readonly

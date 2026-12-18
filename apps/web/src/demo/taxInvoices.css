@@ -1,0 +1,251 @@
+/* sc-3940: the Tax and invoices card below Payment method. At 320 only the table scrolls sideways. */
+
+.ti {
+  gap: var(--spaceLg);
+}
+
+.ti-part {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+}
+
+.ti-part + .ti-part {
+  padding-top: var(--spaceLg);
+  border-top: var(--borderCard);
+}
+
+.ti-part > * {
+  max-width: 100%;
+}
+
+.ti-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm) var(--spaceXl);
+  margin: 0;
+}
+
+.ti-values div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ti-values dt {
+  color: var(--colorInkSecondary);
+  font: var(--deskSmall);
+}
+
+.ti-values dd {
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 15px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.ti-remove {
+  margin-top: var(--spaceXs);
+}
+
+.ti-form {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--spaceMd);
+  max-width: 480px;
+}
+
+.ti-select {
+  position: relative;
+  padding: 0;
+}
+
+.ti-select select {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 44px 0 var(--spaceXl);
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  background: none;
+  color: var(--colorInk);
+  font: 500 16px/1 var(--fontFamily);
+  appearance: none;
+}
+
+.ti-select select.is-empty {
+  color: var(--colorInkSecondary);
+}
+
+.ti-select svg {
+  position: absolute;
+  right: var(--spaceLg);
+  pointer-events: none;
+  color: var(--colorInkSecondary);
+}
+
+.ti-said .pb-diamond {
+  margin-top: 8px;
+}
+
+.ti-pair {
+  margin-top: var(--spaceXs);
+}
+
+.ti-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm);
+}
+
+.ti-filter {
+  min-height: var(--sizeHit);
+  padding: var(--spaceXs) var(--spaceLg);
+  border: var(--borderControl);
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: 600 14px/1.2 var(--fontFamily);
+  cursor: pointer;
+}
+
+.ti-filter.is-on {
+  border-color: var(--colorAccent);
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+}
+
+.ti-scroll {
+  position: relative;
+  align-self: stretch;
+  overflow-x: auto;
+  border-radius: var(--radiusInset);
+}
+
+.ti-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--colorInk);
+  font: 500 14.5px/1.4 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.ti-table th {
+  padding: var(--spaceXs) var(--spaceSm);
+  border-bottom: var(--borderCard);
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.3 var(--fontFamily);
+  text-align: left;
+}
+
+.ti-table td {
+  padding: var(--spaceXs) var(--spaceSm);
+  border-bottom: var(--borderCard);
+  vertical-align: middle;
+}
+
+.ti-table tr.has-line td {
+  border-bottom: 0;
+}
+
+.ti-table .is-end {
+  text-align: right;
+}
+
+.ti-table .is-nowrap {
+  white-space: nowrap;
+}
+
+.ti-table tr.ti-row-line td {
+  padding-top: 0;
+}
+
+/* sc-118807: at 1280 the table fits its card in every locale, so Number sits under Date and Pay now under Status. */
+.ti-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.ti-under {
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.3 var(--fontFamily);
+}
+
+.ti-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ti-status svg {
+  flex: none;
+  color: var(--colorInkSecondary);
+}
+
+.ti-status.is-failed {
+  color: var(--colorAttentionText);
+  font-weight: 600;
+}
+
+.ti-status.is-failed svg {
+  color: var(--colorAttention);
+}
+
+.ti-tick {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--colorInkSecondary);
+  color: var(--colorCard);
+}
+
+.ti-status .ti-tick svg {
+  color: inherit;
+}
+
+.ti-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceXs);
+  width: 100%;
+  white-space: nowrap;
+}
+
+.ti-download {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--sizeHit);
+  height: var(--sizeHit);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--colorInk);
+  cursor: pointer;
+}
+
+.ti-download:hover {
+  background: var(--colorInset);
+}
+
+@media (width < 480px) {
+  .ti-pair {
+    align-self: stretch;
+  }
+
+  .ti-pair > button {
+    width: 100%;
+  }
+}

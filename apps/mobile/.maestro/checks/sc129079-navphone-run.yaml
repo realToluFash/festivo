@@ -1,0 +1,11 @@
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc129079-nav.yaml
+    env:
+      ORIENT: PORTRAIT
+      PHONE: 'yes'
+      AREA: '?area=schedule'
+      OPEN: events.schedule.run
+      BACK: frame.back
+      LANDS: events.area.schedule

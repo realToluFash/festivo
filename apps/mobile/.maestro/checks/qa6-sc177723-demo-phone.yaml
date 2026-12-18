@@ -1,0 +1,31 @@
+# sc-177723 phone: the app demo's companionsLeft state, for pairs with sc177723-companions-phone. L names the layout.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=companionsLeft
+- extendedWaitUntil: { visible: { id: 'seating\.tray\.fold' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-fold-${L}
+- scrollUntilVisible:
+    {
+      element: { id: 'seating\.party\.amaka-rest-1' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.amaka-rest-1' }
+- takeScreenshot: demo-tray-${L}
+- tapOn: { id: 'seating\.party\.amaka-rest-1' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.amaka-rest-1' }
+- takeScreenshot: demo-picked-${L}
+- scrollUntilVisible:
+    { element: { id: 'seating\.row\.t9' }, direction: DOWN, timeout: 20000, centerElement: true }
+- tapOn: { id: 'seating\.row\.t9' }
+- extendedWaitUntil: { visible: '{{t:seating.seatJust}}', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-short-${L}
+- tapOn: '{{t:seating.seatJust}}'
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-seatjust-${L}

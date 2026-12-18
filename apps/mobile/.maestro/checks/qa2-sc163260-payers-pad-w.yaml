@@ -1,0 +1,11 @@
+# sc-163260 qa2: Who is paying loaded on a tablet, where each payer is a card, then the stack stopped under it (from outside): the page's as-of line. Needs ${EV}, ${ORIENT}, ${WAIT_FOR}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '.*Uncle Bayo.*', timeout: 30000 }
+- takeScreenshot: payers-online
+- extendedWaitUntil: { visible: '${WAIT_FOR}', timeout: 180000 }
+- waitForAnimationToEnd
+- takeScreenshot: payers-product

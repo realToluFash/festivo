@@ -1,0 +1,13 @@
+# sc-158854: the app demo's walk search state ("cub" typed), left there for the clear-button check. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available-search
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: walk-${LAYOUT}-cub-demo
+- tapOn: { point: '82%,33%' }
+- waitForAnimationToEnd
+- assertVisible: '{{t:createOrganisation.whereTitle}}'
+- takeScreenshot: walk-${LAYOUT}-cub-cleared-demo

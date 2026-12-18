@@ -1,0 +1,184 @@
+package expo.modules.escapeasback
+
+import android.content.Context
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewTreeObserver
+import android.view.Window
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.ComponentDialog
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.views.ExpoView
+
+/** Android's Dialog cancels itself when Escape goes down, and React Native's Modal hears Escape only as it comes up, so the app was never told (sc-112028). */
+class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  /**
+   * Every Back the window is given goes straight to the screen's, here rather than through JS,
+   * where whatever the window shows takes it first while it is open. A Back handed to JS as the
+   * Modal's close is lost once JS lets go of the Modal before reading it, which a slow JS thread
+   * makes likely while the window is still up (sc-104924, qa2 #126354).
+   */
+  var backBeneath = false
+    set(value) {
+      field = value
+      passing.isEnabled = passes()
+    }
+
+  /**
+   * Set once what the window holds has closed and the window is only leaving: its Back goes to the
+   * screen beneath, and it stops taking focus and touches, so input moves to the screen while the
+   * window can still pass a Back on: one handed to it as it was torn down was lost (qa2 #126023).
+   */
+  var leaving = false
+    set(value) {
+      field = value
+      keysAway.isEnabled = keysUp()
+      passing.isEnabled = passes()
+      passThrough()
+      if (value && SystemClock.uptimeMillis() - keysBackAfterTap < LATE) passBack()
+      keysBackAfterTap = NEVER
+    }
+
+  private fun passes() = backBeneath || leaving
+
+  private val passing =
+      object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = passBack()
+      }
+
+  /** The first Back puts the window's keys away and leaves what it shows as it was; Escape still closes it (sc-188405). */
+  private val keysAway =
+      object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+          if (keysUp()) return hideKeys()
+          // The keys went without a layout to say so: this Back is the next layer's.
+          isEnabled = false
+          dialog?.onBackPressedDispatcher?.onBackPressed()
+        }
+      }
+
+  private val keysWatch = ViewTreeObserver.OnGlobalLayoutListener { keysAway.isEnabled = keysUp() }
+
+  private var keysBack = false
+
+  private var lastTap = NEVER
+
+  /**
+   * When a Back spent on the keys came hard after a tap. The tap may be the one that closes the
+   * window, and JS says so only after the Back has been read: that Back was the screen's (qa2 #190851).
+   */
+  private var keysBackAfterTap = NEVER
+
+  private var dialog: ComponentDialog? = null
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    val owner = rootView.findViewTreeOnBackPressedDispatcherOwner() as? ComponentDialog ?: return
+    // Escape down closes a Dialog that is cancelable or closes on a touch outside.
+    owner.setCancelable(false)
+    owner.setCanceledOnTouchOutside(false)
+    owner.window?.decorView?.viewTreeObserver?.let {
+      it.removeOnGlobalLayoutListener(keysWatch)
+      it.addOnGlobalLayoutListener(keysWatch)
+    }
+    if (dialog === owner) return
+    dialog = owner
+    // Added after React Native's own, so it is asked first.
+    owner.onBackPressedDispatcher.addCallback(owner, passing)
+    owner.onBackPressedDispatcher.addCallback(owner, keysAway)
+    val window = owner.window ?: return
+    // React Native's key listener answers Back's key before any dispatcher callback is asked.
+    window.callback = BackKeyBeneath(window.callback)
+    passThrough()
+  }
+
+  private fun passThrough() {
+    val window = dialog?.window ?: return
+    val passThrough = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    if (leaving) window.addFlags(passThrough) else window.clearFlags(passThrough)
+  }
+
+  override fun onDetachedFromWindow() {
+    dialog?.window?.decorView?.viewTreeObserver?.removeOnGlobalLayoutListener(keysWatch)
+    super.onDetachedFromWindow()
+  }
+
+  private fun keysUp(): Boolean {
+    // A leaving window's insets still show keys it has already lost with its focus.
+    if (leaving) return false
+    val decor = dialog?.window?.decorView ?: return false
+    return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+  }
+
+  private fun hideKeys() {
+    val window = dialog?.window ?: return
+    WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+  }
+
+  private fun passBack() {
+    // Not the activity's dispatcher: React Native adds its callback there only on Android 16, so on
+    // Android 15 and below the dispatcher's fallback sent the app to the background (sc-104924).
+    @Suppress("DEPRECATION") (appContext.currentActivity as? ComponentActivity)?.onBackPressed()
+  }
+
+  private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+      val back = event.keyCode == KeyEvent.KEYCODE_BACK
+      if (event.action == KeyEvent.ACTION_DOWN) keysBackAfterTap = NEVER
+      if (back && event.action == KeyEvent.ACTION_DOWN) keysBack = keysUp()
+      if (back && keysBack) {
+        if (event.action == KeyEvent.ACTION_UP) {
+          keysBack = false
+          // Leaving takes the window's focus, so a Back held across it is released here cancelled.
+          if (leaving) {
+            passBack()
+          } else if (!event.isCanceled) {
+            hideKeys()
+            if (event.downTime - lastTap < LATE) keysBackAfterTap = event.eventTime
+          }
+        }
+        return true
+      }
+      // A window that loses focus while Back is down is sent the key's release as cancelled, and the
+      // window that took focus is sent the release itself. React Native's Modal closes at either, so
+      // one early Back on a menu still opening was heard twice (sc-104924, qa2 #126616).
+      if (event.isCanceled && (back || event.keyCode == KeyEvent.KEYCODE_ESCAPE)) return true
+      if (!passes() || !back) return inner.dispatchKeyEvent(event)
+      if (event.action == KeyEvent.ACTION_UP) passBack()
+      return true
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+      if (event.actionMasked == MotionEvent.ACTION_UP) lastTap = event.eventTime
+      if (event.actionMasked == MotionEvent.ACTION_DOWN) keysBackAfterTap = NEVER
+      return inner.dispatchTouchEvent(event)
+    }
+  }
+
+  private companion object {
+    const val NEVER = Long.MIN_VALUE / 2
+    const val LATE = 1000L
+  }
+}
+
+class EscapeAsBackModule : Module() {
+  override fun definition() = ModuleDefinition {
+    Name("EscapeAsBack")
+
+    View(EscapeAsBackView::class) {
+      Prop("backBeneath") { view: EscapeAsBackView, backBeneath: Boolean? ->
+        view.backBeneath = backBeneath ?: false
+      }
+      Prop("leaving") { view: EscapeAsBackView, leaving: Boolean? -> view.leaving = leaving ?: false }
+    }
+  }
+}

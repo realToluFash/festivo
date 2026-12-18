@@ -1,0 +1,65 @@
+# sc-113128: the demo review's one-line Full name beside Email address, plain, focused and with the blank-name error.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=review
+- extendedWaitUntil:
+    visible:
+      id: 'guests.review'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.bimpe.name'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review.bimpe.name'
+- takeScreenshot: name-plain
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.bimpe.email'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review.bimpe.email'
+- takeScreenshot: email-plain
+- tapOn:
+    id: 'guests.review.bimpe.email'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review.bimpe.email'
+- takeScreenshot: email-focused
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.bimpe.name'
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: 'guests.review.bimpe.name'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review.bimpe.name'
+- takeScreenshot: name-focused
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.unnamed.name'
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible: 'Enter a full name.'
+- takeScreenshot: name-error
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.mariam.email'
+    direction: UP
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review.mariam.email'
+- takeScreenshot: email-error
