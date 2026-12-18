@@ -1,0 +1,32 @@
+# sc-173030: ${G2}'s conversation, a guest whose language has no approved WhatsApp notice and whose reply window has closed: the refusal before Send, then the failed notice's reason under the answer.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:${G2}'
+    timeout: 45000
+- tapOn:
+    id: 'messages.row.guest:${G2}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: qa1-sc173030-wa-unavailable-before
+- tapOn:
+    id: 'messages.answer'
+- inputText: 'La cérémonie commence à 14:00.'
+- hideKeyboard
+- extendedWaitUntil:
+    visible: '.*WhatsApp.*'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: qa1-sc173030-wa-unavailable-typed
+- tapOn:
+    id: 'messages.answer.send'
+- extendedWaitUntil:
+    visible: '.*(Non envoyé|No enviado|Não enviado).*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: qa1-sc173030-wa-unavailable-sent
