@@ -172,7 +172,7 @@ function ChangeNote({
   );
 }
 
-/** The mark in a box one line tall, the words in the rest of the row: a wrapped result continues under its words, never under the mark. */
+/** The mark in a box as tall as the first line the words draw at this text size, the words in the rest of the row: a wrapped result continues under its words, never under the mark. */
 function NoticeStatus({
   delivery,
   language,
@@ -183,6 +183,7 @@ function NoticeStatus({
   onLines: (count: number) => void;
 }) {
   const { t } = useTranslation();
+  const [firstLine, setFirstLine] = useState(LINE);
   const off = delivery.state === 'not_sent';
   const state = off
     ? t(`eventMessages.${conversationNoticeNotSentKey(delivery, false)}`, {
@@ -204,14 +205,18 @@ function NoticeStatus({
       accessibilityLabel={words}
       testID={`demo.changeNoteMarks.status.${delivery.channel}`}
     >
-      <View style={styles.markBox}>
+      <View style={[styles.markBox, { height: firstLine }]}>
         <DeliveryMark mark={off ? 'notsent' : 'delivered'} side={MARK} />
       </View>
       <Text
         size={13}
         style={[styles.secondary, styles.statusWords]}
         accessible={false}
-        onTextLayout={(event: TextLayoutEvent) => onLines(event.nativeEvent.lines.length)}
+        onTextLayout={(event: TextLayoutEvent) => {
+          const drawn = event.nativeEvent.lines;
+          onLines(drawn.length);
+          if (drawn[0] != null && drawn[0].height > 0) setFirstLine(drawn[0].height);
+        }}
       >
         {words}
       </Text>
@@ -292,7 +297,7 @@ const styles = StyleSheet.create({
   },
   grow: { flex: 1, minWidth: 0 },
   status: { flexDirection: 'row', alignItems: 'flex-start', columnGap: 5 },
-  markBox: { height: LINE, justifyContent: 'center' },
+  markBox: { justifyContent: 'center' },
   statusWords: { flexShrink: 1, lineHeight: LINE },
   page: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   secondary: { color: tokens.colorInkSecondary },
