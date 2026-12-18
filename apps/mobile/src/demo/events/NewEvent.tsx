@@ -55,6 +55,7 @@ import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from './EventsSample.ts
 import { currencyShown, zoneCityOf } from './readableLabels.ts';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
+import { zonesAtStart } from './startOffsets.ts';
 import { W, say, t } from './EventsWords.ts';
 import {
   FILLED,
@@ -137,7 +138,11 @@ export function NewEventScreen({
   );
   const [picking, setPicking] = useState<Picking | null>(null);
   const [list, setList] = useState<ListOpen | null>(
-    start === 'newZone' || start === 'newZoneVenue' || start === 'newLagosZone'
+    start === 'newZone' ||
+      start === 'newZoneVenue' ||
+      start === 'newLagosZone' ||
+      start === 'newNewYorkZone' ||
+      start === 'newNoStartZone'
       ? 'zone'
       : start === 'newLagosCurrency'
         ? 'currency'
@@ -392,6 +397,7 @@ export function NewEventScreen({
                     <ZoneChoices
                       zones={ZONES}
                       value={typed.timeZone}
+                      list={zonesAtStart(ZONE_LISTS.en, typed.start)}
                       onPick={(timeZone) => {
                         assistant?.touch('timeZone');
                         change({ timeZone });
@@ -584,7 +590,11 @@ export function NewEventScreen({
             <SelectBox
               ref={zoneRef}
               label={W.timeZone}
-              value={city == null ? null : heldZoneName(typed.timeZone, ZONE_LISTS.en)}
+              value={
+                city == null
+                  ? null
+                  : heldZoneName(typed.timeZone, zonesAtStart(ZONE_LISTS.en, typed.start))
+              }
               wrong={shown.timeZone != null}
               onPress={() => !busy && setList('zone')}
               testID="events.new.zone"

@@ -7,6 +7,8 @@ import { LIFT } from '../../components/keyboardWatch.ts';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Row, RowList } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import type { ZoneRow } from '@soirely/domain';
+
 import { pickerRows, type ShownZone, ZONE_LISTS, type ZoneLanguage } from './zoneRows.ts';
 
 const hidden = {
@@ -94,23 +96,23 @@ export function ZoneSearchList({
   );
 }
 
-/** New event's and an event's Time zone lists: the same row, a radio for the held one, no search. */
+/** New event's and an event's Time zone lists: the same row, a radio for the held one, no search; `list` carries the offsets at the event's start. */
 export function ZoneChoices({
   zones,
   value,
   language = 'en',
+  list = ZONE_LISTS[language],
   testID,
   onPick,
 }: {
   zones: readonly string[];
   value: string;
   language?: ZoneLanguage;
+  list?: readonly ZoneRow[];
   testID: string;
   onPick: (zone: string) => void;
 }) {
-  const offered = ZONE_LISTS[language].filter(
-    (zone) => zones.includes(zone.id) || zone.id === value,
-  );
+  const offered = list.filter((zone) => zones.includes(zone.id) || zone.id === value);
   const rows = pickerRows(offered, value, '', language);
 
   return (

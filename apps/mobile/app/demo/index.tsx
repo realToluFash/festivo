@@ -2837,6 +2837,31 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events?state=newZoneUnlisted',
       },
       {
+        title: 'New event · New York in March',
+        what: 'New York (UTC-04:00): the offset at the start, 20 March 2027',
+        href: '/demo/events?state=newNewYork',
+      },
+      {
+        title: 'New event · New York in March · time zone list',
+        what: 'Each row’s offset at the start; change it to January for UTC-05:00',
+        href: '/demo/events?state=newNewYorkZone',
+      },
+      {
+        title: 'New event · across a clock change',
+        what: '01:30 to 03:30 on 14 March 2027: the start’s UTC-05:00',
+        href: '/demo/events?state=newClockChange',
+      },
+      {
+        title: 'New event · no start yet',
+        what: 'New York (UTC-05:00): today’s offset, as Account shows it',
+        href: '/demo/events?state=newNoStart',
+      },
+      {
+        title: 'New event · no start yet · time zone list',
+        what: 'Each row at today’s offset until a start is set',
+        href: '/demo/events?state=newNoStartZone',
+      },
+      {
         title: 'New event · offline',
         what: 'The same Not created notice',
         href: '/demo/events?state=newOffline',

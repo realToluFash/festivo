@@ -36,6 +36,11 @@ export const NEW_STATES = [
   'newLagosCurrency',
   'newAden',
   'newZoneUnlisted',
+  'newNewYork',
+  'newNewYorkZone',
+  'newClockChange',
+  'newNoStart',
+  'newNoStartZone',
 ] as const;
 export type NewState = (typeof NEW_STATES)[number];
 
@@ -136,6 +141,22 @@ export const LAGOS = { timeZone: 'Africa/Lagos', currency: 'NGN' };
 export const ADEN = 'Asia/Aden';
 export const UNLISTED_ZONE = 'America/Argentina/Rio_Gallegos';
 
+/** sc-190508's offsets at the start (18 Dec): New York on 20 March 2027 is UTC-04:00, though today it is UTC-05:00. */
+export const NEW_YORK = 'America/New_York';
+const NEW_YORK_MARCH: NewTyped = {
+  ...FILLED,
+  timeZone: NEW_YORK,
+  start: { date: '2027-03-20', time: '14:00' },
+  end: { date: '2027-03-20', time: '23:00' },
+};
+/** 01:30 to 03:30 on the night New York's clocks go forward: the field names the start's offset, UTC-05:00. */
+const NEW_YORK_CLOCKS: NewTyped = {
+  ...FILLED,
+  timeZone: NEW_YORK,
+  start: { date: '2027-03-14', time: '01:30' },
+  end: { date: '2027-03-14', time: '03:30' },
+};
+
 export function typedFor(state: NewState | null): NewTyped {
   switch (state) {
     case null:
@@ -160,6 +181,14 @@ export function typedFor(state: NewState | null): NewTyped {
       return { ...FILLED, timeZone: ADEN };
     case 'newZoneUnlisted':
       return { ...FILLED, timeZone: UNLISTED_ZONE };
+    case 'newNewYork':
+    case 'newNewYorkZone':
+      return NEW_YORK_MARCH;
+    case 'newClockChange':
+      return NEW_YORK_CLOCKS;
+    case 'newNoStart':
+    case 'newNoStartZone':
+      return { ...BLANK, timeZone: NEW_YORK };
     default:
       return FILLED;
   }
