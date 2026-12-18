@@ -3149,6 +3149,14 @@ export function bundlerEnv(env, app) {
   return { ...env, ...app, ...api, EXPO_PUBLIC_ENVIRONMENT: 'qa', CI: '1' };
 }
 
+function bundlerStartupEnv(env, app) {
+  const inheritedApiUrl = env.QA_API_URL;
+  if (inheritedApiUrl && ![app.EXPO_PUBLIC_API_URL, CONFIG.urls.proxy].includes(inheritedApiUrl)) {
+    step(`Metro is using QA_API_URL=${inheritedApiUrl}`);
+  }
+  return bundlerEnv(env, app);
+}
+
 // --clear: Metro's cache keeps the EXPO_PUBLIC_ values of the build before.
 // --go: with expo-dev-client installed, a bare start serves the development build, not Expo Go.
 export function bundlerArgs(port, args = []) {
@@ -3199,7 +3207,7 @@ async function startBundler(root, env = process.env, args = []) {
   const metro = spawn(
     command,
     bundler,
-    bundlerSpawnOptions(root, bundlerEnv(env, CONFIG.app), log),
+    bundlerSpawnOptions(root, bundlerStartupEnv(env, CONFIG.app), log),
   );
   // The whole group: npx dies on a signal and leaves the bundler it started holding the port.
   const stop = (signal) => {
@@ -3373,7 +3381,7 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const env = bundlerEnv(
+  const env = bundlerStartupEnv(
     { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
     CONFIG.app,
   );
@@ -3389,7 +3397,7 @@ async function serve() {
   // An Android phone trusts no CA the person installs: its own bundler gives the app plain http.
   if (CONFIG.android) {
     const android = CONFIG.android;
-    const androidEnv = bundlerEnv(
+    const androidEnv = bundlerStartupEnv(
       { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
       { ...CONFIG.app, ...android.app },
     );
@@ -3989,7 +3997,7 @@ export const ANDROID_START = [
     name: 'bundler started',
     run: async (s) => {
       step('The bundler');
-      s.metro = await startBundler(s.root, s.tools.env, s.args);
+      s.metro = await startBundler(s.root, { ...s.tools.env, ...proxyEnv(s.root) }, s.args);
     },
   },
   {
@@ -7988,7 +7996,8 @@ function proxyPid(root, args = psArgs) {
 }
 
 // What the bundler and the reversed ports are told while this stack's proxy is running.
-export function proxyEnv(root, urls = CONFIG.urls, args = psArgs) {
+export function proxyEnv(root, urls = CONFIG.urls, args = psArgs, env = process.env) {
+  if (env.QA_API_URL) return { QA_API_URL: env.QA_API_URL };
   return urls.proxy && proxyPid(root, args) !== null ? { QA_API_URL: urls.proxy } : {};
 }
 
