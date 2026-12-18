@@ -417,7 +417,7 @@ final class NotificationWorker implements StopsReleasedInterface
                     $row[1]->recipientId,
                     $row[0],
                     $row[1],
-                    NotificationChannel::Sms === $row[0] ? $closes[$row[1]->recipientId->toRfc4122()] ?? $sendBy : $sendBy,
+                    Iter\contains([NotificationChannel::Sms, NotificationChannel::WhatsApp], $row[0]) ? $closes[$row[1]->recipientId->toRfc4122()] ?? $sendBy : $sendBy,
                 ],
             );
         }
