@@ -5,6 +5,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
 - waitForAnimationToEnd
 - takeScreenshot: guests-list
-- scrollUntilVisible: { element: { text: '.*${HOLDER}.*\b3 companions.*' }, direction: DOWN, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { text: '.*${HOLDER}.*\b3 companions.*' }, direction: DOWN, timeout: 10000 }
 - assertVisible: { text: '.*${HOLDER}.*\b3 companions.*' }
 - takeScreenshot: guests-list-erased
