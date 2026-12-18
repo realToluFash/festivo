@@ -5495,6 +5495,49 @@ async function whatsappDelivered(args) {
   console.log(`Reported ${id} ${status}: its code stays on WhatsApp.`);
 }
 
+// No provider runs on a QA stack, so a sent email never hears it was delivered and its message
+// never reaches Done. This is Postmark's Delivery report for each email still waiting on one,
+// with the basic auth the mail webhook asks for (sc-184098).
+export function mailDeliveredReport(delivery, address) {
+  return JSON.stringify({
+    RecordType: 'Delivery',
+    ...(address ? { Recipient: address } : {}),
+    Metadata: { delivery },
+  });
+}
+
+export function outstandingEmailsSql(message) {
+  if (message !== undefined && !UUID.test(message)) throw new Error(`MESSAGE=${message} is no id`);
+  return `SELECT id, COALESCE(address, '') FROM notification_deliveries
+  WHERE channel = 'email' AND status = 'sent' AND provider_report IS NULL${
+    message ? ` AND source_id = '${message}'` : ''
+  } ORDER BY created_at`;
+}
+
+async function mailDelivered(args) {
+  const { MESSAGE: message } = parseVars(args);
+  const rows = lines(stackSql(qaWorktree(), outstandingEmailsSql(message)));
+  if (rows.length === 0) {
+    console.log(`No sent email is waiting on a report${message ? ` for ${message}` : ''}.`);
+    return;
+  }
+  const secret = process.env.MAIL_WEBHOOK_SECRET ?? 'postmark:development-webhook-secret';
+  for (const row of rows) {
+    const [delivery, address] = row.split('|');
+    const response = await fetch(`${CONFIG.urls.api}/api/webhooks/mail`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Basic ${Buffer.from(secret).toString('base64')}`,
+      },
+      body: mailDeliveredReport(delivery, address),
+    });
+    if (!response.ok)
+      throw new Error(`the mail webhook answered ${response.status} for ${delivery}`);
+  }
+  console.log(`Reported ${rows.length} email${rows.length === 1 ? '' : 's'} delivered.`);
+}
+
 async function signIn(email, password, secret) {
   const answer = await api('/api/auth/login', { body: { email, password } });
   if (typeof answer.twoFactorChallenge !== 'string') return answer;
@@ -8092,6 +8135,7 @@ const COMMANDS = {
   account,
   code,
   'whatsapp-delivered': whatsappDelivered,
+  'mail-delivered': mailDelivered,
   chrome,
   paddle,
   'paddle-stub': paddleStub,

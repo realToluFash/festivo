@@ -434,6 +434,7 @@ node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, f
 node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
 node .qa/bin/qa-env.mjs plans enterprise=contract       # sell a plan by contract (or self_serve) until the next setup
 node .qa/bin/qa-env.mjs whatsapp-delivered [ID=…] [STATUS=delivered]   # keep the newest WhatsApp code on WhatsApp
+node .qa/bin/qa-env.mjs mail-delivered [MESSAGE=…]   # report the sent emails delivered, as Postmark would
 ```
 
 **Real push on the Android emulator** (`checkout <target> --real-push`). Every QA stack sends push
