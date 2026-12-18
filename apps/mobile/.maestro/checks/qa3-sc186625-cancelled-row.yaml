@@ -115,11 +115,11 @@ onFlowComplete:
       - tapOn:
           id: messages.conversation.back
 - extendedWaitUntil:
-    visible: '(Seating chart|{{t:eventMessages.newMessage}}).*not sent yet.*'
+    visible: '(Seating chart|{{t:eventMessages.newMessage}}).*{{t:eventMessages.notSentYet}}.*'
     timeout: 70000
 - takeScreenshot: cancelledrow-list-${LAYOUT}
 - evalScript: ${(function(){for(var i=0;i<Number(WAITS);i++){http.get(PROXY + '/api/health')}})()}
-- tapOn: '(Seating chart|{{t:eventMessages.newMessage}}).*not sent yet.*'
+- tapOn: '(Seating chart|{{t:eventMessages.newMessage}}).*{{t:eventMessages.notSentYet}}.*'
 - extendedWaitUntil:
     visible:
       id: messages.subject
@@ -135,4 +135,5 @@ onFlowComplete:
     notVisible:
       id: messages.new.back
     timeout: 5000
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
 - takeScreenshot: cancelledrow-list-after-back-${LAYOUT}

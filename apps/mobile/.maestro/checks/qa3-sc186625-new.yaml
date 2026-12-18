@@ -83,7 +83,6 @@ onFlowComplete:
     when:
       notVisible: '{{t:eventMessages.cancelledBack}}'
     commands:
-      - assertNotVisible: '{{t:eventMessages.cancelledBack}}'
       - takeScreenshot: after-first-cancel-tap-${LAYOUT}
 - extendedWaitUntil:
     visible: '{{t:eventMessages.cancelledBack}}'
@@ -120,6 +119,7 @@ onFlowComplete:
     timeout: 5000
 - assertNotVisible:
     id: messages.subject
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
 - takeScreenshot: list-banner-after-back-${KEYS}-${LAYOUT}
 - runFlow:
     when:

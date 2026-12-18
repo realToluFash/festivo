@@ -24,6 +24,7 @@ appId: host.exp.Exponent
     notVisible:
       id: 'messages\.(new|conversation)\.back'
     timeout: 5000
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
 - takeScreenshot: new-list-after-back-keys${KEYS}-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=newCancelledInFollowUp
 - extendedWaitUntil:
@@ -69,4 +70,5 @@ appId: host.exp.Exponent
     notVisible:
       id: messages.conversation.back
     timeout: 5000
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
 - takeScreenshot: fu-list-after-back-keys${KEYS}-${LAYOUT}-demo

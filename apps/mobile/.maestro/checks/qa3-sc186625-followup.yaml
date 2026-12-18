@@ -1,4 +1,4 @@
-# sc-186625 (qa3): iPhone, Write a follow-up in FIRSTTITLE's conversation, Send, Go, Cancel; banner under the conversation bar; one tap on Messages back with KEYS (up or down) reaches the list; reopening keeps the follow-up. EV, PROXY, LAYOUT as qa3-sc186625-new.
+# sc-186625 (qa3): iPhone, Write a follow-up in FIRSTTITLE's conversation, Send, Go, Cancel; banner under the conversation bar; one tap on Messages back with KEYS (up or down) reaches the list; reopening keeps the follow-up. EV2 (the event), FIRSTTITLE, FUTXT (the follow-up text), KEYS, PROXY, LAYOUT as qa3-sc186625-new.
 appId: host.exp.Exponent
 onFlowComplete:
   - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
@@ -61,7 +61,6 @@ onFlowComplete:
     when:
       notVisible: '{{t:eventMessages.cancelledBack}}'
     commands:
-      - assertNotVisible: '{{t:eventMessages.cancelledBack}}'
       - takeScreenshot: after-first-cancel-tap-${LAYOUT}
 - extendedWaitUntil:
     visible: '{{t:eventMessages.cancelledBack}}'
@@ -69,6 +68,17 @@ onFlowComplete:
 - assertVisible:
     id: messages.body
     text: '.*${FUTXT}.*'
+- runFlow:
+    when:
+      true: ${KEYS == 'up'}
+    commands:
+      - runFlow:
+          when:
+            notVisible: '(?i)(shift|delete|return)'
+          commands:
+            - tapOn:
+                id: messages.body
+      - assertVisible: '(?i)(shift|delete|return)'
 - takeScreenshot: fu-restored-keysup-${LAYOUT}
 - runFlow:
     when:
@@ -85,6 +95,7 @@ onFlowComplete:
     timeout: 5000
 - assertNotVisible:
     id: messages.conversation.back
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
 - takeScreenshot: fu-list-banner-after-back-${KEYS}-${LAYOUT}
 - tapOn: '${FIRSTTITLE}.*'
 - extendedWaitUntil:
