@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { classifyLayout } from '../../layout/classify.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
 import {
-  landingOffset,
   talkArrangementOf,
   talkEntries,
   talkHistoryOf,
@@ -14,6 +13,11 @@ import {
 describe('wholeScroll', () => {
   it('keeps the header and reply pinned on a phone at the default size', () => {
     expect(wholeScroll('auto', 1, 'phone')).toBe(false);
+  });
+
+  it('starts sharing the scroll at 1.35× on a phone', () => {
+    expect(wholeScroll('auto', 1.349, 'phone')).toBe(false);
+    expect(wholeScroll('auto', 1.35, 'phone')).toBe(true);
   });
 
   it('puts everything in one scroll on a phone at Android 150%, 200% and iOS AX5', () => {
@@ -33,16 +37,6 @@ describe('wholeScroll', () => {
   it('follows the demo’s choice over the text size', () => {
     expect(wholeScroll('whole', 1, 'tabletLandscape')).toBe(true);
     expect(wholeScroll('pinned', 2, 'phone')).toBe(false);
-  });
-});
-
-describe('landingOffset', () => {
-  it('brings the newest entry’s foot to the foot of the view', () => {
-    expect(landingOffset(1200, 500, 16)).toBe(716);
-  });
-
-  it('never scrolls above the top', () => {
-    expect(landingOffset(200, 500, 16)).toBe(0);
   });
 });
 

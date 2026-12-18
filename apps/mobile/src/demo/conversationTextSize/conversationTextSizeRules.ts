@@ -1,5 +1,5 @@
 import { isTablet, type LayoutKind } from '../../layout/classify.ts';
-import { HEAD_SCROLLS_FROM } from '../../layout/titleFit.ts';
+import { conversationScrollsWhole } from '../../components/messages/conversationScrollRules.ts';
 import type { NoteDelivery } from '../changeNoteMarks/changeNoteMarksRules.ts';
 
 export type TalkLanguage = 'en' | 'fr';
@@ -44,12 +44,7 @@ export function wholeScroll(
 ): boolean {
   if (arrangement !== 'auto') return arrangement === 'whole';
 
-  return !isTablet(kind) && fontScale >= HEAD_SCROLLS_FROM;
-}
-
-/** Where the scroll lands on opening, in one scroll: the newest entry's foot at the foot of the view, the reply notice and field just below it; never above the top. */
-export function landingOffset(newestFoot: number, inSight: number, gap: number): number {
-  return Math.max(0, newestFoot + gap - inSight);
+  return conversationScrollsWhole(!isTablet(kind), fontScale);
 }
 
 export type TalkEntry =
