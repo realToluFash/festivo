@@ -26,6 +26,7 @@ use Psl\Type;
 use Psl\Vec;
 use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** The three budget entitlements against a test plan that lacks them, since no real plan does (sc-97). */
 final class BudgetEntitlementsTest extends ApiTestCase
@@ -102,6 +103,8 @@ final class BudgetEntitlementsTest extends ApiTestCase
         $this->plan(Plan::Free);
         $this->refusedForThePlan('GET', $this->budget('/margin'), null, 'margin');
         self::assertSame('solo', $this->last()['availableOn'] ?? null);
+        $translator = self::service(TranslatorInterface::class);
+        self::assertStringContainsString(Plan::Solo->label($translator, 'en'), Type\string()->coerce($this->last()['detail'] ?? null));
         [, $after] = $this->shareLink();
 
         self::assertSame(['confirmed' => '5571.77', 'potential' => '5571.77'], $withMargin['total'] ?? null);
