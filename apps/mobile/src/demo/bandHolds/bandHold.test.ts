@@ -68,6 +68,16 @@ describe('what stays in place as the page changes above its rows with the band',
     expect(heldAcross(heldAcross(716, shown, 'band', 0), shown, 'above', 96)).toBe(640);
   });
 
+  it('holds by the heights at the text size in use, both ways, at AX4 on an upright phone', () => {
+    const shown = heights();
+    heldAcross(640, shown, 'above', 168);
+
+    const banded = heldAcross(heldAcross(640, shown, 'band', 191), shown, 'above', 288);
+
+    expect(banded).toBe(640 + 191 + 120);
+    expect(heldAcross(heldAcross(banded, shown, 'band', 0), shown, 'above', 168)).toBe(640);
+  });
+
   it('moves nothing when a height is heard again unchanged', () => {
     const shown = new Map([['above', 96]]);
 
