@@ -20,6 +20,7 @@ import {
   emptyMonth,
   firstNamed,
   itemHref,
+  opensApp,
   pinnedOf,
   piecesOf,
   rowWhen,
@@ -257,5 +258,16 @@ describe('the states', () => {
     });
     expect(startOf(null, '2026-11-03')).toMatchObject({ view: null, at: null, show: 'all' });
     expect(sampleOf('none')).toEqual([]);
+  });
+
+  it('opens the loaded panel for the calendar app that is not there (sc-189255)', () => {
+    expect(calendarStateOf('subscribeNoApp')).toBe('subscribeNoApp');
+    expect(startOf('subscribeNoApp', '2026-11-03')).toMatchObject({
+      feed: 'panel',
+      load: 'loaded',
+    });
+    expect(opensApp('subscribeNoApp')).toBe(false);
+    expect(opensApp('subscribe')).toBe(true);
+    expect(opensApp(null)).toBe(true);
   });
 });

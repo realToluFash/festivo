@@ -3621,6 +3621,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/calendar?state=subscribeRefused',
       },
       {
+        title: 'Calendar · no calendar app',
+        what: 'Open in calendar app, nothing opened it',
+        href: '/demo/calendar?state=subscribeNoApp',
+      },
+      {
         title: 'Calendar · reset your link?',
         what: 'Reset link, or keep it',
         href: '/demo/calendar?state=resetLink',
