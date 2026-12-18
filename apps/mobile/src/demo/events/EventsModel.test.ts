@@ -284,14 +284,14 @@ describe('the page', () => {
     expect(manageOf(shown('evt-wed-4', finished), finished)).toEqual(['duplicate', 'delete']);
   });
 
-  it('writes Dates with main’s range, and locks them once it is over', () => {
+  it('writes Dates with main’s range and the city alone (sc-190508), and locks them once it is over', () => {
     expect(datesRow(shown('evt-wed-4'), LOCALE)).toEqual({
       title: 'Thu, Nov 5, 2026, 18:00 – Sat, Nov 7, 2026, 15:00',
-      line: 'Dates · 3 days · Europe/London',
+      line: 'Dates · 3 days · London',
     });
     expect(datesRow(shown('evt-gala-4'), LOCALE)).toEqual({
       title: 'Sat, Nov 14, 2026, 19:30 – 23:30',
-      line: 'Dates · Europe/Madrid',
+      line: 'Dates · Madrid',
     });
     expect(datesRow(shown('evt-wed-4', finished), LOCALE).line).toBe(
       'Dates · This event is over, so its start, end and time zone can’t be changed.',

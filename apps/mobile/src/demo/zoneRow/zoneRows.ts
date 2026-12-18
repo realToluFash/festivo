@@ -60,6 +60,7 @@ export const ZONE_LISTS: Record<ZoneLanguage, readonly ZoneRow[]> = {
     },
     { id: 'Antarctica/Mawson', city: 'Mawson', country: 'Antarctica', offset: '+05:00' },
     { id: 'Antarctica/Vostok', city: 'Vostok', country: 'Antarctica', offset: '+05:00' },
+    { id: 'Asia/Aden', city: 'Aden', country: 'Yemen', offset: '+03:00' },
     { id: 'Asia/Almaty', city: 'Almaty', country: 'Kazakhstan', offset: '+05:00' },
     { id: 'Asia/Aqtau', city: 'Aqtau', country: 'Kazakhstan', offset: '+05:00' },
     { id: 'Asia/Aqtobe', city: 'Aqtobe', country: 'Kazakhstan', offset: '+05:00' },
