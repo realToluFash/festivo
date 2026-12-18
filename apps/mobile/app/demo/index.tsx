@@ -56,6 +56,7 @@ import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/run
 import { SEAT_STATE_NAMES, seatHref, seatStart } from '../../src/demo/assistant/seatProposal.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
+import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
@@ -3336,6 +3337,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Automatic messages: Reminders to answer and Before you come (sc-3974) · phone, tablet portrait and landscape',
     boards: AUTO_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '190493 · App presentation uplift · The shared page pattern (sc-190494) · phone, tablet portrait and landscape',
+    boards: PAGE_PATTERN_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Automatic messages with the copy cut: one line each, the rest in an info tip (sc-190495) · phone, tablet portrait and landscape',
