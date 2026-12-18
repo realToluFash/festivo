@@ -3,10 +3,10 @@ appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=guests
 - extendedWaitUntil:
-    visible: '.*WhatsApp.*'
+    visible: '.*replied .* · from the WhatsApp reminder (link|button).*'
     timeout: 30000
 - waitForAnimationToEnd
-- assertVisible: '.*WhatsApp.*'
+- assertVisible: '.*replied .* · from the WhatsApp reminder (link|button).*'
 - takeScreenshot: qa5-sc187570-source-list
 - scrollUntilVisible:
     element: 'Bisi.*'
@@ -16,7 +16,8 @@ appId: host.exp.Exponent
 - takeScreenshot: qa5-sc187570-source-list-foot
 - tapOn: 'Bisi.*'
 - waitForAnimationToEnd: { timeout: 4000 }
-- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 20000 }
+- extendedWaitUntil:
+    { visible: '.*replied .* · from the WhatsApp reminder button.*', timeout: 20000 }
 - takeScreenshot: qa5-sc187570-source-button
 - back
 - scrollUntilVisible:
@@ -25,5 +26,5 @@ appId: host.exp.Exponent
     timeout: 10000
 - tapOn: 'Ada Obi.*'
 - waitForAnimationToEnd: { timeout: 4000 }
-- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 20000 }
+- extendedWaitUntil: { visible: '.*replied .* · from the WhatsApp reminder link.*', timeout: 20000 }
 - takeScreenshot: qa5-sc187570-source-link

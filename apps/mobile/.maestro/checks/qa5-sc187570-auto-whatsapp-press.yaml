@@ -1,4 +1,4 @@
-# sc-187570: Also by WhatsApp pressed on ${EV}: the note while its figure is worked out, the figure once on, then off again.
+# sc-187570: Also by WhatsApp pressed on ${EV}: the figure once on, then off again. The note while the figure is worked out is too brief to assert; only its screenshot shows it.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
@@ -30,10 +30,10 @@ appId: host.exp.Exponent
 - assertVisible:
     id: 'auto.remindersWhatsApp'
 - takeScreenshot: qa5-sc187570-press-working
-- waitForAnimationToEnd:
-    timeout: 4000
-- assertVisible:
-    id: 'auto.remindersWhatsApp'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.remindersWhatsApp.credits'
+    timeout: 10000
 - takeScreenshot: qa5-sc187570-press-on
 - tapOn:
     id: 'auto.switch.remindersWhatsApp'

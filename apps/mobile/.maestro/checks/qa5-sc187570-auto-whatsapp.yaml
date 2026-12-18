@@ -29,6 +29,5 @@ appId: host.exp.Exponent
     direction: DOWN
 - scroll
 - waitForAnimationToEnd
-- assertVisible:
-    id: 'auto.card'
+- assertVisible: 'Automatic messages follow how each guest was invited.*'
 - takeScreenshot: qa5-sc187570-auto-footer-${TAG}
