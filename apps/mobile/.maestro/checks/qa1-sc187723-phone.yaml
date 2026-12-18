@@ -1,0 +1,27 @@
+# sc-187723 qa1 regression, phone: Amaka Eze's party of 3, Seat here on Table 4 (1 free) still opens a sheet with Seat just above Cancel; Ngozi Okafor, Swap on Tunde Bakare's seat opens its sheet too. Vars: METRO_URL, EV, AMAKA, NGOZI, T4.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.print\.open' }
+- takeScreenshot: phone-open
+- scrollUntilVisible:
+    { element: { id: 'seating\.without' }, direction: DOWN, timeout: 20000, centerElement: true }
+- tapOn: { id: 'seating\.without' }
+- waitForAnimationToEnd
+- assertVisible: '.*'
+- takeScreenshot: phone-without
+- scrollUntilVisible:
+    { element: { id: 'seating\.party\.${AMAKA}' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'seating\.party\.${AMAKA}' }
+- scrollUntilVisible: { element: { id: 'seating\.act\.${T4}' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'seating\.act\.${T4}' }
+- extendedWaitUntil: { visible: { id: 'seating\.sheet' }, timeout: 10000 }
+- assertNotVisible: { id: 'seating\.choice' }
+- waitForAnimationToEnd
+- takeScreenshot: phone-short
+- tapOn: { id: 'seating\.choice\.cancel' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.sheet' }
+- takeScreenshot: phone-short-cancelled

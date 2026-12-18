@@ -1,0 +1,36 @@
+# sc-187723 qa1 regression, iPad ${ORIENT} (${L}): Floor plan, Kemi Alabi picked, full Table 3 refuses; a table with room (Table 1) seats directly, then Undo; tablet List keeps its own short choice for Amaka Eze at Table 4. Vars: METRO_URL, EV, ORIENT, L, KEMI, AMAKA, T1, T3, T4.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.plan' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.plan' }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${KEMI}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${KEMI}' }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.item\.${T3}' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.choice' }
+- takeScreenshot: full-${L}
+- tapOn: { id: 'seating\.item\.${T1}' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- assertNotVisible: { id: 'seating\.choice' }
+- waitForAnimationToEnd
+- takeScreenshot: room-${L}
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${KEMI}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.view\.list' }
+- extendedWaitUntil: { visible: { id: 'seating\.row\.${T4}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${AMAKA}' }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.act\.${T4}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.short\.${T4}' }, timeout: 10000 }
+- assertNotVisible: { id: 'seating\.choice' }
+- waitForAnimationToEnd
+- takeScreenshot: list-short-${L}
+- tapOn: { id: 'seating\.list\.short\.cancel' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.${AMAKA}' }
+- tapOn: { id: 'seating\.view\.plan' }
+- setOrientation: PORTRAIT
