@@ -451,7 +451,6 @@ export const say = {
   cancelledRow: (name: string, time: string) => `Cancelled by ${name} at ${time}`,
   sendAgain: (name: string) => `Send to ${name} again`,
   sentTo: (name: string) => `Sent to ${name}.`,
-  nowInvitedShort: (count: number) => `${count} now Invited`,
   inProgressCount: (count: number) => `${count} in progress`,
   andMore: (count: number) => `and ${count} more, filling in as their deliveries come back`,
   smsOff: (count: number) => `SMS is off, so ${count} more can’t be told.`,

@@ -3092,7 +3092,7 @@ function whatsAppInviteWho(sms: boolean): Who {
 
   return {
     reach,
-    line: reachLine(reach, many('nowInvitedCount', reach.reached)),
+    line: reachLine(reach),
     groups: [
       ...KIND_ORDER.map((kind) => {
         const these = unreached.filter((one) => one.kind === kind);
@@ -3460,10 +3460,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
 
   return {
     reach,
-    line:
-      of === 'invite'
-        ? reachLine(reach, many('nowInvitedCount', INVITE_REACH.reached))
-        : reachLine(reach),
+    line: reachLine(reach),
     groups: [
       ...KIND_ORDER.map((kind) => {
         const these = people.filter((one) => one.kind === kind);
