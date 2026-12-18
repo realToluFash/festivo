@@ -315,7 +315,7 @@ function Paid({
         </span>
       )}
       {paid.note != null && (
-        <span id={creditsId} className="am-paid-credits" data-am="whatsapp-note">
+        <span id={creditsId} className="am-paid-credits am-paid-note" data-am="whatsapp-note">
           {paid.note}
         </span>
       )}
