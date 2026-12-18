@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { samplePlaces } from '../floor/FloorModel.ts';
 import {
   MN,
   MY_NIGHT_BOARDS,
@@ -50,10 +51,24 @@ describe('a staff member’s night (sc-3915)', () => {
   it('counts each table’s guests from the names it shows', () => {
     const tables = nightOf('night').tables ?? [];
 
-    expect(tables.map(guestCount)).toEqual(['6 guests', '7 guests']);
+    expect(tables.map(guestCount)).toEqual(['8 guests', '10 guests']);
     expect(guestCount({ name: 'Table 1', guests: [{ name: 'Ada Obi', diet: null }] })).toBe(
       '1 guest',
     );
+  });
+
+  it('names the same guests, in seat order, as the Floor seats at each of her tables', () => {
+    const places = samplePlaces();
+
+    for (const table of nightOf('night').tables ?? []) {
+      const place = places.find((p) => p.name === table.name);
+
+      expect(place?.section).toBe('B');
+      expect(table.guests.map((guest) => guest.name)).toEqual(
+        place?.seats.map((seat) => seat.name),
+      );
+      expect(table.guests).toHaveLength(place?.covers ?? -1);
+    }
   });
 
   it('holds the tables until doors, and says when clocking in opens before its window', () => {
