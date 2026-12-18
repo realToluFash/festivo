@@ -39,15 +39,16 @@ const t = (n: number) => {
 describe('the room (sc-4026)', () => {
   it('names the people on a section, or says nobody is on it', () => {
     const line = (id: string) => onItLine(SECTIONS.find((s) => s.id === id) ?? { id, people: [] });
-    expect(line('B')).toBe('Funmi Bakare, Grace Udo');
+    expect(line('B')).toBe('Funmi Bakare, Grace Okon');
     expect(line('C')).toBe('Nobody on it');
   });
 
   it('gives each table the first word that applies', () => {
     expect(stateWord(t(9))).toBe('Behind · 22 min');
-    expect(stateWord(t(2))).toBe('On a tray');
-    expect(stateWord(t(6))).toBe('To serve');
-    expect(stateWord(t(4))).toBe('Waiting on the kitchen');
+    expect(stateWord(t(4))).toBe('On a tray');
+    expect(stateWord(t(2))).toBe('To serve');
+    expect(stateWord(t(6))).toBe('Waiting on the kitchen');
+    expect(stateWord(t(10))).toBe('Not here yet');
     expect(stateWord(t(11))).toBe('Not here yet');
     expect(stateWord(t(14))).toBe('Not fired yet');
     expect(stateWord(t(5))).toBe('Starter · Served');
@@ -69,6 +70,7 @@ describe('the room (sc-4026)', () => {
 
   it('counts a flagged guest until their order and owed plates are served', () => {
     expect(flaggedSeats(t(9)).map((s) => s.n)).toEqual([1, 2]);
+    expect(flaggedSeats(t(2)).map((s) => s.n)).toEqual([3, 5]);
     expect(flaggedSeats(t(6)).map((s) => s.n)).toEqual([3]);
     expect(flaggedSeats(t(1))).toEqual([]);
   });
@@ -79,7 +81,7 @@ describe('the room (sc-4026)', () => {
     expect(byTable.slice(0, 3).map((x) => x.n)).toEqual([1, 2, 3]);
     expect(byTable.at(-1)?.n).toBe(18);
     const wait = sorted(tables, { key: 'wait', reversed: false });
-    expect(wait.slice(0, 3).map((x) => x.n)).toEqual([9, 2, 8]);
+    expect(wait.slice(0, 3).map((x) => x.n)).toEqual([9, 4, 8]);
     expect(wait.at(-1)?.wait).toBeNull();
     expect(waitWord(t(1))).toBe('Nothing waiting');
     expect(sorted(tables, { key: 'section', reversed: true })[0]?.section).toBe('D');
@@ -115,7 +117,7 @@ describe('the room (sc-4026)', () => {
     ]);
     expect(alerts[0]?.sub).toBe('Table 9 · “Could the blind behind them come down a little?”');
     expect(alerts[1]?.sub).toBe('Table 9 has waited longest · 22 min');
-    expect(alerts[2]?.flag).toBe('Nut allergy');
+    expect(alerts[2]?.flag).toBe('Tree nut allergy');
     expect(alertsOf(roomSeed('alertsEmpty').tables)).toEqual([]);
   });
 
@@ -165,8 +167,8 @@ describe('requests in the panel (sc-4026)', () => {
 
   it('moves a request somebody else closed first to Closed', () => {
     const r = roomSeed('closedFirst');
-    expect(tableOf(r, 9)?.requests.find((q) => q.id === 'blind')?.closed?.by).toBe('Grace Udo');
-    expect(r.notice.blind).toBe('Not closed. Grace Udo closed this request at 20:23.');
+    expect(tableOf(r, 9)?.requests.find((q) => q.id === 'blind')?.closed?.by).toBe('Grace Okon');
+    expect(r.notice.blind).toBe('Not closed. Grace Okon closed this request at 20:23.');
   });
 
   it('sends nothing on a blank decline', () => {

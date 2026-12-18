@@ -5563,6 +5563,7 @@
     "stateRead": "Read",
     "stateReportedAsSpam": "Reported as spam",
     "stateBounced": "Bounced",
+    "stateFailed": "Failed",
     "stateNotSent": "Not sent",
     "stateQueued": "Sending…",
     "noRecipientsLeft": "No recipients remain on the guest list",

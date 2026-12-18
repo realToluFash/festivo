@@ -3785,6 +3785,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/join-message',
       },
       {
+        title: 'Join link · a short message',
+        what: 'Folake introduces herself from the London team',
+        href: '/demo/join-message?message=short',
+      },
+      {
         title: 'Join link · a long message',
         what: 'Longer than its box: it scrolls inside, under its label',
         href: '/demo/join-message?message=long',

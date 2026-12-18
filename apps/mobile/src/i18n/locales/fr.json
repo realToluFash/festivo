@@ -5914,6 +5914,7 @@
     "stateRead": "Lu",
     "stateReportedAsSpam": "Signalé comme spam",
     "stateBounced": "Rejeté",
+    "stateFailed": "Échec",
     "stateNotSent": "Non envoyé",
     "stateQueued": "Envoi en cours…",
     "noRecipientsLeft": "Plus aucun destinataire sur la liste des invités",

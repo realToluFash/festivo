@@ -1002,7 +1002,7 @@
     "answer_reminder.sms.item.reply": "votre réponse",
     "answer_reminder.sms.item.names": "le nom des personnes qui vous accompagnent",
     "answer_reminder.sms.item.meals": "vos choix de plats",
-    "answer_reminder.whatsapp": "Un rappel de la part de {hosts} pour l’événement {event}, le {date}. Il manque encore {list}. Ouvrez votre page pour compléter ces informations. Merci de ne pas transférer ce message.",
+    "answer_reminder.whatsapp": "Un rappel envoyé par {hosts} pour l’événement {event}, le {date}. Il manque encore {list}. Ouvrez votre page pour compléter ces informations. Merci de ne pas transférer ce message.",
     "answer_reminder.whatsapp_no_reply": "Un rappel envoyé par {hosts} pour l’événement {event}, le {date}. Merci d’indiquer si vous pourrez venir à l’aide des boutons ci-dessous. Si vous venez, votre page personnelle s’ouvrira pour que vous puissiez compléter votre réponse. Merci de ne pas transférer ce message.",
     "answer_reminder.whatsapp_not_sure": "Un rappel envoyé par {hosts} pour l’événement {event}, le {date}. Vous aviez répondu « À confirmer ». Si vous savez maintenant si vous pourrez venir, vous pouvez répondre ci-dessous. Si vous venez, votre page personnelle s’ouvrira pour que vous puissiez compléter votre réponse. Merci de ne pas transférer ce message.",
     "answer_reminder.whatsapp.item.reply": "votre réponse",
