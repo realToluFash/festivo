@@ -64,7 +64,13 @@ import {
 } from './SeatingModel.ts';
 import { LW } from './SeatingLayouts.ts';
 import { LayoutPreview, LayoutsPanel } from './SeatingLayoutsPanel.tsx';
-import { ArrangePanel, arrangeShows, SeatPanel, SectionButtons } from './SeatingPanel.tsx';
+import {
+  ArrangePanel,
+  arrangeShows,
+  SeatPanel,
+  SectionButtons,
+  SectionColour,
+} from './SeatingPanel.tsx';
 import { Sheets } from './SeatingSheets.tsx';
 import {
   ChoiceSheet,
@@ -1002,6 +1008,10 @@ export function SeatingTablet({
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
   const docked = docks && keys.cover > 0;
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
+  const sideScroll = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    if (docked) sideScroll.current?.scrollTo({ y: 0, animated: false });
+  }, [docked]);
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
@@ -1090,13 +1100,25 @@ export function SeatingTablet({
             {panel && (
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
                 <ScrollView
-                  style={styles.grow}
-                  contentContainerStyle={styles.panelInside}
+                  ref={sideScroll}
+                  style={docked ? styles.pinned : styles.grow}
+                  contentContainerStyle={docked ? styles.pinnedInside : styles.panelInside}
+                  scrollEnabled={!docked}
                   keyboardShouldPersistTaps="handled"
-                  automaticallyAdjustKeyboardInsets
+                  automaticallyAdjustKeyboardInsets={!docked}
                 >
                   {panelBody}
                 </ScrollView>
+                {docked && (
+                  <ScrollView
+                    style={styles.grow}
+                    contentContainerStyle={styles.colourInside}
+                    keyboardShouldPersistTaps="handled"
+                    testID="seating.section.colourScroll"
+                  >
+                    <SectionColour m={m} go={go} />
+                  </ScrollView>
+                )}
                 {docked && (
                   <View
                     style={[styles.dock, { marginBottom: keys.cover }]}
@@ -1244,6 +1266,9 @@ const styles = StyleSheet.create({
   panel: { width: 300, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
   panelInside: { padding: tokens.spaceXl, paddingBottom: tokens.space6xl * 2 },
   panelGap: { gap: 14 },
+  pinned: { flexGrow: 0, flexShrink: 0 },
+  pinnedInside: { padding: tokens.spaceXl, paddingBottom: 14 },
+  colourInside: { gap: 14, paddingHorizontal: tokens.spaceXl, paddingBottom: tokens.spaceXl },
   dock: {
     paddingHorizontal: tokens.spaceXl,
     paddingVertical: tokens.spaceMd,
