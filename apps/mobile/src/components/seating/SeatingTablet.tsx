@@ -74,6 +74,7 @@ import { SeatingMiniMap } from './SeatingMiniMap.tsx';
 import { SeatingPeopleList, SeatingPresence } from './SeatingPresence.tsx';
 import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
+import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
@@ -499,36 +500,18 @@ export function SeatingTablet({
       testID="seating.tab"
     />
   );
-  const scrollPanel = (content: ReactNode, docked = false) => (
-    <ScrollView
-      style={styles.grow}
-      contentContainerStyle={styles.panelInside}
+  const layoutSection = (headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => (
+    <SeatingSidePanel
       testID="seating.sidePanel"
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets={!docked}
+      dock={sectionDocked ? { colourField, buttons, keyboardCover: keys.cover } : undefined}
     >
-      {content}
-    </ScrollView>
-  );
-  const layoutSection = (fields: ReactNode, buttons: ReactNode) => (
-    <>
-      {scrollPanel(
-        <View style={styles.panelGap}>
-          {panelTabs}
-          {fields}
-          {!sectionDocked && buttons}
-        </View>,
-        sectionDocked,
-      )}
-      {sectionDocked && (
-        <View
-          style={[styles.sectionDock, { marginBottom: keys.cover }]}
-          testID="seating.section.dock"
-        >
-          {buttons}
-        </View>
-      )}
-    </>
+      <View style={styles.panelGap}>
+        {panelTabs}
+        {headAndName}
+        {!sectionDocked && colourField}
+        {!sectionDocked && buttons}
+      </View>
+    </SeatingSidePanel>
   );
   const panelBody =
     plan == null ? (
@@ -668,7 +651,11 @@ export function SeatingTablet({
           {roomArea(styles.grow)}
           {!cardOnly && (
             <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
-              {canDockSection ? panelBody : scrollPanel(panel)}
+              {canDockSection ? (
+                panelBody
+              ) : (
+                <SeatingSidePanel testID="seating.sidePanel">{panel}</SeatingSidePanel>
+              )}
             </View>
           )}
         </View>
@@ -1453,14 +1440,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: tokens.colorBorder,
   },
-  panelInside: { padding: tokens.spaceXl, paddingBottom: tokens.space6xl * 2 },
   panelGap: { gap: 14 },
-  sectionDock: {
-    paddingHorizontal: tokens.spaceXl,
-    paddingVertical: tokens.spaceMd,
-    borderTopWidth: 1,
-    borderTopColor: tokens.colorBorder,
-  },
   upright: { gap: 14 },
   uprightRoom: {
     height: UPRIGHT_ROOM,

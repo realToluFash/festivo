@@ -85,7 +85,8 @@ export function SeatingArrangePanel({
   colleagues: Readonly<Record<string, readonly ColleagueRing[]>>;
   onMark: (row: ListRow, seat: number) => void;
   onDeletePlan: () => void;
-  layoutSection?: ((fields: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
+  layoutSection?:
+    ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
 }) {
   const { t } = useTranslation();
   const { shows } = arrange;
@@ -1148,7 +1149,8 @@ function SectionForm({
   plan: SeatingPlan;
   arrange: SeatingArrange;
   off: boolean;
-  layout: ((fields: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
+  layout:
+    ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
 }) {
   const { t } = useTranslation();
   const editing =
@@ -1218,7 +1220,7 @@ function SectionForm({
     );
   };
 
-  const fields = (
+  const headAndName = (
     <>
       {editing == null ? (
         <CloseHead title={t('seating.addASection')} onClose={back} />
@@ -1252,6 +1254,10 @@ function SectionForm({
           testID="seating.field.section"
         />
       </Field>
+    </>
+  );
+  const colourField = (
+    <>
       <Text size={15} weight="semibold">
         {t('seating.colour')}
       </Text>
@@ -1309,11 +1315,12 @@ function SectionForm({
     </View>
   );
 
-  if (layout != null) return layout(fields, buttons);
+  if (layout != null) return layout(headAndName, colourField, buttons);
 
   return (
     <View style={styles.gap}>
-      {fields}
+      {headAndName}
+      {colourField}
       {editing == null ? (
         buttons
       ) : (
