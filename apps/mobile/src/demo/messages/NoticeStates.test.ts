@@ -74,6 +74,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'kwame',
       'kwame',
       'kwame',
+      'kwame',
       'ines',
       'marta',
       'marta',
@@ -479,20 +480,33 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(JSON.stringify([feed, words])).not.toMatch(/@/u);
   });
 
-  it('times the email sender that has a last message and not the SMS one, without addresses', () => {
+  it('times neither the email nor the SMS sender, told apart by channel, without addresses', () => {
     const m = startOf('severalSendersTimed', false);
     const feed = matchFeedOf({ ...m, open: { kind: 'guest', key: 'kwame' } });
     const words = matchWords(feed, 1, 'Kwame Mensah');
 
     expect(addressesHidden(m)).toBe(true);
-    expect(latestSenderOf(feed.senders)).toBe(0);
+    expect(feed.senders.map((one) => one.last)).toEqual(['08:52', '09:14']);
     expect(words.senders.map((one) => [one.title, one.line])).toEqual([
-      ['Email address', 'Email · matched by hand · last message at 08:52'],
+      ['Email address', 'Email · matched by hand'],
       ['Phone number', 'SMS · shared by 2 guests'],
     ]);
     expect(words.hint).toBe(
       'Existing and future messages from this phone number will move to Kwame Mensah in this event. The guest’s contact details stay the same.',
     );
+    expect(JSON.stringify([feed, words])).not.toMatch(/@|\+44/u);
+  });
+
+  it('numbers alike SMS senders and times only the one with a last message, without addresses', () => {
+    const m = startOf('severalSendersAlikeUntimed', false);
+    const feed = matchFeedOf({ ...m, open: { kind: 'guest', key: 'kwame' } });
+    const words = matchWords(feed, 1, 'Kwame Mensah');
+
+    expect(addressesHidden(m)).toBe(true);
+    expect(words.senders.map((one) => [one.title, one.line])).toEqual([
+      ['Phone number 1', 'SMS · shared by 2 guests · last message at 09:14'],
+      ['Phone number 2', 'SMS · shared by 2 guests'],
+    ]);
     expect(JSON.stringify([feed, words])).not.toMatch(/@|\+44/u);
   });
 

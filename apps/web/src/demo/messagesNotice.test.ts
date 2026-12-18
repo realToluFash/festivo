@@ -16,7 +16,7 @@ import {
 } from './messagesNotice.ts';
 
 describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
-  it('has twenty-four states, each opening its guest’s conversation', () => {
+  it('has twenty-five states, each opening its guest’s conversation', () => {
     expect(NOTICE_STATES.map((one) => one.key)).toEqual([
       'noticeNoConsent',
       'noticeNoTemplate',
@@ -39,6 +39,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'severalSendersNoAddresses',
       'severalSendersAlike',
       'severalSendersTimed',
+      'severalSendersAlikeUntimed',
       'longNames',
       'readOnly',
       'noChannel',
@@ -71,6 +72,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'lucia',
       'kwame',
       'unknown',
+      'kwame',
       'kwame',
       'kwame',
       'kwame',

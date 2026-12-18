@@ -518,8 +518,12 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'Tunde Bakare: Which sender? reads Email address 1 or Email address 2, each with the time of its last message',
   ],
   severalSendersTimed: [
-    'an email and an SMS sender, one with a last message time, without guests.manage',
-    'Tunde Bakare: Which sender? reads Email address with its last message time, and Phone number with none',
+    'an email and an SMS sender, each with a last message time, without guests.manage',
+    'Tunde Bakare: Which sender? reads Email address and Phone number, neither with a time, since channel tells them apart',
+  ],
+  severalSendersAlikeUntimed: [
+    'two alike SMS senders, one with no last message time, without guests.manage',
+    'Tunde Bakare: Which sender? reads Phone number 1 with the time of its last message, and Phone number 2 with none',
   ],
   readOnly: [
     'a Read-only member',

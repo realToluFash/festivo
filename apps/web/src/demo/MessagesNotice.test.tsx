@@ -383,25 +383,43 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
   });
 
   it(
-    'times the email sender that has a last message and not the SMS one, without addresses',
+    'times neither the email nor the SMS sender, told apart by channel, without addresses',
     SLOW,
     async () => {
       await messages('severalSendersTimed');
       fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
       const which = within(screen.getByRole('dialog', { name: 'Who is this?' })).getByRole(
         'group',
-        {
-          name: 'Which sender?',
-        },
+        { name: 'Which sender?' },
       );
 
       expect(within(which).getByText('Email address')).toBeDefined();
-      expect(
-        within(which).getByText('Email · matched by hand · last message at 08:52'),
-      ).toBeDefined();
+      expect(within(which).getByText('Email · matched by hand')).toBeDefined();
       expect(within(which).getByText('Phone number')).toBeDefined();
       expect(within(which).getByText('SMS · shared by 2 guests')).toBeDefined();
+      expect(which.textContent).not.toMatch(/last message at/);
       expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com|\+44 7700 900412/);
+    },
+  );
+
+  it(
+    'numbers alike SMS senders and times only the one with a last message, without addresses',
+    SLOW,
+    async () => {
+      await messages('severalSendersAlikeUntimed');
+      fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+      const which = within(screen.getByRole('dialog', { name: 'Who is this?' })).getByRole(
+        'group',
+        { name: 'Which sender?' },
+      );
+
+      expect(within(which).getByText('Phone number 1')).toBeDefined();
+      expect(
+        within(which).getByText('SMS · shared by 2 guests · last message at 09:14'),
+      ).toBeDefined();
+      expect(within(which).getByText('Phone number 2')).toBeDefined();
+      expect(within(which).getByText('SMS · shared by 2 guests')).toBeDefined();
+      expect(document.body.textContent).not.toMatch(/\+44 7700 900412/);
     },
   );
 
