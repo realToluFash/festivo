@@ -4210,11 +4210,11 @@
       "conflictLine": "Use theirs puts their version of these in the form, and Keep mine keeps yours. Your other changes stay, and nothing is saved until you press Save.",
       "loading": "Not saved. A companion was erased while you were editing. Loading the latest version of this guest.",
       "recovered": "Not saved. A companion was erased while you were editing.",
-      "recoveredLine": "This is the latest version of this guest, with your other changes kept. Check them, then press Save.",
+      "recoveredLine": "The form shows the latest guest details and still contains your other changes. Check them, then press Save.",
       "dropped": "Your changes to the place for the companion whose data was erased were not kept. The place still counts towards the total.",
       "nothing": "Your changes were all to the erased place, so there is nothing left to save.",
       "failed": "Not saved, and the latest version of this guest did not load.",
-      "failedLine": "A companion was erased while you were editing. Your changes are kept, and Save is off until the latest version loads.",
+      "failedLine": "A companion’s data was erased while you were editing. Your changes are still in the form. You can press Save once the latest version loads.",
       "placesWait": "Places for companions show again once the latest version loads."
     },
     "keepsLink": "Changing the email address or mobile number keeps their invitation link as it is.",
