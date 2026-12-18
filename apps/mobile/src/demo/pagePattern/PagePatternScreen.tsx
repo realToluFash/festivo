@@ -1,6 +1,6 @@
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLayout } from '../../layout/useLayout.ts';
@@ -62,7 +62,7 @@ export function PatternPage({
   const insets = useSafeAreaInsets();
   const tablet = useLayout().kind !== 'phone';
   const side = pageSide(tablet);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
     if (scrollTo != null && scrollTo > 0)
