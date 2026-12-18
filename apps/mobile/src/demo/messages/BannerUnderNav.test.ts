@@ -8,9 +8,9 @@ const source = (file: string) => readFileSync(join('src', 'demo', 'messages', fi
 describe('on a phone the Cancelled banner sits under the nav bar (sc-186625)', () => {
   it('places the banner from where the pushed conversation’s nav bar ends', () => {
     const screen = source('MessagesScreen.tsx');
-    const bar = readFileSync(join('src', 'components', 'messages', 'PhoneBar.tsx'), 'utf8');
+    const bar = source('ConversationBar.tsx');
 
-    expect(screen).toMatch(/<PhoneBar\b[^>]*onBottom=\{onNavBottom\}/u);
+    expect(screen).toMatch(/<ConversationBar\b[^>]*onBottom=\{onNavBottom\}/u);
     expect(bar).toMatch(/onBottom\?\.\(y \+ height\);/u);
     expect(bar).toMatch(/useEffect\(\(\) => \(\) => onBottom\?\.\(null\), \[onBottom\]\);/u);
     expect(screen).toMatch(

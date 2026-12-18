@@ -549,6 +549,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a guest with a long name',
     'Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá: whole under the bar on a phone, wrapping beside Mark as done on a tablet',
   ],
+  noChannelLongName: [
+    'a guest no channel can tell, a long name, answered',
+    'Olúwadámiláre Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá Àjàyí-Bámidélé, in Done: on a phone the name wraps under the bar and More actions keeps the bar’s end beside Messages',
+  ],
   tapNotComing: [
     'A tap: Not coming, with companions',
     'Kwame Mensah answered Not coming by WhatsApp. · 08:20; WhatsApp · Read; in Done',

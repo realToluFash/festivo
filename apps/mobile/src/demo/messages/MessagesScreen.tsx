@@ -46,12 +46,12 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
-import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { MiniComposer } from './Composers.tsx';
+import { ConversationBar } from './ConversationBar.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
@@ -1465,7 +1465,7 @@ function PhoneConversation({
 
   return (
     <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
-      <PhoneBar
+      <ConversationBar
         title={parts.title}
         onBack={onBack}
         backLabel={backLabel}

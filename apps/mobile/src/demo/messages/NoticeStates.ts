@@ -48,6 +48,7 @@ export const NOTICE_STATES = [
   'unnamedNoChannel',
   'unnamedRefused',
   'longName',
+  'noChannelLongName',
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number];
@@ -121,6 +122,8 @@ export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const QUIET_UNTIL = '09:00';
 /** sc-173030's guest, whose name the phone's bar cut on Android (#188080). */
 export const LONG_NAME = 'Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá';
+/** qa5's narrow-phone guest, whose name wrapped under the bar and left More actions on a row of its own (#191315). */
+export const LONGER_NAME = 'Olúwadámiláre Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá Àjàyí-Bámidélé';
 export const SHARED_NUMBER = '+44 7700 900412';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
@@ -309,6 +312,14 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       };
     case 'longName':
       return { key: 'kwame', turn: { name: LONG_NAME, initials: 'AO' } };
+    case 'noChannelLongName':
+      return {
+        key: 'marta',
+        turn: { name: LONGER_NAME, initials: 'OA', head: '' },
+        others: [],
+        noChannel: true,
+        answered: { seen: ANSWERED_SEEN },
+      };
     default:
       return null;
   }

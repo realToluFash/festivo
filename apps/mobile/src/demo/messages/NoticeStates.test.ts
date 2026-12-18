@@ -20,6 +20,7 @@ import { EVENT, HOSTS, READER } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 import { answerBits, answerPreview, guestWhereWord } from './AnswerBits.ts';
 import {
+  LONGER_NAME,
   NOTICE_STATES,
   addressesHidden,
   caseFor,
@@ -78,6 +79,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'marta',
       'valentina',
       'kwame',
+      'marta',
     ]);
     expect(startOf('noticeNoConsent', false).typed.kwame).toBe(
       'Formal: suits and long dresses are welcome.',
@@ -330,7 +332,17 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
   it('leaves an answer no channel told in Done with neither triage action', () => {
     expect(answeredOf(startOf('noChannelNotSeen', false), 'marta')).toBe(true);
     expect(answeredOf(startOf('noChannelSeen', true), 'marta')).toBe(true);
+    expect(answeredOf(startOf('noChannelLongName', false), 'marta')).toBe(true);
     expect(answeredOf(startOf('noChannel', false), 'marta')).toBe(false);
+  });
+
+  it('opens qa5’s long name on a guest no channel can tell, answered and seen, with no line under it (#191325)', () => {
+    const m = startOf('noChannelLongName', false);
+
+    expect(nameOf(guestOf(m, 'marta'))).toBe(LONGER_NAME);
+    expect([...LONGER_NAME].length).toBeGreaterThanOrEqual(60);
+    expect(headLineOf(m, 'marta')).toBe('');
+    expect(m.answers.marta).toMatchObject({ seen: '09:31', untold: true });
   });
 
   it('names a guest with no name Unnamed guest, and keeps their number', () => {
