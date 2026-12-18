@@ -106,6 +106,7 @@ import { type SampleGuest, replyByOf } from '../guests/GuestsSample.ts';
 import { type WayBack, leavesTo, stillOpen, wayBackOf } from '../guests/SendReminder.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
 import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
 import { isTapPaused } from '../messages/TapStates.ts';
@@ -1241,7 +1242,9 @@ function useBehind(opened: Opened | undefined) {
   const shell = useShell();
   const { i18n } = useTranslation();
   const [spanish, setSpanish] = useState(opened?.spanish ?? false);
-  const words = useMemo(() => i18n.getFixedT(spanish ? 'es' : 'en'), [i18n, spanish]);
+  // A French or Portuguese frame names its opener in that language too (sc-3983, qa3's #192295).
+  const frameIn = useAssistant()?.titleIn ?? 'en';
+  const words = useMemo(() => i18n.getFixedT(spanish ? 'es' : frameIn), [i18n, spanish, frameIn]);
   const [over, setOver] = useState<Opener>(opened?.opener ?? 'events');
   const [refreshing, setRefreshing] = useState(opened?.refreshing ?? false);
   const [beside, setBeside] = useState(false);
