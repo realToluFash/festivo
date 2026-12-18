@@ -353,6 +353,14 @@ describe('Solo and Agency move dates read in the viewer’s zone (sc-191451)', (
     cleanup();
   });
 
+  it('dates the changed terms’ next payment in the viewer’s zone', async () => {
+    await billing(`?state=move_up_changed${AUCKLAND}`);
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(within(ask).getByText('Due today went from $43.55 to $43.48.')).toBeDefined();
+    expect(within(ask).getByText(/^Next payment \D*14\D*2026: /u)).toBeDefined();
+    cleanup();
+  });
+
   it('keeps the late lines on the viewer’s day', async () => {
     await billing(`?state=keep_late${AUCKLAND}`);
     fireEvent.click(within(yourPlan()).getByRole('button', { name: 'Keep Agency' }));

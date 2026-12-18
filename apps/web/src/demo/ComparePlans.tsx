@@ -12,6 +12,7 @@ import {
   type MoveClock,
   type MoveTerms,
   RECHECK_DRIFT,
+  type TermChange,
   cutoffText,
   moveDate,
   moveTerms,
@@ -720,6 +721,7 @@ export function PlanAsk({
     const seen = terms(due);
     const changed = phase === 'changed';
     const shown = changed ? terms(due - RECHECK_DRIFT) : seen;
+    const said = (change: TermChange, at: MoveTerms) => termText(change, at, locale, clock);
 
     return (
       <Ask
@@ -744,10 +746,7 @@ export function PlanAsk({
               <ul className="cp-lines">
                 {termsChanged(seen, shown).map((change) => (
                   <li key={change}>
-                    {w.changedLine[change](
-                      termText(change, seen, locale, clock),
-                      termText(change, shown, locale, clock),
-                    )}
+                    {w.changedLine[change](said(change, seen), said(change, shown))}
                   </li>
                 ))}
               </ul>
@@ -763,7 +762,7 @@ export function PlanAsk({
               <p>{w.moveDays(days, count(days, locale), w.names[target])}</p>
               <p>
                 {w.moveNext(
-                  moveDate(ends, locale, clock),
+                  said('next_date', shown),
                   period === 'month' ? w.perMonth(next) : w.perYear(next),
                 )}
               </p>
