@@ -9,7 +9,7 @@ import { actionBesideBack } from './barAction.ts';
 
 const BAR_INSET = 14;
 
-/** The app's PhoneBar with one change for the developer to carry over: a name that wraps under the bar leaves its actions in the bar (sc-3978, #191325). */
+/** The app's PhoneBar with one change for the developer to carry over: a name that wraps under the bar with no contact line under it leaves its actions in the bar (sc-191337). */
 export function ConversationBar({
   title,
   onBack,
@@ -48,7 +48,8 @@ export function ConversationBar({
     tokens.spaceXl,
   );
   const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl);
-  const keepsBar = under && action != null && actionBesideBack(sides, tokens.spaceXl, BAR_INSET);
+  const keepsBar =
+    under && action != null && actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null);
   const moveAction = under ? !keepsBar : place.moved;
 
   useEffect(() => () => onBottom?.(null), [onBottom]);
