@@ -1,4 +1,4 @@
-# sc-59384: the floor lead's choice panel on ${EVENT_ID} (or the demo's at runOutPanel when DEMO is set), scrolled to its first guest row with Choose for: how a long name fits. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${L}.
+# sc-59384: the floor lead's choice panel, shot twice: on ${EVENT_ID}, then the demo's at runOutPanel, each scrolled to its first guest row with Choose for: how a long name fits. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${L}.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service

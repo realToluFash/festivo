@@ -17,4 +17,4 @@ appId: host.exp.Exponent
       - tapOn: { id: 'next.bringAfter.${PLATE}.chicken' }
       - waitForAnimationToEnd: { timeout: 3000 }
 - extendedWaitUntil: { visible: { id: 'next.takeOff.${PLATE}.*' }, timeout: 10000 }
-- takeScreenshot: run-out-tray-${L}-runOutPlateEmpty-product
+- takeScreenshot: run-out-tray-${L}-runOutPlateEmpty-bringAfter-product
