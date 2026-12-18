@@ -5910,6 +5910,7 @@
     "stateRead": "Lido",
     "stateReportedAsSpam": "Marcado como spam",
     "stateBounced": "Devolvido",
+    "stateFailed": "Falhou",
     "stateNotSent": "Não enviado",
     "stateQueued": "A enviar…",
     "noRecipientsLeft": "Nenhum destinatário continua na lista de convidados",

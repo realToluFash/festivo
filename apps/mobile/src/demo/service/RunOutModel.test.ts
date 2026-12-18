@@ -458,7 +458,7 @@ describe('How it’s going and the room with Chicken run out', () => {
       return t == null ? '' : stateWord(t);
     };
     expect([3, 9, 12, 14].map(word)).toEqual(Array(4).fill('Waiting for a choice'));
-    expect(word(2)).toBe('On a tray');
+    expect(word(4)).toBe('On a tray');
     expect(WORD_ORDER.slice(0, 3)).toEqual(['behind', 'choice', 'serve']);
   });
 
