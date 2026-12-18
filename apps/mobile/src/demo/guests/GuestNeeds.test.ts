@@ -14,13 +14,24 @@ import {
   needsHeadLine,
   needsLines,
   needsOf,
+  otherTickTakesCursor,
   pickName,
+  toggled,
   problemLine,
   returnPick,
   savedNeeds,
   typedProblem,
 } from './GuestNeeds.ts';
-import { eventGroups, groupNeedsStart, shownProblem, THEIR_GROUP } from './GuestNeedsStart.ts';
+import {
+  OTHER_DRAFTS,
+  OTHER_KIWI,
+  OTHER_PORK,
+  addNeedsStart,
+  eventGroups,
+  groupNeedsStart,
+  shownProblem,
+  THEIR_GROUP,
+} from './GuestNeedsStart.ts';
 import { GUESTS } from './GuestsSample.ts';
 import { GROUPS, changedRows, groupRows, rowsOf } from './GuestsModel.ts';
 
@@ -151,6 +162,39 @@ describe('Needs (sc-3777 on the app)', () => {
     expect(savedNeeds(needsOf({ otherDiet: 'kept?', note: ' hi ' }))).toEqual(
       needsOf({ note: 'hi' }),
     );
+  });
+});
+
+describe('ticking Other takes the cursor (sc-190502)', () => {
+  it('asks for the cursor only on the host’s tick of Other, never its untick or an ordinary option', () => {
+    expect(otherTickTakesCursor('other', false)).toBe(true);
+    expect(otherTickTakesCursor('other', true)).toBe(false);
+    expect(otherTickTakesCursor('peanuts', false)).toBe(false);
+    expect(otherTickTakesCursor('vegan', true)).toBe(false);
+  });
+
+  it('keeps each Other’s own draft through an untick and a retick, and saves only the ticked one', () => {
+    const unticked = { ...OTHER_DRAFTS, allergies: toggled(OTHER_DRAFTS.allergies, 'other') };
+    expect(unticked.otherAllergy).toBe(OTHER_KIWI);
+    const reticked = { ...unticked, diet: toggled(unticked.diet, 'other') };
+    expect(reticked.otherDiet).toBe(OTHER_PORK);
+    expect(reticked.otherAllergy).toBe(OTHER_KIWI);
+    expect(savedNeeds(reticked)).toMatchObject({ otherAllergy: '', otherDiet: OTHER_PORK });
+  });
+
+  it('opens its states with nothing to type in until the host ticks', () => {
+    expect(groupNeedsStart('otherTick', kwame, GUESTS)).toMatchObject({
+      open: true,
+      companionOpen: [0],
+      checked: false,
+    });
+    expect(groupNeedsStart('otherSaved', kwame, GUESTS).needs.allergies).toEqual(['other']);
+    expect(addNeedsStart('addOtherTick', GUESTS)).toMatchObject({
+      open: true,
+      needs: NO_NEEDS,
+      companionNeeds: [NO_NEEDS],
+      companionOpen: [0],
+    });
   });
 });
 

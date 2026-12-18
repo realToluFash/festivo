@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -8,7 +8,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { Field, FieldError, TextField } from '../../components/Field.tsx';
+import { Field, FieldError, TextField, focusChecked } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
@@ -36,6 +36,7 @@ import {
   lengthOf,
   needsChips,
   needsHeadLine,
+  otherTickTakesCursor,
   type GroupPick,
   pickName,
   problemLine,
@@ -505,6 +506,15 @@ function NeedsGroup<T extends string>({
   testID: string;
 }) {
   const otherOn = ticked.includes('other' as T);
+  const ownField = useRef<TextInputInstance>(null);
+  const field = otherRef ?? ownField;
+  const cursorOwed = useRef(false);
+
+  useEffect(() => {
+    if (!otherOn || !cursorOwed.current) return;
+    cursorOwed.current = false;
+    focusChecked(field);
+  }, [otherOn, field]);
 
   return (
     <View style={styles.group}>
@@ -530,7 +540,10 @@ function NeedsGroup<T extends string>({
               label={nameOf(code)}
               group={title}
               on={ticked.includes(code)}
-              onPress={() => onTick(code)}
+              onPress={() => {
+                cursorOwed.current = otherTickTakesCursor(code, otherOn);
+                onTick(code);
+              }}
               testID={`${testID}.${code}`}
             />
           </View>
@@ -539,7 +552,7 @@ function NeedsGroup<T extends string>({
       {otherOn && (
         <Field label={other.label} error={other.error}>
           <TextField
-            ref={otherRef}
+            ref={field}
             value={other.value}
             wrong={other.error != null}
             onChangeText={other.onChange}
