@@ -155,7 +155,6 @@ export function badgeFor(m: Messages): AreaBadge | null {
   return badgeShown(m);
 }
 
-/** Messages B in the event: the list and a conversation pushed over it on the phone, the two side by side on the iPad. */
 function litRow(m: Messages): string | null {
   const { top, needs, scheduled, done } = sectionsOf(m);
   const lit = [...top, ...needs, ...scheduled, ...done].find((id) => sameOpen(m, id));
@@ -163,6 +162,7 @@ function litRow(m: Messages): string | null {
   return lit == null ? null : rowName(lit);
 }
 
+/** Messages B in the event: the list and a conversation pushed over it on the phone, the two side by side on the iPad. */
 export function MessagesScreen({
   m,
   dispatch,
