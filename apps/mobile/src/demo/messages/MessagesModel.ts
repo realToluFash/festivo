@@ -3254,9 +3254,15 @@ export function rowDay(date: string, time: string, locale = 'en-US'): string {
 }
 
 /** sc-160355: a New message's row has no time while it is still being written; the countdown is the first step with one. */
-export function draftRowTime(draft: Draft | undefined, locale = 'en-US'): string {
+export function draftRowTime(
+  draft: Draft | undefined,
+  locale = 'en-US',
+  thread: Thread | null = null,
+): string {
   if (draft?.outcome === 'nobody' && draft.at != null) return rowDay(draft.at.date, '', locale);
   if (draft?.caught === true) return rowDay(STOP_AT.date, '', locale);
+  if (draft != null && thread != null && showsLatestSent(draft, thread))
+    return latestSentTime(thread, locale);
   if (draft == null || isScheduled(draft) || draft.outcome === 'tooLate' || writing(draft))
     return '';
   return draft.time || NOW;
@@ -3268,8 +3274,9 @@ export function ownRowTime(
   id: string,
   draft: Draft | undefined,
   locale = 'en-US',
+  thread: Thread | null = null,
 ): string {
-  return draft != null && isAway(m, id) ? draft.time || NOW : draftRowTime(draft, locale);
+  return draft != null && isAway(m, id) ? draft.time || NOW : draftRowTime(draft, locale, thread);
 }
 
 export function justNow(locale = 'en-US'): string {
@@ -3303,7 +3310,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'failed':
         return W.nothingWasSent;
       default:
-        return followUp && thread != null
+        return thread != null && showsLatestSent(draft, thread)
           ? latestSentLine(thread, locale)
           : say.notSentYet(toWordsOf(draft));
     }
@@ -3314,12 +3321,34 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   return busy && followUp ? say.followUpRow(line) : line;
 }
 
-/** sc-186623: until a follow-up's countdown, its conversation's row still says what the latest sent message reached. */
-function latestSentLine(thread: Thread, locale: string): string {
-  const earlier = thread.earlier.slice(0, -1);
-  const latest = thread.earlier[thread.earlier.length - 1];
+/** sc-186623: until a follow-up's countdown, its conversation's row still says what the latest sent message reached, and when. */
+function showsLatestSent(draft: Draft, thread: Thread): boolean {
+  return (
+    thread.earlier.length > 0 &&
+    writing(draft) &&
+    draft.at == null &&
+    draft.outcome == null &&
+    !(draft.unconfirmed != null && unconfirmedShown(draft))
+  );
+}
 
-  return latest == null ? '' : draftLine(latest, { ...thread, earlier }, locale);
+function latestSentOf(thread: Thread): { latest: Draft | undefined; before: Thread } {
+  return {
+    latest: thread.earlier[thread.earlier.length - 1],
+    before: { ...thread, earlier: thread.earlier.slice(0, -1) },
+  };
+}
+
+function latestSentLine(thread: Thread, locale: string): string {
+  const { latest, before } = latestSentOf(thread);
+
+  return latest == null ? '' : draftLine(latest, before, locale);
+}
+
+function latestSentTime(thread: Thread, locale: string): string {
+  const { latest, before } = latestSentOf(thread);
+
+  return latest == null ? '' : draftRowTime(latest, locale, before);
 }
 
 /** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */
