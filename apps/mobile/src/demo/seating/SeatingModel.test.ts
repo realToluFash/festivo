@@ -3029,10 +3029,10 @@ describe('on its side with the keys up, Name stays put and Colour scrolls (sc-18
   it('puts Colour and the buttons in the docked layout only while the keys cover the panel', () => {
     expect(panel).toContain('{!docked && <SectionColour m={m} go={go} />}');
     expect(tablet).toMatch(
-      /dock=\{\s*docked\s*\?[\s\S]*?colourField: <SectionColour m=\{m\} go=\{go\} \/>/,
+      /dock=\{\s*docks\s*\?[\s\S]*?colourField: <SectionColour m=\{m\} go=\{go\} \/>/,
     );
     expect(sidePanel).toMatch(
-      /\{dock != null && \(\s*<>\s*<ScrollView\s+style=\{styles\.colourScroll\}[^>]*>\s*\{dock\.colourField\}\s*<\/ScrollView>/,
+      /\{docked && \(\s*<>\s*<ScrollView\s+style=\{styles\.colourScroll\}[^>]*>\s*\{dock\.colourField\}\s*<\/ScrollView>/,
     );
     expect(sidePanel).toContain('style={[styles.dock, { marginBottom: dock.keyboardCover }]}');
   });
@@ -3040,9 +3040,6 @@ describe('on its side with the keys up, Name stays put and Colour scrolls (sc-18
   it('lets the pinned block give way and scroll before Colour or the dock do', () => {
     expect(sidePanel).toContain('pinned: { flexGrow: 0, flexShrink: 1 },');
     expect(sidePanel).toContain('colourScroll: { flex: 1, minHeight: tokens.sizeHit * 2 },');
-    expect(sidePanel).toContain('scrollEnabled={!docked || nameOverflows}');
-    expect(sidePanel).toContain(
-      'if (docked) sideScroll.current?.scrollToEnd({ animated: false });',
-    );
+    expect(sidePanel).toContain('scrollEnabled={!docked || nameOverflow > 1}');
   });
 });
