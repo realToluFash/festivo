@@ -1,0 +1,13 @@
+# sc-59426: the waiter's Next on ${EVENT_ID} with no asks and a tray given to them: scrolled to the given tray, where the demo's askNone draws "No asks open." under it. Read only. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- scrollUntilVisible: { element: { id: 'next.given' }, timeout: 30000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'next.given' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'next.noAsks' }, timeout: 10000 }
+- takeScreenshot: next-${L}-askNone-product

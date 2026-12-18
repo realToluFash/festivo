@@ -1,0 +1,10 @@
+# sc-115791, iOS release build, after sc115791-fix: Add 3 guests reaches Guests and says 3 guests added, with the three on the list.
+appId: com.soirely.app
+---
+- scrollUntilVisible: { element: { id: 'guests.review.add' }, timeout: 15000 }
+- tapOn: { id: 'guests.review.add' }
+- extendedWaitUntil: { visible: '3 guests added.*', timeout: 15000 }
+- takeScreenshot: added
+- extendedWaitUntil: { notVisible: { id: 'guests.review' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: guests-after

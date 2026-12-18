@@ -1,0 +1,43 @@
+# sc-93 qa3: Mark paid on ${PAY_ID} after it was marked paid elsewhere: the refusal, then the list as it stands.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=budget
+- extendedWaitUntil:
+    visible:
+      id: 'budget.card'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'budget.due.${PAY_ID}'
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: 'budget.due.${PAY_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'budget.mark.send'
+    timeout: 10000
+- runScript:
+    file: qa3-93-refuse.js
+    env:
+      TOKEN: ${TOKEN}
+      EVENT_ID: ${EVENT_ID}
+      PAY_ID: ${PAY_ID}
+      TODAY: ${TODAY}
+- tapOn:
+    id: 'budget.mark.send'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 5000
+- takeScreenshot: refused
+- tapOn:
+    id: 'budget.mark.close'
+    optional: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'budget.card'
+    timeout: 5000
+- takeScreenshot: list-after

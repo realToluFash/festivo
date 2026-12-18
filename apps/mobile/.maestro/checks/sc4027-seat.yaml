@@ -1,0 +1,40 @@
+# sc-4027: on ${EV}'s Seating, ${GUEST} picked then Seat here on ${TABLE}; the Undo bar, then the room with the table lit.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.without'
+    timeout: 40000
+- tapOn:
+    id: 'seating.without'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.party\.${GUEST}'
+    direction: DOWN
+- tapOn:
+    id: 'seating\.party\.${GUEST}'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.act\.${TABLE}'
+    direction: DOWN
+- swipe:
+    start: 50%, 70%
+    end: 50%, 45%
+- assertVisible:
+    id: 'seating\.act\.${TABLE}'
+- takeScreenshot: seat-here
+- tapOn:
+    id: 'seating\.act\.${TABLE}'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.bar\.undo'
+    timeout: 10000
+- takeScreenshot: seated
+- scrollUntilVisible:
+    element:
+      id: 'seating\.room'
+    direction: UP
+- assertVisible:
+    id: 'seating\.bar\.undo'
+- takeScreenshot: seated-top

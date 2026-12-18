@@ -1,0 +1,30 @@
+# sc-158852: ${EV}, ${ORIENT}: choose ${LAYOUT}, then the server changes (${DO}: plan=409, delete=404), then Use.
+appId: host.exp.Exponent
+---
+- runFlow: sc158852-orient.yaml
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.startFromLayout' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.startFromLayout' }
+- extendedWaitUntil: { visible: { id: 'seating\.layouts\.cards' }, timeout: 15000 }
+- tapOn: { id: 'seating\.layout\.${LAYOUT}' }
+- waitForAnimationToEnd
+- runScript: { file: sc158852-api.js }
+- tapOn: { id: 'seating\.layouts\.use' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: { id: 'seating\.layouts|seating\.roomSurface' }
+- takeScreenshot: after
+- runFlow:
+    when:
+      true: ${DO == 'plan'}
+    commands:
+      - extendedWaitUntil: { visible: '{{t:seating.layouts.conflict}}', timeout: 10000 }
+      - assertVisible: { id: 'seating\.roomSurface' }
+- runFlow:
+    when:
+      true: ${DO == 'delete'}
+    commands:
+      - extendedWaitUntil: { visible: '{{t:seating.layouts.deleted}}', timeout: 10000 }
+      - assertNotVisible: { id: 'seating\.layout\.${LAYOUT}' }
+- assertVisible: { id: 'seating\.roomSurface|seating\.layouts' }
+- takeScreenshot: said

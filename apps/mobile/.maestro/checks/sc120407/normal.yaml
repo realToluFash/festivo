@@ -1,0 +1,16 @@
+# sc-120407: a normal connection: tap ${OPENER}, the Ask lands whole; shots at landing and a second later.
+appId: host.exp.Exponent
+---
+- runFlow: nav.yaml
+- tapOn: { id: '${OPENER}' }
+- extendedWaitUntil: { visible: { id: '${KEEP}' }, timeout: 20000 }
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=ask-first'
+- evalScript: ${(function(){var t=Date.now()+1200;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=ask-settled'
+- tapOn: { id: '${KEEP}' }

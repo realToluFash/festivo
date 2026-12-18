@@ -1,0 +1,64 @@
+# sc-160122: Start from a layout on a tablet, its words in each state: the card, the list unchosen, Choose a layout., a layout deleted meanwhile, one chosen, and used. Vars: METRO_URL, API_URL, WEB_URL, EMAIL, PASSWORD, SRC, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript: { file: ../batch/helper.js, env: { ASK: /landscape } }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- runScript: { file: ../sc160122-layouts-api.js, env: { DO: seed } }
+- openLink: ${METRO_URL}/--/events/${output.ev}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.startFromLayout' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: 01-card
+- tapOn: { id: 'seating\.startFromLayout' }
+- extendedWaitUntil: { visible: { id: 'seating\.layouts\.cards' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: 02-list
+- repeat:
+    while: { notVisible: { id: 'seating\.layouts\.use' } }
+    times: 6
+    commands:
+      - swipe: { start: '92%,85%', end: '92%,35%', duration: 600 }
+- assertVisible: { id: 'seating\.layouts\.use' }
+- takeScreenshot: 03-list-foot
+- tapOn: { id: 'seating\.layouts\.use' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.layouts\.cards' }
+- takeScreenshot: 04-choose
+- repeat:
+    times: 4
+    commands:
+      - swipe: { start: '92%,35%', end: '92%,90%', duration: 600 }
+- tapOn: { id: 'seating\.layout\.${output.gone}' }
+- runScript: { file: ../sc160122-layouts-api.js, env: { DO: delete } }
+- repeat:
+    while: { notVisible: { id: 'seating\.layouts\.use' } }
+    times: 6
+    commands:
+      - swipe: { start: '92%,85%', end: '92%,35%', duration: 600 }
+- tapOn: { id: 'seating\.layouts\.use' }
+- waitForAnimationToEnd
+- repeat:
+    times: 4
+    commands:
+      - swipe: { start: '92%,35%', end: '92%,90%', duration: 600 }
+- assertVisible: { id: 'seating\.layouts\.cards' }
+- takeScreenshot: 05-deleted
+- tapOn: { text: 'Empty hall' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.layouts\.preview' }
+- takeScreenshot: 06-chosen
+- repeat:
+    while: { notVisible: { id: 'seating\.layouts\.use' } }
+    times: 6
+    commands:
+      - swipe: { start: '92%,85%', end: '92%,35%', duration: 600 }
+- tapOn: { id: 'seating\.layouts\.use' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.layouts\.cards' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.roomSurface' }
+- takeScreenshot: 10-used
