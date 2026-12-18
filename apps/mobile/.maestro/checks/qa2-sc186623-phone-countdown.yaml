@@ -1,0 +1,20 @@
+# sc-186623 on a phone: Dinner starts at seven's row when Messages is reached during the follow-up's countdown.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=newCancelledInFollowUp
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- scrollUntilVisible: { element: { id: messages.check.go }, direction: DOWN, timeout: 6000 }
+- tapOn: { id: messages.check.go }
+- extendedWaitUntil: { visible: { id: messages.countdown.cancel }, timeout: 4000 }
+- takeScreenshot: a-counting
+- tapOn: { id: messages.conversation.back }
+- scrollUntilVisible: { element: { id: messages.row.new-1 }, direction: DOWN, timeout: 4000, speed: 90 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 100, optional: true }
+- takeScreenshot: b-row-countdown
+- tapOn: { id: messages.row.new-1 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 300, optional: true }
+- takeScreenshot: c-reopened
