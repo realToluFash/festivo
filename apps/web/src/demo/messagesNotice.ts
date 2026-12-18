@@ -33,6 +33,10 @@ export const NOTICE_STATES = [
   { key: 'severalSenders', name: 'Two senders Change guest can move' },
   { key: 'severalSendersNoAddresses', name: 'Two senders, without guests.manage' },
   { key: 'severalSendersAlike', name: 'Two alike senders, without guests.manage' },
+  {
+    key: 'severalSendersTimed',
+    name: 'Email and SMS senders, one with a time, without guests.manage',
+  },
   { key: 'longNames', name: 'A long name and address, with French actions' },
   { key: 'readOnly', name: 'Read-only member' },
   { key: 'noChannel', name: 'A guest no channel can tell' },
@@ -269,6 +273,22 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         noAddresses: true,
       };
+    case 'severalSendersTimed':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'day', day: NW.today },
+          { kind: 'byHand', by: HAND_BY },
+          { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand', last: '08:52' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
+        ],
+        noAddresses: true,
+      };
     case 'longNames':
       return {
         id: 'kwame',
@@ -342,6 +362,7 @@ export function readerOf(state: string | null): Reader | undefined {
       return { name: 'Kofi Mensah', initials: 'KM', role: 'Read-only' };
     case 'severalSendersNoAddresses':
     case 'severalSendersAlike':
+    case 'severalSendersTimed':
       return { name: 'Tunde Bakare', initials: 'TB', role: 'Messages' };
     default:
       return undefined;

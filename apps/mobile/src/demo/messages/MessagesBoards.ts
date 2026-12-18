@@ -517,6 +517,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'two alike senders, without guests.manage',
     'Tunde Bakare: Which sender? reads Email address 1 or Email address 2, each with the time of its last message',
   ],
+  severalSendersTimed: [
+    'an email and an SMS sender, one with a last message time, without guests.manage',
+    'Tunde Bakare: Which sender? reads Email address with its last message time, and Phone number with none',
+  ],
   readOnly: [
     'a Read-only member',
     'Kofi Mensah, Read-only: Only someone who can change Messages can send; Who it reached without actions',

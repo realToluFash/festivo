@@ -383,6 +383,29 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
   });
 
   it(
+    'times the email sender that has a last message and not the SMS one, without addresses',
+    SLOW,
+    async () => {
+      await messages('severalSendersTimed');
+      fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+      const which = within(screen.getByRole('dialog', { name: 'Who is this?' })).getByRole(
+        'group',
+        {
+          name: 'Which sender?',
+        },
+      );
+
+      expect(within(which).getByText('Email address')).toBeDefined();
+      expect(
+        within(which).getByText('Email · matched by hand · last message at 08:52'),
+      ).toBeDefined();
+      expect(within(which).getByText('Phone number')).toBeDefined();
+      expect(within(which).getByText('SMS · shared by 2 guests')).toBeDefined();
+      expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com|\+44 7700 900412/);
+    },
+  );
+
+  it(
     'matches the unknown sender without showing an address to a member without guests.manage',
     SLOW,
     async () => {

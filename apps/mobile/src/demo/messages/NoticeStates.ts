@@ -40,6 +40,7 @@ export const NOTICE_STATES = [
   'severalSenders',
   'severalSendersNoAddresses',
   'severalSendersAlike',
+  'severalSendersTimed',
   'readOnly',
   'noChannel',
   'noChannelNotSeen',
@@ -276,6 +277,22 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         noAddresses: true,
       };
+    case 'severalSendersTimed':
+      return {
+        key: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'today' },
+          { kind: 'byHand', by: READER },
+          { kind: 'later', text: HAND_TEXT, time: '08:52', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand', last: '08:52' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
+        ],
+        noAddresses: true,
+      };
     case 'readOnly':
       return { key: 'ines', hidden: true };
     case 'noChannel':
@@ -361,6 +378,7 @@ export function readerOf(state: string | null): string | null {
       return 'Kofi Mensah';
     case 'severalSendersNoAddresses':
     case 'severalSendersAlike':
+    case 'severalSendersTimed':
       return 'Tunde Bakare';
     default:
       return null;
