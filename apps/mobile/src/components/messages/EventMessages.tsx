@@ -3566,7 +3566,12 @@ export function EventMessages({
     const audience =
       shown == null
         ? null
-        : followAudience(t, shown, followingOpen ? followCount : followPeople, currentLocale());
+        : followAudience(
+            t,
+            shown,
+            followRecipients === 0 ? 0 : followingOpen ? followCount : followPeople,
+            currentLocale(),
+          );
     const followTo = audience?.chip ?? (justSent != null ? chip(justSent.written.to) : '');
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const resending = open.kind === 'message' ? open.resend : undefined;
