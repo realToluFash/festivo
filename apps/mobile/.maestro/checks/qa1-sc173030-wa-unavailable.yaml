@@ -19,7 +19,7 @@ appId: host.exp.Exponent
 - inputText: 'La cérémonie commence à 14:00.'
 - hideKeyboard
 - extendedWaitUntil:
-    visible: '.*WhatsApp.*'
+    visible: '.*(ne peut pas envoyer son message WhatsApp|no puede enviar su mensaje de WhatsApp|não pode enviar a sua mensagem de WhatsApp).*'
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: qa1-sc173030-wa-unavailable-typed
