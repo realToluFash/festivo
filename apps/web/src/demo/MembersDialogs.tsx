@@ -9,6 +9,7 @@ import {
   filled,
   firstName,
   grantable,
+  holdsRole,
   inviteNote,
   inviteProblem,
   inviteProblemOnChange,
@@ -91,7 +92,7 @@ export function InviteDialog({
           setRefused(null);
           if (wrong != null) return field.current?.focus();
           if (!proofOk()) return;
-          if (!people.some((one) => one.id === email.trim().toLowerCase())) {
+          if (!holdsRole(people, email)) {
             onInvited(email, role, owner);
             onClose();
             return;

@@ -52,7 +52,7 @@ export const FORM_ERRORS_BOARDS: readonly RequiredFieldsBoard[] = [
   },
   {
     title: 'New event · refused closed picker',
-    what: 'Name the event, leave Type unset, press Create event with the keys up or down: the keys close, Type stays closed with the green ring and its line in view',
+    what: 'Name the event, leave Type unset, press Create event with the keys up or down: the keys close, Type stays closed, its red edge drawn 2 pt for focus, with its line in view',
     href: '/demo/required-fields?form=newEvent',
   },
   {
@@ -62,12 +62,12 @@ export const FORM_ERRORS_BOARDS: readonly RequiredFieldsBoard[] = [
   },
   {
     title: 'New event · only Ends missing, from lower down',
-    what: 'On a phone in portrait, scroll to Time zone and press Create event: the Ends Date box takes the ring with its line in view, and the summary, 1 required field is missing: Ends, stays at the top',
+    what: 'On a phone in portrait, scroll to Time zone and press Create event: the Ends Date box takes focus on its red edge with its line in view, and the summary, 1 required field is missing: Ends, stays at the top',
     href: '/demo/required-fields?form=newEvent&state=endsMissing',
   },
   {
     title: 'New event · Ends already in view',
-    what: 'Scroll until Ends sits wholly in view and press Create event: the form holds its scroll and the Date box takes the ring',
+    what: 'Scroll until Ends sits wholly in view and press Create event: the form holds its scroll and the Date box takes focus on its red edge',
     href: '/demo/required-fields?form=newEvent&state=endsMissing',
   },
   {

@@ -1050,6 +1050,15 @@ export function inviteProblem(typed: string): string | null {
   }
 }
 
+/** The API refuses an invitation only to a membership that holds a role (MembershipStatus::holding): active or suspended. */
+export function holdsRole(
+  people: readonly Pick<Person, 'id' | 'status'>[],
+  email: string,
+): boolean {
+  const id = email.trim().toLowerCase();
+  return people.some((one) => one.id === id && (one.status === 'active' || suspended(one.status)));
+}
+
 /** The API's refusal of an invitation to somebody already in the organisation (members.already_a_member_named). */
 export function alreadyMember(email: string): string {
   return `${email} is already a member of ${ORGANISATION}. Change their role from their row in Members instead.`;

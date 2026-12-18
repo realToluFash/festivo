@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   alreadyMember,
+  holdsRole,
   inviteProblem,
   inviteProblemOnChange,
   inviteProblemOnLeave,
+  LUCIA,
+  MARTA,
+  PRIYA,
+  samplePeople,
 } from './members.ts';
 import { emailLine, emailLineOnLeave, lineAfterTyping, withLine } from './rules.ts';
 
@@ -57,5 +62,14 @@ describe('Invite somebody', () => {
 
   it('names the address and the organisation in the server refusal', () => {
     expect(alreadyMember('priya@ire.events')).toMatch(/^priya@ire\.events is already a member of /);
+  });
+
+  it('refuses only a membership that holds a role, as the API does', () => {
+    const people = samplePeople();
+    expect(holdsRole(people, ` ${PRIYA.toUpperCase()} `)).toBe(true);
+    expect(holdsRole(people, MARTA)).toBe(true);
+    expect(holdsRole(people, LUCIA)).toBe(false);
+    expect(holdsRole(people, 'daniel.kim@ire.events')).toBe(false);
+    expect(holdsRole(people, 'chidi.okafor@gmail.com')).toBe(false);
   });
 });

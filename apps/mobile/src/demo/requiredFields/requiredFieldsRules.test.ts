@@ -14,6 +14,8 @@ import {
   guestReadLine,
   guestStart,
   hostsRequired,
+  SERVER_REFUSED_MOBILE,
+  serverRefusesMobile,
   stateOf,
   summaryOf,
 } from './requiredFieldsRules.ts';
@@ -158,5 +160,25 @@ describe('the route', () => {
     expect(stateOf('refused')).toBe('refused');
     expect(stateOf('endsMissing')).toBe('endsMissing');
     expect(stateOf(undefined)).toBe('start');
+  });
+});
+
+describe('the server stand-in for Mobile (sc-190501)', () => {
+  it('lets a United Kingdom mobile through however it is written', () => {
+    for (const mobile of [
+      '07700 900123',
+      '+44 7700 900123',
+      '7700 900123',
+      '0044 7700 900123',
+      '+44 (0)7700 900123',
+    ]) {
+      expect(serverRefusesMobile(mobile)).toBe(false);
+    }
+  });
+
+  it('refuses only the landline and what is no number at all', () => {
+    expect(serverRefusesMobile(SERVER_REFUSED_MOBILE)).toBe(true);
+    expect(serverRefusesMobile('+44 1632 960000')).toBe(true);
+    expect(serverRefusesMobile('')).toBe(false);
   });
 });

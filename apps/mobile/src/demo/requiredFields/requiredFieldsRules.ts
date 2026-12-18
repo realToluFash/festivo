@@ -229,11 +229,12 @@ export const SERVER_REFUSED_MOBILE = '01632 960000';
 export const MOBILE_REFUSED =
   'That is not a mobile number for United Kingdom. Check it and try again.';
 
-/** The demo stands in for the server's number check: a United Kingdom mobile number has 11 digits from its 0. */
+/** The demo stands in for the server's number check: past +44 or its 0, a United Kingdom mobile number is 10 digits from 7. */
 export function serverRefusesMobile(mobile: string): boolean {
   const digits = mobile.replace(/\D/g, '');
+  const national = digits.replace(/^(00)?44/, '').replace(/^0/, '');
 
-  return digits !== '' && !(digits.length === 11 && digits.startsWith('07'));
+  return digits !== '' && !(national.length === 10 && national.startsWith('7'));
 }
 
 export function guestCheck(draft: GuestDraft): Check {
