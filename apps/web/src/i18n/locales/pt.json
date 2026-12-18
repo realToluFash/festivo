@@ -9129,7 +9129,7 @@
     "noticeTextUses_other": "Este SMS usa {{count, number}} créditos.",
     "noticeTextUses_many": "Este SMS usa {{count, number}} de créditos.",
     "tellNowBy": "Avisar agora por:",
-    "orTellNowBy": "Or tell them now by:",
+    "orTellNowBy": "Ou avisar agora por:",
     "tellNowAs": "Avisar agora por {{channel}}",
     "noOtherChannel": "Não há outro canal disponível para avisar agora. A pessoa convidada verá a resposta quando voltar a abrir a sua página.",
     "whatsAppWaitsUntil": "A mensagem de WhatsApp será enviada às {{time}}, hora local da pessoa convidada.",
