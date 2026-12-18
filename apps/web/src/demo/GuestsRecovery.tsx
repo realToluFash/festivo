@@ -3,12 +3,10 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'rea
 import { useLater } from '../useLater.ts';
 import { Amber } from '../routes/app/events/Amber.tsx';
 import { GuestEditRecoveryPanel } from '../routes/app/events/GuestEditRecoveryPanel.tsx';
-import { type Guest, type Values, languageName, phoneShown, valuesOf } from './guests.ts';
-import { Pair, Pill } from './GuestsParts.tsx';
+import { type Guest, type Values, valuesOf } from './guests.ts';
+import { Differ, Pair, Pill } from './GuestsParts.tsx';
 import { GW } from './guestsWords.ts';
-import { NW, needsChips } from './guestNeeds.ts';
-import { GGW, type GuestGroup, groupNameOf } from './guestGroups.ts';
-import { HW } from './guestHousehold.ts';
+import type { GuestGroup } from './guestGroups.ts';
 import {
   type Elsewhere,
   type Field,
@@ -20,51 +18,6 @@ import {
 } from './erasedRecovery.ts';
 
 const LOAD_MS = 900;
-
-export const LABELS: Record<Field, string> = {
-  name: GW.fullName,
-  greetAs: GW.greetAs,
-  email: GW.emailAddress,
-  mobile: GW.mobileNumber,
-  language: GW.language,
-  needs: NW.needs,
-  group: GGW.group,
-  household: HW.invitedAsHousehold,
-};
-
-export function shown(values: Values, field: Field, groups: readonly GuestGroup[]): string {
-  const value = (() => {
-    switch (field) {
-      case 'mobile':
-        return values.number.trim() === '' ? '' : phoneShown(values);
-      case 'language':
-        return languageName(values.language) ?? GW.notSet;
-      case 'needs':
-        return needsChips(values.needs)
-          .map((chip) => chip.word)
-          .join(', ');
-      case 'group':
-        return values.group == null
-          ? ''
-          : 'name' in values.group
-            ? values.group.name
-            : (groupNameOf(groups, values.group.id) ?? '');
-      case 'household':
-        return values.household ? HW.on : HW.off;
-      default:
-        return values[field];
-    }
-  })();
-
-  return value.trim() === '' ? GW.none : value;
-}
-
-export function namesOf(values: Values, ids: readonly string[]): string {
-  return values.companions
-    .filter((one) => one.id != null && ids.includes(one.id))
-    .map((one) => one.name)
-    .join(', ');
-}
 
 /** sc-188765: Save refused 409 guest_erased, Edit kept open and the draft replayed onto the latest guest. */
 export function useErasedRecovery({
@@ -167,34 +120,13 @@ export function useErasedRecovery({
         )}
         {latest != null && asking && (
           <Amber title={GW.conflict} focusKey="conflict">
-            <dl className="gs-differ">
-              {differs.map((field) => (
-                <div key={field} className="gs-differ-field">
-                  <dt>{LABELS[field]}</dt>
-                  <dd>
-                    <span className="gs-who">{GW.theirs}</span>
-                    {shown(latest, field, groups)}
-                  </dd>
-                  <dd>
-                    <span className="gs-who">{GW.yours}</span>
-                    {shown(values, field, groups)}
-                  </dd>
-                </div>
-              ))}
-              {renamed.length > 0 && (
-                <div className="gs-differ-field">
-                  <dt>{GW.companions}</dt>
-                  <dd>
-                    <span className="gs-who">{GW.theirs}</span>
-                    {namesOf(latest, renamed)}
-                  </dd>
-                  <dd>
-                    <span className="gs-who">{GW.yours}</span>
-                    {namesOf(values, renamed)}
-                  </dd>
-                </div>
-              )}
-            </dl>
+            <Differ
+              latest={latest}
+              values={values}
+              differs={differs}
+              renamed={renamed}
+              groups={groups}
+            />
             <p className="gs-amber-line">{GW.erasedConflictLine}</p>
             <Pair>
               <Pill

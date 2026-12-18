@@ -3,11 +3,10 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useLater } from '../useLater.ts';
 import { Amber } from '../routes/app/events/Amber.tsx';
 import { type EditStart, type Guest, type Values, valuesOf } from './guests.ts';
-import { Pair, Pill } from './GuestsParts.tsx';
+import { Differ, Pair, Pill } from './GuestsParts.tsx';
 import { GW } from './guestsWords.ts';
 import type { GuestGroup } from './guestGroups.ts';
-import { type Elsewhere, type Field, latestOf } from './erasedRecovery.ts';
-import { LABELS, namesOf, shown } from './GuestsRecovery.tsx';
+import { type Elsewhere, latestOf } from './erasedRecovery.ts';
 import {
   type Compared,
   type Refresh,
@@ -69,6 +68,7 @@ export function useStaleRefresh({
     const latest = valuesOf(latestGuest);
 
     setStale(pending.then ?? null);
+    fails.current = pending.then?.fails ?? 0;
     setRefresh(null);
     if (erasedSince(at.base, latest)) {
       recover(pending.elsewhere);
@@ -121,8 +121,6 @@ export function useStaleRefresh({
     });
   }
 
-  const rows: readonly Field[] = asked?.differs ?? [];
-
   return {
     refused,
     held: refresh != null || asked != null || busy,
@@ -154,34 +152,13 @@ export function useStaleRefresh({
         )}
         {asked != null && (
           <Amber title={GW.conflict} focusKey="conflict">
-            <dl className="gs-differ">
-              {rows.map((field) => (
-                <div key={field} className="gs-differ-field">
-                  <dt>{LABELS[field]}</dt>
-                  <dd>
-                    <span className="gs-who">{GW.theirs}</span>
-                    {shown(asked.latest, field, groups)}
-                  </dd>
-                  <dd>
-                    <span className="gs-who">{GW.yours}</span>
-                    {shown(values, field, groups)}
-                  </dd>
-                </div>
-              ))}
-              {asked.renamed.length > 0 && (
-                <div className="gs-differ-field">
-                  <dt>{GW.companions}</dt>
-                  <dd>
-                    <span className="gs-who">{GW.theirs}</span>
-                    {namesOf(asked.latest, asked.renamed)}
-                  </dd>
-                  <dd>
-                    <span className="gs-who">{GW.yours}</span>
-                    {namesOf(values, asked.renamed)}
-                  </dd>
-                </div>
-              )}
-            </dl>
+            <Differ
+              latest={asked.latest}
+              values={values}
+              differs={asked.differs}
+              renamed={asked.renamed}
+              groups={groups}
+            />
             <p className="gs-amber-line">{GW.conflictLine}</p>
             <Pair>
               <Pill

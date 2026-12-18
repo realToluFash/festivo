@@ -25,7 +25,7 @@ export function erasedSince(opened: Values, latest: Values): boolean {
   return latest.companions.some((one) => one.erased === true && !was.has(one.id));
 }
 
-/** sc-3773's comparison: each field the host changed that the latest guest holds differently, and each surviving place the host renamed that it names differently. */
+/** sc-3773's comparison: each field the host changed that the latest guest holds differently, and each surviving place the host renamed that it names differently. The product's ordinary 412 (`GuestColumn.tsx` `differs`), not the both-changed rule `recoverDraft` uses for a 409. */
 export function compared(draft: Values, opened: Values, latest: Values): Compared {
   const was = new Map(opened.companions.map((one) => [one.id, one.name.trim()]));
   const now = new Map(latest.companions.map((one) => [one.id, one]));
