@@ -1,0 +1,55 @@
+# sc-185431: the app demo's unconfirmed-cancel states (sc-185392) at ${ORIENT}; screenshots <state>-${LAYOUT}-status, and -settled for the three that settle.
+appId: host.exp.Exponent
+---
+- waitForAnimationToEnd: { timeout: 5000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedEs
+- waitForAnimationToEnd: { timeout: 6000 }
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedEs
+- extendedWaitUntil: { visible: 'zz-settle-never-shown', timeout: 1500, optional: true }
+- extendedWaitUntil:
+    { visible: { id: 'messages.cancelUnconfirmed' }, timeout: 15000, optional: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: unconfirmedEs-${LAYOUT}-status
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedFr
+- extendedWaitUntil: { visible: 'zz-settle-never-shown', timeout: 1500, optional: true }
+- extendedWaitUntil:
+    { visible: { id: 'messages.cancelUnconfirmed' }, timeout: 15000, optional: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: unconfirmedFr-${LAYOUT}-status
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedPt
+- extendedWaitUntil: { visible: 'zz-settle-never-shown', timeout: 1500, optional: true }
+- extendedWaitUntil:
+    { visible: { id: 'messages.cancelUnconfirmed' }, timeout: 15000, optional: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: unconfirmedPt-${LAYOUT}-status
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedCancelled
+- extendedWaitUntil: { visible: 'zz-settle-never-shown', timeout: 1500, optional: true }
+- extendedWaitUntil:
+    { visible: { id: 'messages.cancelUnconfirmed' }, timeout: 15000, optional: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: unconfirmedCancelled-${LAYOUT}-status
+- extendedWaitUntil:
+    { notVisible: { id: 'messages.cancelUnconfirmed' }, timeout: 12000, optional: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: unconfirmedCancelled-${LAYOUT}-settled
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedReread
+- extendedWaitUntil: { visible: 'zz-settle-never-shown', timeout: 1500, optional: true }
+- extendedWaitUntil:
+    { visible: { id: 'messages.cancelUnconfirmed' }, timeout: 15000, optional: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: unconfirmedReread-${LAYOUT}-status
+- extendedWaitUntil:
+    { notVisible: { id: 'messages.cancelUnconfirmed' }, timeout: 12000, optional: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: unconfirmedReread-${LAYOUT}-settled
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedWent
+- extendedWaitUntil: { visible: 'zz-settle-never-shown', timeout: 1500, optional: true }
+- extendedWaitUntil:
+    { visible: { id: 'messages.cancelUnconfirmed' }, timeout: 15000, optional: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: unconfirmedWent-${LAYOUT}-status
+- extendedWaitUntil:
+    { notVisible: { id: 'messages.cancelUnconfirmed' }, timeout: 12000, optional: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: unconfirmedWent-${LAYOUT}-settled
