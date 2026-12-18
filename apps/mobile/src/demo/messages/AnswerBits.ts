@@ -37,3 +37,8 @@ export function answerBits(answer: Answer, reader: string): Bit[] {
 export function guestWhereWord(where: Where): string {
   return where === 'page' ? W.onGuestPage : CHANNEL_WORD[where];
 }
+
+/** A row's preview of a host's answer: where it went and its first line, with no sender added (sc-3976, 18 Dec). */
+export function answerPreview(answer: Pick<Answer, 'text'>): string {
+  return say.where(W.onGuestPage, answer.text.split('\n', 1)[0] ?? answer.text);
+}

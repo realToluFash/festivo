@@ -64,7 +64,7 @@ import { STW } from './SoirelyStop.ts';
 import { addressesHidden, caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
-import { guestWhereWord } from './AnswerBits.ts';
+import { answerPreview, guestWhereWord } from './AnswerBits.ts';
 import { AW } from './AutomaticModel.ts';
 import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
@@ -289,7 +289,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     title: name,
     line:
       answer != null
-        ? say.where(W.onGuestPage, say.you(answer.text))
+        ? answerPreview(answer)
         : again != null
           ? say.where(where, again)
           : (tap?.line ?? say.where(where, asked)),

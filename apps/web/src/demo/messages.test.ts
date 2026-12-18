@@ -211,6 +211,21 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(sectionsOf(seedOf('first'), GROUPS).needs).toEqual([]);
   });
 
+  it('previews a host’s answer as the guest’s page and its first line, with no You: (sc-3976, 18 Dec)', () => {
+    const answered = seedOf('answered');
+    const ines = answered.answers.ines?.[0];
+    const twoLines = {
+      ...answered,
+      answers: { ines: [{ ...ines!, text: 'Of course.\nSee you Thursday.' }] },
+    };
+
+    expect(rowOf(answered, 'ines', GROUPS).line).toBe(
+      'On the guest’s page · Of course. We will set a place for your son at your table.',
+    );
+    expect(rowOf(twoLines, 'ines', GROUPS).line).toBe('On the guest’s page · Of course.');
+    expect(rowOf(answered, 'ines', GROUPS).line).not.toContain('You:');
+  });
+
   it('counts sc-3976’s waiting and not matched for the sidebar, and a match makes a guest wait', () => {
     expect(waitingLine(seedOf('inUse'))).toEqual({
       line: '3 waiting · 1 not matched',
