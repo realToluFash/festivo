@@ -25,8 +25,8 @@ Maestro needs a Java runtime. `java -version` failing means
 ## A TalkBack pass
 
 Two adb commands defeat a TalkBack pass: `uiautomator dump` (and so `maestro hierarchy`)
-turns TalkBack off, and `input tap` skips touch exploration, so focus never moves. Drive and
-read it with the harness instead, which keeps TalkBack on:
+turns TalkBack off or resets its focus, and `input tap` skips touch exploration, so focus
+never moves. Drive and read it with the harness instead, which keeps TalkBack on:
 
 ```sh
 node .qa/bin/qa-env.mjs talkback touch <x> <y>   # explore by touch: focus moves to what is there
@@ -34,6 +34,9 @@ node .qa/bin/qa-env.mjs talkback double-tap      # activate what has focus
 node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes left
 node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
 ```
+
+`talkback touch` takes the point as the screen shows it, and turns it itself on a tablet on its
+side such as Soirely_QA2_Tablet.
 
 `said` prints nothing until TalkBack logs its speech, which it does not at its default level.
 Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
