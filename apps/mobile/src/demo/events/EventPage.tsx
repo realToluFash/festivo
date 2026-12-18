@@ -76,6 +76,7 @@ import {
   editOf,
   hostsRow,
   instantOf,
+  readableSampleOf,
   manageOf,
   needsName,
   scheduleLocked,
@@ -84,14 +85,7 @@ import {
 import { seedFinalNumbers } from './FinalNumbers.ts';
 import { comingUpShows, seedRunOfShow, stepless } from './LiveOneDay.ts';
 import { ComingUpPart, KeepsHeight } from './LiveOneDayParts.tsx';
-import {
-  type AreaKey,
-  DINER,
-  type SampleEvent,
-  TYPE_WORDS,
-  currencyWords,
-  sampleEvent,
-} from './EventsSample.ts';
+import { type AreaKey, DINER, type SampleEvent, TYPE_WORDS, sampleEvent } from './EventsSample.ts';
 import { LIVE, W, say } from './EventsWords.ts';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { NOTE_WORDS, WIDE_NOTE } from './ArrivalNote.ts';
@@ -191,6 +185,7 @@ import { editsIn, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 import { useDraftMessage } from '../assistant/DraftState.tsx';
 import { type Fields, composerFields, fillActions } from '../assistant/draftMessageModel.ts';
+import { currencyShown } from './readableLabels.ts';
 
 type Mute = 'ok' | 'notLoaded' | 'notSaved';
 
@@ -248,7 +243,7 @@ function startEvent(
   if (state === 'noteNoVenue') return { ...event, venue: null };
   if (state === 'noteWide') return { ...event, arrivalNote: WIDE_NOTE };
 
-  return state === 'photo' ? { ...event, photo: true } : event;
+  return state === 'photo' ? { ...event, photo: true } : readableSampleOf(event, state);
 }
 
 function deleteStart(state: EventDemoState | null): DeleteStart | null {
@@ -1384,7 +1379,7 @@ function Details({
         { part: 'type', title: TYPE_WORDS[shown.type], line: W.type, opens: edits },
         {
           part: 'currency',
-          title: currencyWords(shown.currency),
+          title: currencyShown(shown.currency) ?? W.currencyBlank,
           line: W.currency,
           opens: edits,
           after: last,
