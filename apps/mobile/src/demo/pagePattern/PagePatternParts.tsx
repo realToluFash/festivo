@@ -276,7 +276,12 @@ function LabelThenValue({ label, value }: { label: string; value: string }) {
 export function PatternField({ label, help }: { label: string; help: string }) {
   return (
     <Field label={label} help={help} helpInHint>
-      <TextField accessibilityHint={help} style={styles.input} testID="demo.pattern.field" />
+      <TextField
+        accessibilityLabel={label}
+        accessibilityHint={help}
+        style={styles.input}
+        testID="demo.pattern.field"
+      />
     </Field>
   );
 }
