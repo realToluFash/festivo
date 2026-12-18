@@ -1,0 +1,42 @@
+# sc-188083: the delivery label under a page-only answer to one guest (guest id ${GUEST}) on ${EV}, then the group message's (message id ${GROUP}) label beside it. ${SHOT} names the screenshots; ${ORIENT} is PORTRAIT or LANDSCAPE_LEFT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- tapOn:
+    id: 'messages\.new\.back'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.row\..*${GUEST}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages\.row\..*${GUEST}'
+    centerElement: true
+- tapOn:
+    id: 'messages\.row\..*${GUEST}'
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.onGuestPage}}.*'
+    timeout: 15000
+- takeScreenshot: ${SHOT}-answer
+- tapOn:
+    id: 'messages\.conversation\.back'
+    optional: true
+- tapOn:
+    id: 'messages\.new\.back'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.row\..*${GROUP}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages\.row\..*${GROUP}'
+    centerElement: true
+- tapOn:
+    id: 'messages\.row\..*${GROUP}'
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.onTheirPage}}.*'
+    timeout: 15000
+- takeScreenshot: ${SHOT}-group
