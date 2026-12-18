@@ -15,7 +15,7 @@ import {
 } from './MessagesModel.ts';
 import { EVENT, HOSTS, READER } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
-import { answerBits } from './AnswerBits.ts';
+import { answerBits, guestWhereWord } from './AnswerBits.ts';
 import {
   NOTICE_STATES,
   addressesHidden,
@@ -294,6 +294,14 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       say.byAt(READER, '09:20'),
       say.seenAt('09:31'),
     ]);
+  });
+
+  it('names the guest’s page under a message from it, as the product does', () => {
+    const ines = guestOf(startOf(null, false), 'ines');
+
+    expect(ines.asked.where).toBe('page');
+    expect(guestWhereWord(ines.asked.where)).toBe('On the guest’s page');
+    expect(guestWhereWord('wa')).toBe('WhatsApp');
   });
 
   it('leaves an answer no channel told in Done with neither triage action', () => {

@@ -1,4 +1,5 @@
 import type { Answer } from './MessagesModel.ts';
+import type { Where } from './MessagesSample.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { tellsOfAnswer } from './NoticeStates.ts';
 import type { Bit } from './Stream.tsx';
@@ -30,4 +31,9 @@ export function answerBits(answer: Answer, reader: string): Bit[] {
     ...(tellsOfAnswer(answer) ? [noticeBit(answer)] : []),
     { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
   ];
+}
+
+/** Where a guest wrote from, as the line under their words and on their row says it. */
+export function guestWhereWord(where: Where): string {
+  return where === 'page' ? W.onGuestPage : CHANNEL_WORD[where];
 }
