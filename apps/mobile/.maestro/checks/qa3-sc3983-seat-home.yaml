@@ -1,0 +1,14 @@
+# sc-3983: Seating open, then the app sent to the background, so the next foreground refreshes it. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+- takeScreenshot: seat-before-home
+- pressKey: Home
