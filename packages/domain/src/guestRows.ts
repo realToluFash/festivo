@@ -32,6 +32,10 @@ export function repliedKey(
       return `${prefix}FromWhatsAppButton`;
     case 'whatsAppLink':
       return `${prefix}FromWhatsAppLink`;
+    case 'whatsAppReminderButton':
+      return `${prefix}FromWhatsAppReminderButton`;
+    case 'whatsAppReminderLink':
+      return `${prefix}FromWhatsAppReminderLink`;
     default:
       return guest.fromEmailLink === true ? `${prefix}FromEmailLink` : prefix;
   }

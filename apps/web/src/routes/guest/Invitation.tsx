@@ -7,6 +7,7 @@ import {
   type GuestPage,
   type GuestPagePhase,
   type MealCourse,
+  type WhatsAppAnswerLink,
   type WhatsAppShown,
   realtimeTopic,
 } from '@soirely/api-client';
@@ -304,11 +305,13 @@ function focused(): { on: string | null; was: Element } | null {
 }
 
 /** The guest's own page in A · The cover card (sc-1526). Opening it records nothing; only an answer sent does (sc-1439). */
-export function Invitation({ fromWhatsApp = false }: { fromWhatsApp?: boolean }) {
+export function Invitation({ fromWhatsApp = null }: { fromWhatsApp?: WhatsAppAnswerLink | null }) {
   const token = useOutletContext<string>();
   const [search] = useSearchParams();
   const [linked] = useState(() =>
-    fromWhatsApp ? 'coming' : (GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null),
+    fromWhatsApp != null
+      ? 'coming'
+      : (GUEST_ANSWERS.find((one) => one === search.get('answer')) ?? null),
   );
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -489,14 +492,15 @@ export function Card({
   token,
   first,
   linked = null,
-  whatsAppLink = false,
+  whatsAppLink = null,
   preview = null,
 }: {
   token: string;
   first: GuestPage;
   /** The answer an answer link in the invitation email carries (sc-1291): chosen, and recorded only once confirmed. */
   linked?: GuestAnswer | null;
-  whatsAppLink?: boolean;
+  /** The WhatsApp Yes button it was opened from, invitation's or reminder's (sc-46343, sc-187551): Coming chosen, and its source recorded only once sent. */
+  whatsAppLink?: WhatsAppAnswerLink | null;
   preview?: { onClose: () => void } | null;
 }) {
   const { t } = useTranslation();
@@ -631,10 +635,10 @@ export function Card({
         companions,
         me == null ? null : needsOf(me),
         unnamed,
-        link && !whatsAppLink,
+        link && whatsAppLink == null,
         whatsApp,
         household && answer !== 'maybe' ? coming && party.own : null,
-        link && whatsAppLink,
+        link ? whatsAppLink : null,
       )
       .then(
         (next) => {

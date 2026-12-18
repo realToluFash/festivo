@@ -226,7 +226,8 @@ export interface Guest {
   askAgain?: HostAskAgain | null;
   /** A reply confirmed from one of the invitation email's answer links (sc-1291); false for any other, and absent reads as false. */
   fromEmailLink?: boolean;
-  whatsAppReplySource?: 'whatsAppButton' | 'whatsAppLink';
+  /** Which WhatsApp answer gave the reply: the invitation's (sc-46343) or the reminder's (sc-187551), by quick reply or by its Coming link; absent for any other. */
+  whatsAppReplySource?: WhatsAppReplySource;
   /** A reply a host recorded for them (sc-3787): who, and how the guest told them; null for the guest's own, and absent reads as null. */
   replyRecorded?: GuestReplyRecorded | null;
   /** Added at the door with a name and nothing else (sc-1454): their reply reads Walk-in. */
@@ -242,6 +243,21 @@ export interface Guest {
 }
 
 /** How a guest told the host who recorded their reply (sc-3787). */
+export const WHATSAPP_REPLY_SOURCES = [
+  'whatsAppButton',
+  'whatsAppLink',
+  'whatsAppReminderButton',
+  'whatsAppReminderLink',
+] as const;
+export type WhatsAppReplySource = (typeof WHATSAPP_REPLY_SOURCES)[number];
+
+/** The WhatsApp Yes button a guest page was opened from, which a Coming sent from it records as its source. */
+export type WhatsAppAnswerLink = 'invitation' | 'reminder';
+
+function isWhatsAppReplySource(value: unknown): value is WhatsAppReplySource {
+  return WHATSAPP_REPLY_SOURCES.some((one) => one === value);
+}
+
 export type GuestReplyHow = 'phone' | 'inPerson' | 'message' | 'other';
 export const GUEST_REPLY_HOWS: readonly GuestReplyHow[] = ['phone', 'inPerson', 'message', 'other'];
 
@@ -1076,8 +1092,7 @@ export function asGuest(value: unknown): Guest | null {
     askAgain: reply === 'maybe' ? asHostAskAgain(row.askAgain) : null,
     replyRecorded: reply === 'noReply' ? null : asRecorded(row.replyRecorded),
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
-    ...(reply !== 'noReply' &&
-    (row.replySource === 'whatsAppButton' || row.replySource === 'whatsAppLink')
+    ...(reply !== 'noReply' && isWhatsAppReplySource(row.replySource)
       ? { whatsAppReplySource: row.replySource }
       : {}),
     walkIn: row.walkIn === true,
