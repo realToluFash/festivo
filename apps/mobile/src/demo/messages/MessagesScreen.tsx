@@ -49,7 +49,7 @@ import { Bell } from '../settings/Frame.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
-import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx';
+import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { MiniComposer } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { KeysClear } from './KeysClear.tsx';
@@ -78,6 +78,7 @@ import {
   resultOf,
   awaySaidAtOpen,
   isAway,
+  sameOpen,
   sectionsOf,
   spokenAt,
   toChip,
@@ -152,6 +153,13 @@ const CLOSED_WORDS: Record<Closed, string> = {
 
 export function badgeFor(m: Messages): AreaBadge | null {
   return badgeShown(m);
+}
+
+function litRow(m: Messages): string | null {
+  const { top, needs, scheduled, done } = sectionsOf(m);
+  const lit = [...top, ...needs, ...scheduled, ...done].find((id) => sameOpen(m, id));
+
+  return lit == null ? null : rowName(lit);
 }
 
 /** Messages B in the event: the list and a conversation pushed over it on the phone, the two side by side on the iPad. */
@@ -328,6 +336,17 @@ export function MessagesScreen({
     },
     [],
   );
+  const listPane = useRef<ScrollViewInstance>(null);
+  const startRow = useRef(litRow(m));
+  useEffect(() => {
+    const name = startRow.current;
+    if (name == null || phone) return undefined;
+    const frame = requestAnimationFrame(() =>
+      bringIntoView(refs.current[`row.${name}`], listPane.current, tokens.spaceLg, false),
+    );
+
+    return () => cancelAnimationFrame(frame);
+  }, [phone]);
   const from = (key: string) => {
     opener.current = refs.current[key] ?? null;
   };
@@ -1229,6 +1248,7 @@ export function MessagesScreen({
           {banners != null && <View style={styles.across}>{banners}</View>}
           <View style={[styles.panes, !landscape && styles.panesUp]}>
             <ScrollView
+              ref={listPane}
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
               contentContainerStyle={styles.listBody}
               showsVerticalScrollIndicator={false}
