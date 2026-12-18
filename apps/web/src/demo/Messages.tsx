@@ -529,10 +529,11 @@ function Messages({
   const back = inbox.followRefused != null && inbox.parkingBack === true;
 
   const onBack = useEffectEvent(() => {
-    const held = document.activeElement?.getAttribute('data-focus') === FOLLOW_REFUSED_FOCUS;
+    const held = document.activeElement?.getAttribute('data-focus');
 
     act({ kind: 'followRestored' });
-    if (held) focus('body');
+    if (held === FOLLOW_REFUSED_FOCUS) focus('body');
+    else if (held === 'row:parking') focus('row:parking');
   });
 
   useEffect(() => {
