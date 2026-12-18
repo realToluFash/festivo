@@ -137,6 +137,7 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
       },
       reset: async () => LINKS[1]!,
       openInApp: async () => {
+        if (state === 'subscribeNoApp') throw new Error();
         setFeed(false);
         tell(CW.openApp);
       },

@@ -84,6 +84,7 @@ export const CALENDAR_STATES = [
   'subscribeRefused',
   'subscribeLoading',
   'subscribeUnreadable',
+  'subscribeNoApp',
   'resetLink',
   'needsMenu',
   'needsMonth',
@@ -152,6 +153,7 @@ export function startOf(state: CalendarState | null, today: string): Start {
     case 'subscribe':
     case 'subscribeLoading':
     case 'subscribeUnreadable':
+    case 'subscribeNoApp':
       return { ...start, feed: 'panel' };
     case 'subscribeRefused':
       return { ...start, feed: 'refused' };
