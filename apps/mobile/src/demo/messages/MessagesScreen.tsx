@@ -51,7 +51,7 @@ import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { MiniComposer } from './Composers.tsx';
-import { ConversationBar } from './ConversationBar.tsx';
+import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
@@ -1472,7 +1472,7 @@ function PhoneConversation({
         narrow != null && [styles.narrow, { width: narrow }],
       ]}
     >
-      <ConversationBar
+      <PhoneBar
         title={parts.title}
         onBack={onBack}
         backLabel={backLabel}
