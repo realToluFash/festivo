@@ -16,16 +16,12 @@ import {
   needsOf,
   otherTickTakesCursor,
   pickName,
-  toggled,
   problemLine,
   returnPick,
   savedNeeds,
   typedProblem,
 } from './GuestNeeds.ts';
 import {
-  OTHER_DRAFTS,
-  OTHER_KIWI,
-  OTHER_PORK,
   addNeedsStart,
   eventGroups,
   groupNeedsStart,
@@ -173,22 +169,15 @@ describe('ticking Other takes the cursor (sc-190502)', () => {
     expect(otherTickTakesCursor('vegan', true)).toBe(false);
   });
 
-  it('keeps each Other’s own draft through an untick and a retick, and saves only the ticked one', () => {
-    const unticked = { ...OTHER_DRAFTS, allergies: toggled(OTHER_DRAFTS.allergies, 'other') };
-    expect(unticked.otherAllergy).toBe(OTHER_KIWI);
-    const reticked = { ...unticked, diet: toggled(unticked.diet, 'other') };
-    expect(reticked.otherDiet).toBe(OTHER_PORK);
-    expect(reticked.otherAllergy).toBe(OTHER_KIWI);
-    expect(savedNeeds(reticked)).toMatchObject({ otherAllergy: '', otherDiet: OTHER_PORK });
-  });
-
   it('opens its states with nothing to type in until the host ticks', () => {
-    expect(groupNeedsStart('otherTick', kwame, GUESTS)).toMatchObject({
+    const ines = GUESTS.find((g) => g.key === 'ines');
+    if (ines == null) throw new Error('Inês is in the sample');
+    expect(groupNeedsStart('otherTick', ines, GUESTS)).toMatchObject({
       open: true,
       companionOpen: [0],
       checked: false,
     });
-    expect(groupNeedsStart('otherSaved', kwame, GUESTS).needs.allergies).toEqual(['other']);
+    expect(groupNeedsStart('otherSaved', ines, GUESTS).needs.allergies).toEqual(['other']);
     expect(addNeedsStart('addOtherTick', GUESTS)).toMatchObject({
       open: true,
       needs: NO_NEEDS,

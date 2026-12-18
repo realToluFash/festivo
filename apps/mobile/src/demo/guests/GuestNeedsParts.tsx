@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -8,7 +8,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { Field, FieldError, TextField, focusChecked } from '../../components/Field.tsx';
+import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
@@ -36,7 +36,6 @@ import {
   lengthOf,
   needsChips,
   needsHeadLine,
-  otherTickTakesCursor,
   type GroupPick,
   pickName,
   problemLine,
@@ -46,6 +45,7 @@ import {
 } from './GuestNeeds.ts';
 import { type GroupNeedsStart, shownProblem } from './GuestNeedsStart.ts';
 import { W } from './GuestsWords.ts';
+import { useOtherCursor } from './useOtherCursor.ts';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
@@ -508,13 +508,7 @@ function NeedsGroup<T extends string>({
   const otherOn = ticked.includes('other' as T);
   const ownField = useRef<TextInputInstance>(null);
   const field = otherRef ?? ownField;
-  const cursorOwed = useRef(false);
-
-  useEffect(() => {
-    if (!otherOn || !cursorOwed.current) return;
-    cursorOwed.current = false;
-    focusChecked(field);
-  }, [otherOn, field]);
+  const tick = useOtherCursor(otherOn, field, onTick);
 
   return (
     <View style={styles.group}>
@@ -540,10 +534,7 @@ function NeedsGroup<T extends string>({
               label={nameOf(code)}
               group={title}
               on={ticked.includes(code)}
-              onPress={() => {
-                cursorOwed.current = otherTickTakesCursor(code, otherOn);
-                onTick(code);
-              }}
+              onPress={() => tick(code)}
               testID={`${testID}.${code}`}
             />
           </View>
