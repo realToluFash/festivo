@@ -1,0 +1,24 @@
+# sc-182518 qa2: Guest details of ${GUEST} in ${EVENT}, the dated reply source line, then the conversation with them.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=guests&guest=${GUEST}
+- extendedWaitUntil:
+    visible:
+      text: '.*WhatsApp.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: details
+- scroll
+- extendedWaitUntil:
+    visible:
+      text: '.*WhatsApp.*'
+    timeout: 10000
+- takeScreenshot: details-scrolled
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=messages&message=guest:${GUEST}
+- extendedWaitUntil:
+    visible:
+      text: '.*WhatsApp.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: conversation
