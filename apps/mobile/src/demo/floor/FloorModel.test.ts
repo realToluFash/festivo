@@ -186,8 +186,8 @@ describe('a table’s view', () => {
 
   it('reads each started tray, Paused on a paused one', () => {
     expect(t2.trays.map(trayLine)).toEqual([
-      'Bisi Lawal · 2 plates · Dishing',
-      'Tomi Ade · 2 plates · Checked',
+      'Grace Okon · 2 plates · Dishing',
+      'Funmi Bakare · 2 plates · Checked',
     ]);
     expect(t2.trays.map((t) => t.paused)).toEqual([false, true]);
   });
@@ -203,7 +203,7 @@ describe('a table’s view', () => {
   });
 
   it('says who is on it, or that nobody is', () => {
-    expect(onItLine(f, t2)).toBe('On it · Section B · Tomi Ade, Bisi Lawal');
+    expect(onItLine(f, t2)).toBe('On it · Section B · Funmi Bakare, Grace Okon');
     expect(onItLine(f, at(f, 'Table 7'))).toBe('On it · Section C · Nobody on it');
   });
 
@@ -403,7 +403,7 @@ describe('live and offline', () => {
   it('names who changed the guest first in the Not sent card, until dismissed', () => {
     const f = floorSeed('notSent');
     expect(f.notSent).toEqual([
-      'Ada Obi is now Served, marked by Tomi Ade.',
+      'Ada Obi is now Served, marked by Funmi Bakare.',
       'Too late to undo: 2 minutes had passed.',
     ]);
     expect(dismissNotSent(f).notSent).toEqual([]);

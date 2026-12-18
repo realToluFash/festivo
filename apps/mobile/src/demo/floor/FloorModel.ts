@@ -2,7 +2,7 @@ export const NOW = '21:04';
 export const ROOM_COURSE = 'Mains';
 export const EVENT = 'Adaeze & Tunde’s wedding';
 export const LEAD = 'Ifeoma Nduka';
-export const ME = 'Bisi Lawal';
+export const ME = 'Grace Okon';
 export const UNDO_MINUTES = 2;
 
 export type OrderStage = 'To serve' | 'Dishing' | 'Checked' | 'On its way' | 'Served';
@@ -300,7 +300,7 @@ function table2(): Place {
     ],
     [
       { waiter: ME, plates: 2, stage: 'Dishing', paused: false },
-      { waiter: 'Tomi Ade', plates: 2, stage: 'Checked', paused: true },
+      { waiter: 'Funmi Bakare', plates: 2, stage: 'Checked', paused: true },
     ],
   );
 }
@@ -467,7 +467,7 @@ export function samplePlaces(): Place[] {
         ...many(1, 'Served', ['Hassan Bello', 'Eno Bassey', 'Lami Musa']),
         ...many(4, 'Dishing', ['Gozie Obi', null, 'Tolu Ade']),
       ],
-      [{ waiter: 'Grace Udo', plates: 3, stage: 'Dishing', paused: false }],
+      [{ waiter: 'Bisi Lawal', plates: 3, stage: 'Dishing', paused: false }],
     ),
     place(
       'Table 5',
@@ -490,13 +490,13 @@ export function samplePlaces(): Place[] {
 }
 
 function sectionsFor(state: FloorState): Sections {
-  const s: Sections = { A: ['Mei Chen'], B: ['Tomi Ade', ME], C: [], D: ['Grace Udo'] };
-  if (state === 'asWell') s.D = ['Grace Udo', ME];
+  const s: Sections = { A: ['Mei Chen'], B: ['Funmi Bakare', ME], C: [], D: ['Bisi Lawal'] };
+  if (state === 'asWell') s.D = ['Bisi Lawal', ME];
   if (state === 'moved') {
-    s.B = ['Tomi Ade'];
-    s.D = ['Grace Udo', ME];
+    s.B = ['Funmi Bakare'];
+    s.D = ['Bisi Lawal', ME];
   }
-  if (state === 'noSection' || state === 'manage') s.B = ['Tomi Ade'];
+  if (state === 'noSection' || state === 'manage') s.B = ['Funmi Bakare'];
   return s;
 }
 
@@ -560,7 +560,7 @@ export function floorSeed(state: FloorState): Floor {
     ada.held = null;
     ada.stage = 'Served';
     f.notSent = [
-      'Ada Obi is now Served, marked by Tomi Ade.',
+      'Ada Obi is now Served, marked by Funmi Bakare.',
       'Too late to undo: 2 minutes had passed.',
     ];
   }

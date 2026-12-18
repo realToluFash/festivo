@@ -135,19 +135,32 @@ const g = (name: string, diet: string | null = null): Guest => ({ name, diet });
 
 const SECTION_B: readonly Table[] = [
   {
-    name: 'Table 7',
+    name: 'Table 6',
     guests: [
-      g('Folake Adeyemi', 'Vegetarian'),
-      g('Chidi Nwosu'),
-      g('Amara Eze', 'No nuts'),
-      g('Kunle Ajayi'),
+      g('Lola Ojo'),
+      g('Chidi Eze'),
+      g('Femi Ade', 'Shellfish allergy'),
+      g('Nkem Uzo'),
+      g('Ireti Doyle'),
+      g('Bayo Sanni'),
     ],
   },
-  { name: 'Table 8', guests: [g('Ngozi Obi'), g('Seun Bakare', 'Halal'), g('Ifeoma Uche')] },
+  {
+    name: 'Table 10',
+    guests: [
+      g('Bola Ige'),
+      g('Ife Ojo'),
+      g('Sola Kuti'),
+      g('Remi Ojo'),
+      g('Nike Ade'),
+      g('Tobi Eko'),
+      g('Kola Ade'),
+    ],
+  },
 ];
 
 const SECTION_C: readonly Table[] = [
-  { name: 'Table 11', guests: [g('Tolu Ade'), g('Bisi Lawal', 'Gluten free'), g('Emeka Okoro')] },
+  { name: 'Table 11', guests: [g('Tolu Ade'), g('Remi Lawson', 'Gluten free'), g('Emeka Okoro')] },
 ];
 
 const RULES =
@@ -169,7 +182,7 @@ const NIGHT: Night = {
   state: 'night',
   event: STATION_EVENT,
   linkEnds: '02:00',
-  linkEndsDay: 'Sun, Nov 29',
+  linkEndsDay: 'Sun, Nov 8',
   name: 'Grace Okon',
   station: 'Section B',
   job: 'Waiter',

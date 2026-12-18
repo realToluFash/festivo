@@ -3,7 +3,7 @@ export const AS_OF = '20:22';
 export const EVENT = 'Adaeze & Tunde’s wedding';
 export const LEAD = 'Ifeoma Nduka';
 export const WAITER = 'Bisi Lawal';
-export const OTHER = 'Grace Udo';
+export const OTHER = 'Grace Okon';
 export const MANAGER = 'Funmi Bakare';
 export const COURSE = 'Mains';
 export const COURSE_NUMBER = 3;
@@ -517,8 +517,8 @@ function table6(): RoomTable {
 export function room(): RoomTable[] {
   return [
     table(1, 'A', 8, { served: true }, null, 'Served'),
-    table(2, 'A', 8, { tray: true }, 21, 'On its way', {
-      trays: [{ waiter: 'Mei Chen', plates: 8, stage: 'On its way', paused: false }],
+    table(2, 'B', 8, { tray: true }, 21, 'On its way', {
+      trays: [{ waiter: OTHER, plates: 8, stage: 'On its way', paused: false }],
     }),
     table(3, 'A', 6, { serve: true }, 12, 'To serve', {
       requests: [
@@ -532,7 +532,7 @@ export function room(): RoomTable[] {
         },
       ],
     }),
-    table(4, 'A', 10, { kitchen: true }, null, 'Waiting on the kitchen'),
+    table(4, 'B', 10, { kitchen: true }, null, 'Waiting on the kitchen'),
     table(5, 'A', 8, { served: true }, null, 'Served', { earlier: 'Starter' }),
     table6(),
     table(7, 'B', 10, { served: true }, null, 'Served'),

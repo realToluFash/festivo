@@ -39,7 +39,7 @@ const t = (n: number) => {
 describe('the room (sc-4026)', () => {
   it('names the people on a section, or says nobody is on it', () => {
     const line = (id: string) => onItLine(SECTIONS.find((s) => s.id === id) ?? { id, people: [] });
-    expect(line('B')).toBe('Funmi Bakare, Grace Udo');
+    expect(line('B')).toBe('Funmi Bakare, Grace Okon');
     expect(line('C')).toBe('Nobody on it');
   });
 
@@ -165,8 +165,8 @@ describe('requests in the panel (sc-4026)', () => {
 
   it('moves a request somebody else closed first to Closed', () => {
     const r = roomSeed('closedFirst');
-    expect(tableOf(r, 9)?.requests.find((q) => q.id === 'blind')?.closed?.by).toBe('Grace Udo');
-    expect(r.notice.blind).toBe('Not closed. Grace Udo closed this request at 20:23.');
+    expect(tableOf(r, 9)?.requests.find((q) => q.id === 'blind')?.closed?.by).toBe('Grace Okon');
+    expect(r.notice.blind).toBe('Not closed. Grace Okon closed this request at 20:23.');
   });
 
   it('sends nothing on a blank decline', () => {
