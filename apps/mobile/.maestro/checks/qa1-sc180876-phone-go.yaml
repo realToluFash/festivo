@@ -8,3 +8,6 @@ appId: host.exp.Exponent
 - assertVisible: { id: 'going\.go\..*' }
 - takeScreenshot: phone-alert
 - tapOn: { id: 'going\.go\..*' }
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 15000 }
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: phone-table-opened
