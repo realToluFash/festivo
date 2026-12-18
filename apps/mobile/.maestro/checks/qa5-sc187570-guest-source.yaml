@@ -3,10 +3,10 @@ appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=guests
 - extendedWaitUntil:
-    visible: '.*replied .* · from the WhatsApp reminder (link|button).*'
+    visible: '.*(?:replied .* · from the WhatsApp reminder (?:link|button)|respondió el .* · desde el (?:enlace|botón) del recordatorio de WhatsApp|a répondu le .* · via le (?:lien|bouton) du rappel WhatsApp|respondeu no dia .* · pel[ao] (?:ligação|botão) do lembrete do WhatsApp).*'
     timeout: 30000
 - waitForAnimationToEnd
-- assertVisible: '.*replied .* · from the WhatsApp reminder (link|button).*'
+- assertVisible: '.*(?:replied .* · from the WhatsApp reminder (?:link|button)|respondió el .* · desde el (?:enlace|botón) del recordatorio de WhatsApp|a répondu le .* · via le (?:lien|bouton) du rappel WhatsApp|respondeu no dia .* · pel[ao] (?:ligação|botão) do lembrete do WhatsApp).*'
 - takeScreenshot: qa5-sc187570-source-list
 - scrollUntilVisible:
     element: 'Bisi.*'
@@ -17,7 +17,8 @@ appId: host.exp.Exponent
 - tapOn: 'Bisi.*'
 - waitForAnimationToEnd: { timeout: 4000 }
 - extendedWaitUntil:
-    { visible: '.*replied .* · from the WhatsApp reminder button.*', timeout: 20000 }
+    visible: '.*(?:replied .* · from the WhatsApp reminder button|respondió el .* · desde el botón del recordatorio de WhatsApp|a répondu le .* · via le bouton du rappel WhatsApp|respondeu no dia .* · pelo botão do lembrete do WhatsApp).*'
+    timeout: 20000
 - takeScreenshot: qa5-sc187570-source-button
 - back
 - scrollUntilVisible:
@@ -26,5 +27,7 @@ appId: host.exp.Exponent
     timeout: 10000
 - tapOn: 'Ada Obi.*'
 - waitForAnimationToEnd: { timeout: 4000 }
-- extendedWaitUntil: { visible: '.*replied .* · from the WhatsApp reminder link.*', timeout: 20000 }
+- extendedWaitUntil:
+    visible: '.*(?:replied .* · from the WhatsApp reminder link|respondió el .* · desde el enlace del recordatorio de WhatsApp|a répondu le .* · via le lien du rappel WhatsApp|respondeu no dia .* · pela ligação do lembrete do WhatsApp).*'
+    timeout: 20000
 - takeScreenshot: qa5-sc187570-source-link
