@@ -1,4 +1,4 @@
-# sc-34107 (qa) [qa-env proxy running]: a Carry on tapped while another send is in flight. The waiter's Next with their paused tray ${TRAY}; the proxy holds every API call for ${HOLD} ms, the waiter taps Carry on (in flight), the lead gives the tray to ${TO} straight at the API (${DIRECT_URL}), and the waiter taps Pause the tray and Carry on again behind it. Every refusal must show, none vanish. Shots as nr-inflight-<part>-product. Needs ${METRO_URL}, ${PROXY_URL}, ${DIRECT_URL}, ${EV}, ${TRAY}, ${TO}, ${WAITER}, ${TOKEN}, ${HOLD}.
+# sc-34107 (qa) [qa-env proxy running]: a Carry on tapped while another send is in flight. The waiter's Next with their paused tray ${TRAY}; the proxy holds every API call for ${HOLD} ms, the waiter taps Carry on (in flight), the lead gives the tray to ${TO} straight at the API (${DIRECT_URL}), and the waiter taps Pause the tray and Carry on again behind it. Every refusal must show, none vanish: the check waits for the tray-not-yours line or the Not sent card, whichever the app draws, since which one depends on when each refused send lands. Shots as nr-inflight-<part>-product. Needs ${METRO_URL}, ${PROXY_URL}, ${DIRECT_URL}, ${EV}, ${TRAY}, ${TO}, ${WAITER}, ${TOKEN}, ${HOLD}.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -19,7 +19,10 @@ onFlowComplete:
     env:
       MODE: delay:${HOLD}
 - tapOn: { id: 'next.carryOn', retryTapIfNoChange: false }
-- runScript: sc34107-qa1-give-direct.js
+- runScript:
+    file: sc34107-qa1-give.js
+    env:
+      API_URL: ${DIRECT_URL}
 - assertVisible: { id: 'service.tab.next' }
 - takeScreenshot: nr-inflight-first-tap-product
 - tapOn: { id: 'next.pause', retryTapIfNoChange: false, optional: true }
@@ -32,7 +35,11 @@ onFlowComplete:
     file: sc34107-qa1-proxy-mode.js
     env:
       MODE: reset
-- extendedWaitUntil: { visible: 'NEVER-SHOWN', timeout: 15000, optional: true }
+- extendedWaitUntil:
+    {
+      visible: '(?:{{t:service.notSent.trayNotYours}}|{{t:service.notSent.heading}})',
+      timeout: 25000,
+    }
 - assertVisible: { id: 'service.tab.next' }
 - takeScreenshot: nr-inflight-after-product
 - extendedWaitUntil: { visible: 'NEVER-SHOWN', timeout: 15000, optional: true }
