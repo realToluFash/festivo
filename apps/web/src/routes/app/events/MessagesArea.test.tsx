@@ -8724,6 +8724,45 @@ describe('Guest conversation review cases (sc-3976)', () => {
     }
   });
 
+  it.each([
+    ['page', 'On the guest’s page'],
+    ['email', 'Email'],
+  ])('names the %s channel in the guest thread and list preview', async (channel, label) => {
+    const text = 'Can I bring another car?';
+    openGuest(
+      {
+        [listPath]: () =>
+          json({
+            waiting: 1,
+            notMatched: 0,
+            conversations: [{ ...row, channel, firstLine: text, section: 'needsYou' }],
+          }),
+        [guestPath]: () =>
+          json({
+            ...guest,
+            items: [
+              {
+                id: 'question',
+                type: 'theirs',
+                kind: 'message',
+                channel,
+                at,
+                text,
+                attachmentsDropped: 0,
+              },
+            ],
+          }),
+        [checkPath]: () => json({ ...check, channels: [] }),
+      },
+      [],
+      { timeZone: 'Asia/Kathmandu' },
+    );
+
+    expect(await screen.findByText(`${label} · ${text}`)).toBeTruthy();
+    const conversation = within(await screen.findByRole('log', { name: guest.name }));
+    expect(await conversation.findByText(`${label} · 18:45`)).toBeTruthy();
+  });
+
   it('shows the first look in the event zone alongside the sender of a page-only answer', async () => {
     openGuest(
       {
