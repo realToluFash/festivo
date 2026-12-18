@@ -1,0 +1,74 @@
+# sc-191004 (qa1): iPad Tables (ORIENT): PARTY's party of 3 picked, the next seating-plan read held, TABLE (1 free) tapped gives the short choice; seating just the head while that read is held shows Undo; once the held read is released the seat stays. Pass EVENT, PARTY, TABLE, ORIENT. Runs with QA_API_URL on `node scripts/qa-slow-proxy.mjs --target <api url> --port 18191 --delay 0 --path '^/api/events/[^/]+/seating-plan$'`, the bundler started as `QA_API_URL=http://127.0.0.1:18191 qa-env ios --ipad --clear`.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: sc191004/proxy.js
+      env:
+        ASK: reset
+---
+- runScript:
+    file: sc191004/proxy.js
+    env:
+      ASK: reset
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.view\.tables'
+    timeout: 40000
+- tapOn:
+    id: 'seating\.view\.tables'
+- tapOn:
+    id: 'seating\.tab\.seat'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.party\.${PARTY}'
+    timeout: 10000
+- tapOn:
+    id: 'seating\.party\.${PARTY}'
+- waitForAnimationToEnd
+- runScript:
+    file: sc191004/proxy.js
+    env:
+      ASK: holds/held
+- tapOn:
+    id: 'seating\.card\.${TABLE}'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.choice'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: short-choice
+- tapOn:
+    id: 'seating\.choice\.go'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.bar\.undo'
+    timeout: 10000
+- runScript:
+    file: sc191004/proxy.js
+    env:
+      ASK: held
+- assertTrue: ${JSON.parse(output.proxy).held === 1}
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'seating\.card\.${TABLE}'
+- takeScreenshot: seated-held
+- runScript:
+    file: sc191004/proxy.js
+    env:
+      ASK: release
+- runScript:
+    file: sc191004/proxy.js
+    env:
+      ASK: sleep/4000
+- assertVisible:
+    id: 'seating\.card\.${TABLE}'
+- takeScreenshot: after-release
+- runScript:
+    file: sc191004/proxy.js
+    env:
+      ASK: sleep/6000
+- assertVisible:
+    id: 'seating\.card\.${TABLE}'
+- takeScreenshot: seated-later
