@@ -7595,7 +7595,22 @@ export function packTransactionEvent(transactionId, organisationId, credits, now
   );
 }
 
-async function paddleStub() {
+// What a plan purchase in the stub takes: the Paddle mock keeps no transaction, so which
+// organisation buys which plan is said when the stub starts, as `paddle-stub ORG=… PLAN=solo`.
+export function parsePaddleStub(args) {
+  const values = Object.fromEntries(
+    args.map((arg) => {
+      const at = arg.indexOf('=');
+      if (at < 1) throw new Error(`${arg} is not NAME=value`);
+      return [arg.slice(0, at), arg.slice(at + 1)];
+    }),
+  );
+  if (values.ORG === undefined) return null;
+  return parsePaddle(['subscription.created', ...args]);
+}
+
+async function paddleStub(args = []) {
+  const plan = parsePaddleStub(args);
   if (!CONFIG.simulated) {
     throw new Error(
       'paddle-stub is not for the lan stack: the web is served over https and the stub is http on this machine, which a phone or another laptop cannot reach. Use a numbered QA stack.',
@@ -7635,7 +7650,28 @@ async function paddleStub() {
           root,
           `SELECT organisation_id || ' ' || credits FROM credit_pack_purchases WHERE transaction_ref = '${id}'`,
         );
-        if (!rows) return send(404, 'text/plain', `no credit pack purchase ${id} on this stack`);
+        if (!rows && plan) {
+          const organisationId = organisationIdOf(root, plan.organisation);
+          const asked = { ...plan, declined: false };
+          const priced = paddleAmount(root, organisationId, asked);
+          for (const event of ['subscription.created', 'transaction.completed']) {
+            const payload = JSON.stringify(
+              paddleEvent({ ...asked, event, ...priced, organisationId }),
+            );
+            const taken = await fetch(`${CONFIG.urls.api}/api/webhooks/paddle`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Paddle-Signature': paddleSignature(secret, payload, Math.floor(Date.now() / 1000)),
+              },
+              body: payload,
+            });
+            console.log(`${id}: ${event} ${asked.plan} ${asked.interval}, the API answered ${taken.status}`);
+            if (!taken.ok) return send(502, 'text/plain', `API ${taken.status}`);
+          }
+          return send(200, 'text/plain', 'paid');
+        }
+        if (!rows) return send(404, 'text/plain', `no credit pack purchase ${id} on this stack; for a plan, start the stub with ORG=… PLAN=…`);
         const [organisationId, credits] = rows.split(' ');
         const payload = JSON.stringify(packTransactionEvent(id, organisationId, Number(credits)));
         const taken = await fetch(`${CONFIG.urls.api}/api/webhooks/paddle`, {
