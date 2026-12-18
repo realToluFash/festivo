@@ -6,7 +6,7 @@ export interface Swatch {
   hex: string;
 }
 
-/** The six, in the story's order, as coverChoice.css paints them; each value is one tokens.mjs already holds, named apart so a viewer's scheme never moves it. */
+/** The six, in the story's order, as each fill paints them; each value is one tokens.mjs already holds, named apart so a viewer's scheme never moves it. */
 export const SWATCHES: readonly Swatch[] = [
   { name: 'violet', label: 'Violet', hex: '#5A3DF0' },
   { name: 'cobalt', label: 'Cobalt', hex: '#1F47D6' },

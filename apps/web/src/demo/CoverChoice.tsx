@@ -1,5 +1,6 @@
 import { COVER_MIDDLE } from '@soirely/domain';
 import { type ReactNode, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
 import { CoverPhotoFields } from '../components/CoverEdit.tsx';
@@ -7,7 +8,6 @@ import { Broken, Lead, Opened, PartRow, Quiet, Radios } from '../components/Even
 import { Glyph } from '../components/Glyph.tsx';
 import { Head, TitleRow } from '../components/SettingsParts.tsx';
 import { meshFor } from '../mesh.ts';
-import { keepScheme } from '../schemeTokens.ts';
 import { EventsShell } from './EventParts.tsx';
 import { SIDEBAR_EVENTS } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
@@ -30,6 +30,7 @@ import {
   replacesLine,
   savedOf,
   startOf,
+  swatchOf,
 } from './coverChoice.ts';
 import './coverChoice.css';
 
@@ -37,16 +38,7 @@ const MESH = meshFor(SAMPLE.meshKey);
 const PIECES = [1, 2, 3, 4, 5, 6];
 const KEY_LINE = `${SAMPLE.date} · ${SAMPLE.venue}`;
 
-/** The scheme whose accent each swatch is, laid on the fill so the viewer's own scheme never moves it; Charcoal is Seat taken. */
-const SCHEME_OF: Readonly<Record<SwatchName, string | null>> = {
-  violet: 'violet',
-  cobalt: 'cobalt',
-  forest: 'garden',
-  berry: 'berry',
-  terracotta: 'terracotta',
-  charcoal: null,
-};
-
+/** Each swatch paints from its own value, laid on the fill as --ccFill, so the viewer's scheme never moves it. */
 function Fill({
   swatch,
   className,
@@ -56,14 +48,12 @@ function Fill({
   className: string;
   children?: ReactNode;
 }) {
-  const scheme = SCHEME_OF[swatch];
+  const { hex } = swatchOf(swatch);
 
   return (
     <span
-      ref={(node) => {
-        if (node != null && scheme != null) keepScheme(node, scheme);
-      }}
-      className={`${className} cc-fill is-${swatch}`}
+      ref={(node) => node?.style.setProperty('--ccFill', hex)}
+      className={`${className} cc-fill`}
       aria-hidden="true"
       data-swatch={swatch}
     >
@@ -218,10 +208,10 @@ function SwatchGroup({
   );
 }
 
-function Hint({ words }: { words: string }) {
+function Hint({ words, mark = 'info' }: { words: string; mark?: 'info' | 'eye' }) {
   return (
     <p className="cc-hint">
-      <Glyph name="info" size={18} weight={2} />
+      <Glyph name={mark} size={18} weight={2} />
       {words}
     </p>
   );
@@ -240,6 +230,8 @@ function CoverFields({
   onDraft: (draft: Draft) => void;
   onPhoto: (photo: PhotoDraft) => void;
 }) {
+  const { t } = useTranslation();
+  const id = useId();
   const describe = useRef<HTMLInputElement>(null);
   const shown: Shown =
     draft.choice === 'colour'
@@ -278,12 +270,17 @@ function CoverFields({
       {draft.choice === 'photo' &&
         (draft.photo == null ? (
           <>
-            <button type="button" className="ev-upload" onClick={upload}>
+            <button
+              type="button"
+              className="ev-upload"
+              aria-describedby={`${id}-accepted`}
+              onClick={upload}
+            >
               <Glyph name="photo" size={19} weight={2.2} />
-              Upload a photo
+              {t('eventCover.upload')}
             </button>
-            <p className="desk-help">
-              JPEG, PNG, WebP or HEIC, up to 15 MB, at least 1200 × 675 pixels.
+            <p id={`${id}-accepted`} className="desk-help">
+              {t('eventCover.accepted')}
             </p>
           </>
         ) : (
@@ -424,9 +421,10 @@ function Overview({ start }: { start: CoverStart }) {
           </PartRow>
         </ul>
         {!start.canManage && (
-          <p className="desk-line">
-            You can view this event. Someone who can manage it can change the cover.
-          </p>
+          <Hint
+            mark="eye"
+            words="You can view this event. Someone who can manage it can change the cover."
+          />
         )}
       </section>
     </>

@@ -1,9 +1,5 @@
 .cc-fill {
-  background: var(--colorAccent);
-}
-
-.cc-fill.is-charcoal {
-  background: var(--seatTaken);
+  background: var(--ccFill);
 }
 
 .cc-frame {

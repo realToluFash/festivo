@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { COVER_STATES, REFUSED_LINE } from './coverChoice.ts';
+import { COVER_STATES, REFUSED_LINE, SWATCHES } from './coverChoice.ts';
 
 const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
@@ -50,6 +50,15 @@ describe('a colour as the event’s cover, on the web (sc-190511)', () => {
     expect(screen.queryByRole('group', { name: 'Cover' })).toBeNull();
   });
 
+  it('paints each swatch from its own value, whatever the viewer’s scheme', async () => {
+    await open('colourOpen');
+    const fills = [...swatches().querySelectorAll<HTMLElement>('[data-swatch]')];
+
+    expect(fills.map((fill) => fill.style.getPropertyValue('--ccFill'))).toEqual(
+      SWATCHES.map(({ hex }) => hex),
+    );
+  });
+
   it('reopens a saved colour with its swatch chosen and Save off', async () => {
     await open('colourSaved');
 
@@ -73,9 +82,10 @@ describe('a colour as the event’s cover, on the web (sc-190511)', () => {
 
     expect(screen.queryByRole('group', { name: 'Cover' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Colour · Berry/u })).toBeNull();
-    expect(
-      screen.getByText('You can view this event. Someone who can manage it can change the cover.'),
-    ).toBeDefined();
+    const line = screen.getByText(
+      'You can view this event. Someone who can manage it can change the cover.',
+    );
+    expect(line.querySelector('svg')).not.toBeNull();
   });
 
   it.each(COVER_STATES.map((one) => one.key))('draws ?state=%s', async (state) => {
@@ -89,6 +99,11 @@ describe('a colour as the event’s cover, on the web (sc-190511)', () => {
 
     expect(save().getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByText('Upload a photo to save it.')).toBeDefined();
+    expect(
+      within(editor())
+        .getByRole('button', { name: 'Upload a photo' })
+        .getAttribute('aria-describedby'),
+    ).toBe(screen.getByText(/^JPEG, PNG, WebP or HEIC/u).id);
 
     fireEvent.click(within(editor()).getByRole('button', { name: 'Upload a photo' }));
 
