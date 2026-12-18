@@ -22,6 +22,7 @@ onFlowComplete:
       ASK: /api?to=offline
 - extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 90000 }
 - waitForAnimationToEnd
+- assertVisible: '{{t:eventsSearch.searchOff}}'
 - assertVisible: '${ROW}'
 - takeScreenshot: b-band
 - runScript:
@@ -35,5 +36,6 @@ onFlowComplete:
       - tapOn: { id: 'offline.retry', optional: true }
 - extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
 - waitForAnimationToEnd
+- assertNotVisible: '{{t:eventsSearch.searchOff}}'
 - assertVisible: '${ROW}'
 - takeScreenshot: c-cleared
