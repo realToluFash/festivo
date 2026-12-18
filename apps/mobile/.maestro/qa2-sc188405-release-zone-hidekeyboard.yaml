@@ -1,0 +1,19 @@
+# sc-188405 (qa2), release build: Maestro's hideKeyboard in Organisation › General › Time zone with "+5" typed keeps the picker, its query and its rows; recorded apart from system Back.
+appId: com.soirely.app
+---
+- openLink: soirely://settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.search' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone.search' }
+- inputText: '+5'
+- waitForAnimationToEnd
+- takeScreenshot: hide-typed
+- hideKeyboard
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.timezone.search', text: '\+5' }
+- assertVisible: { id: 'organisation.timezone.Asia/Almaty' }
+- takeScreenshot: hide-after

@@ -1,0 +1,15 @@
+# sc-188405 (qa2), release build: Settings › Organisation › General › Time zone, search "+5" typed with the keys left up, for system Back and Escape checks driven by adb after it.
+appId: com.soirely.app
+---
+- openLink: soirely://settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone' }, timeout: 15000 }
+- takeScreenshot: general
+- tapOn: { id: 'organisation.timezone' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.search' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone.search' }
+- inputText: ${QUERY}
+- waitForAnimationToEnd
+- takeScreenshot: typed
