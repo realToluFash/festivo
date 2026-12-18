@@ -1,0 +1,25 @@
+# The Next demo's tray refusal: Carry on shows the refusal, the follow-up in the app language, and the next tray. sc-186797.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/how-its-going-next?state=nextRefused
+- extendedWaitUntil:
+    visible:
+      id: 'next.carryOn'
+    timeout: 30000
+- assertNotVisible:
+    id: 'next.trayRefusal'
+- takeScreenshot: before
+- tapOn:
+    id: 'next.carryOn'
+- extendedWaitUntil:
+    visible:
+      id: 'next.trayRefusal'
+    timeout: 15000
+- assertVisible: 'Bisi Lawal has this tray now.'
+- assertVisible: '{{t:service.next.afterTrayRefusal}}'
+- assertVisible:
+    id: 'next.row.offered'
+- assertVisible: 'Table 11.*'
+- assertNotVisible:
+    id: 'next.carryOn'
+- takeScreenshot: refused
