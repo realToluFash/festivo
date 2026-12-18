@@ -19,7 +19,7 @@ appId: host.exp.Exponent
 - assertVisible: { id: 'service.tab.next' }
 - takeScreenshot: replay-queued-product
 - extendedWaitUntil:
-    { visible: '(?:Connected|Con conexión|En ligne|Com ligação).*', timeout: 75000 }
+    { visible: '{{t:night.sent}}', timeout: 75000 }
 - extendedWaitUntil: { visible: '{{t:service.notSent.heading}}', timeout: 40000 }
 - assertVisible: '{{t:service.notSent.trayNotYours}}'
 - assertVisible: { id: 'service.tab.next' }
