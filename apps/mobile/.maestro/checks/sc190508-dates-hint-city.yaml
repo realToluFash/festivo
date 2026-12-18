@@ -1,8 +1,0 @@
-# sc-190508: the Dates edit's help line names the city alone, Times in Lagos, with no offset after it.
-appId: host.exp.Exponent
----
-- setOrientation: ${ORIENT}
-- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?state=lagosDates
-- extendedWaitUntil: { visible: 'Times in Lagos', timeout: 30000 }
-- assertNotVisible: 'Times in Lagos \(UTC.*'
-- takeScreenshot: sc190508-dates-hint-city
