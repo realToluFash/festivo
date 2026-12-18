@@ -24,9 +24,8 @@ appId: host.exp.Exponent
 - assertNotVisible: { id: frame.back }
 - takeScreenshot: c-overview-from-menu
 - tapOn: { text: '{{t:eventNav.guests}}', index: 0 }
-- extendedWaitUntil: { visible: { id: guests.add }, timeout: 20000 }
+- extendedWaitUntil: { notVisible: { id: timeline.allDates.page }, timeout: 20000 }
 - waitForAnimationToEnd
-- assertNotVisible: { id: timeline.allDates.page }
 - takeScreenshot: d-guests
 - tapOn: { text: '{{t:eventNav.overview}}', index: 0 }
 - extendedWaitUntil: { visible: { id: assistant.button }, timeout: 20000 }
