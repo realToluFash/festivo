@@ -40,7 +40,6 @@ import {
   type Filter,
   type Guest,
   type GuestsCard,
-  type Reply,
   type Values,
   WALK_IN,
   addGuest,
@@ -56,6 +55,7 @@ import {
   ARRIVE_MS,
   type Action,
   type Arrival,
+  EVERY_REPLY,
   type Line,
   MMW,
   type ManyStart,
@@ -107,16 +107,6 @@ const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
   nobody: 'quiet',
   failed: 'held',
 };
-
-const EVERY_REPLY: ReadonlySet<Reply> = new Set<Reply>([
-  'coming',
-  'notSure',
-  'noReply',
-  'notComing',
-  'notYet',
-  'held',
-  'walkIn',
-]);
 
 const NONE: ReadonlySet<string> = new Set();
 /** Where guestsMany.css docks the bar and the line at the screen's foot. */

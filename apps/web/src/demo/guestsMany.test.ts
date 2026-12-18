@@ -138,22 +138,22 @@ describe('select many guests (sc-3776)', () => {
     ]);
   });
 
-  it('starts both demo results with names out of the order they were added (sc-184313)', () => {
+  it('starts both demo results naming who stays in its rows’ order, across sections (sc-184313)', () => {
     const nothing = manyStart('nothingRemovedTwelve').line;
     const removed = manyStart('removed').line;
 
     expect(nothing?.kind === 'nothingRemoved' && nothing.stayed.map((one) => one.name)).toEqual([
       'Amaka Eze',
+      'Kwame Mensah',
+      'Tomás Ferreira',
       'Bisi Adewale',
       'Catarina Reis',
       'Dami Oladipo',
       'Elif Kaya',
       'Femi Ogundipe',
-      'Kwame Mensah',
       'Lina Saleh',
       'Noor Rahman',
       'Sipho Dlamini',
-      'Tomás Ferreira',
       'Yusuf Ibrahim',
     ]);
     expect(removed?.kind === 'removed' && removed.stayed).toEqual([
