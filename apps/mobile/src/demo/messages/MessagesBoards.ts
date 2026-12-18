@@ -4,7 +4,7 @@ import { BELL_BOARDS } from './BellStates.ts';
 import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
 import { CREDITS_BOARDS } from './CreditsWarning.ts';
 import { CANCELLED_AWAY_BOARDS, FOLLOW_UP_ON_REACHED_BOARD } from './CancelledAway.ts';
-import { FOLLOW_AUDIENCE_BOARDS } from './FollowAudience.ts';
+import { FOLLOW_AUDIENCE_BOARDS, FOLLOW_NOBODY_BOARDS } from './FollowAudience.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
@@ -14,6 +14,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...CANCELLED_AWAY_BOARDS,
   ...FOLLOW_UP_ON_REACHED_BOARD,
   ...FOLLOW_AUDIENCE_BOARDS,
+  ...FOLLOW_NOBODY_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   messagesStopped: [
     'stopped by Soirely',
