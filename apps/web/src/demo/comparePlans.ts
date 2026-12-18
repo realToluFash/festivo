@@ -2,7 +2,7 @@ import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
 import { formatLongDate } from '@soirely/domain';
 
 import { shortDate } from '../routes/app/settings/planAndBilling.ts';
-import { renewalCutoffText } from '../routes/app/settings/renewal.ts';
+import { browserZone, renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, money } from './billing.ts';
 import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
@@ -284,10 +284,6 @@ export interface MoveClock {
 
 const SAMPLE_RENEWS_AT = '09:14';
 const RENEWS_AT_SHAPE = /^([01]\d|2[0-3]):[0-5]\d$/u;
-
-export function browserZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-}
 
 function knownZone(zone: string): boolean {
   try {

@@ -235,6 +235,11 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
   it('uses the billed interval and shared Agency confirmation when a Solo owner reaches a limit', async () => {
     signedIn(OWNER_PERMISSIONS, 'solo');
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      ...options,
+      timeZone: 'Pacific/Auckland',
+    });
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-17T09:00:00Z'));
     const periodEnd = '2027-12-17T12:00:00Z';
     const quote = {
@@ -278,7 +283,7 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
     expect(await within(ask).findByText('$43.55')).toBeTruthy();
     expect(
-      within(ask).getByText('Next payment 17 December 2027: $1,200 plus sales tax a year.'),
+      within(ask).getByText('Next payment 18 December 2027: $1,200 plus sales tax a year.'),
     ).toBeTruthy();
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/billing\/agency-preview$/u),
