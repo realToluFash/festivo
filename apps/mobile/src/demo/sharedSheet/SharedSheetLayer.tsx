@@ -23,7 +23,7 @@ import { useSystemBack } from '../../components/useSystemBack.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { LAYER_WIDTH, layerSheetFoot } from '../../kit/sheet.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { scrollToChosen } from './sharedSheetRules.ts';
+import { type PickerKey, docksRight, scrollToChosen } from './sharedSheetRules.ts';
 
 /** The rows' first line sits this far under the pinned head, clear of the phone's 30 pt corners. */
 export const ROWS_TOP = tokens.spaceSm;
@@ -40,8 +40,9 @@ export interface SheetRow {
   testID: string;
 }
 
-/** sc-190499's shared sheet: the head (title, Cancel, and the picker's text box) pinned outside the scroll, the rows opening at the current choice, the layer clipping its own corners. A demo copy of SheetLayer and SheetBody; the fix lands in src/components. */
+/** sc-190499's shared sheet: the head (title, Cancel, and the picker's text box) pinned outside the scroll, the rows opening at the current choice, the layer clipping its own corners. Group on an iPad held sideways keeps its full-height panel docked at the right, with the same head, opening and caret. A demo copy of SheetLayer, SheetBody and GroupLayer; the fix lands in src/components. */
 export function SharedSheet({
+  picker,
   title,
   cancel,
   onClose,
@@ -52,6 +53,7 @@ export function SharedSheet({
   empty = null,
   testID,
 }: {
+  picker: PickerKey;
   title: string;
   cancel: string;
   onClose: () => void;
@@ -64,7 +66,9 @@ export function SharedSheet({
   empty?: ReactNode;
   testID: string;
 }) {
-  const phone = useShellLayout() === 'phone';
+  const layout = useShellLayout();
+  const phone = layout === 'phone';
+  const docked = docksRight(picker, layout);
   const insets = useSafeAreaInsets();
   const layer = useRef<ViewInstance>(null);
   const head = useRef<ViewInstance>(null);
@@ -114,7 +118,10 @@ export function SharedSheet({
     <View
       ref={layer}
       onLayout={measure}
-      style={[StyleSheet.absoluteFill, !phone && [styles.centred, { paddingBottom: cover }]]}
+      style={[
+        StyleSheet.absoluteFill,
+        docked ? styles.docked : !phone && [styles.centred, { paddingBottom: cover }],
+      ]}
     >
       <Pressable
         style={[StyleSheet.absoluteFill, styles.scrim]}
@@ -124,13 +131,21 @@ export function SharedSheet({
       />
       <View
         style={
-          phone
-            ? [styles.layerPhone, { left: insets.left, right: insets.right, paddingBottom: cover }]
-            : styles.layerWide
+          docked
+            ? [
+                styles.layerPanel,
+                { paddingTop: insets.top, paddingRight: insets.right, paddingBottom: cover },
+              ]
+            : phone
+              ? [
+                  styles.layerPhone,
+                  { left: insets.left, right: insets.right, paddingBottom: cover },
+                ]
+              : styles.layerWide
         }
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
-        testID={`${testID}.sheet`}
+        testID={`${testID}.${docked ? 'dock' : 'sheet'}`}
       >
         <View style={[styles.head, under && styles.headOver]} testID={`${testID}.head`}>
           <View style={styles.headRow}>
@@ -225,6 +240,7 @@ function ChoiceRow({ row }: { row: SheetRow }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   centred: { alignItems: 'center', justifyContent: 'center' },
+  docked: { alignItems: 'flex-end' },
   scrim: { backgroundColor: tokens.scrimSheet },
   layerPhone: {
     position: 'absolute',
@@ -243,6 +259,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     overflow: 'hidden',
   },
+  layerPanel: { width: 420, height: '100%', backgroundColor: tokens.colorCard },
   head: {
     gap: tokens.spaceLg,
     paddingTop: tokens.spaceXxl,

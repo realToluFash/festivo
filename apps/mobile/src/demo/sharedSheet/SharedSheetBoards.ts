@@ -4,7 +4,7 @@ export interface SharedSheetBoard {
   href: string;
 }
 
-/** sc-190499's states, each on a phone upright and an iPad either way: the shared sheet opens at the current choice, pins its head, and owns the caret while it is open. */
+/** sc-190499's states, each on a phone upright and an iPad either way, Group docked at the right on an iPad held sideways: the shared sheet opens at the current choice, pins its head, and owns the caret while it is open. */
 export const SHARED_SHEET_BOARDS: readonly SharedSheetBoard[] = [
   {
     title: 'Current choice below the fold · Time zone',
@@ -24,6 +24,11 @@ export const SHARED_SHEET_BOARDS: readonly SharedSheetBoard[] = [
   {
     title: 'Current choice below the fold · Group',
     what: 'Table 9 friends chosen, near the end of 51 rows: open at it, Choose or type pinned',
+    href: '/demo/shared-sheet?state=below&picker=group',
+  },
+  {
+    title: 'Group docked on iPad landscape',
+    what: 'On an iPad held sideways, Group keeps its full-height panel docked at the right: open at Table 9 friends, the head and Choose or type pinned, Cancel and focus return as the sheet',
     href: '/demo/shared-sheet?state=below&picker=group',
   },
   {
@@ -60,6 +65,16 @@ export const SHARED_SHEET_BOARDS: readonly SharedSheetBoard[] = [
     title: 'Keyboard up, with a text box',
     what: 'Full name holds the caret; open Group: the caret moves to Choose or type, the keys stay, the head stays, the last row reachable',
     href: '/demo/shared-sheet?state=keysBox',
+  },
+  {
+    title: 'Keyboard up, Event type',
+    what: 'Event name holds the caret and a draft; open Event type: the caret moves to its Search box, the keys stay, typing filters the types and leaves the draft as it was',
+    href: '/demo/shared-sheet?state=keysType',
+  },
+  {
+    title: 'Keyboard down, with a text box',
+    what: 'Nothing holds the caret; open Event type, Currency or Group: the keys stay down and no box takes the caret; tap the box and the keys come up',
+    href: '/demo/shared-sheet?state=keysDown&picker=type',
   },
   {
     title: 'Closing',
