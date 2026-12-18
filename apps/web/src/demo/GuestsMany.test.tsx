@@ -589,6 +589,33 @@ describe('a removed state opens where a removal from far down leaves the window 
     }
   });
 
+  it('drops a reveal the fonts held once Undo has left the removal', SLOW, async () => {
+    docked(true);
+    let arrive = (): void => {};
+    const ready = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const loaded = document.fonts.ready;
+    Object.defineProperty(document.fonts, 'ready', { configurable: true, value: ready });
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    try {
+      await open('removed');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+      await act(async () => {
+        arrive();
+        await ready;
+      });
+
+      expect(scroll).not.toHaveBeenCalled();
+      expect(to).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(document.fonts, 'ready', { configurable: true, value: loaded });
+    }
+  });
+
   it('leaves the window where it is at a desk', SLOW, async () => {
     docked(false);
     const to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
