@@ -28,6 +28,7 @@ import { EventLinkPage } from './EventLinkPage.tsx';
 import { eventStateBeside, listStateOf } from './EventsModel.ts';
 import { AT_READ, refusedStartOf } from './DeleteRefusal.ts';
 import { autoStateOf } from '../messages/AutomaticModel.ts';
+import { CopyCut, copyCutOf } from '../messages/CopyCut.ts';
 import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
@@ -212,6 +213,7 @@ export function EventRoute() {
     refreshing?: string;
     bell?: string;
     auto?: string;
+    copy?: string;
   }>();
   const linksTo = params.area === 'messages' ? 'messages' : null;
   const link = linksTo == null ? linkStateOf(params.link) : areaLinkStateOf(params.link);
@@ -303,7 +305,9 @@ export function EventRoute() {
 
   // Messages heads with Assistant beside its bell, closed, as the app's event top bar has it since sc-3983 (sc-182578, #185139).
   return area === 'messages' ? (
-    <AssistantProvider start={startOf('titleMessages')}>{page}</AssistantProvider>
+    <CopyCut.Provider value={copyCutOf(params.copy)}>
+      <AssistantProvider start={startOf('titleMessages')}>{page}</AssistantProvider>
+    </CopyCut.Provider>
   ) : (
     page
   );

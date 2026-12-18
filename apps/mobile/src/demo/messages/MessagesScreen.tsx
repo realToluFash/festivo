@@ -4,6 +4,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -123,6 +124,7 @@ import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
 import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
+import { CUT, CopyCut } from './CopyCut.ts';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
 import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
@@ -131,6 +133,7 @@ import {
   AW,
   type AutoState,
   type AutoStateName,
+  draftLine,
   entryLine,
   seed as autoSeed,
 } from './AutomaticModel.ts';
@@ -195,6 +198,7 @@ export function MessagesScreen({
   leave?: (() => void) | null;
 }) {
   const shell = useShell();
+  const cut = useContext(CopyCut);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const [offlineAsOf] = useState(() => {
     const day = new Date();
@@ -753,7 +757,7 @@ export function MessagesScreen({
       }}
       closed={closed}
       automatic={{
-        line: entryLine(automatic),
+        line: cut && draftLine(automatic) != null ? CUT.draft : entryLine(automatic),
         selected: shell.layout === 'landscape' && autoOpen,
         onPress: openAutomatic,
       }}
