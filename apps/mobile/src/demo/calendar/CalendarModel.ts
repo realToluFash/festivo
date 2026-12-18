@@ -180,6 +180,11 @@ export function startOf(state: CalendarState | null, today: string): Start {
   }
 }
 
+/** Under subscribeNoApp no calendar app takes the link, so the panel says so and stays open. */
+export function opensApp(state: CalendarState | null): boolean {
+  return state !== 'subscribeNoApp';
+}
+
 export function sampleOf(state: CalendarState | null): readonly SampleEvent[] {
   if (state === 'none' || state === 'noneAsk') return [];
 

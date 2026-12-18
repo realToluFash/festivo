@@ -20,6 +20,7 @@ import {
   emptyMonth,
   firstNamed,
   itemHref,
+  opensApp,
   pinnedOf,
   piecesOf,
   rowWhen,
@@ -265,5 +266,8 @@ describe('the states', () => {
       feed: 'panel',
       load: 'loaded',
     });
+    expect(opensApp('subscribeNoApp')).toBe(false);
+    expect(opensApp('subscribe')).toBe(true);
+    expect(opensApp(null)).toBe(true);
   });
 });
