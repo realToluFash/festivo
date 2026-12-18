@@ -41,6 +41,8 @@ export const NOTICE_STATES = [
   'severalSenders',
   'severalSendersNoAddresses',
   'severalSendersAlike',
+  'severalSendersTimed',
+  'severalSendersAlikeUntimed',
   'readOnly',
   'noChannel',
   'noChannelNotSeen',
@@ -138,6 +140,7 @@ export const KWAME_ADDRESS = 'kwame.mensah@gmail.com';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
 export const ALIKE_TEXT = 'Sorry, writing from my work email. Can my brother bring his son too?';
+export const SMS_TEXT = 'Running ten minutes late. Could you keep two seats near the back?';
 export const LATER_TEXT =
   'Our train gets in at 16:10. The tickets are attached, in case the shuttle can meet it. Marc';
 
@@ -292,6 +295,38 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         noAddresses: true,
       };
+    case 'severalSendersTimed':
+      return {
+        key: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'today' },
+          { kind: 'byHand', by: READER },
+          { kind: 'later', text: HAND_TEXT, time: '08:52', attachments: 0 },
+          { kind: 'later', text: SMS_TEXT, time: '09:14', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand', last: '08:52' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2, last: '09:14' },
+        ],
+        noAddresses: true,
+      };
+    case 'severalSendersAlikeUntimed':
+      return {
+        key: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'today' },
+          { kind: 'later', text: SMS_TEXT, time: '09:14', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'sms', why: 'shared', count: 2, last: '09:14' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
+        ],
+        noAddresses: true,
+      };
     case 'readOnly':
       return { key: 'ines', hidden: true };
     case 'noChannel':
@@ -377,6 +412,8 @@ export function readerOf(state: string | null): string | null {
       return 'Kofi Mensah';
     case 'severalSendersNoAddresses':
     case 'severalSendersAlike':
+    case 'severalSendersTimed':
+    case 'severalSendersAlikeUntimed':
       return 'Tunde Bakare';
     default:
       return null;
@@ -666,14 +703,30 @@ export function latestSenderOf(senders: readonly Sender[]): number {
   );
 }
 
+function alikeOf(sender: Sender, senders: readonly Sender[]): readonly Sender[] {
+  return senders.filter(
+    (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
+  );
+}
+
+/** Only a numbered sender shows its last message time: the others already differ by channel or match reason (pm, sc-192410, 18 Dec). */
+function senderLine(sender: Sender, senders: readonly Sender[]): string {
+  const channel = CHANNEL_WORD[sender.channel];
+  const line =
+    sender.why === 'byHand'
+      ? sayNotice.senderByHand(channel)
+      : sayNotice.senderShared(channel, sender.count);
+  const numbered = sender.address == null && alikeOf(sender, senders).length > 1;
+
+  return numbered && sender.last != null ? sayNotice.senderLast(line, sender.last) : line;
+}
+
 /** Without guests.manage the sender has no address to show (AC 27), so its channel names it, numbered in the conversation's order when another sender would read the same (#175588). */
 function senderTitle(sender: Sender, senders: readonly Sender[]): string {
   if (sender.address != null) return sender.address;
 
   const email = sender.channel === 'email';
-  const alike = senders.filter(
-    (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
-  );
+  const alike = alikeOf(sender, senders);
   if (alike.length < 2) return email ? sayNotice.senderEmail : sayNotice.senderNumber;
   const n = alike.indexOf(sender) + 1;
 
@@ -704,20 +757,12 @@ export function matchWords(feed: MatchFeed, sender: number, picked: string) {
 
   return {
     senders: several
-      ? feed.senders.map((one) => {
-          const channel = CHANNEL_WORD[one.channel];
-
-          return {
-            id: one.id,
-            channel: one.channel,
-            title: senderTitle(one, feed.senders),
-            line: ((line) => (one.last == null ? line : sayNotice.senderLast(line, one.last)))(
-              one.why === 'byHand'
-                ? sayNotice.senderByHand(channel)
-                : sayNotice.senderShared(channel, one.count),
-            ),
-          };
-        })
+      ? feed.senders.map((one) => ({
+          id: one.id,
+          channel: one.channel,
+          title: senderTitle(one, feed.senders),
+          line: senderLine(one, feed.senders),
+        }))
       : [],
     hint,
   };

@@ -34,6 +34,14 @@ export const NOTICE_STATES = [
   { key: 'severalSenders', name: 'Two senders Change guest can move' },
   { key: 'severalSendersNoAddresses', name: 'Two senders, without guests.manage' },
   { key: 'severalSendersAlike', name: 'Two alike senders, without guests.manage' },
+  {
+    key: 'severalSendersTimed',
+    name: 'Email and SMS senders, neither timed, without guests.manage',
+  },
+  {
+    key: 'severalSendersAlikeUntimed',
+    name: 'Two alike SMS senders, one with no time, without guests.manage',
+  },
   { key: 'longNames', name: 'A long name and address, with French actions' },
   { key: 'readOnly', name: 'Read-only member' },
   { key: 'noChannel', name: 'A guest no channel can tell' },
@@ -126,6 +134,7 @@ export const LONG_NAME = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
 export const LONG_ADDRESS = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
 export const ALIKE_TEXT = 'Sorry, writing from my work email. Can my brother bring his son too?';
+export const SMS_TEXT = 'Running ten minutes late. Could you keep two seats near the back?';
 const HAND_BY = 'Folake Adeyemi';
 
 const LANGUAGES: Partial<Record<GuestId, string>> = {
@@ -286,6 +295,38 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         noAddresses: true,
       };
+    case 'severalSendersTimed':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'day', day: NW.today },
+          { kind: 'byHand', by: HAND_BY },
+          { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+          { kind: 'later', text: SMS_TEXT, at: '09:14', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand', last: '08:52' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2, last: '09:14' },
+        ],
+        noAddresses: true,
+      };
+    case 'severalSendersAlikeUntimed':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'day', day: NW.today },
+          { kind: 'later', text: SMS_TEXT, at: '09:14', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'sms', why: 'shared', count: 2, last: '09:14' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
+        ],
+        noAddresses: true,
+      };
     case 'longNames':
       return {
         id: 'kwame',
@@ -359,6 +400,8 @@ export function readerOf(state: string | null): Reader | undefined {
       return { name: 'Kofi Mensah', initials: 'KM', role: 'Read-only' };
     case 'severalSendersNoAddresses':
     case 'severalSendersAlike':
+    case 'severalSendersTimed':
+    case 'severalSendersAlikeUntimed':
       return { name: 'Tunde Bakare', initials: 'TB', role: 'Messages' };
     default:
       return undefined;
