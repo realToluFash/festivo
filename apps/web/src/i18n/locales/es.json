@@ -8518,6 +8518,15 @@
       "noEmail_other": "Sin SMS, {{count, number}} invitados sin correo electrónico no recibirán estos recordatorios.",
       "noEmail_many": "Sin SMS, {{count, number}} de invitados sin correo electrónico no recibirán estos recordatorios."
     },
+    "remindersWhatsApp": {
+      "label": "Enviar también recordatorios de respuesta por WhatsApp",
+      "credits_one": "Hasta aproximadamente {{count, number}} crédito para los recordatorios por WhatsApp.",
+      "credits_other": "Hasta aproximadamente {{count, number}} créditos para los recordatorios por WhatsApp.",
+      "credits_many": "Hasta aproximadamente {{count, number}} de créditos para los recordatorios por WhatsApp.",
+      "noEmail_one": "Sin WhatsApp, {{count, number}} invitado sin una dirección de correo válida para el envío se quedará sin estos recordatorios.",
+      "noEmail_other": "Sin WhatsApp, {{count, number}} invitados sin una dirección de correo válida para el envío se quedarán sin estos recordatorios.",
+      "noEmail_many": "Sin WhatsApp, {{count, number}} de invitados sin una dirección de correo válida para el envío se quedarán sin estos recordatorios."
+    },
     "whatsAppUse_one": "Los mensajes de WhatsApp usan {{count, number}} crédito.",
     "whatsAppUse_other": "Los mensajes de WhatsApp usan {{count, number}} créditos.",
     "whatsAppUse_many": "Los mensajes de WhatsApp usan {{count, number}} de créditos.",
@@ -8732,7 +8741,7 @@
     "automatic": {
       "heading": "Mensajes automáticos",
       "draft": "Están desactivados mientras el evento sea un borrador y se activan al publicarlo.",
-      "footerByInvitation": "Cada invitado los recibe por correo, por SMS o por ambos, según cómo le llegó la invitación, y por correo si le llegó de otra forma. Cada mensaje enviado aparece en Todos los mensajes, con las personas a las que ha llegado.",
+      "footerByInvitation": "El envío automático depende de cómo se invitó a cada persona. Solo se usa SMS o WhatsApp si esa opción está activada para el mensaje. El correo electrónico puede servir de alternativa. En Todos los mensajes puede ver a quién llegó cada mensaje.",
       "viewOnly": "Solo quien tenga permiso para editar {{area}} puede activarlos o desactivarlos.",
       "reminders": "Recordatorios de respuesta",
       "remindersWhen": "A los invitados que aún tengan pendiente la respuesta, la elección del menú o los nombres de sus acompañantes, 7 días y 1 día antes de que termine cada plazo. Quien respondió «Por confirmar» recibe un recordatorio más, 3 días antes de que termine el plazo de respuesta.",
@@ -8764,6 +8773,11 @@
       "tooLateNoCredits": "No quedaban créditos al empezar el evento. No se ha cobrado el envío.",
       "beforeTexts": "También por SMS y WhatsApp",
       "remindersTexts": "También por SMS",
+      "remindersWhatsApp": "También por WhatsApp",
+      "creditsUnavailable": "Estimación de créditos no disponible.",
+      "savedAsk_one": "El recordatorio que pidió {{count, number}} invitado sigue previsto para el {{date}}.",
+      "savedAsk_other": "El recordatorio que pidieron {{count, number}} invitados sigue previsto para el {{date}}.",
+      "savedAsk_many": "El recordatorio que pidieron {{count, number}} de invitados sigue previsto para el {{date}}.",
       "credits_one": "Aproximadamente {{count, number}} crédito",
       "credits_other": "Aproximadamente {{count, number}} créditos",
       "credits_many": "Aproximadamente {{count, number}} de créditos",

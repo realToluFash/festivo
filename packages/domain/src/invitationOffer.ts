@@ -7,6 +7,7 @@ export interface InvitationOfferCalls {
     key: string,
     rates?: string | null,
     remindersBySms?: boolean,
+    remindersByWhatsApp?: boolean,
   ): Promise<GuestMessageSent>;
 }
 
@@ -59,9 +60,16 @@ export async function sendInvitationOffer(
   key: string,
   rates: string | null = null,
   remindersBySms = false,
+  remindersByWhatsApp = false,
 ): Promise<InvitationSend> {
   try {
-    const sent = await calls.sendInvitationOffer(eventId, key, rates, remindersBySms);
+    const sent = await calls.sendInvitationOffer(
+      eventId,
+      key,
+      rates,
+      remindersBySms,
+      remindersByWhatsApp,
+    );
 
     return { kind: 'sent', id: sent.id };
   } catch (error) {
