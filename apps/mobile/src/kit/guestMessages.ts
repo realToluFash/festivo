@@ -906,20 +906,21 @@ export function followAudience(
     return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
   }
 
-  const count = numberFormat(locale).format(people);
+  const counted = (words: string) =>
+    people === 0 ? words : `${words} · ${numberFormat(locale).format(people)}`;
   if (first.kind !== 'change' && first.audience === 'conditions') {
     const audience = conditionAudienceWords(t, first.conditions ?? []);
     return {
-      chip: `${audience} · ${count}`,
-      to: `${t('eventMessages.toAudience', { audience })} · ${count}`,
+      chip: counted(audience),
+      to: counted(t('eventMessages.toAudience', { audience })),
     };
   }
 
   if (first.audience === 'all') {
-    const chip = `${t('eventMessages.allGuests')} · ${count}`;
+    const chip = counted(t('eventMessages.allGuests'));
     return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
   }
 
-  const chip = `${toWords(t, first)} · ${count}`;
+  const chip = counted(toWords(t, first));
   return { chip, to: chip };
 }
