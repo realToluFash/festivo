@@ -1,0 +1,146 @@
+# sc-186625 (qa3): iPhone, New message Send, Go, Cancel; the Cancelled banner sits under the nav bar, and one tap on Messages back with KEYS (up or down) reaches the list with the banner; reopening New keeps the subject. EV is a live event; PROXY the stack's proxy; LAYOUT names screenshots.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- tapOn:
+    id: messages.subject
+- eraseText: 120
+- inputText: ${SUBJ}
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- inputText: The gate code is 1904.
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 20000
+- runFlow:
+    when:
+      visible: '(?i)(shift|delete|return)'
+    commands:
+      - tapOn:
+          point: 50%,22%
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: '(?i)(shift|delete|return)'
+    commands:
+      - tapOn:
+          point: 50%,22%
+      - waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    direction: DOWN
+    timeout: 10000
+    centerElement: false
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '.*(?:Sending in|Envío en|Envoi dans|Envio dentro de) [0-9]….*'
+    timeout: 40000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.countdown.cancel
+- runFlow:
+    when:
+      notVisible: '{{t:eventMessages.cancelledBack}}'
+    commands:
+      - assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+      - takeScreenshot: after-first-cancel-tap-${LAYOUT}
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 15000
+- assertVisible:
+    id: messages.subject
+    text: '${SUBJ}.*'
+- runFlow:
+    when:
+      true: ${KEYS == 'up'}
+    commands:
+      - runFlow:
+          when:
+            notVisible: '(?i)(shift|delete|return)'
+          commands:
+            - tapOn:
+                id: messages.body
+      - assertVisible: '(?i)(shift|delete|return)'
+- takeScreenshot: new-restored-keysup-${LAYOUT}
+- runFlow:
+    when:
+      true: ${KEYS == 'down'}
+    commands:
+      - assertNotVisible: '(?i)(shift|delete|return)'
+      - assertVisible: '{{t:eventMessages.cancelledBack}}'
+      - takeScreenshot: new-restored-keysdown-${LAYOUT}
+- assertVisible:
+    id: messages.new.back
+- tapOn:
+    id: messages.new.back
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 5000
+- assertNotVisible:
+    id: messages.subject
+- takeScreenshot: list-banner-after-back-${KEYS}-${LAYOUT}
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+      text: '${SUBJ}.*'
+    timeout: 10000
+- assertVisible:
+    id: messages.body
+    text: '.*1904\..*'
+- takeScreenshot: new-reopened-${KEYS}-${LAYOUT}
