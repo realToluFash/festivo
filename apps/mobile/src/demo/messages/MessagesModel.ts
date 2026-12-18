@@ -113,8 +113,11 @@ import { idOf } from './ToSample.ts';
 import {
   FOLLOW_AUDIENCES,
   FOLLOW_AUDIENCE_STATES,
+  FOLLOW_NOBODY_STATES,
   type FollowAudienceState,
+  type FollowNobodyState,
   isFollowAudienceState,
+  isFollowNobodyState,
 } from './FollowAudience.ts';
 import { pageOnlyOf, pageOnlyPerson } from './PageOnlySample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
@@ -319,6 +322,7 @@ export const MESSAGES_STATES = [
   ...CANCELLED_AWAY_STATES,
   FOLLOW_UP_ON_REACHED,
   ...FOLLOW_AUDIENCE_STATES,
+  ...FOLLOW_NOBODY_STATES,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
@@ -441,8 +445,10 @@ export interface Draft {
   unconfirmed?: Unconfirmed | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused';
-  /** sc-178356: the first message's guests since removed or erased, whom this follow-up leaves out. */
+  /** sc-178356: on a follow-up's own draft, the first message's guests since removed or erased, whom it leaves out; `checkOf` subtracts them. On a sent message, see `followLeft`. */
   gone?: number;
+  /** sc-191106: on a sent message, its guests still on the guest list, which only the follow-up under it counts (`followChip`, `composerFollowOf`); its receipts do not. Not `gone`, which counts the removed on the follow-up's own draft. */
+  followLeft?: number;
   /** sc-178072: the Send or Schedule that failed while an earlier Cancel was held, said under the cancelled line once that Cancel answers. */
   failedBeside?: NotSent;
   /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
@@ -785,14 +791,15 @@ export function draftChip(draft: Draft): string {
     : toChip(draft.to, draft.zero);
 }
 
-/** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. */
+/** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. With nobody left, the audience alone (sc-191106). */
 export function followChip(draft: Draft): string {
   const audience = draft.audience;
   if (audience == null || !isRich(draft) || audience.kind !== 'who' || audience.pick === 'chosen')
     return draftChip(draft);
   const words = audienceWords(audience, (draft.book ?? BOOK).groups);
+  const count = draft.followLeft ?? resultOf(draft).count;
 
-  return `${words} · ${new Intl.NumberFormat('en-US').format(resultOf(draft).count)}`;
+  return count === 0 ? words : `${words} · ${new Intl.NumberFormat('en-US').format(count)}`;
 }
 
 /** A thread that follows up what it already sent: its To is locked. */
@@ -1369,9 +1376,32 @@ function followAudienceStart(state: FollowAudienceState): Messages {
   };
 }
 
+/** sc-191106: a message sent to a group, every guest in it since removed; refused, the follow-up typed before the removal is kept. */
+function followNobodyStart(state: FollowNobodyState): Messages {
+  const { audience, book } = FOLLOW_AUDIENCES.followUpGroup;
+  const sent: Draft = {
+    ...sampleDraft('sent'),
+    to: 'all',
+    audience,
+    book,
+    seen: 41,
+    followLeft: 0,
+  };
+
+  return {
+    ...BASE,
+    book,
+    open: { kind: 'draft' },
+    thread: NEW_THREAD,
+    draft: sent,
+    ...(state === 'followGroupRefused' ? { followRefused: LAST_FOLLOW_UP } : {}),
+  };
+}
+
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
   if (isFollowAudienceState(state)) return followAudienceStart(state);
+  if (isFollowNobodyState(state)) return followNobodyStart(state);
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
@@ -3388,7 +3418,9 @@ export function sendingReach(m: Messages, draft: Draft): { soFar: number; of: nu
 
 /** How many the composer's follow-up goes to, once the message under it is on its way (#184006). */
 export function composerFollowOf(draft: Draft): number | undefined {
-  return draft.step === 'sent' || draft.step === 'sending' ? resultOf(draft).count : undefined;
+  return draft.step === 'sent' || draft.step === 'sending'
+    ? (draft.followLeft ?? resultOf(draft).count)
+    : undefined;
 }
 
 export function anyOnItsWay(m: Messages): boolean {
