@@ -8617,6 +8617,7 @@
     "noticeTextUses_one": "This text uses {{count, number}} credit.",
     "noticeTextUses_other": "This text uses {{count, number}} credits.",
     "tellNowBy": "Tell them now by:",
+    "orTellNowBy": "Or tell them now by:",
     "tellNowAs": "Tell them now by {{channel}}",
     "noOtherChannel": "No other channel can tell them now. They see your answer when they next open their page.",
     "whatsAppWaitsUntil": "This WhatsApp message waits until {{time}}, their time.",
