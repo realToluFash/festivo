@@ -55,9 +55,11 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
   });
 
   it('draws one banner afresh for a second Cancel while the first is up, so it is heard once more, for a follow-up and for New', () => {
-    expect(page).toContain('setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }))');
-    expect(page).toContain('<Toast key={told.n} words={told.words}');
-    expect(page.match(/<Toast /g)).toHaveLength(1);
+    expect(page).toMatch(
+      /setTold\(\(was\) => \(\{ words, n: \(was\?\.n \?\? 0\) \+ 1, at: Date\.now\(\), shown: false \}\)\)/u,
+    );
+    expect(page).toMatch(/<Toast\s+key=\{told\.n\}\s+words=\{told\.words\}/u);
+    expect(page.match(/<Toast\s/g)).toHaveLength(1);
     const newBranch = stopped.slice(
       stopped.indexOf('} else {', stopped.indexOf('follows != null')),
     );
