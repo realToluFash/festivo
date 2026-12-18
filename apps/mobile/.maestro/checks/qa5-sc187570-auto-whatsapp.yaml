@@ -1,0 +1,33 @@
+# sc-187570: Automatic messages' Also by WhatsApp row, its figure or note, any saved follow-up and the footer, for ${EV}; shots tagged ${TAG}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.card'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: 'auto.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'auto.remindersWhatsApp'
+- takeScreenshot: qa5-sc187570-auto-whatsapp-${TAG}
+- scrollUntilVisible:
+    element:
+      text: '.*WhatsApp.*'
+      index: -1
+    direction: DOWN
+- scroll
+- waitForAnimationToEnd
+- assertVisible: '{{t:eventMessages.automatic.footerByInvitation}}'
+- takeScreenshot: qa5-sc187570-auto-footer-${TAG}
