@@ -328,7 +328,7 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         turn: {
           name: '',
           initials: '',
-          head: '+57 310 555 0142 · valentina.r@gmail.com · Spanish',
+          head: 'valentina.r@gmail.com',
         },
         others: ['email'],
         blocks: { wa: 'notAgreed' },

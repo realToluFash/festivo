@@ -584,4 +584,19 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       expect(head.querySelector('.mg-head-words p')?.textContent).toBe(contact);
     }
   });
+
+  it.each([
+    ['noticeUnsubscribedSms', 'Kwame Mensah', 'kwame.mensah@gmail.com'],
+    ['unnamedRefused', 'Unnamed guest', 'valentina.r@gmail.com'],
+  ] as const)(
+    'heads the %s state with the guest’s one contact (QA #187747)',
+    async (state, name, contact) => {
+      await messages(state);
+      const heading = await screen.findByRole('heading', { level: 2, name }, WAIT);
+      const head = heading.closest('.mg-head') as HTMLElement;
+
+      expect(head.querySelector('.mg-head-words p')?.textContent).toBe(contact);
+    },
+    SLOW.timeout,
+  );
 });

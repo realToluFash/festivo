@@ -146,7 +146,7 @@ const KWAME_WHATSAPP: Partial<SampleGuest> = {
 /** qa2's Wale (#192472): unsubscribed by email, with a number that never texted STOP. */
 const KWAME_EMAIL: Partial<SampleGuest> = {
   where: 'email',
-  contact: `${KWAME_ADDRESS} · ${SHARED_NUMBER}`,
+  contact: KWAME_ADDRESS,
   toldBy: 'email',
   canAlso: ['sms'],
 };
@@ -320,7 +320,7 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         turn: {
           name: NW.unnamedGuest,
           initials: '',
-          contact: '+57 310 555 0142 · valentina.r@gmail.com',
+          contact: 'valentina.r@gmail.com',
           canAlso: ['email'],
         },
         blocks: { whatsApp: 'notAgreed' },
