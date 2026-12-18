@@ -503,7 +503,7 @@ export function SeatingTablet({
   const layoutSection = (headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => (
     <SeatingSidePanel
       testID="seating.sidePanel"
-      dock={sectionDocked ? { colourField, buttons, keyboardCover: keys.cover } : undefined}
+      dock={{ colourField, buttons, keyboardCover: keys.cover }}
     >
       <View style={styles.panelGap}>
         {panelTabs}
