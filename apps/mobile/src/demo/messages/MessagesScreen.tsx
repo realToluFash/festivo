@@ -1538,11 +1538,12 @@ function PhoneConversation({
         </ScrollView>
         {parts.foot != null && (
           <View
-            style={
+            style={[
               keysUp
                 ? styles.footBar
-                : [styles.footFloat, { paddingBottom: insets.bottom + tokens.spaceXs }]
-            }
+                : [styles.footFloat, { paddingBottom: insets.bottom + tokens.spaceXs }],
+              open.kind === 'guest' && styles.footInStream,
+            ]}
             onLayout={(event) => {
               pageView.current.footAt = event.nativeEvent.layout.y;
               settlePage();
@@ -1696,6 +1697,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   footFloat: { paddingHorizontal: 14, paddingTop: tokens.spaceXs },
+  footInStream: { paddingHorizontal: tokens.spaceXxl },
   phoneReached: { paddingHorizontal: tokens.spaceXxl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   beforeResend: { gap: tokens.spaceXl },
