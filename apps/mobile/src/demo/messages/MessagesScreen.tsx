@@ -4,6 +4,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -123,17 +124,12 @@ import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
 import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
+import { CopyCut, cutEntryLine } from './CopyCut.ts';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
 import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
 import { beforeSentOf } from './BeforeSent.ts';
-import {
-  AW,
-  type AutoState,
-  type AutoStateName,
-  entryLine,
-  seed as autoSeed,
-} from './AutomaticModel.ts';
+import { AW, type AutoState, type AutoStateName, seed as autoSeed } from './AutomaticModel.ts';
 
 /** The confirm opens once the actions' window has gone, since iOS shows one window at a time. */
 const ASK_AFTER_MS = 800;
@@ -195,6 +191,7 @@ export function MessagesScreen({
   leave?: (() => void) | null;
 }) {
   const shell = useShell();
+  const cut = useContext(CopyCut);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const [offlineAsOf] = useState(() => {
     const day = new Date();
@@ -753,7 +750,7 @@ export function MessagesScreen({
       }}
       closed={closed}
       automatic={{
-        line: entryLine(automatic),
+        line: cutEntryLine(automatic, cut),
         selected: shell.layout === 'landscape' && autoOpen,
         onPress: openAutomatic,
       }}
