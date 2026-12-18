@@ -9226,10 +9226,15 @@ describe('Guest conversation review cases (sc-3976)', () => {
       ['sms'],
     );
 
-    expect(await screen.findByText(before)).toBeTruthy();
+    const notice = await screen.findByText(before);
     if (wait === 'textsHeld') {
-      expect(screen.getByRole('link', { name: 'Add credits' })).toBeTruthy();
-      expect(await screen.findByRole('button', { name: 'Email' })).toBeTruthy();
+      const panel = within(notice.closest('.mg-answer-wait') as HTMLElement);
+      expect(panel.getByRole('link', { name: 'Add credits' })).toBeTruthy();
+      expect(await panel.findByText('Or tell them now by:')).toBeTruthy();
+      expect(panel.getByRole('button', { name: 'Email' })).toBeTruthy();
+    } else {
+      expect(notice.matches('.mg-answer-quiet')).toBe(true);
+      expect(notice.querySelector('svg')).toBeTruthy();
     }
     fireEvent.change(answerField(), { target: { value: draft } });
     send();

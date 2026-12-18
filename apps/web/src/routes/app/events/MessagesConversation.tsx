@@ -799,7 +799,7 @@ function AnswerBox({
         </p>
       )}
       {!off && held && checked != null && (
-        <>
+        <div className="mg-answer-wait">
           <p className="mg-answer-waits">
             <Glyph name="clock" size={15} weight={2.2} />
             {checked.whatsAppHeld > 0
@@ -814,7 +814,7 @@ function AnswerBox({
           />
           {alternatives != null && alternatives.length > 0 && (
             <div className="mg-answer-others">
-              <p>{t('eventMessages.tellNowBy')}</p>
+              <p>{t('eventMessages.orTellNowBy')}</p>
               {alternatives.map((channel) => (
                 <button
                   key={channel}
@@ -827,7 +827,7 @@ function AnswerBox({
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
       {failed != null && (
         <MessagesFailureAlert className="mg-answer-failed">{failed}</MessagesFailureAlert>
