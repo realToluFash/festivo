@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { toastLeft } from '../kit/toastLeft.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -19,22 +20,35 @@ export function Toast({
   onUndo,
   action,
   onClose,
+  since,
+  resumed = false,
+  onShown,
 }: {
   words: string;
   onUndo?: () => void;
   /** The one step the toast offers in Undo's place, such as Mark as invited after Link copied (sc-55558). */
   action?: ToastAction | null | undefined;
   onClose: () => void;
+  /** When it first showed: a toast drawn again in another layer keeps the lifetime it had left. */
+  since?: number | undefined;
+  /** Already shown and read out once, so it is drawn in place and not read again (sc-186625). */
+  resumed?: boolean | undefined;
+  onShown?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const step = action ?? (onUndo == null ? null : { label: t('toast.undo'), onPress: onUndo });
   const reduced = useReducedMotion();
-  const [shown] = useState(() => new Animated.Value(0));
-  const [rise] = useState(() => new Animated.Value(tokens.motionRise));
+  const [shown] = useState(() => new Animated.Value(resumed ? 1 : 0));
+  const [rise] = useState(() => new Animated.Value(resumed ? 0 : tokens.motionRise));
   const held = useRef(false);
   const close = useRef(onClose);
+  const firstShown = useRef(onShown);
 
-  useReadOut(words);
+  useReadOut(words, { quietAtMount: resumed });
+
+  useEffect(() => {
+    firstShown.current?.();
+  }, []);
 
   useEffect(() => {
     close.current = onClose;
@@ -54,7 +68,7 @@ export function Toast({
     void AccessibilityInfo.isScreenReaderEnabled().then((on) => {
       if (on) held.current = true;
     });
-    let left = tokens.toastLifetime;
+    let left = toastLeft(tokens.toastLifetime, since, Date.now());
     const tick = 250;
     const timer = setInterval(() => {
       if (held.current) return;
@@ -63,7 +77,7 @@ export function Toast({
     }, tick);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [since]);
 
   return (
     <Animated.View

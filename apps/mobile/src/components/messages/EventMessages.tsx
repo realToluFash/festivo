@@ -627,8 +627,14 @@ export function EventMessages({
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
   const sentDetails = useRef(new Map<string, GuestMessageDetails>());
   // Counted so a second Cancel in the same words draws the banner afresh and is read out again (sc-161764).
-  const [told, setTold] = useState<{ words: string; n: number } | null>(null);
-  const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));
+  const [told, setTold] = useState<{
+    words: string;
+    n: number;
+    at: number;
+    shown: boolean;
+  } | null>(null);
+  const tell = (words: string) =>
+    setTold((was) => ({ words, n: (was?.n ?? 0) + 1, at: Date.now(), shown: false }));
   const [navBottom, setNavBottom] = useState<number | null>(null);
   const bodyTop = useContext(BodyTop);
   const insets = useSafeAreaInsets();
@@ -4297,7 +4303,14 @@ export function EventMessages({
         pointerEvents="box-none"
         testID="messages.topToast"
       >
-        <Toast key={told.n} words={told.words} onClose={() => setTold(null)} />
+        <Toast
+          key={told.n}
+          words={told.words}
+          since={told.at}
+          resumed={told.shown}
+          onShown={() => setTold((was) => (was?.n === told.n ? { ...was, shown: true } : was))}
+          onClose={() => setTold(null)}
+        />
       </View>
     ) : null;
   const pushed = pushedOpen ? (
