@@ -23,6 +23,7 @@ import { dateLocale } from '../../i18n/index.ts';
 import type { DuplicateRun, Starts } from '../../kit/eventDuplicate.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type CopyOver, GW, copyLists, copyProblem, createdLine } from './DuplicateGuests.ts';
+import { zoneCityOf } from './readableLabels.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 type Original = { name: string; startsAt: string; endsAt: string; timeZone: string };
@@ -90,7 +91,7 @@ export function DuplicateGuestsScreen({
   const choose = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone: event.timeZone }),
+        title: t('eventForm.timesIn', { zone: zoneCityOf(event.timeZone) ?? '' }),
         mode,
         field: starts,
         take: onPick,
