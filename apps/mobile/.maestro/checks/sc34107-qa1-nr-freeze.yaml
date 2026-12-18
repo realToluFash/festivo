@@ -14,7 +14,7 @@ appId: host.exp.Exponent
 - runScript: sc34107-qa1-give.js
 - tapOn: { id: 'next.carryOn', retryTapIfNoChange: false }
 - waitForAnimationToEnd
-- assertVisible: '.* has this tray now.*'
+- assertVisible: '{{t:service.notSent.trayNotYours}}'
 - assertVisible: { id: 'service.tab.next' }
 - takeScreenshot: next-refused-after-product
 - extendedWaitUntil: { visible: 'PAUSE-WINDOW-NEVER', timeout: 6000, optional: true }
