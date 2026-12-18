@@ -3376,7 +3376,6 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
       line: [
         ...(progress.length > 0 ? [many('inProgressCount', progress.length)] : []),
         ...(waiting.length > 0 ? [many('cantBeToldCount', waiting.length)] : []),
-        filled(MW.seenBy, { count: reach.seen }),
       ].join(' · '),
       groups: [
         {
@@ -3423,7 +3422,6 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
       line: [
         many('inProgressCount', inProgress),
         ...(waiting.length > 0 ? [many('cantBeToldCount', waiting.length)] : []),
-        filled(MW.seenBy, { count: reach.seen }),
       ].join(' · '),
       groups: [
         {
@@ -3459,10 +3457,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
     reach,
     line:
       of === 'invite'
-        ? reachLine(
-            reach,
-            `${many('nowInvitedCount', INVITE_REACH.reached)} · ${filled(MW.seenBy, { count: INVITE_REACH.seen })}`,
-          )
+        ? reachLine(reach, many('nowInvitedCount', INVITE_REACH.reached))
         : reachLine(reach),
     groups: [
       ...KIND_ORDER.map((kind) => {

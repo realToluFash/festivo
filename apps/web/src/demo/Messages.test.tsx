@@ -2062,12 +2062,22 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       await messages('invitedReached');
 
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 140 of 142' })).toBeDefined();
-      expect(
-        screen.getByText('140 now Invited · seen by 121 on their page · 2 no email or phone'),
-      ).toBeDefined();
+      expect(screen.getByText('140 now Invited · 2 no email or phone')).toBeDefined();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
       expect(screen.getAllByRole('button', { name: 'Copy their link' })).toHaveLength(2);
       fireEvent.click(screen.getByRole('button', { name: 'Invitation' }));
       expect(await screen.findByRole('heading', { level: 2, name: 'Invitation' })).toBeDefined();
+    },
+  );
+
+  it(
+    'counts no one seen in a message still sending, only who it reached (sc-3978)',
+    SLOW,
+    async () => {
+      await messages('sentReached');
+
+      expect(await screen.findByText(/^\d+ in progress/u)).toBeDefined();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
     },
   );
 
