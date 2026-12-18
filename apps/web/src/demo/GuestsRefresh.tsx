@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { useLater } from '../useLater.ts';
 import { Amber } from '../routes/app/events/Amber.tsx';
+import { GuestEditRefreshPanel } from '../routes/app/events/GuestEditRecoveryPanel.tsx';
 import { type EditStart, type Guest, type Values, valuesOf } from './guests.ts';
 import { Differ, Pair, Pill } from './GuestsParts.tsx';
 import { GW } from './guestsWords.ts';
@@ -128,28 +129,12 @@ export function useStaleRefresh({
     loading: refresh?.at === 'loading',
     panel: (): ReactNode => (
       <>
-        {refresh != null && (
-          <Amber
-            title={refresh.at === 'loading' ? GW.staleLoading : GW.staleFailed}
-            focusKey="refresh"
-            role={refresh.at === 'failed' ? 'alert' : 'status'}
-            busy={refresh.at === 'loading'}
-          >
-            {refresh.at === 'failed' && (
-              <>
-                <p className="gs-amber-line">{GW.staleFailedLine}</p>
-                <Pair>
-                  <Pill
-                    label={GW.tryAgain}
-                    onClick={() => {
-                      if (stale != null) read(stale, 'gone');
-                    }}
-                  />
-                </Pair>
-              </>
-            )}
-          </Amber>
-        )}
+        <GuestEditRefreshPanel
+          at={refresh?.at ?? null}
+          onRetry={() => {
+            if (stale != null) read(stale, 'gone');
+          }}
+        />
         {asked != null && (
           <Amber title={GW.conflict} focusKey="conflict">
             <Differ

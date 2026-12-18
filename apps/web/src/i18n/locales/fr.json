@@ -4421,6 +4421,10 @@
     "saving": "Enregistrement…",
     "saved": "Modifications enregistrées",
     "notSaved": "Non enregistré. Rien n’a été modifié. Réessayez.",
+    "staleRefresh": {
+      "loading": "Modifications non enregistrées. Chargement de la dernière version de la fiche.",
+      "failedLine": "Vos modifications restent dans le formulaire. Vous pourrez cliquer sur « Enregistrer » une fois la dernière version chargée."
+    },
     "erasureRecovery": {
       "conflictLine": "« Prendre la sienne » reprend sa version des champs affichés dans le formulaire. « Garder la mienne » conserve votre version. Vos autres modifications restent dans le formulaire. Pour enregistrer vos modifications, cliquez sur « Enregistrer ».",
       "loading": "Modifications non enregistrées. Les données d’un accompagnant ont été effacées pendant la modification de la fiche. Chargement de la dernière version.",

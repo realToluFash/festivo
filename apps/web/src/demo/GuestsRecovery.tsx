@@ -2,7 +2,10 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'rea
 
 import { useLater } from '../useLater.ts';
 import { Amber } from '../routes/app/events/Amber.tsx';
-import { GuestEditRecoveryPanel } from '../routes/app/events/GuestEditRecoveryPanel.tsx';
+import {
+  GuestEditRecoveryPanel,
+  GuestEditRefreshPanel,
+} from '../routes/app/events/GuestEditRecoveryPanel.tsx';
 import { type Guest, type Values, valuesOf } from './guests.ts';
 import { Differ, Pair, Pill } from './GuestsParts.tsx';
 import { GW } from './guestsWords.ts';
@@ -109,14 +112,15 @@ export function useErasedRecovery({
     placesHidden: waiting,
     panel: (nothing: boolean): ReactNode => (
       <>
-        {refusal != null && (
-          <GuestEditRecoveryPanel
-            recovery={refusal}
-            nothing={nothing}
-            onRetry={() => {
-              if (elsewhere != null) load(elsewhere);
-            }}
-          />
+        <GuestEditRefreshPanel
+          at={waiting ? refusal.at : null}
+          erased
+          onRetry={() => {
+            if (elsewhere != null) load(elsewhere);
+          }}
+        />
+        {refusal?.at === 'recovered' && (
+          <GuestEditRecoveryPanel dropped={refusal.dropped} nothing={nothing} />
         )}
         {latest != null && asking && (
           <Amber title={GW.conflict} focusKey="conflict">
