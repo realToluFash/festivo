@@ -3009,3 +3009,38 @@ describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', (
     expect(assistantFor(null)).toBeNull();
   });
 });
+
+describe('on its side with the keys up, Name stays put and Colour scrolls (sc-189648, #190126)', () => {
+  const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+  const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+
+  it('keeps the panel body in the one side scroll, docked or not, so Name is never remounted', () => {
+    expect(tablet.match(/\{panelBody\}/g)).toHaveLength(2);
+    expect(tablet).toMatch(
+      /<ScrollView\s+ref=\{sideScroll\}\s+style=\{docked \? styles\.pinned : styles\.grow\}[\s\S]*?\n\s*>\s*\{panelBody\}\s*<\/ScrollView>/,
+    );
+    expect(tablet).toContain(
+      "const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;",
+    );
+  });
+
+  it('draws Colour in the form only undocked, and in its own scroll only docked', () => {
+    expect(panel).toContain('{!docked && <SectionColour m={m} go={go} />}');
+    expect(panel.match(/<SectionColour\b/g)).toHaveLength(1);
+    expect(tablet.match(/<SectionColour\b/g)).toHaveLength(1);
+    expect(tablet).toMatch(
+      /\{docked && \(\s*<ScrollView\s+style=\{styles\.colourScroll\}[^>]*testID="seating\.section\.colourScroll"\s*>\s*<SectionColour m=\{m\} go=\{go\} \/>\s*<\/ScrollView>\s*\)\}/,
+    );
+    expect(tablet).toMatch(
+      /\{docked && \(\s*<View\s+style=\{\[styles\.dock, \{ marginBottom: keys\.cover \}\]\}/,
+    );
+  });
+
+  it('lets the pinned block give way and scroll before Colour or the dock do', () => {
+    expect(tablet).toContain('pinned: { flexGrow: 0, flexShrink: 1 },');
+    expect(tablet).toContain('colourScroll: { flex: 1, minHeight: COLOUR_LEAST },');
+    expect(tablet).toContain('const COLOUR_LEAST = tokens.sizeHit * 2;');
+    expect(tablet).toContain('scrollEnabled={!docked || pinnedOver}');
+    expect(tablet).toContain('if (docked) sideScroll.current?.scrollToEnd({ animated: false });');
+  });
+});

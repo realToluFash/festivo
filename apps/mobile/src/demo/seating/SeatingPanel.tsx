@@ -465,6 +465,22 @@ export function SectionButtons({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
+/** A section's Colour; on its side with the keys up it scrolls on its own under a pinned Name (#190126). */
+export function SectionColour({ m, go }: { m: Seating; go: Go }) {
+  return (
+    <>
+      <Text size={tokens.typeButton.size} weight="medium">
+        {W.colour}
+      </Text>
+      <ColourGrid
+        on={m.sectionForm.colour}
+        off={m.offline}
+        onPick={(colour) => go({ type: 'sectionColour', colour })}
+      />
+    </>
+  );
+}
+
 function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean }) {
   const f = m.sectionForm;
   const adding = m.arrange === 'sectionAdd';
@@ -488,14 +504,7 @@ function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean })
         onSubmit={adding ? () => go({ type: 'sectionAdd' }) : undefined}
         testID="seating.section.name"
       />
-      <Text size={tokens.typeButton.size} weight="medium">
-        {W.colour}
-      </Text>
-      <ColourGrid
-        on={f.colour}
-        off={off}
-        onPick={(colour) => go({ type: 'sectionColour', colour })}
-      />
+      {!docked && <SectionColour m={m} go={go} />}
       {adding ? (
         !docked && <SectionButtons m={m} go={go} />
       ) : (

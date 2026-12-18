@@ -86,7 +86,7 @@ class Guest
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $repliedAt = null;
 
-    #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: GuestReplySource::class)]
+    #[ORM\Column(type: Types::STRING, length: 32, nullable: true, enumType: GuestReplySource::class)]
     private ?GuestReplySource $replySource = null;
 
     /** Who recorded a reply a host gave for the guest, and how the guest told them (sc-3787); null for the guest's own. */
