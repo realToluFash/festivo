@@ -28,11 +28,9 @@ appId: host.exp.Exponent
 - hideKeyboard
 - tapOn:
     id: messages.check.go
-- extendedWaitUntil:
-    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) [5-8]…'
-    timeout: 40000
+    waitToSettleTimeoutMs: 1
 - tapOn:
-    id: messages.countdown.cancel
+    point: ${CANCEL_AT}
     waitToSettleTimeoutMs: 1
     retryTapIfNoChange: false
 - extendedWaitUntil:

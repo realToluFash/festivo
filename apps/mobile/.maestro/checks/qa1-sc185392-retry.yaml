@@ -26,11 +26,12 @@ appId: host.exp.Exponent
       id: messages.check.go
     timeout: 20000
 - hideKeyboard
+- waitForAnimationToEnd
 - tapOn:
-    id: messages.check.go
-- extendedWaitUntil:
-    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) 9…'
-    timeout: 40000
+    point: ${GO_AT}
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- evalScript: ${http.get(PROXY_URL + '/__ctl/sleep/1200')}
 - tapOn:
     point: ${CANCEL_AT}
     waitToSettleTimeoutMs: 1

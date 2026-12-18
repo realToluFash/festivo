@@ -1,0 +1,78 @@
+# sc-185392 (qa1) iPad, early Cancel (more than 5 s left), list beside the conversation (ORIENT, L): Cancel reaches Soirely, its 204 held, rereads failing: the unconfirmed status in the conversation and its list row, kept through failed rereads and leaving/reopening; then the 204 released: one banner, the words back once.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- evalScript: ${http.get(PROXY_URL + '/__ctl/off')}
+- evalScript: ${'holdCancel=on,failReads=on'.split(',').forEach(function (m) { if (m) http.get(PROXY_URL + '/__ctl/' + m) })}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 300
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- hideKeyboard:
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    point: ${GO_AT}
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- evalScript: ${http.get(PROXY_URL + '/__ctl/sleep/1200')}
+- tapOn:
+    point: ${CANCEL_AT}
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: messages.cancelUnconfirmed
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: ipad-early-${L}-unconfirmed
+- assertNotVisible:
+    id: messages.countdown.cancel
+- assertNotVisible: '{{t:eventMessages.notCancelledWent}}'
+- assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+- evalScript: ${http.get(PROXY_URL + '/__ctl/sleep/14000')}
+- assertVisible:
+    id: messages.cancelUnconfirmed
+- takeScreenshot: ipad-early-${L}-unconfirmed-after-failed-rereads
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.followUp}} · {{t:eventMessages.cancelUnconfirmed}}.*'
+    timeout: 10000
+- takeScreenshot: ipad-early-${L}-list-row
+- extendedWaitUntil:
+    visible:
+      id: messages.cancelUnconfirmed
+    timeout: 10000
+- takeScreenshot: ipad-early-${L}-reopened
+- evalScript: ${http.get(PROXY_URL + '/__ctl/release')}
+- extendedWaitUntil:
+    notVisible:
+      id: messages.cancelUnconfirmed
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: '.*${TAG}.*'
+- takeScreenshot: ipad-early-${L}-settled
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: ipad-early-${L}-banner
+- extendedWaitUntil:
+    visible: '.*Dinner starts at seven.*'
+    timeout: 10000
+- assertNotVisible: '.*{{t:eventMessages.cancelUnconfirmed}}.*'
+- takeScreenshot: ipad-early-${L}-list-after
