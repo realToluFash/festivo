@@ -24,4 +24,11 @@ describe('Back from a follow-up moves the Cancelled banner to the list without s
     expect(toast).toContain('let left = toastLeft(tokens.toastLifetime, since, Date.now());');
     expect(toast).toContain('new Animated.Value(resumed ? 1 : 0)');
   });
+
+  it('does not count down before it knows whether a screen reader holds it', () => {
+    const toast = source('Toast.tsx');
+
+    expect(toast).toContain('answered = true;');
+    expect(toast).toContain('if (!answered || held.current) return;');
+  });
 });

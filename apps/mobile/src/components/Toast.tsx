@@ -65,13 +65,18 @@ export function Toast({
   }, [reduced, rise, shown]);
 
   useEffect(() => {
-    void AccessibilityInfo.isScreenReaderEnabled().then((on) => {
-      if (on) held.current = true;
-    });
+    let answered = false;
+    void AccessibilityInfo.isScreenReaderEnabled()
+      .then((on) => {
+        if (on) held.current = true;
+      })
+      .finally(() => {
+        answered = true;
+      });
     let left = toastLeft(tokens.toastLifetime, since, Date.now());
     const tick = 250;
     const timer = setInterval(() => {
-      if (held.current) return;
+      if (!answered || held.current) return;
       left -= tick;
       if (left <= 0) close.current();
     }, tick);
