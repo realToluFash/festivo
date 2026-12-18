@@ -46,7 +46,7 @@ export function channelWord(channel: InboundChannel | null, t: Translate): strin
     case 'whatsapp':
       return t('eventMessages.whatsApp');
     case 'page':
-      return t('eventMessages.onTheirPage');
+      return t('eventMessages.onGuestPage');
     default:
       return null;
   }

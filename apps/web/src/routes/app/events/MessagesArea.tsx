@@ -2293,14 +2293,14 @@ function Rows({
     const inboxRow = manyRows.get(`message:${conversation.id}`);
     const missedChange =
       sectionOf(conversation) === 'needs' ? changeNotReached(conversation, inboxRow) : 0;
-    const reachTag =
-      missedChange > 0 ? t('eventMessages.who.notReached', { count: missedChange }) : null;
     const missed = inboxRow?.notReached ?? 0;
-    const tag =
-      ended?.tag ??
-      (missed > 0 && reachTag == null
-        ? ({ kind: 'notyet', word: t('eventMessages.notReachedTag', { count: missed }) } as const)
-        : null);
+    const reachTag =
+      missedChange > 0
+        ? t('eventMessages.who.notReached', { count: missedChange })
+        : ended?.tag == null && missed > 0
+          ? t('eventMessages.notReachedTag', { count: missed })
+          : null;
+    const tag = ended?.tag;
 
     return (
       <li key={conversation.id}>
