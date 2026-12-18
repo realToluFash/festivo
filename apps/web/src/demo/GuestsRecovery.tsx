@@ -189,7 +189,7 @@ export function useErasedRecovery({
                 </div>
               )}
             </dl>
-            <p className="gs-amber-line">{GW.conflictLine}</p>
+            <p className="gs-amber-line">{GW.erasedConflictLine}</p>
             <Pair>
               <Pill
                 label={GW.useTheirs}
