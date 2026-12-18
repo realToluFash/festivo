@@ -1,7 +1,8 @@
 import { eventNameLength } from '@soirely/domain';
-import { type RefObject, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
+  Platform,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -21,6 +22,7 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { FocusedBodyScroll, FocusedScreen, TextAction } from '../../components/Summary.tsx';
+import { saidInFullMs } from '../../kit/readOut.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
   CoverPreview,
@@ -153,6 +155,7 @@ export function NewEventRequired({
   const startTimeBox = useRef<ViewInstance>(null);
   const endDateBox = useRef<ViewInstance>(null);
   const endTimeBox = useRef<ViewInstance>(null);
+  const toPicker = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const order = eventOrder(typed);
   const check = shownCheck(order, errors, (key) => eventLabelOf(typed, key));
   const summary = summaryOf(check);
@@ -190,17 +193,20 @@ export function NewEventRequired({
       return;
     }
     setAttempt(attempt + 1);
-    focusFirst(first);
+    const told = summaryOf(shownCheck(order, found, (key) => eventLabelOf(typed, key)));
+    focusFirst(first, told == null ? '' : `${told.title} ${told.body}`);
   };
+  useEffect(() => () => clearTimeout(toPicker.current), []);
   const shownOf = (key: string) => ({ current: views.fields.get(key) ?? null });
 
-  /** A text field takes the caret and the keys; a picker stays closed, the keys go down and it takes the ring, and the screen reader moves to it once the scroll has settled. */
-  function focusFirst(key: string) {
+  /** A text field takes the caret and the keys; a picker stays closed, the keys go down and it takes the ring, and the screen reader moves to it once the scroll has settled and TalkBack has said the summary in full (sc-43907). */
+  function focusFirst(key: string, told: string) {
     if (!PICKERS.has(key)) {
       focusChecked({ current: views.inputs.get(key) ?? null });
       setRefusal({ shown: shownOf(key), keep: summaryView, settled: () => {} });
       return;
     }
+    const closing = Keyboard.isVisible();
     Keyboard.dismiss();
     const box = ringOf(key as Box, typed);
     const boxes: Record<Exclude<Ring, null>, RefObject<ViewInstance | null>> = {
@@ -216,7 +222,13 @@ export function NewEventRequired({
     setRefusal({
       shown: shownOf(key),
       keep: summaryView,
-      settled: () => moveScreenReaderFocus(boxes[box].current),
+      settled: () => {
+        clearTimeout(toPicker.current);
+        toPicker.current = setTimeout(
+          () => moveScreenReaderFocus(boxes[box].current),
+          saidInFullMs(Platform.OS, told, closing),
+        );
+      },
     });
   }
 
