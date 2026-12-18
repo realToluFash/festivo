@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { titleUnderBar } from '../../components/messages/barTitlePlace.ts';
-import { actionBesideBack } from './barAction.ts';
+import { actionBesideBack, nameUnderBar } from './barAction.ts';
 
 const narrow = { nav: 320, left: 110, right: 44 };
 
@@ -29,5 +29,29 @@ describe('More actions when a guest’s name wraps under the bar (sc-191337)', (
 
   it('waits for the bar to be measured', () => {
     expect(actionBesideBack({ nav: 0, left: 0, right: 0, title: 0 }, 20, 14)).toBe(false);
+  });
+});
+
+describe('a name too wide to centre on a 375 pt phone with Messages and More actions (PR #7704)', () => {
+  const phone = { nav: 375, left: 110, right: 44 };
+
+  it('stays in the bar between Back and More actions while it fits there', () => {
+    expect(nameUnderBar({ ...phone, title: 116 }, 20, true)).toBe(false);
+    expect(nameUnderBar({ ...phone, title: 181 }, 20, true)).toBe(false);
+  });
+
+  it('goes under the bar once it would run into More actions, not only past the bar’s end', () => {
+    expect(nameUnderBar({ ...phone, title: 182 }, 20, true)).toBe(true);
+    expect(nameUnderBar({ ...phone, title: 200 }, 20, true)).toBe(true);
+    expect(titleUnderBar({ ...phone, title: 200 }, 20)).toBe(false);
+  });
+
+  it('measures against the bar’s end when there is no action', () => {
+    expect(nameUnderBar({ ...phone, title: 200 }, 20, false)).toBe(false);
+    expect(nameUnderBar({ ...phone, title: 226 }, 20, false)).toBe(true);
+  });
+
+  it('waits for the bar to be measured', () => {
+    expect(nameUnderBar({ nav: 0, left: 0, right: 44, title: 400 }, 20, true)).toBe(false);
   });
 });

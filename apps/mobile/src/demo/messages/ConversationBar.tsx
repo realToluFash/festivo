@@ -3,13 +3,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { Back } from '../../components/SettingsParts.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
-import { barTitlePlace, titleUnderBar } from '../../components/messages/barTitlePlace.ts';
+import { barTitlePlace } from '../../components/messages/barTitlePlace.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { actionBesideBack } from './barAction.ts';
+import { actionBesideBack, nameUnderBar } from './barAction.ts';
 
 const BAR_INSET = 14;
 
-/** The app's PhoneBar with one change for the developer to carry over: a name that wraps under the bar with no contact line under it leaves its actions in the bar (sc-191337). */
+/** The app's PhoneBar with one change for the developer to carry over: a guest's name never leaves its actions on a row of their own. Too wide to centre, it takes the room between Back and the actions; wider still, it wraps under the bar and, with no contact line under it, leaves its actions in the bar (sc-191337). */
 export function ConversationBar({
   title,
   onBack,
@@ -47,10 +47,17 @@ export function ConversationBar({
     action != null,
     tokens.spaceXl,
   );
-  const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl);
+  const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null);
   const keepsBar =
     under && action != null && actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null);
-  const moveAction = under ? !keepsBar : place.moved;
+  const besideAction = wrapTitle && !under && place.moved;
+  const moveAction = under ? !keepsBar : place.moved && !besideAction;
+  const titleRight =
+    startTitle && action == null
+      ? tokens.spaceXl
+      : besideAction
+        ? sides.right + tokens.spaceXl
+        : place.right;
 
   useEffect(() => () => onBottom?.(null), [onBottom]);
   const back = (
@@ -65,7 +72,7 @@ export function ConversationBar({
       style={[
         styles.title,
         (startTitle || !place.centred) && styles.titleStart,
-        { left: place.left, right: startTitle && action == null ? tokens.spaceXl : place.right },
+        { left: place.left, right: titleRight },
       ]}
       pointerEvents="none"
     >
@@ -79,7 +86,7 @@ export function ConversationBar({
     action == null ? null : (
       <View
         onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
-        style={place.moved && !under ? styles.movedRight : undefined}
+        style={moveAction && !under ? styles.movedRight : undefined}
       >
         {action}
       </View>

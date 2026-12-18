@@ -553,6 +553,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a guest no channel can tell, a long name, answered',
     'Olúwadámiláre Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá Àjàyí-Bámidélé, in Done: on a phone the name wraps under the bar and More actions keeps the bar’s end beside Messages',
   ],
+  noChannelMediumName: [
+    'a guest no channel can tell, a name too wide to centre, answered',
+    'Chidinma Okonkwo, in Done: on a phone the name runs from Messages and stops before More actions, which keeps the bar’s end, on one row',
+  ],
   noChannelLongNameCrowded: [
     'the same long name where the actions cannot fit the bar',
     'Olúwadámiláre Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá Àjàyí-Bámidélé, before it is done, in a 280 pt phone layout: Messages stays in the bar, and Mark as done with More actions go below the whole name',

@@ -22,6 +22,7 @@ import { answerBits, answerPreview, guestWhereWord } from './AnswerBits.ts';
 import {
   CROWDED_WIDTH,
   LONGER_NAME,
+  MEDIUM_NAME,
   NOTICE_STATES,
   addressesHidden,
   caseFor,
@@ -80,6 +81,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'marta',
       'valentina',
       'kwame',
+      'marta',
       'marta',
       'marta',
     ]);
@@ -345,6 +347,14 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect([...LONGER_NAME].length).toBeGreaterThanOrEqual(60);
     expect(headLineOf(m, 'marta')).toBe('');
     expect(m.answers.marta).toMatchObject({ seen: '09:31', untold: true });
+  });
+
+  it('opens a name too wide to centre and narrow enough for the bar, answered, with no line under it (PR #7704)', () => {
+    const m = startOf('noChannelMediumName', false);
+
+    expect(nameOf(guestOf(m, 'marta'))).toBe(MEDIUM_NAME);
+    expect(headLineOf(m, 'marta')).toBe('');
+    expect(answeredOf(m, 'marta')).toBe(true);
   });
 
   it('opens the same long name before it is done, in a phone layout too narrow for the bar’s actions (sc-191337)', () => {
