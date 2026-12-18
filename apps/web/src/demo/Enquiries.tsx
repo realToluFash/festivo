@@ -120,7 +120,7 @@ export function EnquiriesArea() {
         {(tell) => (
           <div className="desk-page">
             <div className="desk-column">
-              <TitleRow title={W.enquiries} />
+              <TitleRow title={W.enquiries} bell={<DemoBell tell={tell} />} />
               <PlanLockCard {...freeLockOf('enquiries', params)} tell={tell} />
             </div>
           </div>
