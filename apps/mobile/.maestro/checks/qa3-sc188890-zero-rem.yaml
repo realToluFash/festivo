@@ -29,7 +29,7 @@ appId: host.exp.Exponent
     id: 'auto.switch.remindersSms'
 - waitForAnimationToEnd
 - assertNotVisible:
-    id: 'auto.paid.credits'
+    id: 'auto.remindersSms.credits'
 - takeScreenshot: zero-on
 - tapOn:
     id: 'auto.switch.remindersSms'
