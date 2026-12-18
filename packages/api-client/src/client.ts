@@ -1153,6 +1153,7 @@ export interface OrganisationEvent {
   startsAt: string;
   endsAt: string;
   timeZone: string;
+  timeZoneFallback?: true;
   /** The calendar dates in `timeZone` the event touches, at least 1; an end at 00:00 does not touch the new date (sc-98). */
   dayCount: number;
   currency: string;
@@ -10782,6 +10783,9 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
   )
     return null;
 
+  const usableZone =
+    typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : null;
+
   return {
     id: candidate.id as string,
     organisationId: candidate.organisationId as string,
@@ -10793,7 +10797,9 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     status,
     startsAt: candidate.startsAt as string,
     endsAt: candidate.endsAt as string,
-    timeZone: typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : 'UTC',
+    ...(usableZone == null
+      ? { timeZone: 'UTC', timeZoneFallback: true }
+      : { timeZone: usableZone }),
     dayCount,
     currency: candidate.currency as string,
     cover,
