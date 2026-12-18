@@ -509,6 +509,7 @@ export function BackPill({
         weight={2.4}
       />
       <Text
+        key={size}
         size={size}
         weight="semibold"
         muted={off}
