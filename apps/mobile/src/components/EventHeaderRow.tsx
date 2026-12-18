@@ -44,7 +44,7 @@ export function EventHeaderRow({
   const besideShown = shownBeside(beside);
   const backPill = back != null && (
     <FrameBack
-      key={under && back.orBack != null ? 'back-beside-bell' : 'back'}
+      key={under ? 'back-beside-bell' : 'back'}
       back={back}
       cap={cap}
       besideShown={besideShown}

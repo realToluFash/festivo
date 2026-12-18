@@ -343,6 +343,55 @@ it('keeps Back in place while Seating refreshes and remounts its label at a new 
   }
 });
 
+it('refits the Overview pill when Assistant leaves its row while the refresh slot stays mounted', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const beside = { status: null, onPlaced: vi.fn() };
+  const back = { label: 'Overview', onPress: vi.fn() };
+  const backButton = () => container.querySelector<HTMLElement>('[data-testid="frame.back"]')!;
+  const labelSize = () => backButton().querySelector('span')?.getAttribute('data-text-size');
+
+  try {
+    act(() => root.render(createElement(EventHeaderRow, { back, beside, cap: null })));
+    const naturalBack = container.querySelector<HTMLElement>(
+      '[data-testid="frame.back.measure"]',
+    )!.parentElement!;
+    const assistant = container.querySelector<HTMLElement>('[data-testid="assistant.open"]')!;
+    const sizing = pillBack(backScale(2, null));
+    const wordWidth = 170;
+    const sharedRoom = 120;
+    const fittedSize = backWordSize(sizing, wordWidth, sharedRoom);
+    const fullWidth = pillWidth(sizing, wordWidth, sizing.full);
+
+    measure(naturalBack.parentElement!.parentElement!, 335);
+    measure(naturalBack, fullWidth);
+    measure(backButton().previousElementSibling as HTMLElement, wordWidth);
+    measure(backButton(), sharedRoom);
+    expect(fittedSize).toBeLessThan(sizing.full);
+    expect(labelSize()).toBe(String(fittedSize));
+
+    measure(assistant.parentElement!, 160);
+    expect(container.querySelector('[data-testid="event.assistant.under"]')).not.toBeNull();
+    measure(backButton().previousElementSibling as HTMLElement, wordWidth);
+    expect(labelSize()).toBe(String(sizing.full));
+    measure(backButton(), fullWidth);
+    act(() =>
+      root.render(
+        createElement(EventHeaderRow, {
+          back,
+          beside: { ...beside, status: createElement('span', null, 'Refreshing…') },
+          cap: null,
+        }),
+      ),
+    );
+    expect(labelSize()).toBe(String(sizing.full));
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each(['guests', 'seating'] as const)(
   'fits Back afresh when moving from Overview to %s',
   (area) => {
