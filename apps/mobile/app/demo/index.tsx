@@ -2705,7 +2705,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'A zone with no city name, a code with no name',
-        what: 'Dates · Rio Gallegos, and ZWL once (sc-190508)',
+        what: 'Dates · Rio Gallegos, and ZWL (no longer in use) (sc-190508)',
         href: '/demo/events/evt-wed-4?state=zoneUnlisted',
       },
       {

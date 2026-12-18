@@ -258,6 +258,7 @@ export const COMING: Record<Exclude<AreaKey, 'overview' | 'people'>, string> = {
 
 export const say = {
   noCurrency: (typed: string) => `No currency matches “${typed}”.`,
+  currencyRetired: (code: string) => `${code} (no longer in use)`,
   inDays: (count: number) => (count === 1 ? 'in 1 day' : `in ${count} days`),
   daysAgo: (count: number) => (count === 1 ? '1 day ago' : `${count} days ago`),
   days: (first: string, last: string) => `${first} to ${last}`,

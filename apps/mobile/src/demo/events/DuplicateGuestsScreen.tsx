@@ -88,10 +88,11 @@ export function DuplicateGuestsScreen({
   const gap = useShellLayout() === 'phone' ? tokens.spaceXl : tokens.spaceLg;
   const startsLabel = t('eventDuplicate.starts');
   const lists = copyLists(guests != null && ticked, guests ?? 0, t);
+  const city = zoneCityOf(event.timeZone);
   const choose = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone: zoneCityOf(event.timeZone) ?? '' }),
+        title: city == null ? startsLabel : t('eventForm.timesIn', { zone: city }),
         mode,
         field: starts,
         take: onPick,
