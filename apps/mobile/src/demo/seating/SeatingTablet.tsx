@@ -63,7 +63,7 @@ import {
 } from './SeatingModel.ts';
 import { LW } from './SeatingLayouts.ts';
 import { LayoutPreview, LayoutsPanel } from './SeatingLayoutsPanel.tsx';
-import { ArrangePanel, SeatPanel } from './SeatingPanel.tsx';
+import { ArrangePanel, SeatPanel, SectionButtons } from './SeatingPanel.tsx';
 import { Sheets } from './SeatingSheets.tsx';
 import {
   ChoiceSheet,
@@ -735,7 +735,28 @@ function RoomArea({
   );
 }
 
-function PanelBody({ m, go, upright }: { m: Seating; go: Go; upright: boolean }) {
+/** Add a section is the panel's form: what docks its buttons above the keys on its side. */
+function addingSection(m: Seating): boolean {
+  return (
+    m.load !== 'layouts' &&
+    m.load !== 'loading' &&
+    m.load !== 'start' &&
+    m.tab === 'Arrange' &&
+    m.arrange === 'sectionAdd'
+  );
+}
+
+function PanelBody({
+  m,
+  go,
+  upright,
+  docked = false,
+}: {
+  m: Seating;
+  go: Go;
+  upright: boolean;
+  docked?: boolean;
+}) {
   if (m.load === 'layouts')
     return (
       <View style={styles.panelGap}>
@@ -768,7 +789,7 @@ function PanelBody({ m, go, upright }: { m: Seating; go: Go; upright: boolean })
         />
       )}
       {m.tab === 'Arrange' || m.load === 'start' ? (
-        <ArrangePanel key={m.chosen ?? 'none'} m={m} go={go} />
+        <ArrangePanel key={m.chosen ?? 'none'} m={m} go={go} docked={docked} />
       ) : (
         <SeatPanel m={m} go={go} />
       )}
@@ -972,8 +993,11 @@ export function SeatingTablet({
   const assistant = useAssistant();
   const [held, setHeld] = useState(false);
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
-  const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} />;
   const keysTop = useKeyboardTop();
+  const panelBox = useRef<ViewInstance>(null);
+  const [panelFoot, setPanelFoot] = useState(0);
+  const docked = layout === 'landscape' && keysTop != null && panelFoot > 0 && addingSection(m);
+  const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
@@ -1060,14 +1084,33 @@ export function SeatingTablet({
               <RoomArea m={m} go={go} event={event} style={styles.grow} onHold={setHeld} />
             )}
             {panel && (
-              <ScrollView
+              <View
+                ref={panelBox}
                 style={styles.panel}
-                contentContainerStyle={styles.panelInside}
-                keyboardShouldPersistTaps="handled"
-                automaticallyAdjustKeyboardInsets
+                onLayout={() =>
+                  panelBox.current?.measureInWindow((_, y, __, h) => setPanelFoot(y + h))
+                }
               >
-                {panelBody}
-              </ScrollView>
+                <ScrollView
+                  style={styles.grow}
+                  contentContainerStyle={styles.panelInside}
+                  keyboardShouldPersistTaps="handled"
+                  automaticallyAdjustKeyboardInsets
+                >
+                  {panelBody}
+                </ScrollView>
+                {docked && (
+                  <View
+                    style={[
+                      styles.dock,
+                      { marginBottom: Math.max(0, panelFoot - (keysTop ?? panelFoot)) },
+                    ]}
+                    testID="seating.section.dock"
+                  >
+                    <SectionButtons m={m} go={go} />
+                  </View>
+                )}
+              </View>
             )}
           </View>
         </View>
@@ -1206,6 +1249,12 @@ const styles = StyleSheet.create({
   panel: { width: 300, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
   panelInside: { padding: tokens.spaceXl, paddingBottom: tokens.space6xl * 2 },
   panelGap: { gap: 14 },
+  dock: {
+    paddingHorizontal: tokens.spaceXl,
+    paddingVertical: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
   shape: { borderRadius: tokens.spaceMd, backgroundColor: SUNK },
   upright: { flex: 1 },
   uprightAll: { paddingHorizontal: tokens.space3xl, gap: 14 },
