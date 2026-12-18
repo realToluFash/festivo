@@ -7,13 +7,15 @@ appId: host.exp.Exponent
 - takeScreenshot: fold-${L}
 - tapOn: { id: 'seating\.without' }
 - waitForAnimationToEnd
-- scrollUntilVisible: { element: { id: 'seating\.unsure' }, direction: DOWN, timeout: 20000, centerElement: true }
+- scrollUntilVisible:
+    { element: { id: 'seating\.unsure' }, direction: DOWN, timeout: 20000, centerElement: true }
 - assertVisible: { id: 'seating\.unsure' }
 - takeScreenshot: off-${L}
 - scroll
 - assertVisible: { id: 'seating\.party\..*' }
 - takeScreenshot: off-rows-${L}
-- scrollUntilVisible: { element: { id: 'seating\.unsure' }, direction: UP, timeout: 20000, centerElement: true }
+- scrollUntilVisible:
+    { element: { id: 'seating\.unsure' }, direction: UP, timeout: 20000, centerElement: true }
 - tapOn: { id: 'seating\.unsure' }
 - waitForAnimationToEnd
 - assertVisible: { id: 'seating\.unsure' }
