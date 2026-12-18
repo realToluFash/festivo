@@ -154,6 +154,7 @@ export const W = {
     'Guests can see this event, so it needs at least one host. You can still change this name.',
   hostBlank: 'Enter a name or remove this host.',
   searchCurrencies: 'Search currencies',
+  searchTypes: 'Search types',
   nameBlank: 'Give the event a name.',
   eventGone: 'Nothing was changed. This event is no longer available.',
   coverPhoto: 'Cover photo',
@@ -258,6 +259,7 @@ export const COMING: Record<Exclude<AreaKey, 'overview' | 'people'>, string> = {
 
 export const say = {
   noCurrency: (typed: string) => `No currency matches “${typed}”.`,
+  currencyRetired: (code: string) => `${code} (no longer in use)`,
   inDays: (count: number) => (count === 1 ? 'in 1 day' : `in ${count} days`),
   daysAgo: (count: number) => (count === 1 ? '1 day ago' : `${count} days ago`),
   days: (first: string, last: string) => `${first} to ${last}`,

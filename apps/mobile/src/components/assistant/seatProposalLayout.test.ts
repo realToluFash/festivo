@@ -13,6 +13,7 @@ const rendered = vi.hoisted(() => ({
   buttons: [] as PressableProps[],
   actions: [] as Parameters<typeof TextAction>[0][],
   texts: [] as TextProps[],
+  receiptWords: [] as string[],
   fontScale: 1.7,
 }));
 const idlePress = { pressed: false, hovered: false };
@@ -45,7 +46,13 @@ vi.mock('../SummaryRows.tsx', () => ({
   },
   TurningMark: () => null,
 }));
-vi.mock('../Title.tsx', () => ({ MeasuredWords: () => null }));
+vi.mock('../Title.tsx', () => ({
+  GrownWords: ({ children }: { children: string }) => {
+    rendered.receiptWords.push(children);
+    return null;
+  },
+  MeasuredWords: () => null,
+}));
 vi.mock('../seating/SeatingMarks.tsx', () => ({ ChairMark: () => null }));
 vi.mock('../Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext(null),
@@ -101,6 +108,7 @@ describe('the seating proposal on a 375 pt phone (sc-147449)', () => {
     rendered.buttons = [];
     rendered.actions = [];
     rendered.texts = [];
+    rendered.receiptWords = [];
     rendered.fontScale = 1.7;
   });
 
@@ -204,7 +212,7 @@ describe('the seating proposal on a 375 pt phone (sc-147449)', () => {
     const [message] = Children.toArray(receipt?.children);
     const messageStyle = isValidElement<ViewProps>(message) ? message.props.style : undefined;
     expect(flattenStyle(messageStyle)).toMatchObject({ alignItems: align, alignSelf: 'stretch' });
-    expect(rendered.texts.find((line) => line.children === words)).toBeDefined();
+    expect(rendered.receiptWords).toEqual([words]);
     expect(rendered.actions.find((action) => action.testID === 'seat.undo')).toMatchObject({
       off,
       onPress: undo,

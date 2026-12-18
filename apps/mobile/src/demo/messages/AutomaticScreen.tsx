@@ -50,6 +50,8 @@ import {
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CreditsRowMark } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
+import { CUT, CopyCut, copyCutOf, cutDelivery, cutRow } from './CopyCut.ts';
+import { TipLine } from './CopyCutParts.tsx';
 
 const REPLY_BY = '/demo/events/evt-draft-4?state=replyByEmpty' as Href;
 
@@ -60,13 +62,13 @@ const COIN = [
 
 /** /demo/automatic-messages (sc-3974): the card opens from the Messages list's Automatic messages row (#107681), so this opens Messages there: on its own page under the event's ‹ Messages, bell and tabs on a phone and in tablet portrait, in the pane in landscape (#128920). */
 export function AutomaticRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; copy?: string }>();
 
-  return <Redirect href={automaticInMessages(autoStateOf(params.state))} />;
+  return <Redirect href={automaticInMessages(autoStateOf(params.state), copyCutOf(params.copy))} />;
 }
 
-export const automaticInMessages = (state: AutoStateName): Href =>
-  `/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=${AUTO_INBOX[state] ?? 'inUse'}&auto=${state}` as Href;
+export const automaticInMessages = (state: AutoStateName, cut = false): Href =>
+  `/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=${AUTO_INBOX[state] ?? 'inUse'}&auto=${state}${cut ? '&copy=cut' : ''}` as Href;
 
 /** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
 const AUTO_INBOX: Partial<Record<AutoStateName, string>> = {
@@ -160,7 +162,7 @@ export function AutomaticCard({
           )}
           {draft != null && manage && (
             <SecondaryButton
-              label="Publish the event"
+              label="Make live"
               onPress={() => apply(publish(s), 'reminders')}
               testID="auto.publish"
             />
@@ -211,6 +213,7 @@ function Card({
   titled: boolean;
 }) {
   const draft = draftLine(s);
+  const cut = useContext(CopyCut);
 
   if (s.loading)
     return (
@@ -245,7 +248,10 @@ function Card({
           {AW.heading}
         </Text>
       )}
-      {!manage && (
+      {cut && (
+        <TipLine cut={cutDelivery(footerOf(s), manage ? null : NO_SWITCH)} testID="auto.delivery" />
+      )}
+      {!manage && !cut && (
         <View style={styles.why} testID="auto.why">
           <View style={styles.whyMark}>
             <Mark name="info" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
@@ -259,16 +265,18 @@ function Card({
         <View style={styles.inset}>
           <View style={styles.ring} />
           <Text size={14} weight="semibold" style={styles.grow}>
-            {draft}
+            {cut ? CUT.draft : draft}
           </Text>
         </View>
       )}
       {AUTO_KEYS.map((key) => (
         <Row key={key} s={s} k={key} apply={apply} switches={switches} manage={manage} />
       ))}
-      <Text size={14} style={styles.secondary}>
-        {footerOf(s)}
-      </Text>
+      {!cut && (
+        <Text size={14} style={styles.secondary}>
+          {footerOf(s)}
+        </Text>
+      )}
     </View>
   );
 }
@@ -288,6 +296,7 @@ function Row({
 }) {
   const row = rowOf(s, k);
   const short = useContext(CreditsMarks)[k];
+  const cut = useContext(CopyCut);
 
   return (
     <View style={styles.row} testID={`auto.row.${k}`}>
@@ -310,17 +319,23 @@ function Row({
           />
         </View>
       </View>
-      <Text size={14} style={styles.secondary}>
-        {row.when}
-      </Text>
-      {row.limit != null && (
-        <Text size={14} style={styles.secondary}>
-          {row.limit}
-        </Text>
+      {cut ? (
+        <TipLine cut={cutRow(row)} testID={`auto.when.${k}`} />
+      ) : (
+        <>
+          <Text size={14} style={styles.secondary}>
+            {row.when}
+          </Text>
+          {row.limit != null && (
+            <Text size={14} style={styles.secondary}>
+              {row.limit}
+            </Text>
+          )}
+          <Text size={14} style={styles.secondary}>
+            {row.time}
+          </Text>
+        </>
       )}
-      <Text size={14} style={styles.secondary}>
-        {row.time}
-      </Text>
       {row.paid != null && (
         <PaidInset
           paid={row.paid}
@@ -366,7 +381,15 @@ function Row({
           </Text>
         </View>
       )}
-      {row.unavailable != null && (
+      {row.unavailable != null && cut && !manage && (
+        <View style={styles.inset}>
+          <View style={styles.ring} />
+          <Text size={14} weight="semibold" style={styles.grow}>
+            {row.unavailable}
+          </Text>
+        </View>
+      )}
+      {row.unavailable != null && (!cut || manage) && (
         <View style={styles.inset}>
           <View style={styles.ring} />
           <Pressable
@@ -377,7 +400,7 @@ function Row({
             testID="auto.replyBy"
           >
             <Text size={14} weight="semibold" style={styles.accentText}>
-              {row.unavailable}
+              {cut ? CUT.replyBy : row.unavailable}
             </Text>
           </Pressable>
         </View>

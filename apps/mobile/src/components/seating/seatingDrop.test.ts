@@ -30,6 +30,7 @@ const seen = vi.hoisted(() => ({
   view: 'plan',
   stale: null as { at: Date } | null,
   kind: 'phone',
+  keyboardCover: 0,
   seating: null as unknown,
   live: null as {
     heard: (heard: { kind: 'reread' } | { kind: 'seating'; seating: unknown }) => void;
@@ -64,6 +65,7 @@ const nothing = () => null;
 const labelled = host((props) => props.label);
 
 vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
   Pressable: host(),
   ScrollView: host(),
   View: LaidOut,
@@ -129,6 +131,7 @@ vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../keyboardWatch.ts', () => ({
   putKeysAway: seen.keysAway,
   useKeyboardTop: () => null,
+  useKeysCover: () => ({ cover: seen.keyboardCover, measure: () => undefined }),
 }));
 vi.mock('../Text.tsx', () => ({ Text: host() }));
 vi.mock('../Title.tsx', () => ({ BodyTitle: host() }));
@@ -136,7 +139,7 @@ vi.mock('../topTitle.ts', () => ({ PAGE_TITLE: 30, pageTitle: {} }));
 vi.mock('../bodyEdges.ts', () => ({ bodyEdges: () => [] }));
 vi.mock('../Events.tsx', () => ({ EventsFailed: nothing }));
 vi.mock('../FrameOverlay.tsx', () => ({ OverTabs: host() }));
-vi.mock('../Screen.tsx', () => ({ Screen: host(), SETTLED_MS: 0 }));
+vi.mock('../Screen.tsx', () => ({ Screen: host(), SETTLED_MS: 0, useWindowOrigin: () => 0 }));
 vi.mock('../screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => undefined }));
 vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
@@ -344,6 +347,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   seen.stale = null;
   seen.view = 'plan';
+  seen.keyboardCover = 0;
   opens = null;
   box = document.createElement('div');
   root = createRoot(box);
@@ -433,6 +437,46 @@ describe('no plan yet, offline (#154700)', () => {
 describe('Add a section on a tablet (sc-184323)', () => {
   const checked = (colour: string) =>
     (drawn.get(`seating.colour.${colour}`)?.accessibilityState as { checked: boolean }).checked;
+
+  it('keeps Name mounted while Colour scrolls and the actions dock above the keys', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+    const name = shown('seating.field.section');
+    const actions = ['seating.section.cancel', 'seating.section.add'];
+    expect(name).not.toBeNull();
+    expect(shown('seating.section.dock')).toBeNull();
+    for (const action of actions) {
+      expect(shown('seating.sidePanel')?.contains(shown(action))).toBe(true);
+    }
+    await call('seating.field.section', 'onChangeText', 'Bar');
+
+    seen.keyboardCover = 240;
+    await render();
+
+    expect(shown('seating.field.section')).toBe(name);
+    expect(shown('seating.sidePanel')?.contains(name)).toBe(true);
+    const colourScroll = shown('seating.section.colourScroll');
+    for (const colour of SECTION_COLOURS) {
+      expect(colourScroll?.contains(shown(`seating.colour.${colour}`))).toBe(true);
+    }
+    const dock = shown('seating.section.dock');
+    for (const action of actions) {
+      expect(dock?.contains(shown(action))).toBe(true);
+    }
+    await call('seating.colour.teal', 'onPress');
+
+    seen.keyboardCover = 0;
+    await render();
+
+    expect(shown('seating.field.section')).toBe(name);
+    expect(drawn.get('seating.field.section')?.value).toBe('Bar');
+    expect(checked('teal')).toBe(true);
+    expect(shown('seating.section.colourScroll')).toBeNull();
+    expect(shown('seating.section.dock')).toBeNull();
+    for (const action of actions) {
+      expect(shown('seating.sidePanel')?.contains(shown(action))).toBe(true);
+    }
+  });
 
   it('starts on the least-used colour and sends it', async () => {
     await open('tabletLandscape', plan);

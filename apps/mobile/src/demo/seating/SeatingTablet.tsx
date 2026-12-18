@@ -17,6 +17,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { useKeyboardTop, useKeysCover } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
+import { SeatingSidePanel } from '../../components/seating/SeatingSidePanel.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import {
   Ask,
@@ -1008,12 +1009,6 @@ export function SeatingTablet({
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
   const docked = docks && keys.cover > 0;
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
-  const sideScroll = useRef<ScrollViewInstance>(null);
-  const [pinnedBox, setPinnedBox] = useState({ box: 0, need: 0 });
-  const pinnedOver = docked && pinnedBox.need > pinnedBox.box + 1;
-  useEffect(() => {
-    if (docked) sideScroll.current?.scrollToEnd({ animated: false });
-  }, [docked, pinnedBox.box, pinnedBox.need]);
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
@@ -1101,39 +1096,19 @@ export function SeatingTablet({
             )}
             {panel && (
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
-                <ScrollView
-                  ref={sideScroll}
-                  style={docked ? styles.pinned : styles.grow}
-                  contentContainerStyle={docked ? styles.pinnedInside : styles.panelInside}
-                  scrollEnabled={!docked || pinnedOver}
-                  keyboardShouldPersistTaps="handled"
-                  automaticallyAdjustKeyboardInsets={!docked}
-                  onLayout={(e) => {
-                    const box = e.nativeEvent.layout.height;
-                    setPinnedBox((was) => ({ ...was, box }));
-                  }}
-                  onContentSizeChange={(_, need) => setPinnedBox((was) => ({ ...was, need }))}
+                <SeatingSidePanel
+                  dock={
+                    docked
+                      ? {
+                          colourField: <SectionColour m={m} go={go} />,
+                          buttons: <SectionButtons m={m} go={go} />,
+                          keyboardCover: keys.cover,
+                        }
+                      : undefined
+                  }
                 >
                   {panelBody}
-                </ScrollView>
-                {docked && (
-                  <ScrollView
-                    style={styles.colourScroll}
-                    contentContainerStyle={styles.colourInside}
-                    keyboardShouldPersistTaps="handled"
-                    testID="seating.section.colourScroll"
-                  >
-                    <SectionColour m={m} go={go} />
-                  </ScrollView>
-                )}
-                {docked && (
-                  <View
-                    style={[styles.dock, { marginBottom: keys.cover }]}
-                    testID="seating.section.dock"
-                  >
-                    <SectionButtons m={m} go={go} />
-                  </View>
-                )}
+                </SeatingSidePanel>
               </View>
             )}
           </View>
@@ -1241,9 +1216,6 @@ const UPRIGHT_ROOM = 560;
 const UPRIGHT_ROOM_LEAST = 160;
 const UPRIGHT_PANEL_END = tokens.space6xl * 3;
 
-// With the keys up on its side, Colour keeps its label and a whole row of colours; the pinned Name gives way and scrolls first (#190126).
-const COLOUR_LEAST = tokens.sizeHit * 2;
-
 // From the accessibility sizes the title on its side takes iOS's Title 1 steps, as upright; 24 has none of its own.
 const SIDE_TITLE_STEPS = 30;
 
@@ -1274,18 +1246,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, flexDirection: 'row' },
   room: { backgroundColor: tokens.colorInset, overflow: 'hidden' },
   panel: { width: 300, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
-  panelInside: { padding: tokens.spaceXl, paddingBottom: tokens.space6xl * 2 },
   panelGap: { gap: 14 },
-  pinned: { flexGrow: 0, flexShrink: 1 },
-  pinnedInside: { padding: tokens.spaceXl, paddingBottom: 14 },
-  colourScroll: { flex: 1, minHeight: COLOUR_LEAST },
-  colourInside: { gap: 14, paddingHorizontal: tokens.spaceXl, paddingBottom: tokens.spaceXl },
-  dock: {
-    paddingHorizontal: tokens.spaceXl,
-    paddingVertical: tokens.spaceMd,
-    borderTopWidth: 1,
-    borderTopColor: tokens.colorBorder,
-  },
   shape: { borderRadius: tokens.spaceMd, backgroundColor: SUNK },
   upright: { flex: 1 },
   uprightAll: { paddingHorizontal: tokens.space3xl, gap: 14 },

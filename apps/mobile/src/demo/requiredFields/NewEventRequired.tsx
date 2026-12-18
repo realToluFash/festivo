@@ -31,14 +31,9 @@ import {
   SelectBox,
   TypeChoices,
 } from '../events/EventEdits.tsx';
-import {
-  ORGANISATION,
-  TYPE_WORDS,
-  ZONES,
-  currencyRows,
-  currencyWords,
-} from '../events/EventsSample.ts';
+import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from '../events/EventsSample.ts';
 import { W, say } from '../events/EventsWords.ts';
+import { currencyShown } from '../events/readableLabels.ts';
 import { type NewTyped, checkOf } from '../events/NewEventModel.ts';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { ZONE_LISTS, heldZoneName } from '../zoneRow/zoneRows.ts';
@@ -560,7 +555,7 @@ export function NewEventRequired({
                 <SelectBox
                   ref={currencyBox}
                   label={W.currency}
-                  value={typed.currency === '' ? null : currencyWords(typed.currency)}
+                  value={currencyShown(typed.currency)}
                   placeholder={W.currencyBlank}
                   wrong={shown.currency != null}
                   onPress={() => openSheet('currency')}
