@@ -1,0 +1,25 @@
+# sc-105569: cannot run in a batch: a person stops postgres outside the run during the 30 s wait, and nothing in the harness can.
+# sc-105569: as MGR on a fresh table ${NAME}; postgres is stopped from outside during the 30 s wait, so Done on A high chair gets a 500: the line, then (postgres back) Done again closes it. L names the layout.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- runScript: { file: ../scripts/sc105569-prep.js }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.row.${output.tbl}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${output.tbl}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: fivexx-${L}-before
+- extendedWaitUntil: { visible: { text: 'NEVER SHOWN' }, timeout: 30000, optional: true }
+- tapOn: { id: 'floor\.request\.done\..*', below: { text: 'A high chair' }, index: 0 }
+- extendedWaitUntil:
+    { visible: { text: '{{t:service.floor.requests.closeFailed}}' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: fivexx-${L}-closeFailed

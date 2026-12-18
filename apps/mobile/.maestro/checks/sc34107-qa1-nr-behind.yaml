@@ -1,0 +1,49 @@
+# sc-34107 (qa) [qa-env proxy running]: a Carry on tapped while another send is in flight, refused once it goes. The waiter's Next with their paused tray ${TRAY}; the proxy holds every API call for ${HOLD} ms; the waiter taps Carry on (in flight), then Pause the tray and Carry on again behind it; once the first Carry on has landed, about 13 s in, while the tray is paused again on the server, the lead gives the tray to ${TO} straight at the API (${DIRECT_URL}); the Pause and the second Carry on reach the API after the give and are refused. Their refusal must show, not vanish: the check waits for the tray-not-yours line or the Not sent card, whichever the app draws, since which one depends on when each refused send lands. Shots as nr-behind-<part>-product. Needs ${METRO_URL}, ${PROXY_URL}, ${DIRECT_URL}, ${EV}, ${TRAY}, ${TO}, ${WAITER}, ${TOKEN}, ${HOLD}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: sc34107-qa1-proxy-mode.js
+      env:
+        MODE: reset
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- scrollUntilVisible:
+    { element: { id: 'next.carryOn' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'next.carryOn' }
+- takeScreenshot: nr-behind-before-product
+- runScript:
+    file: sc34107-qa1-proxy-mode.js
+    env:
+      MODE: delay:${HOLD}
+- tapOn: { id: 'next.carryOn', retryTapIfNoChange: false }
+- tapOn: { id: 'next.pause', retryTapIfNoChange: false }
+- tapOn: { id: 'next.carryOn', retryTapIfNoChange: false }
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: nr-behind-taps-product
+- extendedWaitUntil: { visible: 'NEVER-SHOWN', timeout: 12000, optional: true }
+- runScript:
+    file: sc34107-qa1-give.js
+    env:
+      API_URL: ${DIRECT_URL}
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: nr-behind-given-product
+- extendedWaitUntil: { visible: 'NEVER-SHOWN', timeout: 12000, optional: true }
+- runScript:
+    file: sc34107-qa1-proxy-mode.js
+    env:
+      MODE: reset
+- extendedWaitUntil:
+    {
+      visible: '(?:{{t:service.notSent.trayNotYours}}|{{t:service.notSent.heading}})',
+      timeout: 20000,
+    }
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: nr-behind-after-product
+- swipe: { direction: DOWN, duration: 300 }
+- swipe: { direction: DOWN, duration: 300 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: nr-behind-top-product

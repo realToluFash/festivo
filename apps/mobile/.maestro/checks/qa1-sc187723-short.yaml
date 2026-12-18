@@ -1,0 +1,36 @@
+# sc-187723 qa1: iPad ${VIEW} on ${ORIENT} (${L}): Amaka Eze's party of 3 picked, Table 4 (1 free) tapped opens the in-view choice; Cancel keeps the pick; again, Seat just, then Undo. Vars: METRO_URL, EV, VIEW, ORIENT, L, AMAKA, TARGET (Table 4's id: seating.item.<T4> on plan, its card's id on tables).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.${VIEW}' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.${VIEW}' }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${AMAKA}' }, timeout: 10000 }
+- assertVisible: { text: 'Amaka Eze \+ 2' }
+- waitForAnimationToEnd
+- takeScreenshot: before-${L}
+- tapOn: { id: 'seating\.party\.${AMAKA}' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.${AMAKA}' }
+- takeScreenshot: picked-${L}
+- tapOn: { id: '${TARGET}' }
+- extendedWaitUntil: { visible: { id: 'seating\.choice' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: short-${L}
+- tapOn: { id: 'seating\.choice\.cancel' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.choice' }
+- takeScreenshot: cancelled-${L}
+- tapOn: { id: '${TARGET}' }
+- extendedWaitUntil: { visible: { id: 'seating\.choice' }, timeout: 10000 }
+- tapOn: { id: 'seating\.choice\.go' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- assertNotVisible: { text: 'Amaka Eze \+ 2' }
+- takeScreenshot: seatjust-${L}
+- tapOn: { id: 'seating\.bar\.undo' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: 'Amaka Eze \+ 2' }, timeout: 10000 }
+- takeScreenshot: undone-${L}
+- setOrientation: PORTRAIT

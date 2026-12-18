@@ -1,0 +1,67 @@
+# sc-113128: the review's Full name plain and focused, Email focused, then the blank-name error beside the email error, reopening the route instead of dismissing the keyboard (iOS's hideKeyboard can land on the country picker).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=review
+- extendedWaitUntil:
+    visible:
+      id: 'guests.review'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.bimpe.name'
+    direction: DOWN
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review.bimpe.name'
+- takeScreenshot: name-plain
+- tapOn:
+    id: 'guests.review.bimpe.name'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review.bimpe.name'
+- takeScreenshot: name-focused
+- openLink: ${METRO_URL}/--/demo/guests?state=reviewPressed
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.bimpe.name'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- swipe:
+    start: 50%, 70%
+    end: 50%, 35%
+    duration: 1500
+- waitForAnimationToEnd
+- tapOn:
+    id: 'guests.review.bimpe.email'
+    retryTapIfNoChange: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review.bimpe.email'
+- takeScreenshot: email-focused
+- openLink: ${METRO_URL}/--/demo/guests?state=reviewPressed
+- openLink: ${METRO_URL}/--/demo/guests?state=review
+- extendedWaitUntil:
+    visible:
+      id: 'guests.review'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.unnamed.name'
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible: 'Enter a full name.'
+- takeScreenshot: name-error
+- swipe:
+    start: 50%, 35%
+    end: 50%, 65%
+    duration: 1500
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review.mariam.email'
+- takeScreenshot: email-error

@@ -1,0 +1,10 @@
+# sc-123847: an event's Guests, its count card with the not-replied line, in the account's language.
+# Needs ${METRO_URL} and ${EVENT}, a live event of the signed-in account holding a guest "Adaeze Okafor".
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=guests
+- extendedWaitUntil: { visible: '.*Adaeze Okafor.*', timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { notVisible: { id: 'events.page.refreshing' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: guests-count

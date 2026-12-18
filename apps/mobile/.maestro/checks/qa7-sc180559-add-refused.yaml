@@ -1,0 +1,37 @@
+# sc-180559: on ${EV}'s Floor plan, Arrange, Add a section in ${ORIENT}: with the keyboard up and the name blank (NAME empty) or a name in use, one tap on Add section (KB=up) or with the keys closed first (KB=down) shows the refusal under the field and adds nothing. Vars: METRO_URL, EV, ORIENT, NAME, KB, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- repeat:
+    while:
+      notVisible: { id: 'seating\.addSection' }
+    times: 6
+    commands:
+      - swipe: { start: '50%,90%', end: '50%,65%', duration: 400 }
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- tapOn: { id: 'seating\.field\.section' }
+- runFlow:
+    when:
+      true: ${NAME != ''}
+    commands:
+      - inputText: '${NAME}'
+- runFlow:
+    when:
+      true: ${KB == 'down'}
+    commands:
+      - tapOn: { point: '97%,97%' }
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.add' }
+- takeScreenshot: before-${SHOT}
+- tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false }
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: refused-${SHOT}

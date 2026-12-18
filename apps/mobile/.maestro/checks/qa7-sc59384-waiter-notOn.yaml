@@ -1,0 +1,16 @@
+# sc-59384: the waiter's Next on ${EVENT_ID} (Chicken run out on the tray in hand): tap plate ${PLATE}'s run-out Chicken, which marks it Not on, and read what the plate offers while its Kitchen items are still unmarked. Shots tagged ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${PLATE}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- extendedWaitUntil: { visible: { id: 'next.runOut.*' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'next.runOut.${PLATE}.chicken' }, timeout: 30000, centerElement: true }
+- extendedWaitUntil: { visible: { id: 'next.runOut.${PLATE}.chicken' }, timeout: 5000 }
+- takeScreenshot: tray-${L}-runOutAtStop-before-product
+- tapOn: { id: 'next.runOut.${PLATE}.chicken' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'next.*' }, timeout: 5000 }
+- takeScreenshot: tray-${L}-runOutNotOn-product
