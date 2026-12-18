@@ -1,0 +1,22 @@
+# sc-184323: on ${EV}'s Seating, Arrange, in ${ORIENT}: open Add a section and screenshot the fresh form. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- repeat:
+    while:
+      notVisible: { id: 'seating\.addSection' }
+    times: 6
+    commands:
+      - swipe: { start: '50%,90%', end: '50%,65%', duration: 400 }
+- assertVisible: { id: 'seating\.addSection' }
+- takeScreenshot: arrange
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.close' }
+- takeScreenshot: form

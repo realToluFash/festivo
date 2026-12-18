@@ -1,0 +1,9 @@
+# sc-184323: on its side, swipe the side panel back down so the form's title and Close show. Vars: ORIENT.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      true: ${ORIENT == 'LANDSCAPE_LEFT'}
+    commands:
+      - swipe: { start: '88%,25%', end: '88%,70%', duration: 600 }
+      - waitForAnimationToEnd

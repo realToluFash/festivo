@@ -1,0 +1,9 @@
+# sc-184323: on its side with the keys up, swipe the side panel up so Cancel and Add section clear the keyboard, as a person does. Vars: ORIENT.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      true: ${ORIENT == 'LANDSCAPE_LEFT'}
+    commands:
+      - swipe: { start: '88%,45%', end: '88%,15%', duration: 600 }
+      - waitForAnimationToEnd
