@@ -9,7 +9,10 @@ import { Field, focusChecked, TextField } from '../../../src/components/Field.ts
 import { Notice } from '../../../src/components/Notice.tsx';
 import { OrgTile } from '../../../src/components/OrgTile.tsx';
 import { Text } from '../../../src/components/Text.tsx';
-import { DemoScreen, NavBar, closeFlow } from '../../../src/demo/DemoScreen.tsx';
+import { DemoScreen } from '../../../src/demo/DemoScreen.tsx';
+import { Pending } from '../../../src/components/Pending.tsx';
+import { OrganisationBar } from '../../../src/demo/organisationBar/OrganisationBar.tsx';
+import { readingOf, READ_MS } from '../../../src/demo/organisationBar/organisationBarRules.ts';
 import { ManagedBanner } from '../../../src/demo/Managed.tsx';
 import { SAMPLE } from '../../../src/demo/samples.ts';
 import { managedStateOf, managedStep } from '../../../src/demo/signUpEnd.ts';
@@ -39,7 +42,34 @@ import {
 const WAIT_MS = 600;
 
 export default function Organisation() {
-  const { state, via } = useLocalSearchParams<{ state?: string; via?: string }>();
+  const { state, via, hold } = useLocalSearchParams<{
+    state?: string;
+    via?: string;
+    hold?: string;
+  }>();
+  const reading = readingOf(state, hold);
+  const [read, setRead] = useState(reading === 'none');
+
+  useEffect(() => {
+    if (reading !== 'timed') return;
+    const timer = setTimeout(() => setRead(true), READ_MS);
+
+    return () => clearTimeout(timer);
+  }, [reading]);
+
+  if (!read) {
+    return (
+      <DemoScreen nav={<OrganisationBar short={via === 'google'} />} waiting>
+        <Pending />
+      </DemoScreen>
+    );
+  }
+
+  return <Ready state={reading === 'none' ? state : undefined} via={via} />;
+}
+
+/** Sign out unmounts the step, so a read still running is cleared and the welcome screen stays (sc-190530). */
+function Ready({ state, via }: { state: string | undefined; via: string | undefined }) {
   const managed = managedStateOf(state);
   // Start my own organisation instead: the tap the founding fields' heading answers.
   const [withdrawn, setWithdrawn] = useState<object | undefined>(undefined);
@@ -49,14 +79,7 @@ export default function Organisation() {
   if (asked == null) return <OwnOrganisation />;
 
   return (
-    <DemoScreen
-      nav={
-        <NavBar
-          left={{ label: 'Sign out', onPress: () => closeFlow('/demo/welcome') }}
-          step={via === 'google' ? [1, 2] : [3, 4]}
-        />
-      }
-    >
+    <DemoScreen nav={<OrganisationBar short={via === 'google'} />}>
       {asked === 'waiting' ? (
         <Heading
           title={`Waiting for ${SAMPLE.organisation} to approve you`}
@@ -294,12 +317,7 @@ function OwnOrganisation() {
 
   return (
     <DemoScreen
-      nav={
-        <NavBar
-          left={{ label: 'Sign out', onPress: () => closeFlow('/demo/welcome') }}
-          step={short ? [1, 2] : [3, 4]}
-        />
-      }
+      nav={<OrganisationBar short={short} />}
       foot={
         <View style={styles.foot}>
           {ask.told && <TermsRefused answer={told} gap="xs" />}
@@ -381,12 +399,7 @@ function Managed({ step, short }: { step: ReturnType<typeof managedStep>; short:
 
   return (
     <DemoScreen
-      nav={
-        <NavBar
-          left={{ label: 'Sign out', onPress: () => closeFlow('/demo/welcome') }}
-          step={short ? [1, 2] : [3, 4]}
-        />
-      }
+      nav={<OrganisationBar short={short} />}
       foot={
         <PrimaryButton
           label={step.action}

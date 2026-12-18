@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+
+import { ORGANISATION_BAR_BOARDS } from './OrganisationBarBoards.ts';
+import { barStep, readingOf } from './organisationBarRules.ts';
+
+describe('Your organisation bar demo (sc-190530)', () => {
+  it('reads only in the loading state, and holds the read when asked', () => {
+    expect(readingOf(undefined, undefined)).toBe('none');
+    expect(readingOf('withdrawn', '1')).toBe('none');
+    expect(readingOf('loading', undefined)).toBe('timed');
+    expect(readingOf('loading', '1')).toBe('held');
+  });
+
+  it('keeps the step count the sign-up came with', () => {
+    expect(barStep(false)).toEqual([3, 4]);
+    expect(barStep(true)).toEqual([1, 2]);
+  });
+
+  it('links every state from the demo list, on the organisation step', () => {
+    expect(ORGANISATION_BAR_BOARDS.length).toBeGreaterThan(0);
+    for (const { href } of ORGANISATION_BAR_BOARDS) {
+      expect(href.startsWith('/demo/organisation') || href.startsWith('/demo/invited')).toBe(true);
+    }
+  });
+});
