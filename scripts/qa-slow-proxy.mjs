@@ -71,6 +71,7 @@ export function startProxy({
   let queued = [];
   let failing = null;
   const waiting = [];
+  let open = new Set();
   const releaseHeld = () => waiting.splice(0).forEach((release) => release());
 
   const server = createServer((req, res) => {
@@ -137,6 +138,7 @@ export function startProxy({
       mode = undefined;
       queued = [];
       failing = null;
+      open = new Set();
       releaseHeld();
       res.writeHead(200);
       return res.end('ok');
@@ -151,6 +153,11 @@ export function startProxy({
 
     if (queued.length > 0 && holds(req.method, req.url, pattern, method, query)) {
       const spec = queued.shift();
+      if (spec.status === undefined) {
+        const holding = open;
+        holding.add(res);
+        res.on('close', () => holding.delete(res));
+      }
       if (spec.drop) {
         req.resume();
         return;
@@ -166,7 +173,7 @@ export function startProxy({
       return res.on('close', () => clearTimeout(held));
     }
 
-    if (failing && holds(req.method, req.url, reads, 'GET')) {
+    if (failing && open.size > 0 && holds(req.method, req.url, reads, 'GET')) {
       if (failing.drop) return req.socket.destroy();
       return answer(failing.status);
     }

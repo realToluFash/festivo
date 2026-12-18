@@ -351,6 +351,7 @@ describe('forwarding through the proxy', () => {
     const base = `http://127.0.0.1:${proxy.address().port}`;
     expect((await fetch(`${base}/__qa/holds/held`)).status).toBe(200);
     expect((await fetch(`${base}/__qa/reads/status:503`)).status).toBe(200);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(200);
 
     let answered = false;
     const cancel = fetch(`${base}/api/events/ev1/messages/m1/countdown`, {
@@ -371,6 +372,23 @@ describe('forwarding through the proxy', () => {
     expect((await fetch(`${base}/__qa/release`)).status).toBe(200);
     expect((await cancel).status).toBe(204);
     expect((await fetch(`${base}/__qa/reads/later`)).status).toBe(400);
+  });
+
+  it('fails the rereads only while a dropped request is still open', async () => {
+    const base = await stack(0, 'GET');
+    await fetch(`${base}/__qa/holds/drop`);
+    await fetch(`${base}/__qa/reads/status:503`);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(201);
+    const dropped = new AbortController();
+    const cancel = fetch(`${base}/api/events/ev1/guests`, { signal: dropped.signal }).catch(
+      () => undefined,
+    );
+    await fetch(`${base}/__qa/sleep/100`);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(503);
+    dropped.abort();
+    await cancel;
+    await fetch(`${base}/__qa/sleep/100`);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(201);
   });
 
   it('answers a queued status itself, once, then forwards', async () => {

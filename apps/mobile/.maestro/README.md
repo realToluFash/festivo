@@ -237,8 +237,8 @@ once the queue is used up the proxy holds as before, and `/__qa/holds/` empties 
 `onFlowComplete` of `checks/qa1-sc182335-*.yaml` does). `GET ${QA_API_URL}/__qa/sleep/<ms>` answers
 after that long without asking the API, for a check to wait while a request is held.
 `GET ${QA_API_URL}/__qa/reads/<status:<code>|drop|off>` fails the GETs matching `--reads <regex>`
-(the event's messages and conversations by default) while another request is held, for a reread
-that cannot reach Soirely. `GET ${QA_API_URL}/__qa/reset` puts the mode, the queue and the reads
+(the event's messages and conversations by default) only while a request the queue held or
+dropped is still open, and forwards them otherwise, for a reread that cannot reach Soirely. `GET ${QA_API_URL}/__qa/reset` puts the mode, the queue and the reads
 back and releases what is held, and is what a check calls at its start and in its `onFlowComplete`
 (`checks/qa1-sc185392-*.yaml` do).
 
