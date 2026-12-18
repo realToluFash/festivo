@@ -133,24 +133,25 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
-      // A window that loses focus while Back is down is sent the key's release as cancelled, and the
-      // window that took focus is sent the release itself. React Native's Modal closes at either, so
-      // one early Back on a menu still opening was heard twice (sc-104924, qa2 #126616).
-      if (event.isCanceled && (back || event.keyCode == KeyEvent.KEYCODE_ESCAPE)) return true
       if (event.action == KeyEvent.ACTION_DOWN) keysBackAfterTap = NEVER
       if (back && event.action == KeyEvent.ACTION_DOWN) keysBack = keysUp()
       if (back && keysBack) {
         if (event.action == KeyEvent.ACTION_UP) {
           keysBack = false
+          // Leaving takes the window's focus, so a Back held across it is released here cancelled.
           if (leaving) {
             passBack()
-          } else {
+          } else if (!event.isCanceled) {
             hideKeys()
             if (event.downTime - lastTap < LATE) keysBackAfterTap = event.eventTime
           }
         }
         return true
       }
+      // A window that loses focus while Back is down is sent the key's release as cancelled, and the
+      // window that took focus is sent the release itself. React Native's Modal closes at either, so
+      // one early Back on a menu still opening was heard twice (sc-104924, qa2 #126616).
+      if (event.isCanceled && (back || event.keyCode == KeyEvent.KEYCODE_ESCAPE)) return true
       if (!passes() || !back) return inner.dispatchKeyEvent(event)
       if (event.action == KeyEvent.ACTION_UP) passBack()
       return true
