@@ -1,0 +1,23 @@
+# sc-177723: on ${EV}'s Seating, Without a seat opened, its count and rows with Not sure yet off, then on (seating.unsure). L names the layout.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.without' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: fold-${L}
+- tapOn: { id: 'seating\.without' }
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: { id: 'seating\.unsure' }, direction: DOWN, timeout: 20000, centerElement: true }
+- assertVisible: { id: 'seating\.unsure' }
+- takeScreenshot: off-${L}
+- scroll
+- assertVisible: { id: 'seating\.party\..*' }
+- takeScreenshot: off-rows-${L}
+- scrollUntilVisible: { element: { id: 'seating\.unsure' }, direction: UP, timeout: 20000, centerElement: true }
+- tapOn: { id: 'seating\.unsure' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.unsure' }
+- takeScreenshot: on-${L}
+- scroll
+- assertVisible: { id: 'seating\.party\..*' }
+- takeScreenshot: on-rows-${L}
