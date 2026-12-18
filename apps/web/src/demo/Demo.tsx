@@ -37,6 +37,8 @@ import { StaffContract } from './StaffContract.tsx';
 import { SupportBilling } from './SupportBilling.tsx';
 import { UsageWarning } from './UsageWarning.tsx';
 import { USAGE_WARNING_PAGES } from './usageWarning.ts';
+import { CoverChoice } from './CoverChoice.tsx';
+import { COVER_STATES, coverHref } from './coverChoice.ts';
 import { LimitReached } from './LimitReached.tsx';
 import { ReadOnly } from './ReadOnly.tsx';
 import { LIMIT_PAGES } from './limitReached.ts';
@@ -462,6 +464,7 @@ export default function Demo() {
       <Route path="contract-email" element={<ContractEmail />} />
       <Route path="usage-warning" element={<UsageWarning />} />
       <Route path="limit-reached" element={<LimitReached />} />
+      <Route path="cover-choice" element={<CoverChoice />} />
       <Route path="plan-lock" element={<PlanLock />} />
       <Route path="read-only" element={<ReadOnly />} />
       <Route path="settings/payment-reminders" element={<Settings open="vendors" reminders />} />
@@ -525,6 +528,7 @@ const PAGE_IDS = [
   '37',
   '27',
   '41',
+  '190493',
 ] as const;
 
 type PageId = (typeof PAGE_IDS)[number];
@@ -1057,6 +1061,18 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             .
           </p>
           <BoardPages pages={WAYS_IN_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="190493" title="190493 · App presentation uplift">
+          <h3>A colour as the event’s cover (sc-190511)</h3>
+          <BoardPages
+            pages={[
+              {
+                name: 'Cover · Default, Photo or Colour',
+                states: COVER_STATES.map((one) => ({ to: coverHref(one.key), name: one.title })),
+              },
+            ]}
+          />
         </DemoPage>
 
         <DemoPage id="41" title="41 · Marketing site">
