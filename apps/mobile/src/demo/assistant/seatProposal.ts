@@ -1,3 +1,4 @@
+import fr from '../../i18n/locales/fr.json';
 import { ALLOWANCE, type Allowance } from '../enquiries/AssistantDraftModel.ts';
 import type { SeatingState } from '../seating/SeatingModel.ts';
 import type { Chair, Item, Party } from '../seating/SeatingSample.ts';
@@ -118,7 +119,7 @@ export interface ReceiptWords {
 }
 
 export const LEFT_OUT_FR = {
-  label: 'Hors proposition\u00a0:',
+  label: fr.seatAssist.leftOutLine,
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
 } as const;
 

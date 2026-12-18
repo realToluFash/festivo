@@ -8,6 +8,7 @@ import { type Seating, chairWord } from '../seating/SeatingModel.ts';
 import { sampleItems, sampleTray } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
 import {
+  LEFT_OUT_FR,
   type Plan,
   SEAT_STATE_NAMES,
   SP,
@@ -357,6 +358,11 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     demo.indexOf('export function SeatBar('),
     demo.indexOf('export function useSeatBarRoom('),
   );
+
+  it('keeps the fr Left out colon with its label, as fr.json words it (QA #192617)', () => {
+    expect(LEFT_OUT_FR.label).toBe(fr.seatAssist['leftOutLine']);
+    expect(LEFT_OUT_FR.label).toBe('Hors proposition\u00a0:');
+  });
 
   it('offers the refresh control on the closed states only (#187603)', () => {
     const refreshing = SEAT_STATE_NAMES.filter((name) => seatStart(name).refreshes);
