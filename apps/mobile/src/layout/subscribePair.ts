@@ -1,4 +1,4 @@
-import { tokens } from '../../theme/tokens.ts';
+import { tokens } from '../theme/tokens.ts';
 
 const PILL_SIDE = tokens.spaceXxl;
 const RING = 1.5;
