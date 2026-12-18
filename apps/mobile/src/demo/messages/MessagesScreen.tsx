@@ -124,19 +124,12 @@ import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
 import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
-import { CUT, CopyCut } from './CopyCut.ts';
+import { CopyCut, cutEntryLine } from './CopyCut.ts';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
 import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
 import { beforeSentOf } from './BeforeSent.ts';
-import {
-  AW,
-  type AutoState,
-  type AutoStateName,
-  draftLine,
-  entryLine,
-  seed as autoSeed,
-} from './AutomaticModel.ts';
+import { AW, type AutoState, type AutoStateName, seed as autoSeed } from './AutomaticModel.ts';
 
 /** The confirm opens once the actions' window has gone, since iOS shows one window at a time. */
 const ASK_AFTER_MS = 800;
@@ -757,7 +750,7 @@ export function MessagesScreen({
       }}
       closed={closed}
       automatic={{
-        line: cut && draftLine(automatic) != null ? CUT.draft : entryLine(automatic),
+        line: cutEntryLine(automatic, cut),
         selected: shell.layout === 'landscape' && autoOpen,
         onPress: openAutomatic,
       }}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { AW, NO_SWITCH, autoStateOf, rowOf, seed } from './AutomaticModel.ts';
-import { COPY_CUT_BOARDS, CUT, cutDelivery, cutRow } from './CopyCut.ts';
+import { AW, NO_SWITCH, autoStateOf, entryLine, rowOf, seed } from './AutomaticModel.ts';
+import { COPY_CUT_BOARDS, CUT, cutDelivery, cutEntryLine, cutRow } from './CopyCut.ts';
 
 const PHONE_LINE = 44;
 
@@ -38,6 +38,12 @@ describe('Automatic messages with the copy cut (sc-190495)', () => {
   it('names each row’s tip for what it opens', () => {
     const s = seed(autoStateOf('live'));
     expect(cutRow(rowOf(s, 'reminders')).label).toBe('About Reminders to answer');
+  });
+
+  it('gives the Messages list row the card’s draft line, and leaves a live event’s row as it was', () => {
+    expect(cutEntryLine(seed('draft'), true)).toBe(CUT.draft);
+    expect(cutEntryLine(seed('draft'), false)).toBe(entryLine(seed('draft')));
+    expect(cutEntryLine(seed('live'), true)).toBe(entryLine(seed('live')));
   });
 
   it('lists its boards at the copy=cut route', () => {

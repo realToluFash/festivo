@@ -1,6 +1,6 @@
 import { createContext } from 'react';
 
-import type { RowView } from './AutomaticModel.ts';
+import { type AutoState, type RowView, draftLine, entryLine } from './AutomaticModel.ts';
 
 /** sc-190495, at `copy=cut`: the linguist's proposed lines (the story's Four-locale copy inventory), each one line at the default text size, with the rest of what the old copy said in an info tip on the same screen. */
 export const CopyCut = createContext(false);
@@ -33,6 +33,10 @@ export const cutDelivery = (footer: string, noSwitch: string | null): CutLines =
   tip: noSwitch == null ? [footer] : [noSwitch, footer],
   label: CUT.delivery,
 });
+
+/** The Messages list's Automatic messages row: a draft at `copy=cut` says the card's one line, otherwise the row reads as before. */
+export const cutEntryLine = (s: AutoState, cut: boolean): string =>
+  cut && draftLine(s) != null ? CUT.draft : entryLine(s);
 
 export const copyCutOf = (param: string | undefined): boolean => param === 'cut';
 
