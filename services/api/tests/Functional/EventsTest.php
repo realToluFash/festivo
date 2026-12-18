@@ -28,6 +28,7 @@ use App\Tests\Double\ScriptedHardLimits;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -1355,6 +1356,60 @@ final class EventsTest extends ApiTestCase
         self::assertSame(404, $this->statusCode());
     }
 
+    /** @return iterable<string, array{string, string, string, string, string}> */
+    public static function savedZones(): iterable
+    {
+        yield 'New York' => ['America/New_York', '2027-03-20T14:00', '2027-03-20T22:00', '2027-03-20T18:00:00+00:00', '2027-03-21T03:00:00+00:00'];
+        yield 'UTC' => ['UTC', '2027-03-20T14:00', '2027-03-20T22:00', '2027-03-20T14:00:00+00:00', '2027-03-20T23:00:00+00:00'];
+    }
+
+    /** The saved zone is served as saved, and an end-only edit is read in it (sc-189553). */
+    #[Test]
+    #[DataProvider('savedZones')]
+    public function aSavedZoneIsServedOnReadAndThroughAnEndOnlyEdit(string $zone, string $startsAt, string $endsAt, string $startInstant, string $endInstant): void
+    {
+        $id = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'startsAt' => $startsAt, 'endsAt' => $endsAt, 'timeZone' => $zone]))['id'];
+        self::em()->clear();
+
+        $read = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($zone, $read['timeZone']);
+        self::assertSame($startInstant, self::instant($read['startsAt']));
+
+        $edited = $this->event($this->edit($id, ['endsAt' => '2027-03-20T23:00:00'], $this->tag()));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        $reread = $this->event($this->as($this->owner, 'GET', '/api/events/' . $id));
+        self::assertSame(200, $this->statusCode());
+
+        foreach (['PATCH' => $edited, 'GET after the edit' => $reread] as $which => $served) {
+            self::assertSame([$zone, $startInstant, $endInstant], [$served['timeZone'], self::instant($served['startsAt']), self::instant($served['endsAt'])], $which);
+        }
+    }
+
+    #[Test]
+    public function aSavedZoneIsServedOnlyToThoseTheEventIsOpenTo(): void
+    {
+        $id = $this->event($this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'startsAt' => '2027-03-20T14:00', 'endsAt' => '2027-03-20T22:00', 'timeZone' => 'America/New_York']))['id'];
+        $viewer = $this->member('viewer@ire.events', SeededRole::Member, $id, EventRole::CanView);
+        $stranger = $this->account('stranger@elsewhere.events');
+        self::service(OrganisationFounder::class)->found($stranger, 'Elsewhere', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $tag = $this->tagOf($id);
+
+        $this->as($stranger, 'GET', '/api/events/' . $id);
+        self::assertSame(404, $this->statusCode());
+        $this->as($stranger, 'PATCH', '/api/events/' . $id, ['endsAt' => '2027-03-20T23:00:00'], $tag);
+        self::assertSame(404, $this->statusCode());
+
+        self::assertSame('America/New_York', $this->event($this->as($viewer, 'GET', '/api/events/' . $id))['timeZone']);
+        self::assertSame(200, $this->statusCode());
+        $this->as($viewer, 'PATCH', '/api/events/' . $id, ['endsAt' => '2027-03-20T23:00:00'], $this->tag());
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::PermissionRequired->type(), $this->last()['type'] ?? null);
+        self::assertSame($tag, $this->tagOf($id));
+    }
+
     #[Test]
     public function anEditIsAuditedWithWhatChangedFromWhatToWhat(): void
     {
@@ -2269,6 +2324,11 @@ final class EventsTest extends ApiTestCase
         $raw = (string) $this->client->getResponse()->getContent();
 
         return '' === $raw ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
+    }
+
+    private static function instant(string $served): string
+    {
+        return new DateTimeImmutable($served)->setTimezone(new DateTimeZone('UTC'))->format(\DATE_ATOM);
     }
 
     private function statusCode(): int
