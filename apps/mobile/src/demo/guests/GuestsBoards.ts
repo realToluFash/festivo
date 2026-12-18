@@ -388,6 +388,34 @@ const GUESTS: Record<GuestsState, Board> = {
   addNotAdded: ['Add guest failed', 'Everything typed is kept'],
   addOffline: ['Add guest offline', 'Nothing saved, the form kept'],
   addDiscard: ['Add guest, Cancel with a name typed', 'Discard your changes?'],
+  addChecking: [
+    'Add guest, checking after a lost answer',
+    'sc-190497: Bimpe Adeyemi and 2 companions held; Checking whether Bimpe Adeyemi was added',
+  ],
+  addUnconfirmed: [
+    'Add guest, not confirmed',
+    'sc-190497: Could not confirm; Check again, and Send again with the same details',
+  ],
+  addUnconfirmedNoResend: [
+    'Add guest, not confirmed, no safe resend',
+    'sc-190497: Could not confirm; Check again only',
+  ],
+  addCheckRefused: [
+    'Add guest, the check found it refused',
+    'sc-190497: Not added. Nothing was saved; the form back with both companions kept',
+  ],
+  addCheckRefusedSame: [
+    'Add guest refused, a name on the list',
+    'sc-190497: Marta Silva refused; the refusal shows, not Add anyway',
+  ],
+  addConfirmed: [
+    'Guests, the check found it added',
+    'sc-190497: Back on Guests; Bimpe Adeyemi added, listed once',
+  ],
+  addConfirmedSame: [
+    'Guests, added beside a same name',
+    'sc-190497: Back on Guests; a second Marta Silva, Full name only',
+  ],
   picker: ['From contacts, iOS', 'The system picker, many at once'],
   androidPick: ['From contacts, Android', 'Choose people, after the permission'],
   androidNone: ['Choose people, nobody ticked', 'Tick at least one person'],

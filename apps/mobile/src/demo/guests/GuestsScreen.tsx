@@ -69,6 +69,7 @@ import {
   titleRowOf,
   chooseChanged,
 } from './GuestsModel.ts';
+import { confirmedOf, withConfirmed } from './AddCheck.ts';
 import { RefreshingWords } from './RefreshingWords.tsx';
 import { changesSince, lastLooked, takeLook } from './ChangedSince.ts';
 import { ExportButton, ExportPanel, ExportSheet, ShareStandIn } from './GuestExport.tsx';
@@ -205,7 +206,8 @@ export function GuestsScreen({
       testID="guests.refreshing"
     />
   ) : null;
-  const [guests, setGuests] = useState(opening.guests);
+  const confirmed = useMemo(() => confirmedOf(state), [state]);
+  const [guests, setGuests] = useState(() => withConfirmed(opening.guests, confirmed));
   const [added, setAdded] = useState(opening.added);
   const [filter, setFilter] = useState<ListFilter>(filterFrom ?? start.filter);
   const [since, setSince] = useState(filterFrom === 'changed' ? sinceFrom : start.since);
@@ -227,11 +229,13 @@ export function GuestsScreen({
   const [toast, setToast] = useState<{ words: string; mark?: boolean } | null>(
     pasted.recorded
       ? { words: W.recorded }
-      : start.toast === 'copied'
-        ? { words: W.linkCopied, mark: true }
-        : start.toast === 'manyAdded'
-          ? { words: say.manyAdded(start.added) }
-          : null,
+      : confirmed != null
+        ? { words: say.added(confirmed.name) }
+        : start.toast === 'copied'
+          ? { words: W.linkCopied, mark: true }
+          : start.toast === 'manyAdded'
+            ? { words: say.manyAdded(start.added) }
+            : null,
   );
   const [replies, setReplies] = useState(start.replies);
   const [replaced, setReplaced] = useState(start.replaced);
@@ -798,6 +802,13 @@ export function GuestsScreen({
             onAdded={(g) => {
               setEmpty(false);
               setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
+            }}
+            onConfirmed={(g) => {
+              setEmpty(false);
+              setGuests((all) => withConfirmed(all, g));
+              close();
+              setFilter('all');
+              setToast({ words: say.added(g.name) });
             }}
             onFromContacts={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
             onPasted={(text) => {
