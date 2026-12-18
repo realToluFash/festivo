@@ -62,7 +62,7 @@ onFlowComplete:
       notVisible: '{{t:eventMessages.cancelledBack}}'
     commands:
       - assertVisible:
-          id: messages.body
+          id: 'messages\.(conversation|new)\.back'
       - takeScreenshot: after-first-cancel-tap-${LAYOUT}
 - extendedWaitUntil:
     visible: '{{t:eventMessages.cancelledBack}}'
