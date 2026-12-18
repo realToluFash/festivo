@@ -753,17 +753,6 @@ export function EventMessages({
   const previewedLast = useRef<Previewing | null>(null);
 
   const again = useCallback(() => setFollowUpReads((was) => ({ ...was, ask: was.ask + 1 })), []);
-  useEffect(() => {
-    if (!reads) return;
-    const request = new AbortController();
-    api.conversations(event.id, { signal: request.signal }).then(
-      (found) => {
-        if (!request.signal.aborted) setInbox(found.conversations);
-      },
-      () => undefined,
-    );
-    return () => request.abort();
-  }, [reads, event.id, ask]);
   const [failing] = useState(() =>
     readAgainAfterFailing<'list' | 'open' | 'follows'>(again, READ_EVERY_MS),
   );
@@ -798,11 +787,16 @@ export function EventMessages({
     let current = true;
 
     gate(
-      (signal) => api.guestMessages(event.id, { signal }),
+      (signal) =>
+        Promise.all([
+          api.guestMessages(event.id, { signal }),
+          api.conversations(event.id, { signal }).then((answer) => answer.conversations),
+        ]),
       () => !current,
     ).then(
-      (found) => {
+      ([found, conversations]) => {
         if (!current) return;
+        setInbox(conversations);
         const previous = lastListed.current?.eventId === event.id ? lastListed.current.rows : null;
         const listed = new Map(found.messages.map((row) => [row.id, row.state]));
         lastListed.current = { eventId: event.id, rows: listed };
