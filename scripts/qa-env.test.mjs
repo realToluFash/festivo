@@ -117,6 +117,7 @@ import {
   inviteAndAccept,
   secondOwner,
   REBUILD,
+  rebuildCommands,
   SCHEDULER_OFF,
   rerunHints,
   runId,
@@ -5822,6 +5823,25 @@ describe('the harness in .qa/bin', () => {
 
   it('removes a worker the checked-out compose.yaml no longer names', () => {
     expect(REBUILD).toContain('--remove-orphans');
+  });
+
+  describe('the rebuild', () => {
+    const services = { postgres: {}, init: { restart: 'no' }, api: {}, mercure: {} };
+    const joined = (standing) => rebuildCommands(services, standing).map((args) => args.join(' '));
+
+    it('rebuilds and waits for everything when no run container stands in', () => {
+      expect(joined([])).toEqual([
+        'compose up -d --build --remove-orphans',
+        'compose up -d --wait --no-recreate postgres api mercure',
+      ]);
+    });
+
+    it('leaves a service a run container answers for, over the dead record up fails on', () => {
+      expect(joined(['mercure'])).toEqual([
+        'compose up -d --build --remove-orphans --no-deps postgres init api',
+        'compose up -d --wait --no-recreate --no-deps postgres api',
+      ]);
+    });
   });
 
   it('removes a scheduler an earlier story left running', () => {
