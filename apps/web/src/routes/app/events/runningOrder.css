@@ -1,0 +1,248 @@
+/* sc-3995: the running-order chips, the cost line under them, and the proposal card in sc-3982's panel beside Schedule. Colours are tokens, so a scheme recolours it. */
+
+.ra-chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin-bottom: var(--spaceMd);
+}
+
+.ra-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+}
+
+.ra-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: 32px;
+  padding: var(--spaceXxs) var(--spaceMd);
+  border: 0;
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+  text-align: start;
+}
+
+.ra-chip:hover {
+  background: var(--colorInset);
+}
+
+.ra-chip > svg {
+  flex: none;
+  color: var(--colorAccent);
+}
+
+.ra-cost {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.ra-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding: var(--spaceLg);
+  border: var(--borderCard);
+  border-radius: var(--radiusInset);
+  background: var(--colorCard);
+}
+
+.ra-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.ra-card .ra-first {
+  margin: 0;
+  font: var(--typeBodyStrong);
+}
+
+.ra-card .ra-day {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.ra-card .ra-lines,
+.ra-card .ra-out > ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ra-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  padding: var(--spaceMd);
+  border-radius: var(--radiusInset);
+  overflow-wrap: break-word;
+}
+
+/* An open line is a proposal: sc-4019's dashed edge, with its kind in words above the title. */
+.ra-line.is-open {
+  border: 1.6px dashed var(--colorAttention);
+}
+
+.ra-line.is-added,
+.ra-line.is-saved {
+  border: 1px solid var(--colorInsetBorder);
+  background: var(--colorInset);
+}
+
+.ra-line.is-changed,
+.ra-line.is-deleted,
+.ra-line.is-limit,
+.ra-line.is-not-back {
+  border: 1px solid var(--colorAttentionBorder);
+  background: var(--colorAttentionTint);
+}
+
+.ra-card .ra-kind {
+  margin: 0;
+}
+
+.ra-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 var(--spaceSm);
+  border: 1px solid var(--colorControlBorder);
+  border-radius: var(--radiusPill);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.ra-tag.is-new {
+  border-style: dashed;
+}
+
+.ra-card .ra-title {
+  margin: 0;
+  font: var(--typeBodyStrong);
+}
+
+.ra-card .ra-when,
+.ra-card .ra-who {
+  margin: 0;
+  font: var(--typeSmall);
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-card .ra-who {
+  color: var(--colorInkSecondary);
+}
+
+.ra-diff {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px var(--spaceSm);
+  margin: 0;
+  font: var(--typeSmall);
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-diff > div {
+  display: contents;
+}
+
+.ra-diff dt {
+  color: var(--colorInkSecondary);
+  font-weight: 600;
+}
+
+.ra-diff dd {
+  margin: 0;
+}
+
+.ra-diff b {
+  font-weight: 600;
+}
+
+.ra-card .ra-status {
+  display: flex;
+  gap: var(--spaceXs);
+  margin: var(--spaceXxs) 0 0;
+  font: var(--typeSmallStrong);
+}
+
+.ra-reason > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--colorAttention);
+}
+
+.ra-status > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ra-status.is-added,
+.ra-status.is-saved {
+  color: var(--colorAccentText);
+}
+
+.ra-status.is-refused > svg {
+  color: var(--colorAttention);
+}
+
+.ra-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceLg);
+}
+
+.ra-acts > button {
+  margin-inline: 0;
+}
+
+.ra-card .ra-sub {
+  margin: 0 0 var(--spaceXs);
+  font: var(--typeSmallStrong);
+}
+
+.ra-out li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: break-word;
+}
+
+.ra-left-what {
+  font: var(--typeSmallStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-reason {
+  display: flex;
+  gap: var(--spaceXs);
+  color: var(--colorInk);
+  font: var(--typeSmall);
+}
+
+.ra-label {
+  font-weight: 600;
+}
+
+.ra-card-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.ra-demo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceLg);
+}

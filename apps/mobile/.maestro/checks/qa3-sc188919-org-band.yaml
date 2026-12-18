@@ -1,0 +1,49 @@
+# sc-188919 (qa3): Settings > Organisation as a member. Leave fully visible, the API paused mid leads check, the band comes; dismiss the failed Ask, the API back, Try again if needed, the band clears. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/settings/organisation
+- scrollUntilVisible:
+    {
+      element: { id: 'organisation.ownership.leave' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 30000,
+    }
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.ownership.leave' }
+- takeScreenshot: a-before
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'organisation.ownership.leave' }
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 60000 }
+- takeScreenshot: c-band
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil: { visible: { id: 'organisation.leave.stay' }, timeout: 60000 }
+- takeScreenshot: c2-ask
+- tapOn: { id: 'organisation.leave.stay' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: d-band-noask
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- runFlow:
+    when: { visible: { id: 'offline.retry' } }
+    commands:
+      - tapOn: { id: 'offline.retry', optional: true }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.ownership.leave' }
+- takeScreenshot: e-cleared

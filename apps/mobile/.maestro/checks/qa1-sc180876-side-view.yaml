@@ -1,0 +1,11 @@
+# sc-180876 (qa1), sc-190175 (qa2): an Android tablet on its side, Service on ${EV} with ${VIEW} (plan or list) shown and Alerts in view, left there for a TalkBack and hardware-keys pass. Fixture: an event in service with request alerts, signed in with service.manage. Vars: METRO_URL, EV, VIEW.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.${VIEW}' }, timeout: 30000 }
+- tapOn: { id: 'room.view.${VIEW}' }
+- extendedWaitUntil: { visible: { id: 'room\.go\..*' }, timeout: 15000 }
+- takeScreenshot: side-${VIEW}

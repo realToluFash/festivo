@@ -1,0 +1,68 @@
+# sc-165308 (iPad side, Send pressed again when the first press only puts the keys away): a follow-up, sent with the release worker stopped: Sending… alone past 0, then the queued line. Needs EV, FIRST, TAG, ORIENT, LAYOUT; run with the release worker stopped: `docker compose stop notification-worker` on the QA stack before the flow, `docker compose start notification-worker` after.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=on
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: messages.check.go
+    commands:
+      - tapOn:
+          id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.sending
+    timeout: 20000
+- assertNotVisible:
+    text: '(?:Message queued|Mensaje en cola|Message en file d’attente|Mensagem em fila)\..*'
+- extendedWaitUntil:
+    visible:
+      text: '(?:Message queued|Mensaje en cola|Message en file d’attente|Mensagem em fila)\..*'
+    timeout: 30000
+- takeScreenshot: followup-held-queued
