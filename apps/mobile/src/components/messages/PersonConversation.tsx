@@ -390,6 +390,9 @@ export function PersonConversation({
                       {item.type === 'answer' && (
                         <MessageGlyph name="page" size={14} ink={tokens.colorInkSecondary} />
                       )}
+                      {item.type === 'theirs' && item.channel === 'whatsapp' && (
+                        <MessageGlyph name="wa" size={14} ink={tokens.colorInkSecondary} />
+                      )}
                       <Text
                         size={13}
                         wholeLines={1.45}
