@@ -89,7 +89,7 @@ export const LEFT_REASON: Record<LeftReason, string> = {
 };
 
 export const LEFT_FR = {
-  label: 'Hors proposition :',
+  label: 'Hors proposition\u00a0:',
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
 } as const;
 
