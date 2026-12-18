@@ -48,6 +48,9 @@ export const NOTICE_STATES = [
   'unnamedNoChannel',
   'unnamedRefused',
   'longName',
+  'noChannelLongName',
+  'noChannelMediumName',
+  'noChannelLongNameCrowded',
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number];
@@ -113,6 +116,8 @@ export interface NoticeCase {
   noChannel?: boolean;
   /** The answer already on their page, with the page line it reads: null for Not seen yet. */
   answered?: { seen: string | null };
+  /** The phone's conversation drawn this many points wide, a constrained layout that leaves Messages and the bar's actions no room together (sc-191337). */
+  narrow?: number;
 }
 
 export const ANSWERED_AT = '09:20';
@@ -121,6 +126,12 @@ export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const QUIET_UNTIL = '09:00';
 /** sc-173030's guest, whose name the phone's bar cut on Android (#188080). */
 export const LONG_NAME = 'Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá';
+/** qa5's narrow-phone guest, whose name wrapped under the bar and left More actions on a row of its own (#191315). */
+export const LONGER_NAME = 'Olúwadámiláre Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá Àjàyí-Bámidélé';
+/** A name too wide to centre on a phone and narrow enough to fit between Messages and More actions, which put More actions on a row of its own (PR #7704). */
+export const MEDIUM_NAME = 'Chidinma Okonkwo';
+/** Narrower than Messages, a 16 pt gap and Mark as done with More actions need, as a larger text size or display zoom leaves a phone (sc-191337). */
+export const CROWDED_WIDTH = 280;
 export const SHARED_NUMBER = '+44 7700 900412';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
@@ -309,6 +320,30 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       };
     case 'longName':
       return { key: 'kwame', turn: { name: LONG_NAME, initials: 'AO' } };
+    case 'noChannelLongName':
+      return {
+        key: 'marta',
+        turn: { name: LONGER_NAME, initials: 'OA', head: '' },
+        others: [],
+        noChannel: true,
+        answered: { seen: ANSWERED_SEEN },
+      };
+    case 'noChannelMediumName':
+      return {
+        key: 'marta',
+        turn: { name: MEDIUM_NAME, initials: 'CO', head: '' },
+        others: [],
+        noChannel: true,
+        answered: { seen: ANSWERED_SEEN },
+      };
+    case 'noChannelLongNameCrowded':
+      return {
+        key: 'marta',
+        turn: { name: LONGER_NAME, initials: 'OA', head: '' },
+        others: [],
+        noChannel: true,
+        narrow: CROWDED_WIDTH,
+      };
     default:
       return null;
   }

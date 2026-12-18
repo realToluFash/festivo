@@ -46,12 +46,12 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
-import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { MiniComposer } from './Composers.tsx';
+import { ConversationBar } from './ConversationBar.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
@@ -1388,6 +1388,7 @@ function PhoneConversation({
   onNavBottom: (bottom: number | null) => void;
 }) {
   const parts = partsOf(talk, open);
+  const narrow = talk.m.notice?.narrow;
   const insets = useSafeAreaInsets();
   const keysUp = useKeysUp();
   const reduced = useReducedMotion();
@@ -1464,8 +1465,14 @@ function PhoneConversation({
   }, [sideways, reduced, toHeadRef, refusedRef]);
 
   return (
-    <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
-      <PhoneBar
+    <KeysClear
+      style={[
+        styles.fill,
+        { paddingTop: insets.top },
+        narrow != null && [styles.narrow, { width: narrow }],
+      ]}
+    >
+      <ConversationBar
         title={parts.title}
         onBack={onBack}
         backLabel={backLabel}
@@ -1638,6 +1645,12 @@ function LoadingPane() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  narrow: {
+    alignSelf: 'center',
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: tokens.colorBorder,
+  },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center', lineHeight: 14.5 * 1.45 },
