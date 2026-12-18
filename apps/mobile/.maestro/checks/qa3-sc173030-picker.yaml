@@ -1,0 +1,35 @@
+# sc-173030: ${SNAME}'s conversation on a number two guests share (${SGID}), then Change guest: the picker and its search.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:${SGID}'
+    timeout: 45000
+- tapOn:
+    id: 'messages.row.guest:${SGID}'
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.changeGuest}}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: shared-conversation
+- tapOn: '{{t:eventMessages.changeGuest}}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.search'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: picker
+- tapOn:
+    id: 'messages.match.search'
+- inputText: 'Ade'
+- extendedWaitUntil:
+    visible: '.*Adébáyọ̀.*'
+    timeout: 10000
+- takeScreenshot: picker-search
+- tapOn: '.*Adébáyọ̀.*'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match'
+    timeout: 10000
+- takeScreenshot: picker-picked

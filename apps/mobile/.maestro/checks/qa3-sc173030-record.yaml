@@ -1,0 +1,20 @@
+# sc-173030: the guest record of ${LNAME} (${LGID}) on ${EV}, at Their conversation.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible: '.*${LNAME}.*'
+    timeout: 45000
+- tapOn: '.*${LNAME}.*'
+- extendedWaitUntil:
+    visible: '.*Olúwaseun.*'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'guest.conversation'
+    centerElement: true
+- extendedWaitUntil:
+    visible:
+      id: 'guest.conversation'
+    timeout: 5000
+- takeScreenshot: record-conversation

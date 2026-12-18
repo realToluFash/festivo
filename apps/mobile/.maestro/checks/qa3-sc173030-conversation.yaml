@@ -1,0 +1,39 @@
+# sc-173030: Messages list on ${EV}, then ${LNAME}'s conversation (STOP line, page-only answer and its SMS delivery reason), then Reply with the STOP refusal. ${LGID} is the guest's id.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:${LGID}'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${LGID}'
+    centerElement: true
+- tapOn:
+    id: 'messages.row.guest:${LGID}'
+- extendedWaitUntil:
+    visible: '.*parking behind the hall.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: conversation
+- scroll
+- extendedWaitUntil:
+    visible: '.*parking behind the hall.*'
+    timeout: 10000
+- takeScreenshot: conversation-foot
+- tapOn:
+    id: 'messages.answer'
+- inputText: 'Merci beaucoup'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Merci beaucoup.*'
+    timeout: 10000
+- takeScreenshot: composer-keyboard
+- hideKeyboard
+- extendedWaitUntil:
+    visible: '.*STOP.*START.*'
+    timeout: 10000
+- takeScreenshot: composer-draft
