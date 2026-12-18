@@ -20,6 +20,13 @@ describe('More actions when a guest’s name wraps under the bar (sc-191337)', (
     expect(actionBesideBack({ ...narrow, title: 560 }, 20, 14, true)).toBe(false);
   });
 
+  it('shows both sides in the demo: Mark as done with More actions fit a 360 dp bar, not a 280 pt one', () => {
+    const crowded = { left: 110, right: 166, title: 560 };
+
+    expect(actionBesideBack({ ...crowded, nav: 360 }, 16, 14)).toBe(true);
+    expect(actionBesideBack({ ...crowded, nav: 280 }, 16, 14)).toBe(false);
+  });
+
   it('waits for the bar to be measured', () => {
     expect(actionBesideBack({ nav: 0, left: 0, right: 0, title: 0 }, 20, 14)).toBe(false);
   });

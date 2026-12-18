@@ -20,6 +20,7 @@ import { EVENT, HOSTS, READER } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 import { answerBits, answerPreview, guestWhereWord } from './AnswerBits.ts';
 import {
+  CROWDED_WIDTH,
   LONGER_NAME,
   NOTICE_STATES,
   addressesHidden,
@@ -79,6 +80,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'marta',
       'valentina',
       'kwame',
+      'marta',
       'marta',
     ]);
     expect(startOf('noticeNoConsent', false).typed.kwame).toBe(
@@ -343,6 +345,16 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect([...LONGER_NAME].length).toBeGreaterThanOrEqual(60);
     expect(headLineOf(m, 'marta')).toBe('');
     expect(m.answers.marta).toMatchObject({ seen: '09:31', untold: true });
+  });
+
+  it('opens the same long name before it is done, in a phone layout too narrow for the bar’s actions (sc-191337)', () => {
+    const m = startOf('noChannelLongNameCrowded', false);
+
+    expect(nameOf(guestOf(m, 'marta'))).toBe(LONGER_NAME);
+    expect(headLineOf(m, 'marta')).toBe('');
+    expect(answeredOf(m, 'marta')).toBe(false);
+    expect(m.notice?.narrow).toBe(CROWDED_WIDTH);
+    expect(startOf('noChannelLongName', false).notice?.narrow).toBeUndefined();
   });
 
   it('names a guest with no name Unnamed guest, and keeps their number', () => {

@@ -1388,6 +1388,7 @@ function PhoneConversation({
   onNavBottom: (bottom: number | null) => void;
 }) {
   const parts = partsOf(talk, open);
+  const narrow = talk.m.notice?.narrow;
   const insets = useSafeAreaInsets();
   const keysUp = useKeysUp();
   const reduced = useReducedMotion();
@@ -1464,7 +1465,13 @@ function PhoneConversation({
   }, [sideways, reduced, toHeadRef, refusedRef]);
 
   return (
-    <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
+    <KeysClear
+      style={[
+        styles.fill,
+        { paddingTop: insets.top },
+        narrow != null && [styles.narrow, { width: narrow }],
+      ]}
+    >
       <ConversationBar
         title={parts.title}
         onBack={onBack}
@@ -1638,6 +1645,12 @@ function LoadingPane() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  narrow: {
+    alignSelf: 'center',
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: tokens.colorBorder,
+  },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center', lineHeight: 14.5 * 1.45 },
