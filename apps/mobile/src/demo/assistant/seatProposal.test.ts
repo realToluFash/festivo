@@ -405,14 +405,14 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
   });
 
   it('renders the accepted message in the receipt and shows Undo while available', () => {
-    expect(demo).toContain("from './SeatReceiptWords.tsx'");
-    expect(demo).toContain('<SeatReceiptWords');
+    expect(demo).toContain("from '../../components/assistant/SeatReceipt.tsx'");
+    expect(demo).toContain('<SeatReceipt');
     expect(demo).toContain('onUndo={seat.said.key != null ? seat.undo : null}');
   });
 
   it('wraps the receipt message between words from AX1, stepping down rather than break one (sc-147449)', () => {
-    const receipt = readFileSync(join('src', 'demo', 'assistant', 'SeatReceiptWords.tsx'), 'utf8');
-    expect(receipt).toContain("import { GrownWords } from '../../components/Title.tsx';");
+    const receipt = readFileSync(join('src', 'components', 'assistant', 'SeatReceipt.tsx'), 'utf8');
+    expect(receipt).toContain("import { GrownWords } from '../Title.tsx';");
     expect(receipt).toMatch(
       /<GrownWords\s+size=\{SEAT_SMALL_TEXT_SIZE\}\s+weight="semibold"\s+style=\{styles\.text\}\s+room=\{room\}\s*>\s*\{words\}/u,
     );
