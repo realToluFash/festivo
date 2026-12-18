@@ -4,6 +4,7 @@ import { Keyboard, Pressable, StyleSheet, View, type ViewInstance } from 'react-
 import { SelectBox } from '../../components/EventEdits.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { EventField } from '../../components/EventField.tsx';
+import { FocusEdge } from '../../components/Field.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { bringIntoView } from '../../components/intoView.ts';
@@ -123,12 +124,16 @@ export function MomentField({
   );
 }
 
-/** The focus ring on a picker a refusal focused: 2pt accent, outside its red edge with 2pt between, so the refusal's red still shows (sc-190501). */
+/** Focus on a picker a refusal focused, drawn on its own edge by the kit, red because it is refused (sc-190501, sc-28849). */
 export function Ringed({ on, children }: { on: boolean; children: ReactNode }) {
   return (
     <View>
       {children}
-      {on && <View pointerEvents="none" style={styles.ring} testID="refused.ring" />}
+      {on && (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="refused.ring">
+          <FocusEdge wrong />
+        </View>
+      )}
     </View>
   );
 }
@@ -232,16 +237,6 @@ const styles = StyleSheet.create({
   moment: { flexDirection: 'row', gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },
   time: { width: 120 },
-  ring: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    bottom: -4,
-    left: -4,
-    borderWidth: 2,
-    borderRadius: tokens.radiusField + 4,
-    borderColor: tokens.colorAccent,
-  },
   option: {
     minHeight: 52,
     flexDirection: 'row',
