@@ -1,0 +1,46 @@
+# sc-71986: the Action type menu offers all twelve types, top to foot, on a phone.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type'
+- takeScreenshot: types-top
+- swipe:
+    from:
+      id: 'audit.menu.type'
+    direction: UP
+- swipe:
+    from:
+      id: 'audit.menu.type'
+    direction: UP
+- swipe:
+    from:
+      id: 'audit.menu.type'
+    direction: UP
+- swipe:
+    from:
+      id: 'audit.menu.type'
+    direction: UP
+- swipe:
+    from:
+      id: 'audit.menu.type'
+    direction: UP
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type.audit_log'
+- takeScreenshot: types-foot
+- tapOn:
+    id: 'audit.menu.type.audit_log'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.filter.type'
+- takeScreenshot: types-picked

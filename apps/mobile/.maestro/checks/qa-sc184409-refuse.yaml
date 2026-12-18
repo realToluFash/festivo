@@ -1,0 +1,108 @@
+# sc-184409: FIRST on EV with one recipient GUEST left; types a follow-up (keys up), a second session takes GUEST away (HOW), then ROUTE=send presses Send, ROUTE=check opens the check first and confirms it with its button, ROUTE=go confirms it with the keyboard's Go. UNDO=undo then puts GUEST back. Needs ${METRO_URL}, ${API_URL}, ${EV}, ${FIRST}, ${GUEST}, ${EMAIL}, ${PASSWORD}, ${ORIENT}, ${LAYOUT}, ${ROUTE}, ${HOW}, ${UNDO}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: Parking is at the back gate, by the old mill; bring your ticket so the attendant waves you through.
+- assertVisible:
+    id: messages.send
+- takeScreenshot: fu-${LAYOUT}-${ROUTE}-1-typed
+- runFlow:
+    when:
+      true: ${ROUTE != 'send'}
+    commands:
+      - tapOn:
+          id: messages.send
+      - extendedWaitUntil:
+          visible:
+            id: messages.check.go
+          timeout: 15000
+      - takeScreenshot: fu-${LAYOUT}-${ROUTE}-2-check
+- runScript:
+    file: qa-sc184409-guest.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${EMAIL}
+      PASSWORD: ${PASSWORD}
+      EV: ${EV}
+      GUEST: ${GUEST}
+      HOW: ${HOW}
+- runFlow:
+    when:
+      true: ${ROUTE == 'send'}
+    commands:
+      - tapOn:
+          id: messages.send
+- runFlow:
+    when:
+      true: ${ROUTE == 'check'}
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 12%
+          duration: 600
+      - waitForAnimationToEnd: { timeout: 2000 }
+      - assertVisible:
+          id: messages.check.go
+      - takeScreenshot: fu-${LAYOUT}-${ROUTE}-2b-check-scrolled
+      - tapOn:
+          id: messages.check.go
+- runFlow:
+    when:
+      true: ${ROUTE == 'go'}
+    commands:
+      - pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: messages.followRefused
+    timeout: 15000
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible:
+    id: messages.mini.kept
+- takeScreenshot: fu-${LAYOUT}-${ROUTE}-3-refused
+- assertNotVisible:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- assertVisible:
+    id: messages.mini.kept
+- takeScreenshot: fu-${LAYOUT}-${ROUTE}-3b-refused-6s
+- runFlow:
+    when:
+      true: ${UNDO == 'undo'}
+    commands:
+      - runScript:
+          file: qa-sc184409-guest.js
+          env:
+            API_URL: ${API_URL}
+            EMAIL: ${EMAIL}
+            PASSWORD: ${PASSWORD}
+            EV: ${EV}
+            GUEST: ${GUEST}
+            HOW: undo
+      - extendedWaitUntil:
+          notVisible:
+            id: messages.followRefused
+          timeout: 15000
+      - assertVisible:
+          id: messages.body
+      - takeScreenshot: fu-${LAYOUT}-${ROUTE}-4-undone

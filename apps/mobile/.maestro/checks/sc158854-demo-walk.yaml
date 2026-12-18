@@ -1,0 +1,23 @@
+# sc-158854: the app's Design demo of the walk on a not-sold country (Cuba), for the pairs with sc158854-walk-refused. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available-search
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 30000
+- takeScreenshot: walk-${LAYOUT}-search-demo
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available-continue
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 30000
+- takeScreenshot: walk-${LAYOUT}-continue-demo
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available-refused
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 30000
+- takeScreenshot: walk-${LAYOUT}-refused-demo
+- openLink: ${METRO_URL}/--/demo/today?create=country-not-available
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 30000
+- takeScreenshot: walk-${LAYOUT}-picked-demo

@@ -1,0 +1,44 @@
+# sc-20208: Sign out everywhere else with two-factor on: wrong Your password, the app's code, focus in Code, then the keys put down, held. The refusal shows under Your password and opens no keys. Needs ${EMAIL}, ${PASSWORD}, ${API_URL} and ${METRO_URL}; an account with two-factor on, run in a batch that holds its TOTP_SECRET; another session of it already signed in.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc20208/open-everywhere.yaml
+- tapOn:
+    id: 'security.confirm.password'
+- inputText: not-my-password
+- hideKeyboard
+- tapOn:
+    id: 'security.confirm.code'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /code
+- inputText: ${output.helper.code}
+- waitForAnimationToEnd
+- assertVisible: '(?i)(shift|delete)'
+- hideKeyboard
+- waitForAnimationToEnd
+- takeScreenshot: keys-down
+- assertNotVisible: '(?i)(shift|delete)'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn:
+    id: 'security.confirm.continue'
+- waitForAnimationToEnd
+- assertNotVisible: '(?i)(shift|delete)'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    visible: '{{t:waysCard.passwordWrong}}'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: refused
+- assertNotVisible: '(?i)(shift|delete)'

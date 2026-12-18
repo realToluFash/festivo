@@ -1,0 +1,20 @@
+# sc-125896: opens a message and leaves it open, for reading the hierarchy. Needs ${METRO_URL}, ${ORIENT}, ${EV}, ${MSG}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: opened

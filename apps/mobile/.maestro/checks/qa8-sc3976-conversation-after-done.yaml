@@ -1,0 +1,21 @@
+# sc-3976: the Messages list on ${EV}, then ${GUEST}'s conversation, top to foot. ${SHOT} names the screenshots.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '.*${GUEST}.*'
+    timeout: 45000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-list
+- tapOn: '.*${GUEST}.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Hello\?.*'
+    timeout: 20000
+- takeScreenshot: ${SHOT}-conversation
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Hello\?.*'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-conversation-foot

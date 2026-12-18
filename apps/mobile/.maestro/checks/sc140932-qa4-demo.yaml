@@ -1,0 +1,29 @@
+# sc-140932 (qa4): the app demo's Seating on a tablet in each of this story's four states, a screenshot of each.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=presenceStack
+- extendedWaitUntil: { visible: { id: seating.view.Floor plan }, timeout: 30000 }
+- tapOn: { id: seating.view.Floor plan, optional: true }
+- swipe: { duration: 3000, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.view.Floor plan }
+- takeScreenshot: demo-presenceStack
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=presenceStackOut
+- extendedWaitUntil: { visible: { id: seating.view.Floor plan }, timeout: 30000 }
+- tapOn: { id: seating.view.Floor plan, optional: true }
+- swipe: { duration: 3000, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.view.Floor plan }
+- takeScreenshot: demo-presenceStackOut
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=presenceStackSeat
+- extendedWaitUntil: { visible: { id: seating.view.Floor plan }, timeout: 30000 }
+- tapOn: { id: seating.view.Floor plan, optional: true }
+- swipe: { duration: 3000, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.view.Floor plan }
+- takeScreenshot: demo-presenceStackSeat
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=presenceStackChosen
+- extendedWaitUntil: { visible: { id: seating.view.Floor plan }, timeout: 30000 }
+- tapOn: { id: seating.view.Floor plan, optional: true }
+- swipe: { duration: 3000, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.view.Floor plan }
+- takeScreenshot: demo-presenceStackChosen

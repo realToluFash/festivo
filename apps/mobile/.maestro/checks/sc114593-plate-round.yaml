@@ -1,0 +1,160 @@
+# sc-114593: on Floor for ${EV}, Table 1, Change a plate opened once per seat (1 to 6), one round (R names it): each opening reads the dishes again; a seat whose read failed is screenshotted as unread-r<round>-s<seat> and the round goes on. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- takeScreenshot: floor-r${R}-${L}
+- scrollUntilVisible: { element: { id: 'floor.row.Table 1' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: { id: floor.requests.add }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: table-r${R}-${L}
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.(dish\..*|who\.1)' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: floor.requests.who.1 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.1 }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.dish\..*' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: floor.requests.dish.unread } }
+    commands:
+      - assertVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: unread-r${R}-s1-${L}
+- runFlow:
+    when: { notVisible: { id: floor.requests.dish.unread } }
+    commands:
+      - scrollUntilVisible:
+          { element: { id: 'floor\.requests\.dish\.(?!unread|readAgain).*' }, timeout: 10000 }
+      - assertNotVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: read-r${R}-s1-${L}
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- tapOn: { id: floor.requests.cancel }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.(dish\..*|who\.2)' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: floor.requests.who.2 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.2 }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.dish\..*' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: floor.requests.dish.unread } }
+    commands:
+      - assertVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: unread-r${R}-s2-${L}
+- runFlow:
+    when: { notVisible: { id: floor.requests.dish.unread } }
+    commands:
+      - scrollUntilVisible:
+          { element: { id: 'floor\.requests\.dish\.(?!unread|readAgain).*' }, timeout: 10000 }
+      - assertNotVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: read-r${R}-s2-${L}
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- tapOn: { id: floor.requests.cancel }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.(dish\..*|who\.3)' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: floor.requests.who.3 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.3 }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.dish\..*' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: floor.requests.dish.unread } }
+    commands:
+      - assertVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: unread-r${R}-s3-${L}
+- runFlow:
+    when: { notVisible: { id: floor.requests.dish.unread } }
+    commands:
+      - scrollUntilVisible:
+          { element: { id: 'floor\.requests\.dish\.(?!unread|readAgain).*' }, timeout: 10000 }
+      - assertNotVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: read-r${R}-s3-${L}
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- tapOn: { id: floor.requests.cancel }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.(dish\..*|who\.4)' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: floor.requests.who.4 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.4 }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.dish\..*' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: floor.requests.dish.unread } }
+    commands:
+      - assertVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: unread-r${R}-s4-${L}
+- runFlow:
+    when: { notVisible: { id: floor.requests.dish.unread } }
+    commands:
+      - scrollUntilVisible:
+          { element: { id: 'floor\.requests\.dish\.(?!unread|readAgain).*' }, timeout: 10000 }
+      - assertNotVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: read-r${R}-s4-${L}
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- tapOn: { id: floor.requests.cancel }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.(dish\..*|who\.5)' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: floor.requests.who.5 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.5 }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.dish\..*' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: floor.requests.dish.unread } }
+    commands:
+      - assertVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: unread-r${R}-s5-${L}
+- runFlow:
+    when: { notVisible: { id: floor.requests.dish.unread } }
+    commands:
+      - scrollUntilVisible:
+          { element: { id: 'floor\.requests\.dish\.(?!unread|readAgain).*' }, timeout: 10000 }
+      - assertNotVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: read-r${R}-s5-${L}
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- tapOn: { id: floor.requests.cancel }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.(dish\..*|who\.6)' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: floor.requests.who.6 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.6 }
+- extendedWaitUntil: { visible: { id: 'floor\.requests\.dish\..*' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: floor.requests.dish.unread } }
+    commands:
+      - assertVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: unread-r${R}-s6-${L}
+- runFlow:
+    when: { notVisible: { id: floor.requests.dish.unread } }
+    commands:
+      - scrollUntilVisible:
+          { element: { id: 'floor\.requests\.dish\.(?!unread|readAgain).*' }, timeout: 10000 }
+      - assertNotVisible: { id: floor.requests.dish.unread }
+      - takeScreenshot: read-r${R}-s6-${L}
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- tapOn: { id: floor.requests.cancel }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, direction: UP, timeout: 30000 }
+- assertVisible: { id: floor.requests.add }
+- takeScreenshot: end-r${R}-${L}

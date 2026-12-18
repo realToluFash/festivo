@@ -1,0 +1,89 @@
+# sc-3983: the product's assistant over Guests in the states the demo draws: empty, answered, busy, refused, failed, ${P}-prefixed. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: ${P}-closed
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.startAgain
+    optional: true
+- assertVisible:
+    id: assistant.aiLine
+- takeScreenshot: ${P}-empty
+- tapOn:
+    id: assistant.input
+- eraseText: 60
+- inputText: 'Who has not replied yet?'
+- tapOn:
+    id: assistant.aiLine
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.lookedAt
+- takeScreenshot: ${P}-answered
+- tapOn:
+    id: assistant.input
+- eraseText: 60
+- inputText: '!busy'
+- tapOn:
+    id: assistant.aiLine
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.tryAgain
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.tryAgain
+- takeScreenshot: ${P}-busy
+- tapOn:
+    id: assistant.input
+- eraseText: 60
+- inputText: '!refuse'
+- tapOn:
+    id: assistant.aiLine
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.notice
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.notice
+- takeScreenshot: ${P}-refused
+- tapOn:
+    id: assistant.input
+- eraseText: 60
+- inputText: '!fail'
+- tapOn:
+    id: assistant.aiLine
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.tryAgain
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.tryAgain
+- takeScreenshot: ${P}-failed

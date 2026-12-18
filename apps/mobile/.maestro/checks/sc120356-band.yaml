@@ -1,0 +1,19 @@
+# sc-120356: Today's top over the cover, then the band it shows once the cover scrolls away. Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible:
+      id: 'today.search'
+    timeout: 30000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: cover
+- swipe:
+    start: 50%, 80%
+    end: 50%, 15%
+    duration: 800
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: band
+- assertVisible:
+    id: 'today.search'
