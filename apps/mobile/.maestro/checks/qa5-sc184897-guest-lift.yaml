@@ -1,0 +1,20 @@
+# sc-184897: Add guest past the plan's people per event, signed in with billing.manage. The refusal sheet names the lift plan, and the in-app plan guidance follows it once scrolled to. Needs ${METRO_URL}, ${EVENT_ID} an event at the plan's people per event.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fullName' }, timeout: 15000 }
+- tapOn: { id: 'guest.form.fullName' }
+- inputText: 'Zainab Okonkwo'
+- scrollUntilVisible: { element: { id: 'guest.form.save' }, direction: DOWN, timeout: 5000 }
+- tapOn: { id: 'guest.form.save' }
+- extendedWaitUntil: { visible: { id: 'guest.form.limit.back' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- swipe: { start: '50%,80%', end: '50%,55%', duration: 600 }
+- swipe: { start: '50%,80%', end: '50%,55%', duration: 600 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.form.limit.inApp' }
+- assertNotVisible: { id: 'guest.form.limit.ask' }
+- takeScreenshot: refusal-inapp
