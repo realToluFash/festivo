@@ -24,6 +24,7 @@ import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.t
 import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeNoteMarksBoards.ts';
 import { GROWING_FIELD_BOARDS } from '../../src/demo/growingField/GrowingFieldBoards.ts';
 import { REPEATING_LIST_BOARDS } from '../../src/demo/repeatingList/RepeatingListBoards.ts';
+import { SHARED_SHEET_BOARDS } from '../../src/demo/sharedSheet/SharedSheetBoards.ts';
 import { DATA_BOARDS } from '../../src/demo/settings/DataBoards.ts';
 import { PLAN_BOARDS } from '../../src/demo/settings/PlanModel.ts';
 import { SSO_BOARDS } from '../../src/demo/settings/SingleSignOnBoards.ts';
@@ -86,6 +87,7 @@ import { DOOR_CODE_BOARDS } from '../../src/demo/doorCode/DoorCodeBoards.ts';
 import { OUTSIDE_BOARDS } from '../../src/demo/outsideEvents/OutsideModel.ts';
 import { AREA_LINK_BOARDS, LINK_BOARDS } from '../../src/demo/events/EventLink.ts';
 import { BEHIND_BOARDS } from '../../src/demo/events/opener.ts';
+import { TAB_ROOT_BOARDS } from '../../src/demo/events/rootBack.ts';
 import { HELD_ASSISTANT_BOARDS, HELD_BOARDS } from '../../src/demo/heldBack/heldBackModel.ts';
 import { GUESTS_BOARDS } from '../../src/demo/guests/GuestsBoards.ts';
 import { PASS_BOARDS } from '../../src/demo/pass/PassBoards.ts';
@@ -3207,6 +3209,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: BEHIND_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'Back on an event’s tabs leaves the event · sc-190507 · phone and tablet portrait and landscape',
+    boards: TAB_ROOT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'An event held from outside, opened over another screen: ‹ above its Overview · sc-113614 · phone and tablet portrait',
     boards: HELD_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -3284,6 +3290,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'One shared repeating list: Hosted by and Companions (sc-190504) · phone, tablet portrait and landscape',
     boards: REPEATING_LIST_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Shared sheet: opens at the current choice, pins its head, takes the caret (sc-190499) · phone, tablet portrait and landscape',
+    boards: SHARED_SHEET_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
