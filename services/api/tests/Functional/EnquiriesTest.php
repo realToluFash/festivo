@@ -73,6 +73,29 @@ final class EnquiriesTest extends ApiTestCase
         self::assertNotContains('enquiries', $organisations['organisations'][0]['features']);
     }
 
+    /** sc-189541 */
+    #[Test]
+    public function aFreeOrganisationsRefusalNamesSoloInTheReadersLanguage(): void
+    {
+        $this->moveTo(Plan::Free);
+        $this->signIn($this->owner);
+        $worded = ['en' => 'Available on Solo.', 'es' => 'Disponible con el plan Solo.', 'fr' => 'Disponible avec le forfait Solo.', 'pt' => 'Disponível no plano Solo.'];
+
+        foreach ($worded as $locale => $detail) {
+            foreach (['GET' => null, 'POST' => ['clientName' => 'Ada', 'phoneNumber' => '0803 123 4567', 'phoneCountryCode' => 'NG']] as $method => $body) {
+                $this->client->request($method, $this->path(), server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => $locale], content: null === $body ? null : Json\encode($body));
+                $answer = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode((string) $this->client->getResponse()->getContent()));
+
+                self::assertResponseStatusCodeSame(403, $method . ' ' . $locale);
+                self::assertSame(
+                    [ErrorCode::PlanRequired->type(), PlanFeature::Enquiries->value, Plan::Solo->value, $detail],
+                    [$answer['type'] ?? null, $answer['feature'] ?? null, $answer['availableOn'] ?? null, $answer['detail'] ?? null],
+                    $method . ' ' . $locale,
+                );
+            }
+        }
+    }
+
     #[Test]
     public function anOrganisationMovedToFreeKeepsItsEnquiriesAndShowsThemAgainBackOnEnterprise(): void
     {
