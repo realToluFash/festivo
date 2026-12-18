@@ -635,8 +635,10 @@ final class GuestConversationsTest extends ApiTestCase
         $this->answer($guest);
         $row = $this->row($this->as($this->owner, 'GET', $conversations), $key);
         self::assertSame('done', $row['section']);
-        self::assertNotNull($row['done']);
-        self::assertNull($this->as($this->owner, 'GET', $detail)['triage']);
+        self::assertNull($row['done']);
+        $conversation = $this->as($this->owner, 'GET', $detail);
+        self::assertNull($conversation['done']);
+        self::assertNull($conversation['triage']);
 
         $this->as($this->owner, 'DELETE', $done);
         self::assertSame(204, $this->statusCode());
