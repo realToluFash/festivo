@@ -7,6 +7,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'seating\.view\.${VIEW}' }
 - tapOn: { id: 'seating\.tab\.seat' }
 - extendedWaitUntil: { visible: { id: 'seating\.party\.${AMAKA}' }, timeout: 10000 }
+- assertVisible: { text: 'Amaka Eze \+ 2' }
 - waitForAnimationToEnd
 - takeScreenshot: before-${L}
 - tapOn: { id: 'seating\.party\.${AMAKA}' }
@@ -26,9 +27,10 @@ appId: host.exp.Exponent
 - tapOn: { id: 'seating\.choice\.go' }
 - extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
 - waitForAnimationToEnd
+- assertNotVisible: { text: 'Amaka Eze \+ 2' }
 - takeScreenshot: seatjust-${L}
 - tapOn: { id: 'seating\.bar\.undo' }
 - waitForAnimationToEnd
-- extendedWaitUntil: { visible: { id: 'seating\.party\.${AMAKA}' }, timeout: 10000 }
+- extendedWaitUntil: { visible: { text: 'Amaka Eze \+ 2' }, timeout: 10000 }
 - takeScreenshot: undone-${L}
 - setOrientation: PORTRAIT
