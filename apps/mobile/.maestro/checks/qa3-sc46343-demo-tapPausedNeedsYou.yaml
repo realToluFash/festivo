@@ -1,0 +1,10 @@
+# sc-46343 (qa3): the app's demo Messages in state tapPausedNeedsYou, for its side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=tapPausedNeedsYou
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-tapPausedNeedsYou

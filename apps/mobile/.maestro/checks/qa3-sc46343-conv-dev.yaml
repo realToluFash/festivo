@@ -1,0 +1,26 @@
+# sc-46343 (qa3): opens G_DEV's conversation in EV's Messages after their WhatsApp tap.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${G_DEV}'
+    direction: UP
+    centerElement: true
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    retryTapIfNoChange: true
+    id: 'messages.row.guest:${G_DEV}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: conv-dev
