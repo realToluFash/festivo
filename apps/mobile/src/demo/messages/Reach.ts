@@ -1050,6 +1050,11 @@ export function followCountOf(m: Messages, key: string): number | undefined {
   return key === 'parking' ? parkingLeftOf(m) : undefined;
 }
 
+/** A follow-up to all guests: its chip with the count, or All guests alone once nobody is left (sc-191106). */
+export function allFollowChip(follow: number | undefined): string {
+  return follow === 0 ? W.allGuests : toChip('all');
+}
+
 /** Soirely's own invitation card: its title alone once nobody it went to is left (sc-174692). */
 export function inviteCardOf(m: Pick<Messages, 'inviteAs' | 'inviteGone'>): {
   title: string;

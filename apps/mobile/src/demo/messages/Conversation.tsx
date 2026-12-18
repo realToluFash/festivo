@@ -42,10 +42,10 @@ import {
   tellingBy,
   draftChip,
   followChip,
-  toChip,
 } from './MessagesModel.ts';
 import {
   type ResendTicks,
+  allFollowChip,
   followCountOf,
   inviteCardOf,
   inviteReceiptOf,
@@ -953,7 +953,7 @@ function ownParts(talk: Talk, followUp: string): Own {
         locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
         follow={composerFollowOf(draft)}
-        kept={draft.left === 0 ? talk.m.followRefused : undefined}
+        kept={draft.followLeft === 0 ? talk.m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(thread.base)}
       />
     ),
@@ -1253,7 +1253,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   const followUp = (placeholder: string) =>
     own?.foot ?? (
       <MiniComposer
-        to={gone?.to ?? (follow === 0 ? W.allGuests : toChip('all'))}
+        to={gone?.to ?? allFollowChip(follow)}
         toWord={gone?.toWord}
         placeholder={placeholder}
         locked

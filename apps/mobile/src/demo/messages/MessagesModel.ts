@@ -445,10 +445,10 @@ export interface Draft {
   unconfirmed?: Unconfirmed | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused';
-  /** sc-178356: the first message's guests since removed or erased, whom this follow-up leaves out. */
+  /** sc-178356: on a follow-up's own draft, the first message's guests since removed or erased, whom it leaves out; `checkOf` subtracts them. On a sent message, see `followLeft`. */
   gone?: number;
-  /** sc-191106: a sent message's guests still on the guest list, once some have been removed; its follow-up counts these, its receipts do not. */
-  left?: number;
+  /** sc-191106: on a sent message, its guests still on the guest list, which only the follow-up under it counts (`followChip`, `composerFollowOf`); its receipts do not. Not `gone`, which counts the removed on the follow-up's own draft. */
+  followLeft?: number;
   /** sc-178072: the Send or Schedule that failed while an earlier Cancel was held, said under the cancelled line once that Cancel answers. */
   failedBeside?: NotSent;
   /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
@@ -797,7 +797,7 @@ export function followChip(draft: Draft): string {
   if (audience == null || !isRich(draft) || audience.kind !== 'who' || audience.pick === 'chosen')
     return draftChip(draft);
   const words = audienceWords(audience, (draft.book ?? BOOK).groups);
-  const count = draft.left ?? resultOf(draft).count;
+  const count = draft.followLeft ?? resultOf(draft).count;
 
   return count === 0 ? words : `${words} · ${new Intl.NumberFormat('en-US').format(count)}`;
 }
@@ -1357,7 +1357,14 @@ function followAudienceStart(state: FollowAudienceState): Messages {
 /** sc-191106: a message sent to a group, every guest in it since removed; refused, the follow-up typed before the removal is kept. */
 function followNobodyStart(state: FollowNobodyState): Messages {
   const { audience, book } = FOLLOW_AUDIENCES.followUpGroup;
-  const sent: Draft = { ...sampleDraft('sent'), to: 'all', audience, book, seen: 41, left: 0 };
+  const sent: Draft = {
+    ...sampleDraft('sent'),
+    to: 'all',
+    audience,
+    book,
+    seen: 41,
+    followLeft: 0,
+  };
 
   return {
     ...BASE,
@@ -3390,7 +3397,7 @@ export function sendingReach(m: Messages, draft: Draft): { soFar: number; of: nu
 /** How many the composer's follow-up goes to, once the message under it is on its way (#184006). */
 export function composerFollowOf(draft: Draft): number | undefined {
   return draft.step === 'sent' || draft.step === 'sending'
-    ? (draft.left ?? resultOf(draft).count)
+    ? (draft.followLeft ?? resultOf(draft).count)
     : undefined;
 }
 

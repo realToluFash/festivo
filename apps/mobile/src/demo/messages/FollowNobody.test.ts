@@ -38,7 +38,7 @@ describe('a follow-up to a group with nobody left names the group with no count 
   it('counts the guests left once one returns', () => {
     const sent = startOf('followGroupGone', false).draft;
     if (sent == null) throw new Error('no sent message');
-    const back = { ...sent, left: 1 };
+    const back = { ...sent, followLeft: 1 };
 
     expect(composerFollowOf(back)).toBe(1);
     expect(followChip(back)).toBe(`Guests who… Is in group: ${LONG_GROUP} · 1`);
