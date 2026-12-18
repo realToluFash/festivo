@@ -1,0 +1,10 @@
+# sc-180876 (qa1): the phone's Service on ${EV}, Go to table on the first alert opens that table. Fixture: an event in service with request alerts, signed in with service.manage. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- scrollUntilVisible: { element: { id: 'going\.go\..*' }, direction: DOWN, centerElement: true }
+- assertVisible: { id: 'going\.go\..*' }
+- takeScreenshot: phone-alert
+- tapOn: { id: 'going\.go\..*' }
