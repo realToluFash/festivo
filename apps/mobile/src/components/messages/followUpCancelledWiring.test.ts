@@ -29,8 +29,11 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
     expect(page).toContain(
       'const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));',
     );
+    expect(page).toContain(
+      "const isFollowUp = snapshot?.follows != null && message?.goes !== 'later';",
+    );
     expect(page).toMatch(
-      /cancelAnswered\(cancel, \(\) => countdownRunOut\(counting\), \{ late: \(\) => stopped\(message, id\) \}\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
+      /cancelAnswered\(cancel, \(\) => countdownRunOut\(counting\), \{\s*late: \(\) => stopped\(message, id, snapshot\),\s*lateAfterShortWait: isFollowUp,\s*\}\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
     );
   });
 

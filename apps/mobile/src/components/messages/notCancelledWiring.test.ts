@@ -11,7 +11,9 @@ const stop = page.slice(page.indexOf('const stopCountdown ='), page.indexOf('con
 
 describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   it('keeps the countdown and its Cancel after a refused Cancel, with the line under it', () => {
-    expect(stop).toContain('const after = afterRefusal(was, counting, error);');
+    expect(stop).toContain(
+      'const after = afterRefusal(was, counting, error, backInTheBoxOnce.current);',
+    );
     expect(stop).toContain('if (after.stopped) stopped(message, id);');
     expect(stop).toContain('else setMissed(after.missed);');
     expect(page).toMatch(

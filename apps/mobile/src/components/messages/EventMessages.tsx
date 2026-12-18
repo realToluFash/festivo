@@ -1856,10 +1856,11 @@ export function EventMessages({
     const was = missed;
     setMissed((one) => (one?.id === id ? null : one));
     const snapshot = sentSnapshot(message, id);
+    const isFollowUp = snapshot?.follows != null && message?.goes !== 'later';
     let stop = true;
 
     const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));
-    if (snapshot?.follows != null && message?.goes !== 'later') {
+    if (isFollowUp) {
       void cancel.catch((error: unknown) => {
         if (!waitingForOutcome.current.has(id) || !(error instanceof ApiError)) return;
         if (error.status === 404 || (error.status === 409 && error.problem.state === 'cancelled')) {
@@ -1872,18 +1873,18 @@ export function EventMessages({
       });
     }
 
-    cancelAnswered(cancel, () => countdownRunOut(counting), { late: () => stopped(message, id) })
+    cancelAnswered(cancel, () => countdownRunOut(counting), {
+      late: () => stopped(message, id, snapshot),
+      lateAfterShortWait: isFollowUp,
+    })
       .then(
         () => stopped(message, id),
         (error: unknown) => {
-          const after = afterRefusal(was, counting, error);
+          const after = afterRefusal(was, counting, error, backInTheBoxOnce.current);
+          if (after == null) return;
           stop = after.stopped;
           if (after.stopped) stopped(message, id);
-          else if (
-            snapshot?.follows != null &&
-            message?.goes !== 'later' &&
-            followUpCancelUnconfirmed(counting, error)
-          ) {
+          else if (isFollowUp && followUpCancelUnconfirmed(counting, error)) {
             cancelUnconfirmed(snapshot, after.missed.tries);
           } else setMissed(after.missed);
         },
