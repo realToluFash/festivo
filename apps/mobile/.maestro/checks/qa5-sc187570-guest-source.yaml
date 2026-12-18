@@ -1,0 +1,29 @@
+# sc-187570: the dated reply source in ${EV}'s guest list and in two guests' details, Ada answered through the WhatsApp reminder's link, Bisi by its quick reply (qa5 pass data).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible: '.*WhatsApp.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '.*WhatsApp.*'
+- takeScreenshot: qa5-sc187570-source-list
+- scrollUntilVisible:
+    element: 'Bisi.*'
+    direction: DOWN
+    timeout: 10000
+- assertVisible: 'Bisi.*'
+- takeScreenshot: qa5-sc187570-source-list-foot
+- tapOn: 'Bisi.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 20000 }
+- takeScreenshot: qa5-sc187570-source-button
+- back
+- scrollUntilVisible:
+    element: '.*Ada Obi.*'
+    direction: UP
+    timeout: 10000
+- tapOn: 'Ada Obi.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 20000 }
+- takeScreenshot: qa5-sc187570-source-link
