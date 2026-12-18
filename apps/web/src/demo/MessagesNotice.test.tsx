@@ -472,7 +472,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       await messages(state);
       const log = screen.getByRole('log', { name: 'Marta Silva' });
 
-      expect(within(log).getByText('On the guest’s page')).toBeDefined();
+      expect(within(log).getAllByText('On the guest’s page')).toHaveLength(2);
       expect(screen.queryByRole('button', { name: 'Mark as waiting' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Mark as done' })).toBeNull();
       expect(screen.getByRole('button', { name: 'More actions' })).toBeDefined();

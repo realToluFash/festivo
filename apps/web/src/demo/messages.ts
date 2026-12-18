@@ -5186,8 +5186,12 @@ export function answeredOf(inbox: Pick<Inbox, 'answered'>, id: ConvoId): boolean
   return isGuest(id) && (inbox.answered ?? []).includes(id);
 }
 
+function firstLine(text: string): string {
+  return text.split('\n', 1)[0] ?? text;
+}
+
 export function whereWord(where: Where): string {
-  return where === 'page' ? MW.onTheirPage : channelWord(where);
+  return where === 'page' ? MW.onGuestPage : channelWord(where);
 }
 
 function guestRow(inbox: Inbox, id: GuestId): Row {
@@ -5199,9 +5203,9 @@ function guestRow(inbox: Inbox, id: GuestId): Row {
   const after = inbox.wroteAgain?.[id];
   const again =
     after != null && (inbox.answers[id]?.length ?? 0) <= after ? WROTE_AGAIN[id] : undefined;
-  const said = again ?? (answer == null ? guest.asked : filled(MW.you, { text: answer.text }));
+  const said = again ?? (answer == null ? guest.asked : firstLine(answer.text));
   const line = [
-    whereWord(guest.where),
+    answer == null || again != null ? whereWord(guest.where) : MW.onGuestPage,
     said,
     ...(done && answer == null ? [filled(MW.doneByShort, { name: READER })] : []),
   ].join(' · ');
@@ -5231,14 +5235,13 @@ function laterOf(inbox: Inbox, id: GuestId | 'unknown') {
 function unknownRow(inbox: Inbox): Row {
   const answer = inbox.answers.unknown?.at(-1);
   const later = laterOf(inbox, 'unknown');
-  const said =
-    answer == null ? (later?.text ?? UNKNOWN.text) : filled(MW.you, { text: answer.text });
+  const said = answer == null ? (later?.text ?? UNKNOWN.text) : firstLine(answer.text);
   const match = MATCHES.find((one) => one.name === inbox.matched);
 
   return {
     id: 'unknown',
     title: match?.name ?? (addressesHidden(inbox.notice) ? NW.unknownSender : UNKNOWN.address),
-    line: `${MW.email} · ${said}`,
+    line: `${answer == null ? MW.email : MW.onGuestPage} · ${said}`,
     when: answer?.at ?? later?.at ?? UNKNOWN.row,
     lead:
       match == null

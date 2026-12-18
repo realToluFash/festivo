@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -15,7 +18,7 @@ import {
 } from './MessagesModel.ts';
 import { EVENT, HOSTS, READER } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
-import { answerBits } from './AnswerBits.ts';
+import { answerBits, answerPreview, guestWhereWord } from './AnswerBits.ts';
 import {
   NOTICE_STATES,
   addressesHidden,
@@ -294,6 +297,34 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       say.byAt(READER, '09:20'),
       say.seenAt('09:31'),
     ]);
+  });
+
+  it('names the guest’s page under a message from it, as the product does', () => {
+    const ines = guestOf(startOf(null, false), 'ines');
+
+    expect(ines.asked.where).toBe('page');
+    expect(guestWhereWord(ines.asked.where)).toBe('On the guest’s page');
+    expect(guestWhereWord('wa')).toBe('WhatsApp');
+  });
+
+  it('previews an answer in Done as the guest’s page and its first line, with no You: (18 Dec)', () => {
+    for (const state of ['noChannelNotSeen', 'noChannelSeen'] as const) {
+      const answer = startOf(state, true).answers.marta;
+
+      expect(answer).toBeDefined();
+      expect(answerPreview(answer!)).toBe(`On the guest’s page · ${answer!.text.split('\n')[0]}`);
+      expect(answerPreview(answer!)).not.toContain('You:');
+    }
+    expect(answerPreview({ text: 'Of course.\nSee you Thursday.' })).toBe(
+      'On the guest’s page · Of course.',
+    );
+  });
+
+  it('builds an answered guest’s row line from that preview alone, with no sender added (18 Dec)', () => {
+    const list = readFileSync(join('src', 'demo', 'messages', 'MessagesList.tsx'), 'utf8');
+
+    expect(list).toMatch(/line:\s*answer != null\s*\?\s*answerPreview\(answer\)\s*:/u);
+    expect(list).not.toMatch(/say\.you\b|You: /u);
   });
 
   it('leaves an answer no channel told in Done with neither triage action', () => {

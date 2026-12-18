@@ -59,11 +59,12 @@ import {
   AUTO_SENT,
   WROTE_AGAIN,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
+import { W, say } from './MessagesWords.ts';
 import { STW } from './SoirelyStop.ts';
 import { addressesHidden, caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
+import { answerPreview, guestWhereWord } from './AnswerBits.ts';
 import { AW } from './AutomaticModel.ts';
 import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
@@ -261,7 +262,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   const again = m.wroteAgain?.[id.key] == null ? undefined : WROTE_AGAIN[id.key];
   const tap = tapRowOf(m, id.key);
   const done = m.done.includes(id.key) || id.key === 'marta';
-  const where = guest.asked.where === 'page' ? W.onTheirPage : CHANNEL_WORD[guest.asked.where];
+  const where = guestWhereWord(guest.asked.where);
   const asked =
     id.key === 'marta'
       ? `${guest.asked.text} · ${say.doneByShort(READER)}`
@@ -288,7 +289,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     title: name,
     line:
       answer != null
-        ? say.where(W.onTheirPage, say.you(answer.text))
+        ? answerPreview(answer)
         : again != null
           ? say.where(where, again)
           : (tap?.line ?? say.where(where, asked)),

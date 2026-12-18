@@ -22,6 +22,7 @@ import {
   NOT_REPLIED,
   PARKING_UNREACHED,
   UNBROKEN_SUBJECT,
+  UNKNOWN,
   receiptPeople,
   rowOf,
   untoldOf,
@@ -206,9 +207,38 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'To all guests · Folake Adeyemi · Email and SMS · Reached 131 of 142',
     );
     expect(sections.done[0]?.line).toBe(
-      'On their page · Thank you, see you Thursday! · Done by Folake Adeyemi',
+      'On the guest’s page · Thank you, see you Thursday! · Done by Folake Adeyemi',
     );
     expect(sectionsOf(seedOf('first'), GROUPS).needs).toEqual([]);
+  });
+
+  it('previews a host’s answer as the guest’s page and its first line, with no You: (sc-3976, 18 Dec)', () => {
+    const answered = seedOf('answered');
+    const ines = answered.answers.ines?.[0];
+    const twoLines = {
+      ...answered,
+      answers: { ines: [{ ...ines!, text: 'Of course.\nSee you Thursday.' }] },
+    };
+
+    expect(rowOf(answered, 'ines', GROUPS).line).toBe(
+      'On the guest’s page · Of course. We will set a place for your son at your table.',
+    );
+    expect(rowOf(twoLines, 'ines', GROUPS).line).toBe('On the guest’s page · Of course.');
+    expect(rowOf(answered, 'ines', GROUPS).line).not.toContain('You:');
+  });
+
+  it('previews an answer to a matched sender as the guest’s page, not the email they wrote by (sc-3976, 18 Dec)', () => {
+    const matched = { ...seedOf('answered'), matched: 'Camille Dubois' };
+    const answer = {
+      text: 'Yes, there is parking.\nThe gate opens at 17:00.',
+      at: '09:20',
+      stage: 'told' as const,
+    };
+
+    expect(rowOf(matched, 'unknown', GROUPS).line).toBe(`Email · ${UNKNOWN.text}`);
+    expect(rowOf({ ...matched, answers: { unknown: [answer] } }, 'unknown', GROUPS).line).toBe(
+      'On the guest’s page · Yes, there is parking.',
+    );
   });
 
   it('counts sc-3976’s waiting and not matched for the sidebar, and a match makes a guest wait', () => {
