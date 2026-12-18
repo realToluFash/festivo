@@ -1,4 +1,4 @@
-# sc-186625 (qa1): iPhone, Back 6 s after a follow-up Cancel's banner shows; how long it then stays on the list (kept time, not ten fresh seconds). Write a follow-up in FIRSTTITLE's conversation, Send, Go, Cancel; banner under the conversation bar; one tap on Messages back with KEYS (up or down) reaches the list; reopening keeps the follow-up. EV2 (the event), FIRSTTITLE, FUTXT (the follow-up text), KEYS, PROXY, LAYOUT as qa3-sc186625-new.
+# sc-186625 (qa1): iPhone, Back 6 s after a follow-up Cancel's banner shows; the banner stays on the list only for its kept time (about 4 s), not ten fresh seconds. Write FUTXT as a follow-up in FIRSTTITLE's conversation, Send, Go, Cancel; one tap on Messages back reaches the list with the banner, which is gone within 6 s. EV2 (the event), FIRSTTITLE, FUTXT (the follow-up text), PROXY, LAYOUT.
 appId: host.exp.Exponent
 onFlowComplete:
   - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
@@ -75,5 +75,5 @@ onFlowComplete:
 - takeScreenshot: fuh-list-after-back-asserted-${LAYOUT}
 - extendedWaitUntil:
     notVisible: '{{t:eventMessages.cancelledBack}}'
-    timeout: 20000
+    timeout: 6000
 - takeScreenshot: fuh-list-banner-gone-${LAYOUT}

@@ -1,4 +1,4 @@
-# sc-186625 (qa1): regression; Close takes the Cancelled banner down, and after a second Cancel, Send takes it down: iPhone, New message Send, Go, Cancel; the Cancelled banner sits under the nav bar, and one tap on Messages back with KEYS (up or down) reaches the list with the banner; reopening New keeps the subject. EV is a live event; PROXY the stack's proxy; LAYOUT names screenshots.
+# sc-186625 (qa1): regression; Close takes the Cancelled banner down, and after a second Cancel, Send takes it down. iPhone, New message with SUBJ, Send with KEYS (up or down), Go, Cancel; Close removes the banner and keeps the subject; Send, Go, Cancel again, then Send removes it. EV is a live event; SUBJ the subject; PROXY the stack's proxy; LAYOUT names screenshots.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
