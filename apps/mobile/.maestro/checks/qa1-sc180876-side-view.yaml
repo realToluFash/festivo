@@ -1,4 +1,4 @@
-# sc-180876 (qa1): an Android tablet on its side, Service on ${EV} with ${VIEW} (plan or list) shown and Alerts in view, left there for a TalkBack pass. Fixture: an event in service with request alerts, signed in with service.manage. Vars: METRO_URL, EV, VIEW.
+# sc-180876 (qa1), sc-190175 (qa2): an Android tablet on its side, Service on ${EV} with ${VIEW} (plan or list) shown and Alerts in view, left there for a TalkBack and hardware-keys pass. Fixture: an event in service with request alerts, signed in with service.manage. Vars: METRO_URL, EV, VIEW.
 appId: host.exp.Exponent
 ---
 - setOrientation: LANDSCAPE_LEFT
