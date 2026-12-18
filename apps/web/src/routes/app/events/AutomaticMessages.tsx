@@ -22,6 +22,7 @@ import {
   beforeOf,
   remindersOf,
   shownOn,
+  whatsAppCanTurnOn,
   whatsAppFigure,
   whatsAppShown,
 } from './automaticMessages.ts';
@@ -270,6 +271,7 @@ function RemindersRow({
   const on = shownOn(row);
   const off = !row.available || !manage;
   const marked = on && row.texts && warning != null ? warning : null;
+  const whatsApp = whatsAppFigure(row, whatsAppWorking);
 
   return (
     <li className="am-row">
@@ -323,11 +325,11 @@ function RemindersRow({
           name={t('eventMessages.automatic.remindersWhatsApp')}
           on={row.whatsApp === true}
           credits={null}
-          figure={whatsAppFigure(row, whatsAppWorking)}
+          figure={whatsApp}
           creditsId="am-reminders-whatsapp-credits"
           focusAt="switch:remindersWhatsApp"
           told={[manage ? null : whyId]}
-          off={!manage}
+          off={!manage || (row.whatsApp !== true && !whatsAppCanTurnOn(whatsApp))}
           onPress={() => onPressWhatsApp(row)}
         />
       )}
