@@ -20,6 +20,7 @@ export const NOTICE_STATES = [
   { key: 'noticeBouncing', name: 'Refused: address bouncing, none left' },
   { key: 'noticeSpam', name: 'Refused: reported as spam' },
   { key: 'noticeUnsubscribed', name: 'Refused: unsubscribed' },
+  { key: 'noticeUnsubscribedSms', name: 'Refused: unsubscribed, SMS can tell them' },
   { key: 'noticeWindowClosed', name: 'The 24 hours ran out while writing' },
   { key: 'noticeWindowRefused', name: 'The 24 hours ran out, then refused' },
   { key: 'noticeQuiet', name: 'Quiet hours: the notice waits' },
@@ -119,6 +120,7 @@ export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const ZONE = 'Europe/London';
 export const QUIET_UNTIL = '09:00';
 export const SHARED_NUMBER = '+44 7700 900412';
+export const KWAME_ADDRESS = 'kwame.mensah@gmail.com';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
 export const LONG_NAME = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
 export const LONG_ADDRESS = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
@@ -139,6 +141,14 @@ const KWAME_WHATSAPP: Partial<SampleGuest> = {
   row: 'Sun',
   toldBy: 'whatsApp',
   canAlso: ['email', 'sms'],
+};
+
+/** qa2's Wale (#192472): unsubscribed by email, with a number that never texted STOP. */
+const KWAME_EMAIL: Partial<SampleGuest> = {
+  where: 'email',
+  contact: KWAME_ADDRESS,
+  toldBy: 'email',
+  canAlso: ['sms'],
 };
 
 const LUCIA_YESTERDAY: Partial<SampleGuest> = {
@@ -178,6 +188,13 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { id: 'ines', blocks: { email: 'spam' }, parking: 'spam', typed: true };
     case 'noticeUnsubscribed':
       return { id: 'ines', blocks: { email: 'unsubscribed' }, typed: true };
+    case 'noticeUnsubscribedSms':
+      return {
+        id: 'kwame',
+        turn: KWAME_EMAIL,
+        blocks: { email: 'unsubscribed' },
+        typed: true,
+      };
     case 'noticeWindowClosed':
       return { id: 'lucia', turn: LUCIA_YESTERDAY, windowClosed: true, typed: true };
     case 'noticeWindowRefused':
@@ -303,7 +320,7 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         turn: {
           name: NW.unnamedGuest,
           initials: '',
-          contact: '+57 310 555 0142 · valentina.r@gmail.com',
+          contact: 'valentina.r@gmail.com',
           canAlso: ['email'],
         },
         blocks: { whatsApp: 'notAgreed' },

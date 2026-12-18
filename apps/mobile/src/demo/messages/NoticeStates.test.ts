@@ -60,6 +60,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'ines',
       'ines',
       'ines',
+      'kwame',
       'lucia',
       'lucia',
       'valentina',
@@ -165,6 +166,26 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
         ?.others,
     ).toEqual(['email']);
     expect(refusalOf('email', { sms: 'textedStop' }, ['sms'], 'English')).toBeNull();
+  });
+
+  it('offers SMS in noticeUnsubscribedSms, where the email is unsubscribed and the number never stopped', () => {
+    const m = startOf('noticeUnsubscribedSms', false);
+    const kase = caseFor(m, 'kwame');
+
+    expect(tellingBy(m, 'kwame')).toBe('email');
+    expect(guestOf(m, 'kwame').asked.where).toBe('email');
+    expect(refusalOf('email', kase?.blocks ?? {}, kase?.others ?? [], 'English')).toEqual({
+      block: 'unsubscribed',
+      reason: 'Unsubscribed',
+      mark: 'optout',
+      others: ['sms'],
+    });
+    expect(
+      noticeCostOf(reduce(m, { type: 'tellBy', key: 'kwame', channel: 'sms' }), 'kwame'),
+    ).toMatchObject({
+      channel: 'sms',
+      credits: 9,
+    });
   });
 
   it('turns Kwame to WhatsApp in noticeNoConsent, and a picked channel puts its cost back', () => {

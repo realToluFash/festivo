@@ -120,6 +120,31 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     ).toBeDefined();
   });
 
+  it(
+    'offers SMS when their email is unsubscribed and their number never stopped',
+    SLOW,
+    async () => {
+      await messages('noticeUnsubscribedSms');
+
+      expect(
+        screen.getByText(
+          'Your answer goes on Kwame Mensah’s page. Soirely cannot tell them by email.',
+        ),
+      ).toBeDefined();
+      expect(screen.getByText('Unsubscribed')).toBeDefined();
+      expect(screen.queryByText(/No other channel can tell them now/)).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Tell them now by SMS' }));
+
+      expect(
+        screen.getByText('Your answer goes on Kwame Mensah’s page. Soirely tells them by SMS.'),
+      ).toBeDefined();
+      expect(
+        screen.getByText('This text uses 9 credits. Credits after sending: 1,491.'),
+      ).toBeDefined();
+    },
+  );
+
   it('marks a stop with its time, and a stopped number’s reason by Intl', SLOW, async () => {
     await messages('noticeStopped');
     const log = screen.getByRole('log', { name: 'Kwame Mensah' });
@@ -559,4 +584,19 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       expect(head.querySelector('.mg-head-words p')?.textContent).toBe(contact);
     }
   });
+
+  it.each([
+    ['noticeUnsubscribedSms', 'Kwame Mensah', 'kwame.mensah@gmail.com'],
+    ['unnamedRefused', 'Unnamed guest', 'valentina.r@gmail.com'],
+  ] as const)(
+    'heads the %s state with the guest’s one contact (QA #187747)',
+    async (state, name, contact) => {
+      await messages(state);
+      const heading = await screen.findByRole('heading', { level: 2, name }, WAIT);
+      const head = heading.closest('.mg-head') as HTMLElement;
+
+      expect(head.querySelector('.mg-head-words p')?.textContent).toBe(contact);
+    },
+    SLOW.timeout,
+  );
 });
