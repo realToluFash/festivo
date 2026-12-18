@@ -22,6 +22,7 @@ import {
   NOT_REPLIED,
   PARKING_UNREACHED,
   UNBROKEN_SUBJECT,
+  UNKNOWN,
   receiptPeople,
   rowOf,
   untoldOf,
@@ -224,6 +225,20 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     );
     expect(rowOf(twoLines, 'ines', GROUPS).line).toBe('On the guest’s page · Of course.');
     expect(rowOf(answered, 'ines', GROUPS).line).not.toContain('You:');
+  });
+
+  it('previews an answer to a matched sender as the guest’s page, not the email they wrote by (sc-3976, 18 Dec)', () => {
+    const matched = { ...seedOf('answered'), matched: 'Camille Dubois' };
+    const answer = {
+      text: 'Yes, there is parking.\nThe gate opens at 17:00.',
+      at: '09:20',
+      stage: 'told' as const,
+    };
+
+    expect(rowOf(matched, 'unknown', GROUPS).line).toBe(`Email · ${UNKNOWN.text}`);
+    expect(rowOf({ ...matched, answers: { unknown: [answer] } }, 'unknown', GROUPS).line).toBe(
+      'On the guest’s page · Yes, there is parking.',
+    );
   });
 
   it('counts sc-3976’s waiting and not matched for the sidebar, and a match makes a guest wait', () => {

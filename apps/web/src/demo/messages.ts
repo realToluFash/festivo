@@ -5241,7 +5241,7 @@ function unknownRow(inbox: Inbox): Row {
   return {
     id: 'unknown',
     title: match?.name ?? (addressesHidden(inbox.notice) ? NW.unknownSender : UNKNOWN.address),
-    line: `${MW.email} · ${said}`,
+    line: `${answer == null ? MW.email : MW.onGuestPage} · ${said}`,
     when: answer?.at ?? later?.at ?? UNKNOWN.row,
     lead:
       match == null

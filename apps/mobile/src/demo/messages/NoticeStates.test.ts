@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -315,6 +318,13 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(answerPreview({ text: 'Of course.\nSee you Thursday.' })).toBe(
       'On the guest’s page · Of course.',
     );
+  });
+
+  it('builds an answered guest’s row line from that preview alone, with no sender added (18 Dec)', () => {
+    const list = readFileSync(join('src', 'demo', 'messages', 'MessagesList.tsx'), 'utf8');
+
+    expect(list).toMatch(/line:\s*answer != null\s*\?\s*answerPreview\(answer\)\s*:/u);
+    expect(list).not.toMatch(/say\.you\b|You: /u);
   });
 
   it('leaves an answer no channel told in Done with neither triage action', () => {
