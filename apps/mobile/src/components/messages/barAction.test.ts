@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { titleUnderBar } from '../../components/messages/barTitlePlace.ts';
-import { actionBesideBack, nameUnderBar } from './barAction.ts';
+import { actionBesideBack, nameUnderBar, titleUnderBar } from './barTitlePlace.ts';
 
 const narrow = { nav: 320, left: 110, right: 44 };
 

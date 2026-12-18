@@ -18,3 +18,16 @@ export function barTitlePlace(sides: BarSides, hasRight: boolean, gap: number): 
     };
   return { left: sides.left + gap, right: gap, centred: false, moved: hasRight };
 }
+
+export function actionBesideBack(
+  sides: BarSides,
+  gap: number,
+  inset: number,
+  contactLine = false,
+): boolean {
+  return !contactLine && sides.nav > 0 && sides.left + gap + sides.right <= sides.nav - 2 * inset;
+}
+
+export function nameUnderBar(sides: BarSides, gap: number, hasAction: boolean): boolean {
+  return titleUnderBar(hasAction ? { ...sides, left: sides.left + sides.right } : sides, gap);
+}
