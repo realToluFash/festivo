@@ -8100,8 +8100,12 @@ describe('a renamed compose project (sc-182591)', () => {
   });
 
   it('refuses another stack’s project, a bad name, and the lan stack', () => {
-    expect(() => composeProjectOverride(3, named('soirely-qa2'))).toThrow(/another stack/);
+    expect(() => composeProjectOverride(3, named('soirely-qa2'))).toThrow(/not a compose project/);
     expect(() => composeProjectOverride(3, named('Bad Name'))).toThrow(/not a compose project/);
+    for (const other of ['soirely-shared', 'soirely-dev2', 'soirely', '3b']) {
+      expect(() => composeProjectOverride(3, named(other))).toThrow(/not a compose project/);
+    }
+    expect(composeProjectOverride(3, named('soirely-qa3b'))).toBe('soirely-qa3b');
     expect(() => composeProjectOverride('lan', named('x'))).toThrow(/lan/);
     expect(composeProjectOverride(3, named('soirely-qa3'))).toBeNull();
   });

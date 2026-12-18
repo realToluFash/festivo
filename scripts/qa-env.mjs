@@ -1978,14 +1978,18 @@ export function composeProjectOverride(tester, env = process.env) {
   const name = env.SOIRELY_QA_COMPOSE_PROJECT?.trim();
   if (!name) return null;
   if (tester === LAN) throw new Error('the lan stack keeps its compose project');
-  if (!/^[a-z0-9][a-z0-9_-]*$/.test(name)) {
-    throw new Error(`SOIRELY_QA_COMPOSE_PROJECT ${name} is not a compose project name`);
+  const usual = qaConfig(tester).project;
+  if (name === usual) return null;
+  if (!new RegExp(`^${usual}[a-z0-9_-]+$`).test(name)) {
+    throw new Error(
+      `SOIRELY_QA_COMPOSE_PROJECT ${name} is not a compose project name built from ${usual} (such as ${usual}b)`,
+    );
   }
   const taken = [...TESTERS, LAN].find((other) => qaConfig(other).project === name);
   if (taken !== undefined && taken !== tester) {
     throw new Error(`SOIRELY_QA_COMPOSE_PROJECT ${name} is the usual project of another stack`);
   }
-  return name === qaConfig(tester).project ? null : name;
+  return name;
 }
 
 export function configFor(
@@ -2030,6 +2034,12 @@ function browserHost([asked]) {
   }
   CONFIG = configFor(CONFIG.tester);
   step('The environment');
+  const earlier = envValue(stackEnvText(root), 'COMPOSE_PROJECT_NAME');
+  if (earlier && earlier !== CONFIG.project) {
+    console.log(
+      `  was ${earlier}, now ${CONFIG.project}: set SOIRELY_QA_COMPOSE_PROJECT=${earlier} to stay on it`,
+    );
+  }
   writeSecretEnv(
     join(root, '.env'),
     renderQaEnv(
