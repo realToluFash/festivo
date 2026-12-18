@@ -3879,6 +3879,8 @@ describe('Not yet invited, and Mark as invited (sc-3788)', () => {
   it.each([
     ['notComing', 'whatsAppButton', 'Not coming', 'button'],
     ['coming', 'whatsAppLink', 'Coming', 'link'],
+    ['notComing', 'whatsAppReminderButton', 'Not coming', 'reminder button'],
+    ['coming', 'whatsAppReminderLink', 'Coming', 'reminder link'],
   ])(
     'shows a %s reply from WhatsApp in the guest details',
     async (reply, replySource, word, source) => {

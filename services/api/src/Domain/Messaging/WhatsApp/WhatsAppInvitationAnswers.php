@@ -35,10 +35,11 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/** A tap on an answer quick reply, on the invitation (sc-46343) or on a reminder to answer (sc-187551), which records its source as the reminder's. */
 final readonly class WhatsAppInvitationAnswers
 {
     public function __construct(
-        private WhatsAppInvitationButtons $buttons,
+        private WhatsAppAnswerButtons $buttons,
         private GuestAnswers $answers,
         private GuestRepository $guests,
         private InboundMessageRepository $inbound,
@@ -91,20 +92,20 @@ final readonly class WhatsAppInvitationAnswers
             } elseif (!$this->answers->open($guest)) {
                 return null;
             } elseif (GuestReply::Coming === $guest->getReply()) {
-                $text = $this->trans('coming', $locale);
+                $text = $this->trans($tapped['reminder'] ? 'reminder_coming' : 'coming', $locale);
             } elseif ($reply === $guest->getReply()) {
                 $last = $this->inbound->findOneBy(['guest' => $guest, 'kind' => InboundKind::TapRepeat], ['receivedAt' => 'DESC']);
                 $kind = null !== $last && $last->getReceivedAt() > $at->modify('-24 hours') ? InboundKind::TapSilent : InboundKind::TapRepeat;
                 $text = $this->trans('repeated', $locale, ['answer' => $this->trans(GuestReply::NotComing === $reply ? 'not_coming' : 'not_sure', $locale)]);
             } else {
-                $this->answers->answer($guest, $reply, source: GuestReplySource::WhatsAppButton);
+                $this->answers->answer($guest, $reply, source: $tapped['reminder'] ? GuestReplySource::WhatsAppReminderButton : GuestReplySource::WhatsAppButton);
                 $kind = InboundKind::TapReply;
                 $hosts = [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->replyWording->names(Vec\values($event->getHosts()), $locale);
                 $notComing = GuestReply::NotComing === $reply;
                 $text = Str\join([
                     $this->trans($notComing ? 'confirmed_no' : 'confirmed_maybe', $locale, ['hosts' => $hosts]),
                     ...[] === $this->guests->findCompanionsOf($guest) ? [] : [$this->trans($notComing ? 'companions_no' : 'companions_maybe', $locale)],
-                    $this->trans('change', $locale),
+                    $this->trans($tapped['reminder'] ? 'reminder_change' : 'change', $locale),
                 ], "\n\n");
             }
 
@@ -122,7 +123,7 @@ final readonly class WhatsAppInvitationAnswers
                 WhatsAppTapNotice::NAME,
                 $id->toRfc4122(),
                 $audience,
-                ['text' => $text, 'tap' => $providerId, 'locale' => $locale, 'stoppedAt' => $stoppedAt?->format(DateTimeInterface::ATOM)],
+                ['text' => $text, 'tap' => $providerId, 'locale' => $locale, 'stoppedAt' => $stoppedAt?->format(DateTimeInterface::ATOM), 'reminder' => $tapped['reminder']],
                 $event,
                 [],
                 whatsApp: [new PlannedDelivery($guest->getId(), $guest->getFullName() ?? '', $from, null)],
