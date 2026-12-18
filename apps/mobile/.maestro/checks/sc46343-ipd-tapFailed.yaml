@@ -1,0 +1,9 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=tapFailed
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ip-tapFailed-demo

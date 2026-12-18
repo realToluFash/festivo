@@ -1,0 +1,31 @@
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/01a28a29-abc7-72da-8d98-c9347e33a3f9?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- repeat:
+    while:
+      notVisible:
+        id: 'messages.row.guest:01a28a29-acf9-7ee2-abcf-23fca153ba45'
+    times: 8
+    commands:
+      - swipe:
+          start: '40%, 85%'
+          end: '40%, 35%'
+          duration: 700
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- tapOn:
+    retryTapIfNoChange: true
+    id: 'messages.row.guest:01a28a29-acf9-7ee2-abcf-23fca153ba45'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: il-tapClosed-product
