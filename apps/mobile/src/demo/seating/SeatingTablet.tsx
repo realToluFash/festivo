@@ -1009,9 +1009,11 @@ export function SeatingTablet({
   const docked = docks && keys.cover > 0;
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const sideScroll = useRef<ScrollViewInstance>(null);
+  const [pinnedBox, setPinnedBox] = useState({ box: 0, need: 0 });
+  const pinnedOver = docked && pinnedBox.need > pinnedBox.box + 1;
   useEffect(() => {
-    if (docked) sideScroll.current?.scrollTo({ y: 0, animated: false });
-  }, [docked]);
+    if (docked) sideScroll.current?.scrollToEnd({ animated: false });
+  }, [docked, pinnedBox.box, pinnedBox.need]);
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
@@ -1103,15 +1105,20 @@ export function SeatingTablet({
                   ref={sideScroll}
                   style={docked ? styles.pinned : styles.grow}
                   contentContainerStyle={docked ? styles.pinnedInside : styles.panelInside}
-                  scrollEnabled={!docked}
+                  scrollEnabled={!docked || pinnedOver}
                   keyboardShouldPersistTaps="handled"
                   automaticallyAdjustKeyboardInsets={!docked}
+                  onLayout={(e) => {
+                    const box = e.nativeEvent.layout.height;
+                    setPinnedBox((was) => ({ ...was, box }));
+                  }}
+                  onContentSizeChange={(_, need) => setPinnedBox((was) => ({ ...was, need }))}
                 >
                   {panelBody}
                 </ScrollView>
                 {docked && (
                   <ScrollView
-                    style={styles.grow}
+                    style={styles.colourScroll}
                     contentContainerStyle={styles.colourInside}
                     keyboardShouldPersistTaps="handled"
                     testID="seating.section.colourScroll"
@@ -1234,6 +1241,9 @@ const UPRIGHT_ROOM = 560;
 const UPRIGHT_ROOM_LEAST = 160;
 const UPRIGHT_PANEL_END = tokens.space6xl * 3;
 
+// With the keys up on its side, Colour keeps its label and a whole row of colours; the pinned Name gives way and scrolls first (#190126).
+const COLOUR_LEAST = tokens.sizeHit * 2;
+
 // From the accessibility sizes the title on its side takes iOS's Title 1 steps, as upright; 24 has none of its own.
 const SIDE_TITLE_STEPS = 30;
 
@@ -1266,8 +1276,9 @@ const styles = StyleSheet.create({
   panel: { width: 300, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
   panelInside: { padding: tokens.spaceXl, paddingBottom: tokens.space6xl * 2 },
   panelGap: { gap: 14 },
-  pinned: { flexGrow: 0, flexShrink: 0 },
+  pinned: { flexGrow: 0, flexShrink: 1 },
   pinnedInside: { padding: tokens.spaceXl, paddingBottom: 14 },
+  colourScroll: { flex: 1, minHeight: COLOUR_LEAST },
   colourInside: { gap: 14, paddingHorizontal: tokens.spaceXl, paddingBottom: tokens.spaceXl },
   dock: {
     paddingHorizontal: tokens.spaceXl,
