@@ -501,11 +501,16 @@ for its outcome and never `_tmp-`, and posts it to `[ops]` on the story under te
 flow's whole contents in the comment, for ops to commit. That is the part of a QA pass that
 survives it: a flow left only in your worktree is lost at the next checkout.
 
-**Before you send a check under `checks/`**, grep its `takeScreenshot` names against the
-folder (`grep -rhoE "takeScreenshot: *[^ ]+" apps/mobile/.maestro/checks/ | sort | uniq -d`)
-and rename any that another check already uses for a different view: two views under one
-name overwrite each other in a layout's shots folder. A name repeated for the same view is
-fine, and `main` already repeats many.
+**Before you send a check under `checks/`**, list the other checks that shoot any of its
+`takeScreenshot` names, with `c` the check you are sending:
+
+```sh
+grep -hoE "takeScreenshot: *[^ ]+" "$c" | sort -u | grep -rnFf - apps/mobile/.maestro/checks/ | grep -v "^$c:"
+```
+
+Rename any name another check uses for a different view: two views under one name
+overwrite each other in a layout's shots folder. A name repeated for the same view is
+fine. Nothing printed means every name is the check's own.
 
 Maestro needs a Java runtime (`brew install --cask temurin@21`). Rotating a simulator is
 `xcrun simctl` — and **the three layouts are three arrangements**, so test the tablet in
