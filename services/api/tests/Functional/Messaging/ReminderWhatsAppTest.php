@@ -8,6 +8,7 @@ use App\Domain\Guest\Reminder\AnswerReminder;
 use App\Domain\Guest\Reminder\CreditsWarningChecker;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -19,6 +20,8 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\GuestReply;
+use App\Enum\GuestReplySource;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\WhatsAppCategory;
@@ -54,6 +57,14 @@ final class ReminderWhatsAppTest extends ApiTestCase
     private const array REPLY_DAYS = ['2026-12-05T10:00:00Z', '2026-12-11T10:00:00Z'];
 
     private const string TEMPLATE = 'soirely_guest_reminder_page';
+
+    private const string NO_REPLY = 'soirely_guest_reminder_no_reply';
+
+    private const string NOT_SURE = 'soirely_guest_reminder_not_sure_yet';
+
+    private const string ADA = '+447700900001';
+
+    private const string BISI = '+447700900002';
 
     private User $owner;
 
@@ -388,6 +399,147 @@ final class ReminderWhatsAppTest extends ApiTestCase
         self::assertSame($this->row('reminders')['whatsAppCredits'], Iter\first($warned)['credits'] ?? null, 'the send needs its WhatsApp message');
     }
 
+    #[Test]
+    public function aReplyOnlyReminderCarriesTheThreeAnswersAndATapRecordsAsTheRemindersButton(): void
+    {
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->approved[self::NO_REPLY] = ['en' => WhatsAppCategory::Utility];
+        $ada = $this->add('Ada Obi', null, self::ADA, agreed: true, unnamed: 1);
+        $this->add('Bisi Bello', null, self::BISI, agreed: true);
+        $this->invite(['whatsapp'], ['remindersByWhatsApp' => true]);
+        $this->sendAt(self::REPLY_DAYS[0]);
+
+        $reminder = $this->templateTo(self::ADA);
+        self::assertSame(self::NO_REPLY, $reminder->name);
+        self::assertSame(['Funmi Adeyemi', "Amara and Tobi's wedding", 'December 19, 2026'], $reminder->body);
+        self::assertSame($this->guest($ada)->getLinkToken(), $reminder->button, 'Coming opens her page at the reminder\'s path');
+        self::assertCount(2, $reminder->quickReplies);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/D', $reminder->quickReplies[0]);
+        self::assertNotSame($reminder->quickReplies[0], $reminder->quickReplies[1]);
+        [$no, $maybe] = $reminder->quickReplies;
+
+        $this->tap('unsigned', self::ADA, $no, signed: false);
+        self::assertSame(401, $this->statusCode());
+        $this->tap('wrong-number', self::BISI, $no);
+        $this->tap('unknown', self::ADA, Str\repeat('a', 32));
+        $this->work();
+        self::assertSame(GuestReply::NoReply, $this->guest($ada)->getReply());
+        self::assertSame([], $sender->sessionTexts);
+
+        $this->tap('tap-one', self::ADA, $maybe);
+        $this->tap('tap-one', self::ADA, $maybe);
+        $this->work();
+        self::assertSame(GuestReply::Maybe, $this->guest($ada)->getReply());
+        self::assertSame(GuestReplySource::WhatsAppReminderButton, $this->guest($ada)->getReplySource());
+        self::assertCount(1, $sender->sessionTexts, 'a redelivered tap adds no reply and no confirmation');
+        self::assertStringContainsString('Your companions are on hold until you decide.', $this->texts()[0]);
+        self::assertStringEndsWith('If you change your mind, you can change your answer on your own page.', $this->texts()[0]);
+
+        $this->tap('tap-two', self::ADA, $no);
+        $this->work();
+        self::assertSame(GuestReply::NotComing, $this->guest($ada)->getReply());
+        self::assertCount(2, $sender->sessionTexts, 'a changed answer has its own confirmation within 24 hours');
+
+        $guests = $this->as('GET', '/api/events/' . $this->eventId . '/guests');
+        $row = Iter\first(Vec\filter(
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($guests['guests'] ?? []),
+            static fn (array $one): bool => $ada === $one['id'],
+        )) ?? self::fail('no row');
+        self::assertSame('whatsAppReminderButton', $row['replySource']);
+
+        self::connection()->executeStatement("UPDATE guests SET reply = 'coming' WHERE id = :id", ['id' => $ada]);
+        $this->tap('tap-coming', self::ADA, $no);
+        $this->work();
+        self::assertSame(GuestReply::Coming, $this->guest($ada)->getReply(), 'a tap never replaces Coming');
+        self::assertSame('Your answer is Coming, so nothing has changed. To change it, open your page with “Yes, I’ll be there” in this reminder.', $this->texts()[2]);
+    }
+
+    #[Test]
+    public function theNotSureYetAskCarriesComingAndNotComingOnly(): void
+    {
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->approved[self::NOT_SURE] = ['en' => WhatsAppCategory::Utility];
+        $jide = $this->add('Jide Ojo', null, self::ADA, agreed: true);
+        $this->invite(['whatsapp'], ['remindersByWhatsApp' => true]);
+        self::connection()->executeStatement("UPDATE guests SET reply = 'maybe', replied_at = NOW(), ask_again = 'on', ask_again_on = '2026-12-05' WHERE id = :id", ['id' => $jide]);
+        self::em()->clear();
+        $this->as('PUT', '/api/events/' . $this->eventId . '/automatic-messages/reminders', ['on' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->sendAt(self::REPLY_DAYS[0]);
+
+        $reminder = $this->templateTo(self::ADA);
+        self::assertSame(self::NOT_SURE, $reminder->name);
+        self::assertSame(['Funmi Adeyemi', "Amara and Tobi's wedding", 'December 19, 2026'], $reminder->body);
+        self::assertCount(1, $reminder->quickReplies, 'no I\'m not sure yet to repeat their answer');
+
+        $this->tap('tap-no', self::ADA, $reminder->quickReplies[0]);
+        $this->work();
+        self::assertSame(GuestReply::NotComing, $this->guest($jide)->getReply());
+        self::assertSame(GuestReplySource::WhatsAppReminderButton, $this->guest($jide)->getReplySource());
+    }
+
+    /** @return iterable<string, array{?WhatsAppCategory}> */
+    public static function answersUnavailable(): iterable
+    {
+        yield 'approved as Marketing' => [WhatsAppCategory::Marketing];
+        yield 'not approved, paused or disabled' => [null];
+    }
+
+    #[Test]
+    #[DataProvider('answersUnavailable')]
+    public function withItsAnswersUnavailableInTheGuestsLanguageItGoesPageOnly(?WhatsAppCategory $approved): void
+    {
+        self::service(RecordingWhatsAppSender::class)->approved[self::NO_REPLY] = [
+            ...null === $approved ? [] : ['en' => $approved],
+            'es' => WhatsAppCategory::Utility,
+        ];
+        $this->add('Ada Obi', null, self::ADA, agreed: true);
+        $this->invite(['whatsapp'], ['remindersByWhatsApp' => true]);
+        $this->sendAt(self::REPLY_DAYS[0]);
+
+        $templates = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertCount(1, $templates, 'one WhatsApp reminder for the send');
+        self::assertSame(self::TEMPLATE, $templates[0]['message']->name);
+        self::assertSame('your answer', $templates[0]['message']->body[3]);
+        self::assertSame([], $templates[0]['message']->quickReplies);
+    }
+
+    #[Test]
+    public function aReminderForNamesKeepsThePageOnlyTemplate(): void
+    {
+        self::service(RecordingWhatsAppSender::class)->approved[self::NO_REPLY] = ['en' => WhatsAppCategory::Utility];
+        self::service(RecordingWhatsAppSender::class)->approved[self::NOT_SURE] = ['en' => WhatsAppCategory::Utility];
+        $lola = $this->add('Lola Ade', null, self::ADA, agreed: true, unnamed: 1);
+        $this->invite(['whatsapp'], ['remindersByWhatsApp' => true]);
+        self::connection()->executeStatement("UPDATE guests SET reply = 'coming', replied_at = NOW() WHERE id = :id OR host_id = :id", ['id' => $lola]);
+        self::em()->clear();
+        $this->sendAt(self::REPLY_DAYS[0]);
+
+        $reminder = $this->templateTo(self::ADA);
+        self::assertSame(self::TEMPLATE, $reminder->name);
+        self::assertSame([], $reminder->quickReplies);
+    }
+
+    #[Test]
+    public function aRemindersTapWithTooFewCreditsRecordsAndNeverDrawsOnTheInvitationSubsidy(): void
+    {
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $sender->approved[self::NO_REPLY] = ['en' => WhatsAppCategory::Utility];
+        $ada = $this->add('Ada Obi', null, self::ADA, agreed: true);
+        $this->invite(['whatsapp'], ['remindersByWhatsApp' => true]);
+        $this->sendAt(self::REPLY_DAYS[0]);
+        $no = $this->templateTo(self::ADA)->quickReplies[0];
+        $this->setCredits(0);
+
+        $this->tap('tap-broke', self::ADA, $no);
+        $this->work();
+
+        self::assertSame(GuestReply::NotComing, $this->guest($ada)->getReply());
+        self::assertSame([], $sender->sessionTexts, 'no confirmation is sent or held');
+        self::assertContains('tap-broke', $sender->read, 'the tap is marked read');
+        self::assertSame(0, Type\int()->coerce(self::connection()->fetchOne('SELECT COUNT(*) FROM whatsapp_subsidised_messages')));
+    }
+
     private function setCredits(int $credits): void
     {
         self::connection()->executeStatement(
@@ -528,6 +680,40 @@ final class ReminderWhatsAppTest extends ApiTestCase
         }
 
         return $id;
+    }
+
+    private function templateTo(string $number): WhatsAppTemplateMessage
+    {
+        return Iter\first(Vec\filter(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $out): bool => $number === $out['to']))['message'] ?? self::fail('nothing went to ' . $number);
+    }
+
+    /** @return list<string> */
+    private function texts(): array
+    {
+        return Vec\map(self::service(RecordingWhatsAppSender::class)->sessionTexts, static fn (array $text): string => $text['text']);
+    }
+
+    private function guest(string $id): Guest
+    {
+        self::em()->clear();
+
+        return self::em()->find(Guest::class, $id) ?? self::fail('no guest');
+    }
+
+    private function tap(string $id, string $from, string $payload, bool $signed = true): void
+    {
+        $body = Json\encode(['entry' => [['changes' => [['value' => ['messages' => [[
+            'id' => $id, 'from' => Str\trim_left($from, '+'), 'type' => 'button', 'button' => ['payload' => $payload],
+        ]]]]]]]]);
+
+        $this->client->request('POST', '/api/webhooks/whatsapp', server: [
+            'CONTENT_TYPE' => 'application/json',
+            ...$signed ? ['HTTP_X_HUB_SIGNATURE_256' => 'sha256=' . \hash_hmac('sha256', $body, 'development-app-secret')] : [],
+        ], content: $body);
+
+        if ($signed) {
+            self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
+        }
     }
 
     private function work(): void
