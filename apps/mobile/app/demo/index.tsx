@@ -51,6 +51,7 @@ import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/run
 import { SEAT_STATE_NAMES, seatHref, seatStart } from '../../src/demo/assistant/seatProposal.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
+import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
@@ -140,6 +141,14 @@ interface Board {
 
 /** Every board in the design artifact, by its page, working on sample data. */
 const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
+  {
+    page: 'Shared page pattern (sc-190494)',
+    boards: PAGE_PATTERN_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
   {
     page: '26 · Foundation · Search in A, a command palette (sc-39534)',
     boards: SEARCH_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
