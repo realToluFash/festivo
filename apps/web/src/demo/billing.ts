@@ -1,5 +1,6 @@
 import { formatLongDate, numberFormat } from '@soirely/domain';
 import { CREDITS_WORDS, count, signed } from './credits.ts';
+import type { AState } from './planBillingA.ts';
 import type { DemoLink } from './settings.ts';
 
 export const BILLING_STATES = [
@@ -237,7 +238,7 @@ const LONDON = '&zone=Europe/London&renewal=11:15';
 const NO_ZONE = '&zone=none&renewal=11:15';
 
 /** sc-3934's Your plan for Free and Enterprise, whose states are not plan changes. */
-const onA = (state: string, name: string, more = ''): DemoLink => ({
+const onA = (state: AState, name: string, more = ''): DemoLink => ({
   to: `/demo/settings/plan-and-billing?state=${state}${more}`,
   name,
 });
