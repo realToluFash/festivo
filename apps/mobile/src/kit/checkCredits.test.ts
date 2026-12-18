@@ -4,6 +4,7 @@ import {
   creditLines,
   remindersFigure,
   remindersTextsOffer,
+  remindersWhatsAppOffer,
   tellCreditLines,
 } from './checkCredits.ts';
 
@@ -176,5 +177,22 @@ describe('Tell guests credits', () => {
         ['whatsapp'],
       ),
     ).toEqual([{ kind: 'uses', key: 'whatsAppUse', count: 10, after: 7 }]);
+  });
+});
+
+describe('Also send Reminders to answer by WhatsApp (sc-181859)', () => {
+  const uses = creditLines(check(4, 96), ['email', 'whatsapp']);
+
+  it('offers its checkbox, or its figure once on, with the credit lines and above 0', () => {
+    const offer = { credits: 20, noEmail: 1, on: false };
+    expect(remindersWhatsAppOffer({ remindersWhatsApp: offer }, uses)).toEqual(offer);
+    expect(remindersWhatsAppOffer({ remindersWhatsApp: { ...offer, on: true } }, uses)?.on).toBe(
+      true,
+    );
+    expect(
+      remindersWhatsAppOffer({ remindersWhatsApp: { ...offer, credits: 0 } }, uses),
+    ).toBeNull();
+    expect(remindersWhatsAppOffer({}, uses)).toBeNull();
+    expect(remindersWhatsAppOffer({ remindersWhatsApp: offer }, [])).toBeNull();
   });
 });

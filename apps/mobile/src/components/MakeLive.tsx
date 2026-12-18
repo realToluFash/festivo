@@ -26,7 +26,12 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { creditLines, remindersFigure, remindersTextsOffer } from '../kit/checkCredits.ts';
+import {
+  creditLines,
+  remindersFigure,
+  remindersTextsOffer,
+  remindersWhatsAppOffer,
+} from '../kit/checkCredits.ts';
 import { type EditPart } from '../kit/eventNav.ts';
 import { draftRowLayout } from '../layout/draftRow.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -223,6 +228,7 @@ export function useMakeLive({
           sending: false,
           failed: false,
           ticked: false,
+          whatsAppTicked: false,
         });
       } else {
         setAsking(null);
@@ -300,6 +306,7 @@ export function useMakeLive({
       offer.key,
       offer.check.rates,
       offer.ticked && remindersTextsOffer(offer.check, offerLines(offer)) != null,
+      offer.whatsAppTicked && remindersWhatsAppOffer(offer.check, offerLines(offer))?.on === false,
     );
     if (!stopped && sent.kind !== 'failed') await onceSendingSaid(t('eventLive.sending'));
 
@@ -372,6 +379,11 @@ export function useMakeLive({
                   !asking.sending &&
                   setAsking({ ...asking, ticked: !asking.ticked })
                 }
+                onWhatsAppTick={() =>
+                  asking.kind === 'offer' &&
+                  !asking.sending &&
+                  setAsking({ ...asking, whatsAppTicked: !asking.whatsAppTicked })
+                }
               />
               <StopRefusalLine
                 refusal={stopRefusal}
@@ -413,11 +425,20 @@ export function useMakeLive({
 }
 
 /** What the texts and WhatsApp messages cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
-function OfferCost({ offer, onTick }: { offer: LiveOffer; onTick: () => void }) {
+function OfferCost({
+  offer,
+  onTick,
+  onWhatsAppTick,
+}: {
+  offer: LiveOffer;
+  onTick: () => void;
+  onWhatsAppTick: () => void;
+}) {
   const { t } = useTranslation();
   const lines = offerLines(offer);
   const reminders = remindersFigure(offer.check, lines);
   const texts = remindersTextsOffer(offer.check, lines);
+  const whatsApp = remindersWhatsAppOffer(offer.check, lines);
 
   if (lines.length === 0) return null;
 
@@ -461,6 +482,15 @@ function OfferCost({ offer, onTick }: { offer: LiveOffer; onTick: () => void }) 
           ticked={offer.ticked}
           disabled={offer.sending}
           onTick={onTick}
+        />
+      )}
+      {whatsApp?.on === false && (
+        <RemindersTick
+          offer={whatsApp}
+          ticked={offer.whatsAppTicked}
+          disabled={offer.sending}
+          onTick={onWhatsAppTick}
+          channel="whatsapp"
         />
       )}
     </View>
