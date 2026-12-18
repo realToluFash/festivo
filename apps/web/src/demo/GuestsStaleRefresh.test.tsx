@@ -33,7 +33,7 @@ function focused(): HTMLElement {
 
 /** The heading of the panel that holds `words`, which is where focus should be. */
 function headingOf(words: string): HTMLElement {
-  return screen.getByText(words).closest('h3') as HTMLElement;
+  return screen.getByRole('heading', { name: words });
 }
 
 /** The next Tab stop after the focused element, in the column's reading order. */
@@ -82,7 +82,9 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
 
       save().focus();
       fireEvent.click(save());
-      const status = (await screen.findByText(LOADING, {}, WAIT)).closest('.gs-amber');
+      const status = (await screen.findByRole('heading', { name: LOADING }, WAIT)).closest(
+        '.gs-amber',
+      );
       expect(status?.getAttribute('role')).toBe('status');
       expect(column().textContent).not.toContain('erased');
       placesHidden();
@@ -102,12 +104,12 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
   it('holds the refresh there when the demo opens on it', SLOW, async () => {
     await edit('staleRefreshing');
 
-    expect(screen.getByText(LOADING)).toBeDefined();
+    expect(screen.getByRole('heading', { name: LOADING })).toBeDefined();
     placesHidden();
     expect(save().textContent).toBe('Saving…');
     expect(save().getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(save());
-    expect(screen.getByText(LOADING)).toBeDefined();
+    expect(screen.getByRole('heading', { name: LOADING })).toBeDefined();
   });
 
   it('fails the read, retries, fails again, then recovers from the erasure', SLOW, async () => {
@@ -120,7 +122,7 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
     const retry = within(column()).getByRole('button', { name: 'Try again' });
     retry.focus();
     fireEvent.click(retry);
-    expect(screen.getByText(LOADING)).toBeDefined();
+    expect(screen.getByRole('heading', { name: LOADING })).toBeDefined();
     placesHidden();
     await focusOn(LOADING);
     expect(save().textContent).toBe('Saving…');
@@ -160,7 +162,7 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
 
       save().focus();
       fireEvent.click(save());
-      expect(await screen.findByText(LOADING, {}, WAIT)).toBeDefined();
+      expect(await screen.findByRole('heading', { name: LOADING }, WAIT)).toBeDefined();
       placesHidden();
       expect(focused()).toBe(save());
 
@@ -195,7 +197,7 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
     keep.focus();
     fireEvent.click(keep);
 
-    expect(await screen.findByText(LOADING, {}, WAIT)).toBeDefined();
+    expect(await screen.findByRole('heading', { name: LOADING }, WAIT)).toBeDefined();
     expect(within(column()).queryByText('Places for companions')).toBeNull();
     await focusOn(LOADING);
     expect(save().textContent).toBe('Saving…');
@@ -208,7 +210,7 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
     await edit('staleAlready');
 
     fireEvent.click(save());
-    expect(await screen.findByText(LOADING, {}, WAIT)).toBeDefined();
+    expect(await screen.findByRole('heading', { name: LOADING }, WAIT)).toBeDefined();
     await waitFor(
       () => expect(within(column()).queryByRole('button', { name: /^Save$/u })).toBeNull(),
       WAIT,

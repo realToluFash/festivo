@@ -2374,6 +2374,213 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
     });
   });
 
+  describe('Edit refreshes after a stale write (sc-191694)', () => {
+    const loading = 'Not saved. Loading the latest version of this guest.';
+    const failure = 'Not saved, and the latest version of this guest did not load.';
+    const comparison = 'Someone else changed this guest. Here is their version.';
+    const recovery = 'Not saved. A companion was erased while you were editing.';
+    const first = 'Companion’s full name, 1 of 3';
+    const second = 'Companion’s full name, 2 of 3';
+    const opening = {
+      ...DETAILS,
+      companions: [
+        DETAILS.companions[0]!,
+        { ...DETAILS.companions[0]!, id: 'c_2', fullName: 'Chi Eze' },
+        { ...DETAILS.companions[0]!, id: 'c_3', fullName: 'Ife Eze' },
+      ],
+    };
+    const colleague = {
+      ...opening,
+      fullName: 'Ngozi O. Eze',
+      companions: opening.companions.map((one) =>
+        one.id === 'c_3' ? { ...one, fullName: 'Ife Ade' } : one,
+      ),
+    };
+    const erased = {
+      ...colleague,
+      companions: colleague.companions.map((one) =>
+        one.id === 'c_1' ? { ...one, fullName: 'Erased guest', erased: true } : one,
+      ),
+    };
+    const stale = () => problem('precondition_failed', 412);
+    const save = () => screen.getByRole('button', { name: /^Sav(?:e|ing…)$/u });
+    const heading = (name: string) => screen.findByRole('heading', { name });
+
+    function draft() {
+      type('Full name', 'Ngozi N. Eze');
+      type(first, 'Obi N. Eze');
+      type(second, 'Chi N. Eze');
+    }
+
+    function placesHidden() {
+      expect(screen.queryByRole('group', { name: 'Places for companions' })).toBeNull();
+      expect(screen.queryByDisplayValue('Obi N. Eze')).toBeNull();
+      expect(screen.queryByDisplayValue('Chi N. Eze')).toBeNull();
+      expect(
+        screen.getByText('Places for companions show again once the latest version loads.'),
+      ).toBeDefined();
+      expect(save().getAttribute('aria-disabled')).toBe('true');
+      expect(screen.queryByRole('button', { name: 'Keep mine' })).toBeNull();
+    }
+
+    it.each([false, true])(
+      'holds the draft through two read failures and retries, with erasure %s',
+      async (erasure) => {
+        const latest = erasure ? erased : colleague;
+        let reads = 0;
+        let finish: (response: Response) => void = () => {};
+        const sent = await editNgozi({
+          'GET /api/events/ev_1/guests/g_1': () =>
+            reads++ === 0
+              ? tagged(opening, '"1"')
+              : new Promise((resolve) => {
+                  finish = resolve;
+                }),
+          'PUT /api/events/ev_1/guests/g_1': stale,
+        });
+
+        draft();
+        const pressed = save();
+        pressed.focus();
+        fireEvent.click(pressed);
+        const status = (await heading(loading)).closest('[role="status"]');
+        expect(status?.getAttribute('aria-busy')).toBe('true');
+        const announcement = status?.parentElement?.querySelector('[aria-live="polite"]');
+        expect(announcement?.textContent).toBe(loading);
+        expect(announcement?.closest('[aria-busy="true"]')).toBeNull();
+        expect(document.activeElement).toBe(pressed);
+        expect(pressed.textContent).toBe('Saving…');
+        expect(field('Full name').value).toBe('Ngozi N. Eze');
+        placesHidden();
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+          finish(problem('unavailable', 503));
+          const alert = await heading(failure);
+          expect(alert.closest('[role="alert"]')).not.toBeNull();
+          expect(announcement?.isConnected).toBe(true);
+          expect(announcement?.textContent).toBe('');
+          expect(document.activeElement).toBe(alert);
+          placesHidden();
+          expect(save().textContent).toBe('Save');
+          if (attempt === 0) {
+            fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+            const discard = await screen.findByRole('alertdialog', {
+              name: 'Discard your changes?',
+            });
+            fireEvent.click(within(discard).getByRole('button', { name: 'Keep editing' }));
+            await waitFor(() => expect(discard.isConnected).toBe(false));
+          }
+          const retry = within(alert.closest('[role="alert"]')!).getByRole('button', {
+            name: 'Try again',
+          });
+          fireEvent.click(retry);
+          const pending = await heading(loading);
+          expect(announcement?.textContent).toBe(loading);
+          expect(document.activeElement).toBe(pending);
+          placesHidden();
+        }
+
+        finish(tagged(latest, '"2"'));
+        const asked = await heading(comparison);
+        expect(document.activeElement).toBe(asked);
+        expect(puts(sent)).toHaveLength(1);
+        expect(reads).toBe(4);
+        if (erasure) {
+          expect(await heading(recovery)).toBeDefined();
+          const place = screen.getByPlaceholderText<HTMLInputElement>('Erased guest');
+          expect([place.value, place.readOnly]).toEqual(['', true]);
+          expect(asked.closest('.gs-amber')?.textContent).not.toContain('Obi');
+          expect(field(second).value).toBe('Chi N. Eze');
+        } else {
+          const panel = within(asked.closest('.gs-amber')!);
+          expect(panel.getByText('Obi N. Eze, Chi N. Eze')).toBeDefined();
+          expect(panel.queryByText(/Ife/u)).toBeNull();
+          fireEvent.click(panel.getByRole('button', { name: 'Use theirs' }));
+          expect(document.activeElement).toBe(field('Full name'));
+          expect(field('Full name').value).toBe(colleague.fullName);
+          expect(field(second).value).toBe('Chi Eze');
+          expect(puts(sent)).toHaveLength(1);
+        }
+      },
+    );
+
+    it('keeps focus on the pending Keep mine and hides places again on its 412', async () => {
+      let reads = 0;
+      let writes = 0;
+      let refuse: (response: Response) => void = () => {};
+      let finish: (response: Response) => void = () => {};
+      const sent = await editNgozi({
+        'GET /api/events/ev_1/guests/g_1': () => {
+          reads += 1;
+          if (reads === 1) return tagged(opening, '"1"');
+          if (reads === 2) return tagged(colleague, '"2"');
+          return new Promise((resolve) => {
+            finish = resolve;
+          });
+        },
+        'PUT /api/events/ev_1/guests/g_1': () =>
+          writes++ === 0
+            ? stale()
+            : new Promise((resolve) => {
+                refuse = resolve;
+              }),
+      });
+
+      draft();
+      fireEvent.click(save());
+      await heading(comparison);
+      const keep = screen.getByRole('button', { name: 'Keep mine' });
+      keep.focus();
+      fireEvent.click(keep);
+      expect(document.activeElement).toBe(keep);
+      expect(keep.getAttribute('aria-disabled')).toBe('true');
+      expect(screen.getByRole('button', { name: 'Use theirs' }).getAttribute('aria-disabled')).toBe(
+        'true',
+      );
+      await waitFor(() => expect(puts(sent)).toHaveLength(2));
+      expect(puts(sent)[1]?.body).toHaveProperty('companions.2.fullName', 'Ife Ade');
+
+      refuse(stale());
+      const pending = await heading(loading);
+      expect(document.activeElement).toBe(pending);
+      placesHidden();
+
+      finish(tagged(erased, '"3"'));
+      const recovered = await heading(recovery);
+      expect(document.activeElement).toBe(recovered);
+      expect(field(second).value).toBe('Chi N. Eze');
+      expect(puts(sent)).toHaveLength(2);
+    });
+
+    it('closes silently when the latest guest already includes the holder and companion edits', async () => {
+      let reads = 0;
+      const current = {
+        ...colleague,
+        fullName: 'Ngozi N. Eze',
+        companions: [
+          { ...opening.companions[0]!, fullName: 'Obi N. Eze' },
+          { ...opening.companions[1]!, fullName: 'Chi N. Eze' },
+          colleague.companions[2]!,
+        ],
+      };
+      const sent = await editNgozi({
+        'GET /api/events/ev_1/guests/g_1': () =>
+          reads++ === 0 ? tagged(opening, '"1"') : tagged(current, '"2"'),
+        'PUT /api/events/ev_1/guests/g_1': stale,
+      });
+
+      draft();
+      fireEvent.click(save());
+
+      expect(
+        await screen.findByRole('heading', { level: 2, name: current.fullName }),
+      ).toBeDefined();
+      expect(screen.queryByRole('heading', { name: comparison })).toBeNull();
+      expect(screen.queryByText('Saved')).toBeNull();
+      expect(puts(sent)).toHaveLength(1);
+    });
+  });
+
   it('refuses a blank name before sending, as Add guest does', async () => {
     const sent = await editNgozi();
 
