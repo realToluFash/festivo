@@ -86,6 +86,23 @@ describe('Your plan’s renewal date in the viewer’s zone (sc-191502)', () => 
     cleanup();
   });
 
+  it.each([
+    ['a-contract-13-dec', 'Your contract runs until'],
+    ['trial-13-dec', 'Your Enterprise trial ends on'],
+  ])('dates %s on the local day either side of 11:15 UTC', async (state, words) => {
+    for (const [zone, day] of [
+      [AUCKLAND, '14'],
+      [LONDON, '13'],
+      [NO_ZONE, '13'],
+    ] as const) {
+      await billing(`?state=${state}${zone}`);
+      expect(
+        within(yourPlan()).getByText(new RegExp(`^${words} \\D*${day}\\D*2026$`, 'u')),
+      ).toBeDefined();
+      cleanup();
+    }
+  });
+
   it('adds no date where the summary has none', async () => {
     await billing(`?state=a-free${AUCKLAND}`);
     expect(within(yourPlan()).queryByText(/renews|runs until|ends on/u)).toBeNull();

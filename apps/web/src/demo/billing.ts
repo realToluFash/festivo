@@ -460,6 +460,28 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         AUCKLAND,
       ),
       onA('trial', 'An Enterprise trial, read in Auckland: ends 11 Jan 2027', AUCKLAND),
+      onA(
+        'a-contract-13-dec',
+        'Enterprise contract ending 11:15 UTC on 13 December 2026, read in Auckland: runs until 14 Dec 2026',
+        AUCKLAND,
+      ),
+      onA('a-contract-13-dec', 'That contract read in London: runs until 13 Dec 2026', LONDON),
+      onA(
+        'a-contract-13-dec',
+        'That contract, the browser gives no zone: runs until 13 Dec 2026, in UTC',
+        NO_ZONE,
+      ),
+      onA(
+        'trial-13-dec',
+        'Enterprise trial ending 11:15 UTC on 13 December 2026, read in Auckland: ends 14 Dec 2026',
+        AUCKLAND,
+      ),
+      onA('trial-13-dec', 'That trial read in London: ends 13 Dec 2026', LONDON),
+      onA(
+        'trial-13-dec',
+        'That trial, the browser gives no zone: ends 13 Dec 2026, in UTC',
+        NO_ZONE,
+      ),
       onA('a-free', 'Free: no renewal date, nothing added', AUCKLAND),
       onA('a-not-sold', 'Free where plans are not sold: no renewal date', AUCKLAND),
       at('on_solo_yearly', 'Solo, yearly, in this browser’s zone'),

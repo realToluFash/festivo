@@ -10,7 +10,9 @@ export const A_STATES = [
   'a-yearly',
   'a-free',
   'a-contract',
+  'a-contract-13-dec',
   'trial',
+  'trial-13-dec',
   'a-not-sold',
   'a-failed',
   'a-overdue',
@@ -173,6 +175,9 @@ const FROM_ACME: Sample = {
   },
 };
 
+/** sc-191502's contract and trial period end, read either side of a day boundary at 11:15 UTC. */
+const DAY_BOUNDARY = '2026-12-13';
+
 const PAST_DUE = { start: '2026-11-26', end: '2026-12-25', renews: '2026-12-26' } as const;
 
 export function sampleOf(state: AState): Sample {
@@ -189,8 +194,12 @@ export function sampleOf(state: AState): Sample {
       return { ...BASE, ...free };
     case 'a-contract':
       return { ...BASE, source: 'invoice', renews: '2027-09-30', method: null };
+    case 'a-contract-13-dec':
+      return { ...BASE, source: 'invoice', renews: DAY_BOUNDARY, method: null };
     case 'trial':
       return { ...BASE, trialEnds: '2027-01-10', method: null, usage: FREE_USE, balance: 50 };
+    case 'trial-13-dec':
+      return { ...BASE, trialEnds: DAY_BOUNDARY, method: null, usage: FREE_USE, balance: 50 };
     case 'a-not-sold':
       return { ...BASE, ...free, sold: false };
     case 'a-failed':
