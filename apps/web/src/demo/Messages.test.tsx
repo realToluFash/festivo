@@ -2081,6 +2081,29 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     },
   );
 
+  it(
+    'counts no one seen once a scheduled message has gone, nobody left to tell (sc-3978)',
+    SLOW,
+    async () => {
+      await messages('editSent');
+      fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Reload' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 94 of 96' });
+
+      expect(screen.getByText('2 can’t be told')).toBeDefined();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
+      for (const name of ['Tomás Ferreira', 'Joaquín Ruiz'])
+        fireEvent.click(
+          within(screen.getByText(name).closest('li') as HTMLElement).getByRole('button', {
+            name: 'Mark as told in person',
+          }),
+        );
+      expect(screen.getByRole('heading', { level: 2, name: 'Reached 96 of 96' })).toBeDefined();
+      expect(screen.queryByText(/can’t be told|in progress/u)).toBeNull();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
+    },
+  );
+
   it('tells guests a new place, with the address line, over Overview', SLOW, async () => {
     open(`${AT}?state=tellPlace`);
     const dialog = await screen.findByRole('dialog', { name: 'Tell 130 guests?' }, WAIT);
