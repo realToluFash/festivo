@@ -8,9 +8,11 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
 - scrollUntilVisible: { element: { id: 'runOut\.choose\..*' }, timeout: 30000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.choose\..*' }, timeout: 10000 }
 - takeScreenshot: how-its-going-${L}-runOutPanel-guests-product
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutPanel
 - extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 30000 }
 - scrollUntilVisible: { element: { id: 'runOut\.choose\..*' }, timeout: 30000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.choose\..*' }, timeout: 10000 }
 - takeScreenshot: how-its-going-${L}-runOutPanel-guests-demo

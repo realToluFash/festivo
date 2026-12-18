@@ -6,4 +6,5 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 8000 }
 - scroll
 - waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 10000 }
 - takeScreenshot: run-out-tray-${L}-runOutHeld-scrolled-demo
