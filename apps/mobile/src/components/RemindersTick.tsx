@@ -7,23 +7,28 @@ import { Text } from './Text.tsx';
 
 const BOX_HEIGHT = Platform.OS === 'android' ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
 
-/** Also send Reminders to answer by SMS (sc-163997): unticked each time the offer opens, and never holding the send back. */
+/** Also send Reminders to answer by SMS (sc-163997), or by WhatsApp under it (sc-181859): unticked each time the offer opens, and never holding the send back. */
 export function RemindersTick({
   offer,
   ticked,
   disabled,
   onTick,
+  channel = 'sms',
 }: {
   offer: { credits: number; noEmail: number };
   ticked: boolean;
   disabled: boolean;
   onTick: () => void;
+  channel?: 'sms' | 'whatsapp';
 }) {
   const { t } = useTranslation();
-  const label = t('eventMessages.remindersTexts.label');
-  const cost = t('eventMessages.remindersTexts.credits', { count: offer.credits });
-  const missed =
-    offer.noEmail > 0 ? t('eventMessages.remindersTexts.noEmail', { count: offer.noEmail }) : null;
+  const words =
+    channel === 'sms' ? 'eventMessages.remindersTexts' : 'eventMessages.remindersWhatsApp';
+  const testID =
+    channel === 'sms' ? 'events.makeLive.remindersTick' : 'events.makeLive.remindersWhatsAppTick';
+  const label = t(`${words}.label`);
+  const cost = t(`${words}.credits`, { count: offer.credits });
+  const missed = offer.noEmail > 0 ? t(`${words}.noEmail`, { count: offer.noEmail }) : null;
 
   return (
     <Pressable
@@ -34,7 +39,7 @@ export function RemindersTick({
       accessibilityState={{ checked: ticked, disabled }}
       accessibilityLabel={label}
       accessibilityHint={[cost, missed].filter(Boolean).join(' ')}
-      testID="events.makeLive.remindersTick"
+      testID={testID}
     >
       <CheckMark on={ticked} />
       <View style={styles.grow}>
@@ -49,7 +54,7 @@ export function RemindersTick({
             size={13.5}
             accessible={false}
             style={[styles.small, styles.secondary]}
-            testID="events.makeLive.remindersTick.missed"
+            testID={`${testID}.missed`}
           >
             {missed}
           </Text>

@@ -53,6 +53,9 @@ type Row = {
   waiting: number;
   texts: boolean;
   textsCredits?: number | null;
+  whatsApp?: boolean;
+  whatsAppCredits?: number;
+  savedAsks?: { date: string; count: number }[];
 };
 
 const ON: Row = {
@@ -228,7 +231,7 @@ describe('The Automatic messages card (sc-3974)', () => {
     expect(screen.getByText('Next on Thursday, Dec 5, to 3 guests as things stand.')).toBeTruthy();
     expect(
       screen.getAllByText(
-        'Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.',
+        'Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.',
       ),
     ).toHaveLength(1);
     expect(
@@ -604,5 +607,98 @@ describe('What the automatic messages will take (sc-5937)', () => {
     await screen.findByRole('switch', { name: 'Also by SMS and WhatsApp' });
     expect(document.getElementById('am-paid-credits')).toBeNull();
     expect(texts().getAttribute('aria-describedby')).toBeNull();
+  });
+});
+
+describe('Reminders to answer by WhatsApp, its own switch (sc-181859)', () => {
+  const whatsApp = () => screen.getByRole('switch', { name: 'Also by WhatsApp' });
+  const path = 'PUT /api/events/ev_1/automatic-messages/reminders/whatsapp';
+
+  it('shows its own figure beside its own switch, apart from SMS, and describes it', async () => {
+    at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(card({ textsCredits: 256, whatsAppCredits: 12 })),
+    });
+
+    await screen.findByRole('switch', { name: 'Also by WhatsApp' });
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+    expect(document.getElementById('am-reminders-whatsapp-credits')?.textContent).toBe(
+      'About 12 credits',
+    );
+    expect(whatsApp().getAttribute('aria-describedby')).toBe('am-reminders-whatsapp-credits');
+    expect(document.getElementById('am-reminders-paid-credits')?.textContent).toBe(
+      'About 256 credits',
+    );
+  });
+
+  it('turns on without asking and says so, leaving SMS as it was', async () => {
+    const { sent } = at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(card({ whatsAppCredits: 12 })),
+      [path]: () => json(card({ whatsApp: true, whatsAppCredits: 12 })),
+    });
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Also by WhatsApp' }));
+
+    await waitFor(() => expect(whatsApp().getAttribute('aria-checked')).toBe('true'));
+    expect(sent.filter(({ line }) => line === path).map(({ body }) => body)).toEqual([
+      { on: true },
+    ]);
+    expect(sent.some(({ line }) => line.endsWith('/reminders/texts'))).toBe(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.getByText('Also by WhatsApp is on.')).toBeTruthy());
+  });
+
+  it('shows no figure at a calculated zero, and an unavailable one that an off switch cannot be turned on with', async () => {
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ whatsAppCredits: 0 })) });
+    await screen.findByRole('switch', { name: 'Also by WhatsApp' });
+    expect(document.getElementById('am-reminders-whatsapp-credits')).toBeNull();
+    cleanup();
+
+    const { sent } = at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card()) });
+    fireEvent.click(await screen.findByRole('switch', { name: 'Also by WhatsApp' }));
+    expect(document.getElementById('am-reminders-whatsapp-credits')?.textContent).toBe(
+      'Credit estimate unavailable.',
+    );
+    expect(sent.some(({ line }) => line === path)).toBe(false);
+  });
+
+  it('can always be switched off, even with its figure unavailable', async () => {
+    const { sent } = at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(card({ whatsApp: true })),
+      [path]: () => json(card({ whatsApp: false })),
+    });
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Also by WhatsApp' }));
+
+    await waitFor(() =>
+      expect(sent.filter(({ line }) => line === path).map(({ body }) => body)).toEqual([
+        { on: false },
+      ]),
+    );
+  });
+
+  it('with the reminders off keeps the switch and a dated notice while a saved ask is due, and drops SMS', async () => {
+    at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () =>
+        json(
+          card({
+            ...OFF,
+            whatsAppCredits: 2,
+            savedAsks: [{ date: '2030-12-07', count: 1 }],
+          }),
+        ),
+    });
+
+    await screen.findByRole('switch', { name: 'Also by WhatsApp' });
+    expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
+    expect(screen.getByTestId('am-saved-ask').textContent).toMatch(
+      /^The reminder requested by 1 guest is still scheduled for Saturday, (7 Dec|Dec 7)\.$/u,
+    );
+  });
+
+  it('is gone with the reminders off and nothing saved, and read-only without messages.manage', async () => {
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ ...OFF, whatsAppCredits: 2 })) });
+    await screen.findByRole('switch', { name: 'Reminders to answer' });
+    expect(screen.queryByRole('switch', { name: 'Also by WhatsApp' })).toBeNull();
+    expect(screen.queryByTestId('am-saved-ask')).toBeNull();
   });
 });

@@ -5937,6 +5937,14 @@ export class ApiClient {
     );
   }
 
+  /** Reminders to answer also by WhatsApp (sc-181859): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchAnswerReminderWhatsApp(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders/whatsapp`,
+      { on },
+    );
+  }
+
   /** Before you come on or off (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
   async switchBeforeYouCome(eventId: string, on: boolean): Promise<AutomaticMessages> {
     return this.put<AutomaticMessages>(
@@ -6139,6 +6147,7 @@ export class ApiClient {
     key: string,
     rates: string | null = null,
     remindersBySms = false,
+    remindersByWhatsApp = false,
   ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
@@ -6147,6 +6156,7 @@ export class ApiClient {
         goes: 'now',
         ...(rates == null ? {} : { rates }),
         ...(remindersBySms ? { remindersBySms } : {}),
+        ...(remindersByWhatsApp ? { remindersByWhatsApp } : {}),
       },
       { headers: { 'Idempotency-Key': key } },
     );

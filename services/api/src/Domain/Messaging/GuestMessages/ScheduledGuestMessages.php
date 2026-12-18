@@ -60,7 +60,7 @@ final readonly class ScheduledGuestMessages
             }
 
             // Scheduled again with every channel it was written with, whatever a Send without left out, and priced when it goes.
-            $this->connection->executeStatement("UPDATE guest_messages SET dropped_channels = '[]', checked_rates = '[]', countdown_shown_at = NULL, reminders_by_sms = false WHERE id = :id", ['id' => $message->getId()->toRfc4122()]);
+            $this->connection->executeStatement("UPDATE guest_messages SET dropped_channels = '[]', checked_rates = '[]', countdown_shown_at = NULL, reminders_by_sms = false, reminders_by_whatsapp = false WHERE id = :id", ['id' => $message->getId()->toRfc4122()]);
             $this->moveDue($due['id'], GuestMessageDue::LATER, $state['goesAt'] ?? $this->clock->now());
         });
     }

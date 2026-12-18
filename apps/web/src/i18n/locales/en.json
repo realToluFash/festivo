@@ -8072,6 +8072,13 @@
       "noEmail_one": "Without SMS, {{count, number}} guest with no email address will miss these reminders.",
       "noEmail_other": "Without SMS, {{count, number}} guests with no email address will miss these reminders."
     },
+    "remindersWhatsApp": {
+      "label": "Also send Reminders to answer by WhatsApp",
+      "credits_one": "Up to about {{count, number}} credit for WhatsApp reminders.",
+      "credits_other": "Up to about {{count, number}} credits for WhatsApp reminders.",
+      "noEmail_one": "Without WhatsApp, {{count, number}} guest with no usable email address will miss these reminders.",
+      "noEmail_other": "Without WhatsApp, {{count, number}} guests with no usable email address will miss these reminders."
+    },
     "whatsAppUse_one": "WhatsApp messages use {{count, number}} credit.",
     "whatsAppUse_other": "WhatsApp messages use {{count, number}} credits.",
     "textsAndWhatsAppUse_one": "Texts and WhatsApp messages use {{count, number}} credit.",
@@ -8278,7 +8285,7 @@
     "automatic": {
       "heading": "Automatic messages",
       "draft": "These are off while the event is a draft, and turn on when you publish it.",
-      "footerByInvitation": "Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.",
+      "footerByInvitation": "Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.",
       "viewOnly": "Only someone who can change {{area}} can turn these on or off.",
       "reminders": "Reminders to answer",
       "remindersWhen": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 3 days before replies close.",
@@ -8308,6 +8315,10 @@
       "tooLateNoCredits": "No credits left when the event started. It was not charged.",
       "beforeTexts": "Also by SMS and WhatsApp",
       "remindersTexts": "Also by SMS",
+      "remindersWhatsApp": "Also by WhatsApp",
+      "creditsUnavailable": "Credit estimate unavailable.",
+      "savedAsk_one": "The reminder requested by {{count, number}} guest is still scheduled for {{date}}.",
+      "savedAsk_other": "The reminder requested by {{count, number}} guests is still scheduled for {{date}}.",
       "credits_one": "About {{count, number}} credit",
       "credits_other": "About {{count, number}} credits",
       "beforeTitle": "Turn off Before you come?",

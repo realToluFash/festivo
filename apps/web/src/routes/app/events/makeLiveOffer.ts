@@ -76,3 +76,13 @@ export function remindersTextsOffer(
 
   return creditsShown && offer != null && offer.credits > 0 ? offer : null;
 }
+
+/** Also send Reminders to answer by WhatsApp (sc-181859): the checkbox while it is off, or its figure alone once on; with the credit lines, and never at 0. */
+export function remindersWhatsAppOffer(
+  check: Pick<GuestMessageCheck, 'remindersWhatsApp'>,
+  creditsShown: boolean,
+): { credits: number; noEmail: number; on: boolean } | null {
+  const offer = check.remindersWhatsApp;
+
+  return creditsShown && offer != null && offer.credits > 0 ? offer : null;
+}

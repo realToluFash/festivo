@@ -76,6 +76,17 @@ export function remindersTextsOffer(
   return shown && offer != null && offer.credits > 0 ? offer : null;
 }
 
+/** Also send Reminders to answer by WhatsApp (sc-181859): its checkbox while off, its figure alone once on; with the credit lines, and never at 0. */
+export function remindersWhatsAppOffer(
+  check: Pick<GuestMessageCheck, 'remindersWhatsApp'>,
+  lines: readonly CreditLine[],
+): { credits: number; noEmail: number; on: boolean } | null {
+  const offer = check.remindersWhatsApp;
+  const shown = lines.some((line) => line.kind === 'uses' || line.kind === 'waits');
+
+  return shown && offer != null && offer.credits > 0 ? offer : null;
+}
+
 /** What Reminders to answer would then take for the guests an invitation texts, if nobody answers (sc-5937): the last of the credit lines, so only with them, and never at 0. */
 export function remindersFigure(
   check: Pick<GuestMessageCheck, 'reminders'>,

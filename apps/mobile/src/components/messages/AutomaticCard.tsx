@@ -33,6 +33,7 @@ import {
   saidWords,
   switchRefusal,
   type TextsView,
+  type WhatsAppView,
 } from '../../kit/automaticMessages.ts';
 import { PHASE_WORD } from '../../kit/makeLive.ts';
 import { meshFor } from '../../kit/today.ts';
@@ -105,6 +106,7 @@ export function AutomaticCard({
   const beforeRef = useRef<ViewInstance>(null);
   const [confirming, setConfirming] = useState<RowKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const [whatsAppWorking, setWhatsAppWorking] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const card = load.kind === 'loaded' ? load.card : null;
   const row = card == null ? null : remindersOf(card);
@@ -112,29 +114,34 @@ export function AutomaticCard({
 
   const send = (
     on: boolean,
-    key: RowKey | 'remindersTexts' | 'beforeYouComeTexts' = 'reminders',
+    key: RowKey | 'remindersTexts' | 'remindersWhatsApp' | 'beforeYouComeTexts' = 'reminders',
   ) => {
     setBusy(true);
+    setWhatsAppWorking(key === 'remindersWhatsApp');
     setRefused(null);
     const call =
       key === 'reminders'
         ? api.switchAnswerReminders(eventId, on)
         : key === 'remindersTexts'
           ? api.switchAnswerReminderTexts(eventId, on)
-          : key === 'beforeYouCome'
-            ? api.switchBeforeYouCome(eventId, on)
-            : api.switchBeforeYouComeTexts(eventId, on);
+          : key === 'remindersWhatsApp'
+            ? api.switchAnswerReminderWhatsApp(eventId, on)
+            : key === 'beforeYouCome'
+              ? api.switchBeforeYouCome(eventId, on)
+              : api.switchBeforeYouComeTexts(eventId, on);
     const name = t(
-      `${KEY}.${{ reminders: 'reminders', remindersTexts: 'remindersTexts', beforeYouCome: 'before', beforeYouComeTexts: 'beforeTexts' }[key]}`,
+      `${KEY}.${{ reminders: 'reminders', remindersTexts: 'remindersTexts', remindersWhatsApp: 'remindersWhatsApp', beforeYouCome: 'before', beforeYouComeTexts: 'beforeTexts' }[key]}`,
     );
     call.then(
       (next) => {
         setBusy(false);
+        setWhatsAppWorking(false);
         onCard(next);
         readOut(saidWords(t, on, name));
       },
       (error: unknown) => {
         setBusy(false);
+        setWhatsAppWorking(false);
         setRefused(switchRefusal(error));
       },
     );
@@ -198,6 +205,11 @@ export function AutomaticCard({
               onPress={() => press(row)}
               onTexts={() => {
                 if (manages && row.available) send(!row.texts, 'remindersTexts');
+              }}
+              published={card.published}
+              whatsAppWorking={whatsAppWorking}
+              onWhatsApp={(view) => {
+                if (manages && (view.on || view.canTurnOn)) send(!view.on, 'remindersWhatsApp');
               }}
               onReplyBy={onReplyBy}
             />
@@ -319,6 +331,9 @@ function Row({
   switchRef,
   onPress,
   onTexts,
+  published,
+  whatsAppWorking,
+  onWhatsApp,
   onReplyBy,
 }: {
   row: AutomaticMessageRow;
@@ -328,10 +343,14 @@ function Row({
   switchRef: RefObject<ViewInstance | null>;
   onPress: () => void;
   onTexts: () => void;
+  published: boolean;
+  whatsAppWorking: boolean;
+  onWhatsApp: (view: WhatsAppView) => void;
   onReplyBy: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
 }) {
   const { t } = useTranslation();
-  const view = rowView(t, row, dateLocale(), manages);
+  const view = rowView(t, row, dateLocale(), manages, published, whatsAppWorking);
+  const whatsApp = view.whatsApp;
   const linkRef = useRef<ViewInstance>(null);
   const marked = view.texts?.on === true && warning != null ? warning : null;
   const mark =
@@ -374,7 +393,26 @@ function Row({
           id="remindersSms"
         />
       )}
+      {whatsApp != null && (
+        <TextsInset
+          texts={whatsApp}
+          note={whatsApp.note}
+          mark={null}
+          disabled={!manages || (!whatsApp.on && !whatsApp.canTurnOn)}
+          busy={busy}
+          onTexts={() => onWhatsApp(whatsApp)}
+          id="remindersWhatsApp"
+        />
+      )}
       {marked != null && <CreditsRowMark warning={marked} />}
+      {view.savedAsks.map((line, at) => (
+        <View key={line} style={styles.inset} testID={`auto.savedAsk.${at}`}>
+          <MessageGlyph name="clock" size={16} ink={tokens.colorInk} weight={2.4} />
+          <Text size={14} weight="semibold" style={[styles.grow, styles.figures]}>
+            {line}
+          </Text>
+        </View>
+      ))}
       {view.next != null && (
         <View style={styles.inset} testID="auto.next.reminders">
           <MessageGlyph name="clock" size={16} ink={tokens.colorInk} weight={2.4} />
@@ -494,9 +532,10 @@ function BeforeRow({
   );
 }
 
-/** A row's Also by SMS switch, its estimate beside it while the name reads on one line next to both (sc-183125, sc-163997). */
+/** A row's paid switch, its estimate beside it while the name reads on one line next to both (sc-183125, sc-163997, sc-181859); a note in the estimate's place, below, while it cannot be had. */
 function TextsInset({
   texts,
+  note = null,
   mark,
   disabled,
   busy,
@@ -504,11 +543,12 @@ function TextsInset({
   id,
 }: {
   texts: TextsView;
+  note?: string | null;
   mark: string | null;
   disabled: boolean;
   busy: boolean;
   onTexts: () => void;
-  id: 'paid' | 'remindersSms';
+  id: 'paid' | 'remindersSms' | 'remindersWhatsApp';
 }) {
   const { t } = useTranslation();
   const hint = [texts.hint, mark].filter((one) => one != null).join(' ');
@@ -571,6 +611,11 @@ function TextsInset({
             {texts.credits}
           </Text>
         </View>
+      )}
+      {note != null && (
+        <Text size={14} style={styles.secondary} testID={`auto.${id}.note`}>
+          {note}
+        </Text>
       )}
     </View>
   );
