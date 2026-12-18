@@ -2362,7 +2362,7 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
 
       expect(
         await screen.findByText(
-          'Your changes were all to the erased place, so there is nothing left to save.',
+          'Your changes only affected the place for the companion whose data was erased. There is nothing left to save.',
         ),
       ).toBeDefined();
       expect(screen.getByText('1 of 3 named')).toBeDefined();
