@@ -8105,6 +8105,8 @@ describe('a renamed compose project (sc-182591)', () => {
     for (const other of ['soirely-shared', 'soirely-dev2', 'soirely', '3b']) {
       expect(() => composeProjectOverride(3, named(other))).toThrow(/not a compose project/);
     }
+    expect(() => composeProjectOverride(1, named('soirely-qa3b'))).toThrow(/not a compose project/);
+    expect(composeProjectOverride(1, named('soirely-qab'))).toBe('soirely-qab');
     expect(composeProjectOverride(3, named('soirely-qa3b'))).toBe('soirely-qa3b');
     expect(() => composeProjectOverride('lan', named('x'))).toThrow(/lan/);
     expect(composeProjectOverride(3, named('soirely-qa3'))).toBeNull();
