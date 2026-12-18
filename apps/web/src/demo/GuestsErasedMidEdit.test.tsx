@@ -78,7 +78,7 @@ describe('Edit recovers a draft after a companion is erased (sc-188765)', () => 
 
       expect(
         screen.getByText(
-          'Your changes to the erased place were not kept. It still counts toward the places.',
+          'Your changes to the place for the companion whose data was erased were not kept. The place still counts towards the total.',
         ),
       ).toBeDefined();
       fireEvent.click(save());
