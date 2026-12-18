@@ -24,6 +24,7 @@ import {
   screenReaderHolds,
   useScreenReaderOn,
 } from '../../components/screenReaderFocus.ts';
+import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -559,7 +560,7 @@ export function AssistantBody({
     if (content == null || at == null || after || inSight.current === 0) return false;
     const settle = (end: number) =>
       scroll.current?.scrollTo({
-        y: Math.max(0, end + tokens.spaceLg - inSight.current),
+        y: bottomScrollOffset(end, inSight.current),
         animated: true,
       });
     at.measureLayout(content, (_x, y, _width, height) => {
@@ -581,7 +582,7 @@ export function AssistantBody({
     if (content == null || at == null || inSight.current === 0) return false;
     at.measureLayout(content, (_x, y, _width, height) =>
       scroll.current?.scrollTo({
-        y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
+        y: bottomScrollOffset(y + height, inSight.current),
         animated: true,
       }),
     );

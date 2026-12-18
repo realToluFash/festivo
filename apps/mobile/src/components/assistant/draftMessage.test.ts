@@ -113,7 +113,6 @@ describe('drafting wired into the app’s assistant (sc-3994)', () => {
     expect(parts).toMatch(/settle: SettleOn \| null =\s*assistant\.form === 'sheet'/u);
     expect(parts).toContain('if (halfSheet) (noticeWins ? onNotice : onLine)();');
     expect(parts).toContain('line.measureLayout(content,');
-    expect(parts).toContain('y: Math.max(0, end + tokens.spaceLg - inSight.current),');
     expect(parts).toContain('settleAt(y + height);');
     expect(parts).toContain('settle={settle}');
     expect(parts).not.toMatch(/composing === true\)\s*scroll\.current\?\.scrollToEnd/u);
@@ -133,7 +132,7 @@ describe('drafting wired into the app’s assistant (sc-3994)', () => {
       /\(line, foot\) => \{\s*acted\.current = \{ line, foot \};\s*onLine\(\);\s*\}/u,
     );
     expect(parts).toMatch(
-      /scroll\.current\?\.scrollTo\(\{\s*y: Math\.max\(0, end \+ tokens\.spaceLg - inSight\.current\),\s*animated: true,\s*\}\)/u,
+      /scroll\.current\?\.scrollTo\(\{\s*y: bottomScrollOffset\(end, inSight\.current\),\s*animated: true,\s*\}\)/u,
     );
   });
 

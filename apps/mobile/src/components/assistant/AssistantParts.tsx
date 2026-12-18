@@ -38,6 +38,7 @@ import {
   questionChips,
   showsStartAgain,
 } from '../../kit/assistantTalk.ts';
+import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { Pill } from '../SettingsParts.tsx';
@@ -402,7 +403,7 @@ export function AssistantBody({
     if (content == null || line == null || inSight.current === 0) return;
     const settleAt = (end: number) =>
       scroll.current?.scrollTo({
-        y: Math.max(0, end + tokens.spaceLg - inSight.current),
+        y: bottomScrollOffset(end, inSight.current),
         animated: true,
       });
     line.measureLayout(content, (_x, y, _width, height) => {
@@ -422,7 +423,7 @@ export function AssistantBody({
     if (content == null || at == null || inSight.current === 0) return false;
     at.measureLayout(content, (_x, y, _width, height) =>
       scroll.current?.scrollTo({
-        y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
+        y: bottomScrollOffset(y + height, inSight.current),
         animated: true,
       }),
     );

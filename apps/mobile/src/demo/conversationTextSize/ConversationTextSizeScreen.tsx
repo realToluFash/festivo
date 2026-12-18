@@ -1,15 +1,8 @@
 import { answerChannelWord } from '@soirely/domain';
 import { router } from 'expo-router';
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import {
-  ScrollView,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-  type ScrollViewInstance,
-  type ViewInstance,
-} from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
@@ -18,6 +11,7 @@ import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { SendButton } from '../../components/messages/Composer.tsx';
+import { ConversationScroll } from '../../components/messages/ConversationScroll.tsx';
 import { NoticeStatus } from '../../components/messages/NoticeStatus.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { isTablet } from '../../layout/classify.ts';
@@ -29,7 +23,6 @@ import {
   TALK_GUEST,
   TALK_PHONE,
   TALK_SEEN_AT,
-  landingOffset,
   talkEntries,
   wholeScroll,
   type TalkArrangement,
@@ -71,29 +64,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const [focused, setFocused] = useState(false);
   const [done, setDone] = useState(false);
   const headRef = useRef<TextHandle>(null);
-  const scroll = useRef<ScrollViewInstance>(null);
-  const newest = useRef<ViewInstance>(null);
-  const inSight = useRef(0);
-  const landed = useRef(false);
   const entries = talkEntries(start.language, start.history, deliveriesOf('both'));
-
-  const land = () => {
-    if (landed.current || inSight.current === 0) return;
-    const content = scroll.current?.getInnerViewRef();
-    if (!whole) {
-      landed.current = true;
-      scroll.current?.scrollToEnd({ animated: false });
-      return;
-    }
-    if (content == null || newest.current == null) return;
-    landed.current = true;
-    newest.current.measureLayout(content, (_x, y, _width, height) =>
-      scroll.current?.scrollTo({
-        y: landingOffset(y + height, inSight.current, tokens.spaceLg),
-        animated: false,
-      }),
-    );
-  };
 
   const mark = (
     <TextAction
@@ -162,6 +133,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           multiline
+          scrollEnabled={!whole}
           style={[styles.input, !whole && styles.capped, focused && styles.active]}
           testID="demo.conversationTextSize.answer"
         />
@@ -179,11 +151,8 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
           }`}
         </Text>
       </DemoOnly>
-      {entries.map((entry, index) => (
-        <Fragment key={entry.id}>
-          <Entry entry={entry} seen={start.seen} language={start.language} />
-          {index === entries.length - 1 && <View ref={newest} collapsable={false} />}
-        </Fragment>
+      {entries.map((entry) => (
+        <Entry key={entry.id} entry={entry} seen={start.seen} language={start.language} />
       ))}
     </>
   );
@@ -201,25 +170,14 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
       ]}
       testID={whole ? 'demo.conversationTextSize.whole' : 'demo.conversationTextSize.pinned'}
     >
-      {!whole && head}
-      <ScrollView
-        ref={scroll}
-        style={styles.fill}
-        contentContainerStyle={whole ? styles.wholeStream : styles.stream}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        onLayout={(event) => {
-          inSight.current = event.nativeEvent.layout.height;
-          land();
-        }}
-        onContentSizeChange={land}
+      <ConversationScroll
+        whole={whole}
+        header={head}
+        reply={reply}
         testID="demo.conversationTextSize.scroll"
       >
-        {whole && head}
         {transcript}
-        {whole && reply}
-      </ScrollView>
-      {!whole && reply}
+      </ConversationScroll>
     </View>
   );
 }
@@ -311,7 +269,6 @@ function Entry({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: tokens.colorPage },
-  fill: { flex: 1, minHeight: 0 },
   grow: { flex: 1, minWidth: 0 },
   header: {
     flexDirection: 'row',
@@ -320,8 +277,6 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.spaceMd,
   },
   phoneHead: { marginHorizontal: -tokens.spaceXxl },
-  stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceMd },
-  wholeStream: { flexGrow: 1, gap: 14, paddingBottom: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
   onAccent: { color: tokens.colorInkOnDark },
   day: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },

@@ -35,6 +35,7 @@ export function ReplyComposer({
   closed,
   billing,
   onChanged,
+  whole,
 }: {
   eventId: string;
   timeZone: string;
@@ -46,6 +47,7 @@ export function ReplyComposer({
   closed: string | null;
   billing: boolean;
   onChanged: () => void;
+  whole: boolean;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
@@ -178,7 +180,7 @@ export function ReplyComposer({
   };
 
   return (
-    <View style={styles.answer}>
+    <View style={[styles.answer, whole && styles.scrolling]}>
       {closed != null && <WhyNot words={closed} />}
       {windowClosed && (
         <View>
@@ -333,7 +335,8 @@ export function ReplyComposer({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           multiline
-          style={[styles.input, focused && styles.active]}
+          scrollEnabled={!whole}
+          style={[styles.input, !whole && styles.capped, focused && styles.active]}
           testID="messages.answer"
         />
         <SendButton
@@ -349,6 +352,7 @@ export function ReplyComposer({
 
 const styles = StyleSheet.create({
   answer: { gap: tokens.spaceXs },
+  scrolling: { paddingTop: tokens.spaceSm },
   refusalIndent: { paddingLeft: 23 },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   grow: { flex: 1, minWidth: 0 },
@@ -367,12 +371,12 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minHeight: tokens.sizeHit,
-    maxHeight: 140,
     paddingHorizontal: 14,
     paddingVertical: tokens.spaceMd,
     borderRadius: 22,
     borderWidth: 1.5,
     fontSize: 16,
   },
+  capped: { maxHeight: 140 },
   active: { borderWidth: 2, borderColor: tokens.colorAccent },
 });
