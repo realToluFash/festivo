@@ -27,6 +27,7 @@ export const NOTICE_STATES = [
   'noticeBouncing',
   'noticeSpam',
   'noticeUnsubscribed',
+  'noticeUnsubscribedSms',
   'noticeWindowClosed',
   'noticeWindowRefused',
   'noticeQuiet',
@@ -135,6 +136,7 @@ export const MEDIUM_NAME = 'Chidinma Okonkwo';
 /** Narrower than Messages, a 16 pt gap and Mark as done with More actions need, as a larger text size or display zoom leaves a phone (sc-191337). */
 export const CROWDED_WIDTH = 280;
 export const SHARED_NUMBER = '+44 7700 900412';
+export const KWAME_ADDRESS = 'kwame.mensah@gmail.com';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
 export const ALIKE_TEXT = 'Sorry, writing from my work email. Can my brother bring his son too?';
@@ -152,6 +154,12 @@ const LANGUAGES: Partial<Record<GuestKey, string>> = {
 const KWAME_WHATSAPP: Turn = {
   channel: 'wa',
   asked: { where: 'wa', day: '2026-11-01' },
+};
+/** qa2's Wale (#192472): unsubscribed by email, with a number that never texted STOP. */
+const KWAME_EMAIL: Turn = {
+  channel: 'email',
+  head: KWAME_ADDRESS,
+  asked: { where: 'email' },
 };
 const LUCIA_YESTERDAY: Turn = {
   asked: { where: 'wa', day: DAYS.parking, time: '09:40' },
@@ -193,6 +201,14 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { key: 'ines', blocks: { email: 'spam' }, parking: 'spam', typed: true };
     case 'noticeUnsubscribed':
       return { key: 'ines', blocks: { email: 'unsubscribed' }, typed: true };
+    case 'noticeUnsubscribedSms':
+      return {
+        key: 'kwame',
+        turn: KWAME_EMAIL,
+        others: ['sms'],
+        blocks: { email: 'unsubscribed' },
+        typed: true,
+      };
     case 'noticeWindowClosed':
       return { key: 'lucia', turn: LUCIA_YESTERDAY, windowClosed: true, typed: true };
     case 'noticeWindowRefused':
@@ -347,7 +363,7 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         turn: {
           name: '',
           initials: '',
-          head: '+57 310 555 0142 · valentina.r@gmail.com · Spanish',
+          head: 'valentina.r@gmail.com',
         },
         others: ['email'],
         blocks: { wa: 'notAgreed' },

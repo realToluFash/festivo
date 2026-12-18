@@ -1480,7 +1480,8 @@ function PhoneConversation({
         startTitle={open.kind === 'guest'}
         wrapTitle={open.kind === 'guest'}
         testID="messages.conversation.back"
-        action={parts.right}
+        action={parts.rightBelow === true ? undefined : parts.right}
+        detailActions={parts.rightBelow === true ? parts.right : undefined}
         below={band}
         onBottom={onNavBottom}
         detail={

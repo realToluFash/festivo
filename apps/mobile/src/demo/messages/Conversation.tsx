@@ -190,6 +190,8 @@ export interface Parts {
   titleLines?: number;
   line?: string | undefined;
   right?: ReactNode;
+  /** On a phone, right sits under the head line and the name keeps the bar, as PersonConversation's does (sc-3978). */
+  rightBelow?: boolean;
   lead?: ReactNode;
   head?: ReactNode;
   /** A follow-up's head, To alone, stays under the bar with the keys up, as the product's does (sc-188197). */
@@ -260,6 +262,7 @@ function unknownParts(talk: Talk): Parts {
           {doneOrWaiting}
         </View>
       ),
+    rightBelow: true,
     lead: <Avatar initials={matched == null ? '?' : initialsOf(matched)} side={44} tone={0} />,
     stream: (
       <>
@@ -502,6 +505,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     title: name,
     line: headLine === '' ? undefined : headLine,
     right,
+    rightBelow: headLine !== '' || change !== false || doneOrWaiting != null,
     lead: (
       <Avatar
         initials={guest.initials}

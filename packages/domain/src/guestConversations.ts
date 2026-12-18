@@ -1,4 +1,5 @@
 import type {
+  AnswerCheck,
   Conversation,
   ConversationItem,
   ConversationRow,
@@ -129,6 +130,44 @@ export function answerChannelWord(channel: GuestMessageChannel, t: Translate): s
         ? 'eventMessages.answerChannelSms'
         : 'eventMessages.answerChannelWhatsApp',
   );
+}
+
+const NOTICE_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
+
+type NoticeReach = Pick<
+  AnswerCheck,
+  | 'toldByEmail'
+  | 'toldByTexts'
+  | 'toldByWhatsApp'
+  | 'textsWaiting'
+  | 'textsHeld'
+  | 'whatsAppWaiting'
+  | 'whatsAppHeld'
+>;
+
+export async function answerNoticeAlternatives(
+  channels: readonly GuestMessageChannel[],
+  check: (channel: GuestMessageChannel) => Promise<NoticeReach>,
+): Promise<GuestMessageChannel[]> {
+  const remaining = NOTICE_CHANNELS.filter((channel) => !channels.includes(channel));
+  const checked = await Promise.all(
+    remaining.map(async (channel) => {
+      const reach = await check(channel);
+      switch (channel) {
+        case 'email':
+          return reach.toldByEmail > 0 ? channel : null;
+        case 'sms':
+          return reach.toldByTexts > 0 && reach.textsWaiting + reach.textsHeld === 0
+            ? channel
+            : null;
+        case 'whatsapp':
+          return reach.toldByWhatsApp > 0 && reach.whatsAppWaiting + reach.whatsAppHeld === 0
+            ? channel
+            : null;
+      }
+    }),
+  );
+  return checked.filter((channel) => channel != null);
 }
 
 export function answerNoticeRefusal(

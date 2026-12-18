@@ -474,6 +474,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noticeSpam: ['refused: reported as spam', 'Inês Duarte: Reported an earlier email as spam'],
   noticeUnsubscribed: ['refused: unsubscribed', 'Inês Duarte: Unsubscribed; no other channel'],
+  noticeUnsubscribedSms: [
+    'refused: unsubscribed, SMS can tell them',
+    'Kwame Mensah: Unsubscribed; tell them now by SMS',
+  ],
   noticeWindowClosed: [
     'the 24 hours ran out while writing',
     'Nothing was sent; Send again goes as the approved WhatsApp message',
