@@ -547,7 +547,7 @@ export function noticeLineOf(
 ): string | undefined {
   const unnamed = kase.turn?.name === '';
   if (kase.noChannel === true)
-    return `${unnamed ? sayNotice.goesOnTheirPage : sayNotice.goesOnPage(name)} ${NW.noChannel}`;
+    return `${unnamed ? sayNotice.goesOnTheirPage : sayNotice.goesOnPage(name)}\n${NW.noChannel}`;
   if (unnamed) return sayNotice.answerLineNoName(channel);
 
   return undefined;
