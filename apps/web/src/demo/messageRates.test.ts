@@ -1,3 +1,4 @@
+import { formatLongDate } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { countryOptions } from './pricing.ts';
@@ -14,7 +15,7 @@ import {
   type World,
   creditsFor,
   figureAt,
-  longDay,
+  ORG_ZONE,
   rateOf,
   ratesOf,
   ratesStartOf,
@@ -174,7 +175,7 @@ describe('Message rates: coming changes, earliest first', () => {
 describe('Message rates: the Credits card’s line', () => {
   it('names the day a loaded card raises a WhatsApp rate a send would be charged', () => {
     expect(whatsAppRiseDay(worldOf('a-wa-rise'))).toBe(RISE_CARD.applies);
-    expect(longDay(RISE_CARD.applies, 'en-GB')).toBe('13 December 2026');
+    expect(formatLongDate(RISE_CARD.applies, 'en-GB', ORG_ZONE)).toBe('13 December 2026');
     expect(RATES_WORDS.en.whatsAppRise('13 December 2026')).toBe(
       'WhatsApp rates for some countries change on 13 December 2026.',
     );

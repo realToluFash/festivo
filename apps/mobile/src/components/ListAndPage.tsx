@@ -82,6 +82,7 @@ export interface ListAndPageProps<Item = never> {
   settingsColumn?: boolean;
   /** On its side, the heading scrolls away at the top of the list's column rather than standing above both. */
   headingInList?: boolean;
+  holdOfflineScroll?: 'list' | 'page';
 }
 
 function listBeside(spacing: ListAndPageSpacing) {
@@ -124,6 +125,7 @@ export function ListAndPage<Item = never>({
   kind,
   settingsColumn = false,
   headingInList = false,
+  holdOfflineScroll,
 }: ListAndPageProps<Item>) {
   const { kind: frame } = useLayout();
   const listWidth = useSideListWidth(spacing.listWidth);
@@ -171,6 +173,7 @@ export function ListAndPage<Item = never>({
             refreshControl={listRefresh}
             away={!landscape && pageInFront}
             rows={listRows}
+            holdOfflineScroll={holdOfflineScroll === 'list'}
           >
             {(landscape ? pageless : !pageInFront) && <FrameTop style={topStyle} />}
             {!headingAbove && heading}
@@ -190,6 +193,7 @@ export function ListAndPage<Item = never>({
           ) : (
             <ScrollColumn
               key={pageKey}
+              holdOfflineScroll={holdOfflineScroll === 'page' && page != null}
               style={styles.fill}
               contentContainerStyle={
                 inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? column)

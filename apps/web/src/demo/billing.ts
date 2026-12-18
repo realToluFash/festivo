@@ -1,4 +1,4 @@
-import { numberFormat } from '@soirely/domain';
+import { formatLongDate, numberFormat } from '@soirely/domain';
 import { CREDITS_WORDS, count, signed } from './credits.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -410,10 +410,5 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
 ];
 
 export function longDate(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${iso}T00:00:00Z`));
+  return formatLongDate(`${iso}T00:00:00Z`, locale, 'UTC');
 }

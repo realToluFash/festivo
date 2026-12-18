@@ -11,6 +11,7 @@ use Psl\Regex;
 use Psl\Vec;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Translation\TranslatableInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class ProblemRenderer
@@ -26,7 +27,7 @@ final readonly class ProblemRenderer
      * @param list<array{propertyPath: string, message: string, code: string, parameters?: array<string, int|string>}> $violations
      * @param array<string, string>                                                                                    $headers
      * @param array<string, mixed>                                                                                     $members
-     * @param array<string, int|string>                                                                                $parameters the slots in the detail's key and the title's
+     * @param array<string, int|string|TranslatableInterface>                                                          $parameters the slots in the detail's key and the title's
      */
     public function render(
         Request $request,
@@ -85,7 +86,7 @@ final readonly class ProblemRenderer
         return $response;
     }
 
-    /** @param array<string, int|string> $parameters */
+    /** @param array<string, int|string|TranslatableInterface> $parameters */
     public function titleOf(Request $request, ErrorCode $code, array $parameters = []): string
     {
         $locale = $request->attributes->get(RequestLocaleListener::ATTRIBUTE);
@@ -96,7 +97,7 @@ final readonly class ProblemRenderer
     /**
      * A sentence was worded where it was thrown, or by the validator, and is left as it is.
      *
-     * @param array<string, int|string> $parameters
+     * @param array<string, int|string|TranslatableInterface> $parameters
      */
     private function worded(string $message, array $parameters, ?string $locale): string
     {

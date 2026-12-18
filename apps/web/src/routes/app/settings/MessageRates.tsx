@@ -1,4 +1,5 @@
 import type { MessageRate, MessageRates as Rates } from '@soirely/api-client';
+import { formatLongDate } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,7 +8,7 @@ import { countryName } from '../../public/pricing.ts';
 import { CountryField } from '../../../components/CountryField.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog, TextAction } from '../../../components/SettingsParts.tsx';
-import { PROVIDER_PAGES, RATE_ROWS, longDay, ruleFigures } from './messageRates.ts';
+import { PROVIDER_PAGES, RATE_ROWS, ruleFigures } from './messageRates.ts';
 import './planAndBilling.css';
 import './messageRates.css';
 
@@ -137,7 +138,7 @@ function RateRow({
       {rate.changes.length > 0 && (
         <ul className="mr-changes">
           {rate.changes.map((change) => {
-            const date = longDay(change.from, locale, timeZone);
+            const date = formatLongDate(change.from, locale, timeZone);
 
             return (
               <li key={change.from} className="mr-change">

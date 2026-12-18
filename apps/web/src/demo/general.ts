@@ -10,11 +10,12 @@ import {
   normaliseDomain,
   organisationChanges,
   organisationProblem,
+  shortTimeZoneName,
   typedNameMatches,
   withCurrent,
 } from '@soirely/domain';
 
-import { writtenTime, zoneName } from './clock.ts';
+import { writtenTime } from './clock.ts';
 import { type AskWords, HANDOVER_WORDS as H, type HandStart, handStart } from './handover.ts';
 import { DOMAIN, ORGANISATION as ORG, sampleLeads, samplePeople } from './members.ts';
 import { SAMPLE } from './rules.ts';
@@ -728,7 +729,7 @@ export function restoreDeadline(now: Date, locale: string): string {
     day: 'numeric',
     timeZone,
   });
-  return `${day.format(at)} at ${writtenTime(at, locale, timeZone)} ${zoneName(at, 'Europe/London')}`;
+  return `${day.format(at)} at ${writtenTime(at, locale, timeZone)} ${shortTimeZoneName(at, 'Europe/London')}`;
 }
 
 export function deleteBody(now: Date, locale: string): string {

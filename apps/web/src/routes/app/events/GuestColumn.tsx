@@ -22,6 +22,7 @@ import {
   invitationLine,
   type LimitRefusal,
   limitRefusalOf,
+  listFormat,
   optOutLines,
   ownLanguageName,
   ownState,
@@ -54,6 +55,9 @@ import {
   PhoneField,
   PlacesStepper,
 } from './GuestFields.tsx';
+import { Amber } from './Amber.tsx';
+import { GuestEditRecoveryPanel, type Recovery } from './GuestEditRecoveryPanel.tsx';
+import { recoverGuestEdit, type Values } from './guestEditRecovery.ts';
 import { type HouseholdRefusal, householdRefusalOf } from './guestHousehold.ts';
 import { GroupField } from './GuestGroups.tsx';
 import { ReceiptRows } from './GuestReceipts.tsx';
@@ -430,8 +434,19 @@ export function GuestColumn({
         country={country}
         focus={focus}
         onDirty={onDirty}
-        onCancel={(dirty) => {
+        manages={manages}
+        onLatest={(tagged) => {
+          setPane({ kind: 'edit', tagged });
+          onChanged(tagged.guest);
+        }}
+        onCancel={(dirty, refreshing) => {
           const back = () => {
+            if (refreshing) {
+              onDirty(false);
+              setPane({ kind: 'loading' });
+              setAttempt((n) => n + 1);
+              return;
+            }
             leave(pane.tagged);
             focus('edit');
           };
@@ -447,7 +462,7 @@ export function GuestColumn({
         onSaved={(tagged, changed) => {
           leave(tagged);
           if (changed) onSaved(tagged.guest);
-          focus('edit');
+          focus(tagged.guest.erasedAt == null ? 'edit' : 'guest-heading');
         }}
       />
     );
@@ -608,6 +623,10 @@ export function GuestColumn({
       }}
     />
   );
+}
+
+function companionDisplayName(t: TFunction, name: string | null, erased?: boolean): string {
+  return erased === true ? t('theirData.erasedGuest') : (name ?? '');
 }
 
 function GuestView({
@@ -833,9 +852,7 @@ function GuestView({
     month: 'short',
     day: 'numeric',
   }).format(new Date(guest.added.at));
-  const names = guest.companions.map((one) =>
-    one.erased === true ? t('theirData.erasedGuest') : one.fullName,
-  );
+  const names = guest.companions.map((one) => companionDisplayName(t, one.fullName, one.erased));
   const household = answeredAsHousehold(guest);
   const companionRows = guest.companions.map((companion, at) => (
     <li
@@ -1413,18 +1430,6 @@ function CopyByHand({ url }: { url: string }) {
   );
 }
 
-interface Values {
-  fullName: string;
-  email: string;
-  country: string;
-  number: string;
-  companions: readonly { id: string | null; name: string; needs: NeedsTyped; erased?: boolean }[];
-  language: string | null;
-  greetAs: string;
-  needs: NeedsTyped;
-  household: boolean;
-}
-
 function valuesOf(guest: GuestDetails, country: string): Values {
   const phone = guest.mobile == null ? null : phoneFields(guest.mobile);
 
@@ -1436,7 +1441,8 @@ function valuesOf(guest: GuestDetails, country: string): Values {
     companions: guest.companions.map((one) => ({
       id: one.id,
       name: companionNameOrNull(one) ?? '',
-      needs: needsTypedOf(one.needs),
+      needs: one.erased === true ? NO_NEEDS : needsTypedOf(one.needs),
+      arrived: one.arrival != null,
       ...(one.erased === true ? { erased: true } : {}),
     })),
     language: guest.language,
@@ -1566,7 +1572,7 @@ function keptOf(values: Values): Record<Field, string> {
     household: JSON.stringify(householdOf(values)),
     needs: JSON.stringify([
       needsInputOf(values.needs),
-      ...values.companions.map((one) => needsInputOf(one.needs)),
+      ...values.companions.map((one) => needsInputOf(one.erased === true ? NO_NEEDS : one.needs)),
     ]),
   };
 }
@@ -1615,7 +1621,7 @@ function mergedOf(values: Values, theirs: Values, changed: readonly Field[]): Va
   };
 }
 
-type Differs = readonly { key: Field; field: string; theirs: string; yours: string }[];
+type Differs = readonly { key: Field | 'group'; field: string; theirs: string; yours: string }[];
 
 /** Edit (sc-3773), in place in the guest's column: refused before sending, a duplicate asked about, a colleague's change (412) held at the top. */
 function EditForm({
@@ -1627,6 +1633,8 @@ function EditForm({
   focus,
   onDirty,
   onCancel,
+  manages,
+  onLatest,
   onGone,
   onSaved,
 }: {
@@ -1637,7 +1645,9 @@ function EditForm({
   country: string;
   focus: (...keys: string[]) => void;
   onDirty: (dirty: boolean) => void;
-  onCancel: (dirty: boolean) => void;
+  onCancel: (dirty: boolean, refreshing: boolean) => void;
+  manages: boolean;
+  onLatest: (tagged: TaggedGuest) => void;
   onGone: () => void;
   onSaved: (tagged: TaggedGuest, changed: boolean) => void;
 }) {
@@ -1656,6 +1666,14 @@ function EditForm({
     sent: Values;
     changed: readonly Field[];
   } | null>(null);
+  const [saveRefused, setSaveRefused] = useState(false);
+  const recoveryStarted = useRef(false);
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
+  const [recoveryConflict, setRecoveryConflict] = useState<{
+    rows: Differs;
+    chooseTheirs: (values: Values) => Values;
+    groupConflict: boolean;
+  } | null>(null);
   const [failed, setFailed] = useState<boolean | string>(false);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -1673,6 +1691,16 @@ function EditForm({
   };
   const [group, setGroup] = useState<GroupChoice | undefined>(undefined);
   const [groupRefused, setGroupRefused] = useState<string | undefined>(undefined);
+  const householdBeforeEmptying = useRef<boolean | null>(null);
+  const draft = useRef({ values, group });
+  useEffect(() => {
+    draft.current = { values, group };
+  }, [values, group]);
+
+  const refreshing = recovery?.at === 'loading' || recovery?.at === 'failed';
+  const saving = busy && !refreshing;
+  const saveHeld =
+    !manages || saveRefused || refreshing || recoveryConflict != null || conflict != null;
   const regrouped = groupChanged(host.group, group);
   const groupLine = groupRefused ?? (tried ? choiceLine(t, groups, group) : undefined);
   const dirty = kept(values) !== kept(base) || regrouped;
@@ -1682,7 +1710,7 @@ function EditForm({
   const onEscape = useEffectEvent((key: globalThis.KeyboardEvent) => {
     if (key.key !== 'Escape' || key.defaultPrevented || listOpen(key)) return;
     key.preventDefault();
-    onCancel(dirty);
+    onCancel(dirty, refreshing);
   });
 
   useEffect(() => {
@@ -1695,6 +1723,11 @@ function EditForm({
   });
 
   function change(next: Partial<Values>): void {
+    if (next.household != null || (next.companions != null && next.companions.length > 0)) {
+      householdBeforeEmptying.current = null;
+    } else if (next.companions?.length === 0 && values.household) {
+      householdBeforeEmptying.current = values.household;
+    }
     setValues((was) => settled({ ...was, ...next }));
     setRefused({});
     setNeedsRefused({});
@@ -1741,15 +1774,18 @@ function EditForm({
 
   function differs(theirs: GuestDetails, sent: Values, changed: readonly Field[]): Differs {
     const mine = newGuestOf(typedOf(sent), false);
-    const erased = t('theirData.erasedGuest');
     const erasedIds = new Set(
       theirs.companions.filter((one) => one.erased === true).map((one) => one.id),
     );
     const theirPlaces = theirs.companions.map((one) =>
-      one.erased === true ? erased : one.fullName,
+      companionDisplayName(t, one.fullName, one.erased),
     );
     const myPlaces = sent.companions.map((one) =>
-      one.erased === true || (one.id != null && erasedIds.has(one.id)) ? erased : one.name,
+      companionDisplayName(
+        t,
+        one.name,
+        one.erased === true || (one.id != null && erasedIds.has(one.id)),
+      ),
     );
     const theirNames = theirPlaces.map((_, at) =>
       companionShown(t, theirs.fullName, theirPlaces, at),
@@ -1824,9 +1860,149 @@ function EditForm({
       : [];
 
     return [
-      ...rows.filter((row) => changed.includes(row.key) && row.theirs !== row.yours),
+      ...rows.filter(
+        (row) => row.key !== 'group' && changed.includes(row.key) && row.theirs !== row.yours,
+      ),
       ...needs,
     ];
+  }
+
+  function applyLatest(latest: TaggedGuest): void {
+    if (latest.guest.erasedAt != null) {
+      onLatest(latest);
+      onSaved(latest, false);
+      return;
+    }
+
+    const current = valuesOf(latest.guest, country);
+    const groupOf = (guest: GuestDetails) => (guest.group == null ? null : { id: guest.group.id });
+    const recovered = recoverGuestEdit(
+      draft.current.values,
+      base,
+      current,
+      keptOf,
+      draft.current.group,
+      groupOf(host),
+      groupOf(latest.guest),
+      householdBeforeEmptying.current,
+    );
+    householdBeforeEmptying.current = null;
+    const yours = settled(recovered.values);
+    const alternative = recovered.chooseTheirs(yours);
+    const names = (values: Values) =>
+      listFormat(dateLocale(), { style: 'long', type: 'conjunction' }).format(
+        values.companions
+          .filter((one) => one.id != null && recovered.names.includes(one.id))
+          .map((one) => one.name),
+      );
+    const none = t('guestList.none');
+    const group = recovered.group;
+    const groupName =
+      group == null
+        ? none
+        : 'name' in group
+          ? group.name
+          : (groups.find((one) => one.id === group.id)?.name ?? none);
+    const rows: Differs = [
+      ...differs(latest.guest, yours, recovered.fields),
+      ...(recovered.names.length === 0
+        ? []
+        : [
+            {
+              key: 'companions' as const,
+              field: t('guestList.companionsTitle'),
+              theirs: names(current),
+              yours: names(yours),
+            },
+          ]),
+      ...needsDiffers(t, alternative.needs, yours.needs, null),
+      ...yours.companions.flatMap((one, at) => {
+        const other = alternative.companions[at];
+
+        return other == null || one.erased === true
+          ? []
+          : needsDiffers(
+              t,
+              other.needs,
+              one.needs,
+              companionShown(
+                t,
+                yours.fullName,
+                yours.companions.map((place) => place.name),
+                at,
+              ),
+            );
+      }),
+      ...(recovered.groupConflict
+        ? [
+            {
+              key: 'group' as const,
+              field: t('guestGroups.group'),
+              theirs: latest.guest.group?.name ?? none,
+              yours: groupName,
+            },
+          ]
+        : []),
+    ];
+
+    setHost(latest.guest);
+    setBase(current);
+    setTag(latest.tag);
+    setValues(yours);
+    setGroup(recovered.group);
+    setHeld([]);
+    setRecovery({ at: 'recovered', dropped: recovered.dropped });
+    setRecoveryConflict(
+      rows.length === 0
+        ? null
+        : {
+            rows,
+            chooseTheirs: recovered.chooseTheirs,
+            groupConflict: recovered.groupConflict,
+          },
+    );
+    onLatest(latest);
+    focus(rows.length === 0 ? 'recovery' : 'conflict');
+  }
+
+  function beginRecovery(): void {
+    recoveryStarted.current = true;
+    setRecovery({ at: 'loading' });
+    setConflict(null);
+    setRecoveryConflict(null);
+    setDuplicate(null);
+    setTried(false);
+    setRefused({});
+    setNeedsRefused({});
+    setGroupRefused(undefined);
+    setHousehold(null);
+    setSaid(null);
+    opened.closeAll();
+    focus('recovery');
+  }
+
+  async function loadLatest(): Promise<void> {
+    beginRecovery();
+    try {
+      applyLatest(await api.guest(eventId, host.id));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) onGone();
+      else {
+        setRecovery({ at: 'failed' });
+        focus('recovery');
+      }
+    }
+  }
+
+  function resolveRecovery(useTheirs: boolean): boolean {
+    if (recoveryConflict == null) return false;
+    if (useTheirs) {
+      setValues((values) => settled(recoveryConflict.chooseTheirs(values)));
+      if (recoveryConflict.groupConflict) setGroup(undefined);
+    }
+    setRecoveryConflict(null);
+    focus(useTheirs && recoveryConflict.rows[0]?.key !== 'fullName' ? 'recovery' : 'fullName');
+    return true;
   }
 
   async function send(
@@ -1835,6 +2011,7 @@ function EditForm({
     sending = values,
     changed = changedOf(values, base, held),
   ): Promise<void> {
+    if (!manages || saveRefused || refreshing || recoveryConflict != null || busy) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -1846,11 +2023,18 @@ function EditForm({
           ...sent,
           ...(regrouped && group !== undefined ? { group } : {}),
           needs: needsInputOf(sending.needs),
-          companions: sending.companions.map((one, at) => ({
-            id: one.id,
-            fullName: sent.companions?.[at]?.fullName ?? null,
-            needs: needsInputOf(one.needs),
-          })),
+          erasedCompanionIds: base.companions.flatMap((one) =>
+            one.erased === true && one.id != null ? [one.id] : [],
+          ),
+          companions: sending.companions.map((one, at) =>
+            one.erased === true
+              ? { id: one.id, fullName: null }
+              : {
+                  id: one.id,
+                  fullName: sent.companions?.[at]?.fullName ?? null,
+                  needs: needsInputOf(one.needs),
+                },
+          ),
           ...(householdOf(sending) === (host.invitedAsHousehold === true)
             ? {}
             : { invitedAsHousehold: householdOf(sending) }),
@@ -1864,13 +2048,36 @@ function EditForm({
 
       if (limit != null) setLimited(limit);
       else if (error instanceof ApiError && error.status === 404) onGone();
-      else if (error instanceof ApiError && error.status === 412) {
+      else if (error instanceof ApiError && error.status === 403 && recoveryStarted.current) {
+        setSaveRefused(true);
+        setDuplicate(null);
+        setFailed(true);
+      } else if (
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === 'guest_erased'
+      ) {
+        await loadLatest();
+      } else if (error instanceof ApiError && error.status === 412) {
         try {
           const theirs = await api.guest(eventId, host.id);
+          if (
+            theirs.guest.erasedAt != null ||
+            theirs.guest.companions.some(
+              (one) =>
+                one.erased === true &&
+                !base.companions.some((place) => place.id === one.id && place.erased === true),
+            )
+          ) {
+            beginRecovery();
+            applyLatest(theirs);
+            return;
+          }
           const rows = differs(theirs.guest, sending, changed);
 
           if (rows.length === 0) onSaved(theirs, false);
           else {
+            setRecovery(null);
             setConflict({ theirs, differs: rows, sent: sending, changed });
             focus('conflict');
           }
@@ -1919,7 +2126,7 @@ function EditForm({
   }
 
   function save(): void {
-    if (busy || conflict != null) return;
+    if (busy || saveHeld) return;
     const found = problemsOf(typed);
     const first = firstProblem(found, values.companions.length);
     const needsFound = needsProblemsByWho(values);
@@ -1960,20 +2167,27 @@ function EditForm({
           {t('guestList.editGuest')}
         </h2>
         <div className="gs-col-actions">
-          <button type="button" className="desk-text" onClick={() => onCancel(dirty)}>
+          <button type="button" className="desk-text" onClick={() => onCancel(dirty, refreshing)}>
             {t('guestList.cancel')}
           </button>
           <button
             type="button"
-            className={conflict != null ? 'desk-text is-held' : 'desk-text'}
-            aria-busy={busy || undefined}
-            {...offButton(conflict != null || busy, { dim: false })}
+            className={saveHeld ? 'desk-text is-held' : 'desk-text'}
+            aria-busy={saving || undefined}
+            {...offButton(saveHeld || busy, { dim: false })}
             onClick={save}
           >
-            {busy ? t('guestList.saving') : t('guestList.save')}
+            {saving ? t('guestList.saving') : t('guestList.save')}
           </button>
         </div>
       </div>
+      {recovery != null && (
+        <GuestEditRecoveryPanel
+          recovery={recovery}
+          nothing={!dirty}
+          onRetry={() => void loadLatest()}
+        />
+      )}
       {failed && (
         <p className="desk-error gs-refused" role="alert">
           <Glyph name="alert" size={15} weight={2.2} />
@@ -1981,10 +2195,10 @@ function EditForm({
         </p>
       )}
       <NeedsRefused count={needsFailingCount(needsProblems)} />
-      {conflict != null && (
+      {(conflict != null || recoveryConflict != null) && (
         <Amber title={t('guestList.conflict')} focusKey="conflict">
           <dl className="gs-differ">
-            {conflict.differs.map((row, at) => (
+            {(recoveryConflict?.rows ?? conflict?.differs ?? []).map((row, at) => (
               <div key={`${row.field}-${at}`} className="gs-differ-field">
                 <dt>{row.field}</dt>
                 <dd>
@@ -1998,12 +2212,19 @@ function EditForm({
               </div>
             ))}
           </dl>
-          <p className="gs-amber-line">{t('guestList.conflictLine')}</p>
+          <p className="gs-amber-line">
+            {t(
+              recoveryConflict == null
+                ? 'guestList.conflictLine'
+                : 'guestList.erasureRecovery.conflictLine',
+            )}
+          </p>
           <div className="gs-pair">
             <button
               type="button"
               className="gs-pill is-secondary"
               onClick={() => {
+                if (resolveRecovery(true) || conflict == null) return;
                 const theirs = valuesOf(conflict.theirs.guest, country);
 
                 setHost(conflict.theirs.guest);
@@ -2025,6 +2246,7 @@ function EditForm({
               className="gs-pill is-secondary"
               aria-busy={busy || undefined}
               onClick={() => {
+                if (resolveRecovery(false) || conflict == null) return;
                 const against = conflict.theirs.tag;
                 const theirs = valuesOf(conflict.theirs.guest, country);
                 const sending = mergedOf(conflict.sent, theirs, conflict.changed);
@@ -2127,29 +2349,33 @@ function EditForm({
           onOpen={(open) => opened.toggle('guest', open)}
           onChange={(needs) => change({ needs })}
         />
-        <EditCompanions
-          host={values.fullName.trim()}
-          companions={values.companions}
-          goesWith={(id) => {
-            const one = host.companions.find((each) => each.id === id);
-            const seat = one?.seat ?? null;
-            const meal = one?.meal === true;
+        {refreshing ? (
+          <p className="gs-amber-line">{t('guestList.erasureRecovery.placesWait')}</p>
+        ) : (
+          <EditCompanions
+            host={values.fullName.trim()}
+            companions={values.companions}
+            goesWith={(id) => {
+              const one = host.companions.find((each) => each.id === id);
+              const seat = one?.seat ?? null;
+              const meal = one?.meal === true;
 
-            return seat == null && !meal ? null : { seat, meal };
-          }}
-          arrivedOf={(id) => host.companions.some((one) => one.id === id && one.arrival != null)}
-          said={said}
-          words={words}
-          needs={{ problems: needsProblems, open: opened.open, toggle: opened.toggle }}
-          focus={focus}
-          household={values.household}
-          householdAt={household}
-          householdRefuses={householdRefuses}
-          householdClears={() => setHousehold(null)}
-          quiet={quiet}
-          onSaid={setSaid}
-          onChange={(next) => change(next)}
-        />
+              return seat == null && !meal ? null : { seat, meal };
+            }}
+            arrivedOf={(id) => host.companions.some((one) => one.id === id && one.arrival != null)}
+            said={said}
+            words={words}
+            needs={{ problems: needsProblems, open: opened.open, toggle: opened.toggle }}
+            focus={focus}
+            household={values.household}
+            householdAt={household}
+            householdRefuses={householdRefuses}
+            householdClears={() => setHousehold(null)}
+            quiet={quiet}
+            onSaid={setSaid}
+            onChange={(next) => change(next)}
+          />
+        )}
       </div>
       {limited != null && (
         <LimitRefusalDialog
@@ -2159,26 +2385,6 @@ function EditForm({
           onBack={() => setLimited(null)}
         />
       )}
-    </div>
-  );
-}
-
-export function Amber({
-  title,
-  focusKey,
-  children,
-}: {
-  title: string;
-  focusKey: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="gs-amber" role="alert">
-      <h3 className="gs-amber-head" tabIndex={-1} data-focus={focusKey}>
-        <Glyph name="alert" size={17} weight={2.2} />
-        {title}
-      </h3>
-      {children}
     </div>
   );
 }
@@ -2232,13 +2438,12 @@ function EditCompanions({
   const seen = (at: number) => all || at < SHOWN_COMPANIONS || companions[at]?.id == null;
   const unseen = companions.filter((_, at) => !seen(at)).length;
   const names = companions.map((one) => one.name);
+  const displayNames = companions.map((one) => companionDisplayName(t, one.name, one.erased));
   const labelAt = (at: number) => t('guestList.companionName', { nth: at + 1, total: count });
   function fieldWords(at: number) {
-    if (companions[at]?.erased !== true)
-      return companionFieldWords(t, host, names, at, labelAt(at));
-    const name = t('theirData.erasedGuest');
+    const field = companionFieldWords(t, host, displayNames, at, labelAt(at));
 
-    return { placeholder: name, removeLabel: t('guestList.removeNamed', { name }), shown: name };
+    return companions[at]?.erased === true ? { ...field, placeholder: field.shown } : field;
   }
 
   return (

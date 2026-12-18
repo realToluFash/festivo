@@ -1,6 +1,7 @@
 import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
+import { renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, longDate, money } from './billing.ts';
-import { writtenTime, zoneName } from './clock.ts';
+import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
@@ -272,16 +273,11 @@ export function moveDue(
 }
 
 const RENEWS_AT = 'T09:14:00Z';
-/** Paddle refuses subscription item changes from 30 minutes before a renewal (sc-181853, Decided 16 Dec, renewal cutoff). */
-const CUTOFF_MS = 30 * 60 * 1000;
 /** The sample viewer's time zone. The product shows the viewer's own; the demo fixes one so every frame reads the same. */
 export const SAMPLE_ZONE = 'Europe/London';
 
 export function cutoffText(renews: string, locale: string, timeZone: string = SAMPLE_ZONE): string {
-  const at = new Date(Date.parse(`${renews}${RENEWS_AT}`) - CUTOFF_MS);
-  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(at);
-
-  return `${day}, ${writtenTime(at, locale, timeZone)} ${zoneName(at, timeZone)}`;
+  return renewalCutoffText(`${renews}${RENEWS_AT}`, locale, timeZone);
 }
 
 /** A sample sales tax for the United States buyer, whose catalogue prices are before tax: Paddle's preview adds it by the billing address. */

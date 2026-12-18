@@ -24,6 +24,7 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
 import {
   type FieldKind,
   fieldText,
@@ -1263,9 +1264,12 @@ function SectionForm({
               size={15}
               weight={colour === one ? 'semibold' : 'medium'}
               accessible={false}
+              numberOfLines={linesFor(t(`seating.colours.${one}`))}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
               style={[styles.grow, off && styles.offInk]}
             >
-              {t(`seating.colours.${one}`)}
+              {breakableName(t(`seating.colours.${one}`))}
             </Text>
           </Pressable>
         ))}

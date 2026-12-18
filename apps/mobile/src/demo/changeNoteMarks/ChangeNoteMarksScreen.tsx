@@ -1,18 +1,11 @@
-import { channelWord, conversationNoticeNotSentKey } from '@soirely/domain';
 import { useMemo, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  type TextLayoutEvent,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DeliveryMark, MessageGlyph } from '../../components/MessageMarks.tsx';
+import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { Text } from '../../components/Text.tsx';
+import { NoticeStatus } from '../../components/messages/NoticeStatus.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NavBar } from '../DemoScreen.tsx';
@@ -34,9 +27,6 @@ export interface ChangeNoteMarksStart {
   channels: NoteChannels;
   seen: boolean;
 }
-
-const LINE = 13 * 1.45;
-const MARK = 14;
 
 /** Sample data: the change's subject is the note's first line, as the conversation reads it. */
 const SUBJECT: Record<NoteLanguage, string> = {
@@ -158,6 +148,8 @@ function ChangeNote({
               key={delivery.channel}
               delivery={delivery}
               language={language}
+              alignWithFirstLine
+              testID={`demo.changeNoteMarks.status.${delivery.channel}`}
               onLines={(count) => onLines(delivery.channel, count)}
             />
           ))}
@@ -168,58 +160,6 @@ function ChangeNote({
           </Text>
         </View>
       </View>
-    </View>
-  );
-}
-
-/** The mark in a box as tall as the first line the words draw at this text size, the words in the rest of the row: a wrapped result continues under its words, never under the mark. */
-function NoticeStatus({
-  delivery,
-  language,
-  onLines,
-}: {
-  delivery: NoteDelivery;
-  language: NoteLanguage;
-  onLines: (count: number) => void;
-}) {
-  const { t } = useTranslation();
-  const [firstLine, setFirstLine] = useState(LINE);
-  const off = delivery.state === 'not_sent';
-  const state = off
-    ? t(`eventMessages.${conversationNoticeNotSentKey(delivery, false)}`, {
-        language: t(`languageNamesInSentence.${language}`),
-      })
-    : t('eventMessages.stateDelivered');
-  const words = [
-    channelWord(delivery.channel, t),
-    off ? t('eventMessages.stateNotSent') : null,
-    state,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  return (
-    <View
-      style={styles.status}
-      accessible
-      accessibilityLabel={words}
-      testID={`demo.changeNoteMarks.status.${delivery.channel}`}
-    >
-      <View style={[styles.markBox, { height: firstLine }]}>
-        <DeliveryMark mark={off ? 'notsent' : 'delivered'} side={MARK} />
-      </View>
-      <Text
-        size={13}
-        style={[styles.secondary, styles.statusWords]}
-        accessible={false}
-        onTextLayout={(event: TextLayoutEvent) => {
-          const drawn = event.nativeEvent.lines;
-          onLines(drawn.length);
-          if (drawn[0] != null && drawn[0].height > 0) setFirstLine(drawn[0].height);
-        }}
-      >
-        {words}
-      </Text>
     </View>
   );
 }
@@ -296,9 +236,6 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   grow: { flex: 1, minWidth: 0 },
-  status: { flexDirection: 'row', alignItems: 'flex-start', columnGap: 5 },
-  markBox: { justifyContent: 'center' },
-  statusWords: { flexShrink: 1, lineHeight: LINE },
   page: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   secondary: { color: tokens.colorInkSecondary },
   choices: { gap: tokens.spaceXs, width: '100%' },

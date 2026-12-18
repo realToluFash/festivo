@@ -1,6 +1,6 @@
-import { formatDay } from '@soirely/domain';
+import { formatDay, shortTimeZoneName } from '@soirely/domain';
 
-import { writtenTime, zoneName } from './clock.ts';
+import { writtenTime } from './clock.ts';
 import { PROVED_DOMAIN } from './dataControl.ts';
 import { SAMPLE } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer } from './settings.ts';
@@ -479,7 +479,7 @@ export function testedOf(
   at: Date,
   zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
 ): string {
-  return `${formatDay(at, 'en-US', zone)} at ${writtenTime(at, 'en-GB', zone)} ${zoneName(at, zone)}`;
+  return `${formatDay(at, 'en-US', zone)} at ${writtenTime(at, 'en-GB', zone)} ${shortTimeZoneName(at, zone)}`;
 }
 
 export type Standing = 'none' | 'saved' | 'on' | 'required' | 'free';

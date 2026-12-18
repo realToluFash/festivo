@@ -134,6 +134,8 @@ describe('Edit recovers a draft after a companion is erased (sc-188765)', () => 
       expect(within(asked).getByText('Amira Hassan-Ali')).toBeDefined();
       expect(within(asked).getByText('Amira N. Hassan')).toBeDefined();
       expect(within(asked).queryByText('Full name')).toBeNull();
+      expect(asked.textContent).toContain('nothing is saved until you press Save.');
+      expect(asked.textContent).not.toContain('drops your changes');
       expect(save().getAttribute('aria-disabled')).toBe('true');
 
       fireEvent.click(within(asked).getByRole('button', { name: choice }));

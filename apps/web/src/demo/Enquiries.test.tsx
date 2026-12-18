@@ -277,6 +277,12 @@ describe('Enquiries in the navigation (sc-31226)', () => {
       expect(screen.queryByRole('link', { name: /New enquiry/u })).toBeNull();
     },
   );
+
+  it('keeps the bell in the locked page title row, as the product does', async () => {
+    open('/demo/enquiries?plan=free');
+    await screen.findByText('Available on Solo');
+    expect(document.querySelector('.desk-top .desk-bell')).not.toBeNull();
+  });
 });
 
 describe('the Enquiries tabs mark the chosen one without a tick (sc-142013)', () => {

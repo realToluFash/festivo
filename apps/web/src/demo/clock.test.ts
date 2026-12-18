@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { formatTimeOfDay } from '@soirely/domain';
+import { formatTimeOfDay, shortTimeZoneName } from '@soirely/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { writtenTime, zoneName } from './clock.ts';
+import { writtenTime } from './clock.ts';
 
 const TWELVE_HOUR = /\b(AM|PM)\b|a\.m\.|p\.m\./u;
 
@@ -124,9 +124,9 @@ describe('London in winter reads GMT in every browser (sc-169213)', () => {
       },
     });
 
-    expect(zoneName('2026-12-18T23:59:00Z', 'Europe/London')).toBe('GMT');
-    expect(zoneName('2026-12-18T23:59:00Z', 'Africa/Lagos')).toBe('GMT+1');
-    expect(zoneName('2026-12-18T23:59:00Z', 'Europe/Lisbon')).toBe('GMT+0');
-    expect(zoneName('2026-12-18T23:59:00Z', 'Atlantic/Canary')).toBe('GMT+0');
+    expect(shortTimeZoneName('2026-12-18T23:59:00Z', 'Europe/London')).toBe('GMT');
+    expect(shortTimeZoneName('2026-12-18T23:59:00Z', 'Africa/Lagos')).toBe('GMT+1');
+    expect(shortTimeZoneName('2026-12-18T23:59:00Z', 'Europe/Lisbon')).toBe('GMT+0');
+    expect(shortTimeZoneName('2026-12-18T23:59:00Z', 'Atlantic/Canary')).toBe('GMT+0');
   });
 });

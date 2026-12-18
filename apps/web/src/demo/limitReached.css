@@ -218,6 +218,11 @@
     align-items: stretch;
   }
 
+  /* Stacked, the line's 16rem basis would be its height: it hugs its words, as the product's does */
+  .lr-plan > .desk-line {
+    flex: none;
+  }
+
   .lr-ask {
     align-items: stretch;
   }

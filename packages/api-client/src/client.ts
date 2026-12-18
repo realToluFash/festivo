@@ -1153,6 +1153,7 @@ export interface OrganisationEvent {
   startsAt: string;
   endsAt: string;
   timeZone: string;
+  timeZoneFallback?: true;
   /** The calendar dates in `timeZone` the event touches, at least 1; an end at 00:00 does not touch the new date (sc-98). */
   dayCount: number;
   currency: string;
@@ -1290,7 +1291,9 @@ export interface PickedAddress extends VenueAddress {
   timeZone: string | null;
 }
 
-/** What an edit sends: any of the fields, those left out keep their value (sc-3587); `hosts` is the whole list (sc-6713). */
+/** Omitted fields keep their value (sc-3587). `hosts` replaces the whole list (sc-6713).
+ * Omit `timeZone` to send either `startsAt` or `endsAt` as a UTC instant ending in `Z`.
+ * Sending a `Z` timestamp with `timeZone` returns 422. */
 export type EventChanges = Partial<NewEvent>;
 
 /** An event with its `ETag`, which an edit sends back as `If-Match`. */
@@ -10792,6 +10795,9 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
   )
     return null;
 
+  const usableZone =
+    typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : null;
+
   return {
     id: candidate.id as string,
     organisationId: candidate.organisationId as string,
@@ -10803,7 +10809,9 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
     status,
     startsAt: candidate.startsAt as string,
     endsAt: candidate.endsAt as string,
-    timeZone: typeof timeZone === 'string' && zoneOffsets(timeZone) != null ? timeZone : 'UTC',
+    ...(usableZone == null
+      ? { timeZone: 'UTC', timeZoneFallback: true }
+      : { timeZone: usableZone }),
     dayCount,
     currency: candidate.currency as string,
     cover,

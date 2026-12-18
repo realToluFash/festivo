@@ -19,7 +19,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { PAGE_TITLE, PANE_TITLE, pageTitle, paneTitle } from '../../components/topTitle.ts';
 import { Bell, Landscape, OrgPill, PortraitTop, SettingsTabBar } from './Frame.tsx';
 import { useWayBackToNone } from '../../components/wayBackToNone.ts';
-import { BandSlot, ReachBand, useBandHold, useReach } from '../bandHolds/Reach.tsx';
+import { BandSlot, useBandHold } from '../../components/OfflineScrollHold.tsx';
+import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
 
 /** A section page in B, summary first: back and the bell on top, the title, then the card and the lists. Back draws no larger than the title (sc-67471). */
 export function SummaryPage({

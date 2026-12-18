@@ -138,6 +138,17 @@ final class EventTimesRecomputeTest extends ApiTestCase
         self::assertSame(['Alpha', 'In Madrid, an hour earlier', 'Later'], $this->listed());
     }
 
+    #[Test]
+    public function aSavedInstantInTheSecondOccurrenceOfAnHourSurvivesRecompute(): void
+    {
+        $id = $this->event('Madrugada', '2027-10-31 02:30', '2027-10-31 05:00', 'Europe/Madrid');
+        self::service(Connection::class)->executeStatement("UPDATE events SET starts_at_utc = '2027-10-31 01:30:00' WHERE id = :id", ['id' => $id]);
+        self::em()->clear();
+
+        self::assertStringContainsString('Recomputed the UTC times of 0 events.', $this->recompute());
+        self::assertSame(['starts_at_utc' => '2027-10-31 01:30:00'], $this->row($id, 'starts_at_utc'));
+    }
+
     private function event(string $name, string $startsAt, string $endsAt, string $zone): string
     {
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');

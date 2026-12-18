@@ -1,5 +1,7 @@
+import { shortTimeZoneName } from '@soirely/domain';
+
 import { CLOCK, ORG, dayOf } from './dataControl.ts';
-import { writtenTime, zoneName } from './clock.ts';
+import { writtenTime } from './clock.ts';
 import { type ReaderZone } from './dataSettings.ts';
 import { SAMPLE } from './rules.ts';
 import { VIEWERS } from './settings.ts';
@@ -721,7 +723,7 @@ export function factsOf(
   lang: TypeLang = 'en',
 ): Fact[] {
   const seconds = String(new Date(entry.at).getUTCSeconds()).padStart(2, '0');
-  const stamp = `${dayOf(entry.at, locale, zone, true)} at ${timeOf(entry, locale, zone)}:${seconds} ${zoneName(entry.at, zone)}`;
+  const stamp = `${dayOf(entry.at, locale, zone, true)} at ${timeOf(entry, locale, zone)}:${seconds} ${shortTimeZoneName(entry.at, zone)}`;
   const person = PEOPLE.find((one) => one.name === entry.who);
   const who = person == null ? whoOf(entry, lang) : `${entry.who} · ${person.email}`;
   const facts: Fact[] = [

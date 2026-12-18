@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { useLater } from '../useLater.ts';
+import { Amber } from '../routes/app/events/Amber.tsx';
+import { GuestEditRecoveryPanel } from '../routes/app/events/GuestEditRecoveryPanel.tsx';
 import { type Guest, type Values, languageName, phoneShown, valuesOf } from './guests.ts';
-import { Amber, Pair, Pill } from './GuestsParts.tsx';
+import { Pair, Pill } from './GuestsParts.tsx';
 import { GW } from './guestsWords.ts';
 import { NW, needsChips } from './guestNeeds.ts';
 import { GGW, type GuestGroup, groupNameOf } from './guestGroups.ts';
@@ -151,8 +153,8 @@ export function useErasedRecovery({
     panel: (nothing: boolean): ReactNode => (
       <>
         {refusal != null && (
-          <RecoveryPanel
-            refusal={refusal}
+          <GuestEditRecoveryPanel
+            recovery={refusal}
             nothing={nothing}
             onRetry={() => {
               if (elsewhere != null) load(elsewhere);
@@ -189,7 +191,7 @@ export function useErasedRecovery({
                 </div>
               )}
             </dl>
-            <p className="gs-amber-line">{GW.conflictLine}</p>
+            <p className="gs-amber-line">{GW.erasedConflictLine}</p>
             <Pair>
               <Pill
                 label={GW.useTheirs}
@@ -212,47 +214,4 @@ export function useErasedRecovery({
       </>
     ),
   };
-}
-
-function RecoveryPanel({
-  refusal,
-  nothing,
-  onRetry,
-}: {
-  refusal: Refusal;
-  nothing: boolean;
-  onRetry: () => void;
-}) {
-  const failed = refusal.at === 'failed';
-  const title =
-    refusal.at === 'loading' ? GW.erasedLoading : failed ? GW.erasedLoadFailed : GW.erasedRecovered;
-  const lines =
-    refusal.at === 'loading'
-      ? []
-      : failed
-        ? [GW.erasedLoadFailedLine]
-        : [
-            nothing ? GW.erasedNothing : GW.erasedRecoveredLine,
-            ...(refusal.dropped && !nothing ? [GW.erasedDropped] : []),
-          ];
-
-  return (
-    <Amber
-      title={title}
-      focusKey="recovery"
-      role={failed ? 'alert' : 'status'}
-      busy={refusal.at === 'loading'}
-    >
-      {lines.map((line) => (
-        <p key={line} className="gs-amber-line">
-          {line}
-        </p>
-      ))}
-      {failed && (
-        <Pair>
-          <Pill label={GW.tryAgain} onClick={onRetry} />
-        </Pair>
-      )}
-    </Amber>
-  );
 }

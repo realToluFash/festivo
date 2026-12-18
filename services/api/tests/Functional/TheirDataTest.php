@@ -430,6 +430,47 @@ final class TheirDataTest extends ApiTestCase
     }
 
     #[Test]
+    public function editingAnInvitationKeepsAnErasedPlaceEvenWhenAnotherPlaceIsRemoved(): void
+    {
+        $holder = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null, ['Obi Okonkwo', 'Bisi Adewale']);
+        $places = Type\vec(Type\shape(['id' => Type\string()], true))->coerce($this->details($this->wedding, $holder)['companions'] ?? null);
+        $erased = $places[1]['id'];
+        $path = '/api/events/' . $this->wedding . '/guests/' . $holder;
+        $tag = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotNull($tag);
+
+        $this->as($this->owner, 'POST', $this->path() . '/erasures', ['guest' => $erased, 'records' => $this->ids($this->page('guest', $erased))]);
+        self::assertSame(202, $this->statusCode(), Json\encode($this->last()));
+
+        $headers = [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create(self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user')),
+            'HTTP_IF_MATCH' => $tag,
+        ];
+        $this->client->request('PUT', $path, server: $headers, content: Json\encode([
+            'fullName' => 'Adaeze N. Okonkwo',
+            'email' => self::EMAIL,
+            'companions' => [['id' => $places[0]['id'], 'fullName' => 'Obi Okonkwo']],
+            'erasedCompanionIds' => [],
+        ]));
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('guest_erased', $this->code());
+        self::assertSame(self::ADAEZE, $this->details($this->wedding, $holder)['fullName'] ?? null);
+
+        $this->client->request('PUT', $path, server: $headers, content: Json\encode([
+            'fullName' => 'Adaeze N. Okonkwo',
+            'email' => self::EMAIL,
+            'companions' => [['id' => $erased]],
+            'erasedCompanionIds' => [$erased],
+        ]));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $saved = $this->details($this->wedding, $holder);
+        $remaining = Type\vec(Type\shape(['id' => Type\string(), 'erased' => Type\bool()], true))->coerce($saved['companions'] ?? null);
+        self::assertSame([[$erased, true]], Vec\map($remaining, static fn (array $one): array => [$one['id'], $one['erased']]));
+        self::assertSame('Adaeze N. Okonkwo', $saved['fullName'] ?? null);
+    }
+
+    #[Test]
     public function anActionOnManyGuestsLeavesAnErasedGuestOutAndStillActsOnTheRest(): void
     {
         $group = Type\shape(['id' => Type\string()], true)->coerce($this->as($this->owner, 'POST', '/api/events/' . $this->wedding . '/guest-groups', ['name' => 'Bride’s family'])['group'] ?? null)['id'];
