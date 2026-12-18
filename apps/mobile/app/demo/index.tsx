@@ -22,6 +22,7 @@ import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.t
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
 import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeNoteMarksBoards.ts';
+import { GROWING_FIELD_BOARDS } from '../../src/demo/growingField/GrowingFieldBoards.ts';
 import { DATA_BOARDS } from '../../src/demo/settings/DataBoards.ts';
 import { PLAN_BOARDS } from '../../src/demo/settings/PlanModel.ts';
 import { SSO_BOARDS } from '../../src/demo/settings/SingleSignOnBoards.ts';
@@ -106,6 +107,7 @@ import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { isToState } from '../../src/demo/messages/ToAudience.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
 import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
+import { COPY_CUT_BOARDS } from '../../src/demo/messages/CopyCut.ts';
 import { isBeforeSentState } from '../../src/demo/messages/BeforeSent.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
@@ -3269,10 +3271,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: AUTO_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'Automatic messages with the copy cut: one line each, the rest in an info tip (sc-190495) · phone, tablet portrait and landscape',
+    boards: COPY_CUT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Before you come: who it reached (sc-4329) · phone, tablet portrait and landscape',
     boards: MESSAGES_BOARDS.filter(({ state }) => isBeforeSentState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
     ),
+  },
+  {
+    page: 'Growing text fields centre one line (sc-190498) · phone, tablet portrait and landscape',
+    boards: GROWING_FIELD_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'A change note’s delivery marks beside their words when they wrap (sc-189078)',

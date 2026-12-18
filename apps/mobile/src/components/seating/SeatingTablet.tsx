@@ -20,6 +20,7 @@ import {
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -54,8 +55,9 @@ import { PaneTitleRow } from '../PaneTitleRow.tsx';
 import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatCard.tsx';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
-import { putKeysAway, useKeyboardTop } from '../keyboardWatch.ts';
+import { putKeysAway, useKeyboardTop, useKeysCover } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
+import { useWindowOrigin } from '../Screen.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
@@ -72,6 +74,7 @@ import { SeatingMiniMap } from './SeatingMiniMap.tsx';
 import { SeatingPeopleList, SeatingPresence } from './SeatingPresence.tsx';
 import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
+import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
@@ -212,6 +215,16 @@ export function SeatingTablet({
     onAdded: () => onTab('arrange'),
   });
   const keysTop = useKeyboardTop();
+  const panelBox = useRef<ViewInstance>(null);
+  const canDockSection =
+    Platform.OS === 'ios' &&
+    kind === 'tabletLandscape' &&
+    plan != null &&
+    tab === 'arrange' &&
+    manages &&
+    arrange.shows.kind === 'sectionAdd';
+  const keys = useKeysCover(panelBox, useWindowOrigin(), { on: canDockSection });
+  const sectionDocked = canDockSection && keys.cover > 0;
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
@@ -473,68 +486,85 @@ export function SeatingTablet({
     </View>
   );
 
-  const panel = (
-    <View style={styles.panelGap}>
-      {plan != null && manages && (
-        <SeatingSegments
-          items={[
-            { key: 'arrange', label: t('seating.arrangeTab') },
-            { key: 'seat', label: t('seating.seatBlock') },
-          ]}
-          on={tab}
-          onPick={(next) => {
-            onTab(next);
-            arrange.choose(null);
-          }}
-          testID="seating.tab"
+  const panelTabs = plan != null && manages && (
+    <SeatingSegments
+      items={[
+        { key: 'arrange', label: t('seating.arrangeTab') },
+        { key: 'seat', label: t('seating.seatBlock') },
+      ]}
+      on={tab}
+      onPick={(next) => {
+        onTab(next);
+        arrange.choose(null);
+      }}
+      testID="seating.tab"
+    />
+  );
+  const layoutSection = (headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => (
+    <SeatingSidePanel
+      testID="seating.sidePanel"
+      dock={sectionDocked ? { colourField, buttons, keyboardCover: keys.cover } : undefined}
+    >
+      <View style={styles.panelGap}>
+        {panelTabs}
+        {headAndName}
+        {!sectionDocked && colourField}
+        {!sectionDocked && buttons}
+      </View>
+    </SeatingSidePanel>
+  );
+  const panelBody =
+    plan == null ? (
+      picking ? (
+        <LayoutsPanel
+          pick={pick}
+          system={seating.measurementSystem}
+          upright={kind !== 'tabletLandscape'}
+          offline={offline}
+          onClose={() => setPicking(false)}
         />
-      )}
-      {plan == null ? (
-        picking ? (
-          <LayoutsPanel
-            pick={pick}
-            system={seating.measurementSystem}
-            upright={kind !== 'tabletLandscape'}
-            offline={offline}
-            onClose={() => setPicking(false)}
-          />
-        ) : starting ? (
-          <StartForm
-            event={event}
-            seating={seating}
-            off={offline}
-            onStarted={(now) => {
-              adopt(now);
-              setStarting(false);
-            }}
-          />
-        ) : null
-      ) : tab === 'arrange' && manages ? (
-        <SeatingArrangePanel
-          key={arrange.chosen ?? 'room'}
+      ) : starting ? (
+        <StartForm
           event={event}
           seating={seating}
-          plan={plan}
-          arrange={arrange}
-          editable={editable}
-          refused={refused}
-          colleagues={presence.rings}
-          onMark={onMark}
-          onDeletePlan={() => setDeleting(true)}
+          off={offline}
+          onStarted={(now) => {
+            adopt(now);
+            setStarting(false);
+          }}
         />
-      ) : (
-        <SeatingTray
-          plan={plan}
-          open
-          fixed
-          filter={filter}
-          picked={party?.lead.id ?? null}
-          readOnly={!editable}
-          onOpen={() => undefined}
-          onFilter={onFilter}
-          onPick={onPick}
-        />
-      )}
+      ) : null
+    ) : tab === 'arrange' && manages ? (
+      <SeatingArrangePanel
+        key={arrange.chosen ?? 'room'}
+        event={event}
+        seating={seating}
+        plan={plan}
+        arrange={arrange}
+        editable={editable}
+        refused={refused}
+        colleagues={presence.rings}
+        onMark={onMark}
+        onDeletePlan={() => setDeleting(true)}
+        layoutSection={canDockSection ? layoutSection : undefined}
+      />
+    ) : (
+      <SeatingTray
+        plan={plan}
+        open
+        fixed
+        filter={filter}
+        picked={party?.lead.id ?? null}
+        readOnly={!editable}
+        onOpen={() => undefined}
+        onFilter={onFilter}
+        onPick={onPick}
+      />
+    );
+  const panel = (
+    <View style={styles.panelGap}>
+      {panelTabs}
+      {panelBody}
     </View>
   );
 
@@ -620,15 +650,13 @@ export function SeatingTablet({
         <View style={styles.side}>
           {roomArea(styles.grow)}
           {!cardOnly && (
-            <ScrollView
-              style={styles.panel}
-              contentContainerStyle={styles.panelInside}
-              testID="seating.sidePanel"
-              keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets
-            >
-              {panel}
-            </ScrollView>
+            <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
+              {canDockSection ? (
+                panelBody
+              ) : (
+                <SeatingSidePanel testID="seating.sidePanel">{panel}</SeatingSidePanel>
+              )}
+            </View>
           )}
         </View>
         {deleteAsk}
@@ -1412,7 +1440,6 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: tokens.colorBorder,
   },
-  panelInside: { padding: tokens.spaceXl, paddingBottom: tokens.space6xl * 2 },
   panelGap: { gap: 14 },
   upright: { gap: 14 },
   uprightRoom: {
