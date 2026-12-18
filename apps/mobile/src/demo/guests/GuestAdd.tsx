@@ -77,6 +77,7 @@ import {
   type CheckAnswer,
   type SaveCheck,
   afterAnswer,
+  cancelAsk,
   checkStartOf,
   confirmedGuest,
   holds,
@@ -421,20 +422,34 @@ export function AddGuest({
     needs: JSON.stringify(needs) !== JSON.stringify(NO_NEEDS),
     group: group.name != null,
   });
-  const discard: AskProps | null = discarding
-    ? {
-        title: W.discardTitle,
-        line: say.discardLine(name.trim()),
-        keep: { label: W.keepEditing, testID: 'guests.add.keep' },
-        confirm: { label: W.discardChanges, removes: true, testID: 'guests.add.discard' },
-        onKeep: () => setDiscarding(false),
-        onConfirm: () => {
-          setDiscarding(false);
-          onClose();
-        },
-        width: ASK_WIDTH,
-      }
-    : null;
+  const asks = cancelAsk(held, changed);
+  const discard: AskProps | null = !discarding
+    ? null
+    : asks === 'leaveHeld'
+      ? {
+          title: W.leaveHeldTitle,
+          line: say.leaveHeldLine(sent?.name ?? name.trim()),
+          keep: { label: W.stay, testID: 'guests.add.stay' },
+          confirm: { label: W.leave, testID: 'guests.add.leave' },
+          onKeep: () => setDiscarding(false),
+          onConfirm: () => {
+            setDiscarding(false);
+            onClose();
+          },
+          width: ASK_WIDTH,
+        }
+      : {
+          title: W.discardTitle,
+          line: say.discardLine(name.trim()),
+          keep: { label: W.keepEditing, testID: 'guests.add.keep' },
+          confirm: { label: W.discardChanges, removes: true, testID: 'guests.add.discard' },
+          onKeep: () => setDiscarding(false),
+          onConfirm: () => {
+            setDiscarding(false);
+            onClose();
+          },
+          width: ASK_WIDTH,
+        };
 
   return (
     <FocusedScreen
@@ -442,7 +457,7 @@ export function AddGuest({
       title={W.addGuest}
       verb={{ label: W.addGuest, on: !held, onPress: () => add(), testID: 'guests.add.do' }}
       waits={check === 'checking' || check === 'resending'}
-      onCancel={() => (changed ? setDiscarding(true) : onClose())}
+      onCancel={() => (asks == null ? onClose() : setDiscarding(true))}
       cancelTestID="guests.add.cancel"
       opener={opener}
       ask={discard}

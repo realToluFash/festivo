@@ -4,6 +4,7 @@ import {
   ADD_CHECK_STATES,
   ADD_CONFIRMED_STATES,
   afterAnswer,
+  cancelAsk,
   checkStartOf,
   confirmedOf,
   holds,
@@ -51,5 +52,18 @@ describe('Add guest when its answer was lost (sc-190497)', () => {
     expect(once).toHaveLength(GUESTS.length + 1);
     expect(once.filter((g) => g.name === 'Marta Silva')).toHaveLength(2);
     expect(confirmedOf('addConfirmed')?.companions).toHaveLength(2);
+  });
+
+  it('never asks to discard on Cancel while the submission is held, whatever is in the fields', () => {
+    for (const state of ['addChecking', 'addUnconfirmed', 'addUnconfirmedNoResend']) {
+      const start = checkStartOf(state);
+      expect(start).not.toBeNull();
+      const held = holds(start?.check ?? null);
+      expect(held).toBe(true);
+      expect(cancelAsk(held, true)).toBe('leaveHeld');
+      expect(cancelAsk(held, false)).toBe('leaveHeld');
+    }
+    expect(cancelAsk(holds(null), true)).toBe('discard');
+    expect(cancelAsk(holds(null), false)).toBeNull();
   });
 });

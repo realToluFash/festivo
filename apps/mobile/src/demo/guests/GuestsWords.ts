@@ -160,6 +160,9 @@ export const W = {
     'Your details are kept. Check again before you add anyone, so nobody is added twice.',
   sendAgainLine: 'Send again sends these same details once. If they were added, nothing changes.',
   whatYouSent: 'What you sent',
+  leaveHeldTitle: 'Leave before it is confirmed?',
+  stay: 'Stay',
+  leave: 'Leave',
   checkDemoTitle: 'Demo only: how Soirely answers',
   answerAdded: 'It was added',
   answerRefused: 'It was refused',
@@ -418,6 +421,8 @@ export const say = {
   checking: (name: string) => `Checking whether ${name} was added…`,
   sendingAgain: (name: string) => `Sending ${name} again…`,
   unconfirmed: (name: string) => `Could not confirm whether ${name} was added`,
+  leaveHeldLine: (name: string) =>
+    `Soirely could not confirm whether ${name} was added. Look for them on Guests before you add them again.`,
   tooShort: (country: string) =>
     `That number looks too short for ${country}. Check it and try again.`,
   tooLong: (country: string) =>

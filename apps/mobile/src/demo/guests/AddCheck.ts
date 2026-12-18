@@ -64,6 +64,12 @@ export function checkStartOf(state: string | null): CheckStart | null {
 export const holds = (check: SaveCheck | null): boolean =>
   check === 'checking' || check === 'resending' || check === 'unconfirmed';
 
+/** What Cancel asks: while the submission is held it never asks to discard, since that would say it was not saved. */
+export function cancelAsk(held: boolean, changed: boolean): 'leaveHeld' | 'discard' | null {
+  if (held) return 'leaveHeld';
+  return changed ? 'discard' : null;
+}
+
 /** An answer decides the next step; no answer leaves it unconfirmed and never says it was not added. */
 export function afterAnswer(answer: CheckAnswer): 'confirmed' | SaveCheck {
   if (answer === 'added') return 'confirmed';
