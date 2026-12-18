@@ -1,0 +1,35 @@
+# sc-147449 (qa1): open Seating's assistant and read the message after Accept or Accept all with its Undo, scrolled into view. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.done
+- takeScreenshot: ${SHOT}-receipt
+- swipe:
+    start: 50%, 22%
+    end: 50%, 85%
+    duration: 1500
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-receipt-up
