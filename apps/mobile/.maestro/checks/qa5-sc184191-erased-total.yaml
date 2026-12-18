@@ -1,4 +1,4 @@
-# sc-184191: the app's guest list still shows the total number of companion places for a household whose companions were erased. Needs ${METRO_URL}, ${EVENT_ID} an event with an erased household of three, ${HOLDER} the holder's full name as the row shows it.
+# sc-184191: the app's guest list still shows the total number of companion places for a household whose companions were erased. Needs ${METRO_URL}, ${EVENT_ID} an event with an erased household of three, ${HOLDER} the holder's full name as the row shows it, a plain name with no regex characters such as ( + . and not "Erased guest".
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
