@@ -64,6 +64,7 @@ const nothing = () => null;
 const labelled = host((props) => props.label);
 
 vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
   Pressable: host(),
   ScrollView: host(),
   View: LaidOut,
@@ -129,6 +130,7 @@ vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../keyboardWatch.ts', () => ({
   putKeysAway: seen.keysAway,
   useKeyboardTop: () => null,
+  useKeysCover: () => ({ cover: 0, measure: () => undefined }),
 }));
 vi.mock('../Text.tsx', () => ({ Text: host() }));
 vi.mock('../Title.tsx', () => ({ BodyTitle: host() }));
@@ -136,7 +138,7 @@ vi.mock('../topTitle.ts', () => ({ PAGE_TITLE: 30, pageTitle: {} }));
 vi.mock('../bodyEdges.ts', () => ({ bodyEdges: () => [] }));
 vi.mock('../Events.tsx', () => ({ EventsFailed: nothing }));
 vi.mock('../FrameOverlay.tsx', () => ({ OverTabs: host() }));
-vi.mock('../Screen.tsx', () => ({ Screen: host(), SETTLED_MS: 0 }));
+vi.mock('../Screen.tsx', () => ({ Screen: host(), SETTLED_MS: 0, useWindowOrigin: () => 0 }));
 vi.mock('../screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => undefined }));
 vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
