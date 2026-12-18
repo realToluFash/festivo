@@ -4417,6 +4417,17 @@
     "saving": "Guardando…",
     "saved": "Cambios guardados",
     "notSaved": "No se ha guardado. No se ha cambiado nada. Vuelva a intentarlo.",
+    "erasureRecovery": {
+      "conflictLine": "«Usar la guardada» pone la versión guardada de los campos indicados en el formulario. «Mantener la mía» conserva su versión. Sus demás cambios siguen en el formulario. Para guardar los cambios, pulse «Guardar».",
+      "loading": "No se han guardado los cambios. Se borraron los datos de un acompañante mientras editaba. Se está cargando la versión más reciente de este invitado.",
+      "recovered": "No se han guardado los cambios. Se borraron los datos de un acompañante mientras editaba.",
+      "recoveredLine": "Esta es la versión más reciente de este invitado y conserva sus demás cambios. Revíselos y pulse Guardar.",
+      "dropped": "No se conservaron los cambios de la plaza del acompañante cuyos datos se borraron. La plaza sigue contando en el total.",
+      "nothing": "Todas sus modificaciones eran de la plaza del acompañante cuyos datos se borraron. No queda nada por guardar.",
+      "failed": "No se han guardado los cambios y no se ha podido cargar la versión más reciente de este invitado.",
+      "failedLine": "Se borraron los datos de un acompañante mientras editaba. Sus cambios se conservan y Guardar no estará disponible hasta que se cargue la versión más reciente.",
+      "placesWait": "Las plazas para acompañantes volverán a aparecer cuando se cargue la versión más reciente."
+    },
     "keepsLink": "Aunque cambie el correo electrónico o el número de móvil, el enlace de invitación sigue siendo el mismo.",
     "languageNotSet": "Sin definir",
     "languageHint": "La página del invitado se abre en el idioma del navegador si Soirely lo ofrece; si no, en este. Los mensajes usan este idioma. Con «Sin definir», ambos usan el idioma de su organización.",

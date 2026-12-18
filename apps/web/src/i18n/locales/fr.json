@@ -4417,6 +4417,17 @@
     "saving": "Enregistrement…",
     "saved": "Modifications enregistrées",
     "notSaved": "Non enregistré. Rien n’a été modifié. Réessayez.",
+    "erasureRecovery": {
+      "conflictLine": "« Prendre la sienne » reprend sa version des champs affichés dans le formulaire. « Garder la mienne » conserve votre version. Vos autres modifications restent dans le formulaire. Pour enregistrer vos modifications, cliquez sur « Enregistrer ».",
+      "loading": "Modifications non enregistrées. Les données d’une personne accompagnante ont été effacées pendant la modification. Chargement de la dernière version de cette fiche.",
+      "recovered": "Modifications non enregistrées. Les données d’une personne accompagnante ont été effacées pendant la modification.",
+      "recoveredLine": "Voici la dernière version de cette fiche, avec vos autres modifications. Vérifiez-les, puis cliquez sur Enregistrer.",
+      "dropped": "Les modifications apportées à la place de la personne dont les données ont été effacées ont été écartées. Cette place compte toujours dans le total.",
+      "nothing": "Toutes vos modifications concernaient la place de la personne dont les données ont été effacées. Il ne reste rien à enregistrer.",
+      "failed": "Modifications non enregistrées. La dernière version de cette fiche n’a pas pu être chargée.",
+      "failedLine": "Les données d’une personne accompagnante ont été effacées pendant la modification. Vos modifications sont conservées. Le bouton Enregistrer sera disponible une fois la dernière version chargée.",
+      "placesWait": "Les places pour les accompagnants réapparaîtront une fois la dernière version chargée."
+    },
     "keepsLink": "Si vous modifiez l’adresse e-mail ou le numéro de portable, le lien d’invitation reste le même.",
     "languageNotSet": "Non défini",
     "languageHint": "La page de l’invité s’ouvre dans la langue du navigateur si Soirely la propose, sinon dans celle-ci. Les messages sont envoyés dans cette langue. Avec « Non défini », les deux suivent la langue de votre organisation.",
