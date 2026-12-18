@@ -41,12 +41,18 @@ function LoadingPane({ ready }: { ready: Promise<void> }) {
   );
 }
 
-function Desk({ ready }: { ready: Promise<void> }) {
+function Desk({
+  ready,
+  onlyIfBodyFocused = false,
+}: {
+  ready: Promise<void>;
+  onlyIfBodyFocused?: boolean;
+}) {
   const { root, focus } = useDeskFocus<HTMLDivElement>();
 
   return (
     <div ref={root}>
-      <button type="button" onClick={() => focus('heading')}>
+      <button type="button" onClick={() => focus('heading', { onlyIfBodyFocused })}>
         Update 4
       </button>
       <LoadingPane ready={ready} />
@@ -91,4 +97,27 @@ describe('useDeskFocus (sc-3937)', () => {
 
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Update 4' }));
   });
+
+  it.each([false, true])(
+    'restores deferred focus only while the body holds it (%s)',
+    async (moved) => {
+      let load = () => {};
+      const ready = new Promise<void>((resolve) => {
+        load = resolve;
+      });
+      render(<Desk ready={ready} onlyIfBodyFocused />);
+
+      const button = screen.getByRole('button', { name: 'Update 4' });
+      fireEvent.click(button);
+      if (moved) button.focus();
+
+      await act(async () => {
+        load();
+        await ready;
+      });
+
+      const heading = screen.getByRole('heading', { name: 'Update 4' });
+      expect(document.activeElement).toBe(moved ? button : heading);
+    },
+  );
 });
