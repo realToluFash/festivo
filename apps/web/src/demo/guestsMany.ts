@@ -21,10 +21,13 @@ import {
   DRAFT,
   type Guest,
   type ListView,
+  type Reply,
   WALK_IN,
   WEDDING,
+  replyByOf,
   sampleGuests,
   sorted,
+  viewOf,
 } from './guests.ts';
 import { MOST_AT_ONCE } from './guestsMark.ts';
 import { type LeftOut, nobodyWords, reminderOf } from './guestsRemind.ts';
@@ -145,6 +148,23 @@ export function shownGuests(view: ListView): string[] {
   const rows = view.kind === 'groups' ? view.groups.flatMap((group) => group.rows) : view.rows;
 
   return rows.filter((row) => row.person.companion == null).map((row) => row.person.id);
+}
+
+export const EVERY_REPLY: ReadonlySet<Reply> = new Set<Reply>([
+  'coming',
+  'notSure',
+  'noReply',
+  'notComing',
+  'notYet',
+  'held',
+  'walkIn',
+]);
+
+/** The guests' rows top to bottom as the page opens on them, so a state's result names who stays as its rows do (sc-184313). */
+function rowsOf(list: readonly Guest[], groupFilters: readonly GroupFilter[] = []): string[] {
+  return shownGuests(
+    viewOf(list, 'all', '', EVERY_REPLY, replyByOf(WEDDING), true, false, groupFilters).view,
+  );
 }
 
 /** True when the list shows rows but none of them a guest's, as on the Held tab: the note says where companions are selected. */
@@ -675,12 +695,12 @@ export function manyStart(state: ManyState): ManyStart {
         ],
       };
     case 'removed': {
-      const done = removeMany(arrived, new Set(REMOVING));
+      const done = removeMany(arrived, new Set(REMOVING), rowsOf(arrived));
 
       return { ...start, list: done.list, line: done.line, undo: done.removed };
     }
     case 'removedAll': {
-      const done = removeMany(list, new Set(list.map((one) => one.id)));
+      const done = removeMany(list, new Set(list.map((one) => one.id)), rowsOf(list));
 
       return { ...start, list: done.list, line: done.line, undo: done.removed };
     }
@@ -703,7 +723,7 @@ export function manyStart(state: ManyState): ManyStart {
     }
     case 'removedAllFiltered': {
       const work = list.filter((one) => one.group === 'g-work');
-      const done = removeMany(work, new Set(work.map((one) => one.id)));
+      const done = removeMany(work, new Set(work.map((one) => one.id)), rowsOf(work, ['g-work']));
 
       return {
         ...start,
@@ -715,7 +735,7 @@ export function manyStart(state: ManyState): ManyStart {
     }
     case 'removedFiltered': {
       const work = list.filter((one) => one.group === 'g-work').map((one) => one.id);
-      const done = removeMany(list, new Set(work));
+      const done = removeMany(list, new Set(work), rowsOf(list, ['g-work']));
 
       return {
         ...start,
@@ -740,7 +760,7 @@ export function manyStart(state: ManyState): ManyStart {
       };
     case 'nothingRemovedTwelve': {
       const twelve = twelveArrived(list);
-      const done = removeMany(twelve.list, new Set(twelve.arrived));
+      const done = removeMany(twelve.list, new Set(twelve.arrived), rowsOf(twelve.list));
 
       return { ...start, list: twelve.list, selected: twelve.arrived, line: done.line };
     }
@@ -753,7 +773,7 @@ export function manyStart(state: ManyState): ManyStart {
           .slice(0, 4)
           .map((one) => one.id),
       ];
-      const done = removeMany(twelve.list, new Set(picked));
+      const done = removeMany(twelve.list, new Set(picked), rowsOf(twelve.list));
 
       return { ...start, list: done.list, line: done.line, undo: done.removed };
     }
