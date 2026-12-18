@@ -37,7 +37,7 @@ node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the
 
 `said` prints nothing until TalkBack logs its speech, which it does not at its default level.
 Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
-level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` opens it.
+level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` does it.
 
 Expo Go has none of the app's own native modules (`apps/mobile/modules`), so there the app cannot
 tell where TalkBack's focus is and never moves it off a control that goes, such as the send
@@ -230,10 +230,17 @@ then `qa-env serve` again, which points the app at the proxy while it runs, and 
 (`sc134695-*.yaml` do).
 A check that needs each of several requests answered its own way queues them with
 `GET ${QA_API_URL}/__qa/holds/<spec,…>`, one spec per matching request in turn: `<ms>` forwards it at once
-and holds the response, `pre<ms>` holds it before forwarding, `drop` never forwards or answers it;
+and holds the response, `pre<ms>` holds it before forwarding, `held` forwards it and holds the
+response until `GET ${QA_API_URL}/__qa/release`, `status:<code>` answers it with that status itself,
+`drop` never forwards or answers it;
 once the queue is used up the proxy holds as before, and `/__qa/holds/` empties it (the
 `onFlowComplete` of `checks/qa1-sc182335-*.yaml` does). `GET ${QA_API_URL}/__qa/sleep/<ms>` answers
 after that long without asking the API, for a check to wait while a request is held.
+`GET ${QA_API_URL}/__qa/reads/<status:<code>|drop|off>` fails the GETs matching `--reads <regex>`
+(the event's messages and conversations by default) only while a request the queue held or
+dropped is still open, and forwards them otherwise, for a reread that cannot reach Soirely. `GET ${QA_API_URL}/__qa/reset` puts the mode, the queue and the reads
+back and releases what is held, and is what a check calls at its start and in its `onFlowComplete`
+(`checks/qa1-sc185392-*.yaml` do).
 
 A check whose screen needs data a fresh stack does not seed (no trays on the Service floor) runs with
 `QA_API_URL` pointed at
