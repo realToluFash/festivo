@@ -251,6 +251,33 @@ export const W = {
 
 export type { ReplyKind };
 
+/** sc-1291, sc-46343 and sc-187551: where a dated reply came from; none is the guest's page itself. */
+export type ReplyVia =
+  | 'emailLink'
+  | 'whatsAppButton'
+  | 'whatsAppLink'
+  | 'whatsAppReminderButton'
+  | 'whatsAppReminderLink';
+
+/** sc-187551: the reply row in Spanish, the longest of the four translations of its dated source. */
+export const SAY_ES = {
+  reply: {
+    coming: 'Viene',
+    maybe: 'Por confirmar',
+    notcoming: 'No viene',
+    held: 'En espera',
+    noreply: 'Sin respuesta',
+    notyet: 'Sin invitar',
+    walkin: 'En la puerta',
+  } satisfies Record<ReplyKind | 'walkin', string>,
+  repliedOn: (date: string) => `respondió el ${date}`,
+  emailLink: 'desde el enlace del correo',
+  whatsAppButton: 'desde el botón de WhatsApp',
+  whatsAppLink: 'desde el enlace de WhatsApp',
+  whatsAppReminderButton: 'desde el botón del recordatorio de WhatsApp',
+  whatsAppReminderLink: 'desde el enlace del recordatorio de WhatsApp',
+};
+
 /** One word for one state, on the row, the group, the filter, the tag and the counts: the guest's own (pm, 7 Nov). */
 export const REPLY_WORD: Record<ReplyKind | 'walkin', string> = {
   coming: 'Coming',
@@ -305,6 +332,8 @@ export const say = {
   emailLink: 'from the email link',
   whatsAppButton: 'from the WhatsApp button',
   whatsAppLink: 'from the WhatsApp link',
+  whatsAppReminderButton: 'from the WhatsApp reminder button',
+  whatsAppReminderLink: 'from the WhatsApp reminder link',
   askedBy: (date: string) => `asked to decide by ${date}`,
   willBeAskedAgain: (date: string) => `will be asked again ${date}`,
   askedAgain: (date: string) => `asked again ${date}`,

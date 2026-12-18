@@ -237,6 +237,22 @@ const GUESTS: Record<GuestsState, Board> = {
     'where a reply came from: WhatsApp',
     'sc-46343: Kwame Mensah from the WhatsApp button, his first tap starting his conversation; Sophie Laurent from the WhatsApp link',
   ],
+  replyFromReminderButton: [
+    'where a reply came from: the WhatsApp reminder button',
+    'sc-187551: Kwame Mensah, Not coming · replied Nov 3 · from the WhatsApp reminder button',
+  ],
+  replyFromReminderLink: [
+    'where a reply came from: the WhatsApp reminder link',
+    'sc-187551: Sophie Laurent, Coming sent after the reminder’s Yes link · from the WhatsApp reminder link',
+  ],
+  replyFromReminderButtonEs: [
+    'the WhatsApp reminder button, in Spanish',
+    'sc-187551: No viene · respondió el 3 nov · desde el botón del recordatorio de WhatsApp, as it wraps',
+  ],
+  replyFromReminderLinkEs: [
+    'the WhatsApp reminder link, in Spanish',
+    'sc-187551: Viene · respondió el 12 oct · desde el enlace del recordatorio de WhatsApp, as it wraps',
+  ],
   remindMaybe: [
     'no Send reminder: Not sure yet',
     'sc-155983: Chief Mrs Folasade Okonkwo-Williams replied, so her card has no Send reminder',

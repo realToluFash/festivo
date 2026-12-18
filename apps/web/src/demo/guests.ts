@@ -29,6 +29,7 @@ import { THEIR_CONVERSATIONS, type TheirConversation } from './theirConversation
 import {
   CHOICE_WORDS,
   GW,
+  REPLY_ES,
   REPLY_WORDS,
   type HowInvited,
   type HowTold,
@@ -179,8 +180,10 @@ export interface Guest {
   needs: Needs;
   /** sc-3775: the one group they are in, by id; their companions follow them. Absent is No group. */
   group?: string;
-  /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link. */
+  /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link, sc-187551 the reminder's. */
   via?: ReplyVia;
+  /** sc-187551: the reply row in Spanish, the longest translation of its dated source. */
+  replyLang?: 'es';
   /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
   receipts?: readonly Receipt[];
   /** sc-4328's fr and pt states: the rows' words at their length. */
@@ -888,8 +891,20 @@ export function invitesOn(event: SampleEvent, now: Date): boolean {
   return eventAllows(eventPhase(event, now), 'invite');
 }
 
+/** The reply row's word, in Spanish for sc-187551's longest-translation states. */
+export function replyWord(one: Guest): string {
+  return one.replyLang === 'es' ? REPLY_ES.reply[one.reply] : REPLY_WORDS[one.reply];
+}
+
+const DAY_ES = new Intl.DateTimeFormat('es', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+function spanishTail(one: Guest): string {
+  const on = REPLY_ES.repliedOn(DAY_ES.format(new Date(`${one.replied ?? ADDED.on}T12:00:00Z`)));
+  return one.via == null ? on : GW.withWord(on, REPLY_ES[one.via]);
+}
+
 export function replyLine(one: Guest, replyBy: string | null): string {
-  const word = REPLY_WORDS[one.reply];
+  const word = replyWord(one);
 
   switch (one.reply) {
     case 'noReply':
@@ -904,6 +919,7 @@ export function replyLine(one: Guest, replyBy: string | null): string {
 }
 
 export function replyTail(one: Guest, replyBy: string | null): string {
+  if (one.replyLang === 'es') return spanishTail(one);
   if (one.recorded != null)
     return GW.recordedOn(
       one.recorded.by ?? READER,
@@ -1954,7 +1970,29 @@ function everyoneReplied(list: readonly Guest[]): Guest[] {
   );
 }
 
-export type ReplyVia = 'emailLink' | 'whatsAppButton' | 'whatsAppLink';
+export type ReplyVia =
+  | 'emailLink'
+  | 'whatsAppButton'
+  | 'whatsAppLink'
+  | 'whatsAppReminderButton'
+  | 'whatsAppReminderLink';
+
+/** sc-187551: Kwame's Not coming from a tap in the WhatsApp reminder; Sophie's Coming sent from the page its Yes link opened. */
+function fromReminder(list: readonly Guest[], id: 'kwame' | 'sophie', spanish: boolean): Guest[] {
+  const lang = spanish ? { replyLang: 'es' as const } : {};
+  return list.map((one) => {
+    if (one.id !== id) return one;
+    if (id === 'sophie') return { ...one, via: 'whatsAppReminderLink' as const, ...lang };
+    return {
+      ...one,
+      reply: 'notComing' as const,
+      replied: RECEIPT_TODAY,
+      receipts: [],
+      via: 'whatsAppReminderButton' as const,
+      ...lang,
+    };
+  });
+}
 
 /** sc-46343: Kwame's Not coming from a tap in the WhatsApp invitation, his first, which started his conversation; Sophie's Coming sent from the page its Yes button opened. */
 function fromWhatsApp(list: readonly Guest[]): Guest[] {
@@ -2150,6 +2188,22 @@ export const GUESTS_STATES = [
   {
     key: 'replyFromWhatsApp',
     name: 'Where a reply came from: the WhatsApp button, and the conversation it started (sc-46343)',
+  },
+  {
+    key: 'replyFromReminderButton',
+    name: 'Where a reply came from: the WhatsApp reminder button (sc-187551)',
+  },
+  {
+    key: 'replyFromReminderLink',
+    name: 'Where a reply came from: the WhatsApp reminder link, after Send my answer (sc-187551)',
+  },
+  {
+    key: 'replyFromReminderButtonEs',
+    name: 'The WhatsApp reminder button, in Spanish, the longest translation',
+  },
+  {
+    key: 'replyFromReminderLinkEs',
+    name: 'The WhatsApp reminder link, in Spanish, the longest translation',
   },
   { key: 'receiptSending', name: 'Reply received: Sending… (sc-4328)' },
   { key: 'receiptSent', name: 'Reply received: Sent, accepted with no report yet' },
@@ -2741,6 +2795,18 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
           list: fromWhatsApp(start.list),
         },
       );
+    case 'replyFromReminderButton':
+    case 'replyFromReminderButtonEs':
+      return column(guestPane('kwame'), {
+        choice: 'all',
+        list: fromReminder(start.list, 'kwame', state === 'replyFromReminderButtonEs'),
+      });
+    case 'replyFromReminderLink':
+    case 'replyFromReminderLinkEs':
+      return column(guestPane('sophie'), {
+        choice: 'all',
+        list: fromReminder(start.list, 'sophie', state === 'replyFromReminderLinkEs'),
+      });
     case 'receiptSending':
     case 'receiptSent':
     case 'receiptDelivered':
@@ -3512,6 +3578,10 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'noCompanionsWaiting',
     'replyFromLink',
     'replyFromWhatsApp',
+    'replyFromReminderButton',
+    'replyFromReminderLink',
+    'replyFromReminderButtonEs',
+    'replyFromReminderLinkEs',
     'closesToday',
     'closesLater',
     'repliesClosedLive',

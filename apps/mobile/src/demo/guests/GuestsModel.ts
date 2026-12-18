@@ -37,7 +37,7 @@ import {
 } from './GuestsSample.ts';
 import { type Change, changeLabel, changeWhen } from './ChangedSince.ts';
 import { asHouseholdReply } from './Household.ts';
-import { REPLY_WORD, type ReplyKind, W, say } from './GuestsWords.ts';
+import { REPLY_WORD, type ReplyKind, SAY_ES, W, say } from './GuestsWords.ts';
 import { hasAllergy, needsOf } from './GuestNeeds.ts';
 import { EXPORT_STATES } from './GuestExportModel.ts';
 import { withOptOuts } from './OptOuts.ts';
@@ -148,6 +148,10 @@ export const GUEST_STATES = [
   'askAgainWont',
   'replyFromLink',
   'replyFromWhatsApp',
+  'replyFromReminderButton',
+  'replyFromReminderLink',
+  'replyFromReminderButtonEs',
+  'replyFromReminderLinkEs',
   'receiptSending',
   'receiptSent',
   'receiptDelivered',
@@ -805,6 +809,7 @@ export function replyParts(
   replyBy: string | null,
   short = false,
 ): { word: string; detail: string | null } {
+  if (g.replyLang === 'es' && g.when != null) return spanishReply(g);
   const word = REPLY_WORD[g.kind];
   if (g.kind === 'walkin') return { word, detail: say.arrivedTime(g.arrived ?? '') };
   if (g.recorded != null && g.kind !== 'noreply' && g.kind !== 'notyet')
@@ -822,6 +827,13 @@ export function replyParts(
   if (g.when == null) return { word, detail: null };
   const on = say.repliedOn(dayWords(g.when, locale));
   return { word, detail: g.via == null ? on : joined([on, say[g.via]]) };
+}
+
+/** sc-187551: the longest translation of a dated reply source, for the 375 pt check; the rest of the demo speaks English. */
+function spanishReply(g: SampleGuest): { word: string; detail: string } {
+  const on = SAY_ES.repliedOn(dayWords(g.when ?? TODAY, 'es'));
+  const source = g.via == null ? null : SAY_ES[g.via];
+  return { word: SAY_ES.reply[g.kind], detail: joined([on, source]) };
 }
 
 function askTail(ask: AskAgain, locale: string): string {
@@ -1600,6 +1612,23 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
         if (g.key === 'sophie') return { ...g, via: 'whatsAppLink' };
         return g;
       });
+    case 'replyFromReminderButton':
+    case 'replyFromReminderButtonEs':
+      return swap('kwame', (g) => ({
+        ...g,
+        kind: 'notcoming',
+        when: TODAY,
+        receipts: [],
+        via: 'whatsAppReminderButton',
+        ...(state === 'replyFromReminderButtonEs' ? { replyLang: 'es' as const } : {}),
+      }));
+    case 'replyFromReminderLink':
+    case 'replyFromReminderLinkEs':
+      return swap('sophie', (g) => ({
+        ...g,
+        via: 'whatsAppReminderLink',
+        ...(state === 'replyFromReminderLinkEs' ? { replyLang: 'es' as const } : {}),
+      }));
     case 'receiptSending':
     case 'receiptSent':
     case 'receiptDelivered':
@@ -1828,7 +1857,12 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'replyFromLink':
       return 'sophie';
     case 'replyFromWhatsApp':
+    case 'replyFromReminderButton':
+    case 'replyFromReminderButtonEs':
       return 'kwame';
+    case 'replyFromReminderLink':
+    case 'replyFromReminderLinkEs':
+      return 'sophie';
     case 'receiptNoEmail':
     case 'conversationTold':
     case 'conversationMixed':

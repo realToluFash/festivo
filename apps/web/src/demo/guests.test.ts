@@ -879,4 +879,34 @@ describe('where a reply came from (sc-1291)', () => {
       2,
     ]);
   });
+
+  it.each([
+    [
+      'replyFromReminderButton',
+      'kwame',
+      'Not coming · replied Nov 3 · from the WhatsApp reminder button',
+    ],
+    [
+      'replyFromReminderLink',
+      'sophie',
+      'Coming · replied Oct 12 · from the WhatsApp reminder link',
+    ],
+    [
+      'replyFromReminderButtonEs',
+      'kwame',
+      'No viene · respondió el 3 nov · desde el botón del recordatorio de WhatsApp',
+    ],
+    [
+      'replyFromReminderLinkEs',
+      'sophie',
+      'Viene · respondió el 12 oct · desde el enlace del recordatorio de WhatsApp',
+    ],
+  ] as const)('%s opens %s on the WhatsApp reminder’s source (sc-187551)', (state, id, said) => {
+    const { list, pane } = guestsStart(state, new URLSearchParams());
+    const one = list.find((guest) => guest.id === id);
+    if (one == null) throw new Error(id);
+
+    expect(replyLine(one, '2026-11-04')).toBe(said);
+    expect(pane.kind === 'guest' ? pane.id : null).toBe(id);
+  });
 });

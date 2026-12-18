@@ -1,7 +1,7 @@
 import { LOCALES } from '@soirely/domain';
 
 import { type Needs, needsOf } from './GuestNeeds.ts';
-import type { ReplyKind } from './GuestsWords.ts';
+import type { ReplyKind, ReplyVia } from './GuestsWords.ts';
 import { RAISED } from '../limitReached/limitRules.ts';
 import type { OptOuts } from './OptOuts.ts';
 import type { WhatsAppConsent } from './WhatsAppConsent.ts';
@@ -92,8 +92,10 @@ export interface SampleGuest {
   group?: string | null;
   /** sc-5519: their needs (sc-3777), seen only with guests.manage; none is None recorded. */
   needs?: Needs;
-  /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link. */
-  via?: 'emailLink' | 'whatsAppButton' | 'whatsAppLink';
+  /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link, sc-187551 the reminder's. */
+  via?: ReplyVia;
+  /** sc-187551: the reply row in Spanish, the longest translation of its dated source. */
+  replyLang?: 'es';
   /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
   receipts?: readonly Receipt[];
   receiptLang?: RowLang;
