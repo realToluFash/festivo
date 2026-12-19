@@ -216,7 +216,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(noticeCaseOf('noticeAskLimited')?.ask).toBe('limited');
   });
 
-  it('names the number Change guest moves only with guests.manage (#193550)', () => {
+  it('names the number Change guest moves only with guests.manage (#193541)', () => {
     const shared = noticeCaseOf('sharedNumber');
 
     expect(movedNumberOf(shared)).toBe('+44 7700 900412');
