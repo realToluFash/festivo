@@ -1,0 +1,20 @@
+# sc-131078 (qa7): the Filter menu's Hosted by demo at one size and language, the hyphenated host then the renamed host, for the side-by-side pairs. Pass SIZE and DLANG.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/filter-size?width=narrow&size=${SIZE}&lang=${DLANG}&level=hosts&picks=hyphenHost
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'demo.filterSize.menu' }, timeout: 10000 }
+- takeScreenshot: hosts-hyphen-demo
+- openLink: ${METRO_URL}/--/demo/filter-size?width=narrow&size=${SIZE}&lang=${DLANG}&level=hosts&picks=renamedHost
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil: { visible: { id: 'demo.filterSize.menu' }, timeout: 10000 }
+- takeScreenshot: hosts-renamed-demo
+- openLink: ${METRO_URL}/--/demo/filter-size?width=narrow&size=${SIZE}&lang=${DLANG}
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil: { visible: { id: 'demo.filterSize.menu' }, timeout: 10000 }
+- takeScreenshot: menu-top-demo

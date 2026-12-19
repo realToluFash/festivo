@@ -1,0 +1,29 @@
+# After push is allowed, Start now on a run-of-show item puts the card on the lock screen's list (sc-110164, sc-4333).
+# Pass -e EVENT_ID=<event> -e ITEM_ID=<run-of-show item> from the stack under test.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/night
+- extendedWaitUntil:
+    visible:
+      id: night.next
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- takeScreenshot: night-before
+- tapOn:
+    id: night.start.${ITEM_ID}
+- waitForAnimationToEnd
+- takeScreenshot: night-pressed
+- extendedWaitUntil:
+    visible:
+      id: night.done.${ITEM_ID}
+    timeout: 10000
+- takeScreenshot: night-started
+- pressKey: Lock
+- waitForAnimationToEnd
+- pressKey: Home
+- swipe:
+    start: 50%, 2%
+    end: 50%, 70%
+- waitForAnimationToEnd
+- takeScreenshot: cover-sheet

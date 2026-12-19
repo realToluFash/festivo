@@ -1,0 +1,33 @@
+# sc-37133: enquiry ${ENQ}'s consultation ${CID} in ${ORIENT}: the row with Tell {client}, the panel, then Copy message and its "Copied".
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/enquiries/${ENQ}
+- extendedWaitUntil: { visible: { id: 'enquiry\.reach|enquiry\.about' }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible:
+    {
+      element: { id: 'tell\.open\.${CID}' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- swipe: { start: '50%, 70%', end: '50%, 45%', duration: 600 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'tell\.open\.${CID}' }
+- takeScreenshot: a-row
+- tapOn: { id: 'tell\.open\.${CID}' }
+- extendedWaitUntil: { visible: { id: 'tell\.message' }, timeout: 10000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'tell\.message' }
+- takeScreenshot: b-panel
+- scrollUntilVisible:
+    {
+      element: { id: 'tell\.way\.copy' },
+      direction: DOWN,
+      timeout: 10000,
+      visibilityPercentage: 100,
+    }
+- tapOn: { id: 'tell\.way\.copy' }
+- extendedWaitUntil: { visible: 'Copied|Copiado|Copié', timeout: 10000 }
+- takeScreenshot: c-copied

@@ -1,0 +1,28 @@
+# sc-163997 (qa3): a view-only member sees the row's switch disabled. Needs ${VIEWONLY} (a live event where the signed-in account is a view-only member), ${ORIENT}, ${LAYOUT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${VIEWONLY}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersSms'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 10000
+- assertVisible:
+    id: 'auto.switch.remindersSms'
+    enabled: false
+- takeScreenshot: automatic-${LAYOUT}-viewonly-product

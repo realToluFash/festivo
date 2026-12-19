@@ -1,0 +1,170 @@
+/* sc-3994: the drafting chips, the cost line under them, and the draft card in sc-3982's panel. Colours are tokens, so a scheme recolours it. */
+
+.dm-chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin-bottom: var(--spaceMd);
+}
+
+.dm-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+}
+
+.dm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: 32px;
+  padding: var(--spaceXxs) var(--spaceMd);
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+  text-align: start;
+}
+
+.dm-chip:hover {
+  background: var(--colorInset);
+}
+
+.dm-chip > svg {
+  flex: none;
+  color: var(--colorAccent);
+}
+
+.dm-cost {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.dm-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding: var(--spaceLg);
+  border: var(--borderCard);
+  border-radius: var(--radiusInset);
+  background: var(--colorCard);
+}
+
+.dm-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  margin: 0;
+}
+
+.dm-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.dm-field > dt {
+  color: var(--colorInkSecondary);
+  font: var(--typeLabel);
+}
+
+.dm-field > dd {
+  margin: 0;
+}
+
+.dm-to {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 var(--spaceSm);
+  border-radius: var(--radiusPill);
+  background: var(--colorInset);
+  box-shadow: inset 0 0 0 1px var(--colorInsetBorder);
+  font: var(--typeSmallStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.dm-subject {
+  font: var(--typeBodyStrong);
+  overflow-wrap: anywhere;
+}
+
+.dm-text {
+  margin: 0;
+  font: var(--typeBody);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Set apart by more than colour: Insert's chip keeps its filled shape, and an edge here, as in the composer (sc-3960). */
+.dm-token {
+  box-shadow: inset 0 0 0 1px var(--colorAccentTintBorder);
+}
+
+.dm-note {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.dm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--spaceSm);
+}
+
+.dm-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceMd);
+  padding: var(--spaceSm) var(--spaceMd);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: var(--typeSmall);
+}
+
+.dm-undo > p {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+
+.dm-left {
+  display: flex;
+  gap: var(--spaceSm);
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeSmall);
+  overflow-wrap: break-word;
+}
+
+.dm-left > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--colorAttention);
+}
+
+.dm-left-label {
+  font: var(--typeSmallStrong);
+}
+
+.dm-card.is-left {
+  border-color: var(--colorAttentionBorder);
+  background: var(--colorAttentionTint);
+}
+
+.dm-gone {
+  display: flex;
+  gap: var(--spaceSm);
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.dm-gone > svg {
+  flex: none;
+}

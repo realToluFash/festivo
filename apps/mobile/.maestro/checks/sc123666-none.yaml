@@ -1,0 +1,26 @@
+# sc-123666: two letters, then zzqx: no list, no move
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=focused
+- inputText: 'Ho'
+- evalScript: ${(function(){var t=Date.now()+1800;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=two
+- eraseText: 10
+- inputText: 'zzqx'
+- evalScript: ${(function(){var t=Date.now()+2000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=zzqx
+- assertNotVisible: { id: 'eventForm\.venue\.suggestion\..*' }
