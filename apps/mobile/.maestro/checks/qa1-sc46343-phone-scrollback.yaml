@@ -1,0 +1,15 @@
+# sc-46343: on an open phone conversation, scrolls back toward its start and shoots it twice, to see it stays where the host left it. Needs ${SHOT}.
+appId: host.exp.Exponent
+---
+- swipe:
+    start: '50%, 40%'
+    end: '50%, 75%'
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible: 'Write your answer'
+- takeScreenshot: ${SHOT}-scrolledback
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: 'Write your answer'
+- takeScreenshot: ${SHOT}-scrolledback-later

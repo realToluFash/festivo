@@ -1,0 +1,20 @@
+# sc-46343: on the phone, the host's guest details name a reply from the WhatsApp button, beside the app demo's Guests replyFromWhatsApp. Needs ${EV}, ${GUEST}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests&guest=${GUEST}
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${GUEST}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: guests-phone-replyFromWhatsApp-guest-product
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=guests&state=replyFromWhatsApp
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: 'Kwame Mensah'
+- waitForAnimationToEnd
+- assertVisible: 'Kwame Mensah'
+- takeScreenshot: guests-phone-replyFromWhatsApp-guest-demo

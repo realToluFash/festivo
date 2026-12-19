@@ -1,0 +1,7 @@
+# sc-46343: taps the point ${POINT} on the phone, for opening a row the list shows there. Needs ${POINT}.
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: '${POINT}'
+- waitForAnimationToEnd:
+    timeout: 5000

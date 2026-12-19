@@ -1,0 +1,12 @@
+# sc-46343: the app demo's Messages conversation in ${STATE}, on the phone, as it opens. Needs ${STATE}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}

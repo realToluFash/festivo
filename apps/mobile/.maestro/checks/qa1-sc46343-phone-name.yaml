@@ -1,0 +1,20 @@
+# sc-46343: opens ${NAME}'s conversation from EV's Messages list on the phone by tapping the row's name, and shoots it as it opens. Needs ${EV}, ${NAME}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- scrollUntilVisible:
+    element: '${NAME}'
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: '${NAME}'
+- extendedWaitUntil:
+    visible: '{{t:eventNav.messages}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: '${NAME}'
+- takeScreenshot: ${SHOT}
