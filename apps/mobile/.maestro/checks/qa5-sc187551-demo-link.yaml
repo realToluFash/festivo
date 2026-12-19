@@ -1,0 +1,7 @@
+# sc-187551 (qa5): the app demo's replyFromReminderLink state alone, so the batch's reload remounts it (one openLink per check). Vars: METRO_URL, LAYOUT, STATE_SUFFIX (empty or Es).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=replyFromReminderLink${STATE_SUFFIX}
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: guestDetails-${LAYOUT}-replyFromReminderLink${STATE_SUFFIX}-demo
