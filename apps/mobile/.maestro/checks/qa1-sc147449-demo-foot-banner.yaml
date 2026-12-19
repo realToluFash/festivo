@@ -1,0 +1,30 @@
+# sc-147449 (qa1): the app demo's STATE at ORIENT: its top, then scrolled to the card's Accept all foot when there is one. Pass STATE, SHOT, ORIENT (PORTRAIT or LANDSCAPE_LEFT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card|seat.bar|seat.banner|assistant.sheet'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'seat.card|seat.bar|seat.banner|assistant.sheet'
+- takeScreenshot: ${SHOT}-demo-top
+- runFlow:
+    when: { visible: { id: seat.card } }
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: seat.acceptAll
+          direction: DOWN
+          centerElement: true
+          speed: 40
+          timeout: 60000
+      - waitForAnimationToEnd:
+          timeout: 2000
+      - assertVisible:
+          id: seat.acceptAll
+      - takeScreenshot: ${SHOT}-demo-foot
+- setOrientation: PORTRAIT

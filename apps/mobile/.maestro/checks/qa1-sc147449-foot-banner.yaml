@@ -1,0 +1,100 @@
+# sc-147449 (qa1): a fresh !seat proposal on a tablet: upright the card's foot (side by side) and the closed bar; on its side, closed, the inset banner over the room; then the panel open with the banner and the card's foot (stacked, Accept all over Discard). Leaves the proposal pending. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: '!seat'
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.acceptAll
+- takeScreenshot: ${SHOT}-upright-foot
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.bar
+- takeScreenshot: ${SHOT}-upright-closed
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil:
+    visible:
+      id: seat.banner
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: seat.banner
+- takeScreenshot: ${SHOT}-land-closed
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-land-open
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 60000
+- swipe:
+    start: 88%, 60%
+    end: 88%, 45%
+    duration: 800
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.acceptAll
+- takeScreenshot: ${SHOT}-land-foot
+- setOrientation: PORTRAIT

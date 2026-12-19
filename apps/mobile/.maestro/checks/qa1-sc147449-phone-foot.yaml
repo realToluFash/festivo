@@ -1,0 +1,48 @@
+# sc-147449 (qa1): a phone, a fresh !seat proposal, the sheet scrolled to the card's foot: Accept all over Discard, full width. Leaves the proposal pending. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: '!seat'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.acceptAll
+- takeScreenshot: ${SHOT}-phone-foot
