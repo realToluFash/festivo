@@ -7209,7 +7209,7 @@
       "other": "Autre"
     },
     "form": {
-      "leaveBody": "What you typed for this enquiry will be lost.",
+      "leaveBody": "Ce que vous avez saisi pour cette demande sera perdu.",
       "editEnquiry": "Modifier la demande",
       "saveEnquiry": "Enregistrer la demande",
       "saveChanges": "Enregistrer",
