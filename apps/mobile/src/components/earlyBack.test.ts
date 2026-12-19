@@ -320,18 +320,16 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
 
   it('hides the keys on the Back key before any layer hears it, and leaves Escape alone', () => {
     expect(module()).toMatch(
-      /if \(back && event\.action == KeyEvent\.ACTION_DOWN\) keysBack = keysUp\(\)\s*if \(back && keysBack\) \{/,
+      /if \(back && pressed\) keysBack = keysUp\(\)\s*if \(back && pressed && keysBack[^\n]*\n\s*if \(back && keysBack\) \{/,
     );
     expect(module().match(/.*keysBack = keysUp\(\)/g)).toEqual([
-      '      if (back && event.action == KeyEvent.ACTION_DOWN) keysBack = keysUp()',
+      '      if (back && pressed) keysBack = keysUp()',
     ]);
     expect(module()).toMatch(/val back = event\.keyCode == KeyEvent\.KEYCODE_BACK\n/);
   });
 
   it('passes on a Back whose key-down the window took before it gave up focus to leave (qa2 #192598)', () => {
-    expect(module()).toContain(
-      'if (back && event.action == KeyEvent.ACTION_DOWN) passingBack = passes() && !keysUp()',
-    );
+    expect(module()).toContain('if (back && pressed) passingBack = passes() && !keysUp()');
     expect(module()).toMatch(
       /if \(back && event\.isCanceled && passingBack && leaving\) passBack\(\)[\s\S]*if \(event\.isCanceled && \(back \|\| event\.keyCode == KeyEvent\.KEYCODE_ESCAPE\)\) return true/,
     );
@@ -343,6 +341,41 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
     expect(module()).toMatch(
       /keysAway\.isEnabled = keysUp\(\)\s*passing\.isEnabled = passes\(\)\s*passThrough\(\)/,
+    );
+  });
+
+  it('gives a page of its own window the Back that a tap leaving the page spent on the keys (qa2 #193740)', () => {
+    expect(module()).toMatch(
+      /if \(back && pressed && keysBack && event\.downTime - lastTap < LATE\) holdField\(\)/,
+    );
+    expect(module()).toMatch(/if \(held != null\) keysBackAfterTap = event\.eventTime/);
+    expect(module()).toMatch(
+      /onViewDetachedFromWindow[\s\S]*if \(SystemClock\.uptimeMillis\(\) - keysBackAfterTap < LATE\) backAgain\(\)/,
+    );
+    expect(module()).toMatch(
+      /if \(passes\(\)\) passBack\(\) else dialog\?\.onBackPressedDispatcher\?\.onBackPressed\(\)/,
+    );
+  });
+
+  it('gives a Back on at once when the tap swaps the page while the Back is held (lead, PR #7795)', () => {
+    expect(module()).toMatch(/if \(keysField !== view \|\| keysBack\) return/);
+    expect(module()).toMatch(
+      /else if \(held != null && !held\.isAttachedToWindow\) \{\s*(\/\/.*\s*)?backAgain\(\)/,
+    );
+  });
+
+  it('lets go of the held field whenever the replay window ends', () => {
+    expect(module()).toMatch(
+      /private fun forgetTap\(\) \{\s*keysBackAfterTap = NEVER\s*keysField\?\.removeOnAttachStateChangeListener\(fieldGone\)\s*keysField = null/,
+    );
+    expect(module()).toMatch(/override fun onDetachedFromWindow\(\) \{[^}]*forgetTap\(\)/);
+    expect(module()).toMatch(/if \(pressed\) forgetTap\(\)/);
+    expect(module()).toMatch(/MotionEvent\.ACTION_DOWN\) forgetTap\(\)/);
+  });
+
+  it('reads keys whose field has gone as already going', () => {
+    expect(module()).toMatch(
+      /if \(leaving\) return false[\s\S]*if \(window\.currentFocus\?\.onCheckIsTextEditor\(\) != true\) return false/,
     );
   });
 
