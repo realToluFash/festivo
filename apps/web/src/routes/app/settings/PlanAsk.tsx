@@ -5,7 +5,6 @@ import {
   type UpgradePreview,
   type YearlyPreview,
 } from '@soirely/api-client';
-import { formatLongDate } from '@soirely/domain';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,7 +13,7 @@ import { Ask } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { money } from './planAndBilling.ts';
-import { changeLines, longDay, planName } from './planChange.ts';
+import { changeLines, longDay, planChangeDate, planName } from './planChange.ts';
 import { browserZone, isRenewalConflict, renewalCutoffText } from './renewal.ts';
 import './comparePlans.css';
 
@@ -242,7 +241,7 @@ export function DowngradeAsk({
   const ready = comparison != null && comparison !== 'failed';
   const locale = dateLocale();
   const timeZone = browserZone();
-  const date = target === 'solo' ? formatLongDate(ends, locale, timeZone) : longDay(ends, locale);
+  const date = planChangeDate(target, ends, locale, timeZone);
   const title = cancels
     ? t('planAndBilling.compare.askCancel', { plan: planName(current, t) })
     : t('planAndBilling.compare.askDowngrade', { plan: planName(target, t) });
