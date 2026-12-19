@@ -1,4 +1,5 @@
 import fr from '../../i18n/locales/fr.json';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { ALLOWANCE, type Allowance } from '../enquiries/AssistantDraftModel.ts';
 import type { SeatingState } from '../seating/SeatingModel.ts';
 import type { Chair, Item, Party } from '../seating/SeatingSample.ts';
@@ -90,8 +91,27 @@ export const LEFT_OUT = {
 
 export type LeftOutReason = keyof typeof LEFT_OUT;
 
-/** The fr words for the closed bar and the card's row header, status and Why label, as the app's fr.json has them, for the fr states. */
+const FA = fr.seatAssist;
+
+const filled = (words: string, values: Record<string, string | number>): string =>
+  words.replace(/\{\{(\w+)(?:, number)?\}\}/gu, (_, key: string) => String(values[key]));
+
+/** The fr words for the closed bar, the banner and the whole card, its buttons included, as the app's fr.json has them, for the fr states (qa3's #193697). */
 export const SP_FR = {
+  planFor: (n: number, m: number) =>
+    filled(m <= 1 ? FA.planFor_one : FA.planFor_other, { n, count: m }),
+  askRest: FA.askRest,
+  accept: FA.accept,
+  discard: FA.discard,
+  acceptAt: (table: string) => filled(FA.acceptAt, { table }),
+  discardAt: (table: string) => filled(FA.discardAt, { table }),
+  acceptAll: (n: number) => filled(n <= 1 ? FA.acceptAll_one : FA.acceptAll_other, { count: n }),
+  notPlaced: FA.notPlaced,
+  notPlacedLine: FA.notPlacedLine,
+  leftOut: FA.leftOut,
+  banner: FA.banner,
+  withProposal: FA.withProposal,
+  offline: fr.seating.changesNeedConnection,
   people: (n: number) => (n === 1 ? '1 personne' : `${n} personnes`),
   proposed: 'Proposition',
   seatedRow: (n: number) => (n === 1 ? 'Placés · 1 personne' : `Placés · ${n} personnes`),
@@ -108,8 +128,48 @@ export const SP_FR = {
     }.`,
   changed: (table: string) =>
     `${table} a changé depuis la proposition. Redemandez-moi pour ${table}.`,
+  discardedRow: (table: string, n: number) =>
+    filled(n <= 1 ? FA.discardedRow_one : FA.discardedRow_other, { table, count: n }),
+  discardedCard: (n: number) =>
+    filled(n <= 1 ? FA.discardedCard_one : FA.discardedCard_other, { count: n }),
+  discardedAll: (n: number) =>
+    filled(n <= 1 ? FA.discardedRest_one : FA.discardedRest_other, { count: n }),
+  autoEnded: FA.autoEnded,
   undo: 'Annuler',
 } as const;
+
+/** The words the card, its buttons and the banner take, in en or fr. */
+export interface CardWords {
+  planFor: (n: number, m: number) => string;
+  askRest: string;
+  accept: string;
+  discard: string;
+  acceptAt: (table: string) => string;
+  discardAt: (table: string) => string;
+  acceptAll: (n: number) => string;
+  notPlaced: string;
+  notPlacedLine: string;
+  leftOut: string;
+  banner: string;
+  withProposal: string;
+  offline: string;
+  people: (n: number) => string;
+  proposed: string;
+  seatedRow: (n: number) => string;
+  why: string;
+  changed: (table: string) => string;
+  discardedRow: (table: string, n: number) => string;
+  discardedCard: (n: number) => string;
+  discardedAll: (n: number) => string;
+  autoEnded: string;
+}
+
+/** Accept all and Discard sit side by side only where the card itself is 600 pt or wider and the text is below the accessibility sizes: the tablet's upright sheet. In the 372 pt panel, on a phone and from fontScale 1.7 they stack full width at 48 pt, in every locale (qa3's #193697). */
+export const SIDE_BY_SIDE_FROM = 600;
+
+export function sideBySide(cardWidth: number, fontScale: number): boolean {
+  return cardWidth >= SIDE_BY_SIDE_FROM && !atAccessibilitySizes(fontScale);
+}
 
 export interface ReceiptWords {
   seatedAt: (n: number, table: string) => string;
@@ -405,8 +465,8 @@ export function acceptable(plan: Plan, card: Card): number {
     .reduce((sum, row) => sum + liveMarks(plan, row).length, 0);
 }
 
-export function planLine(card: Card): string {
-  return SP.planFor(card.planned, card.sent);
+export function planLine(card: Card, words: CardWords = SP): string {
+  return words.planFor(card.planned, card.sent);
 }
 
 const GUEST_OF = 'Guest of ';
@@ -494,6 +554,7 @@ export function discard(
   plan: Plan,
   card: Card,
   table: string | null,
+  said: Pick<CardWords, 'discardedRow' | 'discardedCard' | 'discardedAll'> = SP,
 ): { card: Card; words: string } | null {
   if (card.phase !== 'card') return null;
   const gone = pendingRows(card).filter((row) => table == null || row.table === table);
@@ -503,10 +564,10 @@ export function discard(
   const handled = card.rows.some((row) => row.at === 'accepted' || row.at === 'discarded');
   const words =
     table != null
-      ? SP.discardedRow(gone[0]?.name ?? '', n)
+      ? said.discardedRow(gone[0]?.name ?? '', n)
       : handled
-        ? SP.discardedAll(n)
-        : SP.discardedCard(n);
+        ? said.discardedAll(n)
+        : said.discardedCard(n);
   const rows = card.rows.map((row) =>
     gone.includes(row)
       ? {

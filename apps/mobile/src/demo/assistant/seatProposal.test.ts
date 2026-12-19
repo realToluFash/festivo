@@ -7,6 +7,7 @@ import { type Action, reduce } from '../seating/SeatingActs.ts';
 import { type Seating, chairWord } from '../seating/SeatingModel.ts';
 import { sampleItems, sampleTray } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
+import { opened } from './seatHeld.ts';
 import {
   LEFT_OUT_FR,
   type Plan,
@@ -39,6 +40,7 @@ import {
   seatStart,
   seatStateOf,
   seatedOn,
+  sideBySide,
   undone,
   unseatedOn,
 } from './seatProposal.ts';
@@ -395,6 +397,60 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(SP_FR.review).toBe(words['review']);
     expect(SP_FR.bar(12)).toBe(words['bar_other']?.replace('{{count, number}}', '12'));
     expect(SP_FR.bar(1)).toBe(words['bar_one']?.replace('{{count, number}}', '1'));
+  });
+
+  it('draws the fr card’s buttons, labels and banner in the app’s fr words (#193697)', () => {
+    expect(SP_FR.acceptAll(12)).toBe('Tout accepter (12 invités)');
+    expect(SP_FR.acceptAll(1)).toBe('Tout accepter (1 invité)');
+    expect(SP_FR.discard).toBe('Écarter');
+    expect(SP_FR.acceptAt('Table 4')).toBe('Accepter Table 4');
+    expect(SP_FR.discardAt('Table 4')).toBe('Écarter Table 4');
+    expect(SP_FR.planFor(9, 12)).toBe('Un plan pour 9 sur 12 invités sans place.');
+    expect(SP_FR.banner).toBe(fr.seatAssist.banner);
+    expect(SP_FR.withProposal).toBe('Assistant · proposition');
+    expect(SP_FR.leftOut).toBe('Laissés de côté');
+  });
+
+  it('sets Accept all and Discard side by side only from a 600 pt card below the accessibility sizes (#193697)', () => {
+    expect(sideBySide(372, 1)).toBe(false);
+    expect(sideBySide(599, 1)).toBe(false);
+    expect(sideBySide(600, 1)).toBe(true);
+    expect(sideBySide(600, 1.69)).toBe(true);
+    expect(sideBySide(600, 1.7)).toBe(false);
+    expect(sideBySide(820, 2)).toBe(false);
+  });
+
+  it('reads a discarded row and the ended card in the app’s fr words', () => {
+    const words = fr.seatAssist;
+    expect(SP_FR.autoEnded).toBe(words.autoEnded);
+    const row = (key: string, count: number) =>
+      (words as Record<string, string>)[key]
+        ?.replace('{{table}}', 'Table 4')
+        .replace('{{count, number}}', String(count));
+    expect(SP_FR.discardedRow('Table 4', 3)).toBe(row('discardedRow_other', 3));
+    expect(SP_FR.discardedRow('Table 4', 1)).toBe(row('discardedRow_one', 1));
+    expect(SP_FR.discardedCard(2)).toBe(row('discardedCard_other', 2));
+    expect(SP_FR.discardedAll(2)).toBe(row('discardedRest_other', 2));
+    expect(SP_FR.discardedRow('Table 4', 3)).toMatch(/^Proposition pour Table 4 écartée\. 3 /u);
+    expect(discard(plan(), proposalFor(plan(), 'everyone'), 't4', SP_FR)?.words).toBe(
+      row('discardedRow_other', 2),
+    );
+  });
+
+  it('keeps the card’s own discard line in fr when its Écarter is pressed (#7793)', () => {
+    const closed = seatStart('seatClosedFr');
+    const all = opened({ ...closed, then: [{ kind: 'discard', table: null }] });
+    expect(all.card?.said).toBe(SP_FR.discardedCard(9));
+    const rest = opened({
+      ...closed,
+      then: [
+        { kind: 'accept', table: 't8' },
+        { kind: 'discard', table: null },
+      ],
+    });
+    expect(rest.card?.said).toBe(SP_FR.discardedAll(9 - (rest.seated[0]?.marks.length ?? 0)));
+    const en = opened({ ...seatStart('seatClosed'), then: [{ kind: 'discard', table: null }] });
+    expect(en.card?.said).toBe(SP.discardedCard(9));
   });
 
   it('stacks the bar from the accessibility sizes, Review full width, its words capped at twice', () => {
