@@ -31,6 +31,7 @@ onFlowComplete:
 - scrollUntilVisible:
     { element: { text: '${ROW}' }, direction: DOWN, centerElement: true, timeout: 20000 }
 - waitForAnimationToEnd
+- assertVisible: '${ROW}'
 - takeScreenshot: b-band-rescrolled
 - runScript:
     file: ../batch/helper.js
