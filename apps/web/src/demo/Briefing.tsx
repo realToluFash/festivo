@@ -170,6 +170,7 @@ export function useBriefing({
   const notices = first.notices;
   const sends = acts && sendsOffered(first.live, concluded);
   const rows = sorted(people) as Person[];
+  const firstOnShift = rows.find((one) => one.shift != null) ?? rows[0];
   const here = (id: string) => people.find((one) => one.id === id);
   const shown = (id: string) => here(id) as Person;
   const all = dueAll(people);
@@ -453,19 +454,18 @@ export function useBriefing({
             <Glyph name="pen" size={16} weight={2.3} />
             {acts ? BW.editRules : BW.rules}
           </button>
-          <button
-            id="bf-preview"
-            type="button"
-            className="desk-text"
-            aria-expanded={side?.kind === 'preview'}
-            onClick={() => {
-              const firstOne = rows.find((one) => one.shift != null) ?? rows[0];
-              if (firstOne != null) open({ kind: 'preview', id: firstOne.id });
-            }}
-          >
-            <Glyph name="eye" size={16} weight={2.3} />
-            {BW.previewAs}
-          </button>
+          {firstOnShift != null && (
+            <button
+              id="bf-preview"
+              type="button"
+              className="desk-text"
+              aria-expanded={side?.kind === 'preview'}
+              onClick={() => open({ kind: 'preview', id: firstOnShift.id })}
+            >
+              <Glyph name="eye" size={16} weight={2.3} />
+              {BW.previewAs}
+            </button>
+          )}
         </div>
         {result != null && (
           <div className="bf-result" id="bf-result" tabIndex={-1}>
