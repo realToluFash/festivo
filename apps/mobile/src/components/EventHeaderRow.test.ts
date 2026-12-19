@@ -138,7 +138,6 @@ vi.mock('./useSystemBack.ts', () => ({ useSystemBack: () => {} }));
 vi.mock('./OfflineBand.tsx', () => ({
   useOfflineBand: () => ({ band: null, drawn: false }),
 }));
-vi.mock('./OfflineScrollHold.tsx', () => ({ OfflineBandMeasure: createContext(null) }));
 vi.mock('./listFrame.ts', () => ({
   LIST_EDGES: { phone: { paddingHorizontal: 0 } },
   useSideFrame: () => ({}),

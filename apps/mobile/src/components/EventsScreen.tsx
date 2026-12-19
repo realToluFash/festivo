@@ -242,7 +242,7 @@ export function EventsScreen({
       // A load already out may have left before the delete, so it cannot be joined.
       if (gone != null) reload();
       else freshen();
-    }, [reload, freshen, organisationId]),
+    }, [reload, freshen, organisationId, setTab]),
   );
 
   useEffect(() => {
@@ -449,6 +449,7 @@ export function EventsScreen({
         onTile={(next) => setTile({ in: organisationId, tile: tile.tile === next ? null : next })}
       />
     );
+  const showsSearch = load.kind === 'loaded' && !hasNoEvents(load);
   const list = !reads ? null : load.kind === 'loading' ? (
     <View style={styles.loading}>
       {searchRow(true, true)}
@@ -459,18 +460,29 @@ export function EventsScreen({
     <EventsFailed onRetry={reload} testID="events.retry" />
   ) : (
     <Arrived style={styles.stack}>
-      {hasNoEvents(load) ? (
-        <EventsFirstRun wide={kind !== 'phone'} onCreate={creates ? newEvent : undefined} />
-      ) : results != null ? (
+      {showsSearch ? (
         <>
           {tiles}
-          {searchRow(false)}
-          {results}
+          {searchRow(results == null && searchOff)}
         </>
       ) : (
-        <>
-          {tiles}
-          {searchRow(searchOff)}
+        <EventsFirstRun wide={kind !== 'phone'} onCreate={creates ? newEvent : undefined} />
+      )}
+      <EventsFilterMenu
+        at={menuAt}
+        onAt={setMenuAt}
+        opener={filterRef}
+        filters={filters}
+        onFilters={setFilters}
+        hosts={hosts}
+        calendar={calendar}
+      />
+    </Arrived>
+  );
+  const anchoredRows =
+    reads && load.kind === 'loaded' && showsSearch ? (
+      <Arrived style={styles.afterSearch}>
+        {results ?? (
           <EventsHome
             kind={kind}
             load={load}
@@ -505,19 +517,9 @@ export function EventsScreen({
             tile={tile.tile}
             onClearTile={() => setTile({ in: organisationId, tile: null })}
           />
-        </>
-      )}
-      <EventsFilterMenu
-        at={menuAt}
-        onAt={setMenuAt}
-        opener={filterRef}
-        filters={filters}
-        onFilters={setFilters}
-        hosts={hosts}
-        calendar={calendar}
-      />
-    </Arrived>
-  );
+        )}
+      </Arrived>
+    ) : null;
   const wayIn = enquiriesUnlocked(organisation) && (
     <EnquiriesWayIn onPress={() => router.push(ENQUIRIES_HREF)} />
   );
@@ -544,6 +546,7 @@ export function EventsScreen({
       title={t('eventsScreen.title')}
       titleRef={title}
       offline={stale}
+      anchorOfflineRows
       underTitle={underTitle}
       primary={
         creates
@@ -569,7 +572,7 @@ export function EventsScreen({
         page={null}
         pageInFront={false}
         pageless
-        holdOfflineScroll="list"
+        offlineAnchoredRows={anchoredRows}
         pageKey=""
         back={{ label: t('eventsScreen.back'), onPress: () => undefined, testID: 'events.back' }}
         spacing={SPACING}
@@ -603,6 +606,7 @@ export function EventsScreen({
 
 const styles = StyleSheet.create({
   stack: { gap: tokens.spaceMd },
+  afterSearch: { marginTop: tokens.spaceMd },
   underTitle: { marginTop: tokens.spaceHair },
   loading: { gap: LIST_GAP },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
