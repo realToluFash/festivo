@@ -33,7 +33,8 @@ onFlowComplete:
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: '.+'
+      id: 'briefing\.copy\.${AMINA}'
+      enabled: false
     timeout: 10000
 - takeScreenshot: r7-copyBusy
 - runScript:
