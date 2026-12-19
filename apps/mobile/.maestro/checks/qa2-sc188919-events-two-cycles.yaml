@@ -33,6 +33,7 @@ onFlowComplete:
 - runFlow:
     when: { visible: { id: 'offline.retry' } }
     commands:
+      - assertVisible: { id: 'offline.retry' }
       - takeScreenshot: c1-pre-retry
       - tapOn: { id: 'offline.retry', optional: true }
 - extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
@@ -54,6 +55,7 @@ onFlowComplete:
 - runFlow:
     when: { visible: { id: 'offline.retry' } }
     commands:
+      - assertVisible: { id: 'offline.retry' }
       - takeScreenshot: c2-pre-retry
       - tapOn: { id: 'offline.retry', optional: true }
 - extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
