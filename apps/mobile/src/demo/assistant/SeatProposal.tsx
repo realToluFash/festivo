@@ -17,6 +17,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
+import { SeatBarView, type SeatBarPlace } from '../../components/assistant/SeatBarView.tsx';
 import { SeatReceipt } from '../../components/assistant/SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
@@ -75,9 +76,6 @@ export type { Said, Seated };
 
 const LOCALE = 'en-GB';
 const ANSWER_AFTER_S = 4;
-/** The closed bar's words grow to twice their size and no further, as the app's other words over a screen (sc-147449, QA #178116). */
-const BAR_TEXT_CAP = 2;
-
 export interface SeatAssist {
   start: SeatStart;
   plan: Plan;
@@ -631,58 +629,24 @@ export function useSeatRefresh(): {
   };
 }
 
-/** One row by default; from the accessibility sizes, the two lines across the bar and Review full width under them (sc-147449, QA #178116). There a phone draws it in Seating's page, under the heading and Refreshing…, rather than over them (qa's #195275). */
-export function SeatBar({ bottom = 0, side = 0, inPage = false }: SeatBarPlace) {
+export function SeatBar(place: SeatBarPlace) {
   const seat = useSeatAssist();
   const assistant = useAssistant();
   const shown = useSeatBar();
-  const { fontScale } = useWindowDimensions();
   if (!shown || seat == null || assistant == null) return null;
-  const stacked = atAccessibilitySizes(fontScale);
   const words = seat.start.fr ? SP_FR : SP;
-  const measured = (event: LayoutChangeEvent) =>
-    seat.setBarHeight(Math.ceil(event.nativeEvent.layout.height));
 
   return (
-    <View
-      style={[
-        styles.bar,
-        stacked && styles.barStacked,
-        inPage ? styles.barInPage : [styles.barOver, { bottom, left: side, right: side }],
-      ]}
-      onLayout={inPage ? undefined : measured}
-      testID="seat.bar"
-    >
-      <View style={[styles.barWords, stacked ? styles.barWordsStacked : styles.grow]}>
-        <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
-        <View style={styles.grow}>
-          <Text size={15} weight="semibold" maxFontSizeMultiplier={BAR_TEXT_CAP} style={styles.ink}>
-            {words.bar(seat.people)}
-          </Text>
-          <Text
-            size={SEAT_SMALL_TEXT_SIZE}
-            weight="medium"
-            maxFontSizeMultiplier={BAR_TEXT_CAP}
-            style={[styles.small, styles.secondary]}
-          >
-            {words.barLine}
-          </Text>
-        </View>
-      </View>
-      <Pill
-        label={words.review}
-        kind="secondary"
-        full={stacked}
-        grows={stacked}
-        height={tokens.sizeHit}
-        onPress={() => assistant.setOpen(true)}
-        testID="seat.review"
-      />
-    </View>
+    <SeatBarView
+      {...place}
+      title={words.bar(seat.people)}
+      line={words.barLine}
+      review={words.review}
+      onReview={() => assistant.setOpen(true)}
+      measured={seat.setBarHeight}
+    />
   );
 }
-
-type SeatBarPlace = { bottom?: number; side?: number; inPage?: boolean };
 
 /** Room under Seating's last row for the closed bar: as tall as the bar is drawn, and never less than its one-row height. */
 export function useSeatBarRoom(): number {
@@ -775,32 +739,6 @@ const styles = StyleSheet.create({
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardActsStack: { flexDirection: 'column' },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingVertical: tokens.spaceSm,
-    paddingLeft: tokens.spaceXl,
-    paddingRight: tokens.spaceSm,
-    borderRadius: tokens.radiusRow,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  barOver: {
-    position: 'absolute',
-    ...tokens.elevationNative.raised.ios,
-    elevation: tokens.elevationNative.raised.android.elevation,
-  },
-  barInPage: { alignSelf: 'stretch' },
-  barStacked: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    paddingRight: tokens.spaceXl,
-    paddingVertical: tokens.spaceMd,
-  },
-  barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  barWordsStacked: { alignItems: 'flex-start' },
   banner: {
     marginHorizontal: tokens.space3xl,
     marginBottom: tokens.spaceSm,

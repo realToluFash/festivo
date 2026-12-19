@@ -199,6 +199,10 @@
   min-width: 0;
 }
 
+.rs .sn-card-names .mn-sub {
+  max-width: 35rem;
+}
+
 .rs .sn-card h2.sn-eyebrow {
   color: var(--colorInkSecondary);
   font: 600 12px/1.4 var(--fontFamily);

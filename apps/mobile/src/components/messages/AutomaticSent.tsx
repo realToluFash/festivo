@@ -28,30 +28,20 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { MARKS, providerWords, smsFailureWords, waitingWords } from '../../kit/guestMessages.ts';
+import {
+  RECEIPT_MARK,
+  providerWords,
+  sentMarkOf,
+  smsFailureWords,
+  waitingWords,
+  waitsForMorning,
+} from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
 import { ReachBar } from './Thread.tsx';
-
-const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
-  inProgress: 'sending',
-  held: 'sending',
-  bounced: 'bounced',
-  failed: 'bounced',
-  notConfirmed: 'unconfirmed',
-  tooLate: 'notsent',
-  stopped: 'notsent',
-  optedOut: 'optout',
-  skipped: 'notsent',
-  noEmail: 'none',
-  cant: 'none',
-  cantBeTold: 'none',
-  pageOnly: 'none',
-  reached: 'delivered',
-};
 
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
 
@@ -216,7 +206,11 @@ function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; t
             return (
               <View key={delivery.channel} style={styles.line}>
                 <View style={styles.markAt}>
-                  <ReachMark group={receiptGroupOf(delivery)} mark={markOf(delivery)} side={15} />
+                  <ReachMark
+                    group={receiptGroupOf(delivery)}
+                    mark={sentMarkOf(delivery)}
+                    side={15}
+                  />
                 </View>
                 <View style={styles.words}>
                   <Text
@@ -256,15 +250,6 @@ function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey;
   return <DeliveryMark mark={mark ?? RECEIPT_MARK[group]} side={side} />;
 }
 
-/** A text waiting for the morning is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
-function markOf(delivery: GuestMessageDelivery): MarkKey {
-  if (smsFailed(delivery)) return 'bounced';
-
-  return delivery.state === 'not_sent'
-    ? RECEIPT_MARK[receiptGroupOf(delivery)]
-    : MARKS[delivery.state];
-}
-
 /** The semibold word, the channel and its state as the demo has them, and the secondary reason or time after it. */
 type ReachWords = { word: string; reason: string | null };
 
@@ -273,7 +258,7 @@ const both = (channel: string, state: string) => `${channel} · ${state}`;
 /** The channel and the state, then why, or when it reached them; a guest with no address has the channel and why; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
 function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string): ReachWords {
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
-  if (delivery.state === 'queued' && delivery.waitsForMorning === true)
+  if (waitsForMorning(delivery))
     return {
       word: channel,
       reason: waitingWords(t, currentLocale()),

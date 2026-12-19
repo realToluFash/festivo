@@ -1525,6 +1525,9 @@ function PhoneConversation({
         style={styles.fill}
         contentContainerStyle={sideways ? styles.page : styles.fill}
         scrollEnabled={sideways}
+        // Upright, a drag on the stream would make this page, which never scrolls, the responder, and React Native
+        // blurs the field when a responder lets go without having scrolled itself, as in the product (sc-137714).
+        disableScrollViewPanResponder={!sideways}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
           pageView.current.kept = true;
