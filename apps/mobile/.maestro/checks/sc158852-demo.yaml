@@ -1,0 +1,84 @@
+# sc-158852: the demo's Seating layout states, one screenshot each.
+appId: host.exp.Exponent
+---
+- runFlow: sc158852-orient.yaml
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layCard
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layCard
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layCardNone
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layCardNone
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=offlineNoPlan
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: offlineNoPlan
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFrom
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFrom
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFromChosen
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFromChosen
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFromNothing
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFromNothing
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFromNone
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFromNone
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFromDeleted
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFromDeleted
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFromFailed
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFromFailed
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layUseFailed
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layUseFailed
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFromOffline
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFromOffline
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFromDrops
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFromDrops
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFromFeet
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFromFeet
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layFromLong
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layFromLong
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layConflict
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layConflict
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=layUsed
+- extendedWaitUntil: { visible: '{{t:eventNav.seating}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:eventNav.seating}}'
+- takeScreenshot: layUsed

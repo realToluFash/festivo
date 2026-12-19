@@ -1,0 +1,104 @@
+# sc-32077: the app demo's Messages (B), this story's states, one screenshot each, in ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: first
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: loading
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: write
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: to
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: check
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: sending
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: sent
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: failed
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: sentReached
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: reached
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: noSubject
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: nobody
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: longSubject
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: longMessage
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: closedDraft
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: closedEnded
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: forbidden
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: noManage
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: noManageDraft
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: noManageEnded
+      LAYOUT: ${LAYOUT}

@@ -1,0 +1,29 @@
+# sc-110934: event ${B} opened by a link over floor on ${A}; ‹ reads that screen's title (.*Floor) and goes back to it as left.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: floor-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: floor-over
+- assertVisible:
+    id: frame.back
+    text: '.*(Floor|Sala)'
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: floor-back
