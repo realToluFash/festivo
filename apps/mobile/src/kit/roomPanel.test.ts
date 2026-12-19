@@ -141,7 +141,8 @@ describe('the room holds the panel in one place (sc-157591)', () => {
     expect(room).toMatch(/onClose=\{closePanel\}\s*scrimLabel=\{t\('service\.room\.close'\)\}/u);
     expect(room).toMatch(/onClose=\{closePanel\}\s*onTake=/u);
     expect(sheet).toMatch(/onRequestClose=\{back\}/u);
-    expect(sheet).toMatch(/onPress=\{close\}/u);
+    expect(sheet).toMatch(/onPress=\{scrimTap\}/u);
+    expect(sheet).toMatch(/if \(scrimKeysFirst && [^\n]*putKeysAway\(\);\s*else close\(\);/u);
     expect(sheet).toMatch(/<EscapeAsBack \/>/u);
   });
 
