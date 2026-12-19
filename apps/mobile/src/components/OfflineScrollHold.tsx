@@ -72,29 +72,32 @@ export const OfflineSearchMessageLayout = createContext<
 >(null);
 
 export function useOfflineRowsAnchor(inset: number) {
-  const [offlineOffset, setOfflineOffset] = useState<number>();
+  const android = Platform.OS === 'android';
+  const offset = useRef(0);
+  const onlineOffset = useRef(0);
   const [searchMessageHeight, setSearchMessageHeight] = useState<number>();
+  const [offlineOffset, setOfflineOffset] = useState<number>();
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
   const [previousInset, setPreviousInset] = useState(inset);
   const [heldHeight, setHeldHeight] = useState<number>();
   const [contentOffset, setContentOffset] = useState<{ x: number; y: number }>();
   const [restoring, setRestoring] = useState(false);
-  const [offsetSetOffline, setOffsetSetOffline] = useState(false);
+  const releaseHold = useCallback(() => {
+    setHeldHeight(undefined);
+    setRestoring(false);
+  }, []);
   if (previousInset !== inset) {
     setPreviousInset(inset);
     if (previousInset === 0) {
       setSearchMessageHeight(undefined);
       setOfflineOffset(undefined);
-      setOffsetSetOffline(false);
     }
     if (scrolled && previousInset > inset) {
       // Android can clamp at the bottom before native anchoring applies the layout delta.
       setHeldHeight(height);
-      const message = searchMessageHeight;
-      // Commit the Android recovery offset with the shrinking header, before native anchoring runs.
-      if (inset === 0 && message != null && offlineOffset != null) {
-        const y = Math.max(0, offlineOffset - previousInset - message);
+      if (android && inset === 0 && searchMessageHeight != null && offlineOffset != null) {
+        const y = Math.max(0, offlineOffset - previousInset - searchMessageHeight);
         if (contentOffset?.y !== y) {
           setContentOffset({ x: 0, y });
           setRestoring(true);
@@ -102,6 +105,17 @@ export function useOfflineRowsAnchor(inset: number) {
       }
     }
   }
+
+  useLayoutEffect(() => {
+    if (!restoring || contentOffset == null) return;
+    offset.current = contentOffset.y;
+    onlineOffset.current = contentOffset.y;
+    // Rearm native anchoring even when Android skips the rows' layout event.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(releaseHold);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [contentOffset, releaseHold, restoring]);
 
   return {
     maintainVisibleContentPosition: scrolled && !restoring ? OFFLINE_ROWS_ANCHOR : undefined,
@@ -111,25 +125,26 @@ export function useOfflineRowsAnchor(inset: number) {
       setHeight(nextHeight);
     },
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (restoring) return;
       const y = event.nativeEvent.contentOffset.y;
-      if (Platform.OS === 'android' && inset > 0) setOfflineOffset(y);
+      offset.current = y;
+      if (inset === 0) onlineOffset.current = y;
+      if (android && inset > 0 && searchMessageHeight != null) setOfflineOffset(y);
       setScrolled(y > 0);
-      // Sync the prop once after native entry so a later recovery to the same row still updates it.
-      if (inset > 0 && contentOffset != null && !offsetSetOffline && y !== contentOffset.y) {
-        setContentOffset({ x: 0, y });
-        setOffsetSetOffline(true);
-      }
     },
     onMessageLayout: (event: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
-      setSearchMessageHeight(event.nativeEvent.layout.height);
+      if (!android) return;
+      const message = event.nativeEvent.layout.height;
+      if (searchMessageHeight == null && onlineOffset.current > 0) {
+        const y = offset.current;
+        const settled = y === onlineOffset.current ? y + inset + message : y;
+        // Seed the native prop after entry layout so repeated recovery to the same offset is sent.
+        setContentOffset({ x: 0, y: settled });
+        setOfflineOffset(settled);
+      }
+      setSearchMessageHeight(message);
     },
-    onRowsLayout:
-      heldHeight == null
-        ? undefined
-        : () => {
-            setHeldHeight(undefined);
-            setRestoring(false);
-          },
+    onRowsLayout: heldHeight == null ? undefined : releaseHold,
   };
 }
 

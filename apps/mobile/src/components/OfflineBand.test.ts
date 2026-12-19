@@ -128,6 +128,13 @@ it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery',
   const previousOS = Platform.OS;
   Platform.OS = os;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++nextFrame, callback);
+    return nextFrame;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
   const root = createRoot(document.createElement('div'));
   const capture = vi.fn<(anchor: ReturnType<typeof useOfflineRowsAnchor>) => void>();
 
@@ -152,6 +159,12 @@ it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery',
       anchor().onMessageLayout(event);
     });
   const rowsLaidOut = () => act(() => anchor().onRowsLayout?.());
+  const runFrame = () =>
+    act(() => {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach((callback) => callback(0));
+    });
 
   try {
     await render(0);
@@ -161,8 +174,8 @@ it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery',
     expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
 
     await render(57);
+    await scroll(150);
     await messageHeight(26);
-    await scroll(233);
     expect(anchor().minHeight).toBeUndefined();
     await act(() => anchor().onContentSizeChange(402, 1200));
 
@@ -176,15 +189,28 @@ it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery',
     expect(anchor().minHeight).toBeUndefined();
     expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
 
-    await scroll(150);
-    await render(191);
-    await messageHeight(40);
-    await scroll(381);
+    if (os === 'ios') await scroll(150);
+    await render(57);
+    await messageHeight(26);
+    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 233 } : undefined);
     await render(0);
     expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 150 } : undefined);
     expect(anchor().maintainVisibleContentPosition).toEqual(
       os === 'android' ? undefined : { minIndexForVisible: 1 },
     );
+    if (os === 'android') {
+      await runFrame();
+      await runFrame();
+    } else await rowsLaidOut();
+
+    await render(191);
+    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    await messageHeight(40);
+    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 381 } : undefined);
+    await scroll(430);
+    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 381 } : undefined);
+    await render(0);
+    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 199 } : undefined);
     await rowsLaidOut();
 
     await scroll(0);
