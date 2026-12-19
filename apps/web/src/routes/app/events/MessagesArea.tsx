@@ -6910,21 +6910,24 @@ function ReachedLine({
   const ended = endedWords(delivery, t);
   const stated = waiting ? t('eventMessages.heldForCredits') : ended;
   const byWhatsApp = delivery.channel === 'whatsapp';
+  const sending = delivery.state === 'queued' && !waiting && morning == null;
   const why =
     morning ??
-    (unconfirmed
-      ? t('eventMessages.deliveryNotConfirmed')
-      : stated != null
-        ? null
-        : smsFailed(delivery)
-          ? smsFailureWords(delivery.reason, delivery.code, t)
-          : whatsAppFailed(delivery)
-            ? null
-            : delivery.state === 'not_sent'
-              ? notSentWords(delivery.channel, delivery.reason, t)
-              : byWhatsApp
-                ? null
-                : providerWords(delivery.state, delivery.code, t));
+    (sending
+      ? t(`eventMessages.${stateKey(delivery)}`)
+      : unconfirmed
+        ? t('eventMessages.deliveryNotConfirmed')
+        : stated != null
+          ? null
+          : smsFailed(delivery)
+            ? smsFailureWords(delivery.reason, delivery.code, t)
+            : whatsAppFailed(delivery)
+              ? null
+              : delivery.state === 'not_sent'
+                ? notSentWords(delivery.channel, delivery.reason, t)
+                : byWhatsApp
+                  ? null
+                  : providerWords(delivery.state, delivery.code, t));
   const timed = before
     ? !emailFailed(delivery) &&
       morning == null &&
@@ -6969,7 +6972,7 @@ function ReachedLine({
       />
       <span>
         <strong>
-          {morning != null
+          {morning != null || sending
             ? channel
             : `${channel} · ${stated ?? t(`eventMessages.${stateKey(delivery)}`)}`}
         </strong>
@@ -7275,30 +7278,34 @@ function SentLine({
   const morning = waits != null;
   const ended = endedWords(delivery, t);
   const failedText = smsFailed(delivery);
-  const word = morning
-    ? channel
-    : queued && delivery.held === 'credits'
-      ? `${channel} · ${t('eventMessages.heldForCredits')}`
-      : ended != null
-        ? `${channel} · ${ended}`
-        : failedText
-          ? `${channel} · ${t('eventMessages.receipt.failed')}`
-          : [
-              channel,
-              ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
-                ? []
-                : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
-            ].join(' · ');
+  const sending = queued && !morning && delivery.held !== 'credits';
+  const word =
+    morning || sending
+      ? channel
+      : queued && delivery.held === 'credits'
+        ? `${channel} · ${t('eventMessages.heldForCredits')}`
+        : ended != null
+          ? `${channel} · ${ended}`
+          : failedText
+            ? `${channel} · ${t('eventMessages.receipt.failed')}`
+            : [
+                channel,
+                ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
+                  ? []
+                  : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
+              ].join(' · ');
   const why = morning
     ? waits
-    : ended != null || (queued && delivery.held === 'credits')
-      ? null
-      : failedText
-        ? smsFailureWords(delivery.reason, delivery.code, t)
-        : delivery.state === 'not_sent'
-          ? notSentWords(delivery.channel, delivery.reason, t)
-          : (providerWords(delivery.state, delivery.code, t) ??
-            (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
+    : sending
+      ? t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)
+      : ended != null || (queued && delivery.held === 'credits')
+        ? null
+        : failedText
+          ? smsFailureWords(delivery.reason, delivery.code, t)
+          : delivery.state === 'not_sent'
+            ? notSentWords(delivery.channel, delivery.reason, t)
+            : (providerWords(delivery.state, delivery.code, t) ??
+              (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
   const mark: Mark = failedText
     ? 'bounced'
     : delivery.state === 'not_sent'

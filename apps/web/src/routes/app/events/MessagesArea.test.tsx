@@ -6116,6 +6116,47 @@ describe('Messages by SMS (sc-3946)', () => {
     expect(screen.getByRole('heading', { name: 'Reached 1 of 1' })).toBeTruthy();
   });
 
+  it('sets Sending… beside the channel’s name in secondary ink, as the demo’s sentReached does, and a held text in the name', async () => {
+    const line = (channel: string, state: string, held: string | null) => ({
+      guestId: 'g_both',
+      name: 'Both Bola',
+      channel,
+      state,
+      held,
+      reason: null,
+      code: null,
+      at: null,
+    });
+    const both = {
+      ...SENT,
+      deliveries: [line('email', 'queued', null), line('sms', 'queued', 'credits')],
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...both, message: undefined, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: both }),
+    });
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+    const lines = [
+      ...((await screen.findByText('Both Bola'))
+        .closest('li')
+        ?.querySelectorAll('.mg-person-lines li') ?? []),
+    ];
+    expect(lines.map((one) => one.textContent)).toEqual([
+      'Email · Sending…',
+      'SMS · Held: waiting for credits',
+    ]);
+    expect(lines.map((one) => one.querySelector('strong')?.textContent)).toEqual([
+      'Email',
+      'SMS · Held: waiting for credits',
+    ]);
+  });
+
   it.each([
     [['sms'], 'SMS'],
     [['email', 'sms'], 'Email and SMS'],
@@ -6925,6 +6966,42 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(lineIn('Not sent: too late · 1', 'SMS · Not sent: too late')).toBe(
       'SMS · Not sent: too late',
     );
+  });
+
+  it('sets a reminder still sending as its channel in bold and Sending… beside it (sc-3966)', async () => {
+    const both = { ...DAY, channels: ['email', 'sms'], reached: 0, sending: true };
+    const queued = (channel: 'email' | 'sms', more: Record<string, unknown> = {}) => ({
+      ...delivery('g_both', 'Both Bola', 'queued', null),
+      channel,
+      at: null,
+      ...more,
+    });
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [], automatic: [{ ...both, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/automatic/reminders/2030-10-29': () =>
+        json({
+          send: { ...both, deliveries: [queued('email'), queued('sms', { held: 'credits' })] },
+        }),
+    });
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Automatic · Reminders to answer, / }),
+    );
+
+    const lines = [
+      ...((await screen.findByText('Both Bola'))
+        .closest('li')
+        ?.querySelectorAll('.mg-person-lines > li') ?? []),
+    ];
+    expect(lines.map((one) => one.textContent)).toEqual([
+      'Email · Sending…',
+      'SMS · Held: waiting for credits',
+    ]);
+    expect(lines.map((one) => one.querySelector('strong')?.textContent)).toEqual([
+      'Email',
+      'SMS · Held: waiting for credits',
+    ]);
   });
 
   it('reads Before you come’s held and dropped texts with why, and a guest it could not email as Not reached (sc-4329)', async () => {

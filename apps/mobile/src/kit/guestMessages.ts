@@ -857,19 +857,27 @@ export function reachLinesOf(
   return told.map((delivery) => {
     const channel = t(CHANNEL_WORD[delivery.channel]);
     const state = stateWords(t, delivery);
+    const held = delivery.state === 'queued' && delivery.held === 'credits';
+    const sending =
+      delivery.state === 'queued' &&
+      !held &&
+      !waitsForMorning(delivery) &&
+      (named || delivery.channel === 'whatsapp');
+    const details = deliveryLines(t, delivery, when, at);
 
     return {
       channel: delivery.channel,
       mark: markOf(delivery, at.now),
-      held: delivery.state === 'queued' && delivery.held === 'credits',
+      held,
       word:
         (delivery.state === 'not_sent' && delivery.reason === 'no_address') ||
-        waitsForMorning(delivery)
+        waitsForMorning(delivery) ||
+        sending
           ? channel
           : named || delivery.channel === 'whatsapp'
             ? `${channel} · ${state}`
             : state,
-      details: deliveryLines(t, delivery, when, at),
+      details: sending ? [state, ...details] : details,
     };
   });
 }
