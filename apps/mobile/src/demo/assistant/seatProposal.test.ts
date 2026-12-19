@@ -476,7 +476,7 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
   });
 
   it('gives Seating room for the bar as tall as it is drawn', () => {
-    expect(bar).toContain('onLayout={measured}');
+    expect(bar).toContain('onLayout={inPage ? undefined : measured}');
     for (const file of ['SeatingPhone.tsx', 'SeatingTablet.tsx'])
       expect(readFileSync(join('src', 'demo', 'seating', file), 'utf8')).toContain(
         'const barRoom = useSeatBarRoom();',
@@ -487,7 +487,17 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     const phone = readFileSync(join('src', 'demo', 'seating', 'SeatingPhone.tsx'), 'utf8');
     expect(phone).toContain('onLayout={undoMeasured}');
     expect(phone).toContain('bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}');
-    expect(phone).toContain('barRoom + (barRoom > 0 ? undoRoom : 0)');
+    expect(phone).toContain('barFoot + (barFoot > 0 ? undoRoom : 0)');
+  });
+
+  it('draws the bar in a phone’s page under the heading and Refreshing… from the accessibility sizes (qa #195275)', () => {
+    const phone = readFileSync(join('src', 'demo', 'seating', 'SeatingPhone.tsx'), 'utf8');
+    expect(phone).toContain('const barInPage = atAccessibilitySizes(fontScale);');
+    expect(phone).toContain('{!guest && !barInPage && (');
+    expect(phone).toMatch(
+      /\{seatRefresh\.ownLine\}\s*\{barInPage && <SeatBar inPage \/>\}\s*<Body/u,
+    );
+    expect(bar).toContain('onLayout={inPage ? undefined : measured}');
   });
 
   it('puts a label on its own line over its reason from the accessibility sizes', () => {

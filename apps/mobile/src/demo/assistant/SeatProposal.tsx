@@ -631,8 +631,8 @@ export function useSeatRefresh(): {
   };
 }
 
-/** One row by default; from the accessibility sizes, the two lines across the bar and Review full width under them (sc-147449, QA #178116). */
-export function SeatBar({ bottom, side }: { bottom: number; side: number }) {
+/** One row by default; from the accessibility sizes, the two lines across the bar and Review full width under them (sc-147449, QA #178116). There a phone draws it in Seating's page, under the heading and Refreshing…, rather than over them (qa's #195275). */
+export function SeatBar({ bottom = 0, side = 0, inPage = false }: SeatBarPlace) {
   const seat = useSeatAssist();
   const assistant = useAssistant();
   const shown = useSeatBar();
@@ -645,8 +645,12 @@ export function SeatBar({ bottom, side }: { bottom: number; side: number }) {
 
   return (
     <View
-      style={[styles.bar, stacked && styles.barStacked, { bottom, left: side, right: side }]}
-      onLayout={measured}
+      style={[
+        styles.bar,
+        stacked && styles.barStacked,
+        inPage ? styles.barInPage : [styles.barOver, { bottom, left: side, right: side }],
+      ]}
+      onLayout={inPage ? undefined : measured}
       testID="seat.bar"
     >
       <View style={[styles.barWords, stacked ? styles.barWordsStacked : styles.grow]}>
@@ -677,6 +681,8 @@ export function SeatBar({ bottom, side }: { bottom: number; side: number }) {
     </View>
   );
 }
+
+type SeatBarPlace = { bottom?: number; side?: number; inPage?: boolean };
 
 /** Room under Seating's last row for the closed bar: as tall as the bar is drawn, and never less than its one-row height. */
 export function useSeatBarRoom(): number {
@@ -770,7 +776,6 @@ const styles = StyleSheet.create({
   cardActsStack: { flexDirection: 'column' },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
   bar: {
-    position: 'absolute',
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceMd,
@@ -781,9 +786,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colorBorder,
     backgroundColor: tokens.colorCard,
+  },
+  barOver: {
+    position: 'absolute',
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
   },
+  barInPage: { alignSelf: 'stretch' },
   barStacked: {
     flexDirection: 'column',
     alignItems: 'stretch',
