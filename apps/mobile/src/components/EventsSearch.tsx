@@ -45,7 +45,7 @@ import { tokens } from '../theme/tokens.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, type Picking, PickerLayer, pick } from './MomentPick.tsx';
-import { HeldAbove, OfflineBandMeasure } from './OfflineScrollHold.tsx';
+import { HeldAbove, OfflineBandMeasure, OfflineSearchMessageLayout } from './OfflineScrollHold.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -962,9 +962,10 @@ export function SearchRow({
   const { t } = useTranslation();
   const [held, setHeld] = useState(false);
   const band = useContext(OfflineBandMeasure);
+  const onMessageLayout = useContext(OfflineSearchMessageLayout);
 
   return (
-    <HeldAbove style={styles.searchBlock}>
+    <HeldAbove>
       <View
         style={[styles.searchRow, held && styles.held]}
         pointerEvents={held ? 'none' : 'auto'}
@@ -977,9 +978,11 @@ export function SearchRow({
         </RowHold.Provider>
       </View>
       {offline && (!withBand || band?.drawn) && (
-        <Text size={14} weight="medium" style={[styles.secondary, styles.said]}>
-          {t('eventsSearch.searchOff')}
-        </Text>
+        <View style={styles.searchMessage} onLayout={onMessageLayout ?? undefined}>
+          <Text size={14} weight="medium" style={[styles.secondary, styles.said]}>
+            {t('eventsSearch.searchOff')}
+          </Text>
+        </View>
       )}
     </HeldAbove>
   );
@@ -1208,7 +1211,7 @@ const styles = StyleSheet.create({
   said: { lineHeight: 14 * 1.45 },
   pressed: { opacity: tokens.opacityPressed },
   rowPressed: { backgroundColor: tokens.colorInset },
-  searchBlock: { gap: tokens.spaceXs },
+  searchMessage: { paddingTop: tokens.spaceXs },
   searchRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

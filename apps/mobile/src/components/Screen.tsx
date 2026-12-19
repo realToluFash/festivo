@@ -76,6 +76,7 @@ import {
   HoldsAbove,
   HoldsTopControls,
   OfflineBandMeasure,
+  OfflineSearchMessageLayout,
   useBandHold,
   useOfflineRowsAnchor,
 } from './OfflineScrollHold.tsx';
@@ -1305,6 +1306,7 @@ export function ScrollColumn<Item>({
           ref={held}
           scrollEventThrottle={16}
           maintainVisibleContentPosition={rowAnchor.maintainVisibleContentPosition}
+          contentOffset={rowAnchor.contentOffset}
           onContentSizeChange={(width, height) => {
             contentSized(height);
             rowAnchor.onContentSizeChange(width, height);
@@ -1316,7 +1318,9 @@ export function ScrollColumn<Item>({
           ]}
         >
           <View collapsable={false} style={{ gap, rowGap }}>
-            {children}
+            <OfflineSearchMessageLayout.Provider value={rowAnchor.onMessageLayout}>
+              {children}
+            </OfflineSearchMessageLayout.Provider>
           </View>
           <View collapsable={false} onLayout={rowAnchor.onRowsLayout}>
             {offlineAnchoredRows}
