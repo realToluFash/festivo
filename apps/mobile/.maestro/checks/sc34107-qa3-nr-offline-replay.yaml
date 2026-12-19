@@ -9,7 +9,11 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible: { id: 'next.carryOn' }
 - takeScreenshot: replay-before-product
-- extendedWaitUntil: { visible: NEVER-SHOWN, timeout: 45000, optional: true }
+- swipe: { direction: DOWN, duration: 300 }
+- extendedWaitUntil:
+    { visible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*', timeout: 75000 }
+- scrollUntilVisible:
+    { element: { id: 'next.carryOn' }, direction: DOWN, centerElement: true, timeout: 20000 }
 - assertVisible: { id: 'service.tab.next' }
 - takeScreenshot: replay-offline-product
 - runScript: sc34107-qa1-give.js
