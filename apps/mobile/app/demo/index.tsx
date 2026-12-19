@@ -150,6 +150,7 @@ interface Board {
   title: string;
   what: string;
   href: Href;
+  testID?: string;
 }
 
 /** Every board in the design artifact, by its page, working on sample data. */
@@ -3555,10 +3556,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   },
   {
     page: 'Staffing · one person’s own link, Share link first (sc-3912, sc-77903) · phone, tablet portrait and landscape',
-    boards: [...STAFF_LINK_BOARDS, ...STAFF_TEXT_BOARDS].map(({ title, what, href }) => ({
+    boards: [...STAFF_LINK_BOARDS, ...STAFF_TEXT_BOARDS].map(({ title, what, href, state }) => ({
       title,
       what,
       href: href as Href,
+      testID: `demo.board.staff-link.${state}`,
     })),
   },
   {
@@ -4197,7 +4199,7 @@ export default function DemoHome() {
           <View style={styles.list}>
             {boards.map((board, index) => (
               <Pressable
-                key={board.title}
+                key={JSON.stringify([board.title, board.href])}
                 style={({ pressed }) => [
                   styles.row,
                   index > 0 && styles.divided,
@@ -4206,7 +4208,7 @@ export default function DemoHome() {
                 onPress={() => router.push(board.href)}
                 accessibilityRole="button"
                 accessibilityLabel={`${board.title}. ${board.what}`}
-                testID={`demo.board.${board.title}`}
+                testID={board.testID ?? `demo.board.${board.title}`}
               >
                 <View style={styles.words}>
                   <Text size={tokens.typeRowTitle.size} weight="semibold" accessible={false}>

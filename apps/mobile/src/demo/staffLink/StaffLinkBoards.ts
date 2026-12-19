@@ -31,6 +31,7 @@ const LEAD: Record<LinkStateName, readonly [string, string]> = {
 };
 
 export const STAFF_LINK_BOARDS = (Object.keys(LEAD) as LinkStateName[]).map((state) => ({
+  state,
   title: `Staff link · ${LEAD[state][0]}`,
   what: LEAD[state][1],
   href: `/demo/staff-link?state=${state}`,
@@ -60,6 +61,7 @@ const TEXT: Record<TextStateName, readonly [string, string]> = {
 };
 
 export const STAFF_TEXT_BOARDS = (Object.keys(TEXT) as TextStateName[]).map((state) => ({
+  state,
   title: `Staff link · ${TEXT[state][0]}`,
   what: TEXT[state][1],
   href: `/demo/staff-link?state=${state}`,
