@@ -12,6 +12,7 @@ import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, WW, say } from './Me
 import type { Extra, Refusal } from './NoticeStates.ts';
 import { NW, sayNotice } from './NoticeWords.ts';
 import { DayRule, GuestBubble, SystemLine } from './Stream.tsx';
+import type { AskKeeper } from './KeptAsk.ts';
 import { useOwnerAsk } from './useOwnerAsk.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -156,13 +157,13 @@ export function RefusedLines({
 export function NoticeAsk({
   start,
   owners = 2,
-  onSent,
+  keeper,
 }: {
   start: Ask;
   owners?: number;
-  onSent?: () => void;
+  keeper?: AskKeeper;
 }) {
-  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(start, onSent);
+  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(start, undefined, keeper);
   const sent = say.ownersAsked(owners);
 
   if (ask === 'sent')

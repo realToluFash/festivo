@@ -130,6 +130,7 @@ import { CopyCut, cutEntryLine } from './CopyCut.ts';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
 import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
+import type { KeptAsk } from './KeptAsk.ts';
 import { beforeSentOf } from './BeforeSent.ts';
 import { AW, type AutoState, type AutoStateName, seed as autoSeed } from './AutomaticModel.ts';
 
@@ -239,7 +240,7 @@ export function MessagesScreen({
   const subjectRef = useRef<TextInputInstance>(null);
   const bodyRef = useRef<TextInputInstance>(null);
   const answerRef = useRef<TextInputInstance>(null);
-  const askedOwners = useRef(new Set<GuestKey>());
+  const ownerAsks = useRef(new Map<GuestKey, KeptAsk>());
   const bellRef = useRef<ViewInstance>(null);
   const moreRef = useRef<ViewInstance>(null);
   const insetRef = useRef<TextHandle>(null);
@@ -609,7 +610,7 @@ export function MessagesScreen({
     subjectRef,
     bodyRef,
     answerRef,
-    askedOwners,
+    ownerAsks,
     typed: m.open?.kind === 'guest' ? (typed[m.open.key] ?? '') : '',
     onTyped: (text) => {
       const at = m.open;

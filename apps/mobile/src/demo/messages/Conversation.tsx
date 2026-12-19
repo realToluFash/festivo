@@ -91,6 +91,7 @@ import {
 import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
+import type { KeptAsk } from './KeptAsk.ts';
 import { UNCONFIRMED_WORDS, unconfirmedShown } from './Unconfirmed.ts';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
@@ -161,8 +162,8 @@ export interface Talk {
   subjectRef: RefObject<TextInputInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
   answerRef: RefObject<TextInputInstance | null>;
-  /** Whose notice an owner was asked about, so the sent line survives the answer's lines moving with the keys (sc-190829). */
-  askedOwners: RefObject<Set<GuestKey>>;
+  /** Each guest's Ask an owner, so a press, a sent line or a limit survives the answer's lines moving with the keys (sc-190829). */
+  ownerAsks: RefObject<Map<GuestKey, KeptAsk>>;
   typed: string;
   onTyped: (text: string) => void;
   onAnswer: (key: GuestKey) => void;
@@ -638,8 +639,11 @@ function noticeOf(talk: Talk, key: GuestKey, kase: NoticeCase) {
     ask:
       kase.ask == null ? undefined : (
         <NoticeAsk
-          start={talk.askedOwners.current.has(key) ? 'sent' : kase.ask}
-          onSent={() => talk.askedOwners.current.add(key)}
+          start={kase.ask}
+          keeper={{
+            was: talk.ownerAsks.current.get(key),
+            keep: (ask) => talk.ownerAsks.current.set(key, ask),
+          }}
         />
       ),
     ...lineOf(noticeLineOf(nameOf(guestOf(m, key)), kase, CHANNEL_IN_LINE[by])),
