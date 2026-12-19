@@ -458,16 +458,17 @@ export function AssistantBody({
       : null;
 
   const { toCard, atCard } = assistant.seats;
+  const scrollToProposal = useEffectEvent(() => {
+    scroll.current?.scrollToEnd({ animated: false });
+    atCard();
+  });
+
   useEffect(() => {
     if (!toCard) return undefined;
-    const later = setTimeout(
-      () => scroll.current?.scrollToEnd({ animated: false }),
-      FOCUS_AFTER_MS,
-    );
-    atCard();
+    const later = setTimeout(() => scrollToProposal(), FOCUS_AFTER_MS);
 
     return () => clearTimeout(later);
-  }, [toCard, atCard]);
+  }, [toCard]);
 
   const stop = () => {
     stopHeld.current = false;
