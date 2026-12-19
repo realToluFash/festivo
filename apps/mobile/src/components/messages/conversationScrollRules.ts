@@ -20,6 +20,15 @@ export function conversationScrollsWhole(
 
 export const SHORT_PHONE_BELOW = 660;
 
+/** The whole window, before the system bars: Android's window stops short of its status and navigation bars, so there it is the screen's; iOS's window already runs under them (sc-193359). */
+export function fullWindow(
+  os: PlatformOSType,
+  window: { width: number; height: number },
+  screen: { width: number; height: number },
+): { width: number; height: number } {
+  return os === 'android' ? { width: screen.width, height: screen.height } : window;
+}
+
 /** Where the one scroll goes so the composer's foot meets the foot of what is shown above the keys, or null when it is already in view (sc-193359). `box` is the composer inside the scroll's content, `shown` how far the content is scrolled. */
 export function composerInView(
   box: { y: number; height: number },
