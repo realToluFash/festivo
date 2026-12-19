@@ -274,6 +274,7 @@ import { MessagesActionFailure } from './MessagesActionFailure.tsx';
 import { useConversationMark } from './useConversationMark.ts';
 import { ConversationHeader } from './ConversationHeader.tsx';
 import { ConversationPane } from './MessagesConversation.tsx';
+import { WhyNot } from './MessagesWhyNot.tsx';
 import {
   failureWords,
   initialsOf,
@@ -385,7 +386,6 @@ interface Desk {
   guestRetry: { attempt: number; pending: boolean };
   retryGuests: (onSettled?: () => void) => void;
   whyOff: string | undefined;
-  /** The words `whyOff` names, said again above Who it reached's Resend as the demo's `closedReached` draws them. */
   whyOffWords: string | undefined;
   focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
@@ -1351,7 +1351,7 @@ export function MessagesArea({
           </button>
         )
       }
-      notice={closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
+      notice={desk.whyOffWords != null && <WhyNot id={whyId} words={desk.whyOffWords} />}
       moved={movedOn ? null : moved}
       banners={
         <CreditsBanners
@@ -1521,7 +1521,7 @@ export function MessagesArea({
                 organisationId: event.organisationId,
                 timeZone: event.timeZone,
                 manage,
-                whyOff: desk.whyOff,
+                whyOffWords: desk.whyOffWords,
                 keys,
                 guests: desk.guests,
                 focus,
@@ -1790,15 +1790,6 @@ export function MessagesArea({
         {said}
       </p>
     </MessagesFrame>
-  );
-}
-
-function WhyNot({ id, words }: { id?: string; words: string }) {
-  return (
-    <p id={id} className="mg-why" data-testid="messages-closed">
-      <Glyph name="info" size={16} weight={2.2} />
-      <span>{words}</span>
-    </p>
   );
 }
 

@@ -8654,6 +8654,39 @@ describe('Guest conversation review cases (sc-3976)', () => {
   }
 
   it.each([
+    {
+      event: { phase: 'draft', status: 'draft' },
+      reason: 'This event is a draft. Make it live to write to your guests.',
+    },
+    {
+      event: { phase: 'finished', concludedAt: '2025-01-01T00:00:00Z' },
+      reason:
+        'This event finished more than 30 days ago, so you can no longer write to its guests.',
+    },
+  ])('describes the disabled guest reply in the composer: $reason', async ({ event, reason }) => {
+    const requests = openGuest(
+      {
+        [listPath]: () => json({ waiting: 1, notMatched: 0, conversations: [row] }),
+      },
+      ['email'],
+      event,
+    );
+
+    const answer = await screen.findByRole('textbox', { name: 'Your answer' });
+    const composer = within(answer.closest('form')!);
+    const shown = composer.getByText(reason).closest('p');
+    const sendButton = composer.getByRole('button', { name: 'Send' });
+    expect(shown?.querySelector('svg')).toBeTruthy();
+    expect(answer).toHaveProperty('disabled', true);
+    expect(sendButton.getAttribute('aria-disabled')).toBe('true');
+    for (const control of [answer, sendButton]) {
+      expect(document.getElementById(control.getAttribute('aria-describedby')!)).toBe(shown);
+    }
+    expect(composer.queryByText(/Your answer goes on|Soirely tells them/)).toBeNull();
+    expect(requests.some(({ line }) => line === checkPath)).toBe(false);
+  });
+
+  it.each([
     ['marta@example.test', 'marta@example.test'],
     ['+525512345678', '+52 55 1234 5678'],
   ])('shows the single guest contact %s above the conversation', async (address, contact) => {
