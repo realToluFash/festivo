@@ -6,6 +6,7 @@ import {
   attachmentsWords,
   languageOf,
   markOf,
+  movedNumberOf,
   noticeCaseOf,
   noticeSmsOf,
   notSentWhy,
@@ -213,6 +214,14 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     );
     expect(noticeCaseOf('noticeAskFailed')?.ask).toBe('failed');
     expect(noticeCaseOf('noticeAskLimited')?.ask).toBe('limited');
+  });
+
+  it('names the number Change guest moves only with guests.manage (#193541)', () => {
+    const shared = noticeCaseOf('sharedNumber');
+
+    expect(movedNumberOf(shared)).toBe('+44 7700 900412');
+    expect(movedNumberOf(shared == null ? null : { ...shared, noAddresses: true })).toBeUndefined();
+    expect(movedNumberOf(shared == null ? null : { ...shared, hidden: true })).toBeUndefined();
   });
 });
 

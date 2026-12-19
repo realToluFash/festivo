@@ -299,8 +299,9 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       ),
     ).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+    const dialog = screen.getByRole('dialog', { name: 'Who is this?' });
 
-    expect(screen.getByRole('dialog', { name: 'Who is this?' })).toBeDefined();
+    expect(dialog.querySelector('.mg-pick-sender')?.textContent).toBe('+44 7700 900412');
   });
 
   it(

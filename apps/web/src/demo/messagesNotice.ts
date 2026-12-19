@@ -124,6 +124,11 @@ export function movesSenders(kase: NoticeCase | null | undefined): kase is Notic
   return kase?.shared != null || (kase?.senders?.length ?? 0) > 1;
 }
 
+/** The number Change guest moves, under Who is this?; none without guests.manage (#193541). */
+export function movedNumberOf(kase: NoticeCase | null | undefined): string | undefined {
+  return addressesHidden(kase) ? undefined : kase?.shared?.number;
+}
+
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const ZONE = 'Europe/London';
 export const QUIET_UNTIL = '09:00';

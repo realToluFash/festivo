@@ -456,6 +456,31 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     );
   });
 
+  it('names the one number Change guest moves under the title, and no number for two senders or without guests.manage', () => {
+    const shared = startOf('sharedNumber', false);
+    const one = matchWords(
+      matchFeedOf({ ...shared, open: { kind: 'guest', key: 'kwame' } }),
+      0,
+      'Kwame Mensah',
+    );
+    const unmanaged = matchWords(
+      matchFeedOf({ ...shared, noManage: true, open: { kind: 'guest', key: 'kwame' } }),
+      0,
+      'Kwame Mensah',
+    );
+    const several = startOf('severalSenders', false);
+    const two = matchWords(
+      matchFeedOf({ ...several, open: { kind: 'guest', key: 'kwame' } }),
+      0,
+      'Kwame Mensah',
+    );
+
+    expect(one.number).toBe('+44 7700 900412');
+    expect(one.senders).toEqual([]);
+    expect(unmanaged.number).toBeNull();
+    expect(two.number).toBeNull();
+  });
+
   it('names the senders by channel, never by address, without guests.manage', () => {
     const m = startOf('severalSendersNoAddresses', false);
 
