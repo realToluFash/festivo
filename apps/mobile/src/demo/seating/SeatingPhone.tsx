@@ -330,7 +330,10 @@ export function SeatingPhone({
   const frameWord = useFrameWord();
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
+  const { fontScale } = useWindowDimensions();
+  const barInPage = atAccessibilitySizes(fontScale);
   const barRoom = useSeatBarRoom();
+  const barFoot = barInPage ? 0 : barRoom;
   const seatRefresh = useSeatRefresh();
   const [undoHeight, setUndoHeight] = useState(0);
   const undoRoom =
@@ -359,7 +362,7 @@ export function SeatingPhone({
         <>
           <Sheets m={m} go={go} />
           <Overlays m={m} go={go} />
-          {!guest && (
+          {!guest && !barInPage && (
             <SeatBar
               bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}
               side={tokens.spaceXxl}
@@ -388,7 +391,7 @@ export function SeatingPhone({
           styles.scroll,
           {
             paddingBottom:
-              foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barRoom + (barRoom > 0 ? undoRoom : 0),
+              foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barFoot + (barFoot > 0 ? undoRoom : 0),
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -410,6 +413,7 @@ export function SeatingPhone({
               </Text>
             </View>
             {seatRefresh.ownLine}
+            {barInPage && <SeatBar inPage />}
             <Body m={m} go={go} />
           </>
         )}
