@@ -1,3 +1,4 @@
+import { asksBeforeLeaving as asksAboutDraft } from '../../kit/enquiryDraft.ts';
 import { phoneFields } from '@soirely/domain';
 
 import { type Enquiry, NOW, PEOPLE, type Person } from './EnquiriesModel.ts';
@@ -152,22 +153,8 @@ export function newStartOf(state: NewState): NewStart {
   }
 }
 
-/** New enquiry asks before it closes only once a text field holds something: a country, a chip or a picked date alone closes it (sc-194703). */
-export function typedSomething(typed: EnquiryTyped): boolean {
-  return [
-    typed.name,
-    typed.number,
-    typed.email,
-    typed.mind,
-    typed.guests,
-    typed.where,
-    typed.amount,
-  ].some((value) => value.trim() !== '');
-}
-
-/** Only New enquiry asks: Edit enquiry closes over its saved values as it does today (sc-194703). */
 export function asksBeforeLeaving(typed: EnquiryTyped, editing: Enquiry | null): boolean {
-  return editing == null && typedSomething(typed);
+  return asksAboutDraft({ ...typed, clientName: typed.name, phone: typed.number }, editing != null);
 }
 
 /** The enquiry's own values as Edit opens them; its notes stay in Notes. */

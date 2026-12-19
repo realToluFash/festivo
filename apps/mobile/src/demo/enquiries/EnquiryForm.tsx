@@ -23,7 +23,7 @@ import {
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
-import { ASK_WIDTH, type AskProps, FocusedScreen, TextAction } from '../../components/Summary.tsx';
+import { FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { PhoneCountryRow } from '../../components/PhoneCountryRow.tsx';
@@ -62,6 +62,7 @@ import {
   sameClient,
 } from './EnquiryRules.ts';
 import { nextMadeId } from './made.ts';
+import { useEnquiryLeave } from './useEnquiryLeave.ts';
 
 const SAVING_MS = 1200;
 
@@ -109,7 +110,6 @@ export function EnquiryForm({
   const [left, setLeft] = useState(start?.left ?? { phone: false, email: false });
   const [list, setList] = useState<ListOpen | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
-  const [leaving, setLeaving] = useState(start?.leaving === true);
   const [target, setTarget] = useState<{ field: FormField } | null>(() => {
     const first = start?.refused === 'contact' ? 'phone' : (start?.refused ?? null);
     if (first != null) return { field: first };
@@ -187,24 +187,12 @@ export function EnquiryForm({
     }
     setStatus(online ? 'saving' : 'noConnection');
   };
-  const cancel = () => {
-    if (asksBeforeLeaving(typed, editing)) setLeaving(true);
-    else onClose();
-  };
-  const ask: AskProps | null = leaving
-    ? {
-        title: W.leaveTitle,
-        line: W.leaveBody,
-        keep: { label: W.keepEditing, testID: 'enquiry.form.leave.keep' },
-        confirm: { label: W.leave, testID: 'enquiry.form.leave.go', removes: true },
-        onKeep: () => setLeaving(false),
-        onConfirm: () => {
-          setLeaving(false);
-          onClose();
-        },
-        width: ASK_WIDTH,
-      }
-    : null;
+  const { cancel, ask } = useEnquiryLeave(
+    asksBeforeLeaving(typed, editing),
+    onClose,
+    { title: W.leaveTitle, line: W.leaveBody, keep: W.keepEditing, confirm: W.leave },
+    start?.leaving === true,
+  );
   const closeList = () => setList(null);
   const people = Object.values(PEOPLE);
   const nameOf = (person: Person) => (person.id === viewer.id ? W.you(person.name) : person.name);

@@ -6760,6 +6760,7 @@
       "other": "Other"
     },
     "form": {
+      "leaveBody": "What you typed for this enquiry will be lost.",
       "editEnquiry": "Edit enquiry",
       "saveEnquiry": "Save enquiry",
       "saveChanges": "Save changes",
