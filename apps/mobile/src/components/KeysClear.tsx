@@ -6,9 +6,12 @@ import { useWindowOrigin } from './Screen.tsx';
 
 export function KeysClear({
   style,
+  above = 0,
   children,
 }: {
   style?: StyleProp<ViewStyle>;
+  /** Room kept between the view's foot and the keys' top edge while they cover it. */
+  above?: number;
   children: ReactNode;
 }) {
   const origin = useWindowOrigin();
@@ -16,7 +19,11 @@ export function KeysClear({
   const { cover, measure } = useKeysCover(own, origin);
 
   return (
-    <View ref={own} onLayout={measure} style={[style, { paddingBottom: cover }]}>
+    <View
+      ref={own}
+      onLayout={measure}
+      style={[style, { paddingBottom: cover > 0 ? cover + above : 0 }]}
+    >
       {children}
     </View>
   );
