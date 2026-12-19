@@ -88,7 +88,6 @@ appId: host.exp.Exponent
           duration: 150
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible:
-      id: 'messages.back'
+    visible: '{{t:eventNav.messages}}'
     timeout: 5000
 - takeScreenshot: ${SHOT}-top
