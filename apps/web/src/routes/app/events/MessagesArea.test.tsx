@@ -8350,6 +8350,52 @@ it('uses the open conversation’s action for E even before the list has caught 
   expect(handledWhileLoading).toBe(false);
 });
 
+it.each([
+  {
+    key: 'guest:g_1',
+    body: { kind: 'guest', guestId: 'g_1', name: 'Marta Silva' },
+    heading: 'Marta Silva',
+    violet: true,
+  },
+  {
+    key: 'sender:inbound',
+    body: { kind: 'sender', senderId: 'inbound', address: 'unmatched@example.com' },
+    heading: 'unmatched@example.com',
+    violet: false,
+  },
+])(
+  'tints a Done conversation’s header avatar Violet only for a guest (violet: $violet, sc-193870)',
+  async ({ key, body, heading, violet }) => {
+    const conversation = {
+      key,
+      ...body,
+      at: '2026-12-14T12:00:00Z',
+      channel: 'email',
+      firstLine: 'Can I park?',
+      section: 'done',
+      tag: null,
+      done: { by: 'Ana Silva', at: '2026-12-14T13:00:00Z' },
+    };
+    onMessages({
+      'GET /api/events/ev_1/conversations': () =>
+        json({ waiting: 0, notMatched: 0, conversations: [conversation] }),
+      [`GET /api/events/ev_1/conversations/${encodeURIComponent(key)}`]: () =>
+        json({ ...conversation, items: [], noticeChannels: [] }),
+      [`POST /api/events/ev_1/conversations/${key}/answer/check`]: () =>
+        json({ channels: [], cantBeTold: [] }),
+    });
+
+    fireEvent.click(
+      await within(await screen.findByRole('region', { name: 'Done' })).findByRole('button', {
+        name: new RegExp(heading.replace('.', '\\.'), 'u'),
+      }),
+    );
+    const title = await screen.findByRole('heading', { level: 2, name: heading });
+    const avatar = title.closest('.mg-head')!.querySelector('.mg-avatar')!;
+    expect(avatar.classList.contains('is-unread')).toBe(violet);
+  },
+);
+
 it('moves only the chosen sender when two redacted senders are attached (sc-3976)', async () => {
   const words = { type: 'theirs', kind: 'message', channel: 'email', attachmentsDropped: 0 };
   const sender = { channel: 'email', matched: 'byHand', sharedBy: 0 };
