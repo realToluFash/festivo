@@ -20,8 +20,7 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
 import {
-  TALK_GUEST,
-  TALK_PHONE,
+  talkGuest,
   TALK_SEEN_AT,
   talkEntries,
   wholeScroll,
@@ -36,6 +35,8 @@ export interface ConversationTextSizeStart {
   history: TalkHistory;
   arrangement: TalkArrangement;
   seen: boolean;
+  /** Which listed guest, as the Messages list at text size opens it (sc-193351). */
+  guest: number;
 }
 
 /** A guest's conversation at the phone's own text size: from 1.35 on a phone the header, the transcript, the reply notice and Write your answer share one scroll, so no line is out of reach; below it, and on a tablet, the header and reply stay pinned as today (sc-191235). */
@@ -64,7 +65,8 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const [focused, setFocused] = useState(false);
   const [done, setDone] = useState(false);
   const headRef = useRef<TextHandle>(null);
-  const entries = talkEntries(start.language, start.history, deliveriesOf('both'));
+  const entries = talkEntries(start.language, start.history, deliveriesOf('both'), start.guest);
+  const { name: guest, phone: guestPhone } = talkGuest(start.guest);
 
   const mark = (
     <TextAction
@@ -78,7 +80,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const head = phone ? (
     <View style={styles.phoneHead}>
       <PhoneBar
-        title={TALK_GUEST}
+        title={guest}
         onBack={() => router.back()}
         backLabel={t('eventNav.messages')}
         headRef={headRef}
@@ -87,7 +89,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
         wrapTitle
         detail={
           <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
-            {TALK_PHONE}
+            {guestPhone}
           </Text>
         }
         detailActions={mark}
@@ -96,13 +98,13 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
     </View>
   ) : (
     <View style={styles.header}>
-      <Avatar name={TALK_GUEST} side={44} tone={0} />
+      <Avatar name={guest} side={44} tone={0} />
       <View style={styles.grow}>
         <Text ref={headRef} size={18} weight="bold" accessibilityRole="header" wholeLines={1.25}>
-          {TALK_GUEST}
+          {guest}
         </Text>
         <Text size={13.5} style={styles.secondary}>
-          {TALK_PHONE}
+          {guestPhone}
         </Text>
       </View>
       {mark}
@@ -119,7 +121,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
           testID="demo.conversationTextSize.notice"
         >
           {t('eventMessages.answerLine', {
-            name: TALK_GUEST,
+            name: guest,
             channel: answerChannelWord('sms', t),
           })}
         </Text>
