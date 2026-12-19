@@ -197,6 +197,7 @@ export function EventSeating({
   const printOpener = useRef<ViewInstance>(null);
   const [printing, setPrinting] = useState(false);
   const organisation = useSignedIn().organisation;
+  const barInPage = kind === 'phone' && grown;
   const seatBar = useSeatBarRoom();
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
@@ -1083,6 +1084,7 @@ export function EventSeating({
             </Text>
           </View>
           {refreshStatus}
+          {barInPage && <SeatBar inPage />}
           {switched}
           {body}
           {bar != null && (
@@ -1090,7 +1092,7 @@ export function EventSeating({
               style={[styles.barSpace, { height: Math.max(BAR_SPACE, barHeight + tokens.spaceSm) }]}
             />
           )}
-          {seatBar.room > 0 && <View style={{ height: seatBar.room }} />}
+          {!barInPage && seatBar.room > 0 && <View style={{ height: seatBar.room }} />}
         </Screen>
         <OverTabs>
           {bar != null && (
@@ -1106,15 +1108,17 @@ export function EventSeating({
               {barInside}
             </View>
           )}
-          <SeatBar
-            bottom={
-              phoneTabBarClearance(insets.bottom) +
-              tokens.spaceSm +
-              (bar == null ? 0 : Math.max(BAR_SPACE, barHeight + tokens.spaceSm))
-            }
-            side={tokens.spaceXxl}
-            measured={seatBar.measured}
-          />
+          {!barInPage && (
+            <SeatBar
+              bottom={
+                phoneTabBarClearance(insets.bottom) +
+                tokens.spaceSm +
+                (bar == null ? 0 : Math.max(BAR_SPACE, barHeight + tokens.spaceSm))
+              }
+              side={tokens.spaceXxl}
+              measured={seatBar.measured}
+            />
+          )}
         </OverTabs>
         {sheetsWith(NO_ROOM_RINGS)}
         {printSheet}
