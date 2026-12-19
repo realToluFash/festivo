@@ -22,13 +22,14 @@ import {
   whatsAppTapReceipt,
   whatsAppStoppedLine,
 } from '@soirely/domain';
-import { Fragment, type RefObject, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
+import { phoneOnItsSide } from '../../kit/keyboard.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SearchField } from '../EventsSearch.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -42,7 +43,7 @@ import { FocusedScreen } from '../SummaryOverlays.tsx';
 import { Row, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { SheetHead } from '../budget/MarkPaid.tsx';
-import { putKeysAway } from '../keyboardWatch.ts';
+import { putKeysAway, useKeysUp } from '../keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
 import { CONVERSATION_SIDE, ConversationScroll } from './ConversationScroll.tsx';
@@ -85,7 +86,8 @@ export function PersonConversation({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width, height } = useWindowDimensions();
+  const keysUp = useKeysUp();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
@@ -112,6 +114,7 @@ export function PersonConversation({
   const sender = conversation?.kind === 'sender';
   const guestPhone = phone && conversation?.kind === 'guest';
   const whole = conversationScrollsWhole(guestPhone, fontScale);
+  const uprightPhoneKeysUp = guestPhone && keysUp && !phoneOnItsSide({ phone, width, height });
 
   useEffect(() => {
     if (!guestPhone) return undefined;
@@ -250,29 +253,211 @@ export function PersonConversation({
       />
     </View>
   );
-  const reply =
-    conversation == null ? null : !manages ? (
-      <OnlySendCard />
-    ) : sender ? (
-      <Text size={14} style={styles.secondary}>
-        {t('eventMessages.matchToAnswer')}
+  const header = conversation != null && (
+    <>
+      {whole && phoneHeader}
+      {!phone && (
+        <View style={styles.header}>
+          <Avatar
+            initials={sender ? '?' : conversationInitials(conversation.name ?? null)}
+            side={44}
+            tone={0}
+          />
+          <View style={styles.grow}>
+            <Text
+              ref={headRef}
+              size={18}
+              weight="bold"
+              accessibilityRole="header"
+              numberOfLines={sender ? 1 : undefined}
+              wholeLines={sender ? false : 1.25}
+            >
+              {name}
+            </Text>
+            {headLine != null && (
+              <Text size={13.5} style={styles.secondary}>
+                {headLine}
+              </Text>
+            )}
+          </View>
+          {actions}
+          {writing.more}
+        </View>
+      )}
+      {writing.inset}
+    </>
+  );
+  const transcript = conversation != null && (
+    <>
+      {withDayLines(conversation.items, timeZone).map(({ item, dayLine }, index) => (
+        <Fragment key={item.id}>
+          {doneAt === index && doneLine}
+          {dayLine && (
+            <View style={styles.day}>
+              <View style={styles.rule} />
+              <Text size={12.5} weight="semibold" style={styles.secondary}>
+                {dayLineWords(item.at, now, locale, timeZone) ?? t('eventMessages.dayToday')}
+              </Text>
+              <View style={styles.rule} />
+            </View>
+          )}
+          {item.type === 'whatsappTap' ? (
+            <Tap
+              item={item}
+              name={name}
+              timeZone={timeZone}
+              locale={locale}
+              stoppedAt={whatsAppStoppedLine(conversation.items, item)}
+            />
+          ) : item.type === 'theirs' && item.kind !== 'message' ? (
+            <View style={styles.system}>
+              {item.kind === 'started' ? (
+                <MessageGlyph name="sms" size={15} ink={tokens.colorInkSecondary} />
+              ) : (
+                <DeliveryMark mark="optout" />
+              )}
+              <Text size={13.5} style={styles.secondary}>
+                {t(
+                  item.kind === 'started'
+                    ? 'eventMessages.startedTexts'
+                    : item.channel === 'whatsapp'
+                      ? 'eventMessages.stoppedWhatsAppLine'
+                      : 'eventMessages.stoppedTextsLine',
+                  { name },
+                )}
+              </Text>
+            </View>
+          ) : item.type === 'answer' && item.notice != null ? (
+            <View style={styles.right}>
+              <View style={styles.stub}>
+                {item.notice === 'invitation' ? (
+                  <Glyph name="mail" size={16} ink={tokens.colorInkSecondary} />
+                ) : (
+                  <MessageGlyph name="group" size={16} ink={tokens.colorInkSecondary} />
+                )}
+                <View style={styles.grow}>
+                  <Text size={14} weight="semibold">
+                    {item.notice === 'invitation' ? t('eventMessages.invite.title') : item.text}
+                  </Text>
+                  <Text
+                    size={13}
+                    style={styles.secondary}
+                  >{`${item.sentBy} · ${clock(item.at)}`}</Text>
+                  {item.deliveries.map((delivery, index) => (
+                    <NoticeStatus
+                      key={`${delivery.channel}.${index}`}
+                      delivery={delivery}
+                      language={conversation.language}
+                      alignWithFirstLine={item.notice === 'change'}
+                    />
+                  ))}
+                  <PageSeenLine at={item.pageSeenAt} clock={clock} />
+                </View>
+              </View>
+            </View>
+          ) : (
+            <View style={item.type === 'theirs' ? styles.left : styles.right}>
+              <View style={item.type === 'theirs' ? styles.guest : styles.host}>
+                <Text
+                  size={15.5}
+                  weight="medium"
+                  wholeLines={1.45}
+                  style={item.type === 'answer' ? styles.onAccent : undefined}
+                >
+                  {item.text}
+                </Text>
+              </View>
+              <View style={[styles.meta, item.type === 'answer' && styles.answerMeta]}>
+                <WhereMark
+                  where={
+                    item.type === 'answer'
+                      ? 'page'
+                      : item.channel === 'whatsapp'
+                        ? 'wa'
+                        : item.channel
+                  }
+                  ink={tokens.colorInkSecondary}
+                />
+                <Text
+                  size={13}
+                  wholeLines={1.45}
+                  style={[styles.secondary, item.type === 'answer' && styles.answerMetaWords]}
+                >
+                  {(item.type === 'answer'
+                    ? [t('eventMessages.onGuestPage'), item.sentBy, clock(item.at)]
+                    : [
+                        channelWord(item.channel, t),
+                        clock(item.at),
+                        item.attachmentsDropped > 0
+                          ? t('eventMessages.attachmentsNotKept', {
+                              count: item.attachmentsDropped,
+                            })
+                          : null,
+                      ]
+                  )
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+                {item.type === 'answer' &&
+                  item.deliveries.length === 0 &&
+                  item.pageSeenAt !== undefined && (
+                    <View style={styles.metaBit}>
+                      <Text size={13} style={styles.secondary} accessible={false}>
+                        ·
+                      </Text>
+                      <PageSeenLine at={item.pageSeenAt} clock={clock} />
+                    </View>
+                  )}
+              </View>
+              {item.type === 'answer' &&
+                item.deliveries.map((delivery) => (
+                  <NoticeStatus
+                    key={delivery.channel}
+                    delivery={delivery}
+                    language={conversation.language}
+                    isAnswer
+                  />
+                ))}
+              {item.type === 'answer' && item.deliveries.length > 0 && (
+                <PageSeenLine at={item.pageSeenAt} clock={clock} />
+              )}
+            </View>
+          )}
+        </Fragment>
+      ))}
+      {doneAt < 0 && doneLine}
+      {sender && (
+        <>
+          <Text size={14.5} style={styles.secondary}>
+            {conversation.address == null
+              ? t('eventMessages.couldNotMatch')
+              : t('eventMessages.couldntMatch', { address: conversation.address })}
+          </Text>
+          {manages && conversation.senderId != null && (
+            <Pill
+              ref={pickerOpener}
+              label={t('eventMessages.chooseGuest')}
+              onPress={() => {
+                if (conversation.senderId != null) setPicking(conversation.senderId);
+              }}
+              testID="messages.chooseGuest"
+            />
+          )}
+        </>
+      )}
+      {failed && <TextAction label={t('eventMessages.tryAgain')} onPress={onChanged} />}
+    </>
+  );
+
+  const renderConversation = (reply: ReactNode, replyLines?: ReactNode) =>
+    conversation == null ? (
+      <Text size={15} style={styles.secondary}>
+        {t(failed ? 'eventMessages.loadFailed' : 'eventMessages.loading')}
       </Text>
     ) : (
-      conversation.guestId != null && (
-        <ReplyComposer
-          eventId={eventId}
-          timeZone={timeZone}
-          organisationId={event.organisationId}
-          guestId={conversation.guestId}
-          name={conversation.name ?? null}
-          language={conversation.language}
-          own={conversation.noticeChannels}
-          closed={closed}
-          billing={billing}
-          onChanged={onChanged}
-          whole={whole}
-        />
-      )
+      <ConversationScroll whole={whole} header={header} reply={reply} replyLines={replyLines}>
+        {transcript}
+      </ConversationScroll>
     );
 
   return (
@@ -291,207 +476,33 @@ export function PersonConversation({
       ]}
     >
       {!whole && phoneHeader}
-      {conversation == null ? (
-        <Text size={15} style={styles.secondary}>
-          {t(failed ? 'eventMessages.loadFailed' : 'eventMessages.loading')}
-        </Text>
-      ) : (
-        <ConversationScroll
+      {conversation?.guestId != null && manages && !sender ? (
+        <ReplyComposer
+          eventId={eventId}
+          timeZone={timeZone}
+          organisationId={event.organisationId}
+          guestId={conversation.guestId}
+          name={conversation.name ?? null}
+          language={conversation.language}
+          own={conversation.noticeChannels}
+          closed={closed}
+          billing={billing}
+          onChanged={onChanged}
           whole={whole}
-          header={
-            <>
-              {whole && phoneHeader}
-              {!phone && (
-                <View style={styles.header}>
-                  <Avatar
-                    initials={sender ? '?' : conversationInitials(conversation.name ?? null)}
-                    side={44}
-                    tone={0}
-                  />
-                  <View style={styles.grow}>
-                    <Text
-                      ref={headRef}
-                      size={18}
-                      weight="bold"
-                      accessibilityRole="header"
-                      numberOfLines={sender ? 1 : undefined}
-                      wholeLines={sender ? false : 1.25}
-                    >
-                      {name}
-                    </Text>
-                    {headLine != null && (
-                      <Text size={13.5} style={styles.secondary}>
-                        {headLine}
-                      </Text>
-                    )}
-                  </View>
-                  {actions}
-                  {writing.more}
-                </View>
-              )}
-              {writing.inset}
-            </>
-          }
-          reply={reply}
+          uprightPhoneKeysUp={uprightPhoneKeysUp}
         >
-          {withDayLines(conversation.items, timeZone).map(({ item, dayLine }, index) => (
-            <Fragment key={item.id}>
-              {doneAt === index && doneLine}
-              {dayLine && (
-                <View style={styles.day}>
-                  <View style={styles.rule} />
-                  <Text size={12.5} weight="semibold" style={styles.secondary}>
-                    {dayLineWords(item.at, now, locale, timeZone) ?? t('eventMessages.dayToday')}
-                  </Text>
-                  <View style={styles.rule} />
-                </View>
-              )}
-              {item.type === 'whatsappTap' ? (
-                <Tap
-                  item={item}
-                  name={name}
-                  timeZone={timeZone}
-                  locale={locale}
-                  stoppedAt={whatsAppStoppedLine(conversation.items, item)}
-                />
-              ) : item.type === 'theirs' && item.kind !== 'message' ? (
-                <View style={styles.system}>
-                  {item.kind === 'started' ? (
-                    <MessageGlyph name="sms" size={15} ink={tokens.colorInkSecondary} />
-                  ) : (
-                    <DeliveryMark mark="optout" />
-                  )}
-                  <Text size={13.5} style={styles.secondary}>
-                    {t(
-                      item.kind === 'started'
-                        ? 'eventMessages.startedTexts'
-                        : item.channel === 'whatsapp'
-                          ? 'eventMessages.stoppedWhatsAppLine'
-                          : 'eventMessages.stoppedTextsLine',
-                      { name },
-                    )}
-                  </Text>
-                </View>
-              ) : item.type === 'answer' && item.notice != null ? (
-                <View style={styles.right}>
-                  <View style={styles.stub}>
-                    {item.notice === 'invitation' ? (
-                      <Glyph name="mail" size={16} ink={tokens.colorInkSecondary} />
-                    ) : (
-                      <MessageGlyph name="group" size={16} ink={tokens.colorInkSecondary} />
-                    )}
-                    <View style={styles.grow}>
-                      <Text size={14} weight="semibold">
-                        {item.notice === 'invitation' ? t('eventMessages.invite.title') : item.text}
-                      </Text>
-                      <Text
-                        size={13}
-                        style={styles.secondary}
-                      >{`${item.sentBy} · ${clock(item.at)}`}</Text>
-                      {item.deliveries.map((delivery, index) => (
-                        <NoticeStatus
-                          key={`${delivery.channel}.${index}`}
-                          delivery={delivery}
-                          language={conversation.language}
-                          alignWithFirstLine={item.notice === 'change'}
-                        />
-                      ))}
-                      <PageSeenLine at={item.pageSeenAt} clock={clock} />
-                    </View>
-                  </View>
-                </View>
-              ) : (
-                <View style={item.type === 'theirs' ? styles.left : styles.right}>
-                  <View style={item.type === 'theirs' ? styles.guest : styles.host}>
-                    <Text
-                      size={15.5}
-                      weight="medium"
-                      wholeLines={1.45}
-                      style={item.type === 'answer' ? styles.onAccent : undefined}
-                    >
-                      {item.text}
-                    </Text>
-                  </View>
-                  <View style={[styles.meta, item.type === 'answer' && styles.answerMeta]}>
-                    <WhereMark
-                      where={
-                        item.type === 'answer'
-                          ? 'page'
-                          : item.channel === 'whatsapp'
-                            ? 'wa'
-                            : item.channel
-                      }
-                      ink={tokens.colorInkSecondary}
-                    />
-                    <Text
-                      size={13}
-                      wholeLines={1.45}
-                      style={[styles.secondary, item.type === 'answer' && styles.answerMetaWords]}
-                    >
-                      {(item.type === 'answer'
-                        ? [t('eventMessages.onGuestPage'), item.sentBy, clock(item.at)]
-                        : [
-                            channelWord(item.channel, t),
-                            clock(item.at),
-                            item.attachmentsDropped > 0
-                              ? t('eventMessages.attachmentsNotKept', {
-                                  count: item.attachmentsDropped,
-                                })
-                              : null,
-                          ]
-                      )
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </Text>
-                    {item.type === 'answer' &&
-                      item.deliveries.length === 0 &&
-                      item.pageSeenAt !== undefined && (
-                        <View style={styles.metaBit}>
-                          <Text size={13} style={styles.secondary} accessible={false}>
-                            ·
-                          </Text>
-                          <PageSeenLine at={item.pageSeenAt} clock={clock} />
-                        </View>
-                      )}
-                  </View>
-                  {item.type === 'answer' &&
-                    item.deliveries.map((delivery) => (
-                      <NoticeStatus
-                        key={delivery.channel}
-                        delivery={delivery}
-                        language={conversation.language}
-                        isAnswer
-                      />
-                    ))}
-                  {item.type === 'answer' && item.deliveries.length > 0 && (
-                    <PageSeenLine at={item.pageSeenAt} clock={clock} />
-                  )}
-                </View>
-              )}
-            </Fragment>
-          ))}
-          {doneAt < 0 && doneLine}
-          {sender && (
-            <>
-              <Text size={14.5} style={styles.secondary}>
-                {conversation.address == null
-                  ? t('eventMessages.couldNotMatch')
-                  : t('eventMessages.couldntMatch', { address: conversation.address })}
-              </Text>
-              {manages && conversation.senderId != null && (
-                <Pill
-                  ref={pickerOpener}
-                  label={t('eventMessages.chooseGuest')}
-                  onPress={() => {
-                    if (conversation.senderId != null) setPicking(conversation.senderId);
-                  }}
-                  testID="messages.chooseGuest"
-                />
-              )}
-            </>
-          )}
-          {failed && <TextAction label={t('eventMessages.tryAgain')} onPress={onChanged} />}
-        </ConversationScroll>
+          {renderConversation}
+        </ReplyComposer>
+      ) : (
+        renderConversation(
+          conversation == null ? null : !manages ? (
+            <OnlySendCard />
+          ) : sender ? (
+            <Text size={14} style={styles.secondary}>
+              {t('eventMessages.matchToAnswer')}
+            </Text>
+          ) : null,
+        )
       )}
       {writing.overlays}
       {picking != null && (
