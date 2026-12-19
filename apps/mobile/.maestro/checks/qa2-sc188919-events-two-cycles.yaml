@@ -33,9 +33,11 @@ onFlowComplete:
 - runFlow:
     when: { visible: { id: 'offline.retry' } }
     commands:
+      - takeScreenshot: c1-pre-retry
       - tapOn: { id: 'offline.retry', optional: true }
 - extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
 - waitForAnimationToEnd
+- assertVisible: '${ROW}'
 - takeScreenshot: c1-cleared
 - runScript:
     file: ../batch/helper.js
@@ -52,6 +54,7 @@ onFlowComplete:
 - runFlow:
     when: { visible: { id: 'offline.retry' } }
     commands:
+      - takeScreenshot: c2-pre-retry
       - tapOn: { id: 'offline.retry', optional: true }
 - extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
 - waitForAnimationToEnd
