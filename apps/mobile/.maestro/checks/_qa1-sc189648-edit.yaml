@@ -1,0 +1,16 @@
+# sc-189648 regression: on its side, open the section Garden's edit form, tap Name with the keys up: no dock. Vars: METRO_URL, EV, SEC.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc184323-open.yaml
+    env:
+      ORIENT: LANDSCAPE_LEFT
+- tapOn: { id: 'seating\.section\.close' }
+- extendedWaitUntil: { visible: { id: 'seating\.addSection' }, timeout: 8000 }
+- tapOn: { id: 'seating\.section\.${SEC}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- takeScreenshot: edit-keys-down
+- tapOn: { id: 'seating\.field\.section' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.section\.dock' }
+- takeScreenshot: edit-keys-up

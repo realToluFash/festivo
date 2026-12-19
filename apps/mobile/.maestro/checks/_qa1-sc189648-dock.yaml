@@ -1,0 +1,33 @@
+# sc-189648: on ${EV}'s Arrange on its side: tap Name and type, keys up: the dock with Cancel and Add section shows with no scroll; scroll Colour to Teal (last), pick it; dismiss the keys: buttons back under Colour, name and colour kept. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc184323-open.yaml
+    env:
+      ORIENT: LANDSCAPE_LEFT
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: 'Dockkept'
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.dock' }
+- assertVisible: { id: 'seating\.section\.cancel' }
+- assertVisible: { id: 'seating\.section\.add' }
+- assertVisible: { id: 'seating\.field\.section' }
+- assertVisible: { id: 'seating\.section\.close' }
+- takeScreenshot: keys-up
+- swipe: { start: '85%,43%', end: '85%,33%', duration: 800 }
+- waitForAnimationToEnd
+- swipe: { start: '85%,43%', end: '85%,33%', duration: 800 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.dock' }
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: keys-up-scrolled
+- tapOn: { id: 'seating\.colour\.teal' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.dock' }
+- assertVisible: { id: 'seating\.section\.add' }
+- takeScreenshot: keys-up-teal
+- tapOn: '{{t:seating.addASection}}'
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.section\.dock' }
+- assertVisible: 'Dockkept'
+- takeScreenshot: keys-down

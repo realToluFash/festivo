@@ -1,0 +1,16 @@
+# sc-189648 regression (sc-31783): upright, tap Name and type: the whole form sits above the keys; no dock. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc184323-open.yaml
+    env:
+      ORIENT: PORTRAIT
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: 'Upright'
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.section\.dock' }
+- assertVisible: { id: 'seating\.section\.add' }
+- assertVisible: { id: 'seating\.section\.cancel' }
+- takeScreenshot: upright-keys-up
+- tapOn: { id: 'seating\.section\.cancel' }
+- waitForAnimationToEnd

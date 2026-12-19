@@ -1,0 +1,7 @@
+# sc-189648: _qa1-sc189648-demo.yaml at state sectionBlank. Vars: METRO_URL, TYPE.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc189648-demo.yaml
+    env:
+      STATE: sectionBlank

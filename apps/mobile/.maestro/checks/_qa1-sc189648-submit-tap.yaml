@@ -1,0 +1,8 @@
+# sc-189648: _qa1-sc189648-submit.yaml with MODE tap. Vars: METRO_URL, EV, NAME.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc189648-submit.yaml
+    env:
+      MODE: tap
+      NAME: ${NAME}

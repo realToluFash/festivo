@@ -1,0 +1,14 @@
+# sc-189648 side-by-side: the demo on its side at ${STATE}; keys down shot, then tap Name and type (unless blank), keys up shot. Vars: METRO_URL, STATE, TYPE.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=${STATE}
+- extendedWaitUntil: { visible: { id: 'seating\.section\.name' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: keys-down
+- tapOn: { id: 'seating\.section\.name' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.name' }
+- takeScreenshot: keys-up

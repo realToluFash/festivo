@@ -1,0 +1,39 @@
+# sc-189648: on its side with the keys up, pick Olive, then Add section with blank, a 41-char unused name and Garden (in use); no scroll; screenshot after each. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc184323-open.yaml
+    env:
+      ORIENT: LANDSCAPE_LEFT
+- tapOn: { id: 'seating\.field\.section' }
+- waitForAnimationToEnd
+- swipe: { start: '85%,43%', end: '85%,33%', duration: 800 }
+- waitForAnimationToEnd
+- swipe: { start: '85%,43%', end: '85%,33%', duration: 800 }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.colour\.olive' }
+- tapOn: { id: 'seating\.field\.section' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.dock' }
+- tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- assertVisible: { id: 'seating\.section\.dock' }
+- takeScreenshot: blank
+- inputText: 'Abcdefghijklmnopqrstuvwxyzabcdefghijklmno'
+- tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- assertVisible: { id: 'seating\.section\.dock' }
+- takeScreenshot: long
+- eraseText: 60
+- inputText: 'Garden'
+- tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- assertVisible: { id: 'seating\.section\.dock' }
+- takeScreenshot: taken
+- tapOn: '{{t:seating.addASection}}'
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: taken-keys-down

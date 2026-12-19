@@ -1,0 +1,32 @@
+# sc-189648 regression (sc-180559): on its side, keys up after typing ${NAME}, no scroll; MODE tap, double or return. Vars: METRO_URL, EV, NAME, MODE.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc184323-open.yaml
+    env:
+      ORIENT: LANDSCAPE_LEFT
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: '${NAME}'
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.dock' }
+- takeScreenshot: keys-up
+- runFlow:
+    when:
+      true: ${MODE == 'tap'}
+    commands:
+      - tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false }
+- runFlow:
+    when:
+      true: ${MODE == 'double'}
+    commands:
+      - tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false, repeat: 2, delay: 80 }
+- runFlow:
+    when:
+      true: ${MODE == 'return'}
+    commands:
+      - pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertNotVisible: { id: 'seating\.field\.section' }
+- extendedWaitUntil: { visible: { id: 'seating\.addSection' }, timeout: 8000 }
+- takeScreenshot: after

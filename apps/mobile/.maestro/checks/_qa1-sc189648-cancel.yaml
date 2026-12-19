@@ -1,0 +1,23 @@
+# sc-189648: on its side, type a name, pick Rose, tap Name again (keys up), tap Cancel once with no scroll: form closes, Arrange back. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc184323-open.yaml
+    env:
+      ORIENT: LANDSCAPE_LEFT
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: 'Cancelled'
+- waitForAnimationToEnd
+- swipe: { start: '85%,43%', end: '85%,33%', duration: 800 }
+- waitForAnimationToEnd
+- swipe: { start: '85%,43%', end: '85%,33%', duration: 800 }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.colour\.rose' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.dock' }
+- takeScreenshot: before-cancel
+- tapOn: { id: 'seating\.section\.cancel', retryTapIfNoChange: false }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.field\.section' }
+- extendedWaitUntil: { visible: { id: 'seating\.addSection' }, timeout: 8000 }
+- takeScreenshot: after-cancel
