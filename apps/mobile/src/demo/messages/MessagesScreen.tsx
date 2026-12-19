@@ -30,6 +30,7 @@ import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
+import { conversationScrollsWhole } from '../../components/messages/conversationScrollRules.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
@@ -1386,6 +1387,9 @@ function refusedAtOf(draft: Talk['m']['draft']): RefusedAt {
   return draft.over.length > 0 || draft.toRefused?.at === 'send' ? 'end' : null;
 }
 
+/** The bar scrolls with the one scroll, so a toast keeps to the top of the phone instead of under it. */
+function scrollsAway() {}
+
 function PhoneConversation({
   talk,
   open,
@@ -1415,11 +1419,12 @@ function PhoneConversation({
   const insets = useSafeAreaInsets();
   const keysUp = useKeysUp();
   const reduced = useReducedMotion();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const stream = useRef<ScrollViewInstance>(null);
   const page = useRef<ScrollViewInstance>(null);
   const pageView = useRef({
     on: false,
+    toFoot: false,
     refusedAt: null as RefusedAt,
     refusedNow: null as RefusedAt,
     content: 0,
@@ -1432,6 +1437,13 @@ function PhoneConversation({
   // On a phone on its side the keys leave the stream 0 high, so the whole page under the bar scrolls, the composer with
   // it. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556, #153893).
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
+  // A guest's conversation is the product's one scroll from 1.35, or on a phone under 660 tall: the bar, transcript,
+  // notice and Write your answer scroll together, chosen from the window before the keys came up (sc-191235, #195740).
+  const [heldWindow, setHeldWindow] = useState({ width, height });
+  if (!keysUp && (heldWindow.width !== width || heldWindow.height !== height))
+    setHeldWindow({ width, height });
+  const whole = open.kind === 'guest' && conversationScrollsWhole(true, fontScale, heldWindow);
+  const onePage = sideways || whole;
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
   // a follow-up's To row, which stays pinned as in the product (sc-188197).
@@ -1442,18 +1454,19 @@ function PhoneConversation({
     sideways,
   });
   // The field stays in the foot as the lines move, or it remounts and the keys go down (sc-190829).
-  const linesInStream = keysUp && !sideways && parts.footLines != null;
+  const linesInStream = keysUp && !onePage && parts.footLines != null;
   const draft = talk.m.draft;
   const refusedAt = refusedAtOf(draft);
   const [refusals, setRefusals] = useState(0);
   const { subjectRef } = talk;
   const settlePage = useCallback(() => {
-    const { on, refusedAt, content, height, footAt, kept } = pageView.current;
+    const { on, toFoot, refusedAt, content, height, footAt, kept } = pageView.current;
     if (!on || kept || height === 0) return;
     stream.current?.scrollTo({ y: 0, animated: false });
     const atHead =
       refusedAt == null ? subjectRef.current?.isFocused() === true : refusedAt === 'head';
-    if (atHead)
+    if (toFoot) page.current?.scrollTo({ y: Math.max(0, footAt - height), animated: false });
+    else if (atHead)
       page.current?.scrollTo({
         y: scrollTopAt({ top: footAt, content, height }),
         animated: false,
@@ -1468,12 +1481,30 @@ function PhoneConversation({
     if (refusedAt == null) pageView.current.refusedAt = null;
   }, [refusedAt]);
 
+  // The one scroll opens with the transcript's end above the foot, or at the reply when a tap ends it, as the product's
+  // ConversationScroll lands. The keys coming up bring Write your answer back above them; going down keeps the place.
+  const wholeTyping = whole && keysUp;
+  const toFoot = whole && !keysUp && parts.openAtReply !== true;
+  const typedBefore = useRef(false);
+
   useLayoutEffect(() => {
-    pageView.current.on = sideways;
+    pageView.current.toFoot = toFoot;
+  }, [toFoot]);
+
+  useLayoutEffect(() => {
+    pageView.current.on = onePage;
     pageView.current.refusedAt = pageView.current.refusedNow;
     pageView.current.kept = false;
     settlePage();
-  }, [sideways, refusals, settlePage]);
+  }, [onePage, refusals, settlePage]);
+
+  useLayoutEffect(() => {
+    if (wholeTyping) {
+      pageView.current.kept = false;
+      settlePage();
+    } else if (typedBefore.current) pageView.current.kept = true;
+    typedBefore.current = wholeTyping;
+  }, [wholeTyping, settlePage]);
 
   useEffect(() => {
     if (!sideways) return;
@@ -1489,14 +1520,8 @@ function PhoneConversation({
     };
   }, [sideways, reduced, toHeadRef, refusedRef]);
 
-  return (
-    <KeysClear
-      style={[
-        styles.fill,
-        { paddingTop: insets.top },
-        narrow != null && [styles.narrow, { width: narrow }],
-      ]}
-    >
+  const bar = (
+    <>
       <PhoneBar
         title={parts.title}
         onBack={onBack}
@@ -1508,7 +1533,7 @@ function PhoneConversation({
         action={parts.rightBelow === true ? undefined : parts.right}
         detailActions={parts.rightBelow === true ? parts.right : undefined}
         below={band}
-        onBottom={onNavBottom}
+        onBottom={whole ? scrollsAway : onNavBottom}
         detail={
           headFixed ? (
             parts.head
@@ -1520,14 +1545,26 @@ function PhoneConversation({
         }
       />
       {parts.under != null && <View style={styles.phoneUnder}>{parts.under}</View>}
+    </>
+  );
+
+  return (
+    <KeysClear
+      style={[
+        styles.fill,
+        { paddingTop: insets.top },
+        narrow != null && [styles.narrow, { width: narrow }],
+      ]}
+    >
+      {!whole && bar}
       <ScrollView
         ref={page}
         style={styles.fill}
-        contentContainerStyle={sideways ? styles.page : styles.fill}
-        scrollEnabled={sideways}
+        contentContainerStyle={onePage ? styles.page : styles.fill}
+        scrollEnabled={onePage}
         // Upright, a drag on the stream would make this page, which never scrolls, the responder, and React Native
         // blurs the field when a responder lets go without having scrolled itself, as in the product (sc-137714).
-        disableScrollViewPanResponder={!sideways}
+        disableScrollViewPanResponder={!onePage}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
           pageView.current.kept = true;
@@ -1541,10 +1578,11 @@ function PhoneConversation({
           settlePage();
         }}
       >
+        {whole && bar}
         <ScrollView
           ref={stream}
-          style={sideways ? styles.wholeStream : styles.fill}
-          scrollEnabled={!sideways}
+          style={onePage ? styles.wholeStream : styles.fill}
+          scrollEnabled={!onePage}
           contentContainerStyle={[
             styles.streamBody,
             parts.align === 'end' ? styles.toFoot : styles.toTop,

@@ -8,9 +8,9 @@ const composers = readFileSync(join('src', 'demo', 'messages', 'Composers.tsx'),
 const conversation = readFileSync(join('src', 'demo', 'messages', 'Conversation.tsx'), 'utf8');
 
 describe("with the keys up on a phone the answer's lines scroll with the transcript (sc-190829)", () => {
-  it('moves them only on a phone held upright with the keys up', () => {
+  it('moves them only on a phone held upright with the keys up, and not in the one scroll', () => {
     expect(screen).toContain(
-      'const linesInStream = keysUp && !sideways && parts.footLines != null;',
+      'const linesInStream = keysUp && !onePage && parts.footLines != null;',
     );
     expect(screen).toContain('{linesInStream && (');
     expect(screen).toContain('<AnswerLinesInStream.Provider value={linesInStream}>');
@@ -28,7 +28,7 @@ describe("with the keys up on a phone the answer's lines scroll with the transcr
   it('keeps the keys up through a drag on the transcript, upright, as the product does (#195553)', () => {
     const page = screen.slice(screen.indexOf('ref={page}'));
     expect(page.slice(0, page.indexOf('>\n'))).toContain(
-      'disableScrollViewPanResponder={!sideways}',
+      'disableScrollViewPanResponder={!onePage}',
     );
   });
 
