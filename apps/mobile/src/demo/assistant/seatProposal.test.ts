@@ -357,10 +357,6 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     seatAssist: Record<string, string>;
   };
   const demo = readFileSync(join('src', 'demo', 'assistant', 'SeatProposal.tsx'), 'utf8');
-  const bar = demo.slice(
-    demo.indexOf('export function SeatBar('),
-    demo.indexOf('export function useSeatBarRoom('),
-  );
 
   it('keeps the fr Left out colon with its label, as fr.json words it (QA #192617)', () => {
     expect(LEFT_OUT_FR.label).toBe('Hors proposition\u00a0:');
@@ -466,17 +462,12 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(en.card?.said).toBe(SP.discardedCard(9));
   });
 
-  it('stacks the bar from the accessibility sizes, Review full width, its words capped at twice', () => {
-    expect(bar).toContain('const stacked = atAccessibilitySizes(fontScale);');
-    expect(bar).toContain('full={stacked}');
-    expect(bar).toMatch(
-      /maxFontSizeMultiplier=\{BAR_TEXT_CAP\}[\s\S]*maxFontSizeMultiplier=\{BAR_TEXT_CAP\}/u,
-    );
-    expect(demo).toContain('const BAR_TEXT_CAP = 2;');
+  it('renders the closed bar with the shared view and the demo state’s words', () => {
+    expect(demo).toContain("from '../../components/assistant/SeatBarView.tsx'");
+    expect(demo).toMatch(/<SeatBarView\s+\{\.\.\.place\}\s+title=\{words\.bar\(seat\.people\)\}/u);
   });
 
   it('gives Seating room for the bar as tall as it is drawn', () => {
-    expect(bar).toContain('onLayout={inPage ? undefined : measured}');
     for (const file of ['SeatingPhone.tsx', 'SeatingTablet.tsx'])
       expect(readFileSync(join('src', 'demo', 'seating', file), 'utf8')).toContain(
         'const barRoom = useSeatBarRoom();',
@@ -497,7 +488,6 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(phone).toMatch(
       /\{seatRefresh\.ownLine\}\s*\{barInPage && <SeatBar inPage \/>\}\s*<Body/u,
     );
-    expect(bar).toContain('onLayout={inPage ? undefined : measured}');
   });
 
   it('puts a label on its own line over its reason from the accessibility sizes', () => {
