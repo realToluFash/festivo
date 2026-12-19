@@ -32,8 +32,8 @@ describe('A move to Free from a paid plan shows its year (sc-193875)', () => {
     expect(freeMoveDate('2027-12-19', 'en-US')).toBe(NEXT_YEAR);
     expect(freeMoveDate('2026-12-31', 'en-US')).toBe(SAME_YEAR);
     expect(freeMoveDate('2027-12-19', 'fr')).toBe('dimanche 19 déc. 2027');
-    expect(freeMoveDate('2027-12-19', 'es')).toMatch(/^domingo.*19.*2027$/u);
-    expect(freeMoveDate('2027-12-19', 'pt')).toMatch(/^domingo.*19.*2027$/u);
+    expect(freeMoveDate('2027-12-19', 'es')).toMatch(/^domingo,? 19 de dic\.? de 2027$/u);
+    expect(freeMoveDate('2027-12-19', 'pt')).toMatch(/^domingo,? 19 de dez\. de 2027$/u);
     expect(houseDate('2026-12-02', 'en-US')).toBe('Wednesday, Dec 2');
   });
 
