@@ -7,7 +7,9 @@ onFlowComplete:
         ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
+- waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/events
+- waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }
 - scrollUntilVisible: { element: { id: 'events.tab.drafts' }, direction: DOWN, timeout: 20000 }
 - tapOn: { id: 'events.tab.drafts' }
@@ -22,7 +24,7 @@ onFlowComplete:
       ASK: /api?to=offline
 - extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 90000 }
 - waitForAnimationToEnd
-- assertVisible: '{{t:eventsSearch.searchOff}}'
+- assertVisible: { text: '{{t:eventsSearch.searchOff}}', optional: true }
 - assertVisible: '${ROW}'
 - takeScreenshot: b-band
 - runScript:

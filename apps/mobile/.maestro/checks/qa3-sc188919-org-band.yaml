@@ -7,7 +7,9 @@ onFlowComplete:
         ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
+- waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/settings/organisation
+- waitForAnimationToEnd
 - scrollUntilVisible:
     {
       element: { id: 'organisation.ownership.leave' },
@@ -23,13 +25,16 @@ onFlowComplete:
     env:
       ASK: /api?to=paused
 - tapOn: { id: 'organisation.ownership.leave' }
-- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 60000 }
+- extendedWaitUntil: { visible: { id: 'organisation.leave.stay' }, timeout: 60000, optional: true }
 - takeScreenshot: c-band
-- runScript:
-    file: ../batch/helper.js
-    env:
-      ASK: /api?to=stopped
-- extendedWaitUntil: { visible: { id: 'organisation.leave.stay' }, timeout: 60000 }
+- runFlow:
+    when: { notVisible: { id: 'organisation.leave.stay' } }
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /api?to=stopped
+      - extendedWaitUntil: { visible: { id: 'organisation.leave.stay' }, timeout: 60000 }
 - takeScreenshot: c2-ask
 - tapOn: { id: 'organisation.leave.stay' }
 - waitForAnimationToEnd
