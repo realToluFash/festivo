@@ -1,5 +1,6 @@
-import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
+import { type ReactNode, type RefObject, useCallback, useMemo, useRef } from 'react';
 import {
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   ScrollView,
@@ -21,7 +22,7 @@ import { Bell, Landscape, OrgPill, PortraitTop, SettingsTabBar } from './Frame.t
 import { useWayBackToNone } from '../../components/wayBackToNone.ts';
 import { BandSlot, useBandHold } from '../../components/OfflineScrollHold.tsx';
 import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
-import { roomForTop } from '../bandHolds/bandHold.ts';
+import { roomyScroll } from '../bandHolds/bandHold.ts';
 
 /** A section page in B, summary first: back and the bell on top, the title, then the card and the lists. Back draws no larger than the title (sc-67471). */
 export function SummaryPage({
@@ -58,10 +59,25 @@ export function SummaryPage({
   const scroll = scrollRef ?? fallback;
   const banded = band != null || reach?.band != null;
   const phone = shell.layout === 'phone';
+  const landscape = shell.layout === 'landscape';
   const at = useRef(0);
-  // Upright, Back and the bell lead the page; where holding would cover them, the page starts below the band (decided 19 Dec).
-  const topAt = shell.layout === 'landscape' ? -1 : phone ? tokens.spaceXxs : tokens.spaceXl;
-  const roomy = useRoomForTop(scroll, at, topAt);
+  // Upright, Back and the bell lead the page; while any of their row shows, holding would cover them, so the page starts below the band (decided 19 Dec).
+  const topRowEnd = useRef<number | null>(null);
+  const topEnd = useCallback(() => (landscape ? null : topRowEnd.current), [landscape]);
+  const roomy = useMemo(
+    () => ({
+      get current() {
+        return roomyScroll(scroll, at, topEnd).current;
+      },
+    }),
+    [scroll, topEnd],
+  );
+  // Unbanded on a phone, the top inset under the status strip is padding, not page.
+  const underStrip = phone && !banded ? insets.top : 0;
+  const topRowLaid = (event: LayoutChangeEvent) => {
+    const { y, height } = event.nativeEvent.layout;
+    topRowEnd.current = y + height - underStrip;
+  };
   const hold = useBandHold(roomy, false, banded);
   const slot =
     reach == null ? band : <BandSlot onLayout={hold.onBand}>{band ?? <ReachBand />}</BandSlot>;
@@ -72,7 +88,7 @@ export function SummaryPage({
     onScroll?.(event);
   };
 
-  if (shell.layout === 'landscape')
+  if (landscape)
     return (
       <Landscape column={column ?? shell.listColumn} band={slot}>
         <ScrollView
@@ -124,7 +140,7 @@ export function SummaryPage({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.top}>
+        <View style={styles.top} onLayout={topRowLaid}>
           {backTo != null && (
             <TitleCap.Provider value={cap}>
               <Back {...backTo} />
@@ -157,35 +173,6 @@ export function SummaryPage({
         />
       )}
     </View>
-  );
-}
-
-/** The page's scroll as the band's hold sees it: each move passes through `roomForTop`, from where the page last was. */
-function useRoomForTop(
-  scroll: RefObject<ScrollViewInstance | null>,
-  at: RefObject<number>,
-  topAt: number,
-): RefObject<ScrollViewInstance | null> {
-  return useMemo(
-    () => ({
-      get current() {
-        const view = scroll.current;
-        if (view == null) return null;
-
-        return new Proxy(view, {
-          get(target, key, receiver) {
-            if (key !== 'scrollTo') return Reflect.get(target, key, receiver);
-
-            return (to: { x?: number; y?: number; animated?: boolean }) => {
-              const y = roomForTop(at.current, to.y ?? 0, topAt);
-              at.current = y;
-              target.scrollTo({ ...to, y });
-            };
-          },
-        });
-      },
-    }),
-    [scroll, at, topAt],
   );
 }
 
