@@ -64,9 +64,9 @@ function scrollToOffset(y: number, contentHeight = 1500) {
   } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
 }
 
-function openConversation(whole: boolean) {
+function openConversation(whole: boolean, openAtReply = false) {
   renderToStaticMarkup(
-    jsx(ConversationScroll, { whole, header: null, reply: null, children: null }),
+    jsx(ConversationScroll, { whole, openAtReply, header: null, reply: null, children: null }),
   );
   native.scroll.onLayout?.(layout(0, 500));
 }
@@ -109,6 +109,32 @@ describe('ConversationScroll', () => {
     ]);
   });
 
+  it('opens a long tap conversation at the reply and keeps up with late composer layout', () => {
+    openConversation(true, true);
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    expect(native.scrollTo).not.toHaveBeenCalled();
+
+    native.scroll.onContentSizeChange?.(375, 1250);
+    finishFrame();
+    scrollToOffset(0, 1250);
+    scrollToOffset(750, 1250);
+
+    native.scroll.onContentSizeChange?.(375, 1320);
+    finishFrame();
+    scrollToOffset(750, 1250);
+    scrollToOffset(0, 1250);
+    scrollToOffset(820, 1320);
+    scrollToOffset(300, 1320);
+    native.scroll.onContentSizeChange?.(375, 1400);
+    finishFrame();
+
+    expect(native.scrollTo.mock.calls).toEqual([
+      [{ y: 750, animated: false }],
+      [{ y: 820, animated: false }],
+    ]);
+  });
+
   it('keeps settling when a conversation without a reply clamps the landing offset', () => {
     openConversation(true);
     native.transcript.onLayout?.(layout(100, 1000));
@@ -148,6 +174,20 @@ describe('ConversationScroll', () => {
     scrollToOffset(300);
     finishFrame();
     native.scroll.onContentSizeChange?.(375, 1500);
+    finishFrame();
+
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({
+      y: 600 + tokens.spaceLg,
+      animated: false,
+    });
+  });
+
+  it('keeps a VoiceOver scroll before the transcript landing offset is reported', () => {
+    openConversation(true);
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    scrollToOffset(300);
+    native.transcript.onLayout?.(layout(160, 1050));
     finishFrame();
 
     expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({
