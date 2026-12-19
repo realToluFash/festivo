@@ -889,15 +889,22 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(shownOf(who, 'told').groups[0]?.people.map((one) => one.name)).toEqual(['Kwame Mensah']);
   });
 
-  it('counts the row mid-send as its Who it reached heading does, so far (qa3, #195148)', () => {
+  it('counts the row mid-send as its Who it reached heading does, so far, open or closed (qa3, #195148)', () => {
     const sent = seedOf('sentReached');
     const kwame = changed(sent, { kind: 'toldInPerson', id: 'kwame', thread: 'new' });
+    const closed = (inbox: typeof sent) => ({
+      ...inbox,
+      pane: { kind: 'convo' as const, id: 'new' as const },
+    });
 
+    expect(whoOf(sent, 'new', 'new', GROUPS).reach.reached).toBe(38);
+    expect(whoOf(kwame, 'new', 'new', GROUPS).reach.reached).toBe(39);
     expect(rowOf(sent, 'new', GROUPS).line).toMatch(/· Reached 38 of 96 so far$/u);
     expect(rowOf(kwame, 'new', GROUPS).line).toMatch(/· Reached 39 of 96 so far$/u);
-    expect(rowOf({ ...sent, pane: { kind: 'convo', id: 'new' } }, 'new', GROUPS).line).toMatch(
-      /· Reached 94 of 96$/u,
-    );
+    expect(rowOf(closed(sent), 'new', GROUPS).line).toMatch(/· Reached 38 of 96 so far$/u);
+    expect(rowOf(closed(kwame), 'new', GROUPS).line).toMatch(/· Reached 39 of 96 so far$/u);
+    expect(seedOf('reachedQuiet').outs.map((out) => out.stage)).toEqual(['sending']);
+    expect(seedOf('reachedSmsFailed').outs.map((out) => out.stage)).toEqual(['sending']);
   });
 
   it('keeps the Filter until the group shown is left with nobody, then Not reached, then Everyone', () => {

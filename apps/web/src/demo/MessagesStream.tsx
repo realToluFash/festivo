@@ -26,6 +26,7 @@ import {
   parkingOf,
   reachedOfThread,
   whoOf,
+  withMarks,
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
@@ -162,7 +163,7 @@ function ChangeCard({ change, bits }: { change: ChangeOut; bits: readonly Bit[] 
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
   const { inbox, act, focus, to } = useInbox();
   const ownWords = useOwnWords();
-  const reach = outReach(out, to.book.groups);
+  const reach = outReach(withMarks(inbox, out, to.book.groups), to.book.groups);
   const of = reachedOfThread(out.thread, inbox);
   const pageOnly =
     of === 'pageOnly' && outsIn(inbox, out.thread).at(-1) === out

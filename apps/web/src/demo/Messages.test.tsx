@@ -2082,6 +2082,21 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     },
   );
 
+  it(
+    'reads so far in the bubble and the row once Who it reached closes mid-send (lead, PR #7832)',
+    SLOW,
+    async () => {
+      await messages('sentReached');
+
+      const sending = row(/Reached 38 of 96 so far/u);
+      fireEvent.click(sending);
+
+      expect(await screen.findByText('Sending… · Reached 38 of 96 so far', {}, WAIT)).toBeDefined();
+      expect(row(/Reached 38 of 96 so far/u)).toBeDefined();
+      expect(screen.queryByText(/Reached 94 of 96/u)).toBeNull();
+    },
+  );
+
   it('opens Who it reached from under Sending…, so far (sc-3966, pm 19 Dec)', SLOW, async () => {
     await messages('sending');
 
