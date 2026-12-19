@@ -1,0 +1,30 @@
+# sc-147449 (qa1): the iPad on its side, Seating's assistant panel swiped up inside the panel to its foot, to read the message after Accept with its Undo. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- runFlow:
+    when: { notVisible: { id: seat.card } }
+    commands:
+      - tapOn: { id: assistant.button }
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 20000
+- swipe:
+    start: 88%, 70%
+    end: 88%, 20%
+    duration: 1200
+- swipe:
+    start: 88%, 70%
+    end: 88%, 20%
+    duration: 1200
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.undo
+- takeScreenshot: ${SHOT}-panel-foot

@@ -1,0 +1,26 @@
+# sc-4023: ${TBL} open on Floor for ${EV}; request ${RID2} is taken on another device while this one hears nothing, then I'll do it here is refused with Not taken and its 24-hour time.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'Connected.*' }, timeout: 60000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.request.take.${RID2}' }, timeout: 20000, centerElement: true }
+- takeScreenshot: beforeRefused-${L}-product
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- scrollUntilVisible:
+    { element: { id: 'floor.request.take.${RID2}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'floor.request.take.${RID2}' }
+- extendedWaitUntil:
+    {
+      visible:
+        {
+          text: '(?:Not taken\. .* took this request at \d{2}:\d{2}\.|No ha podido tomarla: .* la tomó antes \(\d{2}:\d{2}\)\.|Non prise\. .* a pris cette demande à \d{2}:\d{2}\.|Não ficou consigo\. .* assumiu este pedido antes \(\d{2}:\d{2}\)\.)',
+        },
+      timeout: 15000,
+    }
+- assertNotVisible: { id: 'floor.request.take.${RID2}' }
+- takeScreenshot: refused-${L}-product

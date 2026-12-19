@@ -1,0 +1,23 @@
+# sc-123319: Settings › Your account › Your name with a change typed in Full name, keys up; the rest is driven by adb.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/settings/account
+- scrollUntilVisible:
+    element:
+      id: 'account.name'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'account.name'
+- extendedWaitUntil:
+    visible:
+      id: 'account.name.field'
+    timeout: 15000
+- tapOn:
+    id: 'account.name.field'
+- inputText: ' Okafor'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: '.*Okafor'
+- takeScreenshot: keys-up

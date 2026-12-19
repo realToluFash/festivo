@@ -1,0 +1,155 @@
+# sc-183559 (qa6): regression on iPhone: a Cancelled New row restores from the list, and a conversation row opens its detail.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- tapOn:
+    id: messages.subject
+- inputText: Gate code
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.body
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.body
+- assertVisible:
+    id: messages.subject
+    text: 'Gate code.*'
+- inputText: The gate code is 1904.
+- assertVisible:
+    id: messages.body
+    text: '.*The gate code is 1904\..*'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: messages.check.go
+    commands:
+      - tapOn:
+          id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- evalScript: ${http.get(PROXY + '/__qa/mode/delay%3A2000')}
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '.*(?:Sending in|Envío en|Envoi dans|Envio dentro de) [${AT}]….*'
+    timeout: 40000
+- evalScript: ${http.get(PROXY + '/__qa/mode/answer%3A' + DELAY)}
+- tapOn:
+    id: messages.countdown.cancel
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- runFlow:
+    when:
+      visible:
+        id: messages.new.back
+    commands:
+      - tapOn:
+          id: messages.new.back
+- hideKeyboard:
+    optional: true
+- extendedWaitUntil:
+    visible: '${FIRSTTITLE}'
+    timeout: 10000
+- tapOn: '${FIRSTTITLE}'
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible: '{{t:eventMessages.writeFollowUp}}'
+    commands:
+      - tapOn: '${FIRSTTITLE}'
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- extendedWaitUntil:
+    visible: 'Gate code.*not sent yet.*'
+    timeout: 70000
+- takeScreenshot: phone-list
+- evalScript: ${(function(){for(var i=0;i<Number(WAITS);i++){http.get(PROXY + '/api/health')}})()}
+- tapOn: 'Gate code.*'
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+      text: 'Gate code.*'
+    timeout: 10000
+- assertVisible: '.*1904\..*'
+- takeScreenshot: phone-cancelled-open
+- hideKeyboard:
+    optional: true
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 20000
+- tapOn:
+    id: messages.new.back
+- extendedWaitUntil:
+    visible: '${FIRSTTITLE}'
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- assertVisible: '{{t:eventMessages.newMessage}}.*'
+- takeScreenshot: phone-list-again
+- tapOn: '${FIRSTTITLE}'
+- extendedWaitUntil:
+    visible: '.*dress code is smart casual.*'
+    timeout: 10000
+- assertVisible:
+    id: messages.conversation.back
+- takeScreenshot: phone-conversation-open
