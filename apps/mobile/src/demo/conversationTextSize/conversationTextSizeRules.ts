@@ -1,5 +1,6 @@
 import { isTablet, type LayoutKind } from '../../layout/classify.ts';
 import { conversationScrollsWhole } from '../../components/messages/conversationScrollRules.ts';
+import { tokens } from '../../theme/tokens.ts';
 import type { NoteDelivery } from '../changeNoteMarks/changeNoteMarksRules.ts';
 
 export type TalkLanguage = 'en' | 'fr';
@@ -18,7 +19,7 @@ export const TALK_HISTORIES: readonly { key: TalkHistory; label: string }[] = [
 ];
 
 export const TALK_ARRANGEMENTS: readonly { key: TalkArrangement; label: string }[] = [
-  { key: 'auto', label: 'By this phone’s text size' },
+  { key: 'auto', label: 'By this phone’s text size and height' },
   { key: 'whole', label: 'One scroll' },
   { key: 'pinned', label: 'Header and reply pinned' },
 ];
@@ -39,16 +40,37 @@ export const talkHistoryOf = (raw?: string) => oneOf(TALK_HISTORIES, raw, 'short
 export const talkArrangementOf = (raw?: string) => oneOf(TALK_ARRANGEMENTS, raw, 'auto');
 
 /**
- * Whether the header, the transcript, the reply notice and the answer field share one scroll: on a phone from the text size the assistant's header scrolls from (1.35), so Android 150% and 200% and iOS's accessibility sizes all do (sc-191235). A tablet keeps its pinned header and reply at every size.
+ * Whether the header, the transcript, the reply notice and the answer field share one scroll: on a phone from the text size the assistant's header scrolls from (1.35), so Android 150% and 200% and iOS's accessibility sizes all do (sc-191235), and in portrait at every size on a phone whose whole window is under 660 tall, where the pinned header and reply leave no transcript above the keys (sc-193359); without a window, as the Messages list asks, by text size alone. A tablet keeps its pinned header and reply at every size.
  */
 export function wholeScroll(
   arrangement: TalkArrangement,
   fontScale: number,
   kind: LayoutKind,
+  window?: { width: number; height: number },
 ): boolean {
   if (arrangement !== 'auto') return arrangement === 'whole';
+  const phone = !isTablet(kind);
 
-  return conversationScrollsWhole(!isTablet(kind), fontScale);
+  return (
+    conversationScrollsWhole(phone, fontScale) ||
+    (phone && window != null && window.height > window.width && window.height < SHORT_PHONE_BELOW)
+  );
+}
+
+export const SHORT_PHONE_BELOW = 660;
+
+/** How tall Write your answer may grow in the pinned arrangement: 140, and with the keys up no more than `room`, the height the transcript and the field share above them, less one full transcript line, and never under one line (sc-193359). */
+export function pinnedAnswerCap(typing: boolean, room: number, fontScale: number): number {
+  if (!typing || room <= 0) return PINNED_CAP;
+
+  return Math.min(PINNED_CAP, Math.max(tokens.sizeHit, room - transcriptLineRoom(fontScale)));
+}
+
+const PINNED_CAP = 140;
+
+/** A message's line at 15.5 and 1.45, with the pinned transcript's padding above and below it. */
+export function transcriptLineRoom(fontScale: number): number {
+  return Math.ceil(15.5 * 1.45 * fontScale) + 2 * tokens.spaceMd;
 }
 
 export type TalkEntry =

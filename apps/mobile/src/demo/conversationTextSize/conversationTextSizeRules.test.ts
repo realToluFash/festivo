@@ -4,41 +4,92 @@ import { classifyLayout } from '../../layout/classify.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
 import {
   LONG_DRAFT,
+  pinnedAnswerCap,
   talkArrangementOf,
   talkDraftOf,
   talkEntries,
   talkHistoryOf,
   talkLanguageOf,
+  transcriptLineRoom,
   wholeScroll,
 } from './conversationTextSizeRules.ts';
 
+const TALL = { width: 360, height: 760 };
+
 describe('wholeScroll', () => {
   it('keeps the header and reply pinned on a phone at the default size', () => {
-    expect(wholeScroll('auto', 1, 'phone')).toBe(false);
+    expect(wholeScroll('auto', 1, 'phone', TALL)).toBe(false);
   });
 
   it('starts sharing the scroll at 1.35× on a phone', () => {
-    expect(wholeScroll('auto', 1.349, 'phone')).toBe(false);
-    expect(wholeScroll('auto', 1.35, 'phone')).toBe(true);
+    expect(wholeScroll('auto', 1.349, 'phone', TALL)).toBe(false);
+    expect(wholeScroll('auto', 1.35, 'phone', TALL)).toBe(true);
   });
 
   it('puts everything in one scroll on a phone at Android 150%, 200% and iOS AX5', () => {
-    expect(wholeScroll('auto', 1.5, 'phone')).toBe(true);
-    expect(wholeScroll('auto', 2, 'phone')).toBe(true);
-    expect(wholeScroll('auto', 3.571, 'phone')).toBe(true);
+    expect(wholeScroll('auto', 1.5, 'phone', TALL)).toBe(true);
+    expect(wholeScroll('auto', 2, 'phone', TALL)).toBe(true);
+    expect(wholeScroll('auto', 3.571, 'phone', TALL)).toBe(true);
   });
 
   it('keeps a tablet pinned at every size', () => {
-    expect(wholeScroll('auto', 3.571, 'tabletPortrait')).toBe(false);
+    expect(wholeScroll('auto', 3.571, 'tabletPortrait', TALL)).toBe(false);
   });
 
   it('scrolls whole in a tablet window the app lays out as a phone, such as half a 12.9-inch iPad on its side', () => {
-    expect(wholeScroll('auto', 3.571, classifyLayout({ width: 678, height: 1024 }))).toBe(true);
+    expect(
+      wholeScroll('auto', 3.571, classifyLayout({ width: 678, height: 1024 }), {
+        width: 678,
+        height: 1024,
+      }),
+    ).toBe(true);
   });
 
   it('follows the demo’s choice over the text size', () => {
-    expect(wholeScroll('whole', 1, 'tabletLandscape')).toBe(true);
-    expect(wholeScroll('pinned', 2, 'phone')).toBe(false);
+    expect(wholeScroll('whole', 1, 'tabletLandscape', TALL)).toBe(true);
+    expect(wholeScroll('pinned', 2, 'phone', TALL)).toBe(false);
+  });
+});
+
+describe('wholeScroll on a short phone (sc-193359)', () => {
+  it('shares the scroll at the default size on a 360 × 640 phone in portrait', () => {
+    expect(wholeScroll('auto', 1, 'phone', { width: 360, height: 640 })).toBe(true);
+  });
+
+  it('stays pinned at the default size from 660 tall, so the 667 iPhone SE keeps its pinned reply', () => {
+    expect(wholeScroll('auto', 1, 'phone', { width: 360, height: 660 })).toBe(false);
+    expect(wholeScroll('auto', 1, 'phone', { width: 375, height: 667 })).toBe(false);
+    expect(wholeScroll('auto', 1, 'phone', { width: 360, height: 659 })).toBe(true);
+  });
+
+  it('leaves a phone on its side to the text size', () => {
+    expect(wholeScroll('auto', 1, 'phone', { width: 640, height: 360 })).toBe(false);
+  });
+
+  it('keeps a short tablet window pinned', () => {
+    expect(wholeScroll('auto', 1, 'tabletPortrait', { width: 600, height: 640 })).toBe(false);
+  });
+});
+
+describe('pinnedAnswerCap', () => {
+  it('is 140 with the keys down', () => {
+    expect(pinnedAnswerCap(false, 60, 1)).toBe(140);
+  });
+
+  it('is 140 with the keys up when the room above them allows it', () => {
+    expect(pinnedAnswerCap(true, 400, 1)).toBe(140);
+  });
+
+  it('leaves a full transcript line above the field with the keys up', () => {
+    expect(pinnedAnswerCap(true, 150, 1)).toBe(150 - transcriptLineRoom(1));
+  });
+
+  it('never goes under one line, so Send keeps its 44', () => {
+    expect(pinnedAnswerCap(true, 62, 1)).toBe(44);
+  });
+
+  it('keeps 140 until the room is measured', () => {
+    expect(pinnedAnswerCap(true, 0, 1)).toBe(140);
   });
 });
 
