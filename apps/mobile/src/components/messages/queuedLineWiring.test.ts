@@ -126,8 +126,11 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
     expect(page).toMatch(/const conversation =\s*shown == null \? \(\s*waiting/);
   });
 
-  it('draws no Who it reached while a message sends: it comes with the receipt once it reads as sent', () => {
-    expect(sentMessage.match(/<WhoItReached/g)).toHaveLength(1);
+  it('offers Who it reached from the first delivery while a message sends, and with the receipt once it reads as sent (sc-3966, 19 Dec)', () => {
+    expect(sentMessage.match(/<WhoItReached/g)).toHaveLength(2);
+    expect(sentMessage).toMatch(
+      /\{sending && message\.deliveries\.length > 0 && \(\s*<View style=\{styles\.right\}>\s*<WhoItReached onWho=\{onWho\} \/>/,
+    );
     expect(sentMessage).toMatch(
       /\{sending \? \(\s*notCancelled\s*\) : \(\s*<View style=\{styles\.right\}>[\s\S]*?<ReachBar[\s\S]*?<WhoItReached onWho=\{onWho\} \/>/,
     );
