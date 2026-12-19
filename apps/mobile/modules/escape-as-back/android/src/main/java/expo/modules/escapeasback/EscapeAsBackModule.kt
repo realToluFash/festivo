@@ -214,7 +214,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
       val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
-      // The keys it hides are still in the insets until the next layout, and this Back is the next layer's.
+      // The keys it hides are still in the insets until the next layout, and the key is the next layer's.
       val keysHidden = pressed && hideWaiting()
       if (pressed) forgetTap()
       if (back && pressed) passingBack = passes() && (keysHidden || !keysUp())
