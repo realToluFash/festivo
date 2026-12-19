@@ -2,7 +2,7 @@ import { answerChannelWord } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
@@ -29,13 +29,17 @@ import {
   talkGuest,
   TALK_SEEN_AT,
   talkEntries,
+  UNMATCHED_ADDRESS,
+  unmatchedEntries,
   wholeScroll,
   type TalkArrangement,
   type TalkDraft,
   type TalkEntry,
   type TalkHistory,
   type TalkLanguage,
+  type TalkSender,
 } from './conversationTextSizeRules.ts';
+import { UnmatchedAction, WhoIsThis } from './UnmatchedSender.tsx';
 
 export interface ConversationTextSizeStart {
   language: TalkLanguage;
@@ -47,6 +51,8 @@ export interface ConversationTextSizeStart {
   draft: TalkDraft;
   /** Write your answer takes the focus as the screen opens, so the keys come up with it. */
   focus: boolean;
+  /** A listed guest's conversation, or an email sender Soirely could not match (sc-195818). */
+  sender: TalkSender;
 }
 
 /** A guest's conversation at the phone's own text size: from 1.35 on a phone, and at every size on a phone under 660 tall in portrait, the header, the transcript, the reply notice and Write your answer share one scroll, so no line is out of reach; otherwise, and on a tablet, the header and reply stay pinned (sc-191235). With the keys up the screen ends at their top edge; in the one scroll the composer stays above them as the draft grows, and pinned the field grows only into the room above them less a transcript line (sc-193359). The arrangement is chosen with the keys down and held while they are up. */
@@ -90,8 +96,16 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
     : pinnedAnswerCap(typing, screenHeight === 0 ? 0 : room, Platform.OS, fontScale);
   const [done, setDone] = useState(false);
   const headRef = useRef<TextHandle>(null);
-  const entries = talkEntries(start.language, start.history, deliveriesOf('both'), start.guest);
-  const { name: guest, phone: guestPhone } = talkGuest(start.guest);
+  const unmatched = start.sender === 'unmatched';
+  const entries = unmatched
+    ? unmatchedEntries(start.language)
+    : talkEntries(start.language, start.history, deliveriesOf('both'), start.guest);
+  const listed = talkGuest(start.guest);
+  const guest = unmatched ? UNMATCHED_ADDRESS : listed.name;
+  const headLine = unmatched ? t('eventMessages.notMatched') : listed.phone;
+  const opener = useRef<ViewInstance>(null);
+  const [picking, setPicking] = useState(false);
+  const [tried, setTried] = useState<string | null>(null);
 
   const mark = (
     <TextAction
@@ -117,7 +131,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
         wrapTitle
         detail={
           <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
-            {guestPhone}
+            {headLine}
           </Text>
         }
         detailActions={mark}
@@ -129,20 +143,30 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
       style={styles.header}
       onLayout={(event) => setHeadHeight(event.nativeEvent.layout.height)}
     >
-      <Avatar name={guest} side={44} tone={0} />
+      {unmatched ? (
+        <Avatar initials="?" side={44} tone={0} />
+      ) : (
+        <Avatar name={guest} side={44} tone={0} />
+      )}
       <View style={styles.grow}>
         <Text ref={headRef} size={18} weight="bold" accessibilityRole="header" wholeLines={1.25}>
           {guest}
         </Text>
         <Text size={13.5} style={styles.secondary}>
-          {guestPhone}
+          {headLine}
         </Text>
       </View>
       {mark}
     </View>
   );
 
-  const reply = (
+  const reply = unmatched ? (
+    <View style={styles.answer} testID="demo.conversationTextSize.reply">
+      <Text size={14} style={styles.secondary}>
+        {t('eventMessages.matchToAnswer')}
+      </Text>
+    </View>
+  ) : (
     <View style={styles.answer} testID="demo.conversationTextSize.reply">
       <View
         style={styles.line}
@@ -194,6 +218,9 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
       {entries.map((entry) => (
         <Entry key={entry.id} entry={entry} seen={start.seen} language={start.language} />
       ))}
+      {unmatched && (
+        <UnmatchedAction opener={opener} onChoose={() => setPicking(true)} tried={tried} />
+      )}
     </>
   );
 
@@ -221,6 +248,17 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
       >
         {transcript}
       </ConversationScroll>
+      {picking && (
+        <WhoIsThis
+          phone={phone}
+          opener={opener}
+          onClose={() => setPicking(false)}
+          onConfirm={(name) => {
+            setTried(name);
+            setPicking(false);
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -292,7 +330,10 @@ function Entry({
             </Text>
           </View>
           <View style={[styles.meta, !theirs && styles.answerMeta]}>
-            <WhereMark where={theirs ? 'sms' : 'page'} ink={tokens.colorInkSecondary} />
+            <WhereMark
+              where={theirs ? (entry.where ?? 'sms') : 'page'}
+              ink={tokens.colorInkSecondary}
+            />
             <Text
               size={13}
               wholeLines={1.45}
@@ -300,7 +341,10 @@ function Entry({
             >
               {(entry.kind === 'answer'
                 ? [t('eventMessages.onGuestPage'), entry.sentBy, entry.at]
-                : [t('eventMessages.sms'), entry.at]
+                : [
+                    t(entry.where === 'email' ? 'eventMessages.email' : 'eventMessages.sms'),
+                    entry.at,
+                  ]
               ).join(' · ')}
             </Text>
           </View>
