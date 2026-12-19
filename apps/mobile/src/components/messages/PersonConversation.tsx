@@ -717,7 +717,11 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.spaceMd,
   },
   phoneHead: { marginHorizontal: -CONVERSATION_SIDE },
-  picker: { gap: tokens.spaceMd, padding: tokens.spaceXl },
+  picker: {
+    gap: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingVertical: tokens.spaceXl,
+  },
   pickerSender: { lineHeight: 14 * 1.45 },
   secondary: { color: tokens.colorInkSecondary },
   onAccent: { color: tokens.colorInkOnDark },
