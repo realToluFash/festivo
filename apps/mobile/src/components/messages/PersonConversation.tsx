@@ -43,7 +43,7 @@ import { Text, type TextHandle } from '../Text.tsx';
 import { SheetHead } from '../budget/MarkPaid.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
-import { ConversationScroll } from './ConversationScroll.tsx';
+import { CONVERSATION_SIDE, ConversationScroll } from './ConversationScroll.tsx';
 import { conversationScrollsWhole } from './conversationScrollRules.ts';
 import { NoticeStatus } from './NoticeStatus.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
@@ -275,13 +275,13 @@ export function PersonConversation({
       style={[
         styles.fill,
         phone && {
-          paddingHorizontal: tokens.spaceXxl,
+          paddingHorizontal: CONVERSATION_SIDE,
           paddingTop: insets.top,
           paddingBottom: Math.max(insets.bottom, tokens.spaceLg),
         },
         whole && {
-          paddingLeft: insets.left + tokens.spaceXxl,
-          paddingRight: insets.right + tokens.spaceXxl,
+          paddingLeft: insets.left + CONVERSATION_SIDE,
+          paddingRight: insets.right + CONVERSATION_SIDE,
         },
       ]}
     >
@@ -292,7 +292,6 @@ export function PersonConversation({
         </Text>
       ) : (
         <ConversationScroll
-          side={tokens.spaceXxl}
           whole={whole}
           header={
             <>
@@ -713,7 +712,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     paddingVertical: tokens.spaceMd,
   },
-  phoneHead: { marginHorizontal: -tokens.spaceXxl },
+  phoneHead: { marginHorizontal: -CONVERSATION_SIDE },
   picker: { gap: tokens.spaceMd, padding: tokens.spaceXl },
   secondary: { color: tokens.colorInkSecondary },
   onAccent: { color: tokens.colorInkOnDark },

@@ -29,4 +29,22 @@ describe('ConversationScroll', () => {
     );
     expect(scroll).toContain('scroll.current.scrollToEnd({ animated: false });');
   });
+
+  it('reaches the whole page over the side padding the bar pulls itself out by', () => {
+    const scroll = readFileSync(new URL('./ConversationScroll.tsx', import.meta.url), 'utf8');
+
+    expect(scroll).toContain('whole && styles.reach');
+    expect(scroll).toContain('reach: { marginHorizontal: -CONVERSATION_SIDE }');
+    expect(scroll).toMatch(/whole: \{[^}]*paddingHorizontal: CONVERSATION_SIDE,/u);
+
+    for (const screen of [
+      './PersonConversation.tsx',
+      '../../demo/conversationTextSize/ConversationTextSizeScreen.tsx',
+    ]) {
+      const source = readFileSync(new URL(screen, import.meta.url), 'utf8');
+      expect(source).toContain('paddingLeft: insets.left + CONVERSATION_SIDE');
+      expect(source).toContain('paddingRight: insets.right + CONVERSATION_SIDE');
+      expect(source).toContain('phoneHead: { marginHorizontal: -CONVERSATION_SIDE }');
+    }
+  });
 });
