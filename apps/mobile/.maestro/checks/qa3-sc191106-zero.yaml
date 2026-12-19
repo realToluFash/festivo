@@ -1,0 +1,10 @@
+# sc-191106 (qa3): a follow-up to ${MZ}, whose only recipient left the list: on opening, the disabled composer and the To chip with no count. EV, MZ.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MZ}
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.noRecipientsLeft}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: s191106-${LAYOUT}-zero-open

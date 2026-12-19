@@ -1,0 +1,23 @@
+# sc-191106 (qa3): the app demo's followGroupGone and followGroupRefused, the To row at zero.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followGroupGone
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s191106-${LAYOUT}-demo-gone
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followGroupRefused
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow:
+    when:
+      visible: '(?i)(shift|delete|return)'
+    commands:
+      - hideKeyboard
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: s191106-${LAYOUT}-demo-refused

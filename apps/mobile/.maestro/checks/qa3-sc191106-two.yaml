@@ -1,0 +1,41 @@
+# sc-191106 (qa3): a follow-up to ${MT}, with one of its recipients still on the list: the chip counts 1 while writing, at the check, and after Change it. EV, MT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MT}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- inputText: 'Bring a warm coat'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: s191106-${LAYOUT}-two-write
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- takeScreenshot: s191106-${LAYOUT}-two-check
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: s191106-${LAYOUT}-two-changed
