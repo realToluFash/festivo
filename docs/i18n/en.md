@@ -66,6 +66,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Pending staff link texts** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). Use “Staff link texts are pending.” for texts that are waiting, held or sending. The individual delivery line gives the reason and timing.
+
 - **WhatsApp reminders to answer** (sc-187570 for sc-181859). The invitation check uses
   “Also send Reminders to answer by WhatsApp”. The standalone credit estimate names WhatsApp
   even when the checkbox is already on. In Automatic messages, “Also by WhatsApp” sits with the

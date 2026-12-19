@@ -5514,7 +5514,7 @@
     "thisTextUses_many": "Este SMS usa {{count, number}} de créditos.",
     "thisTextUses_other": "Este SMS usa {{count, number}} créditos.",
     "cancel": "Cancelar",
-    "pending": "Staff link texts are pending.",
+    "pending": "Há SMS pendentes com ligações da equipa.",
     "allSent": "Já foi enviada uma ligação a todas as pessoas com número de telemóvel.",
     "sendingToCount_one": "A enviar a {{count, number}} pessoa.",
     "sendingToCount_many": "A enviar a {{count, number}} de pessoas.",
