@@ -1,6 +1,19 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 import './changeNoticeItems.css';
+
+export function ChangeMessagePanel({ lines }: { lines: readonly string[] }) {
+  return (
+    <p className="mg-tell-box">
+      {lines.map((line, index) => (
+        <Fragment key={`${index}:${line}`}>
+          {index > 0 && <br />}
+          {line}
+        </Fragment>
+      ))}
+    </p>
+  );
+}
 
 export function ChangeSheetItem({
   heading,

@@ -135,6 +135,22 @@ it('names the Replace link recipient beside the prepared line in a mixed sheet',
   expect(recipient.previousElementSibling?.textContent).toBe('Your old link no longer works.');
 });
 
+it('shows the start time and venue on separate lines in one panel for a shared audience', async () => {
+  const start = FIGURES.items[0]!.line;
+  const venue = 'The venue is now Eko Hall.';
+
+  sheet(false, undefined, () =>
+    json({
+      ...FIGURES,
+      items: [...FIGURES.items, { kind: 'venue', guests: 2, line: venue }],
+    }),
+  );
+
+  const panel = await screen.findByText(`${start}${venue}`, { selector: '.mg-tell-box' });
+  expect([...panel.childNodes].map((node) => node.textContent)).toEqual([start, '', venue]);
+  expect(panel.querySelector('br')).toBeTruthy();
+});
+
 it.each([1, 2])(
   'reads each change with its own audience when the date goes to %s',
   async (count) => {
