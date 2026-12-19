@@ -3,8 +3,9 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import { freeMoveDate } from '../routes/app/settings/planChange.ts';
 import { routes } from '../routes/index.tsx';
-import { freeMoveDate, houseDate } from './comparePlans.ts';
+import { houseDate } from './comparePlans.ts';
 
 const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
@@ -29,11 +30,11 @@ describe('A move to Free from a paid plan shows its year (sc-193875)', () => {
   afterEach(cleanup);
 
   it('writes the weekday, day, month and four-digit year in each locale', () => {
-    expect(freeMoveDate('2027-12-19', 'en-US')).toBe(NEXT_YEAR);
-    expect(freeMoveDate('2026-12-31', 'en-US')).toBe(SAME_YEAR);
-    expect(freeMoveDate('2027-12-19', 'fr')).toBe('dimanche 19 déc. 2027');
-    expect(freeMoveDate('2027-12-19', 'es')).toMatch(/^domingo,? 19 de dic\.? de 2027$/u);
-    expect(freeMoveDate('2027-12-19', 'pt')).toMatch(/^domingo,? 19 de dez\. de 2027$/u);
+    expect(freeMoveDate('2027-12-19', 'en-US', 'UTC')).toBe(NEXT_YEAR);
+    expect(freeMoveDate('2026-12-31', 'en-US', 'UTC')).toBe(SAME_YEAR);
+    expect(freeMoveDate('2027-12-19', 'fr', 'UTC')).toBe('dimanche 19 déc. 2027');
+    expect(freeMoveDate('2027-12-19', 'es', 'UTC')).toMatch(/^domingo,? 19 de dic\.? de 2027$/u);
+    expect(freeMoveDate('2027-12-19', 'pt', 'UTC')).toMatch(/^domingo,? 19 de dez\. de 2027$/u);
     expect(houseDate('2026-12-02', 'en-US')).toBe('Wednesday, Dec 2');
   });
 

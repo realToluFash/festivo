@@ -1,5 +1,4 @@
 import type { BillingPlan, Membership, Plan, PlanComparison } from '@soirely/api-client';
-import { formatLongDate } from '@soirely/domain';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -13,7 +12,7 @@ import { openHostedCheckout } from '../../../paddle.ts';
 import { AgencyAsk } from './AgencyAsk.tsx';
 import { ComparePlans } from './ComparePlans.tsx';
 import { DowngradeAsk, UpgradeAsk, YearlyAsk } from './PlanAsk.tsx';
-import { longDay, planName } from './planChange.ts';
+import { planChangeDate, planName } from './planChange.ts';
 import {
   type PlanPayment,
   SLOW_AFTER_MS,
@@ -270,9 +269,7 @@ export function PlanSteps({
     const keepRefused = keepRefusedAt === scheduled.at;
     const locale = dateLocale();
     const timeZone = browserZone();
-    const date = movingToSolo
-      ? formatLongDate(scheduled.at, locale, timeZone)
-      : longDay(scheduled.at, locale);
+    const date = planChangeDate(scheduled.plan, scheduled.at, locale, timeZone);
     const current = planName(plan.plan, t);
     const target = planName(scheduled.plan, t);
     const keep = () => {

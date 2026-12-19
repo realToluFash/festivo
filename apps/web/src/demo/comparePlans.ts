@@ -2,6 +2,7 @@ import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
 import { formatLongDate } from '@soirely/domain';
 
 import { shortDate } from '../routes/app/settings/planAndBilling.ts';
+import { freeMoveDate } from '../routes/app/settings/planChange.ts';
 import { browserZone, renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, money } from './billing.ts';
 import { writtenTime } from './clock.ts';
@@ -413,13 +414,6 @@ const HOUSE_DATE: Intl.DateTimeFormatOptions = {
   timeZone: 'UTC',
 };
 
-/** A move to Free from any paid plan carries its four-digit year every time (sc-193875, Decided 19 Dec). */
-export function freeMoveDate(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { ...HOUSE_DATE, year: 'numeric' }).format(
-    new Date(`${iso}T00:00:00Z`),
-  );
-}
-
 /** The date a move takes effect: Solo's in the viewer's zone (sc-191451), Free's with its year, and the house date otherwise. */
 export function movesOn(
   from: PlanKey,
@@ -429,7 +423,7 @@ export function movesOn(
   clock: MoveClock,
 ): string {
   if (to === 'solo') return moveDate(ends, locale, clock);
-  if (to === 'free' && from !== 'free') return freeMoveDate(ends, locale);
+  if (to === 'free' && from !== 'free') return freeMoveDate(ends, locale, 'UTC');
 
   return houseDate(ends, locale);
 }
