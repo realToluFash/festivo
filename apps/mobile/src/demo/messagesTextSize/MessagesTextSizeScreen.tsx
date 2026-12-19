@@ -11,8 +11,8 @@ import { MiniComposer } from '../../components/messages/Composer.tsx';
 import { ConversationListRow } from '../../components/messages/ConversationListRow.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { RowList } from '../../components/SummaryRows.tsx';
-import { Text } from '../../components/Text.tsx';
-import { Title } from '../../components/Title.tsx';
+import { Text, TitleCap } from '../../components/Text.tsx';
+import { Title, useTitleCap } from '../../components/Title.tsx';
 import {
   TabBar,
   TabBarFade,
@@ -55,7 +55,7 @@ const EVENT_BAR: readonly (readonly [EventTab, GlyphName])[] = [
   ['more', 'dots'],
 ];
 
-/** An event's Messages on a phone at its own text size: from 1.35 the To chip and Write to your guests join the end of the list's scroll, so each guest's row can be brought clear of them and of the tab bar; below it, and on a tablet, the composer stays pinned above the tab bar as today (sc-193351). */
+/** An event's Messages on a phone at its own text size, everything under the title drawn no larger than the title, as the product's event areas (sc-28812): from 1.35 the To chip and Write to your guests join the end of the list's scroll, so each guest's row can be brought clear of them and of the tab bar; below it, and on a tablet, the composer stays pinned above the tab bar as today (sc-193351). */
 export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart }) {
   const { i18n } = useTranslation();
   const [language, setLanguage] = useState(start.language);
@@ -130,6 +130,7 @@ function MessagesList({
   const [area, setArea] = useState<EventTab>('messages');
   const [composerHeight, setComposerHeight] = useState(116);
   const scrolls = composerScrolls(arrangement, fontScale, kind);
+  const titleCap = useTitleCap(`${kind}|${area}`, titleSize);
   const guests = listedGuests(language, size);
   const clearance = phoneTabBarClearance(insets.bottom) + tokens.spaceXl;
 
@@ -194,7 +195,12 @@ function MessagesList({
   const body =
     area === 'messages' ? (
       <>
-        <Title size={titleSize} accessibilityRole="header" style={pageTitle}>
+        <Title
+          size={titleSize}
+          accessibilityRole="header"
+          style={pageTitle}
+          onDrawn={titleCap.onDrawn}
+        >
           {t('eventNav.messages')}
         </Title>
         <View
@@ -219,7 +225,12 @@ function MessagesList({
       </>
     ) : (
       <>
-        <Title size={titleSize} accessibilityRole="header" style={pageTitle}>
+        <Title
+          size={titleSize}
+          accessibilityRole="header"
+          style={pageTitle}
+          onDrawn={titleCap.onDrawn}
+        >
           {t(`eventNav.${area}`)}
         </Title>
         <DemoOnly title="Stand in for the event’s other areas: this demo draws Messages only. Tap Messages to come back.">
@@ -235,36 +246,38 @@ function MessagesList({
       style={[styles.screen, { paddingLeft: insets.left, paddingRight: insets.right }]}
       testID={scrolls ? 'demo.messagesTextSize.whole' : 'demo.messagesTextSize.pinned'}
     >
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={[
-          styles.list,
-          {
-            paddingTop: insets.top + 14,
-            paddingBottom: clearance + (pinned ? composerHeight + tokens.spaceXl : 0),
-          },
-        ]}
-        testID="demo.messagesTextSize.scroll"
-      >
-        {body}
-        <View style={styles.controls}>
-          {children}
-          <Text size={tokens.typeSmall.size} testID="demo.messagesTextSize.arrangement">
-            {`Text size ${fontScale.toFixed(2)} · ${
-              scrolls ? 'composer in the scroll' : 'composer pinned'
-            }`}
-          </Text>
-        </View>
-      </ScrollView>
-      {pinned && (
-        <View
-          style={[styles.pinned, { bottom: clearance }]}
-          onLayout={(event) => setComposerHeight(event.nativeEvent.layout.height)}
-          testID="demo.messagesTextSize.composer.pinned"
+      <TitleCap.Provider value={titleCap.cap}>
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={[
+            styles.list,
+            {
+              paddingTop: insets.top + 14,
+              paddingBottom: clearance + (pinned ? composerHeight + tokens.spaceXl : 0),
+            },
+          ]}
+          testID="demo.messagesTextSize.scroll"
         >
-          {composer}
-        </View>
-      )}
+          {body}
+          <View style={styles.controls}>
+            {children}
+            <Text size={tokens.typeSmall.size} testID="demo.messagesTextSize.arrangement">
+              {`Text size ${fontScale.toFixed(2)} · ${
+                scrolls ? 'composer in the scroll' : 'composer pinned'
+              }`}
+            </Text>
+          </View>
+        </ScrollView>
+        {pinned && (
+          <View
+            style={[styles.pinned, { bottom: clearance }]}
+            onLayout={(event) => setComposerHeight(event.nativeEvent.layout.height)}
+            testID="demo.messagesTextSize.composer.pinned"
+          >
+            {composer}
+          </View>
+        )}
+      </TitleCap.Provider>
       <TabBarFade />
       <TabBar
         tabs={EVENT_BAR}
