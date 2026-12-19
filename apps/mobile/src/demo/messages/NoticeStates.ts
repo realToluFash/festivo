@@ -661,6 +661,8 @@ export interface MatchFeed {
   senders: readonly Sender[];
   /** Change guest on a shared number moves senders; Choose the guest matches the unknown sender. */
   moves: boolean;
+  /** One movable sender's number, under the title; absent without guests.manage (#193541). */
+  moving?: string;
 }
 
 const namesOnly = (picks: readonly Choice[]) => picks.map(({ name }) => ({ name, line: '' }));
@@ -692,6 +694,7 @@ export function matchFeedOf(m: Pick<Messages, 'notice' | 'noManage' | 'open'>): 
     hinted: false,
     senders: kase.senders ?? [],
     moves: true,
+    ...(hidden || kase.shared?.number == null ? {} : { moving: kase.shared.number }),
   };
 }
 
@@ -764,6 +767,7 @@ export function matchWords(feed: MatchFeed, sender: number, picked: string) {
           line: senderLine(one, feed.senders),
         }))
       : [],
+    moving: several ? null : (feed.moving ?? null),
     hint,
   };
 }

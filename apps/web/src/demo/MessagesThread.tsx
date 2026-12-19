@@ -646,6 +646,9 @@ function GuestThread({
                 first: { query: 'Mensah', picked: name },
                 hinted: false,
                 senders: kase?.senders ?? [],
+                ...(unaddressed || kase?.shared?.number == null
+                  ? {}
+                  : { moves: kase.shared.number }),
               })}
           failed={
             pickFail.failed == null
