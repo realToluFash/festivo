@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -14,10 +15,12 @@ import {
   type NativeSyntheticEvent,
   type ScrollViewInstance,
   View,
+  type ViewInstance,
+  type ViewProps,
   type ViewStyle,
 } from 'react-native';
 
-import { heldAcross, viewportFloor, type ViewportClamp } from './heldOffset.ts';
+import { heldAcross, viewportFloor, type BandTopHold, type ViewportClamp } from './heldOffset.ts';
 import { type measureOfflineBand } from './measureOfflineBand.ts';
 
 export const OfflineBandMeasure = createContext<{
@@ -40,6 +43,7 @@ export function useBandHold(
   const viewport = useRef<number | undefined>(undefined);
   const lastScrollViewport = useRef<number | undefined>(undefined);
   const clamp = useRef<ViewportClamp | null>(null);
+  const bandTop = useRef<BandTopHold>({ controlsEnd: null, skippedHeight: 0 });
   const floorFrame = useRef<number | undefined>(undefined);
   const [floor, setFloor] = useState<number>();
 
@@ -79,8 +83,18 @@ export function useBandHold(
 
   const hold = useCallback(
     (slot: string, height: number) => {
-      const y = heldAcross(offset.current, heights.current, slot, height, clamp.current);
-      if (slot === 'band') clamp.current = null;
+      const { y, skippedHeight } = heldAcross(
+        offset.current,
+        heights.current,
+        slot,
+        height,
+        clamp.current,
+        bandTop.current,
+      );
+      if (slot === 'band') {
+        bandTop.current.skippedHeight = skippedHeight;
+        clamp.current = null;
+      }
       if (y === offset.current || scroll.current == null) return;
       offset.current = y;
       scroll.current.scrollTo({ y, animated: false });
@@ -132,7 +146,53 @@ export function useBandHold(
     offset.current = y;
   }, []);
 
-  return { onScroll, onBand, onAbove, onViewport, viewportFloor: floor };
+  const setControlsEnd = useCallback((end: number | null) => {
+    bandTop.current.controlsEnd = end;
+  }, []);
+
+  const topControls = useMemo(() => ({ scroll, setControlsEnd }), [scroll, setControlsEnd]);
+
+  return { onScroll, onBand, onAbove, onViewport, viewportFloor: floor, topControls };
+}
+
+const TopControls = createContext<{
+  scroll: RefObject<ScrollViewInstance | null>;
+  setControlsEnd: (end: number | null) => void;
+} | null>(null);
+
+export const HoldsTopControls = TopControls.Provider;
+
+export function BandTopControls({
+  topInset = 0,
+  ...props
+}: Pick<ViewProps, 'children' | 'style'> & { topInset?: number }) {
+  const hold = useContext(TopControls);
+  const row = useRef<ViewInstance | null>(null);
+  const attach = useCallback(
+    (view: ViewInstance | null) => {
+      row.current = view;
+      if (view == null) hold?.setControlsEnd(null);
+    },
+    [hold],
+  );
+  const onLayout = () => {
+    const view = row.current;
+    const content = hold?.scroll.current?.getInnerViewRef();
+    if (hold == null || view == null || content == null) return;
+
+    view.measureLayout(content, (_x, y, _width, height) => {
+      if (row.current === view) hold.setControlsEnd(y + height - topInset);
+    });
+  };
+
+  return (
+    <View
+      {...props}
+      ref={hold == null ? undefined : attach}
+      onLayout={hold == null ? undefined : onLayout}
+      collapsable={hold == null}
+    />
+  );
 }
 
 const AboveRows = createContext<((event: LayoutChangeEvent) => void) | null>(null);

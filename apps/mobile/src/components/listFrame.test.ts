@@ -33,7 +33,7 @@ describe("a Settings page's title", () => {
   it("stands 16 above Members' card too, whose top ListAndPage draws (sc-49170)", () => {
     expect(readFileSync(join(settings, 'members.tsx'), 'utf8')).toMatch(/settingsTitle: true/);
     expect(readFileSync(join('src', 'components', 'ListAndPage.tsx'), 'utf8')).toMatch(
-      /<FrameTop style=\{topStyle\} \/>/,
+      /<FrameTop\s+style=\{topStyle\}[^>]*\/>/,
     );
   });
 });
@@ -69,6 +69,30 @@ describe("a Settings page's title in the pane on its side (sc-39471, #88680)", (
 
   it('leaves Members out: its title heads the list column, and a person’s page has none', () => {
     expect(readFileSync(join(settings, 'members.tsx'), 'utf8')).not.toContain('PANE_TITLE_ROW');
+  });
+});
+
+describe('room for Settings controls below the Offline band (sc-188919)', () => {
+  it('measures the Organisation top inside its scroller', () => {
+    expect(readFileSync(join(settings, 'organisation.tsx'), 'utf8')).toMatch(
+      /<FrameTop\b[^>]*\bholdTopControls\s*\/>/,
+    );
+  });
+
+  it('holds the Members page and measures its FrameTop controls', () => {
+    expect(readFileSync(join(settings, 'members.tsx'), 'utf8')).toMatch(
+      /<ListAndPage\b[^>]*\bholdOfflineScroll="page"/,
+    );
+    expect(readFileSync(join('src', 'components', 'ListAndPage.tsx'), 'utf8')).toMatch(
+      /<FrameTop\b[^>]*\bholdTopControls=\{holdsPage && \(kind === 'phone' \|\| backInFrame\)\}\s*\/>/,
+    );
+  });
+
+  it('also measures the separate Back row on a held tablet portrait page', () => {
+    const listAndPage = readFileSync(join('src', 'components', 'ListAndPage.tsx'), 'utf8');
+
+    expect(listAndPage).toContain('const PageBackRow = holdsPage ? BandTopControls : View;');
+    expect(listAndPage).toMatch(/kind === 'tabletPortrait' && !backInFrame && \(\s*<PageBackRow\b/);
   });
 });
 

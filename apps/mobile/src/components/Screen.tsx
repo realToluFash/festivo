@@ -72,7 +72,7 @@ import {
   useScreenReader,
 } from './screenReaderFocus.ts';
 import { useUnderTabs } from './underTabs.ts';
-import { HoldsAbove, useBandHold } from './OfflineScrollHold.tsx';
+import { HoldsAbove, HoldsTopControls, useBandHold } from './OfflineScrollHold.tsx';
 import {
   LIFT,
   keyboardTopNow,
@@ -1141,6 +1141,7 @@ export function useScreenScrollView(
   return {
     screenScroll,
     onAboveBand: band.onAbove,
+    topControls: holdOfflineScroll ? band.topControls : null,
     scrollProps: {
       ref: scrollView,
       onLayout: (event: LayoutChangeEvent) => {
@@ -1198,8 +1199,15 @@ export function ScrollColumn<Item>({
   holdOfflineScroll?: boolean;
 }) {
   const holdsBand = holdOfflineScroll && !away;
-  const { screenScroll, scrollProps, heldStyle, onContentLayout, contentSized, onAboveBand } =
-    useScreenScrollView(0, holdsBand, holdsBand && rows == null);
+  const {
+    screenScroll,
+    scrollProps,
+    heldStyle,
+    onContentLayout,
+    contentSized,
+    onAboveBand,
+    topControls,
+  } = useScreenScrollView(0, holdsBand, holdsBand && rows == null);
   const docked = useContext(Dock)?.docked ?? false;
   const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
@@ -1235,7 +1243,9 @@ export function ScrollColumn<Item>({
   };
   const tabsGap = underTabs > 0 && <View style={{ height: underTabs }} />;
   const columnTop = (
-    <HoldsAbove value={holdOfflineScroll ? onAboveBand : null}>{children}</HoldsAbove>
+    <HoldsTopControls value={topControls}>
+      <HoldsAbove value={holdOfflineScroll ? onAboveBand : null}>{children}</HoldsAbove>
+    </HoldsTopControls>
   );
 
   if (rows != null) {
@@ -1350,10 +1360,8 @@ export function Screen({
   holdOfflineScroll = false,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
-  const { screenScroll, scrollProps, heldStyle, onContentLayout } = useScreenScrollView(
-    0,
-    scroll && holdOfflineScroll,
-  );
+  const { screenScroll, scrollProps, heldStyle, onContentLayout, topControls } =
+    useScreenScrollView(0, scroll && holdOfflineScroll);
   const tabs = useUnderTabs();
   // A screen that insets the bottom itself, as a sheet does, ends above the tab bar already.
   const underTabs = edges.includes('bottom') ? 0 : tabs;
@@ -1387,7 +1395,7 @@ export function Screen({
       {...scrollInsets(LIFT, docked != null)}
     >
       <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
-        {children}
+        <HoldsTopControls value={topControls}>{children}</HoldsTopControls>
       </View>
       {underTabs > 0 && <View style={{ height: underTabs }} />}
     </ScrollView>
