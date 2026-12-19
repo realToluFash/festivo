@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **SMS pendentes com ligações da equipa** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). «Há SMS pendentes com ligações da equipa.» abrange os SMS à espera, retidos ou em envio. A linha de cada pessoa indica o motivo e a hora.
+
 - **Lembretes de resposta por WhatsApp** (sc-187570, sc-181859). Na revisão do envio,
   «Enviar também lembretes de resposta por WhatsApp». A estimativa menciona o WhatsApp mesmo
   com a opção já selecionada. Em Mensagens automáticas, «Também por WhatsApp» usa a estimativa

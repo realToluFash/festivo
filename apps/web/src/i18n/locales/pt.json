@@ -5357,7 +5357,7 @@
     "textWaitCount_one": "{{count, number}} SMS espera até às {{time}}, hora local dessa pessoa.",
     "textWaitCount_many": "{{count, number}} de SMS esperam até às {{time}}, hora local de cada pessoa.",
     "textWaitCount_other": "{{count, number}} SMS esperam até às {{time}}, hora local de cada pessoa.",
-    "textPending": "Staff link texts are pending.",
+    "textPending": "Há SMS pendentes com ligações da equipa.",
     "textAllSent": "Próximo passo: nenhum. Já foi enviada uma ligação a todas as pessoas com número.",
     "linkRefused": "Não foi possível copiar a ligação. Copie-a a partir do campo da ligação.",
     "linkFor": "Ligação de {{name}}",
