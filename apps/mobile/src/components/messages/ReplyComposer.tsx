@@ -20,6 +20,7 @@ import { readOut } from '../ReadOut.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
 import { SendButton, WhyNot } from './Composer.tsx';
+import { CONVERSATION_SIDE } from './ConversationScroll.tsx';
 import { AskOwnerAction, useAskOwner } from './WaysPast.tsx';
 
 export function ReplyComposer({
@@ -374,6 +375,8 @@ const styles = StyleSheet.create({
   answer: { gap: tokens.spaceXs },
   scrolling: { paddingTop: tokens.spaceSm },
   footBar: {
+    marginHorizontal: -CONVERSATION_SIDE,
+    paddingHorizontal: CONVERSATION_SIDE,
     backgroundColor: tokens.colorCard,
     paddingVertical: tokens.spaceMd,
     borderTopWidth: 1,

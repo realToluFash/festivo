@@ -14,8 +14,19 @@ import { ReplyComposer } from './ReplyComposer.tsx';
 vi.mock('react-native', () => ({
   StyleSheet: { create: <T>(styles: T) => styles },
   View: ({ children, style }: ViewProps) => {
-    const backgroundColor = Object.assign({}, ...[style].flat()).backgroundColor;
-    return jsx('div', { 'data-background': backgroundColor, children });
+    const { backgroundColor, marginHorizontal, paddingHorizontal, borderTopWidth } = Object.assign(
+      {},
+      ...[style].flat(),
+    );
+    return jsx('div', {
+      'data-background': backgroundColor,
+      style: {
+        marginInline: marginHorizontal,
+        paddingInline: paddingHorizontal,
+        borderTopWidth,
+      },
+      children,
+    });
   },
 }));
 vi.mock('../../api.ts', () => ({
@@ -124,14 +135,21 @@ it('moves the lines only when the focused reply and transcript scroll separately
     await render(true);
     const transcript = container.querySelector('article');
     const footer = container.querySelector('footer');
+    const band = footer?.querySelector('div');
     const field = container.querySelector('textarea');
     const deliveryLine = 'eventMessages.answerOnGuestPageNoName';
 
     expect(transcript?.textContent).toBe('');
     expect(footer?.textContent).toContain(deliveryLine);
     expect(footer?.firstElementChild?.getAttribute('data-background')).toBe(tokens.colorCard);
+    expect(band?.style.marginInline).toBe(`-${tokens.spaceXxl}px`);
+    expect(band?.style.paddingInline).toBe(`${tokens.spaceXxl}px`);
+    expect(band?.style.borderTopWidth).toBe('1px');
 
     await render(false);
+    expect(band?.style.marginInline).toBe('');
+    expect(band?.style.paddingInline).toBe('');
+    expect(band?.style.borderTopWidth).toBe('');
     act(() => field?.focus());
     expect(transcript?.textContent).toBe('');
     expect(footer?.textContent).toContain(deliveryLine);
