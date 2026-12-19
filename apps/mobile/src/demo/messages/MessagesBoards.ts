@@ -372,9 +372,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   nobody: ['nobody matches', 'Coming · 0: Nobody matches, and Send opens no check'],
   longSubject: ['a subject too long', 'Shorten the subject to 150 characters or fewer'],
   longMessage: ['a message too long', 'Shorten the message to 10,000 characters or fewer'],
-  closedDraft: [
-    'new unavailable, a draft',
-    'This event is a draft; New is off; Valentina wrote first, her answer off with the reason',
+  closedDraft: ['new unavailable, a draft', 'This event is a draft; New is off'],
+  closedDraftAnswer: [
+    'a draft, a guest wrote first',
+    'This event is a draft; Valentina wrote first, her answer off with the reason',
   ],
   closedEnded: [
     'new unavailable, long finished',

@@ -256,6 +256,7 @@ export const MESSAGES_STATES = [
   'longSubject',
   'longMessage',
   'closedDraft',
+  'closedDraftAnswer',
   'closedEnded',
   'noManage',
   'noManageDraft',
@@ -962,6 +963,7 @@ const DRAFTED: Partial<Record<MessagesState, Draft>> = {
 
 const CLOSED: Partial<Record<MessagesState, Closed>> = {
   closedDraft: 'draft',
+  closedDraftAnswer: 'draft',
   closedEnded: 'ended',
   titleFrDraft: 'draft',
   titleFrEnded: 'ended',
@@ -977,7 +979,7 @@ const NO_MANAGE: Partial<Record<MessagesState, Closed | 'live'>> = {
 export const NO_MANAGE_READER = 'Kofi Mensah';
 
 function closedStart(closed: Closed): Messages {
-  return { ...BASE, closed, kept: [], ...(closed === 'draft' ? { only: ['valentina'] } : {}) };
+  return { ...BASE, closed, kept: [], ...(closed === 'draft' ? { phase: 'first' } : {}) };
 }
 
 const SCHEDULED_AS: Partial<Record<MessagesState, Partial<Draft>>> = {
@@ -1459,6 +1461,8 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     };
   const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];
+  if (state === 'closedDraftAnswer')
+    return { ...BASE, closed: 'draft', kept: [], only: ['valentina'], titleIn };
   if (closed != null) return { ...closedStart(closed), titleIn };
   if (titleIn === 'fr') return { ...BASE, titleIn };
   const reading = state == null ? undefined : NO_MANAGE[state];

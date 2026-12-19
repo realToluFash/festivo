@@ -412,7 +412,11 @@ function Messages({
   const groups = to.book.groups;
   const sections = useMemo(() => sectionsOf(inbox, groups), [inbox, groups]);
   const [automatic, setAutomatic] = useState<AutoState>(() =>
-    autoSeed(cardOf(state) ?? auto ?? (state === 'closedDraft' ? 'draft' : 'live')),
+    autoSeed(
+      cardOf(state) ??
+        auto ??
+        (state === 'closedDraft' || state === 'closedDraftAnswer' ? 'draft' : 'live'),
+    ),
   );
   const [autoOpen, setAutoOpen] = useState(auto != null);
   const navigate = useNavigate();
@@ -1109,6 +1113,7 @@ function sendingSaid(inbox: Inbox, groups: readonly Group[]): string {
 /** The card's own state for a Messages state it stands in, so the card's URL reloads to what was on screen. */
 const CARD_FOR: Partial<Record<MessagesState, AutoStateName>> = {
   closedDraft: 'draft',
+  closedDraftAnswer: 'draft',
   noManage: 'viewOnly',
 };
 

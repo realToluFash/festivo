@@ -80,13 +80,13 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 
-    expect(links).toHaveLength(166);
+    expect(links).toHaveLength(167);
     expect(links[0]?.getAttribute('href')).toBe(`${AT}?state=first`);
     expect(links[8]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
     expect(links.some((one) => one.getAttribute('href') === `${AT}?state=bell`)).toBe(false);
     expect(links[57]?.getAttribute('href')).toBe(`${AT}?state=tellPlace`);
-    expect(links[59]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
-    expect(links[84]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
+    expect(links[60]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
+    expect(links[85]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
   });
 
   it('is the event’s own Messages entry, with the count under it', SLOW, async () => {
@@ -2167,10 +2167,24 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
   );
 
   it(
-    'holds only a conversation the guest started on a draft: nothing was ever sent from it (sc-3976, 14 Dec point 4)',
+    'starts a draft empty: it has never been live, so nobody has answered it (sc-3942)',
     SLOW,
     async () => {
       await messages('closedDraft');
+
+      expect(conversations()).toHaveLength(0);
+      expect(
+        screen.getAllByText(/Each guest who answers gets a conversation here/),
+      ).not.toHaveLength(0);
+      expect(screen.queryByText(/^Pick a conversation/)).toBeNull();
+    },
+  );
+
+  it(
+    'holds only a conversation the guest started on a draft: nothing was ever sent from it (sc-3976, 14 Dec point 4)',
+    SLOW,
+    async () => {
+      await messages('closedDraftAnswer');
 
       expect(conversations()).toHaveLength(1);
       expect(row(/^Valentina/)).toBeTruthy();
@@ -2178,7 +2192,11 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
   );
 
   it.each([
-    ['closedDraft', /^Valentina/, 'This event is a draft. Make it live to write to your guests.'],
+    [
+      'closedDraftAnswer',
+      /^Valentina/,
+      'This event is a draft. Make it live to write to your guests.',
+    ],
     ['closedEnded', /^Inês/, ENDED],
     ['closedEnded', /^Kwame/, ENDED],
   ])(
