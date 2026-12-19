@@ -522,79 +522,84 @@ export function AnswerBox({
 
   return (
     <View style={styles.answer}>
-      {closed && <WhyNot words={reason} />}
-      {notice.closed}
-      {notice.refused ?? (
-        <View style={styles.answerLine}>
-          <View style={styles.markTop}>
-            <MessageGlyph name="page" size={15} ink={INK2} />
-          </View>
-          <View style={[styles.grow, styles.lines]}>
-            <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
-              {notice.line ?? say.answerLine(name, CHANNEL_IN_LINE[channel])}
-            </Text>
-            {cost != null && !cost.waits && (
-              <Text
-                size={13.5}
-                weight="medium"
-                style={[styles.secondary, styles.line]}
-                testID="messages.answer.cost"
-              >
-                {say.noticeCost(cost.channel, cost.credits, formatCount(cost.after))}
-              </Text>
-            )}
-          </View>
-        </View>
-      )}
-      {notice.quiet != null && (
-        <View style={[styles.answerLine, styles.quiet]} testID="messages.answer.quiet">
-          <View style={styles.markTop}>
-            <DeliveryMark mark="sending" side={15} />
-          </View>
-          <Text size={14} weight="semibold" style={[styles.grow, styles.line]}>
-            {notice.quiet}
-          </Text>
-        </View>
-      )}
-      {cost?.waits === true && (
-        <View style={styles.waits} testID="messages.answer.waits">
-          <View style={styles.answerLine}>
-            <View style={styles.markTop}>
-              <DeliveryMark mark="sending" side={15} />
-            </View>
-            <View style={[styles.grow, styles.lines]}>
-              <Text size={14} weight="semibold" style={styles.line}>
-                {say.noticeWaits(cost.channel)}
-              </Text>
-              {notice.ask ?? (
+      {closed ? (
+        <WhyNot words={reason} />
+      ) : (
+        <>
+          {notice.closed}
+          {notice.refused ?? (
+            <View style={styles.answerLine}>
+              <View style={styles.markTop}>
+                <MessageGlyph name="page" size={15} ink={INK2} />
+              </View>
+              <View style={[styles.grow, styles.lines]}>
                 <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
-                  {W.creditsNotInApp}
+                  {notice.line ?? say.answerLine(name, CHANNEL_IN_LINE[channel])}
                 </Text>
-              )}
-            </View>
-          </View>
-          {others.length > 0 && onTellBy != null && (
-            <View style={styles.others}>
-              <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
-                {W.tellNowBy}
-              </Text>
-              <View style={styles.otherRow}>
-                {others.map((other) => (
-                  <Pill
-                    key={other}
-                    label={CHANNEL_WORD[other]}
-                    kind="secondary"
-                    height={tokens.sizeHit}
-                    full={false}
-                    accessibilityLabel={say.tellNowAs(CHANNEL_IN_LINE[other])}
-                    onPress={() => onTellBy(other)}
-                    testID={`messages.answer.tellBy.${other}`}
-                  />
-                ))}
+                {cost != null && !cost.waits && (
+                  <Text
+                    size={13.5}
+                    weight="medium"
+                    style={[styles.secondary, styles.line]}
+                    testID="messages.answer.cost"
+                  >
+                    {say.noticeCost(cost.channel, cost.credits, formatCount(cost.after))}
+                  </Text>
+                )}
               </View>
             </View>
           )}
-        </View>
+          {notice.quiet != null && (
+            <View style={[styles.answerLine, styles.quiet]} testID="messages.answer.quiet">
+              <View style={styles.markTop}>
+                <DeliveryMark mark="sending" side={15} />
+              </View>
+              <Text size={14} weight="semibold" style={[styles.grow, styles.line]}>
+                {notice.quiet}
+              </Text>
+            </View>
+          )}
+          {cost?.waits === true && (
+            <View style={styles.waits} testID="messages.answer.waits">
+              <View style={styles.answerLine}>
+                <View style={styles.markTop}>
+                  <DeliveryMark mark="sending" side={15} />
+                </View>
+                <View style={[styles.grow, styles.lines]}>
+                  <Text size={14} weight="semibold" style={styles.line}>
+                    {say.noticeWaits(cost.channel)}
+                  </Text>
+                  {notice.ask ?? (
+                    <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
+                      {W.creditsNotInApp}
+                    </Text>
+                  )}
+                </View>
+              </View>
+              {others.length > 0 && onTellBy != null && (
+                <View style={styles.others}>
+                  <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
+                    {W.tellNowBy}
+                  </Text>
+                  <View style={styles.otherRow}>
+                    {others.map((other) => (
+                      <Pill
+                        key={other}
+                        label={CHANNEL_WORD[other]}
+                        kind="secondary"
+                        height={tokens.sizeHit}
+                        full={false}
+                        accessibilityLabel={say.tellNowAs(CHANNEL_IN_LINE[other])}
+                        onPress={() => onTellBy(other)}
+                        testID={`messages.answer.tellBy.${other}`}
+                      />
+                    ))}
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
+        </>
       )}
       <View style={styles.answerRow}>
         <TextField

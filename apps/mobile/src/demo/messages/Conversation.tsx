@@ -444,7 +444,9 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     <>
       {history}
       {kase?.askedFirst !== true && tap?.first !== true && asked}
-      {key === 'kwame' && kase == null && <SystemLine text={W.cameBySms} mark="sms" />}
+      {key === 'kwame' && kase == null && talk.closed == null && (
+        <SystemLine text={W.cameBySms} mark="sms" />
+      )}
       {kase?.extras != null && noticeExtras(kase.extras, name)}
       {!doneLine && taps}
       {before != null && (

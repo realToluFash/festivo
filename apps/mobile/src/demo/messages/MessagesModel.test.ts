@@ -1218,7 +1218,7 @@ describe('sc-32077’s four states', () => {
   });
 
   it('offers no send from an event that can’t send', () => {
-    expect(startOf('closedDraft', false)).toMatchObject({ closed: 'draft', phase: 'first' });
+    expect(startOf('closedDraft', false)).toMatchObject({ closed: 'draft', phase: 'list' });
     expect(startOf('closedDraft', false).titleIn).toBe('en');
     const ended = startOf('closedEnded', false);
     expect(ended.closed).toBe('ended');
@@ -1227,6 +1227,26 @@ describe('sc-32077’s four states', () => {
       { type: 'send' },
     );
     expect(tried.draft?.step).toBe('write');
+  });
+
+  it('holds only a conversation a guest started on a draft: nothing was ever sent from it (sc-3976, 14 Dec point 4)', () => {
+    const draft = startOf('closedDraft', false);
+    expect(sectionsOf(draft)).toEqual({
+      top: [],
+      needs: [{ kind: 'guest', key: 'valentina' }],
+      scheduled: [],
+      done: [],
+    });
+    expect(badgeOf(draft)).toEqual({ waiting: 1, notMatched: 0, total: 1 });
+    const done = run(draft, { type: 'markDone', key: 'valentina' });
+    expect(sectionsOf(done).done).toEqual([{ kind: 'guest', key: 'valentina' }]);
+  });
+
+  it('refuses an answer on a draft: nothing on the page, no credits', () => {
+    const draft = startOf('closedDraft', false);
+    const tried = run(draft, { type: 'answer', key: 'valentina', text: 'Yes, at 17:00' });
+    expect(tried.answers).toEqual({});
+    expect(tried.balance).toBe(draft.balance);
   });
 
   it('refuses an answer on an event that can’t send: nothing on the page, no credits', () => {
@@ -1265,7 +1285,8 @@ describe('sc-32077’s four states', () => {
     expect(startOf('noManageDraft', false)).toMatchObject({
       noManage: true,
       closed: 'draft',
-      phase: 'first',
+      phase: 'list',
+      only: ['valentina'],
       kept: [],
     });
     expect(startOf('noManageEnded', true)).toMatchObject({ noManage: true, closed: 'ended' });
