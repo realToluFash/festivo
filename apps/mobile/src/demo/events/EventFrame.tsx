@@ -32,6 +32,7 @@ import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
 import { tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
+import { BADGE_FIGURE } from '../messagesTextSize/messagesTextSizeRules.ts';
 import { statusFits } from '../../layout/titleFit.ts';
 import { AssistantRows, assistantGoesUnder, widthOf } from '../../components/AssistantRows.tsx';
 import {
@@ -722,7 +723,14 @@ function EventBar({
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
               >
-                <Text size={12} weight="bold" accessible={false} style={styles.badgeFigure}>
+                <Text
+                  size={BADGE_FIGURE}
+                  weight="bold"
+                  allowFontScaling={false}
+                  numberOfLines={1}
+                  accessible={false}
+                  style={styles.badgeFigure}
+                >
                   {badge.count}
                 </Text>
               </View>

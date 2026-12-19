@@ -4,8 +4,10 @@ import {
   composerScrolls,
   conversationHref,
   UNMATCHED_SENDER,
+  countsOf,
   listCounts,
   listArrangementOf,
+  listCountOf,
   listLanguageOf,
   listSenderOf,
   listSizeOf,
@@ -80,5 +82,20 @@ describe('listCounts', () => {
 
   it('counts the unmatched sender apart when shown', () => {
     expect(listCounts(listedGuests('en', 'one'), 'shown')).toEqual({ waiting: 1, notMatched: 1 });
+  });
+});
+
+describe('countsOf', () => {
+  const guests = listedGuests('en', 'many');
+
+  it('counts the rows unless a case is chosen', () => {
+    expect(countsOf(listCountOf(undefined), guests, 'shown')).toEqual(listCounts(guests, 'shown'));
+  });
+
+  it('draws the badge’s cases from the AC: 12 as 10 waiting and 2 not matched, 10, 1 and none', () => {
+    expect(countsOf(listCountOf('mixed'), guests, 'none')).toEqual({ waiting: 10, notMatched: 2 });
+    expect(countsOf(listCountOf('ten'), guests, 'none')).toEqual({ waiting: 10, notMatched: 0 });
+    expect(countsOf(listCountOf('one'), guests, 'none')).toEqual({ waiting: 1, notMatched: 0 });
+    expect(countsOf(listCountOf('none'), guests, 'none')).toEqual({ waiting: 0, notMatched: 0 });
   });
 });

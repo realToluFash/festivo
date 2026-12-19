@@ -33,17 +33,20 @@ import { SAMPLE_EVENT_ID } from '../messages/MessagesSample.ts';
 import {
   ALL_GUESTS_COUNT,
   AUTOMATIC_CARD,
+  BADGE_FIGURE,
   LIST_ARRANGEMENTS,
+  LIST_COUNTS,
   LIST_LANGUAGES,
   LIST_SENDERS,
   LIST_SIZES,
   UNMATCHED_SENDER,
   composerScrolls,
   conversationHref,
-  listCounts,
+  countsOf,
   listedGuests,
   senderPlace,
   type ListArrangement,
+  type ListCount,
   type ListLanguage,
   type ListSender,
   type ListSize,
@@ -54,6 +57,7 @@ export interface MessagesTextSizeStart {
   size: ListSize;
   arrangement: ListArrangement;
   sender: ListSender;
+  count: ListCount;
 }
 
 type EventTab = (typeof PHONE_EVENT_TABS)[number] | 'more';
@@ -70,6 +74,7 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
   const [size, setSize] = useState(start.size);
   const [arrangement, setArrangement] = useState(start.arrangement);
   const [sender, setSender] = useState(start.sender);
+  const [count, setCount] = useState(start.count);
   const words = useMemo(
     () => i18n.cloneInstance({ lng: language, initAsync: false }),
     [i18n, language],
@@ -77,8 +82,14 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
 
   return (
     <I18nextProvider i18n={words}>
-      <MessagesList language={language} size={size} arrangement={arrangement} sender={sender}>
-        <DemoOnly title="Stand in for the language, the list and where the composer sits. The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Automatic messages, To’s All guests · 142 and the Messages tab’s badge are drawn as the product draws them. Each guest’s row opens their conversation, whose Messages comes back here; Automatic messages opens its demo, and the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
+      <MessagesList
+        language={language}
+        size={size}
+        arrangement={arrangement}
+        sender={sender}
+        count={count}
+      >
+        <DemoOnly title="Stand in for the language, the list and where the composer sits. The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Automatic messages, To’s All guests · 142 and the Messages tab’s badge are drawn as the product draws them, the badge counting the rows above unless Messages tab count sets it. Each guest’s row opens their conversation, whose Messages comes back here; Automatic messages opens its demo, and the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
           <Choices
             heading="Language"
             options={LIST_LANGUAGES}
@@ -104,6 +115,14 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
             prefix="demo.messagesTextSize"
           />
           <Choices
+            heading="Messages tab count"
+            options={LIST_COUNTS}
+            chosen={count}
+            onChoose={setCount}
+            id="count"
+            prefix="demo.messagesTextSize"
+          />
+          <Choices
             heading="Composer"
             options={LIST_ARRANGEMENTS}
             chosen={arrangement}
@@ -122,12 +141,14 @@ function MessagesList({
   size,
   arrangement,
   sender,
+  count,
   children,
 }: {
   language: ListLanguage;
   size: ListSize;
   arrangement: ListArrangement;
   sender: ListSender;
+  count: ListCount;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -223,7 +244,7 @@ function MessagesList({
       ]}
     />
   );
-  const badge = conversationBadge(listCounts(guests, sender), t);
+  const badge = conversationBadge(countsOf(count, guests, sender), t);
 
   const body =
     area === 'messages' ? (
@@ -313,15 +334,17 @@ function MessagesList({
         )}
       </TitleCap.Provider>
       <TabBarFade />
-      <TabBar
-        tabs={EVENT_BAR}
-        bottom={tabBarFoot(insets.bottom)}
-        at={area}
-        say={(tab) => t(`eventNav.${tab}`)}
-        onTab={setArea}
-        stepsBelowDefault
-        badge={badge && { tab: 'messages', count: badge.count, name: badge.name }}
-      />
+      <TitleCap.Provider value={BADGE_FIGURE}>
+        <TabBar
+          tabs={EVENT_BAR}
+          bottom={tabBarFoot(insets.bottom)}
+          at={area}
+          say={(tab) => t(`eventNav.${tab}`)}
+          onTab={setArea}
+          stepsBelowDefault
+          badge={badge && { tab: 'messages', count: badge.count, name: badge.name }}
+        />
+      </TitleCap.Provider>
     </View>
   );
 }

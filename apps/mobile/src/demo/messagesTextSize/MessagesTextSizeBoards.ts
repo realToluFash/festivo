@@ -47,3 +47,32 @@ export const MESSAGES_TEXT_SIZE_BOARDS: readonly MessagesTextSizeBoard[] = [
     href: '/demo/messages-text-size?lang=fr&list=many&arrangement=whole',
   },
 ];
+
+/** sc-195847's states: the Messages tab's count on the event's floating bar at the largest text size. Set iOS accessibility XXXL on an iPhone SE in portrait, open each, then tap Overview and Messages. */
+export const MESSAGES_BADGE_SIZE_BOARDS: readonly MessagesTextSizeBoard[] = [
+  {
+    title: 'English · 10 waiting, 2 not matched',
+    what: 'The badge reads 12 on one line, inside the bar, on Messages and on Overview; heard as Messages, 10 waiting, 2 not matched, with no stop of its own',
+    href: '/demo/messages-text-size?lang=en&list=many&count=mixed',
+  },
+  {
+    title: 'French · 10 waiting, 2 not matched',
+    what: 'The same in French: 12 whole, heard as Messages, 10 en attente, 2 sans invité associé',
+    href: '/demo/messages-text-size?lang=fr&list=many&count=mixed',
+  },
+  {
+    title: 'English · 10 waiting',
+    what: 'Tap Overview: the badge reads 10 on one line',
+    href: '/demo/messages-text-size?lang=en&list=many&count=ten',
+  },
+  {
+    title: 'French · 1 waiting',
+    what: 'Tap Overview: the badge reads 1',
+    href: '/demo/messages-text-size?lang=fr&list=one&count=one',
+  },
+  {
+    title: 'English · nothing waiting',
+    what: 'Tap Overview: no badge on Messages, and its name is Messages alone',
+    href: '/demo/messages-text-size?lang=en&list=one&count=none',
+  },
+];

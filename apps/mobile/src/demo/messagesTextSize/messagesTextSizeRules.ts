@@ -14,6 +14,7 @@ export type ListLanguage = TalkLanguage;
 export type ListSize = 'one' | 'many';
 export type ListArrangement = 'auto' | 'whole' | 'pinned';
 export type ListSender = 'none' | 'shown';
+export type ListCount = 'list' | 'none' | 'one' | 'ten' | 'mixed';
 
 export const LIST_LANGUAGES: readonly { key: ListLanguage; label: string }[] = [
   { key: 'en', label: 'English' },
@@ -28,6 +29,14 @@ export const LIST_SIZES: readonly { key: ListSize; label: string }[] = [
 export const LIST_SENDERS: readonly { key: ListSender; label: string }[] = [
   { key: 'none', label: 'Guests only' },
   { key: 'shown', label: 'With an unmatched sender' },
+];
+
+export const LIST_COUNTS: readonly { key: ListCount; label: string }[] = [
+  { key: 'list', label: 'The rows above' },
+  { key: 'none', label: 'Nothing waiting' },
+  { key: 'one', label: '1 waiting' },
+  { key: 'ten', label: '10 waiting' },
+  { key: 'mixed', label: '10 waiting, 2 not matched' },
 ];
 
 export const LIST_ARRANGEMENTS: readonly { key: ListArrangement; label: string }[] = [
@@ -48,6 +57,28 @@ export const listLanguageOf = (raw?: string) => oneOf(LIST_LANGUAGES, raw, 'en')
 export const listSizeOf = (raw?: string) => oneOf(LIST_SIZES, raw, 'one');
 export const listArrangementOf = (raw?: string) => oneOf(LIST_ARRANGEMENTS, raw, 'auto');
 export const listSenderOf = (raw?: string) => oneOf(LIST_SENDERS, raw, 'none');
+export const listCountOf = (raw?: string) => oneOf(LIST_COUNTS, raw, 'list');
+
+const COUNTS: Readonly<Record<Exclude<ListCount, 'list'>, ConversationCounts>> = {
+  none: { waiting: 0, notMatched: 0 },
+  one: { waiting: 1, notMatched: 0 },
+  ten: { waiting: 10, notMatched: 0 },
+  mixed: { waiting: 10, notMatched: 2 },
+};
+
+/** Sample data: what the event's conversation counts would return, for the Messages tab's badge: the rows listed, or one of sc-195847's cases. */
+export function countsOf(
+  count: ListCount,
+  guests: readonly ListedGuest[],
+  sender: ListSender,
+): ConversationCounts {
+  return count === 'list' ? listCounts(guests, sender) : COUNTS[count];
+}
+
+/**
+ * The badge's figure is drawn at this size at every text size, on one line, as iOS's own tab bar badge: grown with the text, 12 wrapped at iOS accessibility XXXL on an iPhone SE and the bar cut its second digit (sc-195847). The tab's name carries both counts in full.
+ */
+export const BADGE_FIGURE = 12;
 
 /**
  * Whether the To chip and Write to your guests join the end of the list's scroll rather than sitting pinned above the tab bar: on a phone from the same 1.35 a guest's conversation scrolls whole from (sc-191235), so at iOS accessibility XXXL on an iPhone SE every row can be brought clear of them (sc-193351). A tablet keeps the composer pinned at every size.
