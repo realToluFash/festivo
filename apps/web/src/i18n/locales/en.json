@@ -5063,6 +5063,7 @@
     "textHeldCount_other": "{{count, number}} held: no credits.",
     "textWaitCount_one": "{{count, number}} waits until {{time}}, their time.",
     "textWaitCount_other": "{{count, number}} wait until {{time}}, their time.",
+    "textPending": "Staff link texts are pending.",
     "textAllSent": "Next: nothing. Everyone with a number has been sent a link.",
     "linkRefused": "The link could not be copied. Copy it from the link field.",
     "linkFor": "Link for {{name}}",

@@ -1,3 +1,5 @@
+import { staffLinkOwed, staffLinkTextSummary } from '@soirely/domain';
+
 import { demoWords } from './demoWords.ts';
 import { sampleEvent } from './events.ts';
 import { type InviteSms, THEIR_LINK, asSent } from './inviteSms.ts';
@@ -220,25 +222,18 @@ export function textable(entry: Entry): boolean {
   );
 }
 
-const linkOwed = (entry: Entry) =>
-  entry.link === 'none' || entry.link === 'copied' || entry.link === 'shared';
-
 export function owed(entry: Entry): boolean {
-  return textable(entry) && linkOwed(entry);
+  return textable(entry) && staffLinkOwed(entry.link);
 }
 
-/** sc-194008, at Text links to 0: a roster or Briefing text with their link still to go for someone owed one, else everyone numbered has theirs, else nothing. */
-export function textSummary(entries: readonly Entry[]): 'pending' | 'allSent' | null {
-  const numbered = entries.filter((one) => one.mobile != null);
-  if (
-    numbered.some(
-      (one) =>
-        linkOwed(one) && (one.pending != null || one.heldText === true || one.waitText === true),
-    )
-  )
-    return 'pending';
-
-  return numbered.length > 0 && numbered.every((one) => !linkOwed(one)) ? 'allSent' : null;
+export function textSummary(entries: readonly Entry[]) {
+  return staffLinkTextSummary(
+    entries.map(({ link, mobile, pending, heldText, waitText }) => ({
+      link,
+      mobile,
+      linkText: pending ?? (heldText || waitText ? 'queued' : null),
+    })),
+  );
 }
 
 export interface Check {
