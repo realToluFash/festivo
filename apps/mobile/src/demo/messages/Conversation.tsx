@@ -214,6 +214,8 @@ export interface Parts {
   foot?: ReactNode;
   /** The answer's lines, which end the stream instead of the foot on a phone with the keys up (sc-190829). */
   footLines?: ReactNode;
+  /** A WhatsApp tap ends the transcript, so the one scroll opens at the reply, as the product's does (sc-46343). */
+  openAtReply?: boolean;
 }
 
 const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
@@ -555,6 +557,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       ),
     stream,
     align: 'end',
+    openAtReply: taps != null && (doneLine || (before == null && answer == null)),
     footLines: stop.manage && talk.closed == null ? <AnswerLines {...lines} /> : undefined,
     foot: !stop.manage ? (
       <NoManageCard />
