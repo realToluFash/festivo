@@ -2167,16 +2167,38 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
   );
 
   it(
-    'starts a draft empty: it has never been live, so nobody has answered it (sc-3942)',
+    'holds only a conversation the guest started on a draft: nothing was ever sent from it (sc-3976, 14 Dec point 4)',
     SLOW,
     async () => {
       await messages('closedDraft');
 
-      expect(conversations()).toHaveLength(0);
+      expect(conversations()).toHaveLength(1);
+      expect(row(/^Valentina/)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ['closedDraft', /^Valentina/, 'This event is a draft. Make it live to write to your guests.'],
+    ['closedEnded', /^Inês/, ENDED],
+    ['closedEnded', /^Kwame/, ENDED],
+  ])(
+    'on %s, %s’s answer shows the reason as its description, and no page or delivery hint (pm, 19 Dec)',
+    SLOW,
+    async (state, name, reason) => {
+      await messages(state);
+      fireEvent.click(row(name));
+
+      const shown = screen.getByTestId('messages-answer-closed');
+      expect(shown.textContent).toBe(reason);
+      const field = screen.getByRole('textbox', { name: 'Your answer' }) as HTMLInputElement;
+      expect(field.disabled).toBe(true);
+      expect(document.getElementById(field.getAttribute('aria-describedby')!)).toBe(shown);
       expect(
-        screen.getAllByText(/Each guest who answers gets a conversation here/),
-      ).not.toHaveLength(0);
-      expect(screen.queryByText(/^Pick a conversation/)).toBeNull();
+        document.getElementById(
+          screen.getByRole('button', { name: 'Send' }).getAttribute('aria-describedby')!,
+        ),
+      ).toBe(shown);
+      expect(screen.queryByText(/goes on .*page|Soirely tells them|Soirely texts them/)).toBeNull();
     },
   );
 
@@ -2303,6 +2325,12 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect(within(list()).getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
       'false',
     );
+
+    fireEvent.click(row(/^Inês/));
+    expect(screen.queryByTestId('messages-answer-closed')).toBeNull();
+    expect(
+      screen.getByText('Your answer goes on Inês Duarte’s page. Soirely tells them by email.'),
+    ).toBeTruthy();
   });
 
   it('says who WhatsApp reaches under the ticks whenever it is ticked', SLOW, async () => {

@@ -4558,8 +4558,9 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         resend: { thread: 'auto', ticks: { email: true, sms: true, whatsApp: false } },
       };
     case 'first':
-    case 'closedDraft':
       return { ...base, present: [] };
+    case 'closedDraft':
+      return { ...base, present: ['valentina'], done: [] };
     case 'closedEnded':
       return { ...base, present: ALL.filter((id) => id !== 'sched'), scheds: [] };
     case 'loading':
