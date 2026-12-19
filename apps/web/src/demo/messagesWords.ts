@@ -324,8 +324,6 @@ export const MW = {
   copyLink: 'Copy their link',
   theirInvitation: 'Their invitation',
   notYetInvited: 'Not yet invited',
-  nowInvitedCount_one: '{{count, number}} now Invited',
-  nowInvitedCount_other: '{{count, number}} now Invited',
   inProgressCount_one: '{{count, number}} in progress',
   inProgressCount_other: '{{count, number}} in progress',
   cantBeToldCount_one: '{{count, number}} can’t be told',
