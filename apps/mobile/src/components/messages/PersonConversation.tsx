@@ -86,7 +86,7 @@ export function PersonConversation({
   const { fontScale } = useWindowDimensions();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [failed, setFailed] = useState(false);
-  const [picking, setPicking] = useState<{ id: string; address: string } | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const pickerOpener = useRef<ViewInstance>(null);
   const { id: eventId, timeZone } = event;
@@ -182,7 +182,7 @@ export function PersonConversation({
         <TextAction
           ref={pickerOpener}
           label={t('eventMessages.changeGuest')}
-          onPress={() => setPicking({ id: latestId, address: moved?.address ?? name })}
+          onPress={() => setPicking(latestId)}
         />
       )}
       {triage != null && (
@@ -478,8 +478,7 @@ export function PersonConversation({
                   ref={pickerOpener}
                   label={t('eventMessages.chooseGuest')}
                   onPress={() => {
-                    if (conversation.senderId != null)
-                      setPicking({ id: conversation.senderId, address: name });
+                    if (conversation.senderId != null) setPicking(conversation.senderId);
                   }}
                   testID="messages.chooseGuest"
                 />
@@ -493,9 +492,9 @@ export function PersonConversation({
       {picking != null && (
         <MatchGuest
           phone={phone}
-          address={picking.address}
+          address={sender ? name : conversationContact(moved?.address)}
           email={sender ? (conversation.address ?? null) : undefined}
-          initialSender={picking.id}
+          initialSender={picking}
           senders={sender ? [] : senders}
           guests={guests.filter((guest) => guest.id !== conversation?.guestId)}
           opener={pickerOpener}
@@ -579,7 +578,7 @@ function MatchGuest({
   onPick,
 }: {
   phone: boolean;
-  address: string;
+  address: string | null;
   email: string | null | undefined;
   initialSender: string;
   senders: readonly ConversationSenderChoice[];
@@ -634,11 +633,11 @@ function MatchGuest({
             />
           ))}
         </View>
-      ) : (
-        <Text size={14} style={styles.secondary}>
+      ) : address != null ? (
+        <Text size={14} weight="medium" style={[styles.secondary, styles.pickerSender]}>
           {address}
         </Text>
-      )}
+      ) : null}
       <SearchField
         typed={query}
         off={false}
@@ -714,6 +713,7 @@ const styles = StyleSheet.create({
   },
   phoneHead: { marginHorizontal: -CONVERSATION_SIDE },
   picker: { gap: tokens.spaceMd, padding: tokens.spaceXl },
+  pickerSender: { lineHeight: 14 * 1.45 },
   secondary: { color: tokens.colorInkSecondary },
   onAccent: { color: tokens.colorInkOnDark },
   day: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },

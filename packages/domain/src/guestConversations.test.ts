@@ -192,6 +192,32 @@ describe('guestConversationSummary', () => {
 });
 
 describe('conversationSenders', () => {
+  it('formats the visible phone label and preserves the original sender address', () => {
+    const senders: ConversationSender[] = [
+      {
+        senderId: 'email',
+        channel: 'email',
+        matched: 'byHand',
+        sharedBy: 1,
+        address: 'alba-replies@example.test',
+      },
+      {
+        senderId: 'sms',
+        channel: 'sms',
+        matched: 'shared',
+        sharedBy: 2,
+        address: '+447700900101',
+      },
+    ];
+
+    const { choices } = conversationSenders({ senders, items: [] }, 'Europe/London', 'en-GB', t);
+
+    expect(choices.map(({ title, address }) => [title, address])).toEqual([
+      ['alba-replies@example.test', 'alba-replies@example.test'],
+      ['+44 7700 900101', '+447700900101'],
+    ]);
+  });
+
   it('numbers redacted senders on the same channel and shows their event-local times', () => {
     const senders: ConversationSender[] = [
       { senderId: 'earlier', channel: 'sms', matched: 'byHand', sharedBy: 1 },
@@ -291,6 +317,11 @@ describe('moveSenderHint', () => {
       sender: { ...emailSender, address: 'guest@example.com' },
       key: 'eventMessages.moveSenderHint',
       details: { address: 'guest@example.com', name: 'Adaeze' },
+    },
+    {
+      sender: { ...emailSender, channel: 'sms', address: '+447700900101' },
+      key: 'eventMessages.moveSenderHint',
+      details: { address: '+44 7700 900101', name: 'Adaeze' },
     },
     {
       sender: emailSender,

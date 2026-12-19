@@ -8385,7 +8385,9 @@ it('moves only the chosen sender when two redacted senders are attached (sc-3976
   );
 
   fireEvent.click(await screen.findByRole('button', { name: 'Change guest' }));
-  const picker = within(screen.getByRole('dialog', { name: 'Who is this?' }));
+  const dialog = screen.getByRole('dialog', { name: 'Who is this?' });
+  const picker = within(dialog);
+  expect(dialog.querySelector('.mg-pick-sender')).toBeNull();
   const latest = picker.getByRole('radio', { name: /Email address 2/u });
   expect(latest).toHaveProperty('checked', true);
   fireEvent.click(picker.getByRole('radio', { name: /Email address 1/u }));
@@ -9030,6 +9032,29 @@ describe('Guest conversation review cases (sc-3976)', () => {
     expect(requests).toContainEqual(
       expect.objectContaining({ line: match, body: { guestId: 'g_1' } }),
     );
+  });
+
+  it.each([
+    { address: '+447700900412', line: '+44 7700 900412' },
+    { address: null, line: undefined },
+  ])('shows the sender line only for a visible number ($address)', async ({ address, line }) => {
+    openGuest(
+      {
+        [guestPath]: () =>
+          json({
+            ...guest,
+            senders: [
+              { senderId: 'inbound', channel: 'sms', address, matched: 'shared', sharedBy: 2 },
+            ],
+          }),
+        [checkPath]: () => json({ ...check, channels: [] }),
+      },
+      [],
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change guest' }));
+    const dialog = screen.getByRole('dialog', { name: 'Who is this?' });
+    expect(dialog.querySelector('.mg-pick-sender')?.textContent).toBe(line);
   });
 
   it('keeps Change guest open with the pick when the move is unconfirmed', async () => {
