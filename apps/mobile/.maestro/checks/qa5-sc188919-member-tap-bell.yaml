@@ -1,4 +1,4 @@
-# sc-188919 (qa5): the short member page in phone portrait; with the band up and the failed Ask dismissed, tap the top control (frame.bell) and it responds. Vars: METRO_URL, HELPER_URL, ORIENT, MID.
+# sc-188919 (qa5): phone only (the bell opens a popover on a tablet); the short member page in phone portrait; with the band up and the failed Ask dismissed, tap the top control (frame.bell) and it responds. Vars: METRO_URL, HELPER_URL, ORIENT, MID.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -47,4 +47,5 @@ onFlowComplete:
 - waitForAnimationToEnd
 - extendedWaitUntil: { notVisible: { id: 'members.remove' }, timeout: 15000 }
 - assertNotVisible: { id: 'frame.bell' }
+- extendedWaitUntil: { visible: { id: 'notifications.screen' }, timeout: 15000 }
 - takeScreenshot: f-tapped-bell
