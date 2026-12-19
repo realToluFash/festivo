@@ -60,3 +60,8 @@ export function reloaded(
 export function reachOn(given: string | undefined): boolean {
   return given === 'on';
 }
+
+/** Where the page goes as the band comes or grows: held, from `from` to `to`, unless that would put the top controls under the band while they show, at or above `topAt`; then the page stays and starts below the band (sc-188919, decided 19 Dec). */
+export function roomForTop(from: number, to: number, topAt: number): number {
+  return to > from && from <= topAt ? from : to;
+}

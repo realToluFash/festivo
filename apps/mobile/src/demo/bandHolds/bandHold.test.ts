@@ -9,6 +9,7 @@ import {
   callTakes,
   reachOn,
   reloaded,
+  roomForTop,
   triedAgain,
   unanswered,
 } from './bandHold.ts';
@@ -79,5 +80,21 @@ describe('a load of the page coming back', () => {
 
   it('leaves the band as it was when its own reload goes unanswered', () => {
     expect(reloaded(band, false, 'itself', later)).toBe(band);
+  });
+});
+
+describe('room for the top controls', () => {
+  it('leaves the page where it was when holding would cover Back and the bell', () => {
+    expect(roomForTop(0, 57, 4)).toBe(0);
+    expect(roomForTop(4, 61, 4)).toBe(4);
+  });
+
+  it('holds when the top controls are already scrolled away', () => {
+    expect(roomForTop(320, 377, 4)).toBe(377);
+  });
+
+  it('lets the page back as the band goes', () => {
+    expect(roomForTop(57, 0, 4)).toBe(0);
+    expect(roomForTop(0, 0, 4)).toBe(0);
   });
 });
