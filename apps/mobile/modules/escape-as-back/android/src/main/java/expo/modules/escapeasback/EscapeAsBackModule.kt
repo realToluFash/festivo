@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 
 /** Android's Dialog cancels itself when Escape goes down, and React Native's Modal hears Escape only as it comes up, so the app was never told (sc-112028). */
@@ -49,6 +50,29 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       forgetTap()
     }
 
+  /**
+   * Set while the screen is told of a Back that put the keys away hard after a tap: the tap may have left
+   * the page they were up on, and only the screen, which reads the tap first, knows whether that Back was
+   * the next page's (qa2 #194674). Each guess made here at when the page goes lost that Back.
+   */
+  var asksOnKeys = false
+
+  private val onKeysBack by EventDispatcher()
+
+  /** The screen was told of a Back that put the keys away: they still show until the next layout, and the next Back is the window's. */
+  private var keysAsked = false
+
+  /** Judged as the Back goes down: the tap's swap can end `asksOnKeys` while the Back is held. */
+  private var keysToScreen = false
+
+  private fun screenAsks(at: Long) = asksOnKeys && at - lastTap < LATE
+
+  private fun askScreen() {
+    hideKeys()
+    keysAsked = true
+    onKeysBack(mapOf())
+  }
+
   private fun passes() = backBeneath || leaving
 
   private val passing =
@@ -60,7 +84,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private val keysAway =
       object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-          if (keysUp()) return hideKeys()
+          if (keysUp()) {
+            if (screenAsks(SystemClock.uptimeMillis())) askScreen() else hideKeys()
+            return
+          }
           // The keys went without a layout to say so: this Back is the next layer's.
           isEnabled = false
           dialog?.onBackPressedDispatcher?.onBackPressed()
@@ -175,7 +202,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private fun keysUp(): Boolean {
     // A leaving window's insets still show keys it has already lost with its focus.
-    if (leaving) return false
+    if (leaving || keysAsked) return false
     val window = dialog?.window ?: return false
     // Nor are keys up whose field has gone: they are on their way out, and the Back is the page's.
     if (window.currentFocus?.onCheckIsTextEditor() != true) return false
@@ -219,7 +246,9 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       if (pressed) forgetTap()
       if (back && pressed) passingBack = passes() && (keysHidden || !keysUp())
       if (back && pressed) keysBack = !keysHidden && keysUp()
-      if (back && pressed && keysBack && event.downTime - lastTap < LATE) holdField()
+      if (pressed) keysAsked = false
+      if (back && pressed) keysToScreen = keysBack && screenAsks(event.downTime)
+      if (back && pressed && keysBack && !keysToScreen && event.downTime - lastTap < LATE) holdField()
       if (back && keysBack) {
         if (event.action == KeyEvent.ACTION_UP) {
           keysBack = false
@@ -229,6 +258,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
             passBack()
           } else if (event.isCanceled) {
             forgetTap()
+          } else if (keysToScreen) {
+            askScreen()
           } else if (held != null && !held.isAttachedToWindow) {
             // The tap swapped the page while the Back was held: the keys are going with their field.
             backAgain()
@@ -256,7 +287,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
       if (event.actionMasked == MotionEvent.ACTION_UP) lastTap = event.eventTime
-      if (event.actionMasked == MotionEvent.ACTION_DOWN) forgetTap()
+      if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        forgetTap()
+        keysAsked = false
+      }
       return inner.dispatchTouchEvent(event)
     }
   }
@@ -277,6 +311,8 @@ class EscapeAsBackModule : Module() {
         view.backBeneath = backBeneath ?: false
       }
       Prop("leaving") { view: EscapeAsBackView, leaving: Boolean? -> view.leaving = leaving ?: false }
+      Prop("asksOnKeys") { view: EscapeAsBackView, asks: Boolean? -> view.asksOnKeys = asks ?: false }
+      Events("onKeysBack")
     }
   }
 }
