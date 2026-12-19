@@ -9,7 +9,8 @@ import { TextField } from '../../components/Field.tsx';
 import { MessageGlyph, WhereMark } from '../../components/MessageMarks.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
-import { useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts';
+import { useKeysCover, useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts';
+import { useWindowOrigin } from '../../components/Screen.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { SendButton } from '../../components/messages/Composer.tsx';
 import {
@@ -82,7 +83,12 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const whole = wholeScroll(start.arrangement, fontScale, kind, held);
   const [draft, setDraft] = useState(start.draft === 'long' ? LONG_DRAFT[start.language] : '');
   const [focused, setFocused] = useState(false);
-  const cover = useWindowKeysCover(height, keysUp);
+  const screenRef = useRef<ViewInstance>(null);
+  const windowCover = useWindowKeysCover(height, keysUp);
+  // Android's window shrinks to the keys' top while the page under it does not, so the window
+  // reads nothing covered: there the page is measured against the keys, as KeysClear does.
+  const measured = useKeysCover(screenRef, useWindowOrigin(), { on: Platform.OS === 'android' });
+  const cover = Platform.OS === 'android' ? measured.cover : windowCover;
   const typing = focused && cover > 0;
   const [viewport, setViewport] = useState(0);
   const [screenHeight, setScreenHeight] = useState(0);
@@ -242,7 +248,11 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
           paddingRight: insets.right + CONVERSATION_SIDE,
         },
       ]}
-      onLayout={(event) => setScreenHeight(event.nativeEvent.layout.height)}
+      ref={screenRef}
+      onLayout={(event) => {
+        setScreenHeight(event.nativeEvent.layout.height);
+        measured.measure();
+      }}
       testID={whole ? 'demo.conversationTextSize.whole' : 'demo.conversationTextSize.pinned'}
     >
       <ConversationScroll
