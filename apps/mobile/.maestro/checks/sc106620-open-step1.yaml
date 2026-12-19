@@ -1,0 +1,8 @@
+# sc-106620: leaves Create an organisation open at step 1, for a TalkBack touch pass by hand on the tablet.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-create-organisation.yaml
+- extendedWaitUntil: { visible: '{{t:createOrganisation.whatTitle}}', timeout: 10000 }
+- tapOn: { id: 'createWalk.name' }
+- inputText: 'QA Touch Ltd'
+- takeScreenshot: s1-open

@@ -1,0 +1,26 @@
+# The bell left without an answer shows Turn on push? again on its next opening (sc-110164, bullet 6).
+# Opens the bell, leaves for Events without pressing Turn on or Not now, then opens the bell again.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible:
+    id: notifications.pushAsk.turnOn
+- takeScreenshot: bell-unanswered-first
+- openLink: ${METRO_URL}/--/events
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: notifications.pushAsk
+- takeScreenshot: bell-left-for-events
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 30000
+- takeScreenshot: bell-unanswered-second
+- assertVisible:
+    id: notifications.pushAsk.turnOn

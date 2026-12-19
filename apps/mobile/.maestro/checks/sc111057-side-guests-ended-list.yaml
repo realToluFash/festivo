@@ -1,0 +1,16 @@
+# sc-111057: tablet on its side, the event's Guests for the ended Draft, once its guest list has loaded (the phase line and the rows under it).
+# Needs ${METRO_URL}, ${ENDED}, signed in as a Can view Member of an organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello" (README, sc-111057).
+# Tablets whose natural orientation is landscape (Soirely_QA2_Tablet, 2560x1600) stay portrait on LANDSCAPE_LEFT: run with -e SIDE=PORTRAIT there.
+appId: host.exp.Exponent
+env:
+  SIDE: LANDSCAPE_LEFT
+---
+- setOrientation: ${SIDE}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${ENDED}?area=guests
+- extendedWaitUntil: { visible: { id: 'events.draftLine|guests.phaseLine' }, timeout: 30000 }
+- extendedWaitUntil: { visible: '.*Funke Bello.*', timeout: 30000 }
+- extendedWaitUntil: { notVisible: { id: 'events.page.refreshing' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: '{{t:eventLive.endPassedReader}}'
+- takeScreenshot: side-guests-ended-list

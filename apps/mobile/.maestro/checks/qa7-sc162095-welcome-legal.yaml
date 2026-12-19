@@ -1,0 +1,6 @@
+# sc-162095: sign out, then the Welcome screen's Terms · Privacy line. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- extendedWaitUntil: { visible: { id: 'legal.terms' }, timeout: 15000 }
+- takeScreenshot: welcome-legal

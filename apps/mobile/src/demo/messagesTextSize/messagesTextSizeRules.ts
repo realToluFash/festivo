@@ -1,0 +1,90 @@
+import type { LayoutKind } from '../../layout/classify.ts';
+import {
+  TALK_GUESTS,
+  guestAt,
+  guestQuestion,
+  talkGuest,
+  wholeScroll,
+  type TalkLanguage,
+} from '../conversationTextSize/conversationTextSizeRules.ts';
+
+export type ListLanguage = TalkLanguage;
+export type ListSize = 'one' | 'many';
+export type ListArrangement = 'auto' | 'whole' | 'pinned';
+
+export const LIST_LANGUAGES: readonly { key: ListLanguage; label: string }[] = [
+  { key: 'en', label: 'English' },
+  { key: 'fr', label: 'Français' },
+];
+
+export const LIST_SIZES: readonly { key: ListSize; label: string }[] = [
+  { key: 'one', label: 'One guest' },
+  { key: 'many', label: 'Enough guests to scroll' },
+];
+
+export const LIST_ARRANGEMENTS: readonly { key: ListArrangement; label: string }[] = [
+  { key: 'auto', label: 'By this phone’s text size' },
+  { key: 'whole', label: 'Composer in the scroll' },
+  { key: 'pinned', label: 'Composer pinned' },
+];
+
+function oneOf<Key extends string>(
+  options: readonly { key: Key }[],
+  raw: string | undefined,
+  fallback: Key,
+): Key {
+  return options.find((option) => option.key === raw)?.key ?? fallback;
+}
+
+export const listLanguageOf = (raw?: string) => oneOf(LIST_LANGUAGES, raw, 'en');
+export const listSizeOf = (raw?: string) => oneOf(LIST_SIZES, raw, 'one');
+export const listArrangementOf = (raw?: string) => oneOf(LIST_ARRANGEMENTS, raw, 'auto');
+
+/**
+ * Whether the To chip and Write to your guests join the end of the list's scroll rather than sitting pinned above the tab bar: on a phone from the same 1.35 a guest's conversation scrolls whole from (sc-191235), so at iOS accessibility XXXL on an iPhone SE every row can be brought clear of them (sc-193351). A tablet keeps the composer pinned at every size.
+ */
+export function composerScrolls(
+  arrangement: ListArrangement,
+  fontScale: number,
+  kind: LayoutKind,
+): boolean {
+  return wholeScroll(arrangement, fontScale, kind);
+}
+
+export interface RowShape {
+  nameLines: number | undefined;
+  lineLines: number | undefined;
+  timeBelow: boolean;
+}
+
+/**
+ * How a guest's row is laid out. Pinned, it is today's row: the name on one line, the time on the right. With the composer in the scroll, the time beside the words would leave the name about a sixth of an iPhone SE's width at iOS accessibility XXXL, cut to its first letters, and a long last message would make the row taller than the screen. So the name wraps whole, the message keeps two lines and the time goes under it (sc-193351).
+ */
+export function rowShape(composerInScroll: boolean): RowShape {
+  return composerInScroll
+    ? { nameLines: undefined, lineLines: 2, timeBelow: true }
+    : { nameLines: 1, lineLines: undefined, timeBelow: false };
+}
+
+export interface ListedGuest {
+  guest: number;
+  name: string;
+  line: string;
+  at: string;
+}
+
+/** Sample data: one guest's conversation, or twelve, newest first, each a guest's last question waiting in Needs you. */
+export function listedGuests(language: ListLanguage, size: ListSize): readonly ListedGuest[] {
+  const count = size === 'one' ? 1 : TALK_GUESTS.length;
+
+  return Array.from({ length: count }, (_, guest) => ({
+    guest,
+    name: talkGuest(guest).name,
+    line: guestQuestion(language, guest),
+    at: guestAt(guest),
+  }));
+}
+
+export function conversationHref(language: ListLanguage, guest: number): string {
+  return `/demo/conversation-text-size?lang=${language}&guest=${guest}`;
+}
