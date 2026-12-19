@@ -66,20 +66,6 @@ const COUNTS: Readonly<Record<Exclude<ListCount, 'list'>, ConversationCounts>> =
   mixed: { waiting: 10, notMatched: 2 },
 };
 
-/** Sample data: what the event's conversation counts would return, for the Messages tab's badge: the rows listed, or one of sc-195847's cases. */
-export function countsOf(
-  count: ListCount,
-  guests: readonly ListedGuest[],
-  sender: ListSender,
-): ConversationCounts {
-  return count === 'list' ? listCounts(guests, sender) : COUNTS[count];
-}
-
-/**
- * The badge's figure is drawn at this size at every text size, on one line, as iOS's own tab bar badge: grown with the text, 12 wrapped at iOS accessibility XXXL on an iPhone SE and the bar cut its second digit (sc-195847). The tab's name carries both counts in full.
- */
-export const BADGE_FIGURE = 12;
-
 /**
  * Whether the To chip and Write to your guests join the end of the list's scroll rather than sitting pinned above the tab bar: on a phone from the same 1.35 a guest's conversation scrolls whole from (sc-191235), so at iOS accessibility XXXL on an iPhone SE every row can be brought clear of them (sc-193351). A tablet keeps the composer pinned at every size.
  */
@@ -127,9 +113,56 @@ export const UNMATCHED_SENDER: ListedSender = {
   at: '18:09',
 };
 
-/** Where the sender's row goes among the guests', newest first. */
-export function senderPlace(guests: readonly ListedGuest[], sender: ListedSender): number {
-  return guests.filter((one) => one.at > sender.at).length;
+/** Sample data: a second sender Soirely could not match, for sc-195847's 10 waiting and 2 not matched. */
+const SECOND_SENDER: ListedSender = {
+  address: 'tunde.bakare@gmail.com',
+  said: 'Is there parking at the venue?',
+  at: '17:33',
+};
+
+export interface ShownList {
+  guests: readonly ListedGuest[];
+  senders: readonly ListedSender[];
+}
+
+/** Sample data: the rows under Needs you. A Messages tab count of sc-195847's sets them, its waiting as guests' rows and its not matched as unmatched senders' rows, so the list, Needs you's number and the badge agree; otherwise the list and the unmatched sender chosen. */
+export function shownList(
+  count: ListCount,
+  language: ListLanguage,
+  size: ListSize,
+  sender: ListSender,
+): ShownList {
+  if (count === 'list') {
+    return {
+      guests: listedGuests(language, size),
+      senders: sender === 'shown' ? [UNMATCHED_SENDER] : [],
+    };
+  }
+
+  const { waiting, notMatched } = COUNTS[count];
+
+  return {
+    guests: listedGuests(language, 'many').slice(0, waiting),
+    senders: [UNMATCHED_SENDER, SECOND_SENDER].slice(0, notMatched),
+  };
+}
+
+/** What the event's conversation counts would return for the rows shown, for the Messages tab's badge. */
+export function listCounts({ guests, senders }: ShownList): ConversationCounts {
+  return { waiting: guests.length, notMatched: senders.length };
+}
+
+export type ListedRow =
+  { kind: 'guest'; guest: ListedGuest } | { kind: 'sender'; sender: ListedSender };
+
+/** The rows newest first, a sender before a guest who wrote at the same minute. */
+export function newestFirst({ guests, senders }: ShownList): readonly ListedRow[] {
+  const at = (row: ListedRow) => (row.kind === 'guest' ? row.guest.at : row.sender.at);
+
+  return [
+    ...senders.map((sender): ListedRow => ({ kind: 'sender', sender })),
+    ...guests.map((guest): ListedRow => ({ kind: 'guest', guest })),
+  ].sort((one, other) => at(other).localeCompare(at(one)));
 }
 
 /** Sample data: the guests To's All guests counts, the Messages demo's 142, so the chip reads All guests · 142 as the product's does. */
@@ -162,8 +195,3 @@ export const AUTOMATIC_CARD: AutomaticMessages = {
     },
   ],
 };
-
-/** What the Messages tab's badge counts, as the product's: each guest waiting in Needs you, and the unmatched sender when shown. */
-export function listCounts(guests: readonly ListedGuest[], sender: ListSender): ConversationCounts {
-  return { waiting: guests.length, notMatched: sender === 'shown' ? 1 : 0 };
-}

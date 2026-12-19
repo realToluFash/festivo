@@ -30,21 +30,21 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { SAMPLE_EVENT_ID } from '../messages/MessagesSample.ts';
+import { BADGE_FIGURE } from '../events/eventBarSize.ts';
 import {
   ALL_GUESTS_COUNT,
   AUTOMATIC_CARD,
-  BADGE_FIGURE,
   LIST_ARRANGEMENTS,
   LIST_COUNTS,
   LIST_LANGUAGES,
   LIST_SENDERS,
   LIST_SIZES,
-  UNMATCHED_SENDER,
   composerScrolls,
   conversationHref,
-  countsOf,
-  listedGuests,
-  senderPlace,
+  listCounts,
+  newestFirst,
+  shownList,
+  type ListedRow,
   type ListArrangement,
   type ListCount,
   type ListLanguage,
@@ -89,7 +89,7 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
         sender={sender}
         count={count}
       >
-        <DemoOnly title="Stand in for the language, the list and where the composer sits. The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Automatic messages, To’s All guests · 142 and the Messages tab’s badge are drawn as the product draws them, the badge counting the rows above unless Messages tab count sets it. Each guest’s row opens their conversation, whose Messages comes back here; Automatic messages opens its demo, and the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
+        <DemoOnly title="Stand in for the language, the list and where the composer sits. The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Automatic messages, To’s All guests · 142 and the Messages tab’s badge are drawn as the product draws them, the badge counting the rows above. Messages tab count, when set, sets the rows too, over List and Unmatched sender, and with nothing waiting Needs you is left out, as the product leaves it. Each guest’s row opens their conversation, whose Messages comes back here; Automatic messages opens its demo, and the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
           <Choices
             heading="Language"
             options={LIST_LANGUAGES}
@@ -160,7 +160,7 @@ function MessagesList({
   const [composerHeight, setComposerHeight] = useState(116);
   const scrolls = composerScrolls(arrangement, fontScale, kind);
   const titleCap = useTitleCap(`${kind}|${area}`, titleSize);
-  const guests = listedGuests(language, size);
+  const shown = shownList(count, language, size, sender);
   const clearance = phoneTabBarClearance(insets.bottom) + tokens.spaceXl;
 
   const composer = (
@@ -173,52 +173,58 @@ function MessagesList({
     />
   );
 
-  const guestItems = guests.map(({ guest, name, line, at }) => ({
-    key: String(guest),
-    inset: 52,
-    row: (
-      <ConversationListRow
-        title={name}
-        stacked={scrolls}
-        weight="semibold"
-        line={line}
-        time={at}
-        lead={<Avatar name={name} side={40} tone={0} />}
-        gutter={10}
-        onPress={() => router.push(conversationHref(language, guest) as Href)}
-        accessibilityRole="link"
-        testID={`demo.messagesTextSize.row.${guest}`}
-      />
-    ),
-  }));
-  const { address, said, at: senderAt } = UNMATCHED_SENDER;
-  const senderItem = {
-    key: 'sender',
-    inset: 52,
-    row: (
-      <ConversationListRow
-        title={address}
-        titleMayBeAddress
-        stacked={scrolls}
-        weight="semibold"
-        tag={{ kind: 'notyet', word: t('eventMessages.notMatched'), wraps: true }}
-        line={`${t('eventMessages.email')} · ${said}`}
-        time={senderAt}
-        lead={<Avatar initials="?" side={40} tone={0} />}
-        gutter={10}
-        onPress={() =>
-          router.push(`/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=notMatched` as Href)
-        }
-        accessibilityRole="link"
-        testID="demo.messagesTextSize.row.sender"
-      />
-    ),
+  const itemOf = (row: ListedRow, index: number) => {
+    if (row.kind === 'guest') {
+      const { guest, name, line, at } = row.guest;
+
+      return {
+        key: String(guest),
+        inset: 52,
+        row: (
+          <ConversationListRow
+            title={name}
+            stacked={scrolls}
+            weight="semibold"
+            line={line}
+            time={at}
+            lead={<Avatar name={name} side={40} tone={0} />}
+            gutter={10}
+            onPress={() => router.push(conversationHref(language, guest) as Href)}
+            accessibilityRole="link"
+            testID={`demo.messagesTextSize.row.${guest}`}
+          />
+        ),
+      };
+    }
+
+    const { address, said, at } = row.sender;
+
+    return {
+      key: `sender.${address}`,
+      inset: 52,
+      row: (
+        <ConversationListRow
+          title={address}
+          titleMayBeAddress
+          stacked={scrolls}
+          weight="semibold"
+          tag={{ kind: 'notyet', word: t('eventMessages.notMatched'), wraps: true }}
+          line={`${t('eventMessages.email')} · ${said}`}
+          time={at}
+          lead={<Avatar initials="?" side={40} tone={0} />}
+          gutter={10}
+          onPress={() =>
+            router.push(`/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=notMatched` as Href)
+          }
+          accessibilityRole="link"
+          testID={`demo.messagesTextSize.row.sender${index === 0 ? '' : `.${index}`}`}
+        />
+      ),
+    };
   };
-  const place = senderPlace(guests, UNMATCHED_SENDER);
-  const items =
-    sender === 'shown'
-      ? [...guestItems.slice(0, place), senderItem, ...guestItems.slice(place)]
-      : guestItems;
+  const items = newestFirst(shown).map((row) =>
+    itemOf(row, row.kind === 'sender' ? shown.senders.indexOf(row.sender) : 0),
+  );
   const rows = <RowList gutter={10} items={items} />;
   const autoLine = entryLine(t, AUTOMATIC_CARD);
   const automatic = (
@@ -244,7 +250,7 @@ function MessagesList({
       ]}
     />
   );
-  const badge = conversationBadge(countsOf(count, guests, sender), t);
+  const badge = conversationBadge(listCounts(shown), t);
 
   const body =
     area === 'messages' ? (
@@ -258,20 +264,24 @@ function MessagesList({
           {t('eventNav.messages')}
         </Title>
         {automatic}
-        <View
-          style={styles.sectionHead}
-          accessible
-          accessibilityRole="header"
-          accessibilityLabel={`${t('eventMessages.needsYou')} · ${items.length}`}
-        >
-          <Text size={15} weight="bold" accessible={false}>
-            {t('eventMessages.needsYou')}
-          </Text>
-          <Text size={15} weight="semibold" accessible={false} style={styles.secondary}>
-            {` · ${items.length}`}
-          </Text>
-        </View>
-        {rows}
+        {items.length > 0 && (
+          <>
+            <View
+              style={styles.sectionHead}
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={`${t('eventMessages.needsYou')} · ${items.length}`}
+            >
+              <Text size={15} weight="bold" accessible={false}>
+                {t('eventMessages.needsYou')}
+              </Text>
+              <Text size={15} weight="semibold" accessible={false} style={styles.secondary}>
+                {` · ${items.length}`}
+              </Text>
+            </View>
+            {rows}
+          </>
+        )}
         {scrolls && (
           <View style={styles.inScroll} testID="demo.messagesTextSize.composer.inScroll">
             {composer}
@@ -334,6 +344,7 @@ function MessagesList({
         )}
       </TitleCap.Provider>
       <TabBarFade />
+      {/* A design PR may not touch components/: in the product the badge's own Text in TabBar takes allowFontScaling={false} and numberOfLines={1}, as EventFrame's does, not a TitleCap around the bar. */}
       <TitleCap.Provider value={BADGE_FIGURE}>
         <TabBar
           tabs={EVENT_BAR}
