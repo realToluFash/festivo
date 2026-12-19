@@ -1,0 +1,37 @@
+# sc-184323 (r3: Teal before typing, so the keys never cover it): on ${EV}'s Arrange in ${ORIENT}: type a name and pick Teal, then leave by ${HOW} (close or cancel); reopen and screenshot the fresh form; then type a name, pick Teal and move focus out of Name, and leave by Close. Vars: METRO_URL, EV, ORIENT, HOW.
+appId: host.exp.Exponent
+---
+- runFlow: _qa1-sc184323-open.yaml
+- tapOn: { id: 'seating\.colour\.teal' }
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: '${NM}'
+- assertVisible: { id: 'seating\.colour\.teal' }
+- runFlow: _qa1-sc184323-reveal.yaml
+- assertVisible: { id: 'seating\.section\.add' }
+- takeScreenshot: filled
+- runFlow:
+    when:
+      true: ${HOW == 'close'}
+    file: _qa1-sc184323-unreveal.yaml
+- tapOn: { id: 'seating\.section\.${HOW}' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.field\.section' }
+- assertVisible: { id: 'seating\.addSection' }
+- takeScreenshot: left
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.close' }
+- takeScreenshot: reopened
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: '${NM}b'
+- tapOn: '{{t:seating.addASection}}'
+- tapOn: { id: 'seating\.colour\.teal' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.close' }
+- takeScreenshot: blurred
+- runFlow: _qa1-sc184323-unreveal.yaml
+- tapOn: { id: 'seating\.section\.close' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: after-blur-close

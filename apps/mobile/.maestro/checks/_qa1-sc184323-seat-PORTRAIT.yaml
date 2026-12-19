@@ -1,0 +1,28 @@
+# sc-184323 r3 regression: on the tablet in PORTRAIT, floor plan view, Seat tab, show No reply too, pick ${GUEST}, tap table ${TABLE}: seated with Undo; Undo puts them back. Vars: METRO_URL, EV, GUEST, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.plan' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.plan' }
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 10000 }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.unsure' }, timeout: 10000 }
+- tapOn: { id: 'seating\.unsure' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${GUEST}' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: seat-tab
+- tapOn: { id: 'seating\.party\.${GUEST}' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.${GUEST}', selected: true }
+- takeScreenshot: picked
+- tapOn: { id: 'seating\.item\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: seated
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${GUEST}' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: undone

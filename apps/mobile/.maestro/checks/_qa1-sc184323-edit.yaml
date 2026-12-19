@@ -1,0 +1,19 @@
+# sc-184323 regression: on ${EV}'s Arrange upright, open the section Garden, pick Olive in its edit form, and go back. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc184323-open.yaml
+    env:
+      ORIENT: PORTRAIT
+- tapOn: { id: 'seating\.section\.close' }
+- extendedWaitUntil: { visible: { id: 'seating\.addSection' }, timeout: 8000 }
+- tapOn: { id: 'seating\.section\.${SEC}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.colour\.olive' }
+- takeScreenshot: edit-open
+- tapOn: { id: 'seating\.colour\.olive' }
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible: { id: 'seating\.colour\.olive' }
+- takeScreenshot: edit-olive

@@ -1,0 +1,14 @@
+# sc-184323 r3: Android tablet on its side (the helper's landscape, as setOrientation alone leaves it upright): open Add a section. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    file: _qa1-sc184323-open.yaml
+    env:
+      ORIENT: LANDSCAPE_LEFT

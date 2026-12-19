@@ -1,0 +1,9 @@
+# sc-184323 wrapper
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc184323-dismiss2.yaml
+    env:
+      ORIENT: 'LANDSCAPE_LEFT'
+      HOW: 'cancel'
+      NM: 'LeaveCancel'

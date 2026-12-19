@@ -1,0 +1,16 @@
+# sc-184323 r3 regression: the phone's Seating list on ${EV}: tables with their sections, then scroll. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: '{{t:seating.withoutSeat}}.*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: phone-list-top
+- swipe: { start: '50%,75%', end: '50%,25%', duration: 500 }
+- waitForAnimationToEnd
+- assertVisible: '.*'
+- takeScreenshot: phone-list-down
+- swipe: { start: '50%,75%', end: '50%,25%', duration: 500 }
+- waitForAnimationToEnd
+- assertVisible: '.*'
+- takeScreenshot: phone-list-further

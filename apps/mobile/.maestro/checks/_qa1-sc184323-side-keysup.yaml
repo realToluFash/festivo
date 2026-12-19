@@ -1,0 +1,34 @@
+# sc-184323 retest: on ${EV}'s Arrange on its side with the keys up: type Garden (in use) and tap the docked Add section; blank by Add section; 41 characters by Return; then Close with the keys still up. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa1-sc184323-open.yaml
+    env:
+      ORIENT: LANDSCAPE_LEFT
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: 'Garden'
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.add' }
+- takeScreenshot: keysup-typed
+- tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: keysup-taken
+- tapOn: { id: 'seating\.field\.section' }
+- eraseText: 30
+- tapOn: { id: 'seating\.section\.add', retryTapIfNoChange: false }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: keysup-blank
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: 'Abcdefghijklmnopqrstuvwxyzabcdefghijklmno'
+- pressKey: Enter
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: keysup-long
+- assertVisible: { id: 'seating\.section\.close' }
+- tapOn: { id: 'seating\.section\.close' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.field\.section' }
+- assertVisible: { id: 'seating\.addSection' }
+- takeScreenshot: keysup-closed
