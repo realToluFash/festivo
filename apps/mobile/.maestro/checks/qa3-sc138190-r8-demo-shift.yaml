@@ -1,0 +1,824 @@
+# sc-138190 (qa3, r8): the demo's shift= states on a phone, each top, then scrolled to the reminder card and the foot.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=list
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-list-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-list-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-list-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-list-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=several_shifts
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-several_shifts-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-several_shifts-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-several_shifts-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-several_shifts-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=eve
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-eve-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-eve-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-eve-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-eve-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=reminder_off
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-reminder_off-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-reminder_off-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-reminder_off-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-reminder_off-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=switch_failed
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-switch_failed-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-switch_failed-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-switch_failed-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-switch_failed-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=none_briefed
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-none_briefed-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-none_briefed-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-none_briefed-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-none_briefed-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=called_off
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-called_off-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-called_off-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-called_off-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-called_off-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=event_ended
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-event_ended-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-event_ended-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-event_ended-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-event_ended-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=finished_sent
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_sent-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_sent-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_sent-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_sent-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=finished_switch_off
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_switch_off-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_switch_off-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_switch_off-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_switch_off-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=finished_refused
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_refused-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_refused-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_refused-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-finished_refused-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=cost_credits
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_credits-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_credits-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_credits-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_credits-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=cost_short
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=cost_short_read_only
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_read_only-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_read_only-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_read_only-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_read_only-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=cost_short_asked
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_asked-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_asked-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_asked-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_asked-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=cost_short_asked_one
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_asked_one-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_asked_one-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_asked_one-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_asked_one-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=cost_short_ask_failed
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_ask_failed-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_ask_failed-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_ask_failed-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-cost_short_ask_failed-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=no_credits
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-no_credits-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-no_credits-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-no_credits-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-no_credits-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsReadOnly&shift=read_only
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-read_only-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-read_only-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-read_only-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-read_only-4
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=empty&shift=empty
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-empty-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-empty-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-empty-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: shift-empty-4

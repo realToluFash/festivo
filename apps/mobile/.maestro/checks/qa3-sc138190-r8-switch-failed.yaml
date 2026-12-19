@@ -1,0 +1,41 @@
+# sc-138190 (qa3, r8): the reminder switch on a phone with the API stopped (switch_failed), then the API back. Needs EVENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.card'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'reminder\.switch'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.switch'
+    timeout: 10000
+- takeScreenshot: r8-switch-before
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn:
+    id: 'reminder\.switch'
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.failed'
+    timeout: 60000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.failed'
+    timeout: 10000
+- takeScreenshot: r8-switch-failed
