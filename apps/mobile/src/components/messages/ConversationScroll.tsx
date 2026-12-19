@@ -6,6 +6,8 @@ import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
 
+export const CONVERSATION_SIDE = tokens.spaceXxl;
+
 export function ConversationScroll({
   whole,
   header,
@@ -57,7 +59,7 @@ export function ConversationScroll({
       {!whole && header}
       <ScrollView
         ref={scroll}
-        style={styles.fill}
+        style={[styles.fill, whole && styles.reach]}
         contentContainerStyle={whole ? styles.whole : styles.pinned}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={whole ? 'interactive' : 'none'}
@@ -106,6 +108,12 @@ export function ConversationScroll({
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   pinned: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceMd },
-  whole: { flexGrow: 1, gap: 14, paddingBottom: tokens.spaceMd },
+  reach: { marginHorizontal: -CONVERSATION_SIDE },
+  whole: {
+    flexGrow: 1,
+    gap: 14,
+    paddingHorizontal: CONVERSATION_SIDE,
+    paddingBottom: tokens.spaceMd,
+  },
   transcript: { gap: 14 },
 });

@@ -12,6 +12,7 @@ import { TextAction } from '../../components/SummaryRows.tsx';
 import { useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { SendButton } from '../../components/messages/Composer.tsx';
+import { CONVERSATION_SIDE } from '../../components/messages/ConversationScroll.tsx';
 import { NoticeStatus } from '../../components/messages/NoticeStatus.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { isTablet } from '../../layout/classify.ts';
@@ -178,8 +179,8 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
           paddingTop: insets.top,
           paddingBottom:
             cover > 0 ? cover + tokens.spaceSm : Math.max(insets.bottom, tokens.spaceLg),
-          paddingLeft: insets.left + tokens.spaceXxl,
-          paddingRight: insets.right + tokens.spaceXxl,
+          paddingLeft: insets.left + CONVERSATION_SIDE,
+          paddingRight: insets.right + CONVERSATION_SIDE,
         },
       ]}
       testID={whole ? 'demo.conversationTextSize.whole' : 'demo.conversationTextSize.pinned'}
@@ -292,7 +293,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     paddingVertical: tokens.spaceMd,
   },
-  phoneHead: { marginHorizontal: -tokens.spaceXxl },
+  phoneHead: { marginHorizontal: -CONVERSATION_SIDE },
   secondary: { color: tokens.colorInkSecondary },
   onAccent: { color: tokens.colorInkOnDark },
   day: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },

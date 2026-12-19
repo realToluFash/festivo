@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { afterMount } from '../../components/afterMount.ts';
+import { CONVERSATION_SIDE } from '../../components/messages/ConversationScroll.tsx';
 import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { composerInView } from './conversationTextSizeRules.ts';
@@ -83,7 +84,7 @@ export function TypingScroll({
       {!whole && header}
       <ScrollView
         ref={scroll}
-        style={styles.fill}
+        style={[styles.fill, whole && styles.reach]}
         contentContainerStyle={whole ? styles.whole : styles.pinned}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={whole ? 'interactive' : 'none'}
@@ -139,6 +140,12 @@ export function TypingScroll({
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   pinned: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceMd },
-  whole: { flexGrow: 1, gap: 14, paddingBottom: tokens.spaceMd },
+  reach: { marginHorizontal: -CONVERSATION_SIDE },
+  whole: {
+    flexGrow: 1,
+    gap: 14,
+    paddingHorizontal: CONVERSATION_SIDE,
+    paddingBottom: tokens.spaceMd,
+  },
   transcript: { gap: 14 },
 });
