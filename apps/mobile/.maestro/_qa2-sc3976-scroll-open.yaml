@@ -1,0 +1,19 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: 'Needs you.*'
+    timeout: 45000
+- scrollUntilVisible:
+    element: '.*${GUEST}.*'
+    direction: DOWN
+    timeout: 20000
+- tapOn: '.*${GUEST}.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${WAIT}'
+    timeout: 20000
+- takeScreenshot: ${SHOT}
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-foot
