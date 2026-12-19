@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -66,7 +67,7 @@ import { useSeatAssist } from '../assistant/SeatProposal.tsx';
 import { SP } from '../assistant/seatProposal.ts';
 import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
 import { type FrameKey, frameWordOf } from './frameWords.ts';
-import { useTranslation } from 'react-i18next';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 import type { BackScreen } from './opener.ts';
 import { rootBackOf, sidebarBackOf } from './rootBack.ts';
 
@@ -836,43 +837,57 @@ function EventSidebar({
 }) {
   const shell = useShell();
   const frameWord = useFrameWord();
+  const { i18n } = useTranslation();
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+  // The kit's card and Settings follow the frame's words, not the simulator's language (qa3's #193484).
+  const words = useMemo(
+    () => i18n.cloneInstance({ lng: frameIn, initAsync: false }),
+    [i18n, frameIn],
+  );
   return (
     <TodayShellProvider value={{ ...demoShell(shell.tell), person: shell.looking }}>
-      <SidebarColumn>
-        <SidebarHead search={false} />
-        <SidebarBack
-          {...sidebarBackOf(behind, {
-            label: frameWord('events'),
-            heard: frameWord('backToEvents'),
-            onPress: backToEvents,
-          })}
-          testID="event.side.back"
-        />
-        <SidebarEventCard event={loading ? null : event} now={now} />
-        <SidebarPlaces>
-          {AREAS.filter((one) => one !== without).map((one) =>
-            one === 'messages' && badge != null ? (
-              <CountedPlace key={one} badge={badge} on={one === area} onPress={() => onArea(one)} />
-            ) : (
-              <SidebarPlace
-                key={one}
-                label={frameWord(one)}
-                glyph={AREA_GLYPH[one]}
-                on={one === area}
-                onPress={() => onArea(one)}
-                testID={`event.side.${one}`}
-              />
-            ),
-          )}
-        </SidebarPlaces>
-        <View style={styles.grow} />
-        <SidebarFoot
-          onTab={shell.onTab}
-          at={null}
-          onPerson={() => shell.openSection('account')}
-          person={shell.looking}
-        />
-      </SidebarColumn>
+      <I18nextProvider i18n={words}>
+        <SidebarColumn>
+          <SidebarHead search={false} />
+          <SidebarBack
+            {...sidebarBackOf(behind, {
+              label: frameWord('events'),
+              heard: frameWord('backToEvents'),
+              onPress: backToEvents,
+            })}
+            testID="event.side.back"
+          />
+          <SidebarEventCard event={loading ? null : event} now={now} />
+          <SidebarPlaces>
+            {AREAS.filter((one) => one !== without).map((one) =>
+              one === 'messages' && badge != null ? (
+                <CountedPlace
+                  key={one}
+                  badge={badge}
+                  on={one === area}
+                  onPress={() => onArea(one)}
+                />
+              ) : (
+                <SidebarPlace
+                  key={one}
+                  label={frameWord(one)}
+                  glyph={AREA_GLYPH[one]}
+                  on={one === area}
+                  onPress={() => onArea(one)}
+                  testID={`event.side.${one}`}
+                />
+              ),
+            )}
+          </SidebarPlaces>
+          <View style={styles.grow} />
+          <SidebarFoot
+            onTab={shell.onTab}
+            at={null}
+            onPerson={() => shell.openSection('account')}
+            person={shell.looking}
+          />
+        </SidebarColumn>
+      </I18nextProvider>
     </TodayShellProvider>
   );
 }
