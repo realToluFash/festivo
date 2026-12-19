@@ -2,6 +2,7 @@
 import { act, createElement, type ReactNode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Platform } from 'react-native';
 import { expect, it, vi } from 'vitest';
 
 import { type Stale } from '../offline.ts';
@@ -123,7 +124,9 @@ it('shows the Enquiries Search message without a band', () => {
   expect(renderToStaticMarkup(createElement(SearchRow, search))).toContain(SEARCH_OFF);
 });
 
-it('anchors scrolled Events rows and holds their content height until recovery lays them out', async () => {
+it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery', async (os) => {
+  const previousOS = Platform.OS;
+  Platform.OS = os;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const root = createRoot(document.createElement('div'));
   const capture = vi.fn<(anchor: ReturnType<typeof useOfflineRowsAnchor>) => void>();
@@ -143,6 +146,12 @@ it('anchors scrolled Events rows and holds their content height until recovery l
       const event = { nativeEvent: { contentOffset: { x: 0, y } } };
       anchor().onScroll(event as Parameters<ReturnType<typeof anchor>['onScroll']>[0]);
     });
+  const messageHeight = (height: number) =>
+    act(() => {
+      const event = { nativeEvent: { layout: { x: 0, y: 0, width: 402, height } } };
+      anchor().onMessageLayout(event);
+    });
+  const rowsLaidOut = () => act(() => anchor().onRowsLayout?.());
 
   try {
     await render(0);
@@ -151,14 +160,32 @@ it('anchors scrolled Events rows and holds their content height until recovery l
     await scroll(150);
     expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
 
-    await render(83);
+    await render(57);
+    await messageHeight(26);
+    await scroll(233);
     expect(anchor().minHeight).toBeUndefined();
     await act(() => anchor().onContentSizeChange(402, 1200));
 
     await render(0);
     expect(anchor().minHeight).toBe(1200);
-    await act(() => anchor().onRowsLayout?.());
+    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 150 } : undefined);
+    expect(anchor().maintainVisibleContentPosition).toEqual(
+      os === 'android' ? undefined : { minIndexForVisible: 1 },
+    );
+    await rowsLaidOut();
     expect(anchor().minHeight).toBeUndefined();
+    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+
+    await scroll(150);
+    await render(191);
+    await messageHeight(40);
+    await scroll(381);
+    await render(0);
+    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 150 } : undefined);
+    expect(anchor().maintainVisibleContentPosition).toEqual(
+      os === 'android' ? undefined : { minIndexForVisible: 1 },
+    );
+    await rowsLaidOut();
 
     await scroll(0);
     expect(anchor().maintainVisibleContentPosition).toBeUndefined();
@@ -167,6 +194,7 @@ it('anchors scrolled Events rows and holds their content height until recovery l
     expect(anchor().minHeight).toBeUndefined();
   } finally {
     await act(() => root.unmount());
+    Platform.OS = previousOS;
     vi.unstubAllGlobals();
   }
 });

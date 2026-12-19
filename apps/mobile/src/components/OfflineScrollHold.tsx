@@ -13,6 +13,7 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -66,28 +67,69 @@ const overlayStyles = StyleSheet.create({
 });
 
 const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
+export const OfflineSearchMessageLayout = createContext<
+  ((event: LayoutChangeEvent) => void) | null
+>(null);
 
 export function useOfflineRowsAnchor(inset: number) {
+  const [offlineOffset, setOfflineOffset] = useState<number>();
+  const [searchMessageHeight, setSearchMessageHeight] = useState<number>();
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
   const [previousInset, setPreviousInset] = useState(inset);
   const [heldHeight, setHeldHeight] = useState<number>();
+  const [contentOffset, setContentOffset] = useState<{ x: number; y: number }>();
+  const [restoring, setRestoring] = useState(false);
+  const [offsetSetOffline, setOffsetSetOffline] = useState(false);
   if (previousInset !== inset) {
     setPreviousInset(inset);
-    // Android can clamp at the bottom before native anchoring applies the layout delta.
-    if (scrolled && previousInset > inset) setHeldHeight(height);
+    if (previousInset === 0) {
+      setSearchMessageHeight(undefined);
+      setOfflineOffset(undefined);
+      setOffsetSetOffline(false);
+    }
+    if (scrolled && previousInset > inset) {
+      // Android can clamp at the bottom before native anchoring applies the layout delta.
+      setHeldHeight(height);
+      const message = searchMessageHeight;
+      // Commit the Android recovery offset with the shrinking header, before native anchoring runs.
+      if (inset === 0 && message != null && offlineOffset != null) {
+        const y = Math.max(0, offlineOffset - previousInset - message);
+        if (contentOffset?.y !== y) {
+          setContentOffset({ x: 0, y });
+          setRestoring(true);
+        }
+      }
+    }
   }
 
   return {
-    maintainVisibleContentPosition: scrolled ? OFFLINE_ROWS_ANCHOR : undefined,
+    maintainVisibleContentPosition: scrolled && !restoring ? OFFLINE_ROWS_ANCHOR : undefined,
+    contentOffset,
     minHeight: heldHeight,
     onContentSizeChange: (_width: number, nextHeight: number) => {
       setHeight(nextHeight);
     },
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      setScrolled(event.nativeEvent.contentOffset.y > 0);
+      const y = event.nativeEvent.contentOffset.y;
+      if (Platform.OS === 'android' && inset > 0) setOfflineOffset(y);
+      setScrolled(y > 0);
+      // Sync the prop once after native entry so a later recovery to the same row still updates it.
+      if (inset > 0 && contentOffset != null && !offsetSetOffline && y !== contentOffset.y) {
+        setContentOffset({ x: 0, y });
+        setOffsetSetOffline(true);
+      }
     },
-    onRowsLayout: heldHeight == null ? undefined : () => setHeldHeight(undefined),
+    onMessageLayout: (event: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
+      setSearchMessageHeight(event.nativeEvent.layout.height);
+    },
+    onRowsLayout:
+      heldHeight == null
+        ? undefined
+        : () => {
+            setHeldHeight(undefined);
+            setRestoring(false);
+          },
   };
 }
 
