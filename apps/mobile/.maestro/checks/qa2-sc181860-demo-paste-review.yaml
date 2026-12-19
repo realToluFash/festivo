@@ -1,0 +1,11 @@
+# sc-181860: the app's Guests demo at the pasted-list review past the plan (pastedOverLimit), for its side-by-side with the product. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=guests&state=pastedOverLimit
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'guests.review' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: qa2-sc181860-demo-paste-review
+- scrollUntilVisible: { element: { id: 'guests.review.add' }, direction: DOWN, timeout: 5000 }
+- assertVisible: { id: 'guests.review.add' }
+- takeScreenshot: qa2-sc181860-demo-paste-review-end

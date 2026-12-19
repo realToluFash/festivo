@@ -1,0 +1,21 @@
+# sc-181860: in the app, Paste a list on an event at its people limit shows the review's plan wall, then Not added after Add. Needs the list on the device clipboard first. Needs ${METRO_URL}, ${EVENT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=guests
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'guests.add.pasteList' }, timeout: 15000 }
+- tapOn: { id: 'guests.add.pasteList' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'guests.review' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: qa2-sc181860-paste-review
+- scrollUntilVisible: { element: { id: 'guests.review.add' }, direction: DOWN, timeout: 5000 }
+- assertVisible: { id: 'guests.review.add' }
+- takeScreenshot: qa2-sc181860-paste-review-end
+- tapOn: { id: 'guests.review.add' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'guests.review.backToList' }, timeout: 15000 }
+- takeScreenshot: qa2-sc181860-paste-notAdded
