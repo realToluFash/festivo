@@ -460,7 +460,6 @@ function settingsCards(state: OverviewState): Halves {
             glyph={MANAGE[key].glyph}
             label={MANAGE[key].label}
             line={MANAGE[key].line}
-            removes={MANAGE[key].removes}
             onPress={key === 'duplicate' ? go(EXISTING_FLOWS.duplicate) : open(MANAGE[key].to)}
             testID={`demo.overviewHome.settings.${key}`}
           />

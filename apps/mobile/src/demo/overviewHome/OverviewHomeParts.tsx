@@ -141,19 +141,17 @@ export function SettingSwitch({
   );
 }
 
-/** A Manage row; one that removes or stops the event reads in the broken ink, with its glyph saying the same. */
+/** A Manage row in ink, as every action is; a row that opens a confirm says so with its ellipsis. */
 export function ManageRow({
   glyph,
   label,
   line,
-  removes = false,
   onPress,
   testID,
 }: {
   glyph: GlyphName;
   label: string;
   line: string;
-  removes?: boolean;
   onPress: () => void;
   testID: string;
 }) {
@@ -165,18 +163,9 @@ export function ManageRow({
       accessibilityLabel={`${label}. ${line}`}
       testID={testID}
     >
-      <Glyph
-        name={glyph}
-        size={tokens.sizeMark}
-        ink={removes ? tokens.colorBrokenText : tokens.colorAccent}
-      />
+      <Glyph name={glyph} size={tokens.sizeMark} ink={tokens.colorAccent} />
       <View style={styles.grow}>
-        <Text
-          size={CONTROL.size}
-          weight="semibold"
-          wholeLines={CONTROL.lineHeight}
-          style={removes ? styles.removes : undefined}
-        >
+        <Text size={CONTROL.size} weight="semibold" wholeLines={CONTROL.lineHeight}>
           {label}
         </Text>
         <Text
@@ -259,6 +248,5 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceXs,
   },
-  removes: { color: tokens.colorBrokenText },
   prose: { paddingVertical: tokens.spaceXs },
 });

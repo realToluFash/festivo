@@ -283,41 +283,36 @@ export function settingWord(on: boolean): string {
 /** Manage's labels as today's Overview words them; each line is the first sentence of today's. */
 export const MANAGE: Record<
   ManageKey,
-  { glyph: GlyphName; label: string; line: string; removes: boolean; to: Destination }
+  { glyph: GlyphName; label: string; line: string; to: Destination }
 > = {
   duplicate: {
     glyph: 'copy',
     label: 'Duplicate',
     line: 'Makes a new draft with the same name.',
-    removes: false,
     to: 'menu-edit',
   },
   pause: {
     glyph: 'pause',
     label: 'Pause',
     line: 'Guests can’t reply until you resume it.',
-    removes: false,
     to: 'settings-pause',
   },
   callOff: {
     glyph: 'slash',
     label: 'Call off…',
     line: 'It won’t go ahead. You can’t undo this.',
-    removes: true,
     to: 'settings-call-off',
   },
   endNow: {
     glyph: 'flag',
     label: 'End now…',
     line: 'It will be over for everybody.',
-    removes: true,
     to: 'settings-end-now',
   },
   delete: {
     glyph: 'x',
     label: 'Delete event…',
     line: 'Removes the event for your whole team.',
-    removes: true,
     to: 'settings-delete',
   },
 };
