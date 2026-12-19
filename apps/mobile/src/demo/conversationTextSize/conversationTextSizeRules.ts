@@ -106,13 +106,55 @@ const LAST_QUESTION: Record<TalkLanguage, string> = {
   fr: 'Merci. Le nouvel horaire change-t-il l’ouverture des portes ?',
 };
 
+/** The guests whose conversations sc-193351's Messages list shows, newest first; the first is sc-191235's guest. */
+export const TALK_GUESTS = [
+  'Chiamaka Obi',
+  'Daniel Mensah',
+  'Amara Nwosu',
+  'Oliver Bennett',
+  'Funmi Adebayo',
+  'Grace Thompson',
+  'Ifeanyi Eze',
+  'Hannah Clarke',
+  'Kemi Oladipo',
+  'Samuel Okoro',
+  'Zainab Bello',
+  'Élodie Martin',
+] as const;
+
+export const talkGuestOf = (raw?: string) => {
+  const index = Number(raw);
+
+  return Number.isInteger(index) && index >= 0 && index < TALK_GUESTS.length ? index : 0;
+};
+
+/** A listed guest's name and mobile number; each has a number and no email address, as sc-191235's guest has. */
+export function talkGuest(guest: number): { name: string; phone: string } {
+  return {
+    name: TALK_GUESTS[guest] ?? TALK_GUESTS[0],
+    phone: `+44 7700 900${String(123 + guest).padStart(3, '0')}`,
+  };
+}
+
+/** A guest's last question: sc-191235's for the first, then the earlier questions in turn. */
+export function guestQuestion(language: TalkLanguage, guest: number): string {
+  const questions = [LAST_QUESTION[language], ...EARLIER[language].map(({ theirs }) => theirs)];
+
+  return questions[guest % questions.length] ?? LAST_QUESTION[language];
+}
+
+/** When it came: 18:12 for the first, seven minutes earlier for each guest after. */
+export function guestAt(guest: number): string {
+  const minutes = 18 * 60 + 12 - guest * 7;
+
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
 const DAYS: Record<TalkLanguage, { before: string; today: string }> = {
   en: { before: 'Monday 14 December', today: 'Today' },
   fr: { before: 'lundi 14 décembre', today: 'Aujourd’hui' },
 };
 
-export const TALK_GUEST = 'Chiamaka Obi';
-export const TALK_PHONE = '+44 7700 900123';
 export const TALK_HOST = 'Tolu Adeyemi';
 export const TALK_SEEN_AT = '19:02';
 
@@ -121,6 +163,7 @@ export function talkEntries(
   language: TalkLanguage,
   history: TalkHistory,
   deliveries: readonly NoteDelivery[],
+  guest = 0,
 ): readonly TalkEntry[] {
   const days = DAYS[language];
   const earlier: TalkEntry[] =
@@ -151,7 +194,7 @@ export function talkEntries(
       at: '17:40',
       deliveries,
     },
-    { id: 'theirs.last', kind: 'theirs', text: LAST_QUESTION[language], at: '18:12' },
+    { id: 'theirs.last', kind: 'theirs', text: guestQuestion(language, guest), at: guestAt(guest) },
   ];
 }
 
