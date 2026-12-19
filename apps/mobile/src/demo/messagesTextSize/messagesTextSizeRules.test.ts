@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,12 +9,20 @@ import {
   UNMATCHED_SENDER,
   listCounts,
   listArrangementOf,
+  listCountOf,
   listLanguageOf,
   listSenderOf,
   listSizeOf,
   listedGuests,
-  senderPlace,
+  newestFirst,
+  shownList,
 } from './messagesTextSizeRules.ts';
+
+const eventFrame = readFileSync(join('src', 'demo', 'events', 'EventFrame.tsx'), 'utf8');
+const screen = readFileSync(
+  join('src', 'demo', 'messagesTextSize', 'MessagesTextSizeScreen.tsx'),
+  'utf8',
+);
 
 describe('composerScrolls', () => {
   it('keeps the composer pinned on a phone at the default size', () => {
@@ -52,11 +63,14 @@ describe('listedGuests', () => {
   });
 });
 
-describe('senderPlace', () => {
+describe('newestFirst', () => {
   it('puts the unmatched sender second, after the guest who wrote at 18:12', () => {
     expect(UNMATCHED_SENDER.at).toBe('18:09');
-    expect(senderPlace(listedGuests('en', 'one'), UNMATCHED_SENDER)).toBe(1);
-    expect(senderPlace(listedGuests('en', 'many'), UNMATCHED_SENDER)).toBe(1);
+    for (const size of ['one', 'many'] as const) {
+      const rows = newestFirst(shownList('list', 'en', size, 'shown'));
+
+      expect(rows.findIndex((row) => row.kind === 'sender')).toBe(1);
+    }
   });
 });
 
@@ -72,13 +86,44 @@ describe('route values', () => {
 
 describe('listCounts', () => {
   it('counts each listed guest as waiting, as the tab badge does', () => {
-    expect(listCounts(listedGuests('en', 'many'), 'none')).toEqual({
+    expect(listCounts(shownList('list', 'en', 'many', 'none'))).toEqual({
       waiting: listedGuests('en', 'many').length,
       notMatched: 0,
     });
   });
 
   it('counts the unmatched sender apart when shown', () => {
-    expect(listCounts(listedGuests('en', 'one'), 'shown')).toEqual({ waiting: 1, notMatched: 1 });
+    expect(listCounts(shownList('list', 'en', 'one', 'shown'))).toEqual({
+      waiting: 1,
+      notMatched: 1,
+    });
+  });
+});
+
+describe('shownList', () => {
+  it('lists the rows chosen unless a count is', () => {
+    expect(shownList(listCountOf(undefined), 'en', 'many', 'none').guests).toHaveLength(12);
+  });
+
+  it('draws the AC’s cases as rows, so Needs you and the badge agree: 12 as 10 waiting and 2 not matched, 10, 1 and none', () => {
+    const counted = (raw: string) => listCounts(shownList(listCountOf(raw), 'en', 'one', 'none'));
+
+    expect(counted('mixed')).toEqual({ waiting: 10, notMatched: 2 });
+    expect(counted('ten')).toEqual({ waiting: 10, notMatched: 0 });
+    expect(counted('one')).toEqual({ waiting: 1, notMatched: 0 });
+    expect(counted('none')).toEqual({ waiting: 0, notMatched: 0 });
+    expect(new Set(shownList('mixed', 'en', 'one', 'none').senders).size).toBe(2);
+  });
+});
+
+describe('the Messages tab’s badge figure at XXXL (sc-195847)', () => {
+  it('stays 12 on one line on the event demo’s bar', () => {
+    expect(eventFrame).toMatch(
+      /<Text\s+size=\{BADGE_FIGURE\}\s+weight="bold"\s+allowFontScaling=\{false\}\s+numberOfLines=\{1\}/u,
+    );
+  });
+
+  it('caps the product’s bar at that figure in this demo', () => {
+    expect(screen).toMatch(/<TitleCap\.Provider value=\{BADGE_FIGURE\}>\s*<TabBar\b/u);
   });
 });
