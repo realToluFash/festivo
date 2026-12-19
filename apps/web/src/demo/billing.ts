@@ -92,6 +92,12 @@ export const BILLING_STATES = [
   'free_scheduled_solo_yearly',
   'free_scheduled_agency',
   'free_scheduled_agency_yearly',
+  'free_cancel_enterprise',
+  'free_cancel_enterprise_yearly',
+  'free_downgrade_enterprise',
+  'free_downgrade_enterprise_yearly',
+  'free_scheduled_enterprise',
+  'free_scheduled_enterprise_yearly',
 ] as const;
 
 export type BillingState = (typeof BILLING_STATES)[number];
@@ -421,7 +427,7 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
     ],
   },
   {
-    name: 'A move to Free from Solo or Agency shows its year, read on 18 Dec 2026 (sc-193875)',
+    name: 'A move to Free from a paid plan shows its year, read on 18 Dec 2026 (sc-193875)',
     states: [
       at('free_cancel_solo', 'Cancel Solo?, monthly: 31 December 2026, with its weekday'),
       at('free_cancel_solo_yearly', 'Cancel Solo?, yearly: 19 December 2027, with its weekday'),
@@ -459,7 +465,36 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         'free_scheduled_agency_yearly',
         'Moving to Free from Agency, yearly: 19 December 2027, with its weekday',
       ),
+      at(
+        'free_cancel_enterprise',
+        'Cancel Enterprise?, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_cancel_enterprise_yearly',
+        'Cancel Enterprise?, yearly: 19 December 2027, with its weekday',
+      ),
+      at(
+        'free_downgrade_enterprise',
+        'Downgrade to Free? from Compare plans on Enterprise, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_downgrade_enterprise_yearly',
+        'Downgrade to Free? from Compare plans on Enterprise, yearly: 19 December 2027, with its weekday',
+      ),
+      at(
+        'free_scheduled_enterprise',
+        'Moving to Free from Enterprise, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_scheduled_enterprise_yearly',
+        'Moving to Free from Enterprise, yearly: 19 December 2027, with its weekday',
+      ),
       at('free_cancel_agency_yearly', 'Cancel Agency?, yearly, in French', '&lang=fr'),
+      at(
+        'free_downgrade_enterprise_yearly',
+        'Downgrade to Free? on Enterprise, yearly, in French',
+        '&lang=fr',
+      ),
       at('free_scheduled_solo', 'Moving to Free from Solo, monthly, in French', '&lang=fr'),
     ],
   },

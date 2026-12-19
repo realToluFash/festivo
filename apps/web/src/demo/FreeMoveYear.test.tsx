@@ -24,7 +24,7 @@ function yourPlan(): HTMLElement {
 const SAME_YEAR = 'Thursday, Dec 31, 2026';
 const NEXT_YEAR = 'Sunday, Dec 19, 2027';
 
-describe('A move to Free from Solo or Agency shows its year (sc-193875)', () => {
+describe('A move to Free from a paid plan shows its year (sc-193875)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
   afterEach(cleanup);
 
@@ -46,6 +46,10 @@ describe('A move to Free from Solo or Agency shows its year (sc-193875)', () => 
     ['free_downgrade_solo_yearly', 'Downgrade to Free?', 'Solo', NEXT_YEAR],
     ['free_downgrade_agency', 'Downgrade to Free?', 'Agency', SAME_YEAR],
     ['free_downgrade_agency_yearly', 'Downgrade to Free?', 'Agency', NEXT_YEAR],
+    ['free_cancel_enterprise', 'Cancel Enterprise?', 'Enterprise', SAME_YEAR],
+    ['free_cancel_enterprise_yearly', 'Cancel Enterprise?', 'Enterprise', NEXT_YEAR],
+    ['free_downgrade_enterprise', 'Downgrade to Free?', 'Enterprise', SAME_YEAR],
+    ['free_downgrade_enterprise_yearly', 'Downgrade to Free?', 'Enterprise', NEXT_YEAR],
   ])(
     '%s: the confirmation and the scheduled line give the same dated year',
     async (state, title, plan, date) => {
@@ -65,6 +69,8 @@ describe('A move to Free from Solo or Agency shows its year (sc-193875)', () => 
   it.each([
     ['free_scheduled_solo', SAME_YEAR],
     ['free_scheduled_agency_yearly', NEXT_YEAR],
+    ['free_scheduled_enterprise', SAME_YEAR],
+    ['free_scheduled_enterprise_yearly', NEXT_YEAR],
   ])('%s: Your plan’s scheduled line carries the year', async (state, date) => {
     await billing(`?state=${state}`);
     expect(within(yourPlan()).getByText(`Moving to Free on ${date}.`)).toBeDefined();
@@ -75,8 +81,8 @@ describe('A move to Free from Solo or Agency shows its year (sc-193875)', () => 
     expect(screen.getByText(/^Passage à .+ le dimanche 19 déc\. 2027\.$/u)).toBeDefined();
   });
 
-  it('keeps an Enterprise move to Free on its house date', async () => {
+  it('dates an Enterprise move to Free with its year, the existing fixture included', async () => {
     await billing('?state=scheduled');
-    expect(within(yourPlan()).getByText('Moving to Free on Wednesday, Dec 2.')).toBeDefined();
+    expect(within(yourPlan()).getByText('Moving to Free on Wednesday, Dec 2, 2026.')).toBeDefined();
   });
 });

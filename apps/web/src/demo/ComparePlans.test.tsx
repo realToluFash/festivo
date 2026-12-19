@@ -152,16 +152,16 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Free?' });
     expect(
       within(ask).getByText(
-        'Ire Events stays on Enterprise until Wednesday, Dec 2, then moves to Free. Nothing is deleted.',
+        'Ire Events stays on Enterprise until Wednesday, Dec 2, 2026, then moves to Free. Nothing is deleted.',
       ),
     ).toBeDefined();
     expect(within(ask).getByText(/^3 of your events have more than 100 people/u)).toBeDefined();
     fireEvent.click(within(ask).getByRole('button', { name: 'Downgrade' }));
 
     const plan = yourPlan();
-    expect(within(plan).getByText('Moving to Free on Wednesday, Dec 2.')).toBeDefined();
+    expect(within(plan).getByText('Moving to Free on Wednesday, Dec 2, 2026.')).toBeDefined();
     fireEvent.click(within(plan).getByRole('button', { name: 'Keep Enterprise' }));
-    expect(within(plan).queryByText('Moving to Free on Wednesday, Dec 2.')).toBeNull();
+    expect(within(plan).queryByText('Moving to Free on Wednesday, Dec 2, 2026.')).toBeNull();
   });
 
   it('cancels a plan as a downgrade to Free at the period’s end', async () => {

@@ -89,6 +89,12 @@ export const PLAN_CHANGE_STATES = [
   'free_scheduled_solo_yearly',
   'free_scheduled_agency',
   'free_scheduled_agency_yearly',
+  'free_cancel_enterprise',
+  'free_cancel_enterprise_yearly',
+  'free_downgrade_enterprise',
+  'free_downgrade_enterprise_yearly',
+  'free_scheduled_enterprise',
+  'free_scheduled_enterprise_yearly',
 ] as const satisfies readonly BillingState[];
 
 export type PlanChangeState = (typeof PLAN_CHANGE_STATES)[number];
@@ -205,7 +211,7 @@ function startOf(state: PlanChangeState, now: number): Start {
     to: 'solo',
   };
   const agencyYearly: Start = { ...onAgency, period: 'year', renews: NEXT_YEAR };
-  /** sc-193875's fixtures: Solo or Agency, read on 18 Dec 2026, its period ending 31 Dec 2026 or, yearly, 19 Dec 2027. */
+  /** sc-193875's fixtures: Solo, Agency or Enterprise, read on 18 Dec 2026, its period ending 31 Dec 2026 or, yearly, 19 Dec 2027. */
   const toFree = (on: Start, period: Period): Start => ({
     ...on,
     period,
@@ -223,6 +229,8 @@ function startOf(state: PlanChangeState, now: number): Start {
     renews: PERIOD_END,
     meter: ENTERPRISE_METER,
   };
+  const freeEnterprise = toFree(onEnterprise, 'month');
+  const freeEnterpriseYearly = toFree(onEnterprise, 'year');
 
   switch (state) {
     case 'compare':
@@ -376,6 +384,18 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...freeAgency, scheduled: true };
     case 'free_scheduled_agency_yearly':
       return { ...freeAgencyYearly, scheduled: true };
+    case 'free_cancel_enterprise':
+      return { ...freeEnterprise, ask: 'cancel' };
+    case 'free_cancel_enterprise_yearly':
+      return { ...freeEnterpriseYearly, ask: 'cancel' };
+    case 'free_downgrade_enterprise':
+      return { ...freeEnterprise, compare: true, ask: 'downgrade' };
+    case 'free_downgrade_enterprise_yearly':
+      return { ...freeEnterpriseYearly, compare: true, ask: 'downgrade' };
+    case 'free_scheduled_enterprise':
+      return { ...freeEnterprise, scheduled: true };
+    case 'free_scheduled_enterprise_yearly':
+      return { ...freeEnterpriseYearly, scheduled: true };
     case 'compare_elsewhere':
       return { ...base, compare: true, browsed: 'GB' };
     case 'compare_lookup':

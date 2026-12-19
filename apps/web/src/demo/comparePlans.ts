@@ -413,14 +413,14 @@ const HOUSE_DATE: Intl.DateTimeFormatOptions = {
   timeZone: 'UTC',
 };
 
-/** A Solo or Agency move to Free carries its four-digit year every time (sc-193875, Decided 19 Dec). */
+/** A move to Free from any paid plan carries its four-digit year every time (sc-193875, Decided 19 Dec). */
 export function freeMoveDate(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { ...HOUSE_DATE, year: 'numeric' }).format(
     new Date(`${iso}T00:00:00Z`),
   );
 }
 
-/** The date a move takes effect: Solo's in the viewer's zone (sc-191451), Free's from Solo or Agency with its year, and the house date otherwise. */
+/** The date a move takes effect: Solo's in the viewer's zone (sc-191451), Free's with its year, and the house date otherwise. */
 export function movesOn(
   from: PlanKey,
   to: PlanKey,
@@ -429,7 +429,7 @@ export function movesOn(
   clock: MoveClock,
 ): string {
   if (to === 'solo') return moveDate(ends, locale, clock);
-  if (to === 'free' && (from === 'solo' || from === 'agency')) return freeMoveDate(ends, locale);
+  if (to === 'free' && from !== 'free') return freeMoveDate(ends, locale);
 
   return houseDate(ends, locale);
 }
