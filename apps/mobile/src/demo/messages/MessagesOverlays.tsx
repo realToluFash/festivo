@@ -40,7 +40,7 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { ChannelPill } from './CheckCard.tsx';
-import { CHW } from './ToWords.ts';
+import { NoGuestsMatch } from './ToPanels.tsx';
 import { backDropsKeys } from './keysFirstBack.ts';
 import {
   type Moment,
@@ -454,7 +454,6 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   markTop: { paddingTop: tokens.spaceHair },
-  none: { gap: tokens.spaceXs, paddingVertical: tokens.spaceLg },
   sheetBody: {
     gap: tokens.spaceLg,
     paddingTop: tokens.spaceXl,
@@ -719,17 +718,7 @@ export function MatchPicker({
         ))}
       </View>
       {shown.length === 0 && (
-        <View style={styles.none}>
-          <Text size={16} weight="semibold">
-            {CHW.noMatch}
-          </Text>
-          <TextAction
-            label={CHW.clear}
-            accessibilityLabel={CHW.clearSearch}
-            onPress={() => setSearch('')}
-            testID="messages.match.clear"
-          />
-        </View>
+        <NoGuestsMatch onClear={() => setSearch('')} testID="messages.match.clear" />
       )}
       {words.hint != null && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
