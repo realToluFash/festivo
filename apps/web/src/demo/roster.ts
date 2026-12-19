@@ -33,6 +33,9 @@ export interface Entry {
   undelivered?: string | null;
   before?: { link: Entry['link']; trail: Trail | null } | undefined;
   stopped?: boolean;
+  /** sc-138190: a Briefing text, which carries their link, held for credits or waiting for 09:00. */
+  heldText?: boolean;
+  waitText?: boolean;
   /** sc-112434: one line per shift the person marked Can't make it. */
   cant?: readonly string[];
 }
@@ -562,7 +565,7 @@ function sectionRemovedEntries(): Entry[] {
   ];
 }
 
-const OWED = ['tolu', 'amina', 'kunle', 'emeka', 'chinedu'];
+export const OWED_LINK = ['tolu', 'amina', 'kunle', 'emeka', 'chinedu'];
 const BULK_RESULT = ['Sending to 5 people.', '1 has no mobile number.'];
 
 /** Kunle shared from the app by Kemi Adeyemi, so {n} is five: Tolu, Amina, Kunle, Emeka and Chinedu. */
@@ -588,7 +591,7 @@ const only =
 const owedOnes =
   (change: Partial<Entry>) =>
   (one: Entry): Partial<Entry> =>
-    OWED.includes(one.id) ? change : {};
+    OWED_LINK.includes(one.id) ? change : {};
 
 function sms(
   o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>,
@@ -744,11 +747,11 @@ const SMS_STATES = {
     sms(
       {
         name: 'Text links to 5, part held',
-        note: 'Sending to 2 people. 1 has no mobile number. 3 held: no credits.',
+        note: 'Sending to 2 people. 1 has no mobile number. 3 held: no credits. Staff link texts are pending. under Roster.',
         entries: smsEntries((one) =>
           one.id === 'tolu' || one.id === 'amina'
             ? { pending: 'sending' }
-            : OWED.includes(one.id)
+            : OWED_LINK.includes(one.id)
               ? { pending: 'held' }
               : {},
         ),
@@ -760,7 +763,7 @@ const SMS_STATES = {
     sms(
       {
         name: 'Text links to 5, all waiting',
-        note: 'At 22:40 the night before: 1 has no mobile number. 5 wait until 09:00, their time. Sending to is left out at 0.',
+        note: 'At 22:40 the night before: 1 has no mobile number. 5 wait until 09:00, their time. Sending to is left out at 0. Staff link texts are pending. under Roster.',
         entries: smsEntries(owedOnes({ pending: 'waits' })),
         bar: ['1 has no mobile number.', '5 wait until 09:00, their time.'],
       },
@@ -771,6 +774,41 @@ const SMS_STATES = {
       name: 'Everyone sent one',
       note: 'Text links to {n} is not shown at 0 (AC); the line under Roster says why.',
       entries: smsEntries(owedOnes(textedBy(NOW_AT))),
+    }),
+  pendingMixed: () =>
+    sms(
+      {
+        name: 'One to text, one waiting',
+        note: 'Amina Yusuf’s text waits until 09:00 and Emeka Obi has no link yet: Text links to 1, and no line under Roster about texts.',
+        entries: smsEntries((one) =>
+          one.id === 'amina'
+            ? { pending: 'waits' }
+            : one.id === 'emeka'
+              ? {}
+              : owedOnes(textedBy(NOW_AT))(one),
+        ),
+      },
+      NIGHT,
+    ),
+  stoppedOwed: () =>
+    sms({
+      name: 'Stopped texts, nobody else owed',
+      note: 'Chinedu Eze replied STOP and still has no link; everyone else with a number has theirs. Neither Text links to nor a line about texts.',
+      entries: smsEntries((one) =>
+        one.id === 'chinedu' ? { stopped: true } : owedOnes(textedBy(NOW_AT))(one),
+      ),
+    }),
+  noMobiles: () =>
+    sms({
+      name: 'Nobody has a mobile number',
+      note: 'Neither Text links to nor a line about texts.',
+      entries: smsEntries(() => ({ mobile: null })),
+    }),
+  smsEmpty: () =>
+    sms({
+      name: 'Nobody on the staff, texting on',
+      note: 'Neither Text links to nor a line about texts.',
+      entries: [],
     }),
   noCredits: () =>
     sms(

@@ -102,6 +102,14 @@ const ROSTER: readonly (readonly [string, string, string])[] = [
   ['Part held', 'Sending to 2 people. 1 has no mobile number. 3 held: no credits.', 'bulkHeld'],
   ['All waiting', '1 has no mobile number. 5 wait until 09:00, their time.', 'bulkQuiet'],
   ['Everyone sent one', 'Text links to {n} is hidden at 0 (AC)', 'bulkNone'],
+  ['One to text, one waiting', 'Text links to 1, and no summary under it', 'pendingMixed'],
+  [
+    'Stopped texts, and nobody else owed',
+    'Chinedu still owed a link: neither summary',
+    'stoppedOwed',
+  ],
+  ['Nobody has a mobile number', 'Neither the button nor a summary', 'noMobiles'],
+  ['Nobody on the staff, texting on', 'Neither the button nor a summary', 'smsEmpty'],
   ['Stopped texts', 'Chinedu reads Stopped texts; Text links to 4', 'stopped'],
   ['Texting, without staff.manage', 'No Text links to {n}', 'smsReadOnly'],
 ];

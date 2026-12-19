@@ -1,4 +1,4 @@
-import type { LinkStatus, Trail } from './StaffLinkModel.ts';
+import type { LinkState, LinkStatus, Trail } from './StaffLinkModel.ts';
 
 export interface OnRoster {
   id: string;
@@ -16,6 +16,9 @@ export interface OnRoster {
   stopped?: boolean;
   pending?: 'sending' | 'held' | 'waits' | null;
   notDelivered?: string | null;
+  /** sc-138190: a Briefing text, which carries their link, held for credits or waiting for 09:00. */
+  heldText?: boolean;
+  waitText?: boolean;
 }
 
 export const RW = {
@@ -179,6 +182,10 @@ export const ROSTER_STATES = [
   'bulkNone',
   'stopped',
   'smsReadOnly',
+  'pendingMixed',
+  'stoppedOwed',
+  'noMobiles',
+  'smsEmpty',
 ] as const;
 
 export type RosterState = (typeof ROSTER_STATES)[number];
@@ -213,6 +220,14 @@ export function keep(
   text: Pick<OnRoster, 'pending' | 'notDelivered'> = {},
 ): void {
   kept.set(id, { status, trail, ...text });
+}
+
+/** A link screen hands its person back to the roster, the text's pending and failure with them. */
+export function keepLink(s: LinkState): void {
+  keep(s.who.id, s.status, s.trail, {
+    pending: s.texting?.pending ?? null,
+    notDelivered: s.texting?.notDelivered ?? null,
+  });
 }
 
 export function removeKept(id: string): void {
