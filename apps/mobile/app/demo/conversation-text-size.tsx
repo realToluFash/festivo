@@ -7,10 +7,11 @@ import {
   talkDraftOf,
   talkHistoryOf,
   talkLanguageOf,
+  talkSenderOf,
 } from '../../src/demo/conversationTextSize/conversationTextSizeRules.ts';
 
 export default function DemoConversationTextSize() {
-  const { lang, history, arrangement, seen, guest, draft, focus } = useLocalSearchParams<{
+  const { lang, history, arrangement, seen, guest, draft, focus, sender } = useLocalSearchParams<{
     lang?: string;
     history?: string;
     arrangement?: string;
@@ -18,6 +19,7 @@ export default function DemoConversationTextSize() {
     guest?: string;
     draft?: string;
     focus?: string;
+    sender?: string;
   }>();
   const start = {
     language: talkLanguageOf(lang),
@@ -27,6 +29,7 @@ export default function DemoConversationTextSize() {
     guest: talkGuestOf(guest),
     draft: talkDraftOf(draft),
     focus: focus === 'yes',
+    sender: talkSenderOf(sender),
   };
 
   return <ConversationTextSizeScreen key={JSON.stringify(start)} start={start} />;
