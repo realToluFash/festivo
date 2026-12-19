@@ -18,7 +18,7 @@ import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/M
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { refusalWords, stoppedWhen, useMessagesStop } from '../../../messagesStopped.ts';
-import { ChangeSheetItem } from './ChangeNoticeItems.tsx';
+import { ChangeMessagePanel, ChangeSheetItem } from './ChangeNoticeItems.tsx';
 import { SendCredits, SendPills, SmsWait } from './MessagesChannels.tsx';
 import './tellGuests.css';
 
@@ -362,23 +362,21 @@ function ChangeMessageLines({ figures }: { figures: Pick<UntoldChanges, 'items' 
   const { t } = useTranslation();
   const { parts, mixed } = tellSheetParts(figures);
 
-  return parts.map((part) =>
-    mixed ? (
-      <ChangeSheetItem
-        key={part.item}
-        heading={t(part.item)}
-        audience={
-          part.who == null
-            ? changeAudienceCountWords(part.count ?? null, t)
-            : t(part.who, { name: part.name })
-        }
-      >
-        <p className="mg-tell-box">{part.line}</p>
-      </ChangeSheetItem>
-    ) : (
-      <p key={part.item} className="mg-tell-box">
-        {part.line}
-      </p>
-    ),
-  );
+  if (!mixed) {
+    return parts.length > 0 && <ChangeMessagePanel lines={parts.map(({ line }) => line)} />;
+  }
+
+  return parts.map((part) => (
+    <ChangeSheetItem
+      key={part.item}
+      heading={t(part.item)}
+      audience={
+        part.who == null
+          ? changeAudienceCountWords(part.count ?? null, t)
+          : t(part.who, { name: part.name })
+      }
+    >
+      <ChangeMessagePanel lines={[part.line]} />
+    </ChangeSheetItem>
+  ));
 }

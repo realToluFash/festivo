@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { classifyLayout } from '../../layout/classify.ts';
@@ -131,5 +133,20 @@ describe('the sender not matched (sc-195818)', () => {
       'Élodie Martin',
     ]);
     expect(guestsFound(pickableGuests(), 'zzz')).toEqual([]);
+  });
+});
+
+describe('The conversation with the keys up on Android', () => {
+  it('measures its own view against the keys, since the shrunk window reads nothing covered', () => {
+    const screen = readFileSync(
+      new URL('./ConversationTextSizeScreen.tsx', import.meta.url),
+      'utf8',
+    );
+
+    expect(screen).toContain(
+      "useKeysCover(screenRef, useWindowOrigin(), { on: Platform.OS === 'android' })",
+    );
+    expect(screen).toContain("Platform.OS === 'android' ? measured.cover : windowCover");
+    expect(screen).toContain('ref={screenRef}');
   });
 });

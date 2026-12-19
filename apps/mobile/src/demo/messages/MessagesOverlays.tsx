@@ -26,7 +26,7 @@ import { SETTLED_MS } from '../../components/Screen.tsx';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx';
-import { ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
+import { ChangeMessagePanel, ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine, EventField } from '../events/EventEdits.tsx';
@@ -204,15 +204,6 @@ export function TellGuests({
     return undefined;
   }, [open, run.line, run.tries]);
   const chips = (['email', 'sms', 'wa'] as const).filter((key) => figures[key] > 0);
-  const message = (lines: readonly string[]) => (
-    <View style={styles.prepared}>
-      {lines.map((line) => (
-        <Text key={line} size={16} weight="medium" style={styles.line16}>
-          {line}
-        </Text>
-      ))}
-    </View>
-  );
   const quiet = (text: string) => (
     <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
       {text}
@@ -309,13 +300,15 @@ export function TellGuests({
         <Text size={14} weight="semibold">
           {W.message}
         </Text>
-        {change.parts == null
-          ? message(change.lines)
-          : change.parts.map((part) => (
-              <ChangeSheetItem key={part.item} heading={part.item} audience={part.who}>
-                {message(part.lines)}
-              </ChangeSheetItem>
-            ))}
+        {change.parts == null ? (
+          <ChangeMessagePanel lines={change.lines} />
+        ) : (
+          change.parts.map((part) => (
+            <ChangeSheetItem key={part.item} heading={part.item} audience={part.who}>
+              <ChangeMessagePanel lines={part.lines} />
+            </ChangeSheetItem>
+          ))
+        )}
         {quiet(W.ownLanguage)}
         {change.address === true && quiet(W.addressAdded)}
         {change.tables === true && quiet(W.ownTable)}
@@ -548,12 +541,6 @@ const styles = StyleSheet.create({
   block: { gap: 7 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   info: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
-  prepared: {
-    paddingVertical: 14,
-    paddingHorizontal: tokens.spaceXl,
-    borderRadius: 14,
-    backgroundColor: tokens.colorInset,
-  },
   note: { minHeight: 52, maxHeight: 120 },
   status: {
     paddingVertical: 10,
@@ -588,7 +575,6 @@ const styles = StyleSheet.create({
   line14: { lineHeight: 14 * 1.45 },
   line135: { lineHeight: 13.5 * 1.45 },
   line15: { lineHeight: 15 * 1.45 },
-  line16: { lineHeight: 16 * 1.5 },
   segments: {
     flexDirection: 'row',
     padding: tokens.spaceXxs,

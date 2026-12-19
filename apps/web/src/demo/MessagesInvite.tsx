@@ -351,7 +351,7 @@ function Inset({ guest }: { guest: OneGuest }) {
         <span className="mgi-inset-name">{MW.invitation}</span>
         {` · ${filled(MW.previewAs, { name: guest.name })}`}
       </h3>
-      <div className="mg-tell-box mgi-inset-box">
+      <div className="mgi-inset-box">
         <p className="mgi-subject">{words.subject}</p>
         {words.lines.map((line) => (
           <p key={line}>{line}</p>
