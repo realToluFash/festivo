@@ -6116,6 +6116,47 @@ describe('Messages by SMS (sc-3946)', () => {
     expect(screen.getByRole('heading', { name: 'Reached 1 of 1' })).toBeTruthy();
   });
 
+  it('sets Sending… beside the channel’s name in secondary ink, as the demo’s sentReached does, and a held text in the name', async () => {
+    const line = (channel: string, state: string, held: string | null) => ({
+      guestId: 'g_both',
+      name: 'Both Bola',
+      channel,
+      state,
+      held,
+      reason: null,
+      code: null,
+      at: null,
+    });
+    const both = {
+      ...SENT,
+      deliveries: [line('email', 'queued', null), line('sms', 'queued', 'credits')],
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...both, message: undefined, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: both }),
+    });
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+
+    const lines = [
+      ...((await screen.findByText('Both Bola'))
+        .closest('li')
+        ?.querySelectorAll('.mg-person-lines li') ?? []),
+    ];
+    expect(lines.map((one) => one.textContent)).toEqual([
+      'Email · Sending…',
+      'SMS · Held: waiting for credits',
+    ]);
+    expect(lines.map((one) => one.querySelector('strong')?.textContent)).toEqual([
+      'Email',
+      'SMS · Held: waiting for credits',
+    ]);
+  });
+
   it.each([
     [['sms'], 'SMS'],
     [['email', 'sms'], 'Email and SMS'],

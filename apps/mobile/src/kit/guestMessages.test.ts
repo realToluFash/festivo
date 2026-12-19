@@ -725,8 +725,13 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
     ]);
   });
 
+  it('a text still sending sets Sending… beside its channel, as the demo sets a status under way', () => {
+    expect(linesOf([{ ...text, state: 'queued', at: null }])).toEqual([
+      ['Chidi Okonkwo', ['eventMessages.sms', 'eventMessages.stateQueued']],
+    ]);
+  });
+
   it.each([
-    ['queued', 'eventMessages.stateQueued'],
     ['sent', 'eventMessages.stateSent'],
     ['delivered', 'eventMessages.stateDelivered'],
   ] as const)('a text %s reads as the web’s state', (state, word) => {
