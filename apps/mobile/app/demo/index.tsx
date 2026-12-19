@@ -4197,7 +4197,7 @@ export default function DemoHome() {
           <View style={styles.list}>
             {boards.map((board, index) => (
               <Pressable
-                key={board.title}
+                key={JSON.stringify([board.title, board.href])}
                 style={({ pressed }) => [
                   styles.row,
                   index > 0 && styles.divided,
