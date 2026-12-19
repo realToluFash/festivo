@@ -705,9 +705,9 @@ function CopiedLine({ one }: { one: Person }) {
 
 function Missed() {
   return (
-    <View style={[styles.inline, styles.rowActs]}>
+    <View style={styles.missed} accessibilityRole="alert">
       <Glyph name="alert" size={16} ink={tokens.colorBrokenText} />
-      <Text size={14} weight="semibold" style={[styles.broken, styles.shrink]}>
+      <Text size={15} weight="semibold" style={[styles.broken, styles.shrink]}>
         {BW.notCopied}
       </Text>
     </View>
@@ -1253,6 +1253,13 @@ const styles = StyleSheet.create({
   beside: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
   wholeRow: { flexBasis: '100%' },
+  missed: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    paddingHorizontal: tokens.spaceLg,
+    paddingBottom: tokens.spaceMd,
+  },
   below: { gap: tokens.spaceXs, paddingTop: tokens.spaceXs },
   rowActs: {
     flexDirection: 'row',

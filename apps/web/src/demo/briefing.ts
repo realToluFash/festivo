@@ -17,7 +17,7 @@ import {
 } from './notices.ts';
 import type { DemoLink } from './settings.ts';
 import { textCredits } from './smsCredits.ts';
-import { type Delivered, type Trail, NOW_AT, YOU, afterCopy } from './staffLink.ts';
+import { type Delivered, type Trail, LW, NOW_AT, YOU, afterCopy } from './staffLink.ts';
 import { QUIET_ENDS, TW, texting } from './staffText.ts';
 import { STATIONS_EVENT } from './stations.ts';
 
@@ -77,7 +77,7 @@ export const BW = {
   copyTitle: 'Copy a person’s link',
   copySub: 'Everyone with a shift. Copy a link to send it yourself, by any app.',
   copied: 'Link copied.',
-  notCopied: '[Not copied. That did not work. Try again in a moment.]',
+  notCopied: LW.notIssued,
   refused: 'The link could not be copied. Copy it from the link field.',
   linkFor: (name: string) => `Link for ${name}`,
   link: 'Link',
