@@ -1,0 +1,39 @@
+# sc-3983 (qa3): a phone's Seating, assistant closed, pulled to refresh while the stack's proxy holds every API answer 6 s, so Refreshing… shows; Back before, during and after. Needs ${EV}; PROXY_URL is the stack's proxy (qa-env proxy start, then ios; if apiUrl is not the proxy's, start the bundler with QA_API_URL=<proxy>). At default text the swipe starts at 40%, 50%; at largest text start at 50%, 22% (under the plan canvas otherwise).
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY_URL + '/__qa/mode/off')}
+---
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/off')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+- assertNotVisible:
+    id: events.page.refreshing
+- takeScreenshot: seat-pull-before
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/delay:6000')}
+- swipe:
+    start: 40%, 50%
+    end: 40%, 92%
+    duration: 800
+- extendedWaitUntil:
+    visible:
+      id: events.page.refreshing
+    timeout: 4000
+- assertVisible:
+    id: frame.back
+- takeScreenshot: seat-pull-during
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/off')}
+- extendedWaitUntil:
+    notVisible:
+      id: events.page.refreshing
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+- takeScreenshot: seat-pull-after

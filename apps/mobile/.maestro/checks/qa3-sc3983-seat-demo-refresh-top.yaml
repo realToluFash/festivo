@@ -1,0 +1,36 @@
+# sc-3983 (qa3): the app's demo of a phone's closed Seating, en and fr, with Refresh Seating tapped at 50%, 35%, its visible top edge, for a largest-text iPhone SE where the pending plan's card covers the control's middle; Refreshing… screenshot. Fails at the largest text until the demo finding in #194476 is fixed.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosedOverview
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: demo-top-seating-en
+- tapOn:
+    point: 50%, 35%
+- extendedWaitUntil:
+    visible:
+      id: "seat\\.demo\\.refreshing\\..*"
+    timeout: 3000
+- takeScreenshot: demo-top-seating-en-refreshing
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosedOverviewFr
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: demo-top-seating-fr
+- tapOn:
+    point: 50%, 35%
+- extendedWaitUntil:
+    visible:
+      id: "seat\\.demo\\.refreshing\\..*"
+    timeout: 3000
+- takeScreenshot: demo-top-seating-fr-refreshing
