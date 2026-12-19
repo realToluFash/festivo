@@ -1429,7 +1429,7 @@ describe('an automatic send (sc-3974, #108088)', () => {
   });
 
   it('draws the automatic message’s quiet-hours text with the clock, not the half ring (lead, PR #7851)', () => {
-    const waitingOf = (sent: typeof AUTO_SENT_BOTH, name: string) =>
+    const waitingOf = (sent: Pick<typeof AUTO_SENT_BOTH, 'groups'>, name: string) =>
       sent.groups
         .flatMap((group) => group.people)
         .find((one) => one.name === name)
