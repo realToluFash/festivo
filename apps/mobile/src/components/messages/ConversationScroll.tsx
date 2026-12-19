@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
+import { scrollAsked } from '../../kit/focusBack.ts';
 import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
@@ -23,10 +24,18 @@ export function ConversationScroll({
   const scroll = useRef<ScrollViewInstance>(null);
   const viewport = useRef(0);
   const transcriptFoot = useRef<number | null>(null);
+  const landingOffset = useRef<number | null>(null);
   const initialPositionKept = useRef(false);
   const cancelLanding = useRef<(() => void) | null>(null);
 
   useEffect(() => () => cancelLanding.current?.(), []);
+
+  const keepPosition = () => {
+    initialPositionKept.current = true;
+    landingOffset.current = null;
+    cancelLanding.current?.();
+    cancelLanding.current = null;
+  };
 
   const land = () => {
     if (initialPositionKept.current || cancelLanding.current != null || viewport.current === 0)
@@ -36,11 +45,9 @@ export function ConversationScroll({
       cancelLanding.current = null;
       if (initialPositionKept.current || scroll.current == null) return;
       if (whole && transcriptFoot.current != null) {
-        initialPositionKept.current = true;
-        scroll.current.scrollTo({
-          y: bottomScrollOffset(transcriptFoot.current, viewport.current),
-          animated: false,
-        });
+        const y = bottomScrollOffset(transcriptFoot.current, viewport.current);
+        landingOffset.current = y;
+        scroll.current.scrollTo({ y, animated: false });
       } else {
         scroll.current.scrollToEnd({ animated: false });
       }
@@ -61,9 +68,19 @@ export function ConversationScroll({
           land();
         }}
         onContentSizeChange={land}
-        onScrollBeginDrag={() => {
-          initialPositionKept.current = true;
-        }}
+        onTouchStart={whole ? keepPosition : undefined}
+        onScrollBeginDrag={keepPosition}
+        onScroll={
+          whole
+            ? ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+                if (landingOffset.current == null) return;
+                const maxOffset = Math.max(0, contentSize.height - layoutMeasurement.height);
+                const target = Math.min(landingOffset.current, maxOffset);
+                if (!scrollAsked(target, contentOffset.y)) keepPosition();
+              }
+            : undefined
+        }
+        scrollEventThrottle={whole ? 16 : undefined}
         testID={testID}
       >
         {whole && header}
