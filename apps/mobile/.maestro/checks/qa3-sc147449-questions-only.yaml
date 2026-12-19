@@ -38,16 +38,18 @@ onFlowComplete:
     env:
       ASK: /keys?to=off
 - inputText: 'Who still needs a seat?'
+- assertVisible:
+    text: 'Who still needs a seat\?'
+- takeScreenshot: ${SHOT}-typed
+- runFlow: ../keys-away.yaml
+- waitForAnimationToEnd:
+    timeout: 2000
 - tapOn:
     id: assistant.ask
 - extendedWaitUntil:
     visible:
       id: assistant.lookedAt
     timeout: 30000
-- runFlow:
-    when: { platform: Android }
-    commands:
-      - hideKeyboard
 - waitForAnimationToEnd:
     timeout: 3000
 - assertVisible:
