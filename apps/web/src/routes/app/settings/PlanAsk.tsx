@@ -214,6 +214,7 @@ export function YearlyAsk({
 export function DowngradeAsk({
   organisation,
   comparison,
+  current,
   target,
   cancels,
   ends,
@@ -224,6 +225,7 @@ export function DowngradeAsk({
 }: {
   organisation: Organisation;
   comparison: PlanComparison | 'failed' | null;
+  current: Plan;
   target: Plan;
   cancels: boolean;
   ends: string;
@@ -238,7 +240,6 @@ export function DowngradeAsk({
   const [failed, setFailed] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const ready = comparison != null && comparison !== 'failed';
-  const current: Plan = ready ? comparison.current : 'enterprise';
   const locale = dateLocale();
   const timeZone = browserZone();
   const date = target === 'solo' ? formatLongDate(ends, locale, timeZone) : longDay(ends, locale);
