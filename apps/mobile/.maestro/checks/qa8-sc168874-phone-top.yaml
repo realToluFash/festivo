@@ -1,0 +1,42 @@
+# sc-168874 qa8: a payer's page on the phone from its top, after a server error and with no connection, for the demo pairs. Needs ${EV}, ${PAYER}, ${HELPER_URL}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: /api?to=up } }
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'budget.payer.${PAYER}' }, timeout: 30000 }
+- tapOn: { id: 'budget.payer.${PAYER}' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'budget.send.${PAYER}' }, timeout: 15000 }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/db?to=down' } }
+- pressKey: home
+- launchApp: { stopApp: false }
+- extendedWaitUntil:
+    {
+      visible: '(?:The budget did not update|No se ha podido actualizar el presupuesto|Le budget n’a pas pu être actualisé|Não foi possível atualizar o orçamento)\..*',
+      timeout: 120000,
+    }
+- waitForAnimationToEnd
+- assertVisible: { id: 'budget.figures.tryAgain' }
+- takeScreenshot: not_updated-top
+- scroll
+- scroll
+- waitForAnimationToEnd
+- assertVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- takeScreenshot: not_updated-end
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=offline' } }
+- extendedWaitUntil: { visible: '{{t:eventBudget.payers.needsConnection}}', timeout: 120000 }
+- assertNotVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- takeScreenshot: offline-end
+- scrollUntilVisible:
+    {
+      element: '(?:No connection|Sin conexión|Hors ligne|Sem ligação)\. .*',
+      direction: UP,
+      timeout: 10000,
+    }
+- scroll
+- swipe: { direction: DOWN }
+- swipe: { direction: DOWN }
+- assertVisible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação)\. .*'
+- takeScreenshot: offline-top

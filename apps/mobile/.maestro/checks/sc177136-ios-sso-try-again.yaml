@@ -1,0 +1,14 @@
+# sc-177136 on iOS: on Single sign-on's load-failed block, screenshots it, taps Try again (sso.retry) and waits for the result card.
+appId: host.exp.Exponent
+---
+- assertVisible:
+    id: sso.retry
+- takeScreenshot: load-failed
+- tapOn:
+    id: sso.retry
+- extendedWaitUntil:
+    visible:
+      id: sso.card
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: retried

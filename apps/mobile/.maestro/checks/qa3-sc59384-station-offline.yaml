@@ -1,0 +1,21 @@
+# sc-59384: on ${EVENT_ID}'s station ${STATION}, wait for the connection to go (the tester stops the stack), then tap Run out… on ${ITEM} and Mark available again on ${RUNOUT}: each refused on the device. Needs ${METRO_URL}, ${EVENT_ID}, ${STATION}, ${ITEM}, ${RUNOUT}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: kitchen-station-open.yaml
+    env:
+      SHOT: station-${L}-runOutOffline-before-product
+- extendedWaitUntil: { visible: { text: 'No connection.*' }, timeout: 240000 }
+- scrollUntilVisible:
+    { element: { id: 'station.runOut.${ITEM}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'station.runOut.${ITEM}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: 'Needs a connection.*' }, timeout: 15000 }
+- takeScreenshot: station-${L}-runOutOffline-product
+- scrollUntilVisible:
+    { element: { id: 'station.available.${RUNOUT}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'station.available.${RUNOUT}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: 'Needs a connection.*' }, timeout: 15000 }
+- takeScreenshot: station-${L}-runOutOffline-available-product

@@ -1,0 +1,16 @@
+# sc-148721: the app's design demo, Staff with texts on, state no_country_price (sc-148721), on the tablet in ${ORIENT}: the top, then scrolled twice.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=no_country_price
+- extendedWaitUntil: { visible: '.*Reminder the day before.*', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: top
+- swipe: { start: '50%,80%', end: '50%,25%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '.+', timeout: 5000 }
+- takeScreenshot: mid
+- swipe: { start: '50%,80%', end: '50%,25%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '.+', timeout: 5000 }
+- takeScreenshot: foot

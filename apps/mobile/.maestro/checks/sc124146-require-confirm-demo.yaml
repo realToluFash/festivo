@@ -1,0 +1,24 @@
+# sc-124146: Single sign-on > Required sign-on opens the Require sign-on confirm, in the account's language.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=on
+- extendedWaitUntil:
+    visible:
+      id: sso.card
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sso.required
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: sso.required
+- extendedWaitUntil:
+    visible:
+      id: sso.required.confirm
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: require-confirm-demo
+- tapOn:
+    id: sso.required.keep

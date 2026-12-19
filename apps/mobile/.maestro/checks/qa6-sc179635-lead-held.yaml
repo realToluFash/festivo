@@ -1,0 +1,41 @@
+# sc-179635: the floor lead on ${EVENT_ID}, Service open online with nothing run out, while the stack refuses only the choices read (a route the caller adds to the api's Caddy, gone when the api restarts): ${ITEM} is marked run out by ${OTHER_EMAIL}, the alert arrives with no choice details, the stack goes offline, and Choose opens the panel with the "not loaded" message (runOutOfflineUnloaded); back online the open panel fills in place. Shots tagged ${L}. Needs ${METRO_URL}, ${API}, ${EVENT_ID}, ${COURSE}, ${ITEM}, ${OTHER_EMAIL}, ${OTHER_PASSWORD}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- tapOn:
+    { text: '(How it.s going|Cómo va|Où en est le service|Como está a correr)', optional: true }
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- runScript:
+    file: qa6-sc179635-mark.js
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000, centerElement: true }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- scrollUntilVisible:
+    {
+      element: { text: '.*(No connection|Sin conexión|Hors ligne|Sem ligação).*' },
+      direction: UP,
+      timeout: 120000,
+    }
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000, centerElement: true }
+- tapOn: { id: 'going.choose.*' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- takeScreenshot: how-its-going-${L}-runOutOfflineUnloaded-product
+- assertVisible: { id: 'runOut.unloaded' }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { visible: { id: 'runOut.bulk.*' }, timeout: 120000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'runOut.unloaded' }
+- takeScreenshot: how-its-going-${L}-runOutOfflineUnloaded-reconnected-product
