@@ -80,6 +80,24 @@ export const BILLING_STATES = [
   'cancel_late',
   'free_downgrade_late',
   'moved_down',
+  'free_cancel_solo',
+  'free_cancel_solo_yearly',
+  'free_cancel_agency',
+  'free_cancel_agency_yearly',
+  'free_downgrade_solo',
+  'free_downgrade_solo_yearly',
+  'free_downgrade_agency',
+  'free_downgrade_agency_yearly',
+  'free_scheduled_solo',
+  'free_scheduled_solo_yearly',
+  'free_scheduled_agency',
+  'free_scheduled_agency_yearly',
+  'free_cancel_enterprise',
+  'free_cancel_enterprise_yearly',
+  'free_downgrade_enterprise',
+  'free_downgrade_enterprise_yearly',
+  'free_scheduled_enterprise',
+  'free_scheduled_enterprise_yearly',
 ] as const;
 
 export type BillingState = (typeof BILLING_STATES)[number];
@@ -307,7 +325,7 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('compare_enterprise', 'Compare plans on Enterprise, with Downgrade'),
       at('downgrade_ask', 'Downgrade to Free?'),
       at('cancel_ask', 'Cancel Enterprise?'),
-      at('scheduled', 'Moving to Free on Wednesday, Dec 2'),
+      at('scheduled', 'Moving to Free on Wednesday, Dec 2, 2026'),
       at('downgraded', 'On Free after the downgrade: nothing deleted'),
     ],
   },
@@ -406,6 +424,83 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('cancel_late', 'Cancel Agency?: confirmed after the renewal cutoff started'),
       at('free_downgrade_late', 'Downgrade to Free?: confirmed after the renewal cutoff started'),
       at('moved_down', 'On Solo after the move: nothing deleted'),
+    ],
+  },
+  {
+    name: 'A move to Free from a paid plan shows its year, read on 18 Dec 2026 (sc-193875)',
+    states: [
+      at('free_cancel_solo', 'Cancel Solo?, monthly: 31 December 2026, with its weekday'),
+      at('free_cancel_solo_yearly', 'Cancel Solo?, yearly: 19 December 2027, with its weekday'),
+      at('free_cancel_agency', 'Cancel Agency?, monthly: 31 December 2026, with its weekday'),
+      at('free_cancel_agency_yearly', 'Cancel Agency?, yearly: 19 December 2027, with its weekday'),
+      at(
+        'free_downgrade_solo',
+        'Downgrade to Free? from Compare plans on Solo, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_downgrade_solo_yearly',
+        'Downgrade to Free? from Compare plans on Solo, yearly: 19 December 2027, with its weekday',
+      ),
+      at(
+        'free_downgrade_agency',
+        'Downgrade to Free? from Compare plans on Agency, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_downgrade_agency_yearly',
+        'Downgrade to Free? from Compare plans on Agency, yearly: 19 December 2027, with its weekday',
+      ),
+      at(
+        'free_scheduled_solo',
+        'Moving to Free from Solo, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_scheduled_solo_yearly',
+        'Moving to Free from Solo, yearly: 19 December 2027, with its weekday',
+      ),
+      at(
+        'free_scheduled_agency',
+        'Moving to Free from Agency, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_scheduled_agency_yearly',
+        'Moving to Free from Agency, yearly: 19 December 2027, with its weekday',
+      ),
+      at(
+        'free_cancel_enterprise',
+        'Cancel Enterprise?, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_cancel_enterprise_yearly',
+        'Cancel Enterprise?, yearly: 19 December 2027, with its weekday',
+      ),
+      at(
+        'free_downgrade_enterprise',
+        'Downgrade to Free? from Compare plans on Enterprise, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_downgrade_enterprise_yearly',
+        'Downgrade to Free? from Compare plans on Enterprise, yearly: 19 December 2027, with its weekday',
+      ),
+      at(
+        'free_scheduled_enterprise',
+        'Moving to Free from Enterprise, monthly: 31 December 2026, with its weekday',
+      ),
+      at(
+        'free_scheduled_enterprise_yearly',
+        'Moving to Free from Enterprise, yearly: 19 December 2027, with its weekday',
+      ),
+      at('free_cancel_agency_yearly', 'Cancel Agency?, yearly, in French', '&lang=fr'),
+      at(
+        'free_downgrade_enterprise_yearly',
+        'Downgrade to Free? on Enterprise, yearly, in French',
+        '&lang=fr',
+      ),
+      at('free_scheduled_solo', 'Moving to Free from Solo, monthly, in French', '&lang=fr'),
+      at(
+        'free_scheduled_enterprise',
+        'Moving to Free from Enterprise, monthly, in French',
+        '&lang=fr',
+      ),
     ],
   },
   {
