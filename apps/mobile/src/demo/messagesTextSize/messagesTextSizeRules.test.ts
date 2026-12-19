@@ -9,7 +9,6 @@ import {
   listSenderOf,
   listSizeOf,
   listedGuests,
-  rowShape,
   senderPlace,
 } from './messagesTextSizeRules.ts';
 
@@ -25,16 +24,6 @@ describe('composerScrolls', () => {
   it('keeps a tablet pinned at every size', () => {
     expect(composerScrolls('auto', 3.571, 'tabletPortrait')).toBe(false);
     expect(composerScrolls('auto', 3.571, 'tabletLandscape')).toBe(false);
-  });
-});
-
-describe('rowShape', () => {
-  it('keeps today’s row while the composer is pinned', () => {
-    expect(rowShape(false)).toEqual({ nameLines: 1, lineLines: undefined, timeBelow: false });
-  });
-
-  it('wraps the name whole, keeps two lines of the message and puts the time under it in the scroll', () => {
-    expect(rowShape(true)).toEqual({ nameLines: undefined, lineLines: 2, timeBelow: true });
   });
 });
 

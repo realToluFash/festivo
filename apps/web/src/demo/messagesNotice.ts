@@ -50,6 +50,7 @@ export const NOTICE_STATES = [
   { key: 'unnamedGuest', name: 'A guest with no name' },
   { key: 'unnamedNoChannel', name: 'A guest with no name no channel can tell' },
   { key: 'unnamedRefused', name: 'Refused: a guest with no name' },
+  { key: 'noticeChecking', name: 'Unsubscribed, before the check answers' },
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number]['key'];
@@ -115,6 +116,8 @@ export interface NoticeCase {
   noChannel?: boolean;
   /** The answer already on their page, with its page line: no time for Not seen yet. */
   answered?: { seen?: string };
+  /** The send check has not answered yet: no channel is named until it does (QA #194570). */
+  checking?: boolean;
   /** The header's actions in French, the longest of the four locales (QA #184371). */
   frenchActions?: boolean;
 }
@@ -372,10 +375,22 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         blocks: { whatsApp: 'notAgreed' },
         typed: true,
       };
+    case 'noticeChecking':
+      return {
+        id: 'kwame',
+        turn: KWAME_EMAIL,
+        blocks: { email: 'unsubscribed' },
+        typed: true,
+        checking: true,
+      };
     default:
       return null;
   }
 }
+
+/** The demo's send check answers the composer's channel first, then the channels it could offer instead (dev3, #194600). */
+export const CHECK_ANSWERS_MS = 2500;
+export const OTHERS_ANSWER_MS = 5000;
 
 export interface Reader {
   name: string;

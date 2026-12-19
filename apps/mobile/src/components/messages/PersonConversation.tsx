@@ -462,6 +462,7 @@ export function PersonConversation({
         whole={whole}
         typing={typing}
         viewport={setViewport}
+        openAtReply={conversation.items.at(-1)?.type === 'whatsappTap'}
         header={header}
         reply={reply}
         replyLines={replyLines}

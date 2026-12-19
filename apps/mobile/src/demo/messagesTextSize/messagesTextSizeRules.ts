@@ -58,21 +58,6 @@ export function composerScrolls(
   return wholeScroll(arrangement, fontScale, kind);
 }
 
-export interface RowShape {
-  nameLines: number | undefined;
-  lineLines: number | undefined;
-  timeBelow: boolean;
-}
-
-/**
- * How a guest's row is laid out. Pinned, it is today's row: the name on one line, the time on the right. With the composer in the scroll, the time beside the words would leave the name about a sixth of an iPhone SE's width at iOS accessibility XXXL, cut to its first letters, and a long last message would make the row taller than the screen. So the name wraps whole, the message keeps two lines and the time goes under it (sc-193351).
- */
-export function rowShape(composerInScroll: boolean): RowShape {
-  return composerInScroll
-    ? { nameLines: undefined, lineLines: 2, timeBelow: true }
-    : { nameLines: 1, lineLines: undefined, timeBelow: false };
-}
-
 export interface ListedGuest {
   guest: number;
   name: string;

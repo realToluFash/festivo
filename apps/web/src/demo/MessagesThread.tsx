@@ -1,4 +1,12 @@
-import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useState } from 'react';
+import {
+  type FormEvent,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useState,
+} from 'react';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
@@ -69,6 +77,8 @@ import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import {
   type NoticeCase,
   NW,
+  CHECK_ANSWERS_MS,
+  OTHERS_ANSWER_MS,
   SHARED_NUMBER,
   addressesHidden,
   languageOf,
@@ -79,6 +89,7 @@ import {
   notSentWhy,
   quietLine,
   readerOf,
+  reasonOf,
   refusalOf as noticeRefusalOf,
 } from './messagesNotice.ts';
 import { NoticeExtras, RefusedNotice, WindowClosed } from './MessagesNotice.tsx';
@@ -699,6 +710,14 @@ function typedOf(state: MessagesState | null, id: GuestId | 'unknown'): string {
   return '';
 }
 
+function answerLineOf(name: string, channel: string, refused = false): string {
+  const unnamed = name === NW.unnamedGuest;
+
+  if (refused) return filled(unnamed ? NW.cannotTellNoName : NW.cannotTell, { name, channel });
+
+  return filled(unnamed ? NW.answerLineNoName : MW.answerLine, { name, channel });
+}
+
 function AnswerBox({
   id,
   name,
@@ -725,6 +744,30 @@ function AnswerBox({
   const [closed, setClosed] = useState(kase?.windowClosed === true);
   const stop = useSendingStopped('composer', `answer:${id}`);
   const fail = useFailOnce(state, 'answer');
+  const [checking, setChecking] = useState<'all' | 'others' | null>(
+    kase?.checking === true ? 'all' : null,
+  );
+  const checked = useEffectEvent(() => {
+    setChecking('others');
+    const held = kase?.blocks?.[by];
+
+    say(
+      held == null
+        ? answerLineOf(name, ANSWER_BY[by])
+        : `${answerLineOf(name, ANSWER_BY[by], true)} ${reasonOf(held, languageOf(id))}`,
+    );
+  });
+
+  useEffect(() => {
+    if (kase?.checking !== true) return;
+    const first = window.setTimeout(checked, CHECK_ANSWERS_MS);
+    const rest = window.setTimeout(() => setChecking(null), OTHERS_ANSWER_MS);
+
+    return () => {
+      window.clearTimeout(first);
+      window.clearTimeout(rest);
+    };
+  }, [kase?.checking]);
 
   if (!to.manage) return <NoManage />;
 
@@ -742,7 +785,9 @@ function AnswerBox({
           language,
           (one) => noticePrice(id, one) <= inbox.balance,
         );
-  const quiet = kase?.quiet == null || refusal != null ? null : quietLine(by, kase.quiet);
+  const quiet =
+    kase?.quiet == null || refusal != null || checking === 'all' ? null : quietLine(by, kase.quiet);
+  const told = refusal == null && kase?.noChannel !== true && whyOff == null && checking !== 'all';
 
   function send(event?: FormEvent): void {
     event?.preventDefault();
@@ -783,12 +828,7 @@ function AnswerBox({
 
   function tellBy(channel: Channel): void {
     setBy(channel);
-    say(
-      filled(name === NW.unnamedGuest ? NW.answerLineNoName : MW.answerLine, {
-        name,
-        channel: ANSWER_BY[channel],
-      }),
-    );
+    say(answerLineOf(name, ANSWER_BY[channel]));
     focus('answer');
   }
 
@@ -806,6 +846,11 @@ function AnswerBox({
           </p>
           <p className="mg-refused-none">{NW.noChannel}</p>
         </>
+      ) : checking === 'all' ? (
+        <p className="mg-answer-line">
+          <Glyph name="page" size={15} />
+          {name === NW.unnamedGuest ? NW.answerOnPageNoName : filled(NW.answerOnPage, { name })}
+        </p>
       ) : refusal != null ? (
         <RefusedNotice
           refusal={refusal}
@@ -813,26 +858,22 @@ function AnswerBox({
           by={ANSWER_BY[by]}
           onTell={tellBy}
           label={(channel) => filled(MW.tellNowAs, { channel: ANSWER_BY[channel] })}
+          othersChecking={checking === 'others'}
         />
       ) : (
         <p className="mg-answer-line">
           <Glyph name="page" size={15} />
-          {filled(name === NW.unnamedGuest ? NW.answerLineNoName : MW.answerLine, {
-            name,
-            channel: ANSWER_BY[by],
-          })}
+          {answerLineOf(name, ANSWER_BY[by])}
         </p>
       )}
-      {refusal == null && kase?.noChannel !== true && whyOff == null && notice.cost != null && (
-        <p className="mg-answer-cost">{notice.cost}</p>
-      )}
+      {told && notice.cost != null && <p className="mg-answer-cost">{notice.cost}</p>}
       {quiet != null && whyOff == null && (
         <p className="mg-answer-quiet">
           <Glyph name="clock" size={15} weight={2.2} />
           {quiet}
         </p>
       )}
-      {refusal == null && kase?.noChannel !== true && whyOff == null && notice.waits != null && (
+      {told && notice.waits != null && (
         <div className="mg-answer-wait">
           <p className="mg-answer-waits">
             <Glyph name="clock" size={15} weight={2.2} />

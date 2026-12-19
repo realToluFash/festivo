@@ -8,8 +8,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import type { GlyphName } from '../../components/Glyph.tsx';
 import { MiniComposer } from '../../components/messages/Composer.tsx';
+import { ConversationListRow } from '../../components/messages/ConversationListRow.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
-import { Row, RowList } from '../../components/SummaryRows.tsx';
+import { RowList } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import {
   TabBar,
@@ -31,7 +32,6 @@ import {
   composerScrolls,
   conversationHref,
   listedGuests,
-  rowShape,
   senderPlace,
   type ListArrangement,
   type ListLanguage,
@@ -140,55 +140,42 @@ function MessagesList({
     />
   );
 
-  const shape = rowShape(scrolls);
   const guestItems = guests.map(({ guest, name, line, at }) => ({
     key: String(guest),
     inset: 52,
     row: (
-      <Row
+      <ConversationListRow
         title={name}
-        titleLines={shape.nameLines}
+        stacked={scrolls}
         weight="semibold"
-        line={shape.timeBelow ? undefined : line}
-        below={
-          shape.timeBelow ? <LineThenTime line={line} at={at} lines={shape.lineLines} /> : undefined
-        }
+        line={line}
+        time={at}
         lead={<Avatar name={name} side={40} tone={0} />}
-        value={shape.timeBelow ? undefined : at}
         gutter={10}
         onPress={() => router.push(conversationHref(language, guest) as Href)}
         accessibilityRole="link"
-        accessibilityLabel={`${name}. ${line}. ${at}`}
         testID={`demo.messagesTextSize.row.${guest}`}
       />
     ),
   }));
   const { address, said, at: senderAt } = UNMATCHED_SENDER;
-  const senderLine = `${t('eventMessages.email')} · ${said}`;
-  const notMatched = t('eventMessages.notMatched');
   const senderItem = {
     key: 'sender',
     inset: 52,
     row: (
-      <Row
+      <ConversationListRow
         title={address}
-        titleLines={shape.nameLines}
+        stacked={scrolls}
         weight="semibold"
-        tag={{ kind: 'notyet', word: notMatched, wraps: true }}
-        line={shape.timeBelow ? undefined : senderLine}
-        below={
-          shape.timeBelow ? (
-            <LineThenTime line={senderLine} at={senderAt} lines={shape.lineLines} />
-          ) : undefined
-        }
+        tag={{ kind: 'notyet', word: t('eventMessages.notMatched'), wraps: true }}
+        line={`${t('eventMessages.email')} · ${said}`}
+        time={senderAt}
         lead={<Avatar initials="?" side={40} tone={0} />}
-        value={shape.timeBelow ? undefined : senderAt}
         gutter={10}
         onPress={() =>
           router.push(`/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=notMatched` as Href)
         }
         accessibilityRole="link"
-        accessibilityLabel={`${address}. ${notMatched}. ${senderLine}. ${senderAt}`}
         testID="demo.messagesTextSize.row.sender"
       />
     ),
@@ -287,41 +274,12 @@ function MessagesList({
   );
 }
 
-/** With the composer in the scroll, a row's last message, on at most two lines, and its time under it (sc-193351). */
-function LineThenTime({
-  line,
-  at,
-  lines,
-}: {
-  line: string;
-  at: string;
-  lines: number | undefined;
-}) {
-  return (
-    <>
-      <Text
-        size={14}
-        weight="medium"
-        numberOfLines={lines}
-        accessible={false}
-        style={styles.secondary}
-      >
-        {line}
-      </Text>
-      <Text size={15} weight="medium" accessible={false} style={[styles.secondary, styles.figures]}>
-        {at}
-      </Text>
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: tokens.colorPage },
   fill: { flex: 1 },
   list: { gap: tokens.spaceLg, paddingHorizontal: tokens.spaceXxl },
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' },
   secondary: { color: tokens.colorInkSecondary },
-  figures: { fontVariant: ['tabular-nums'] },
   inScroll: { marginHorizontal: 14 - tokens.spaceXxl, paddingTop: tokens.spaceSm },
   pinned: { position: 'absolute', left: 14, right: 14 },
   controls: { gap: tokens.spaceSm, paddingTop: tokens.space3xl },

@@ -17,7 +17,7 @@ import {
 } from './messagesNotice.ts';
 
 describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
-  it('has twenty-five states, each opening its guest’s conversation', () => {
+  it('has its states, each opening its guest’s conversation', () => {
     expect(NOTICE_STATES.map((one) => one.key)).toEqual([
       'noticeNoConsent',
       'noticeNoTemplate',
@@ -50,6 +50,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'unnamedGuest',
       'unnamedNoChannel',
       'unnamedRefused',
+      'noticeChecking',
     ]);
     const opened = NOTICE_STATES.map((one) => {
       const pane = seedOf(one.key).pane;
@@ -89,6 +90,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'valentina',
       'marta',
       'valentina',
+      'kwame',
     ]);
   });
 
