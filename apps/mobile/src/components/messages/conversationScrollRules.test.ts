@@ -17,11 +17,15 @@ describe('conversationScrollsWhole', () => {
 
 describe('ConversationScroll', () => {
   it('reaches the whole page over the side padding the bar pulls itself out by', () => {
-    const scroll = readFileSync(new URL('./ConversationScroll.tsx', import.meta.url), 'utf8');
-
-    expect(scroll).toContain('whole && styles.reach');
-    expect(scroll).toContain('reach: { marginHorizontal: -CONVERSATION_SIDE }');
-    expect(scroll).toMatch(/whole: \{[^}]*paddingHorizontal: CONVERSATION_SIDE,/u);
+    for (const file of [
+      './ConversationScroll.tsx',
+      '../../demo/conversationTextSize/TypingScroll.tsx',
+    ]) {
+      const scroll = readFileSync(new URL(file, import.meta.url), 'utf8');
+      expect(scroll).toContain('whole && styles.reach');
+      expect(scroll).toContain('reach: { marginHorizontal: -CONVERSATION_SIDE }');
+      expect(scroll).toMatch(/whole: \{[^}]*paddingHorizontal: CONVERSATION_SIDE,/u);
+    }
 
     for (const screen of [
       './PersonConversation.tsx',
