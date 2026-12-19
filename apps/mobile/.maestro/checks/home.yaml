@@ -4,12 +4,12 @@
 # the account, so the check reads it. Today is told by its This week heading, or its Set up your first event heading when the
 # organisation has no event yet, not the Today tab label, which every tab carries. Signed out
 # shows none of them, so the wait fails. sc-32726.
-# Settings is a fourth landing (sc-41359): it names the account, so any of its account lines counts.
+# Settings is a fourth landing (sc-41359): its account card names the account, so the check reads that card.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/
 - extendedWaitUntil:
-    visible: '{{t:home.signedInTo}}|{{t:todayScreen.thisWeek}}|{{t:todayScreen.firstTitle}}|{{t:noOrganisation.title}}|{{t:settings.signedInAs}}|{{t:settings.personLabel}}|{{t:settings.personLabelWithRole}}'
+    visible: '{{t:home.signedInTo}}|{{t:todayScreen.thisWeek}}|{{t:todayScreen.firstTitle}}|{{t:noOrganisation.title}}|{{t:settings.personLabel}}|{{t:settings.personLabelWithRole}}'
     timeout: 30000
 - runFlow:
     when:
@@ -33,12 +33,9 @@ appId: host.exp.Exponent
           timeout: 30000
 - runFlow:
     when:
-      visible: '{{t:settings.signedInAs}}|{{t:settings.personLabel}}|{{t:settings.personLabelWithRole}}'
+      visible: '{{t:settings.personLabel}}|{{t:settings.personLabelWithRole}}'
     commands:
-      - scrollUntilVisible:
-          element:
-            text: '{{t:settings.signedInAs|email}}'
-          direction: UP
-          visibilityPercentage: 50
-          timeout: 30000
+      - assertVisible:
+          id: 'settings.account'
+          text: '(?:{{t:settings.personLabel|email}}|{{t:settings.personLabelWithRole|email}})'
 - takeScreenshot: home
