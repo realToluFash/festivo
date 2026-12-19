@@ -42,6 +42,10 @@ appId: host.exp.Exponent
 - takeScreenshot: who-tabside-${TAG}-product
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
 - extendedWaitUntil:
+    notVisible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- extendedWaitUntil:
     visible:
       id: 'messages.reached'
     timeout: 30000
