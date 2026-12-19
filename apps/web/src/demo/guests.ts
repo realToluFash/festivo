@@ -1395,7 +1395,10 @@ export function staleMidEdit(state: string): EditStart {
     staleFailed: { elsewhere: erased, fails: 1 },
     staleFailedOrdinary: { elsewhere: ordinary },
     staleOrdinary: { elsewhere: ordinary },
-    staleKeepMine: { elsewhere: ordinary, then: { elsewhere: { erase: [bilal] } } },
+    staleKeepMine: {
+      elsewhere: ordinary,
+      then: { elsewhere: { erase: [bilal], greetAs: 'The Hassans' } },
+    },
     staleAlready: {
       elsewhere: {
         name: 'Tariq A. Hassan',
@@ -2488,7 +2491,7 @@ export const GUESTS_STATES = [
   },
   {
     key: 'staleKeepMine',
-    name: 'Edit, Keep mine refused 412 after Bilal Hassan is erased: the places hide again, then the erasure recovery (sc-191694)',
+    name: 'Edit, Keep mine refused 412 after another session sets Greet as and erases Bilal Hassan: the places hide again, then the erasure recovery (sc-191694)',
   },
   {
     key: 'staleAlready',
