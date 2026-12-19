@@ -1,0 +1,9 @@
+# sc-195704 (qa5): the Staff roster's pending link texts line for EVENT, in the batch's language; P names the state.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil: { visible: { id: 'staff.roster' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'staff.pending' }, direction: DOWN, timeout: 60000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { id: 'staff.pending' }
+- takeScreenshot: sc195704-${P}-pending
