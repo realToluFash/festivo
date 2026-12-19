@@ -51,7 +51,7 @@ import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { pickerTookBack } from './earlyBack.ts';
-import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
+import { putKeysAway, useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveFocusBack, moveKeysBack } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
@@ -63,6 +63,8 @@ type SheetProps = {
   onClose: () => void;
   /** Given, a tap on the scrim closes the sheet, and a screen reader names it so. */
   scrimLabel?: string;
+  /** On Android, a scrim tap with the keys up puts away only the keys, as Back does (sc-194920). */
+  scrimKeysFirst?: boolean;
   /** While a request that closing would not stop runs, back, the escape and the scrim do nothing (sc-25667). */
   held?: boolean;
   /** Where screen reader focus goes back to once the sheet has gone. */
@@ -143,6 +145,7 @@ function SheetFrame({
   open,
   onClose,
   scrimLabel,
+  scrimKeysFirst = false,
   held = false,
   opener,
   keysBack = false,
@@ -163,6 +166,10 @@ function SheetFrame({
   const phone = kind === 'phone';
   const docks = docked && kind === 'tabletLandscape';
   const keysUp = useKeysUp();
+  const scrimTap = () => {
+    if (scrimKeysFirst && Platform.OS === 'android' && keysUp) putKeysAway();
+    else close();
+  };
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
   const keysTop = useKeyboardTopAhead();
   const keysCover = sheetKeysCover({ keysUp, windowHeight, keysTop });
@@ -258,7 +265,7 @@ function SheetFrame({
           {scrimLabel != null && (
             <Pressable
               style={StyleSheet.absoluteFill}
-              onPress={close}
+              onPress={scrimTap}
               disabled={held}
               accessibilityRole="button"
               accessibilityLabel={scrimLabel}
