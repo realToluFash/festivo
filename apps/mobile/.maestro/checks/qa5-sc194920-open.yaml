@@ -1,0 +1,43 @@
+# sc-194920 (qa5): on APP (com.soirely.app or host.exp.Exponent) opens LINK (Alba's fixture conversation, or the demo's severalSendersNoAddresses), Change guest, clears the guest search (the demo opens it on Mensah), types Q and leaves the keys up. With PICK set, first picks that guest and the SMS sender with the keys hidden by their own key, then refocuses the search. Back is pressed outside Maestro (adb), as Maestro's hideKeyboard is itself a Back.
+appId: ${APP}
+---
+- openLink: ${LINK}
+- runFlow:
+    when:
+      true: ${ROW != ''}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: ${ROW}
+          timeout: 60000
+      - tapOn:
+          id: ${ROW}
+- extendedWaitUntil:
+    visible: 'Change guest|Cambiar de invitado'
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: 'Change guest|Cambiar de invitado'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.search'
+    timeout: 15000
+- tapOn:
+    id: 'messages.match.search'
+- eraseText: 40
+- inputText: ${Q}
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${PICK != ''}
+    commands:
+      - tapOn:
+          point: "11%,96%"
+      - waitForAnimationToEnd
+      - tapOn: ${PICK}
+      - waitForAnimationToEnd
+      - tapOn: ${SMS}
+      - waitForAnimationToEnd
+      - takeScreenshot: qa5-sc194920-picked
+      - tapOn:
+          id: 'messages.match.search'
+      - waitForAnimationToEnd

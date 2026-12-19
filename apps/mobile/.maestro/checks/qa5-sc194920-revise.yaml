@@ -1,0 +1,9 @@
+# sc-194920 (qa5): in an open Who is this? sheet, focuses the guest search again, clears it and types Q, then shoots it with the keys up.
+appId: ${APP}
+---
+- tapOn:
+    id: 'messages.match.search'
+- eraseText: 40
+- inputText: ${Q}
+- waitForAnimationToEnd
+- takeScreenshot: qa5-sc194920-revised

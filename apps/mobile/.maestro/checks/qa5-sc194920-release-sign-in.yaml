@@ -1,0 +1,20 @@
+# sc-194920 (qa5): on the release build, signs out if signed in and signs in as EMAIL/PASSWORD by typing.
+appId: com.soirely.app
+---
+- openLink: soirely://sign-in
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.email'
+    timeout: 60000
+- tapOn:
+    id: 'signIn.email'
+- eraseText: 120
+- inputText: ${EMAIL}
+- tapOn:
+    id: 'signIn.password'
+- inputText: ${PASSWORD}
+- tapOn:
+    point: "11%,96%"
+- tapOn:
+    id: 'signIn.submit'
+- waitForAnimationToEnd
