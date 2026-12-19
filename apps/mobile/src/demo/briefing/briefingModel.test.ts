@@ -45,7 +45,7 @@ describe('the briefing’s counts (sc-3917)', () => {
   it('says why a person gets nothing', () => {
     expect(noteOf(one('ada'))).toBe(BW.noMobile);
     expect(noteOf(one('chinedu'))).toBe(BW.noShift);
-    expect(noteOf({ ...one('tolu'), heldText: true })).toBe(BW.held);
+    expect(noteOf({ ...one('tolu'), heldText: true })).toBe('Text held: no credits');
     expect(noteOf(one('tolu'))).toBeNull();
   });
 });
