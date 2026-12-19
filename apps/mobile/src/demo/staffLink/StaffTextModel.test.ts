@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { markSent, seed, trailLine } from './StaffLinkModel.ts';
-import { sampleRoster } from './StaffRosterModel.ts';
+import { briefingStart } from '../briefing/briefingModel.ts';
+import { type OnRoster, sampleRoster } from './StaffRosterModel.ts';
 import {
   BALANCE,
   TW,
@@ -20,6 +21,7 @@ import {
   textAll,
   textRoster,
   textSeed,
+  textSummary,
   withdrawn,
 } from './StaffTextModel.ts';
 
@@ -150,5 +152,43 @@ describe('Text links to {n} (sc-77904)', () => {
     expect(TW.noMobile(1)).toBe('1 has no mobile number.');
     expect(TW.noMobile(0)).toBe('0 have no mobile number.');
     expect(TW.textsUse(1_500)).toBe('Texts use 1,500 credits.');
+  });
+});
+
+describe('the roster summary at Text links to 0 (sc-194008)', () => {
+  const at = (state: string) => textRoster(state)?.people ?? [];
+  const summaryOf = (people: OnRoster[]) =>
+    bulkCheck(people, BALANCE).n > 0 ? 'bulk' : textSummary(people);
+
+  it('says the links are pending while a roster text is sending, held or waiting', () => {
+    expect(summaryOf(at('bulkSending'))).toBe('pending');
+    expect(summaryOf(at('bulkHeld'))).toBe('pending');
+    expect(summaryOf(at('bulkQuiet'))).toBe('pending');
+  });
+
+  it('counts only who can be texted now, and gives no summary beside the button', () => {
+    expect(bulkCheck(at('pendingMixed'), BALANCE).n).toBe(1);
+    expect(summaryOf(at('pendingMixed'))).toBe('bulk');
+  });
+
+  it('shows the sent summary once the last pending text sends', () => {
+    expect(summaryOf(at('bulkSending').map(sentOn))).toBe('allSent');
+    expect(summaryOf(at('bulkNone'))).toBe('allSent');
+  });
+
+  it('counts a Briefing text with the link, and not a resend to someone who has theirs', () => {
+    expect(summaryOf(briefingStart('waitingRowAllSent').people)).toBe('pending');
+    expect(summaryOf(briefingStart('resendWaits').people)).toBe('allSent');
+  });
+
+  it('shows neither with a stopped number still owed, no numbers, or nobody', () => {
+    expect(summaryOf(at('stoppedOwed'))).toBeNull();
+    expect(summaryOf(at('noMobiles'))).toBeNull();
+    expect(summaryOf(at('smsEmpty'))).toBeNull();
+  });
+
+  it('withdraws a failed text back into the count', () => {
+    const failed = at('pendingMixed').map((p) => (p.id === 'amina' ? { ...p, pending: null } : p));
+    expect(bulkCheck(failed, BALANCE).n).toBe(2);
   });
 });

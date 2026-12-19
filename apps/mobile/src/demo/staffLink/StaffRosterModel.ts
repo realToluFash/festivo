@@ -16,6 +16,9 @@ export interface OnRoster {
   stopped?: boolean;
   pending?: 'sending' | 'held' | 'waits' | null;
   notDelivered?: string | null;
+  /** sc-138190: a Briefing text, which carries their link, held for credits or waiting for 09:00. */
+  heldText?: boolean;
+  waitText?: boolean;
 }
 
 export const RW = {
@@ -179,6 +182,10 @@ export const ROSTER_STATES = [
   'bulkNone',
   'stopped',
   'smsReadOnly',
+  'pendingMixed',
+  'stoppedOwed',
+  'noMobiles',
+  'smsEmpty',
 ] as const;
 
 export type RosterState = (typeof ROSTER_STATES)[number];

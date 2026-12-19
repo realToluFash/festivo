@@ -1,7 +1,7 @@
 import type { Finished, Reach, ShiftNotice } from '../shiftNotices/shiftNoticesModel.ts';
 import type { LinkStatus, Trail } from '../staffLink/StaffLinkModel.ts';
 import { type OnRoster, rosterOrder, sampleRoster } from '../staffLink/StaffRosterModel.ts';
-import { TW } from '../staffLink/StaffTextModel.ts';
+import { TW, textedOn } from '../staffLink/StaffTextModel.ts';
 import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 
 /** The briefing on the event's Staff page on every layout (sc-3917, sc-138190, Staffing.dc.html › Tweaks › Briefing, rows two and four), the web's demo rules on the app's roster sample. */
@@ -485,6 +485,12 @@ function afterSendAt(list: Person[], quiet: boolean): Person[] {
 
   return sendTo(list, due, check).people;
 }
+const OWED_LINK = new Set(['tolu', 'amina', 'kunle', 'emeka', 'chinedu']);
+/** sc-194008: every link owed went by text, but one. */
+const linksSentBut = (id: string | null) =>
+  people().map((one): Person =>
+    OWED_LINK.has(one.id) && one.id !== id ? { ...one, ...textedOn(one) } : one,
+  );
 const allSms = () => people().map((one): Person => ({ ...one, channel: 'sms' }));
 
 const STATES = {
@@ -717,6 +723,22 @@ const STATES = {
       title: 'A text waits until 09:00',
       what: 'Amina reads Not sent · Text waits until 09:00, their time; out of Send the briefing to 2',
       people: people().map((one) => (one.id === 'amina' ? { ...one, waitText: true } : one)),
+    }),
+  waitingRowAllSent: () =>
+    start({
+      title: 'A link text waits, nobody else to text',
+      what: 'Everyone else with a number has their link; Amina’s waits until 09:00: no Text links to, and Staff link texts are pending.',
+      people: linksSentBut('amina').map((one) =>
+        one.id === 'amina' ? { ...one, waitText: true } : one,
+      ),
+    }),
+  resendWaits: () =>
+    start({
+      title: 'A resend waits, everyone has a link',
+      what: 'Sade’s changed briefing waits until 09:00 and her link was sent: the sent summary stays',
+      people: linksSentBut(null).map((one) =>
+        one.id === 'sade' ? { ...one, waitText: true } : one,
+      ),
     }),
   checkQuiet: () =>
     start({
