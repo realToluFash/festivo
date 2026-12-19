@@ -51,6 +51,7 @@ export interface ListAndPageProps<Item = never> {
   /** Beside the heading on a tablet on its side, and nowhere otherwise. */
   besideHeading?: ReactNode;
   list: ReactNode;
+  offlineAnchoredRows?: ReactNode;
   /** Pulling the list down. */
   listRefresh?: ReactElement<RefreshControlProps> | undefined;
   /** Rows under the list, mounted only near the screen, for a list as long as an organisation (sc-49170). */
@@ -113,6 +114,7 @@ export function ListAndPage<Item = never>({
   heading,
   besideHeading,
   list,
+  offlineAnchoredRows,
   listRefresh,
   listRows,
   page,
@@ -179,6 +181,7 @@ export function ListAndPage<Item = never>({
             away={!landscape && pageInFront}
             rows={listRows}
             holdOfflineScroll={holdOfflineScroll === 'list'}
+            offlineAnchoredRows={offlineAnchoredRows}
           >
             {(landscape ? pageless : !pageInFront) && <FrameTop style={topStyle} />}
             {!headingAbove && heading}

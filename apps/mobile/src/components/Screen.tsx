@@ -72,7 +72,13 @@ import {
   useScreenReader,
 } from './screenReaderFocus.ts';
 import { useUnderTabs } from './underTabs.ts';
-import { HoldsAbove, HoldsTopControls, useBandHold } from './OfflineScrollHold.tsx';
+import {
+  HoldsAbove,
+  HoldsTopControls,
+  OfflineBandMeasure,
+  useBandHold,
+  useOfflineRowsAnchor,
+} from './OfflineScrollHold.tsx';
 import {
   LIFT,
   keyboardTopNow,
@@ -1187,6 +1193,7 @@ export function ScrollColumn<Item>({
   away = false,
   holdOfflineScroll = false,
   rows,
+  offlineAnchoredRows,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -1197,6 +1204,7 @@ export function ScrollColumn<Item>({
   /** Under the children, virtualised rather than every row mounted (sc-49170). */
   rows?: ColumnRows<Item> | undefined;
   holdOfflineScroll?: boolean;
+  offlineAnchoredRows?: ReactNode;
 }) {
   const holdsBand = holdOfflineScroll && !away;
   const {
@@ -1209,6 +1217,9 @@ export function ScrollColumn<Item>({
     topControls,
   } = useScreenScrollView(0, holdsBand, holdsBand && rows == null);
   const docked = useContext(Dock)?.docked ?? false;
+  const bandInset = useContext(OfflineBandMeasure)?.inset ?? 0;
+  const anchorsRows = offlineAnchoredRows !== undefined;
+  const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0);
   const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
   const restore = () => {
@@ -1228,6 +1239,7 @@ export function ScrollColumn<Item>({
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (away) return;
       scrollProps.onScroll(event);
+      if (anchorsRows) rowAnchor.onScroll(event);
       if (left.current != null && Math.abs(event.nativeEvent.contentOffset.y - left.current) < 1) {
         left.current = null;
       }
@@ -1278,6 +1290,39 @@ export function ScrollColumn<Item>({
             </>
           }
         />
+      </ScreenScroll.Provider>
+    );
+  }
+
+  if (anchorsRows) {
+    const { paddingTop, gap, rowGap, ...column } = StyleSheet.flatten(contentContainerStyle) ?? {};
+    const top = typeof paddingTop === 'number' ? paddingTop : 0;
+
+    return (
+      <ScreenScroll.Provider value={screenScroll}>
+        <ScrollView
+          {...shared}
+          ref={held}
+          scrollEventThrottle={16}
+          maintainVisibleContentPosition={rowAnchor.maintainVisibleContentPosition}
+          onContentSizeChange={(width, height) => {
+            contentSized(height);
+            rowAnchor.onContentSizeChange(width, height);
+          }}
+          contentContainerStyle={[
+            styles.grow,
+            column,
+            { paddingTop: top + bandInset, minHeight: rowAnchor.minHeight },
+          ]}
+        >
+          <View collapsable={false} style={{ gap, rowGap }}>
+            {children}
+          </View>
+          <View collapsable={false} onLayout={rowAnchor.onRowsLayout}>
+            {offlineAnchoredRows}
+          </View>
+          {tabsGap}
+        </ScrollView>
       </ScreenScroll.Provider>
     );
   }

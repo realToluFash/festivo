@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, type ReactNode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest';
 import { type Stale } from '../offline.ts';
 import { SearchRow } from './EventsSearch.tsx';
 import { useOfflineBand } from './OfflineBand.tsx';
-import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
+import { OfflineBandMeasure, useOfflineScrollInset } from './OfflineScrollHold.tsx';
 
 const SEARCH_OFF = 'Search needs a connection.';
 const search = { field: null, filter: null, offline: true };
@@ -15,6 +15,7 @@ const search = { field: null, filter: null, offline: true };
 const layout = vi.hoisted(() => ({
   band: undefined as ((event: { nativeEvent: { layout: { width: number } } }) => void) | undefined,
   words: new Map<string, () => void>(),
+  inset: undefined as ((height: number) => void) | undefined,
 }));
 
 vi.mock('react-native', () => ({
@@ -67,20 +68,26 @@ vi.mock('./useOfflineAsOf.ts', () => ({
 
 function Frame({ stale }: { stale: Stale | null }) {
   const { band, drawn } = useOfflineBand(stale, true);
+  const { inset, onLayout } = useOfflineScrollInset(drawn);
+  useEffect(() => {
+    layout.inset = (height) =>
+      onLayout({ nativeEvent: { layout: { width: 402, height, x: 0, y: 0 } } });
+  }, [onLayout]);
   return createElement(
     OfflineBandMeasure.Provider,
-    { value: { expected: stale != null, drawn } },
-    band,
+    { value: { expected: stale != null, drawn: inset > 0, inset } },
+    createElement('div', { hidden: inset === 0, 'data-testid': 'offline.frame' }, band),
     createElement(SearchRow, { ...search, withBand: true }),
   );
 }
 
-it('shows the Events Search message only while the measured band is drawn', async () => {
+it('commits the Events Search message with the band inset and clears both together', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.createElement('div');
   const root = createRoot(host);
   const stale = { at: new Date(), retry: vi.fn(), unanswered: 0 };
   const band = () => host.querySelector('[data-testid="offline.band"]');
+  const frame = () => host.querySelector<HTMLElement>('[data-testid="offline.frame"]');
 
   try {
     await act(() => root.render(createElement(Frame, { stale })));
@@ -92,7 +99,11 @@ it('shows the Events Search message only while the measured band is drawn', asyn
     expect(host.textContent).not.toContain(SEARCH_OFF);
 
     await act(() => layout.words.forEach((measure) => measure()));
-    expect(band()).not.toBeNull();
+    expect(frame()?.hidden).toBe(true);
+    expect(host.textContent).not.toContain(SEARCH_OFF);
+
+    await act(() => layout.inset?.(83));
+    expect(frame()?.hidden).toBe(false);
     expect(host.textContent).toContain(SEARCH_OFF);
 
     await act(() => root.render(createElement(Frame, { stale: null })));

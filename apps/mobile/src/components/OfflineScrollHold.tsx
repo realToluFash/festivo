@@ -14,6 +14,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance,
+  StyleSheet,
   View,
   type ViewInstance,
   type ViewProps,
@@ -27,7 +28,67 @@ export const OfflineBandMeasure = createContext<{
   measure?: ReturnType<typeof measureOfflineBand>;
   expected: boolean;
   drawn: boolean;
+  inset?: number;
 } | null>(null);
+
+export function useOfflineScrollInset(drawn: boolean) {
+  const [measured, setMeasured] = useState(0);
+  if (!drawn && measured !== 0) setMeasured(0);
+
+  return {
+    inset: drawn ? measured : 0,
+    onLayout: (event: LayoutChangeEvent) => setMeasured(event.nativeEvent.layout.height),
+  };
+}
+
+export function OfflineBandOverlay({
+  children,
+  inset,
+  onLayout,
+}: ReturnType<typeof useOfflineScrollInset> & { children: ReactNode }) {
+  return (
+    <View
+      onLayout={onLayout}
+      style={[overlayStyles.band, inset === 0 && overlayStyles.measuring]}
+      pointerEvents={inset === 0 ? 'none' : 'box-none'}
+      accessibilityElementsHidden={inset === 0}
+      importantForAccessibility={inset === 0 ? 'no-hide-descendants' : 'auto'}
+    >
+      {children}
+    </View>
+  );
+}
+
+const overlayStyles = StyleSheet.create({
+  band: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
+  measuring: { opacity: 0 },
+});
+
+const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
+
+export function useOfflineRowsAnchor(inset: number) {
+  const [scrolled, setScrolled] = useState(false);
+  const [height, setHeight] = useState(0);
+  const [previousInset, setPreviousInset] = useState(inset);
+  const [heldHeight, setHeldHeight] = useState<number>();
+  if (previousInset !== inset) {
+    setPreviousInset(inset);
+    // Android can clamp at the bottom before native anchoring applies the layout delta.
+    if (scrolled && previousInset > inset) setHeldHeight(height);
+  }
+
+  return {
+    maintainVisibleContentPosition: scrolled ? OFFLINE_ROWS_ANCHOR : undefined,
+    minHeight: heldHeight,
+    onContentSizeChange: (_width: number, nextHeight: number) => {
+      setHeight(nextHeight);
+    },
+    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      setScrolled(event.nativeEvent.contentOffset.y > 0);
+    },
+    onRowsLayout: heldHeight == null ? undefined : () => setHeldHeight(undefined),
+  };
+}
 
 export function useBandHold(
   scroll: RefObject<ScrollViewInstance | null>,
