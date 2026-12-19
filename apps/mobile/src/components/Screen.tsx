@@ -1309,11 +1309,7 @@ export function ScrollColumn<Item>({
             contentSized(height);
             rowAnchor.onContentSizeChange(width, height);
           }}
-          contentContainerStyle={[
-            styles.grow,
-            column,
-            { paddingTop: top + bandInset, minHeight: rowAnchor.minHeight },
-          ]}
+          contentContainerStyle={[styles.grow, column, { paddingTop: top + bandInset }]}
         >
           <View collapsable={false} style={{ gap, rowGap }}>
             {children}
