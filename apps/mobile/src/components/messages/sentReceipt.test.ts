@@ -30,6 +30,22 @@ describe('a sent message’s receipt, as the demo draws it (qa6’s #142083 on s
     );
   });
 
+  it('offers Who it reached under the sending line from the first delivery (sc-3966, 19 Dec)', () => {
+    expect(sent).toMatch(
+      /\{sending && message\.deliveries\.length > 0 && \(\s*<View style=\{styles\.right\}>\s*<WhoItReached onWho=\{onWho\} \/>/,
+    );
+  });
+
+  it('heads Who it reached so far while the message reads as sending (sc-3966, 19 Dec)', () => {
+    const pane = readFileSync(join('src', 'components', 'messages', 'WhoReachedPane.tsx'), 'utf8');
+    const list = readFileSync(join('src', 'components', 'messages', 'WhoReached.tsx'), 'utf8');
+
+    expect(pane).toContain('sending={message.sending === true}');
+    expect(list).toMatch(
+      /t\(sending \? 'eventMessages\.reachedSoFar' : 'eventMessages\.reached', \{/,
+    );
+  });
+
   it('wraps the text action, which keeps to its own start, in a box the column ends against', () => {
     expect(who).toMatch(/<View>\s*<TextAction/);
   });
