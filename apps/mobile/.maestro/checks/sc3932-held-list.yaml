@@ -1,0 +1,19 @@
+# sc-3932: the event's Waiting for credits row and its list, for event ${EV}, in ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.held'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: held-row
+- tapOn:
+    id: 'messages.row.held'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: held-list

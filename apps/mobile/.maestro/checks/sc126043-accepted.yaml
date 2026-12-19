@@ -1,0 +1,31 @@
+# sc-126043: ${A_TBL} on Floor; the API stopped, and seat ${A_SEAT}'s Send back kept; the API back, the server takes it: the bar stays, without Waiting to send, until its time.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${A_TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${A_TBL}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=stopped' } }
+- scrollUntilVisible: { element: { id: 'floor\.sendBack\.${A_SEAT}(\..*)?' }, timeout: 15000 }
+- tapOn: { id: 'floor\.sendBack\.${A_SEAT}(\..*)?' }
+- extendedWaitUntil: { visible: { id: floor.sendBack.sheet }, timeout: 10000 }
+- tapOn: { id: 'floor\.reason\..*', index: 0 }
+- tapOn: { id: floor.sendBack.send }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: floor.undo }, direction: UP, timeout: 10000 }
+- assertVisible: { id: floor.undo }
+- takeScreenshot: kept
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 30000, optional: true }
+- assertVisible: { id: floor.undo }
+- assertNotVisible: 'Waiting to send'
+- takeScreenshot: sent
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 100000, optional: true }
+- assertNotVisible: { id: floor.undo }
+- takeScreenshot: at-time

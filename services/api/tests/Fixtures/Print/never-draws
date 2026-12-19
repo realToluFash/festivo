@@ -1,0 +1,5 @@
+#!/bin/sh
+# A page drawer that never finishes (sc-144347): it notes the page it was given, beside it, under its own process id, then sleeps.
+for page; do :; done
+printf '%s\n' "$page" > "$(dirname "$page")/never-draws-$$.log"
+exec sleep 86399
