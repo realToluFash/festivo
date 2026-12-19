@@ -23,12 +23,22 @@ appId: host.exp.Exponent
           timeout: 30000
 - runFlow:
     when:
-      visible: '{{t:noOrganisation.title}}|{{t:settings.signedInAs}}|{{t:settings.personLabel}}|{{t:settings.personLabelWithRole}}'
+      visible: '{{t:noOrganisation.title}}'
     commands:
       - scrollUntilVisible:
           element:
             text: '{{t:noOrganisation.signedInAs|email}}'
           direction: DOWN
+          visibilityPercentage: 50
+          timeout: 30000
+- runFlow:
+    when:
+      visible: '{{t:settings.signedInAs}}|{{t:settings.personLabel}}|{{t:settings.personLabelWithRole}}'
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: '{{t:settings.signedInAs|email}}'
+          direction: UP
           visibilityPercentage: 50
           timeout: 30000
 - takeScreenshot: home
