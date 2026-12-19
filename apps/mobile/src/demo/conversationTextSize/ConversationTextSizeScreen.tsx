@@ -127,8 +127,8 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
         backLabel={t('eventNav.messages')}
         headRef={headRef}
         headFirst
-        startTitle
-        wrapTitle
+        startTitle={!unmatched || whole}
+        wrapTitle={!unmatched || whole}
         detail={
           <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
             {headLine}
@@ -149,7 +149,14 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
         <Avatar name={guest} side={44} tone={0} />
       )}
       <View style={styles.grow}>
-        <Text ref={headRef} size={18} weight="bold" accessibilityRole="header" wholeLines={1.25}>
+        <Text
+          ref={headRef}
+          size={18}
+          weight="bold"
+          accessibilityRole="header"
+          numberOfLines={unmatched ? 1 : undefined}
+          wholeLines={unmatched ? false : 1.25}
+        >
           {guest}
         </Text>
         <Text size={13.5} style={styles.secondary}>

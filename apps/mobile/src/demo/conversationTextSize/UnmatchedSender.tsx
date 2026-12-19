@@ -1,3 +1,4 @@
+import { matchEmailHint } from '@soirely/domain';
 import { type RefObject, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
@@ -50,7 +51,7 @@ export function UnmatchedAction({
   );
 }
 
-/** Who is this? for the unmatched sender, as the product opens it: a sheet on a phone, the focused screen on a tablet. */
+/** Who is this? for the unmatched sender, as the product opens it: a sheet on a phone, the focused screen on a tablet. A copy of the product's MatchGuest in PersonConversation.tsx, which a design pull request may not export: a change to one is made to the other. */
 export function WhoIsThis({
   phone,
   opener,
@@ -108,6 +109,11 @@ export function WhoIsThis({
           onClear={() => setQuery('')}
           testID="demo.conversationTextSize.match.clear"
         />
+      )}
+      {selected != null && (
+        <Text size={13.5} weight="medium" style={styles.secondary}>
+          {matchEmailHint(UNMATCHED_ADDRESS, selected.name, t)}
+        </Text>
       )}
     </>
   );
