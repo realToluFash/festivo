@@ -11,7 +11,15 @@ import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { BigButton, CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
 import { sendWithout } from './CheckWaits.ts';
-import { AnswerBox, MiniComposer, NewComposer, PreviewBar, ToHead } from './Composers.tsx';
+import {
+  AnswerBox,
+  AnswerLines,
+  type AnswerLinesProps,
+  MiniComposer,
+  NewComposer,
+  PreviewBar,
+  ToHead,
+} from './Composers.tsx';
 import { HeldSentLine } from './HeldPage.tsx';
 import { GroupTile } from './MessagesList.tsx';
 import {
@@ -153,6 +161,8 @@ export interface Talk {
   subjectRef: RefObject<TextInputInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
   answerRef: RefObject<TextInputInstance | null>;
+  /** Whose notice an owner was asked about, so the sent line survives the answer's lines moving with the keys (sc-190829). */
+  askedOwners: RefObject<Set<GuestKey>>;
   typed: string;
   onTyped: (text: string) => void;
   onAnswer: (key: GuestKey) => void;
@@ -201,6 +211,8 @@ export interface Parts {
   align: 'end' | 'start';
   bare?: boolean | undefined;
   foot?: ReactNode;
+  /** The answer's lines, which end the stream instead of the foot on a phone with the keys up (sc-190829). */
+  footLines?: ReactNode;
 }
 
 const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
@@ -307,6 +319,10 @@ function unknownParts(talk: Talk): Parts {
       </>
     ),
     align: 'end',
+    footLines:
+      talk.stop.manage && matched != null && talk.closed == null ? (
+        <AnswerLines name={matched} channel="email" />
+      ) : undefined,
     foot: !talk.stop.manage ? (
       <NoManageCard />
     ) : matched == null ? undefined : (
@@ -487,6 +503,14 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const change = movesSenders(kase) && (
     <TextAction label={W.changeGuest} onPress={talk.onMatch} testID="messages.changeGuest" />
   );
+  const lines: AnswerLinesProps = {
+    name,
+    channel: tellingBy(m, key),
+    cost: untold ? null : noticeCostOf(m, key),
+    others: untold ? [] : tellNowBy(m, key),
+    onTellBy: (channel) => talk.dispatch({ type: 'tellBy', key, channel }),
+    notice: kase == null ? {} : noticeOf(talk, key, kase),
+  };
   const right =
     head === 'none' ? undefined : head === 'doneAndMore' ? (
       <View style={styles.withMore}>
@@ -530,24 +554,20 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       ),
     stream,
     align: 'end',
+    footLines: stop.manage && talk.closed == null ? <AnswerLines {...lines} /> : undefined,
     foot: !stop.manage ? (
       <NoManageCard />
     ) : (
       stopFoot(
         m,
         <AnswerBox
-          name={name}
-          channel={tellingBy(m, key)}
-          cost={untold ? null : noticeCostOf(m, key)}
-          others={untold ? [] : tellNowBy(m, key)}
+          {...lines}
           value={talk.typed}
           reason={talk.closed}
           fieldRef={talk.answerRef}
           autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
           onChange={talk.onTyped}
-          onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
           onSend={() => talk.onAnswer(key)}
-          notice={kase == null ? {} : noticeOf(talk, key, kase)}
         />,
       )
     ),
@@ -615,7 +635,13 @@ function noticeOf(talk: Talk, key: GuestKey, kase: NoticeCase) {
         />
       ),
     quiet: refusal == null && kase.quiet != null ? quietLine(by, kase.quiet) : null,
-    ask: kase.ask == null ? undefined : <NoticeAsk start={kase.ask} />,
+    ask:
+      kase.ask == null ? undefined : (
+        <NoticeAsk
+          start={talk.askedOwners.current.has(key) ? 'sent' : kase.ask}
+          onSent={() => talk.askedOwners.current.add(key)}
+        />
+      ),
     ...lineOf(noticeLineOf(nameOf(guestOf(m, key)), kase, CHANNEL_IN_LINE[by])),
   };
 }

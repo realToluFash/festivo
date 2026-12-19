@@ -153,8 +153,16 @@ export function RefusedLines({
 }
 
 /** Ask an owner in the notice's wait, for a member without billing.manage, as sc-3963's check has it. */
-export function NoticeAsk({ start, owners = 2 }: { start: Ask; owners?: number }) {
-  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(start);
+export function NoticeAsk({
+  start,
+  owners = 2,
+  onSent,
+}: {
+  start: Ask;
+  owners?: number;
+  onSent?: () => void;
+}) {
+  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(start, onSent);
   const sent = say.ownersAsked(owners);
 
   if (ask === 'sent')
