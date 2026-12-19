@@ -1,4 +1,4 @@
-# sc-3966: open one message's Who it reached in the app and shoot it, then its filter. Needs ${EV}, ${ROW}, ${SHOT}, ${ORIENT}, ${METRO_URL}. ${ROW} is the messages.row.* key of the message's conversation.
+# sc-3966: open one message's Who it reached in the app and shoot it, then its filter. Needs ${EV}, ${ROW}, ${SHOT}, ${ORIENT}, ${METRO_URL}. ${ROW} is the messages.row.* key of the message's conversation. On a landscape-natural tablet (Soirely_QA5_Tablet, 2560x1600) ORIENT is swapped: pass ORIENT=PORTRAIT for the upright view (see README).
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
