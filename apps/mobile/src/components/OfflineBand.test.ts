@@ -124,7 +124,7 @@ it('shows the Enquiries Search message without a band', () => {
   expect(renderToStaticMarkup(createElement(SearchRow, search))).toContain(SEARCH_OFF);
 });
 
-it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery', async (os) => {
+it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', async (os) => {
   const previousOS = Platform.OS;
   Platform.OS = os;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -153,12 +153,6 @@ it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery',
       const event = { nativeEvent: { contentOffset: { x: 0, y } } };
       anchor().onScroll(event as Parameters<ReturnType<typeof anchor>['onScroll']>[0]);
     });
-  const messageHeight = (height: number) =>
-    act(() => {
-      const event = { nativeEvent: { layout: { x: 0, y: 0, width: 402, height } } };
-      anchor().onMessageLayout(event);
-    });
-  const rowsLaidOut = () => act(() => anchor().onRowsLayout?.());
   const runFrame = () =>
     act(() => {
       const callbacks = [...frames.values()];
@@ -169,54 +163,31 @@ it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery',
   try {
     await render(0);
     expect(anchor().maintainVisibleContentPosition).toBeUndefined();
-
     await scroll(150);
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
 
-    await render(57);
-    await scroll(150);
-    await messageHeight(26);
-    expect(anchor().minHeight).toBeUndefined();
-    await act(() => anchor().onContentSizeChange(402, 1200));
+    for (const [inset, height] of [
+      [57, 1200],
+      [57, 1200],
+      [191, 1360],
+    ] as const) {
+      await render(inset);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor().minHeight).toBeUndefined();
+      expect(anchor()).not.toHaveProperty('contentOffset');
+      await act(() => anchor().onContentSizeChange(402, height));
 
-    await render(0);
-    expect(anchor().minHeight).toBe(1200);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 150 } : undefined);
-    expect(anchor().maintainVisibleContentPosition).toEqual(
-      os === 'android' ? undefined : { minIndexForVisible: 1 },
-    );
-    await rowsLaidOut();
-    expect(anchor().minHeight).toBeUndefined();
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
-
-    if (os === 'ios') await scroll(150);
-    await render(57);
-    await messageHeight(26);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 233 } : undefined);
-    await render(0);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 150 } : undefined);
-    expect(anchor().maintainVisibleContentPosition).toEqual(
-      os === 'android' ? undefined : { minIndexForVisible: 1 },
-    );
-    if (os === 'android') {
+      await render(0);
+      expect(anchor().minHeight).toBe(os === 'android' ? undefined : height);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor()).not.toHaveProperty('contentOffset');
       await runFrame();
-      await runFrame();
-    } else await rowsLaidOut();
-
-    await render(191);
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
-    await messageHeight(40);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 381 } : undefined);
-    await scroll(430);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 381 } : undefined);
-    await render(0);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 199 } : undefined);
-    await rowsLaidOut();
+      expect(anchor().minHeight).toBeUndefined();
+    }
 
     await scroll(0);
-    expect(anchor().maintainVisibleContentPosition).toBeUndefined();
-    await render(83);
+    await render(57);
     await render(0);
+    expect(anchor().maintainVisibleContentPosition).toBeUndefined();
     expect(anchor().minHeight).toBeUndefined();
   } finally {
     await act(() => root.unmount());
