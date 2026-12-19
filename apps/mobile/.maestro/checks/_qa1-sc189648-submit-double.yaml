@@ -1,8 +1,8 @@
-# sc-189648: _qa1-sc189648-submit.yaml with MODE double. Vars: METRO_URL, EV, NAME.
+# sc-189648: _qa1-sc189648-submit.yaml with MODE double. Vars: METRO_URL, EV.
 appId: host.exp.Exponent
 ---
 - runFlow:
     file: _qa1-sc189648-submit.yaml
     env:
       MODE: double
-      NAME: ${NAME}
+      NAME: Sidedouble
