@@ -478,6 +478,7 @@ export function PlanChangeLayers({
         <DowngradeAsk
           organisation={organisation}
           comparison={comparison}
+          current={plan.plan}
           target={asking.plan}
           cancels={asking.cancels}
           ends={plan.periodEnd}

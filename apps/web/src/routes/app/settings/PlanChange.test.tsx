@@ -110,7 +110,7 @@ const COMPARISON = {
 
 function answering(
   plan: unknown,
-  more: Record<string, (url: URL, init?: RequestInit) => Response> = {},
+  more: Record<string, (url: URL, init?: RequestInit) => Response | Promise<Response>> = {},
 ) {
   const sent: string[] = [];
 
@@ -636,6 +636,26 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
     },
   );
 
+  it('names the current plan while cancellation details are loading', async () => {
+    signedIn();
+    let answer: (response: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    answering(SOLO, { 'GET plans': () => pending });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel plan…' }));
+
+    const ask = within(screen.getByRole('alertdialog', { name: 'Cancel Solo?' }));
+    expect(ask.getByText(/stays on Solo until .* then moves to Free/u)).toBeTruthy();
+    expect(ask.getByRole('button', { name: 'Keep Solo' })).toBeTruthy();
+    const submit = ask.getByRole('button', { name: 'Cancel plan' });
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
+
+    answer(json(SOLO_COMPARISON));
+    await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
+  });
+
   it.each(['your plan', 'compare plans'])(
     'refreshes and restores focus after a late cancellation from %s',
     async (from) => {
@@ -658,8 +678,11 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
           name: from === 'compare plans' ? 'Downgrade…' : 'Cancel plan…',
         }),
       );
-      const ask = await screen.findByRole('alertdialog');
+      const ask = await screen.findByRole('alertdialog', {
+        name: from === 'compare plans' ? 'Downgrade to Free?' : 'Cancel Solo?',
+      });
       expect(within(ask).getByText(/Wednesday, Dec 2/u)).toBeTruthy();
+      expect(within(ask).getByRole('button', { name: 'Keep Solo' })).toBeTruthy();
       const submit = within(ask).getByRole('button', {
         name: from === 'compare plans' ? 'Downgrade' : 'Cancel plan',
       });
