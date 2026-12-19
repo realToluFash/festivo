@@ -788,7 +788,11 @@ function SentMessage({
       )}
       {linesUnder(draft, last, held).map((line) =>
         line.kind === 'sending' ? (
-          <SendingLine key={line.kind} {...(sendingCount == null ? {} : { reach: sendingCount })} />
+          <SendingLine
+            key={line.kind}
+            {...(sendingCount == null ? {} : { reach: sendingCount })}
+            {...(last ? { onWho: talk.onWhoSent } : {})}
+          />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
         ) : line.kind === 'unconfirmed' ? (

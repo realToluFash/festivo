@@ -2082,6 +2082,16 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     },
   );
 
+  it('opens Who it reached from under Sending…, so far (sc-3966, pm 19 Dec)', SLOW, async () => {
+    await messages('sending');
+
+    expect(await screen.findByText('Sending… · Reached 38 of 96 so far')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96 so far' }),
+    ).toBeDefined();
+  });
+
   it(
     'counts no one seen once a scheduled message has gone, nobody left to tell (sc-3978)',
     SLOW,
