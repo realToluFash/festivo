@@ -1,0 +1,40 @@
+# sc-46343: on the phone, opens the app demo's Messages conversation in ${STATE}, shoots it as it opens and 8 seconds later, then scrolls back and shoots it twice. Needs ${STATE}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-demo
+- extendedWaitUntil:
+    visible:
+      id: 'qa1.never.there'
+    timeout: 8000
+    optional: true
+- assertVisible:
+    id: 'messages.answer'
+- takeScreenshot: ${SHOT}-demo-later
+- swipe:
+    start: '50%, 40%'
+    end: '50%, 75%'
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 1000
+    optional: true
+- takeScreenshot: ${SHOT}-demo-scrolledback
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 1000
+    optional: true
+- takeScreenshot: ${SHOT}-demo-scrolledback-later
