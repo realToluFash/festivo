@@ -6,7 +6,7 @@ appId: host.exp.Exponent
     timeout: 6000
 - extendedWaitUntil:
     visible:
-      id: ".+"
+      id: '.+'
     timeout: 10000
 - takeScreenshot: r6-demo-${STATE}-top
 - swipe:
@@ -16,7 +16,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: ".+"
+      id: '.+'
     timeout: 10000
 - takeScreenshot: r6-demo-${STATE}-rows1
 - swipe:
@@ -26,7 +26,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: ".+"
+      id: '.+'
     timeout: 10000
 - takeScreenshot: r6-demo-${STATE}-rows2
 - swipe:
@@ -36,7 +36,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: ".+"
+      id: '.+'
     timeout: 10000
 - takeScreenshot: r6-demo-${STATE}-rows3
 - swipe:
@@ -46,7 +46,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: ".+"
+      id: '.+'
     timeout: 10000
 - takeScreenshot: r6-demo-${STATE}-rows4
 - swipe:
@@ -56,7 +56,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: ".+"
+      id: '.+'
     timeout: 10000
 - takeScreenshot: r6-demo-${STATE}-rows5
 - swipe:
@@ -66,6 +66,6 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: ".+"
+      id: '.+'
     timeout: 10000
 - takeScreenshot: r6-demo-${STATE}-rows6
