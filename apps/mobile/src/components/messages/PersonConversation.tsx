@@ -694,7 +694,7 @@ function MatchGuest({
           />
         ))}
       </View>
-      {found.length === 0 && (
+      {found.length === 0 && query.trim() !== '' && (
         <NoGuestsMatch onClear={() => setQuery('')} testID="messages.match.clear" />
       )}
       {hint != null && (

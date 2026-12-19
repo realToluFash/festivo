@@ -29,6 +29,7 @@ describe('Who is this? keeps its sheet when the keys go first (sc-194920)', () =
   });
 
   it('shows the Choose guests panel’s No guests match when the search finds nobody', () => {
+    expect(picker).toContain("{found.length === 0 && query.trim() !== '' && (");
     expect(picker).toContain(
       `<NoGuestsMatch onClear={() => setQuery('')} testID="messages.match.clear" />`,
     );
