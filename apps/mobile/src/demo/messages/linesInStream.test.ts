@@ -25,6 +25,13 @@ describe("with the keys up on a phone the answer's lines scroll with the transcr
     );
   });
 
+  it('keeps the keys up through a drag on the transcript, upright, as the product does (#195553)', () => {
+    const page = screen.slice(screen.indexOf('ref={page}'));
+    expect(page.slice(0, page.indexOf('>\n'))).toContain(
+      'disableScrollViewPanResponder={!sideways}',
+    );
+  });
+
   it('gives a guest conversation the same lines its answer box draws', () => {
     expect(conversation).toContain(
       'footLines: stop.manage && talk.closed == null ? <AnswerLines {...lines} /> : undefined,',
