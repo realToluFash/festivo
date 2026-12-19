@@ -351,6 +351,7 @@ export const MESSAGE_STATES = [
   { key: 'followUp', name: 'A follow-up' },
   { key: 'tellPlace', name: 'Tell guests, a new place' },
   { key: 'closedDraft', name: 'New unavailable, a draft' },
+  { key: 'closedDraftAnswer', name: 'A draft, a guest wrote first' },
   { key: 'closedEnded', name: 'New unavailable, finished over 30 days ago' },
   { key: 'whoAdded', name: 'A quick pick, then a condition' },
   { key: 'whoNone', name: 'Guests who…, no condition' },
@@ -458,6 +459,7 @@ export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
 export function closedOf(state: MessagesState | null): string | null {
   switch (state) {
     case 'closedDraft':
+    case 'closedDraftAnswer':
       return MW.closedDraft;
     case 'closedEnded':
     case 'closedReached':
@@ -3092,7 +3094,7 @@ function whatsAppInviteWho(sms: boolean): Who {
 
   return {
     reach,
-    line: reachLine(reach, many('nowInvitedCount', reach.reached)),
+    line: reachLine(reach),
     groups: [
       ...KIND_ORDER.map((kind) => {
         const these = unreached.filter((one) => one.kind === kind);
@@ -3460,10 +3462,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
 
   return {
     reach,
-    line:
-      of === 'invite'
-        ? reachLine(reach, many('nowInvitedCount', INVITE_REACH.reached))
-        : reachLine(reach),
+    line: reachLine(reach),
     groups: [
       ...KIND_ORDER.map((kind) => {
         const these = people.filter((one) => one.kind === kind);
@@ -4563,6 +4562,8 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'first':
     case 'closedDraft':
       return { ...base, present: [] };
+    case 'closedDraftAnswer':
+      return { ...base, present: ['valentina'], done: [] };
     case 'closedEnded':
       return { ...base, present: ALL.filter((id) => id !== 'sched'), scheds: [] };
     case 'loading':
@@ -5186,8 +5187,12 @@ export function answeredOf(inbox: Pick<Inbox, 'answered'>, id: ConvoId): boolean
   return isGuest(id) && (inbox.answered ?? []).includes(id);
 }
 
+function firstLine(text: string): string {
+  return text.split('\n', 1)[0] ?? text;
+}
+
 export function whereWord(where: Where): string {
-  return where === 'page' ? MW.onTheirPage : channelWord(where);
+  return where === 'page' ? MW.onGuestPage : channelWord(where);
 }
 
 function guestRow(inbox: Inbox, id: GuestId): Row {
@@ -5199,9 +5204,9 @@ function guestRow(inbox: Inbox, id: GuestId): Row {
   const after = inbox.wroteAgain?.[id];
   const again =
     after != null && (inbox.answers[id]?.length ?? 0) <= after ? WROTE_AGAIN[id] : undefined;
-  const said = again ?? (answer == null ? guest.asked : filled(MW.you, { text: answer.text }));
+  const said = again ?? (answer == null ? guest.asked : firstLine(answer.text));
   const line = [
-    whereWord(guest.where),
+    answer == null || again != null ? whereWord(guest.where) : MW.onGuestPage,
     said,
     ...(done && answer == null ? [filled(MW.doneByShort, { name: READER })] : []),
   ].join(' · ');
@@ -5231,14 +5236,13 @@ function laterOf(inbox: Inbox, id: GuestId | 'unknown') {
 function unknownRow(inbox: Inbox): Row {
   const answer = inbox.answers.unknown?.at(-1);
   const later = laterOf(inbox, 'unknown');
-  const said =
-    answer == null ? (later?.text ?? UNKNOWN.text) : filled(MW.you, { text: answer.text });
+  const said = answer == null ? (later?.text ?? UNKNOWN.text) : firstLine(answer.text);
   const match = MATCHES.find((one) => one.name === inbox.matched);
 
   return {
     id: 'unknown',
     title: match?.name ?? (addressesHidden(inbox.notice) ? NW.unknownSender : UNKNOWN.address),
-    line: `${MW.email} · ${said}`,
+    line: `${answer == null ? MW.email : MW.onGuestPage} · ${said}`,
     when: answer?.at ?? later?.at ?? UNKNOWN.row,
     lead:
       match == null

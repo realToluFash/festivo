@@ -15,12 +15,12 @@ export function SeatingSidePanel({
   const sideScroll = useRef<ScrollViewInstance>(null);
   const [nameHeight, setNameHeight] = useState(0);
   const [nameContentHeight, setNameContentHeight] = useState(0);
-  const docked = dock != null;
-  const nameOverflows = nameContentHeight > nameHeight + 1;
+  const docked = dock != null && dock.keyboardCover > 0;
+  const nameOverflow = Math.max(0, nameContentHeight - nameHeight);
 
   useEffect(() => {
-    if (docked) sideScroll.current?.scrollToEnd({ animated: false });
-  }, [docked, nameHeight, nameContentHeight]);
+    if (docked) sideScroll.current?.scrollTo({ y: nameOverflow, animated: false });
+  }, [docked, nameOverflow]);
 
   return (
     <>
@@ -28,16 +28,16 @@ export function SeatingSidePanel({
         ref={sideScroll}
         style={docked ? styles.pinned : styles.grow}
         contentContainerStyle={docked ? styles.pinnedInside : styles.panelInside}
-        scrollEnabled={!docked || nameOverflows}
+        scrollEnabled={!docked || nameOverflow > 1}
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets={!docked}
+        automaticallyAdjustKeyboardInsets={dock == null}
         onLayout={(event) => setNameHeight(event.nativeEvent.layout.height)}
         onContentSizeChange={(_, height) => setNameContentHeight(height)}
         testID={testID}
       >
         {children}
       </ScrollView>
-      {dock != null && (
+      {docked && (
         <>
           <ScrollView
             style={styles.colourScroll}

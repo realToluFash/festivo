@@ -328,6 +328,15 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     expect(module()).toMatch(/val back = event\.keyCode == KeyEvent\.KEYCODE_BACK\n/);
   });
 
+  it('passes on a Back whose key-down the window took before it gave up focus to leave (qa2 #192598)', () => {
+    expect(module()).toContain(
+      'if (back && event.action == KeyEvent.ACTION_DOWN) passingBack = passes() && !keysUp()',
+    );
+    expect(module()).toMatch(
+      /if \(back && event\.isCanceled && passingBack && leaving\) passBack\(\)[\s\S]*if \(event\.isCanceled && \(back \|\| event\.keyCode == KeyEvent\.KEYCODE_ESCAPE\)\) return true/,
+    );
+  });
+
   it('lets a leaving window pass its Back beneath while its insets still show the keys', () => {
     expect(module()).toMatch(
       /private fun keysUp\(\): Boolean \{\s*(\/\/.*\s*)?if \(leaving\) return false/,

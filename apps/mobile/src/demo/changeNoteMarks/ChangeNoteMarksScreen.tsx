@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
   stage: {
     gap: tokens.spaceSm,
     paddingVertical: tokens.spaceLg,
-    paddingHorizontal: tokens.spaceLg,
+    paddingHorizontal: tokens.spaceXxl,
     backgroundColor: tokens.colorPage,
     borderTopWidth: 1,
     borderBottomWidth: 1,

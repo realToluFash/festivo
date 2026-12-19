@@ -20,6 +20,7 @@ import { I18nextProvider, useTranslation } from 'react-i18next';
 
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
+import { zonesAtStart } from './startOffsets.ts';
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { SearchField } from '../../components/EventsSearch.tsx';
 import {
@@ -361,7 +362,8 @@ function DatesEdit(edit: EditProps) {
         from={from}
         to={to}
         held={zone}
-        zone={heldZoneName(zone, ZONE_LISTS.en)}
+        zone={city ?? zone}
+        zoneTitle={heldZoneName(zone, zonesAtStart(ZONE_LISTS.en, from))}
         locale={locale}
         startLine={replyByLine}
         endError={wrong ? W.endBeforeStart : null}
@@ -376,6 +378,7 @@ function DatesEdit(edit: EditProps) {
         <ZoneChoices
           zones={ZONES}
           value={zone}
+          list={zonesAtStart(ZONE_LISTS.en, from)}
           testID="event.edit.dates.zone"
           onPick={(one) => {
             setZone(one);

@@ -166,7 +166,7 @@ import {
 import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
-import { OfflineBand } from './OfflineBand.tsx';
+import { useOfflineBand } from './OfflineBand.tsx';
 import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { measureOfflineBand } from './measureOfflineBand.ts';
 import { sideInsets } from './bodyEdges.ts';
@@ -672,6 +672,13 @@ export function AppFrame({
   const ownTop = framed && top != null && standIn == null;
   // A body that draws its own top, as Today's cover, starts under the band, and the band under the status bar (sc-93).
   const bandOnTop = !framed && offline != null;
+  const stale = standIn == null ? offline : null;
+  const offlineBand = useOfflineBand(stale, inFront);
+  const bandExpected = stale != null;
+  const bandLayout = useMemo(
+    () => ({ measure: bandMeasure, expected: bandExpected, drawn: offlineBand.drawn }),
+    [bandMeasure, bandExpected, offlineBand.drawn],
+  );
   const underTabs =
     floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
   // A top that stays sits outside any Screen, so it and the body under it clear the side bars here, as a Screen does for Events (sc-52423).
@@ -807,7 +814,7 @@ export function AppFrame({
                       )
                     }
                   >
-                    <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
+                    {offlineBand.band}
                   </View>
                   {inEvent != null &&
                     inEvent.bare !== true &&
@@ -870,7 +877,7 @@ export function AppFrame({
                                                     >
                                                       <PausedCard.Provider value={pausedCard}>
                                                         <OfflineBandMeasure.Provider
-                                                          value={bandMeasure}
+                                                          value={bandLayout}
                                                         >
                                                           {children}
                                                         </OfflineBandMeasure.Provider>

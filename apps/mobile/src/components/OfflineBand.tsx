@@ -35,6 +35,10 @@ const WORDS_SIZE = 15;
 
 /** Under the header, across the whole column; announced as it appears and after an unanswered Try again (sc-22586), only from the screen in front (sc-27086). */
 export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: boolean }) {
+  return useOfflineBand(stale, inFront).band;
+}
+
+export function useOfflineBand(stale: Stale | null, inFront: boolean) {
   const { t } = useTranslation();
   const { kind } = useLayout();
   const { fontScale } = useWindowDimensions();
@@ -85,7 +89,7 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
   const placed = at == null ? null : (measuredNow ?? lastPlaced);
   if (JSON.stringify(placed) !== JSON.stringify(lastPlaced)) setLastPlaced(placed);
 
-  if (stale == null) return null;
+  if (stale == null) return { band: null, drawn: false };
 
   const line = drawnLine(
     TITLE_LINE,
@@ -93,7 +97,7 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
     Platform.OS === 'android' ? PixelRatio.get() : null,
   );
 
-  return (
+  const content = (
     <View onLayout={(event) => setBand(event.nativeEvent.layout.width)}>
       <MeasuredWords
         words={wordsToFit}
@@ -171,6 +175,8 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
       )}
     </View>
   );
+
+  return { band: content, drawn: placed != null };
 }
 
 const styles = StyleSheet.create({

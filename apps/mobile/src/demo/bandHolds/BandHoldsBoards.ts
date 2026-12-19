@@ -13,7 +13,7 @@ export const BAND_HOLDS_BOARDS: readonly BandHoldsBoard[] = [
   },
   {
     title: 'Settings › Members › Priya · Remove from Ire Events…',
-    what: 'The same on a member’s page, from Remove',
+    what: 'The same on a member’s page, from Remove. Upright, where the page is too short to scroll, it starts below the band instead: ‹ Members and the bell stay clear and work, Remove moves down with the page, and all of it goes back as the band goes',
     href: '/demo/settings/members?state=priya&reach=on',
   },
   {

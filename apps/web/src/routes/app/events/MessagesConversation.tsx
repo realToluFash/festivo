@@ -8,6 +8,7 @@ import {
   type PickableGuest,
 } from '@soirely/api-client';
 import {
+  answerNoticeAlternatives,
   answerNoticeRefusal,
   conversationContact,
   type ConversationSenderChoice,
@@ -307,7 +308,7 @@ export function ConversationPane({
       )}
       {picking && conversation.senderId != null && (
         <WhoIsThis
-          sender={name}
+          conversationName={name}
           email={conversation.address ?? null}
           guests={desk.guests ?? []}
           onCancel={() => {
@@ -326,8 +327,8 @@ export function ConversationPane({
       )}
       {changing && latestId != null && (
         <WhoIsThis
-          sender={moved?.address ?? name}
-          guestName={name}
+          conversationName={name}
+          movingAddress={conversationContact(moved?.address)}
           senders={senders}
           latestId={latestId}
           guests={(desk.guests ?? []).filter((guest) => guest.id !== conversation.guestId)}
@@ -553,13 +554,6 @@ function deliveryWords(
 
 type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'checked'; check: AnswerCheck };
 
-const NOTICE_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
-const TOLD_COUNT = {
-  email: 'toldByEmail',
-  sms: 'toldByTexts',
-  whatsapp: 'toldByWhatsApp',
-} as const;
-
 /** The answer box: the line that says how Soirely tells them, what the notice costs, why a channel can't carry it, and Send. */
 function AnswerBox({
   desk,
@@ -598,6 +592,7 @@ function AnswerBox({
       (found) => {
         if (!current) return;
         setCheck({ kind: 'checked', check: found });
+        setAlternatives(null);
         if (
           found.textsHeld === 0 &&
           found.whatsAppHeld === 0 &&
@@ -605,23 +600,11 @@ function AnswerBox({
         )
           return;
 
-        const remaining = NOTICE_CHANNELS.filter((channel) => !found.channels.includes(channel));
-        if (remaining.length === 0) {
-          setAlternatives([]);
-          return;
-        }
-
-        api.answerCheck(eventId, guestId, remaining).then(
-          (other) => {
-            if (current)
-              setAlternatives(
-                remaining.filter(
-                  (channel) =>
-                    other[TOLD_COUNT[channel]] > 0 &&
-                    (channel !== 'sms' || other.textsWaiting + other.textsHeld === 0) &&
-                    (channel !== 'whatsapp' || other.whatsAppWaiting + other.whatsAppHeld === 0),
-                ),
-              );
+        answerNoticeAlternatives(found.channels, (channel) =>
+          api.answerCheck(eventId, guestId, [channel]),
+        ).then(
+          (available) => {
+            if (current) setAlternatives(available);
           },
           () => {},
         );
@@ -816,7 +799,7 @@ function AnswerBox({
         </p>
       )}
       {!off && held && checked != null && (
-        <>
+        <div className="mg-answer-wait">
           <p className="mg-answer-waits">
             <Glyph name="clock" size={15} weight={2.2} />
             {checked.whatsAppHeld > 0
@@ -831,7 +814,7 @@ function AnswerBox({
           />
           {alternatives != null && alternatives.length > 0 && (
             <div className="mg-answer-others">
-              <p>{t('eventMessages.tellNowBy')}</p>
+              <p>{t('eventMessages.orTellNowBy')}</p>
               {alternatives.map((channel) => (
                 <button
                   key={channel}
@@ -844,7 +827,7 @@ function AnswerBox({
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
       {failed != null && (
         <MessagesFailureAlert className="mg-answer-failed">{failed}</MessagesFailureAlert>
@@ -882,9 +865,9 @@ function AnswerBox({
 
 /** Choose the guest: the event's guests, the sender under the title, and This is {guest}. */
 function WhoIsThis({
-  sender,
+  conversationName,
   email,
-  guestName,
+  movingAddress,
   senders = [],
   latestId,
   guests,
@@ -892,9 +875,9 @@ function WhoIsThis({
   save,
   onSaved,
 }: {
-  sender: string;
+  conversationName: string;
   email?: string | null;
-  guestName?: string;
+  movingAddress?: string | null;
   senders?: readonly ConversationSenderChoice[];
   latestId?: string;
   guests: readonly PickableGuest[];
@@ -914,6 +897,7 @@ function WhoIsThis({
   const [senderId, setSenderId] = useState(latestId);
   const moving = senders.find((one) => one.senderId === senderId);
   const several = senders.length > 1;
+  const addressLine = latestId == null ? conversationName : movingAddress;
   const hint =
     picked == null
       ? null
@@ -977,9 +961,9 @@ function WhoIsThis({
               </label>
             ))}
           </fieldset>
-        ) : (
-          <p className="mg-pick-sender">{sender}</p>
-        )}
+        ) : addressLine != null ? (
+          <p className="mg-pick-sender">{addressLine}</p>
+        ) : null}
         <label className="mg-search">
           <Glyph name="search" size={16} />
           <input
@@ -1016,8 +1000,8 @@ function WhoIsThis({
           <MessagesActionFailure
             action={
               latestId == null
-                ? { kind: 'choose', address: sender }
-                : { kind: 'change', name: guestName ?? sender }
+                ? { kind: 'choose', address: conversationName }
+                : { kind: 'change', name: conversationName }
             }
             failure={failed}
           />

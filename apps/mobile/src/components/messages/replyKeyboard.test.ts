@@ -10,12 +10,17 @@ describe('The Messages guest reply with the keyboard open', () => {
       conversation.indexOf('</KeysClear>'),
     );
 
-    const transcript = pane.slice(pane.indexOf('<ScrollView'), pane.indexOf('</ScrollView>'));
-    const footer = pane.slice(pane.indexOf('</ScrollView>'));
+    const transcript = pane.slice(
+      pane.indexOf('<ConversationScroll'),
+      pane.indexOf('</ConversationScroll>'),
+    );
 
-    expect(transcript).toContain('keyboardShouldPersistTaps="handled"');
+    expect(pane).toContain('marginBottom: Math.max(insets.bottom, tokens.spaceLg)');
+    expect(transcript).toContain('reply={reply}');
     expect(transcript).toContain('<NoticeStatus');
-    expect(footer).toContain('<ReplyComposer');
+    expect(conversation).toMatch(
+      /const reply\s*=[\s\S]*?<ReplyComposer[\s\S]*?return \(\s*<KeysClear/u,
+    );
   });
 
   it('dismisses the answer keyboard before opening Change guest', () => {

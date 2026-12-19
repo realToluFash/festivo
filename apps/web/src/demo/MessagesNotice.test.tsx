@@ -120,6 +120,31 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     ).toBeDefined();
   });
 
+  it(
+    'offers SMS when their email is unsubscribed and their number never stopped',
+    SLOW,
+    async () => {
+      await messages('noticeUnsubscribedSms');
+
+      expect(
+        screen.getByText(
+          'Your answer goes on Kwame Mensah’s page. Soirely cannot tell them by email.',
+        ),
+      ).toBeDefined();
+      expect(screen.getByText('Unsubscribed')).toBeDefined();
+      expect(screen.queryByText(/No other channel can tell them now/)).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Tell them now by SMS' }));
+
+      expect(
+        screen.getByText('Your answer goes on Kwame Mensah’s page. Soirely tells them by SMS.'),
+      ).toBeDefined();
+      expect(
+        screen.getByText('This text uses 9 credits. Credits after sending: 1,491.'),
+      ).toBeDefined();
+    },
+  );
+
   it('marks a stop with its time, and a stopped number’s reason by Intl', SLOW, async () => {
     await messages('noticeStopped');
     const log = screen.getByRole('log', { name: 'Kwame Mensah' });
@@ -325,7 +350,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
     expect(
       within(picker).getByText(
-        'Messages from +44 7700 900412, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+        'Existing and future messages from +44 7700 900412 will move to Kwame Mensah in this event. The guest’s contact details stay the same.',
       ),
     ).toBeDefined();
   });
@@ -383,6 +408,47 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
   });
 
   it(
+    'times neither the email nor the SMS sender, told apart by channel, without addresses',
+    SLOW,
+    async () => {
+      await messages('severalSendersTimed');
+      fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+      const which = within(screen.getByRole('dialog', { name: 'Who is this?' })).getByRole(
+        'group',
+        { name: 'Which sender?' },
+      );
+
+      expect(within(which).getByText('Email address')).toBeDefined();
+      expect(within(which).getByText('Email · matched by hand')).toBeDefined();
+      expect(within(which).getByText('Phone number')).toBeDefined();
+      expect(within(which).getByText('SMS · shared by 2 guests')).toBeDefined();
+      expect(which.textContent).not.toMatch(/last message at/);
+      expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com|\+44 7700 900412/);
+    },
+  );
+
+  it(
+    'numbers alike SMS senders and times only the one with a last message, without addresses',
+    SLOW,
+    async () => {
+      await messages('severalSendersAlikeUntimed');
+      fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+      const which = within(screen.getByRole('dialog', { name: 'Who is this?' })).getByRole(
+        'group',
+        { name: 'Which sender?' },
+      );
+
+      expect(within(which).getByText('Phone number 1')).toBeDefined();
+      expect(
+        within(which).getByText('SMS · shared by 2 guests · last message at 09:14'),
+      ).toBeDefined();
+      expect(within(which).getByText('Phone number 2')).toBeDefined();
+      expect(within(which).getByText('SMS · shared by 2 guests')).toBeDefined();
+      expect(document.body.textContent).not.toMatch(/\+44 7700 900412/);
+    },
+  );
+
+  it(
     'matches the unknown sender without showing an address to a member without guests.manage',
     SLOW,
     async () => {
@@ -394,7 +460,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       expect(within(picker).getAllByRole('radio')).toHaveLength(3);
       expect(
         within(picker).getByText(
-          'Later emails from this sender land on Camille Dubois in this event. Their own contact details don’t change.',
+          'Future emails from this sender will go to Camille Dubois’s conversation in this event. The guest’s contact details stay the same.',
         ),
       ).toBeDefined();
       expect(picker.textContent).not.toMatch(/@|\+234|No email/u);
@@ -472,7 +538,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       await messages(state);
       const log = screen.getByRole('log', { name: 'Marta Silva' });
 
-      expect(within(log).getByText('On the guest’s page')).toBeDefined();
+      expect(within(log).getAllByText('On the guest’s page')).toHaveLength(2);
       expect(screen.queryByRole('button', { name: 'Mark as waiting' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Mark as done' })).toBeNull();
       expect(screen.getByRole('button', { name: 'More actions' })).toBeDefined();
@@ -559,4 +625,19 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       expect(head.querySelector('.mg-head-words p')?.textContent).toBe(contact);
     }
   });
+
+  it.each([
+    ['noticeUnsubscribedSms', 'Kwame Mensah', 'kwame.mensah@gmail.com'],
+    ['unnamedRefused', 'Unnamed guest', 'valentina.r@gmail.com'],
+  ] as const)(
+    'heads the %s state with the guest’s one contact (QA #187747)',
+    async (state, name, contact) => {
+      await messages(state);
+      const heading = await screen.findByRole('heading', { level: 2, name }, WAIT);
+      const head = heading.closest('.mg-head') as HTMLElement;
+
+      expect(head.querySelector('.mg-head-words p')?.textContent).toBe(contact);
+    },
+    SLOW.timeout,
+  );
 });

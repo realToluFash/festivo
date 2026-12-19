@@ -4421,6 +4421,10 @@
     "saving": "Guardando…",
     "saved": "Cambios guardados",
     "notSaved": "No se ha guardado. No se ha cambiado nada. Vuelva a intentarlo.",
+    "staleRefresh": {
+      "loading": "No se han guardado los cambios. Cargando la última versión de la ficha.",
+      "failedLine": "Sus cambios siguen en el formulario. Podrá pulsar «Guardar» cuando se cargue la última versión."
+    },
     "erasureRecovery": {
       "conflictLine": "«Usar la guardada» pone la versión guardada de los campos indicados en el formulario. «Mantener la mía» conserva su versión. Sus demás cambios siguen en el formulario. Para guardar los cambios, pulse «Guardar».",
       "loading": "No se han guardado los cambios. Se han borrado los datos de un acompañante mientras editaba la ficha. Cargando la última versión.",
@@ -9125,6 +9129,7 @@
     "noticeTextUses_other": "Este SMS usa {{count, number}} créditos.",
     "noticeTextUses_many": "Este SMS usa {{count, number}} de créditos.",
     "tellNowBy": "Avisar ahora por:",
+    "orTellNowBy": "O avisar ahora por:",
     "tellNowAs": "Avisar ahora por {{channel}}",
     "noOtherChannel": "No hay otro canal para avisar ahora. El invitado verá su respuesta la próxima vez que abra su página.",
     "whatsAppWaitsUntil": "El mensaje de WhatsApp se enviará a las {{time}}, hora local del invitado.",

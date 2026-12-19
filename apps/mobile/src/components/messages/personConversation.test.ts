@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+import { conversationContact } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 describe('person conversations', () => {
@@ -22,4 +23,24 @@ describe('person conversations', () => {
       /<WhereMark\s+where=\{\s*item\.type === 'answer'\s*\? 'page'\s*:\s*item\.channel === 'whatsapp'\s*\? 'wa'\s*:\s*item\.channel\s*\}[\s\S]*?\/>[\s\S]*?channelWord\(item\.channel, t\)/,
     );
   });
+
+  it.each([
+    { address: '+447700900412', line: '+44 7700 900412' },
+    { address: null, line: null },
+  ])(
+    'shows the Change guest sender line only for a visible number ($address)',
+    ({ address, line }) => {
+      const page = readFileSync(new URL('./PersonConversation.tsx', import.meta.url), 'utf8');
+      const picker = page.slice(page.indexOf('<MatchGuest'), page.indexOf('function MatchGuest'));
+      const body = page.slice(page.indexOf('function MatchGuest'));
+
+      expect(picker).toMatch(
+        /address=\{sender \? name : conversationContact\(moved\?\.address\)\}/,
+      );
+      expect(body).toMatch(
+        /address != null \? \(\s*<Text[^>]*>\s*\{address\}\s*<\/Text>\s*\) : null/,
+      );
+      expect(conversationContact(address)).toBe(line);
+    },
+  );
 });

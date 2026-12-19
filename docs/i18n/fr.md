@@ -175,6 +175,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Date limite pour garder le forfait Agency** (sc-191450). Dans la confirmation du
+  passage à Solo et sous Votre forfait, écrire « avant le {{at}} » lorsque la date
+  longue commence par le jour du mois, comme « avant le 18 janvier 2027, 14:01 GMT ».
+
 - **Rappels de réponse par WhatsApp** (sc-187570, sc-181859). À la vérification de l’envoi,
   « Envoyer aussi les rappels de réponse par WhatsApp ». L’estimation mentionne WhatsApp même
   si la case est déjà cochée. Dans Messages automatiques, « Aussi par WhatsApp » reprend

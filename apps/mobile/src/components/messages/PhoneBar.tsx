@@ -1,10 +1,12 @@
 import { type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { tokens } from '../../theme/tokens.ts';
 import { Back } from '../SettingsParts.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
-import { barTitlePlace, titleUnderBar } from './barTitlePlace.ts';
+import { actionBesideBack, barTitlePlace, nameUnderBar } from './barTitlePlace.ts';
+import { tokens } from '../../theme/tokens.ts';
+
+const BAR_INSET = 14;
 
 export function PhoneBar({
   title,
@@ -43,8 +45,17 @@ export function PhoneBar({
     action != null,
     tokens.spaceXl,
   );
-  const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl);
-  const moveAction = place.moved || under;
+  const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null);
+  const keepsBar =
+    under && action != null && actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null);
+  const besideAction = wrapTitle && !under && place.moved;
+  const moveAction = under ? !keepsBar : place.moved && !besideAction;
+  const titleRight =
+    startTitle && action == null
+      ? tokens.spaceXl
+      : besideAction
+        ? sides.right + tokens.spaceXl
+        : place.right;
 
   useEffect(() => () => onBottom?.(null), [onBottom]);
   const back = (
@@ -59,7 +70,7 @@ export function PhoneBar({
       style={[
         styles.title,
         (startTitle || !place.centred) && styles.titleStart,
-        { left: place.left, right: startTitle && action == null ? tokens.spaceXl : place.right },
+        { left: place.left, right: titleRight },
       ]}
       pointerEvents="none"
     >
@@ -73,7 +84,7 @@ export function PhoneBar({
     action == null ? null : (
       <View
         onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
-        style={place.moved && !under ? styles.movedRight : undefined}
+        style={moveAction && !under ? styles.movedRight : undefined}
       >
         {action}
       </View>
@@ -110,7 +121,7 @@ export function PhoneBar({
         {!moveAction && right}
       </View>
       {below}
-      {(detail != null || detailActions || moveAction) && (
+      {(detail != null || detailActions || moveAction || under) && (
         <View style={[styles.detail, under && styles.detailUnder]}>
           {under && (
             <Text ref={headRef} size={17} weight="bold" wholeLines={1.3} accessibilityRole="header">
@@ -118,10 +129,10 @@ export function PhoneBar({
             </Text>
           )}
           {detail}
-          {(detailActions || (under && right)) && (
+          {(detailActions || (under && moveAction && right)) && (
             <View style={styles.detailActions}>
               {detailActions}
-              {under && right}
+              {under && moveAction && right}
             </View>
           )}
           {!under && moveAction && right}
@@ -136,7 +147,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: BAR_INSET,
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
   },

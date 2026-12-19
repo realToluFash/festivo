@@ -7,7 +7,6 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { atWideWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
-import { renewalCutoffText } from './renewal.ts';
 
 vi.mock('../../../paddle.ts', () => ({ openHostedCheckout: vi.fn(async () => undefined) }));
 
@@ -111,7 +110,7 @@ const COMPARISON = {
 
 function answering(
   plan: unknown,
-  more: Record<string, (url: URL, init?: RequestInit) => Response> = {},
+  more: Record<string, (url: URL, init?: RequestInit) => Response | Promise<Response>> = {},
 ) {
   const sent: string[] = [];
 
@@ -141,6 +140,13 @@ function open(search = '') {
 }
 
 const button = (name: string | RegExp) => screen.queryByRole('button', { name });
+
+function browserIn(timeZone: string | null): void {
+  const options = Intl.DateTimeFormat().resolvedOptions();
+  if (timeZone == null) Reflect.deleteProperty(options, 'timeZone');
+  else options.timeZone = timeZone;
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue(options);
+}
 
 beforeEach(() => {
   atWideWidth();
@@ -529,6 +535,7 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
   it('submits the displayed terms again only after the owner accepts the revised quote', async () => {
     signedIn();
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+    browserIn('Pacific/Auckland');
     vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-17T09:00:00Z'));
     const quote = {
       due: 3600,
@@ -564,14 +571,14 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Move to Agency…' }));
     const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
     expect(
-      await within(ask).findByText('Next payment 17 December 2027: £990 a year.'),
+      await within(ask).findByText('Next payment 18 December 2027: £990 a year.'),
     ).toBeTruthy();
     fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
     expect(await within(ask).findByText('Due today went from £36 to £35.40.')).toBeTruthy();
     expect(
-      within(ask).getByText('The next payment date changed (17 December 2027 → 17 January 2028).'),
+      within(ask).getByText('The next payment date changed (18 December 2027 → 18 January 2028).'),
     ).toBeTruthy();
-    expect(within(ask).getByText('Next payment 17 January 2028: £990 a year.')).toBeTruthy();
+    expect(within(ask).getByText('Next payment 18 January 2028: £990 a year.')).toBeTruthy();
     expect(confirm).toHaveBeenCalledTimes(1);
     fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
     expect(await within(ask).findByText(/^We could not confirm the exact amount/u)).toBeTruthy();
@@ -629,6 +636,26 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
     },
   );
 
+  it('names the current plan while cancellation details are loading', async () => {
+    signedIn();
+    let answer: (response: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    answering(SOLO, { 'GET plans': () => pending });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel plan…' }));
+
+    const ask = within(screen.getByRole('alertdialog', { name: 'Cancel Solo?' }));
+    expect(ask.getByText(/stays on Solo until .* then moves to Free/u)).toBeTruthy();
+    expect(ask.getByRole('button', { name: 'Keep Solo' })).toBeTruthy();
+    const submit = ask.getByRole('button', { name: 'Cancel plan' });
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
+
+    answer(json(SOLO_COMPARISON));
+    await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
+  });
+
   it.each(['your plan', 'compare plans'])(
     'refreshes and restores focus after a late cancellation from %s',
     async (from) => {
@@ -651,8 +678,11 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
           name: from === 'compare plans' ? 'Downgrade…' : 'Cancel plan…',
         }),
       );
-      const ask = await screen.findByRole('alertdialog');
+      const ask = await screen.findByRole('alertdialog', {
+        name: from === 'compare plans' ? 'Downgrade to Free?' : 'Cancel Solo?',
+      });
       expect(within(ask).getByText(/Wednesday, Dec 2/u)).toBeTruthy();
+      expect(within(ask).getByRole('button', { name: 'Keep Solo' })).toBeTruthy();
       const submit = within(ask).getByRole('button', {
         name: from === 'compare plans' ? 'Downgrade' : 'Cancel plan',
       });
@@ -679,36 +709,28 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
   );
 });
 
-describe('Solo and Agency move dates (sc-188570)', () => {
-  const periodEnd = '2026-12-13T09:14:00Z';
+describe('Solo and Agency move dates (sc-191451)', () => {
+  const periodEnd = '2027-01-18T11:15:00Z';
   const agency = { ...SOLO, plan: 'agency', periodEnd, timeZone: 'Europe/London' };
   const scheduled = { ...agency, scheduled: { plan: 'solo', at: periodEnd } };
-  const moving = 'Moving to Solo on 13 December 2026.';
+  const moving = 'Moving to Solo on 19 January 2027.';
 
   beforeEach(() => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
   });
 
   it.each([
-    ['en-GB', '13 December 2026'],
-    ['es-ES', '13 de diciembre de 2026'],
-    ['fr-FR', '13 décembre 2026'],
-    ['pt-PT', '13 de dezembro de 2026'],
+    ['en-GB', '19 January 2027'],
+    ['es-ES', '19 de enero de 2027'],
+    ['fr-FR', '19 janvier 2027'],
+    ['pt-PT', '19 de janeiro de 2027'],
   ])('uses the CLDR long date for %s', (locale, expected) => {
-    expect(formatLongDate(periodEnd, locale, 'Europe/London')).toBe(expected);
-  });
-
-  it('shows the cutoff in the viewer’s zone across a midnight boundary', () => {
-    expect(renewalCutoffText(periodEnd, 'en-GB', 'Europe/London')).toBe(
-      '13 December 2026, 08:44 GMT',
-    );
-    expect(renewalCutoffText('2026-12-14T00:14:00Z', 'en-GB', 'America/New_York')).toBe(
-      '13 December 2026, 18:44 GMT-5',
-    );
+    expect(formatLongDate(periodEnd, locale, 'Pacific/Auckland')).toBe(expected);
   });
 
   it('shows the long effective date before and after a late yearly downgrade', async () => {
     signedIn();
+    browserIn('Pacific/Auckland');
     const comparison = {
       ...SOLO_COMPARISON,
       current: 'agency',
@@ -726,66 +748,77 @@ describe('Solo and Agency move dates (sc-188570)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Downgrade…' }));
     const ask = within(await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' }));
     expect(
-      ask.getByText(/stays on Agency until 13 December 2026, then moves to Solo/u),
+      ask.getByText(/stays on Agency until 19 January 2027, then moves to Solo/u),
     ).toBeTruthy();
-    expect(ask.getByText(/acting before 13 December 2026, \d{2}:\d{2}/u)).toBeTruthy();
+    expect(ask.getByText(/acting before 18 January 2027, 23:45 GMT\+13/u)).toBeTruthy();
     fireEvent.click(ask.getByRole('button', { name: 'Downgrade' }));
-    expect(await ask.findByText(/will renew on Agency on 13 December 2026/u)).toBeTruthy();
+    expect(await ask.findByText(/will renew on Agency on 19 January 2027/u)).toBeTruthy();
   });
 
   it('keeps the scheduled date when Keep Agency is refused', async () => {
     signedIn();
+    browserIn('Pacific/Auckland');
     answering(scheduled, { 'DELETE scheduled-change': () => json(LOCKED, 409) });
     open();
     expect(await screen.findByText(moving)).toBeTruthy();
     expect(
-      screen.getByText(/To keep Agency, act before 13 December 2026, \d{2}:\d{2}/u),
+      screen.getByText('To keep Agency, act before 18 January 2027, 23:45 GMT+13.'),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Keep Agency' }));
     expect(
-      await screen.findByText(/It is too late to keep Agency.*13 December 2026\./u),
+      await screen.findByText(/It is too late to keep Agency.*19 January 2027\./u),
     ).toBeTruthy();
     expect(screen.getByText(moving)).toBeTruthy();
   });
 
-  it('shows the same billing date before and after scheduling across midnight', async () => {
-    signedIn();
-    const ends = '2026-12-13T00:14:00Z';
-    const viewerReadsDecember13 = new Date(ends).getDate() === 13;
-    const timeZone = viewerReadsDecember13 ? 'America/New_York' : 'Europe/London';
-    const date = viewerReadsDecember13 ? '12 December 2026' : '13 December 2026';
-    const plan = { ...agency, periodEnd: ends, timeZone };
-    let moved = false;
-    answering(plan, {
-      'GET plan': () => json(moved ? { ...plan, scheduled: { plan: 'solo', at: ends } } : plan),
-      'GET plans': () =>
-        json({
-          ...SOLO_COMPARISON,
-          current: 'agency',
-          plans: [{ ...SOLO_COMPARISON.plans[1], plan: 'solo', step: 'downgrade' }],
+  it.each([
+    ['Pacific/Auckland', '19 January 2027', '19 January 2027, 03:01 GMT+13'],
+    ['America/New_York', '18 January 2027', '18 January 2027, 09:01 GMT-5'],
+    [null, '18 January 2027', '18 January 2027, 14:01 UTC'],
+  ])(
+    'shows the same move and cutoff dates before and after scheduling in %s',
+    async (zone, date, cutoff) => {
+      signedIn();
+      browserIn(zone);
+      const ends = '2027-01-18T14:31:00Z';
+      const plan = { ...agency, periodEnd: ends };
+      let moved = false;
+      answering(plan, {
+        'GET plan': () => json(moved ? { ...plan, scheduled: { plan: 'solo', at: ends } } : plan),
+        'GET plans': () =>
+          json({
+            ...SOLO_COMPARISON,
+            current: 'agency',
+            plans: [{ ...SOLO_COMPARISON.plans[1], plan: 'solo', step: 'downgrade' }],
+          }),
+        'PUT scheduled-change': () => {
+          moved = true;
+
+          return json({ ...plan, scheduled: { plan: 'solo', at: ends } });
+        },
+      });
+      open('?plans=compare');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Downgrade…' }));
+      const ask = within(await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' }));
+      expect(
+        ask.getByText(`Ìrè Events stays on Agency until ${date}, then moves to Solo.`, {
+          exact: false,
         }),
-      'PUT scheduled-change': () => {
-        moved = true;
-
-        return json({ ...plan, scheduled: { plan: 'solo', at: ends } });
-      },
-    });
-    open('?plans=compare');
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Downgrade…' }));
-    const ask = within(await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' }));
-    expect(
-      ask.getByText(`Ìrè Events stays on Agency until ${date}, then moves to Solo.`, {
-        exact: false,
-      }),
-    ).toBeTruthy();
-    fireEvent.click(ask.getByRole('button', { name: 'Downgrade' }));
-    expect(await screen.findByText(`Moving to Solo on ${date}.`)).toBeTruthy();
-  });
+      ).toBeTruthy();
+      expect(
+        ask.getByText(`If you change your mind, you can keep Agency by acting before ${cutoff}.`),
+      ).toBeTruthy();
+      fireEvent.click(ask.getByRole('button', { name: 'Downgrade' }));
+      expect(await screen.findByText(`Moving to Solo on ${date}.`)).toBeTruthy();
+      expect(screen.getByText(`To keep Agency, act before ${cutoff}.`)).toBeTruthy();
+    },
+  );
 
   it.each([true, false])(
     'shows only the allowed dates during renewal (manages: %s)',
     async (manages) => {
+      browserIn('Pacific/Auckland');
       signedIn(
         manages ? OWNER_PERMISSIONS : OWNER_PERMISSIONS.filter((one) => one !== 'billing.manage'),
       );
@@ -795,7 +828,7 @@ describe('Solo and Agency move dates (sc-188570)', () => {
 
       expect(await screen.findByText(moving)).toBeTruthy();
       const renewal =
-        'Your renewal is being processed. The move to Solo will go ahead on 13 December 2026.';
+        'Your renewal is being processed. The move to Solo will go ahead on 19 January 2027.';
       if (manages) expect(await screen.findByText(renewal)).toBeTruthy();
       else expect(screen.queryByText(renewal)).toBeNull();
       expect(screen.queryByText(/To keep Agency, act before/u)).toBeNull();

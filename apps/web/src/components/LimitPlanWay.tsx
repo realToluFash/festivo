@@ -7,7 +7,7 @@ import {
   type OwnerAsk,
   type PlanWay,
 } from '@soirely/domain';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -47,6 +47,10 @@ export function ChangePlanWay({
       onBilling={onWay}
     />
   );
+}
+
+function PlanActionLayout({ card, children }: { card: boolean; children: ReactNode }) {
+  return card ? <>{children}</> : <div className="lr-plan">{children}</div>;
 }
 
 export function PlanWallAction({
@@ -107,7 +111,7 @@ export function PlanWallAction({
     if (plan == null) return planLine;
     if (!plan.sold) {
       return (
-        <div className="lr-plan">
+        <PlanActionLayout card={card}>
           {planLine}
           <TalkToUs
             organisationId={organisation.id}
@@ -115,7 +119,7 @@ export function PlanWallAction({
             className={card ? 'desk-step' : 'button button-primary'}
             arrow={card}
           />
-        </div>
+        </PlanActionLayout>
       );
     }
     if (plan.invoiced || plan.onContract || change.payment != null) return planLine;
@@ -129,7 +133,7 @@ export function PlanWallAction({
         );
 
         return (
-          <div className="lr-plan">
+          <div className="lr-plan is-stacked">
             {planLine}
             <p className="desk-line">
               {t('planAndBilling.compare.moving', { plan: planName('free', t), date })}
@@ -156,7 +160,7 @@ export function PlanWallAction({
       };
 
       return (
-        <div className="lr-plan">
+        <PlanActionLayout card={card}>
           {planLine}
           {onBilling != null && change.renewing && (
             <p className="desk-line">{t('planAndBilling.compare.renewingLine')}</p>
@@ -178,7 +182,7 @@ export function PlanWallAction({
               </button>
             ))}
           <PlanChangeLayers organisation={organisation} plan={plan} change={change} />
-        </div>
+        </PlanActionLayout>
       );
     }
     if (plan.plan !== 'free' || plan.scheduled != null) return planLine;
@@ -206,11 +210,12 @@ export function PlanWallAction({
     };
 
     const label = t('planAndBilling.compare.buy', { plan: planName(target, t) });
+    const error = failed ? <AskAlert>{t('planAndBilling.notOpened')}</AskAlert> : null;
 
     return (
-      <div className="lr-plan">
+      <PlanActionLayout card={card}>
         {planLine}
-        {failed && <AskAlert>{t('planAndBilling.notOpened')}</AskAlert>}
+        {error}
         {card ? (
           <CardStep label={label} busy={buying} onClick={buy} />
         ) : (
@@ -224,12 +229,12 @@ export function PlanWallAction({
             <span className="button-label">{label}</span>
           </button>
         )}
-      </div>
+      </PlanActionLayout>
     );
   }
 
   return (
-    <div className="lr-plan">
+    <PlanActionLayout card={card}>
       {planLine}
       {card ? (
         <CardStep ref={changeButton} label={t('enterpriseLock.contact')} onClick={open} />
@@ -239,7 +244,7 @@ export function PlanWallAction({
         </button>
       )}
       <PlanChangeLayers organisation={organisation} plan={plan} change={change} />
-    </div>
+    </PlanActionLayout>
   );
 }
 

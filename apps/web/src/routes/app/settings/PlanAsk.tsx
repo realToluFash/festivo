@@ -15,7 +15,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { money } from './planAndBilling.ts';
 import { changeLines, longDay, planName } from './planChange.ts';
-import { isRenewalConflict, renewalCutoffText } from './renewal.ts';
+import { browserZone, isRenewalConflict, renewalCutoffText } from './renewal.ts';
 import './comparePlans.css';
 
 interface Organisation {
@@ -214,10 +214,10 @@ export function YearlyAsk({
 export function DowngradeAsk({
   organisation,
   comparison,
+  current,
   target,
   cancels,
   ends,
-  timeZone,
   interval,
   onKeep,
   onRenewing,
@@ -225,10 +225,10 @@ export function DowngradeAsk({
 }: {
   organisation: Organisation;
   comparison: PlanComparison | 'failed' | null;
+  current: Plan;
   target: Plan;
   cancels: boolean;
   ends: string;
-  timeZone: string;
   interval: 'month' | 'year' | null;
   onRenewing: () => void;
   onKeep: () => void;
@@ -240,8 +240,8 @@ export function DowngradeAsk({
   const [failed, setFailed] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const ready = comparison != null && comparison !== 'failed';
-  const current: Plan = ready ? comparison.current : 'enterprise';
   const locale = dateLocale();
+  const timeZone = browserZone();
   const date = target === 'solo' ? formatLongDate(ends, locale, timeZone) : longDay(ends, locale);
   const title = cancels
     ? t('planAndBilling.compare.askCancel', { plan: planName(current, t) })
@@ -317,7 +317,7 @@ export function DowngradeAsk({
           <p>
             {t('planAndBilling.compare.keepUntilAsk', {
               plan: planName(current, t),
-              at: renewalCutoffText(ends, locale),
+              at: renewalCutoffText(ends, locale, timeZone),
             })}
           </p>
         )}

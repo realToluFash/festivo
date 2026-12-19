@@ -111,6 +111,7 @@
     "owner_claims.who_may_stop": "Seule une personne ayant le rôle Administrateur, ou la personne propriétaire suspendue, peut arrêter cette demande.",
     "access.sign_in": "Veuillez vous connecter pour continuer.",
     "access.not_found": "Introuvable.",
+    "access.guest_page_writing_unavailable": "Vous ne pouvez pas envoyer de messages depuis cette page.",
     "access.two_factor_overdue": "Cette organisation exige la double authentification. Activez-la dans Sécurité pour poursuivre.",
     "access.provider_only_unlinked": "Cette organisation n’accepte que la connexion avec Google ou Apple. Associez l’un des deux pour pouvoir modifier quoi que ce soit.",
     "access.two_factor_required": "Cette organisation exige la double authentification pour cette action. Activez-la dans Sécurité.",

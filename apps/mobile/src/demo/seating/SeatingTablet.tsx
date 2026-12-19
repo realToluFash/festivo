@@ -1098,7 +1098,7 @@ export function SeatingTablet({
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
                 <SeatingSidePanel
                   dock={
-                    docked
+                    docks
                       ? {
                           colourField: <SectionColour m={m} go={go} />,
                           buttons: <SectionButtons m={m} go={go} />,

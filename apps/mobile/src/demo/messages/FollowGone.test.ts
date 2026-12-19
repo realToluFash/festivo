@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MESSAGES_STATES, checkOf, reduce, resultOf, startOf } from './MessagesModel.ts';
-import { followCountOf, parkingLeftOf, reachViewOf } from './Reach.ts';
+import { allFollowChip, followCountOf, parkingLeftOf, reachViewOf } from './Reach.ts';
 
 describe('a follow-up counts only guests still on the list (sc-178356)', () => {
   it('ends the states with the fewer and the nobody-left follow-ups, then their Who it reached (sc-174692)', () => {
@@ -36,6 +36,13 @@ describe('a follow-up counts only guests still on the list (sc-178356)', () => {
 
   it('counts nobody once every guest it went to has gone', () => {
     expect(followCountOf(startOf('followGone', true), 'parking')).toBe(0);
+  });
+
+  it('names all guests with no count once nobody is left (sc-191106)', () => {
+    expect(allFollowChip(followCountOf(startOf('followGone', true), 'parking'))).toBe('All guests');
+    expect(allFollowChip(followCountOf(startOf('manyNeedsYou', true), 'parking'))).toBe(
+      'All guests · 142',
+    );
   });
 
   it('says the line under the composer while all are still on the list', () => {

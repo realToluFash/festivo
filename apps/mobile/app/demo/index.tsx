@@ -18,12 +18,18 @@ import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
 import { COSTS_BOARDS } from '../../src/demo/costs/CostsModel.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
-import { REQUIRED_FIELDS_BOARDS } from '../../src/demo/requiredFields/RequiredFieldsBoards.ts';
+import {
+  FORM_ERRORS_BOARDS,
+  REQUIRED_FIELDS_BOARDS,
+} from '../../src/demo/requiredFields/RequiredFieldsBoards.ts';
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
 import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeNoteMarksBoards.ts';
+import { CONVERSATION_TEXT_SIZE_BOARDS } from '../../src/demo/conversationTextSize/ConversationTextSizeBoards.ts';
+import { MESSAGES_TEXT_SIZE_BOARDS } from '../../src/demo/messagesTextSize/MessagesTextSizeBoards.ts';
 import { GROWING_FIELD_BOARDS } from '../../src/demo/growingField/GrowingFieldBoards.ts';
+import { ORGANISATION_BAR_BOARDS } from '../../src/demo/organisationBar/OrganisationBarBoards.ts';
 import { REPEATING_LIST_BOARDS } from '../../src/demo/repeatingList/RepeatingListBoards.ts';
 import { BARS_AND_TABS_BOARDS } from '../../src/demo/barsAndTabs/BarsAndTabsBoards.ts';
 import { SHARED_SHEET_BOARDS } from '../../src/demo/sharedSheet/SharedSheetBoards.ts';
@@ -57,6 +63,7 @@ import { SEAT_STATE_NAMES, seatHref, seatStart } from '../../src/demo/assistant/
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoards.ts';
+import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
@@ -144,6 +151,7 @@ interface Board {
   title: string;
   what: string;
   href: Href;
+  testID?: string;
 }
 
 /** Every board in the design artifact, by its page, working on sample data. */
@@ -463,6 +471,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Required fields · the mark and what Save is missing (sc-190500)',
     boards: REQUIRED_FIELDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Form errors · focus on the first, each clears as it is fixed (sc-190501)',
+    boards: FORM_ERRORS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -2823,6 +2839,31 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events?state=newZoneUnlisted',
       },
       {
+        title: 'New event · New York in March',
+        what: 'New York (UTC-04:00): the offset at the start, 20 March 2027',
+        href: '/demo/events?state=newNewYork',
+      },
+      {
+        title: 'New event · New York in March · time zone list',
+        what: 'Each row’s offset at the start; change it to January for UTC-05:00',
+        href: '/demo/events?state=newNewYorkZone',
+      },
+      {
+        title: 'New event · across a clock change',
+        what: '01:30 to 03:30 on 14 March 2027: the start’s UTC-05:00',
+        href: '/demo/events?state=newClockChange',
+      },
+      {
+        title: 'New event · no start yet',
+        what: 'New York (UTC-05:00): today’s offset, as Account shows it',
+        href: '/demo/events?state=newNoStart',
+      },
+      {
+        title: 'New event · no start yet · time zone list',
+        what: 'Each row at today’s offset until a start is set',
+        href: '/demo/events?state=newNoStartZone',
+      },
+      {
         title: 'New event · offline',
         what: 'The same Not created notice',
         href: '/demo/events?state=newOffline',
@@ -3347,6 +3388,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: '190493 · App presentation uplift · A colour as the event’s cover (sc-190511) · phone, tablet portrait and landscape',
+    boards: COVER_CHOICE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
     page: 'Automatic messages with the copy cut: one line each, the rest in an info tip (sc-190495) · phone, tablet portrait and landscape',
     boards: COPY_CUT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -3359,6 +3408,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'One shared repeating list: Hosted by and Companions (sc-190504) · phone, tablet portrait and landscape',
     boards: REPEATING_LIST_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Your organisation’s bar names the step, Sign out at its right (sc-190530) · phone, tablet portrait and landscape',
+    boards: ORGANISATION_BAR_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -3391,6 +3448,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'A change note’s delivery marks beside their words when they wrap (sc-189078)',
     boards: CHANGE_NOTE_MARKS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'A guest conversation at the largest text sizes (sc-191235)',
+    boards: CONVERSATION_TEXT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Messages at the largest text sizes: every guest’s row in reach (sc-193351)',
+    boards: MESSAGES_TEXT_SIZE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -3492,10 +3565,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   },
   {
     page: 'Staffing · one person’s own link, Share link first (sc-3912, sc-77903) · phone, tablet portrait and landscape',
-    boards: [...STAFF_LINK_BOARDS, ...STAFF_TEXT_BOARDS].map(({ title, what, href }) => ({
+    boards: [...STAFF_LINK_BOARDS, ...STAFF_TEXT_BOARDS].map(({ title, what, href, state }) => ({
       title,
       what,
       href: href as Href,
+      testID: `demo.board.staff-link.${state}`,
     })),
   },
   {
@@ -4134,7 +4208,7 @@ export default function DemoHome() {
           <View style={styles.list}>
             {boards.map((board, index) => (
               <Pressable
-                key={board.title}
+                key={JSON.stringify([board.title, board.href])}
                 style={({ pressed }) => [
                   styles.row,
                   index > 0 && styles.divided,
@@ -4143,7 +4217,7 @@ export default function DemoHome() {
                 onPress={() => router.push(board.href)}
                 accessibilityRole="button"
                 accessibilityLabel={`${board.title}. ${board.what}`}
-                testID={`demo.board.${board.title}`}
+                testID={board.testID ?? `demo.board.${board.title}`}
               >
                 <View style={styles.words}>
                   <Text size={tokens.typeRowTitle.size} weight="semibold" accessible={false}>

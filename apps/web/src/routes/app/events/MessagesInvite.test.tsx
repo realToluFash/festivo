@@ -1344,6 +1344,21 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
   });
 
+  it('shows only Reached for an invitation guest reached on their page (sc-3978)', async () => {
+    openInvitation({
+      people: 1,
+      reached: 0,
+      deliveries: [{ ...INVITED.deliveries[0], state: 'bounced' }],
+      pageSeen: { g_ada: '2030-11-10T08:24:00Z' },
+    });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    fireEvent.click(await within(log).findByRole('button', { name: 'Who it reached' }));
+    await screen.findByRole('heading', { name: 'Reached 1 of 1' });
+    expect(screen.queryByText(/now Invited/iu)).toBeNull();
+    expect(screen.queryByText(/seen by/iu)).toBeNull();
+  });
+
   it('wraps the line under Soirely’s card between words, at the right edge, in the account’s language (sc-171684)', async () => {
     const sheet = stylesheet(import.meta.dirname, 'messages.css');
 

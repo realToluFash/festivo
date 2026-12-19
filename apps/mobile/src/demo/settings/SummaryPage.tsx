@@ -1,5 +1,6 @@
-import { type ReactNode, type RefObject, useRef } from 'react';
+import { type ReactNode, type RefObject, useCallback, useMemo, useRef } from 'react';
 import {
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   ScrollView,
@@ -21,6 +22,7 @@ import { Bell, Landscape, OrgPill, PortraitTop, SettingsTabBar } from './Frame.t
 import { useWayBackToNone } from '../../components/wayBackToNone.ts';
 import { BandSlot, useBandHold } from '../../components/OfflineScrollHold.tsx';
 import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
+import { roomyScroll } from '../bandHolds/bandHold.ts';
 
 /** A section page in B, summary first: back and the bell on top, the title, then the card and the lists. Back draws no larger than the title (sc-67471). */
 export function SummaryPage({
@@ -55,24 +57,47 @@ export function SummaryPage({
   const reach = useReach();
   const fallback = useRef<ScrollViewInstance>(null);
   const scroll = scrollRef ?? fallback;
-  const hold = useBandHold(scroll);
+  const banded = band != null || reach?.band != null;
+  const phone = shell.layout === 'phone';
+  const landscape = shell.layout === 'landscape';
+  const at = useRef(0);
+  // Upright, Back and the bell lead the page; while any of their row shows, holding would cover them, so the page starts below the band (decided 19 Dec).
+  const topRowEnd = useRef<number | null>(null);
+  const topEnd = useCallback(() => (landscape ? null : topRowEnd.current), [landscape]);
+  const roomy = useMemo(
+    () => ({
+      get current() {
+        return roomyScroll(scroll, at, topEnd).current;
+      },
+    }),
+    [scroll, topEnd],
+  );
+  // Unbanded on a phone, the top inset under the status strip is padding, not page.
+  const underStrip = phone && !banded ? insets.top : 0;
+  const topRowLaid = (event: LayoutChangeEvent) => {
+    const { y, height } = event.nativeEvent.layout;
+    topRowEnd.current = y + height - underStrip;
+  };
+  const hold = useBandHold(roomy, false, banded);
   const slot =
     reach == null ? band : <BandSlot onLayout={hold.onBand}>{band ?? <ReachBand />}</BandSlot>;
-  const banded = band != null || reach?.band != null;
+  const viewportFloor = reach != null && { minHeight: hold.viewportFloor };
   const scrolled = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    at.current = event.nativeEvent.contentOffset.y;
     hold.onScroll(event);
     onScroll?.(event);
   };
 
-  if (shell.layout === 'landscape')
+  if (landscape)
     return (
       <Landscape column={column ?? shell.listColumn} band={slot}>
         <ScrollView
           ref={scroll}
+          onLayout={reach == null ? undefined : hold.onViewport}
           onScroll={scrolled}
           scrollEventThrottle={64}
           style={styles.grow}
-          contentContainerStyle={styles.pane}
+          contentContainerStyle={[styles.pane, viewportFloor]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -85,7 +110,6 @@ export function SummaryPage({
       </Landscape>
     );
 
-  const phone = shell.layout === 'phone';
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
 
   return (
@@ -95,10 +119,11 @@ export function SummaryPage({
       {slot}
       <ScrollView
         ref={scroll}
+        onLayout={reach == null ? undefined : hold.onViewport}
         onScroll={scrolled}
         scrollEventThrottle={64}
         style={styles.grow}
-        contentContainerStyle={
+        contentContainerStyle={[
           phone
             ? {
                 paddingTop: (banded ? 0 : insets.top) + tokens.spaceXxs,
@@ -109,12 +134,13 @@ export function SummaryPage({
                 paddingTop: tokens.spaceXl,
                 paddingHorizontal: tokens.space5xl,
                 paddingBottom: insets.bottom + tokens.space6xl * 2,
-              }
-        }
+              },
+          viewportFloor,
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.top}>
+        <View style={styles.top} onLayout={topRowLaid}>
           {backTo != null && (
             <TitleCap.Provider value={cap}>
               <Back {...backTo} />

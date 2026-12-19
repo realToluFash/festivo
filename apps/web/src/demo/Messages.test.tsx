@@ -80,13 +80,13 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 
-    expect(links).toHaveLength(163);
+    expect(links).toHaveLength(167);
     expect(links[0]?.getAttribute('href')).toBe(`${AT}?state=first`);
     expect(links[8]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
     expect(links.some((one) => one.getAttribute('href') === `${AT}?state=bell`)).toBe(false);
     expect(links[57]?.getAttribute('href')).toBe(`${AT}?state=tellPlace`);
-    expect(links[59]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
-    expect(links[84]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
+    expect(links[60]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
+    expect(links[85]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
   });
 
   it('is the event’s own Messages entry, with the count under it', SLOW, async () => {
@@ -129,7 +129,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(within(list()).getByRole('heading', { name: 'Done' })).toBeDefined();
       expect(
         row(
-          /^Inês Duarte, On their page · Can we bring our son\? Our sitter cancelled for Thursday\., 08:12$/,
+          /^Inês Duarte, On the guest’s page · Can we bring our son\? Our sitter cancelled for Thursday\., 08:12$/,
         ),
       ).toBeDefined();
       expect(row(/^Parking at The Landmark, .*, Not reached · 11$/)).toBeDefined();
@@ -2062,7 +2062,8 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       await messages('invitedReached');
 
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 140 of 142' })).toBeDefined();
-      expect(screen.getByText('140 now Invited · 2 no email or phone')).toBeDefined();
+      expect(screen.getByText('2 no email or phone')).toBeDefined();
+      expect(screen.queryByText(/now Invited ·/u)).toBeNull();
       expect(screen.queryByText(/seen by/iu)).toBeNull();
       expect(screen.getAllByRole('button', { name: 'Copy their link' })).toHaveLength(2);
       fireEvent.click(screen.getByRole('button', { name: 'Invitation' }));
@@ -2176,6 +2177,46 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
         screen.getAllByText(/Each guest who answers gets a conversation here/),
       ).not.toHaveLength(0);
       expect(screen.queryByText(/^Pick a conversation/)).toBeNull();
+    },
+  );
+
+  it(
+    'holds only a conversation the guest started on a draft: nothing was ever sent from it (sc-3976, 14 Dec point 4)',
+    SLOW,
+    async () => {
+      await messages('closedDraftAnswer');
+
+      expect(conversations()).toHaveLength(1);
+      expect(row(/^Valentina/)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    [
+      'closedDraftAnswer',
+      /^Valentina/,
+      'This event is a draft. Make it live to write to your guests.',
+    ],
+    ['closedEnded', /^Inês/, ENDED],
+    ['closedEnded', /^Kwame/, ENDED],
+  ])(
+    'on %s, %s’s answer shows the reason as its description, and no page or delivery hint (pm, 19 Dec)',
+    SLOW,
+    async (state, name, reason) => {
+      await messages(state);
+      fireEvent.click(row(name));
+
+      const shown = screen.getByTestId('messages-answer-closed');
+      expect(shown.textContent).toBe(reason);
+      const field = screen.getByRole('textbox', { name: 'Your answer' }) as HTMLInputElement;
+      expect(field.disabled).toBe(true);
+      expect(document.getElementById(field.getAttribute('aria-describedby')!)).toBe(shown);
+      expect(
+        document.getElementById(
+          screen.getByRole('button', { name: 'Send' }).getAttribute('aria-describedby')!,
+        ),
+      ).toBe(shown);
+      expect(screen.queryByText(/goes on .*page|Soirely tells them|Soirely texts them/)).toBeNull();
     },
   );
 
@@ -2302,6 +2343,12 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect(within(list()).getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
       'false',
     );
+
+    fireEvent.click(row(/^Inês/));
+    expect(screen.queryByTestId('messages-answer-closed')).toBeNull();
+    expect(
+      screen.getByText('Your answer goes on Inês Duarte’s page. Soirely tells them by email.'),
+    ).toBeTruthy();
   });
 
   it('says who WhatsApp reaches under the ticks whenever it is ticked', SLOW, async () => {

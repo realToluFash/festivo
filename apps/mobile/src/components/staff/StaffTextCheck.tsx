@@ -165,7 +165,12 @@ export function StaffTextCheck({
         ) : (
           <>
             {!one && (
-              <Text size={tokens.typeBodyPhone.size} weight={perChannel ? 'semibold' : 'regular'}>
+              <Text
+                size={
+                  phone && perChannel ? tokens.typeTitleSection.size : tokens.typeBodyPhone.size
+                }
+                weight={perChannel ? 'semibold' : 'regular'}
+              >
                 {checkLine ?? t('staffText.checkLine')}
               </Text>
             )}

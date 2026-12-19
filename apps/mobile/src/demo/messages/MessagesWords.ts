@@ -302,7 +302,6 @@ export const say = {
     `Your message goes on their page. Soirely tells them it is there by ${channels}.`,
   tellNowAs: (channel: string) => `Tell them now by ${channel}`,
   seenAt: (time: string) => `Seen ${time}`,
-  you: (text: string) => `You: ${text}`,
   byAt: (name: string, time: string) => `${name} · ${time}`,
   toGroup: (group: string) => `To ${group}`,
   chip: (group: string, count: number) => `${group} · ${count}`,
@@ -431,7 +430,7 @@ export const say = {
   couldntMatch: (address: string) =>
     `Soirely could not match ${address} to a guest. Choose the guest to answer them.`,
   matchHint: (address: string, guest: string) =>
-    `Later emails from ${address} land on ${guest} in this event. Their own contact details don’t change.`,
+    `Future emails from ${address} will go to ${guest}’s conversation in this event. The guest’s contact details stay the same.`,
   matchedLine: (guest: string, name: string, address: string) =>
     `Matched to ${guest} by ${name}. Later emails from ${address} land here.`,
   matchedSaid: (guest: string) => `Matched to ${guest}.`,
@@ -452,7 +451,6 @@ export const say = {
   cancelledRow: (name: string, time: string) => `Cancelled by ${name} at ${time}`,
   sendAgain: (name: string) => `Send to ${name} again`,
   sentTo: (name: string) => `Sent to ${name}.`,
-  nowInvitedShort: (count: number) => `${count} now Invited`,
   inProgressCount: (count: number) => `${count} in progress`,
   andMore: (count: number) => `and ${count} more, filling in as their deliveries come back`,
   smsOff: (count: number) => `SMS is off, so ${count} more can’t be told.`,

@@ -46,12 +46,12 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
-import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
-import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx';
+import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { MiniComposer } from './Composers.tsx';
+import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
@@ -65,6 +65,7 @@ import {
   type ReachedOf,
   type RowId,
   anyOnItsWay,
+  headFixedOf,
   holding,
   badgeShown,
   checkOf,
@@ -77,6 +78,7 @@ import {
   resultOf,
   awaySaidAtOpen,
   isAway,
+  sameOpen,
   sectionsOf,
   spokenAt,
   toChip,
@@ -151,6 +153,13 @@ const CLOSED_WORDS: Record<Closed, string> = {
 
 export function badgeFor(m: Messages): AreaBadge | null {
   return badgeShown(m);
+}
+
+function litRow(m: Messages): string | null {
+  const { top, needs, scheduled, done } = sectionsOf(m);
+  const lit = [...top, ...needs, ...scheduled, ...done].find((id) => sameOpen(m, id));
+
+  return lit == null ? null : rowName(lit);
 }
 
 /** Messages B in the event: the list and a conversation pushed over it on the phone, the two side by side on the iPad. */
@@ -327,6 +336,17 @@ export function MessagesScreen({
     },
     [],
   );
+  const listPane = useRef<ScrollViewInstance>(null);
+  const startRow = useRef(litRow(m));
+  useEffect(() => {
+    const name = startRow.current;
+    if (name == null || phone) return undefined;
+    const frame = requestAnimationFrame(() =>
+      bringIntoView(refs.current[`row.${name}`], listPane.current, tokens.spaceLg, false),
+    );
+
+    return () => cancelAnimationFrame(frame);
+  }, [phone]);
   const from = (key: string) => {
     opener.current = refs.current[key] ?? null;
   };
@@ -1228,6 +1248,7 @@ export function MessagesScreen({
           {banners != null && <View style={styles.across}>{banners}</View>}
           <View style={[styles.panes, !landscape && styles.panesUp]}>
             <ScrollView
+              ref={listPane}
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
               contentContainerStyle={styles.listBody}
               showsVerticalScrollIndicator={false}
@@ -1387,6 +1408,7 @@ function PhoneConversation({
   onNavBottom: (bottom: number | null) => void;
 }) {
   const parts = partsOf(talk, open);
+  const narrow = talk.m.notice?.narrow;
   const insets = useSafeAreaInsets();
   const keysUp = useKeysUp();
   const reduced = useReducedMotion();
@@ -1404,12 +1426,18 @@ function PhoneConversation({
     kept: false,
   });
   const toEnd = parts.align === 'end';
-  // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
-  // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370).
-  const headFixed = parts.head != null && !keysUp;
   // On a phone on its side the keys leave the stream 0 high, so the whole page under the bar scrolls, the composer with
   // it. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556, #153893).
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
+  // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
+  // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
+  // a follow-up's To row, which stays pinned as in the product (sc-188197).
+  const headFixed = headFixedOf({
+    head: parts.head != null,
+    headPinned: parts.headPinned === true,
+    keysUp,
+    sideways,
+  });
   const draft = talk.m.draft;
   const refusedAt = refusedAtOf(draft);
   const [refusals, setRefusals] = useState(0);
@@ -1457,15 +1485,23 @@ function PhoneConversation({
   }, [sideways, reduced, toHeadRef, refusedRef]);
 
   return (
-    <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
+    <KeysClear
+      style={[
+        styles.fill,
+        { paddingTop: insets.top },
+        narrow != null && [styles.narrow, { width: narrow }],
+      ]}
+    >
       <PhoneBar
         title={parts.title}
         onBack={onBack}
         backLabel={backLabel}
         headRef={headRef}
+        startTitle={open.kind === 'guest'}
         wrapTitle={open.kind === 'guest'}
         testID="messages.conversation.back"
-        action={parts.right}
+        action={parts.rightBelow === true ? undefined : parts.right}
+        detailActions={parts.rightBelow === true ? parts.right : undefined}
         below={band}
         onBottom={onNavBottom}
         detail={
@@ -1522,11 +1558,12 @@ function PhoneConversation({
         </ScrollView>
         {parts.foot != null && (
           <View
-            style={
+            style={[
               keysUp
                 ? styles.footBar
-                : [styles.footFloat, { paddingBottom: insets.bottom + tokens.spaceXs }]
-            }
+                : [styles.footFloat, { paddingBottom: insets.bottom + tokens.spaceXs }],
+              open.kind === 'guest' && styles.footInStream,
+            ]}
             onLayout={(event) => {
               pageView.current.footAt = event.nativeEvent.layout.y;
               settlePage();
@@ -1559,7 +1596,7 @@ function PaneConversation({
   return (
     <KeysClear style={styles.fill}>
       {parts.bare !== true && (
-        <View style={styles.paneHead}>
+        <View style={[styles.paneHead, open.kind !== 'guest' && styles.paneHeadRule]}>
           {parts.head ?? (
             <View style={styles.paneHeadRow}>
               {parts.lead}
@@ -1630,6 +1667,12 @@ function LoadingPane() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  narrow: {
+    alignSelf: 'center',
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: tokens.colorBorder,
+  },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center', lineHeight: 14.5 * 1.45 },
@@ -1674,6 +1717,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   footFloat: { paddingHorizontal: 14, paddingTop: tokens.spaceXs },
+  footInStream: { paddingHorizontal: tokens.spaceXxl },
   phoneReached: { paddingHorizontal: tokens.spaceXxl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   beforeResend: { gap: tokens.spaceXl },
@@ -1685,11 +1729,8 @@ const styles = StyleSheet.create({
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
   pane: { flex: 1, minWidth: 0, paddingTop: 22 },
-  paneHead: {
-    paddingBottom: tokens.spaceLg,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
+  paneHead: { paddingBottom: tokens.spaceLg },
+  paneHeadRule: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },
   paneHeadRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
   paneTitle: { lineHeight: 18 * 1.25 },
   paneStream: { flexGrow: 1, gap: 14, paddingVertical: 14 },

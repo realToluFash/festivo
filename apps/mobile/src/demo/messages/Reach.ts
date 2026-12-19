@@ -255,7 +255,11 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   return { ...person, lines, fixes: [W.toldInPerson], offer: false };
 }
 
-const WHATSAPP_HELD: ReachLine = { mark: 'sending', word: say.where(CHANNEL_WORD.wa, W.held) };
+const WHATSAPP_HELD: ReachLine = {
+  mark: 'sending',
+  held: true,
+  word: say.where(CHANNEL_WORD.wa, W.held),
+};
 
 function resentLines(
   resent: readonly ChannelKey[],
@@ -672,15 +676,9 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
   const line =
     pageOnly || of === 'before'
       ? counts.join(' · ')
-      : of === 'invite'
-        ? [say.nowInvitedShort(INVITATION.reached), say.noEmailOrPhoneCount(count('none'))].join(
-            ' · ',
-          )
-        : of === 'draft'
-          ? [say.inProgressCount(count('inProgress')), say.cantBeToldCount(count('cant'))].join(
-              ' · ',
-            )
-          : counts.join(' · ');
+      : of === 'draft'
+        ? [say.inProgressCount(count('inProgress')), say.cantBeToldCount(count('cant'))].join(' · ')
+        : counts.join(' · ');
 
   return {
     of,
@@ -1048,6 +1046,11 @@ export function parkingListedOf<T extends { reached: number; of: number }>(
 /** sc-178356: the count said under a sent message's follow-up composer: Parking's guests still listed, whether or not any have gone. */
 export function followCountOf(m: Messages, key: string): number | undefined {
   return key === 'parking' ? parkingLeftOf(m) : undefined;
+}
+
+/** A follow-up to all guests: its chip with the count, or All guests alone once nobody is left (sc-191106). */
+export function allFollowChip(follow: number | undefined): string {
+  return follow === 0 ? W.allGuests : toChip('all');
 }
 
 /** Soirely's own invitation card: its title alone once nobody it went to is left (sc-174692). */

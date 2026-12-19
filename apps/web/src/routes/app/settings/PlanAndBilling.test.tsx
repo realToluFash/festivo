@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { openHostedCheckout } from '../../../paddle.ts';
@@ -564,25 +565,6 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.getByText('To change or renew the contract, talk to us.')).toBeTruthy();
   });
 
-  it('names the renewal and the contract’s end on the organisation’s day, whatever the reader’s', async () => {
-    const inHonolulu = {
-      ...PLAN,
-      periodEnd: '2026-12-02T03:00:00+00:00',
-      timeZone: 'Pacific/Honolulu',
-    };
-    signedIn();
-    answering({ plan: () => json(inHonolulu) });
-    const { unmount } = open();
-
-    expect(await screen.findByText('$249 a month, renews Dec 1, 2026')).toBeTruthy();
-    unmount();
-
-    answering({ plan: () => json({ ...inHonolulu, invoiced: true, interval: null, price: null }) });
-    open();
-
-    expect(await screen.findByText('Your contract runs until Dec 1, 2026')).toBeTruthy();
-  });
-
   it('gives the page no gutter of its own inside Settings, which has one', async () => {
     signedIn();
     answering();
@@ -983,6 +965,99 @@ describe('Plan and billing on a contract (sc-613)', () => {
     expect(
       screen.getByText('On Oct 1, 2027, Ìrè Events moves to the free plan. Nothing is deleted.'),
     ).toBeTruthy();
+  });
+});
+
+describe('Your plan period end (sc-191502)', () => {
+  const periodEnd = '2026-12-13T11:15:00Z';
+  const enterprise = { ...PLAN, periodEnd, timeZone: 'Europe/London' };
+  const agency = { ...enterprise, plan: 'agency', price: { amount: 12900, currency: 'USD' } };
+
+  function mockBrowserZone(zone: string | null): void {
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    if (zone == null) Reflect.deleteProperty(options, 'timeZone');
+    else options.timeZone = zone;
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue(options);
+  }
+
+  describe.each([
+    { zone: 'Pacific/Auckland', organisationZone: 'Europe/London', day: 14 },
+    { zone: 'Europe/London', organisationZone: 'Europe/London', day: 13 },
+    { zone: null, organisationZone: 'Europe/London', day: 13 },
+    { zone: null, organisationZone: 'Pacific/Auckland', day: 13 },
+  ])(
+    'with browser zone $zone and organisation zone $organisationZone',
+    ({ zone, organisationZone, day }) => {
+      beforeEach(() => {
+        vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+        mockBrowserZone(zone);
+      });
+
+      it('shows the Agency renewal without a move', async () => {
+        signedIn();
+        answering({ plan: () => json({ ...agency, timeZone: organisationZone }) });
+        open();
+
+        expect(await screen.findByText(`$129 a month, renews ${day} Dec 2026`)).toBeTruthy();
+      });
+
+      it('shows an Admin the same short date for renewal and the long date for the move', async () => {
+        signedIn(
+          membership({
+            role: { id: 'admin', seededAs: 'admin', name: null },
+            permissions: ['billing.read'],
+          }),
+        );
+        answering({
+          plan: () =>
+            json({
+              ...agency,
+              timeZone: organisationZone,
+              scheduled: { plan: 'solo', at: periodEnd },
+            }),
+        });
+        open();
+
+        expect(await screen.findByText(`$129 a month, renews ${day} Dec 2026`)).toBeTruthy();
+        expect(screen.getByText(`Moving to Solo on ${day} December 2026.`)).toBeTruthy();
+        expect(
+          screen.queryByRole('button', {
+            name: /Change plan|Switch to yearly|Cancel plan|Keep Agency/u,
+          }),
+        ).toBeNull();
+      });
+
+      it.each([
+        ['Your contract runs until', { invoiced: true, interval: null, price: null }],
+        ['Your Enterprise trial ends on', { trial: true, interval: null, price: null }],
+      ])('uses the local date in “%s”', async (line, plan) => {
+        signedIn();
+        answering({ plan: () => json({ ...enterprise, timeZone: organisationZone, ...plan }) });
+        open();
+
+        expect(await screen.findByText(`${line} ${day} Dec 2026`)).toBeTruthy();
+      });
+    },
+  );
+
+  it.each([
+    ['es-ES', /al mes, se renueva el 14 dic 2026$/u],
+    ['fr-FR', /par mois, renouvellement le 14 déc\. 2026$/u],
+    ['pt-BR', /por mês, renova-se a 14 de dez\. de 2026$/u],
+  ])('shows the Auckland Agency renewal in %s', async (locale, renewal) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(locale);
+    mockBrowserZone('Pacific/Auckland');
+    await i18next.changeLanguage(locale);
+
+    try {
+      signedIn();
+      answering({ plan: () => json(agency) });
+      open();
+
+      expect(await screen.findByText(renewal)).toBeTruthy();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 });
 

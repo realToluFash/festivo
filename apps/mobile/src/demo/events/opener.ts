@@ -1,4 +1,7 @@
+import type { TFunction } from 'i18next';
+
 import type { CoverLayout } from '../../components/TodayCover.tsx';
+import type { FrameIn } from '../assistant/assistantModel.ts';
 
 /** What an event's Overview was pushed over (sc-83008). Navigation state, never the API's: the app knows it from where the person tapped. */
 export const OPENERS = [
@@ -70,6 +73,35 @@ export const BACK_HREF: Record<BackScreen, string> = {
 /** The name ‹ shows for the screen behind the event: that screen's own title, or none for a screen that has no title, which reads Back (sc-108272). */
 export function backName(screen: BackScreen, words: (key: string) => string): string | null {
   return screen === 'untitled' ? null : words(BACK_KEY[screen]);
+}
+
+/** The language ‹ speaks: the demo's Spanish when chosen, else the frame's own, so a French frame names its opener in French (sc-3983, qa3's #192295). */
+export function backLanguageOf(spanish: boolean, frameIn: FrameIn): FrameIn | 'es' {
+  return spanish ? 'es' : frameIn;
+}
+
+export interface BackWords {
+  name: string | null;
+  short: string;
+  heard: string;
+}
+
+/** ‹'s name, the Back it falls to where the name will not sit whole, and what a screen reader hears. */
+export function backWordsOf(name: string | null, words: TFunction): BackWords {
+  return {
+    name,
+    short: words('frame.back'),
+    heard: name == null ? words('frame.back') : words('frame.backTo', { place: name }),
+  };
+}
+
+/** sc-3983, Clarified 18 Dec: on a phone's tab root ‹ reads Overview and opens the same event's Overview, as the product has it until sc-190507; on Overview itself, and on a tablet, ‹ is the opener's. */
+export function tabBackGoesTo(
+  tabBack: 'opener' | 'overview',
+  layout: CoverLayout,
+  at: string,
+): 'overview' | 'opener' {
+  return tabBack === 'overview' && layout === 'phone' && at !== 'overview' ? 'overview' : 'opener';
 }
 
 export interface Opened {

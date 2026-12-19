@@ -29,6 +29,7 @@ import {
   changeTitle,
   channelWord,
   chipWords,
+  closedOf,
   countOf,
   dayWords,
   draftOf,
@@ -90,6 +91,7 @@ import {
   SystemLine,
   Words,
   WhereGlyph,
+  WhyNot,
 } from './MessagesParts.tsx';
 import { ReachedView } from './MessagesReached.tsx';
 import { AutomaticSent } from './AutomaticSent.tsx';
@@ -588,7 +590,9 @@ function GuestThread({
                 />
               </>
             )}
-            {id === 'kwame' && kase == null && <SystemLine glyph="sms">{MW.cameBySms}</SystemLine>}
+            {id === 'kwame' && kase == null && closedOf(state) == null && (
+              <SystemLine glyph="sms">{MW.cameBySms}</SystemLine>
+            )}
           </>
         )}
         {kase?.extras != null && <NoticeExtras extras={kase.extras} name={name} />}
@@ -709,7 +713,10 @@ function AnswerBox({
   kase: NoticeCase | null;
   state: MessagesState | null;
 }) {
-  const { inbox, act, keys, tell, say, focus, whyOff, to } = useInbox();
+  const { inbox, act, keys, tell, say, focus, to } = useInbox();
+  const reasonId = useId();
+  const reason = closedOf(state);
+  const whyOff = reason == null ? undefined : reasonId;
   const [text, setText] = useState(typed);
   const [by, setBy] = useState<Channel>(toldBy);
   const [closed, setClosed] = useState(kase?.windowClosed === true);
@@ -785,8 +792,10 @@ function AnswerBox({
   return (
     <form className="mg-answer" onSubmit={send}>
       <StoppedAbove stop={stop} />
-      {closed && <WindowClosed again={refusal == null} />}
-      {kase?.noChannel === true ? (
+      {closed && reason == null && <WindowClosed again={refusal == null} />}
+      {reason != null ? (
+        <WhyNot id={reasonId} words={reason} testId="messages-answer-closed" />
+      ) : kase?.noChannel === true ? (
         <>
           <p className="mg-answer-line">
             <Glyph name="page" size={15} />

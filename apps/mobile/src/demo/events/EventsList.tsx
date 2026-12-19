@@ -94,11 +94,19 @@ import { Notice } from '../../components/Notice.tsx';
 import { EventsFailed } from '../../components/Events.tsx';
 import { ListTop } from '../../components/ListTop.tsx';
 import { sideInsets } from '../../components/bodyEdges.ts';
-import { OfflineBand as ProductOfflineBand } from '../../components/OfflineBand.tsx';
+import {
+  OfflineBand as ProductOfflineBand,
+  useOfflineBand,
+} from '../../components/OfflineBand.tsx';
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
-import { BandSlot, HoldsAbove, useBandHold } from '../../components/OfflineScrollHold.tsx';
-import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
+import {
+  BandSlot,
+  HoldsAbove,
+  OfflineBandMeasure,
+  useBandHold,
+} from '../../components/OfflineScrollHold.tsx';
+import { useReach } from '../bandHolds/Reach.tsx';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -392,6 +400,7 @@ export function EventsList({
       {top}
       <SearchRow
         offline={offline}
+        withBand
         field={
           <SearchField
             typed={typed}
@@ -550,13 +559,29 @@ export function ListFrame({
   const scrollRef = useRef<ScrollViewInstance>(null);
   const hold = useBandHold(scrollRef);
   const reaching = reach != null && held;
-  const offlineBand = offline != null && <OfflineBand onRetry={offline} />;
-  const band = reaching ? (
-    <BandSlot onLayout={hold.onBand}>{offlineBand || <ReachBand />}</BandSlot>
-  ) : (
-    offlineBand
+  const at = useSampleOfflineTime(OFFLINE_AS_OF);
+  const stale =
+    offline != null
+      ? { at, retry: offline, unanswered: 0 }
+      : reaching && reach.band != null
+        ? { ...reach.band, retry: reach.tryAgain }
+        : null;
+  const offlineBand = useOfflineBand(stale, true);
+  const bandExpected = stale != null;
+  const bandLayout = useMemo(
+    () => ({ expected: bandExpected, drawn: offlineBand.drawn }),
+    [bandExpected, offlineBand.drawn],
   );
-  const rows = <HoldsAbove value={reaching ? hold.onAbove : null}>{children}</HoldsAbove>;
+  const band = reaching ? (
+    <BandSlot onLayout={hold.onBand}>{offlineBand.band}</BandSlot>
+  ) : (
+    offlineBand.band
+  );
+  const rows = (
+    <OfflineBandMeasure.Provider value={bandLayout}>
+      <HoldsAbove value={reaching ? hold.onAbove : null}>{children}</HoldsAbove>
+    </OfflineBandMeasure.Provider>
+  );
   const scroll = {
     ref: scrollRef,
     onScroll: hold.onScroll,
@@ -765,6 +790,12 @@ export function OfflineBand({
   onRetry: () => void;
   at?: string;
 }) {
+  const at = useSampleOfflineTime(clock);
+
+  return <ProductOfflineBand stale={{ at, retry: onRetry, unanswered: 0 }} inFront />;
+}
+
+function useSampleOfflineTime(clock: string) {
   const [at] = useState(() => {
     const day = new Date();
     day.setHours(Number(clock.slice(0, 2)), Number(clock.slice(3)), 0, 0);
@@ -772,7 +803,7 @@ export function OfflineBand({
     return day;
   });
 
-  return <ProductOfflineBand stale={{ at, retry: onRetry, unanswered: 0 }} inFront />;
+  return at;
 }
 
 /** sc-23284: a tile that narrows Events to no event says why, as an emptied tab does; Clear stays beside the line above. */

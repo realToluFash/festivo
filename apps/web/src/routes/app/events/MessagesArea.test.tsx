@@ -8385,7 +8385,9 @@ it('moves only the chosen sender when two redacted senders are attached (sc-3976
   );
 
   fireEvent.click(await screen.findByRole('button', { name: 'Change guest' }));
-  const picker = within(screen.getByRole('dialog', { name: 'Who is this?' }));
+  const dialog = screen.getByRole('dialog', { name: 'Who is this?' });
+  const picker = within(dialog);
+  expect(dialog.querySelector('.mg-pick-sender')).toBeNull();
   const latest = picker.getByRole('radio', { name: /Email address 2/u });
   expect(latest).toHaveProperty('checked', true);
   fireEvent.click(picker.getByRole('radio', { name: /Email address 1/u }));
@@ -9032,6 +9034,29 @@ describe('Guest conversation review cases (sc-3976)', () => {
     );
   });
 
+  it.each([
+    { address: '+447700900412', line: '+44 7700 900412' },
+    { address: null, line: undefined },
+  ])('shows the sender line only for a visible number ($address)', async ({ address, line }) => {
+    openGuest(
+      {
+        [guestPath]: () =>
+          json({
+            ...guest,
+            senders: [
+              { senderId: 'inbound', channel: 'sms', address, matched: 'shared', sharedBy: 2 },
+            ],
+          }),
+        [checkPath]: () => json({ ...check, channels: [] }),
+      },
+      [],
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change guest' }));
+    const dialog = screen.getByRole('dialog', { name: 'Who is this?' });
+    expect(dialog.querySelector('.mg-pick-sender')?.textContent).toBe(line);
+  });
+
   it('keeps Change guest open with the pick when the move is unconfirmed', async () => {
     const move = 'PUT /api/events/ev_1/conversations/guest:g_1/senders/inbound';
     const requests = openGuest(
@@ -9226,10 +9251,15 @@ describe('Guest conversation review cases (sc-3976)', () => {
       ['sms'],
     );
 
-    expect(await screen.findByText(before)).toBeTruthy();
+    const notice = await screen.findByText(before);
     if (wait === 'textsHeld') {
-      expect(screen.getByRole('link', { name: 'Add credits' })).toBeTruthy();
-      expect(await screen.findByRole('button', { name: 'Email' })).toBeTruthy();
+      const panel = within(notice.closest('.mg-answer-wait') as HTMLElement);
+      expect(panel.getByRole('link', { name: 'Add credits' })).toBeTruthy();
+      expect(await panel.findByText('Or tell them now by:')).toBeTruthy();
+      expect(panel.getByRole('button', { name: 'Email' })).toBeTruthy();
+    } else {
+      expect(notice.matches('.mg-answer-quiet')).toBe(true);
+      expect(notice.querySelector('svg')).toBeTruthy();
     }
     fireEvent.change(answerField(), { target: { value: draft } });
     send();
@@ -9337,6 +9367,56 @@ describe('Guest conversation review cases (sc-3976)', () => {
       expect(screen.getAllByRole('button', { name: /^Tell them now by/u })).toEqual([alternative]);
     },
   );
+
+  it('offers SMS after an email refusal when WhatsApp would hold the notice', async () => {
+    const requests = openGuest(
+      {
+        [checkPath]: (body) => {
+          const { channels } = body as { channels?: string[] };
+          if (channels == null) {
+            return json({
+              ...check,
+              channels: ['email'],
+              cantBeTold: [
+                {
+                  guestId: guest.guestId,
+                  reasons: [{ channel: 'email', reason: 'unsubscribed' }],
+                  smsOff: true,
+                },
+              ],
+            });
+          }
+          if (channels.includes('whatsapp')) {
+            return json({ ...check, channels, whatsAppHeld: 1 });
+          }
+          return json({
+            ...check,
+            channels,
+            toldByTexts: 1,
+            credits: { used: 18, after: 82 },
+            rates: 'sms-rates',
+          });
+        },
+        [answerPath]: () => json({ id: 'answer', queued: { sms: 1 }, notSent: {} }, 202),
+      },
+      ['email'],
+    );
+
+    expect(await screen.findByText('Unsubscribed')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Tell them now by SMS' }));
+    expect(
+      await screen.findByText('This text uses 18 credits. Credits after sending: 82.'),
+    ).toBeTruthy();
+    fireEvent.change(answerField(), { target: { value: draft } });
+    send();
+    await waitFor(() =>
+      expect(requests.find(({ line }) => line === answerPath)?.body).toMatchObject({
+        message: draft,
+        channels: ['sms'],
+        rates: 'sms-rates',
+      }),
+    );
+  });
 });
 
 describe('New message opened by Send reminder (sc-3981)', () => {

@@ -83,6 +83,12 @@ describe('the opener checks on its own row and the Ask has no checking of its ow
     expect(person).not.toMatch(/setRemoving\(true\);?\s*\n\s*\}/u);
   });
 
+  it('fails the check unanswered at the band’s 20 s, never the reread under an open Ask (sc-191506)', () => {
+    expect(handover).toMatch(
+      /\(underAsk \? loading : answeredWithin\(loading, \(\) => new Error\('unanswered'\)\)\)/u,
+    );
+  });
+
   it('reads the list again in place under the Ask on the refusal', () => {
     for (const file of ['LeaveHandover.tsx', 'MemberHandover.tsx'])
       expect(read(file), file).toMatch(/setSending\('refused'\);\s*leads\.reread\(\);/u);

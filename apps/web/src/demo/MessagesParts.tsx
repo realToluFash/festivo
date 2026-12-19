@@ -334,9 +334,17 @@ export function LeadMark({ lead, size = 40 }: { lead: Lead; size?: 40 | 44 }) {
 }
 
 /** Why New is unavailable: the mark and the reason in the secondary ink, never colour alone (sc-3942). */
-export function WhyNot({ id, words }: { id?: string; words: string }) {
+export function WhyNot({
+  id,
+  words,
+  testId = 'messages-closed',
+}: {
+  id?: string;
+  words: string;
+  testId?: string;
+}) {
   return (
-    <p id={id} className="mg-why" data-testid="messages-closed">
+    <p id={id} className="mg-why" data-testid={testId}>
       <Glyph name="info" size={16} weight={2.2} />
       <span>{words}</span>
     </p>

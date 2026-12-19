@@ -1,4 +1,5 @@
 import type {
+  AnswerCheck,
   Conversation,
   ConversationItem,
   ConversationRow,
@@ -131,6 +132,44 @@ export function answerChannelWord(channel: GuestMessageChannel, t: Translate): s
   );
 }
 
+const NOTICE_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
+
+type NoticeReach = Pick<
+  AnswerCheck,
+  | 'toldByEmail'
+  | 'toldByTexts'
+  | 'toldByWhatsApp'
+  | 'textsWaiting'
+  | 'textsHeld'
+  | 'whatsAppWaiting'
+  | 'whatsAppHeld'
+>;
+
+export async function answerNoticeAlternatives(
+  channels: readonly GuestMessageChannel[],
+  check: (channel: GuestMessageChannel) => Promise<NoticeReach>,
+): Promise<GuestMessageChannel[]> {
+  const remaining = NOTICE_CHANNELS.filter((channel) => !channels.includes(channel));
+  const checked = await Promise.all(
+    remaining.map(async (channel) => {
+      const reach = await check(channel);
+      switch (channel) {
+        case 'email':
+          return reach.toldByEmail > 0 ? channel : null;
+        case 'sms':
+          return reach.toldByTexts > 0 && reach.textsWaiting + reach.textsHeld === 0
+            ? channel
+            : null;
+        case 'whatsapp':
+          return reach.toldByWhatsApp > 0 && reach.whatsAppWaiting + reach.whatsAppHeld === 0
+            ? channel
+            : null;
+      }
+    }),
+  );
+  return checked.filter((channel) => channel != null);
+}
+
 export function answerNoticeRefusal(
   { channel, reason }: { channel: GuestMessageChannel; reason: NotSentReason },
   {
@@ -214,7 +253,8 @@ export function conversationSenders(
     const email = sender.channel === 'email';
     const label = email ? 'eventMessages.senderEmail' : 'eventMessages.senderNumber';
     const title =
-      sender.address ?? (numbered ? t(`${label}Nth`, { n: alike.indexOf(sender) + 1 }) : t(label));
+      conversationContact(sender.address) ??
+      (numbered ? t(`${label}Nth`, { n: alike.indexOf(sender) + 1 }) : t(label));
     const at = dates.get(sender.senderId);
     const line = [channelWord(sender.channel, t), senderMatchReason(sender, t)].join(' · ');
 
@@ -239,8 +279,8 @@ export function conversationSenders(
 export type ConversationSenderChoice = ReturnType<typeof conversationSenders>['choices'][number];
 
 export function moveSenderHint(sender: ConversationSender, name: string, t: Translate): string {
-  if (sender.address != null)
-    return t('eventMessages.moveSenderHint', { address: sender.address, name });
+  const address = conversationContact(sender.address);
+  if (address != null) return t('eventMessages.moveSenderHint', { address, name });
 
   return t(
     sender.channel === 'email' ? 'eventMessages.moveSenderEmail' : 'eventMessages.moveSenderNumber',

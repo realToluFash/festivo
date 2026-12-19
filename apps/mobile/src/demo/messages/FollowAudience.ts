@@ -6,6 +6,26 @@ export const FOLLOW_AUDIENCE_STATES = ['followUpWho', 'followUpGroup'] as const;
 
 export type FollowAudienceState = (typeof FOLLOW_AUDIENCE_STATES)[number];
 
+/** sc-191106: a sent message to a group whose guests have all since been removed, on opening and after Soirely's refusal. */
+export const FOLLOW_NOBODY_STATES = ['followGroupGone', 'followGroupRefused'] as const;
+
+export type FollowNobodyState = (typeof FOLLOW_NOBODY_STATES)[number];
+
+export function isFollowNobodyState(state: string | null): state is FollowNobodyState {
+  return FOLLOW_NOBODY_STATES.some((one) => one === state);
+}
+
+export const FOLLOW_NOBODY_BOARDS: Record<FollowNobodyState, readonly [string, string]> = {
+  followGroupGone: [
+    'a follow-up to a group, nobody left',
+    'To, then the locked chip: the whole group name, with no count; No recipients remain on the guest list',
+  ],
+  followGroupRefused: [
+    'a follow-up to a group refused, nobody left',
+    'The reason over the composer, the draft kept; the chip names the group with no count',
+  ],
+};
+
 export function isFollowAudienceState(state: string | null): state is FollowAudienceState {
   return FOLLOW_AUDIENCE_STATES.some((one) => one === state);
 }

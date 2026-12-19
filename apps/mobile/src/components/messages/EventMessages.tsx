@@ -2859,7 +2859,7 @@ export function EventMessages({
             <Avatar
               initials={row.kind === 'sender' ? '?' : conversationInitials(row.name)}
               side={40}
-              tone={0}
+              tone={row.section === 'done' ? 4 : 0}
             />
           }
           value={rowWhen(row.at, now, locale, zone)}
@@ -3566,7 +3566,12 @@ export function EventMessages({
     const audience =
       shown == null
         ? null
-        : followAudience(t, shown, followingOpen ? followCount : followPeople, currentLocale());
+        : followAudience(
+            t,
+            shown,
+            followRecipients === 0 ? 0 : followingOpen ? followCount : followPeople,
+            currentLocale(),
+          );
     const followTo = audience?.chip ?? (justSent != null ? chip(justSent.written.to) : '');
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const resending = open.kind === 'message' ? open.resend : undefined;

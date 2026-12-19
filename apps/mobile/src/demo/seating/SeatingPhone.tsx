@@ -399,6 +399,8 @@ export function SeatingPhone({
           <GuestPage m={m} go={go} />
         ) : (
           <>
+            {/* First, so the plan's bar never covers it at the largest text (qa3's #193609). */}
+            {seatRefresh.control}
             <View>
               <BodyTitle size={PAGE_TITLE} accessibilityRole="header" style={pageTitle}>
                 {frameWord('seating')}
@@ -408,7 +410,6 @@ export function SeatingPhone({
               </Text>
             </View>
             {seatRefresh.ownLine}
-            {seatRefresh.control}
             <Body m={m} go={go} />
           </>
         )}

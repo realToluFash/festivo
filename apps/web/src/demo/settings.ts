@@ -224,6 +224,7 @@ export const SETTINGS_PAGES: readonly { name: string; states: readonly DemoLink[
       members('invite', 'Invite somebody'),
       members('inviteBlank', 'Invite, nothing typed'),
       members('inviteShape', 'Invite, not an address'),
+      members('inviteMember', 'Invite, already a member'),
       members('sent', 'Invitation sent'),
       members('notDelivered', 'Invitations not delivered'),
       members('notDeliveredInvited', 'Invited, not delivered'),

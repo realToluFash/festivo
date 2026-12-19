@@ -75,6 +75,7 @@ import { Text } from './Text.tsx';
 
 interface NextUndo extends UndoKept {
   tapKey?: string;
+  trayId: string | undefined;
   line: string;
   until: Date;
   /** The stages the step left its plates at, which its Undo sends as expected. */
@@ -133,6 +134,7 @@ export function NextScreen({
   const [openAsk, setOpenAsk] = useState<string | null>(null);
   const answering = useAnswer(eventId, floor.freshness, floor.retry);
   const trayWas = useRef<{ id: string; table: string } | null>(null);
+  const trayRefusalCounts = useRef(new Map<string, number>());
   const yoursWas = useRef<SectionRefs | null>(null);
   const says = useRef(saysMoved);
   useEffect(() => {
@@ -172,7 +174,8 @@ export function NextScreen({
   }, [announce, read, t]);
 
   const undo =
-    offeredUndo?.tapKey != null && floor.unsaved.has(offeredUndo.tapKey)
+    (offeredUndo?.tapKey != null && floor.unsaved.has(offeredUndo.tapKey)) ||
+    (offeredUndo?.trayId != null && trayHasAnotherWaiter(read, offeredUndo.trayId))
       ? null
       : undoLasts(offeredUndo, keptOn);
   if (undo !== offeredUndo) setUndo(undo);
@@ -181,7 +184,7 @@ export function NextScreen({
     if (read == null) return;
     const was = trayWas.current;
     trayWas.current = inHand == null ? null : { id: inHand.tray.id, table: inHand.tray.table };
-    if (was == null || inHand != null) return;
+    if (was == null || inHand != null || trayHasAnotherWaiter(read, was.id)) return;
     const table = read.courses[0]?.tables.find((one) => one.key === was.table);
     if (table != null && heldGuests(read, [table]).length > 0) setAfterTray(was.table);
   }, [read, inHand]);
@@ -254,16 +257,22 @@ export function NextScreen({
     setRefused(null);
     setTrayRefusal(null);
     const kept = floor.freshness.state === 'noConnection';
+    const trayId =
+      'trayId' in step ? step.trayId : step.kind === 'sendBack' ? inHand?.tray.id : undefined;
+    const refusalsBefore = trayId == null ? undefined : trayRefusalCounts.current.get(trayId);
     void floor
       .tap(
         step,
         { plates },
         {
           replaceNotOn,
-          onTrayRefused: (owner) => {
+          onTrayRefused: (owner, immediate) => {
+            if (trayId == null) return;
+            trayRefusalCounts.current.set(trayId, (trayRefusalCounts.current.get(trayId) ?? 0) + 1);
             trayWas.current = null;
             setAfterTray(null);
-            setUndo(null);
+            setUndo((was) => (was?.trayId === trayId ? null : was));
+            if (!immediate) return;
             const message = t('service.notSent.trayNotYours', { name: owner });
             setTrayRefusal(message);
             announce(message);
@@ -271,7 +280,11 @@ export function NextScreen({
         },
       )
       .then((tap) => {
-        if (tap == null) return;
+        if (
+          tap == null ||
+          (trayId != null && trayRefusalCounts.current.get(trayId) !== refusalsBefore)
+        )
+          return;
         announce(line);
         setUndo(
           undoOf == null || tap.replacedNotOn
@@ -279,6 +292,7 @@ export function NextScreen({
             : {
                 ...undoOf,
                 tapKey: tap.key,
+                trayId,
                 line,
                 kept,
                 until: new Date(Date.now() + UNDO_MINUTES * 60_000),
@@ -407,6 +421,7 @@ export function NextScreen({
         announce(line);
         setUndo({
           subject: trayId,
+          trayId,
           kept: false,
           line,
           until: new Date(Date.now() + UNDO_MINUTES * 60_000),
@@ -513,6 +528,9 @@ export function NextScreen({
     freshness.state === 'noConnection'
       ? { ...freshness, waiting: floor.kept.length - keptSteps }
       : freshness;
+  const refusalCard = trayRefusal != null && (
+    <NextTrayRefusal line={trayRefusal} following={t('service.next.afterTrayRefusal')} />
+  );
   const head = (
     <View style={styles.head}>
       <Text size={30} weight="bold" accessibilityRole="header">
@@ -526,15 +544,14 @@ export function NextScreen({
       {moved != null && <Moved line={moved} testID="next.moved" />}
       <Offline line={answering.offline} testID="next.answerOffline" />
       <Offline line={refused} testID="next.refused" />
-      {trayRefusal != null && (
-        <NextTrayRefusal line={trayRefusal} following={t('service.next.afterTrayRefusal')} />
-      )}
+      {!phone && refusalCard}
       <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
       {!docked && (
         <UndoLine
           undo={undo}
           kept={undo != null && keptOn.has(undo.subject)}
           phone={phone}
+          reserveSpace={!phone || trayRefusal == null}
           onUndo={undoStep}
         />
       )}
@@ -602,6 +619,7 @@ export function NextScreen({
       phone={phone}
       withTray={!wide}
       trayPart={trayPart}
+      refusalCard={phone && refusalCard}
       lines={lines}
       starting={starting}
       keptOn={keptOn}
@@ -685,6 +703,14 @@ export function NextScreen({
   );
 }
 
+function trayHasAnotherWaiter(read: FloorRead | null, trayId: string): boolean {
+  return (
+    read?.courses.some((course) =>
+      course.trays.some((tray) => tray.id === trayId && tray.waiter.id !== read.you),
+    ) ?? false
+  );
+}
+
 function WhoLine({ read }: { read: FloorRead }) {
   const { t } = useTranslation();
   const name = read.yourName ?? null;
@@ -713,6 +739,7 @@ function List({
   phone,
   withTray,
   trayPart,
+  refusalCard,
   lines,
   starting,
   keptOn,
@@ -733,6 +760,7 @@ function List({
   phone: boolean;
   withTray: boolean;
   trayPart: React.ReactNode;
+  refusalCard: React.ReactNode;
   lines: Record<string, RequestLine>;
   starting: boolean;
   keptOn: ReadonlySet<string | undefined>;
@@ -747,6 +775,16 @@ function List({
   const nothing = view.onSection && view.tray == null && view.offer == null;
   const runOut = view.waiting.filter((held) => held.runOut.length > 0);
   const kitchen = view.waiting.filter((held) => held.runOut.length === 0);
+  const refusalBeforeTray = view.tray != null || view.given != null;
+  const withRefusal = (card: React.ReactNode, atRefusal: boolean) =>
+    refusalCard && atRefusal ? (
+      <View style={styles.refusalAndTray}>
+        {refusalCard}
+        {card}
+      </View>
+    ) : (
+      card
+    );
 
   return (
     <View style={styles.list}>
@@ -789,8 +827,8 @@ function List({
           </View>
         );
       })}
-      {withTray && trayPart}
-      {view.given != null && <GivenTray tray={view.given} />}
+      {withTray && withRefusal(trayPart, view.tray != null)}
+      {view.given != null && withRefusal(<GivenTray tray={view.given} />, view.tray == null)}
       {view.given != null && view.asks.length === 0 && (
         <Text size={15} style={styles.secondary} testID="next.noAsks">
           {t('service.ask.none')}
@@ -825,18 +863,21 @@ function List({
           </AskCard>
         );
       })}
-      {view.offer != null && view.onSection && (
-        <Offer
-          offer={view.offer}
-          movedBy={movedBy?.table.key === view.offer.table.key ? movedBy.by : null}
-          section={read.yours.length > 1 ? (view.offer.table.section?.name ?? null) : null}
-          perTrip={view.platesPerTrip}
-          phone={phone}
-          starting={starting}
-          waiting={keptOn.has('platesPerTrip')}
-          onStart={onStart}
-          onPerTrip={onPerTrip}
-        />
+      {withRefusal(
+        view.offer != null && view.onSection && (
+          <Offer
+            offer={view.offer}
+            movedBy={movedBy?.table.key === view.offer.table.key ? movedBy.by : null}
+            section={read.yours.length > 1 ? (view.offer.table.section?.name ?? null) : null}
+            perTrip={view.platesPerTrip}
+            phone={phone}
+            starting={starting}
+            waiting={keptOn.has('platesPerTrip')}
+            onStart={onStart}
+            onPerTrip={onPerTrip}
+          />
+        ),
+        !refusalBeforeTray,
       )}
       {nothing && view.open.length === 0 && (
         <Text size={17} weight="semibold" testID="next.nothing">
@@ -1395,6 +1436,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   list: { gap: tokens.spaceLg },
+  refusalAndTray: { gap: tokens.spaceMd },
   section: { gap: tokens.spaceSm },
   rowCentre: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   card: {

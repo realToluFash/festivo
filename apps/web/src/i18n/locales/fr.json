@@ -4421,6 +4421,10 @@
     "saving": "Enregistrement…",
     "saved": "Modifications enregistrées",
     "notSaved": "Non enregistré. Rien n’a été modifié. Réessayez.",
+    "staleRefresh": {
+      "loading": "Modifications non enregistrées. Chargement de la dernière version de la fiche.",
+      "failedLine": "Vos modifications restent dans le formulaire. Vous pourrez cliquer sur « Enregistrer » une fois la dernière version chargée."
+    },
     "erasureRecovery": {
       "conflictLine": "« Prendre la sienne » reprend sa version des champs affichés dans le formulaire. « Garder la mienne » conserve votre version. Vos autres modifications restent dans le formulaire. Pour enregistrer vos modifications, cliquez sur « Enregistrer ».",
       "loading": "Modifications non enregistrées. Les données d’un accompagnant ont été effacées pendant la modification de la fiche. Chargement de la dernière version.",
@@ -9125,6 +9129,7 @@
     "noticeTextUses_other": "Ce SMS utilise {{count, number}} crédits.",
     "noticeTextUses_many": "Ce SMS utilise {{count, number}} de crédits.",
     "tellNowBy": "Prévenir maintenant par :",
+    "orTellNowBy": "Ou prévenir maintenant par :",
     "tellNowAs": "Prévenir maintenant par {{channel}}",
     "noOtherChannel": "Aucun autre canal ne permet de prévenir la personne maintenant. Elle verra votre réponse en ouvrant sa page.",
     "whatsAppWaitsUntil": "Le message WhatsApp sera envoyé à {{time}}, heure locale de la personne invitée.",
@@ -10338,8 +10343,8 @@
       "moveNext": "Prochain paiement le {{date}} : {{price}}.",
       "goMove": "Passer au forfait {{plan}}",
       "moveRefused": "Le prestataire de paiement a refusé le paiement. Rien n’a été débité et {{organisation}} conserve le forfait {{plan}}. Mettez à jour le moyen de paiement, puis réessayez.",
-      "keepUntil": "Pour garder le forfait {{plan}}, faites-en la demande avant {{at}}.",
-      "keepUntilAsk": "Si vous changez d’avis, vous pouvez demander à garder le forfait {{plan}} avant {{at}}.",
+      "keepUntil": "Pour garder le forfait {{plan}}, faites-en la demande avant le {{at}}.",
+      "keepUntilAsk": "Si vous changez d’avis, vous pouvez demander à garder le forfait {{plan}} avant le {{at}}.",
       "renewingGoesAhead": "Votre renouvellement est en cours. Le passage au forfait {{plan}} aura lieu le {{date}}.",
       "keepLate": "Vous ne pouvez plus garder le forfait {{plan}}. Votre renouvellement est en cours et le passage au forfait {{target}} aura lieu le {{date}}.",
       "renewingLine": "Votre renouvellement est en cours. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.",
