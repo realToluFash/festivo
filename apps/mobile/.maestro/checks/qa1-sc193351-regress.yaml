@@ -1,4 +1,4 @@
-# sc-193351 regression at the device's text size: ${EV}'s Messages list in order (shot), ${FIRST}'s row opens its conversation, New opens New message, the Guests tab switches section, and ${EMPTY}'s Messages shows the empty state. New is ${NEWID} (messages.mini on a phone, messages.new on an iPad). ${OPENED} is text only the open conversation shows (its first message). ${ORIENT} is PORTRAIT or LANDSCAPE_LEFT. Needs ${ORIENT}, ${EV}, ${FIRST}, ${OPENED}, ${EMPTY}, ${NEWID}, ${METRO_URL}.
+# sc-193351 regression at the device's text size: ${EV}'s Messages list in order (shot), ${FIRST}'s row opens its conversation, New opens New message, the Guests tab switches section, and ${EMPTY}'s Messages shows the empty state. New is ${NEWID} (messages.mini on a phone, messages.new on an iPad). ${OPENED} is text only the open conversation shows (its first message). ${ORIENT} is PORTRAIT or LANDSCAPE_LEFT. Needs ${ORIENT}, ${EV}, ${FIRST}, ${ROWID}, ${OPENED}, ${EMPTY}, ${NEWID}, ${METRO_URL}. ${ROWID} is the first row's testID, e.g. messages.row.sender:<id>.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -19,7 +19,9 @@ appId: host.exp.Exponent
     visible: '${FIRST}.*'
     timeout: 5000
 - takeScreenshot: regress-first-row
-- tapOn: '${FIRST}.*'
+- tapOn:
+    id: '${ROWID}'
+    retryTapIfNoChange: true
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: '${OPENED}'

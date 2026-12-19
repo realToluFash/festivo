@@ -9,14 +9,13 @@ appId: host.exp.Exponent
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: rows-list-top
-- repeat:
-    times: ${TOFIRST}
-    commands:
-      - swipe:
-          start: 50%, 60%
-          end: 50%, 30%
-          duration: 800
-      - waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '${FIRST}.*'
+    direction: DOWN
+    visibilityPercentage: 100
+    centerElement: true
+    speed: 20
+    timeout: 60000
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: '${FIRST}.*'
@@ -41,14 +40,13 @@ appId: host.exp.Exponent
     visible: '${FIRST}.*'
     timeout: 10000
 - takeScreenshot: rows-first-back
-- repeat:
-    times: ${TOLAST}
-    commands:
-      - swipe:
-          start: 50%, 60%
-          end: 50%, 30%
-          duration: 800
-      - waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '${LAST}.*'
+    direction: DOWN
+    visibilityPercentage: 100
+    centerElement: true
+    speed: 20
+    timeout: 90000
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: '${LAST}.*'
