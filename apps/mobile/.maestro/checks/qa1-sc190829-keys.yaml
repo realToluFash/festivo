@@ -157,10 +157,10 @@ appId: host.exp.Exponent
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: ${LAYOUT}-notsent-typing
-- scrollUntilVisible:
-    element: '.*SMS · (Not sent|No enviado|Non envoyé|Não enviado).*'
-    direction: UP
-    timeout: 10000
+- swipe:
+    start: 50%,30%
+    end: 50%,52%
+    duration: 1500
 - waitForAnimationToEnd
 - assertVisible: '.*SMS · (Not sent|No enviado|Non envoyé|Não enviado).*'
 - takeScreenshot: ${LAYOUT}-notsent-scrolled
@@ -246,7 +246,6 @@ appId: host.exp.Exponent
 - takeScreenshot: ${LAYOUT}-eligible-typing
 - tapOn:
     id: 'messages.row.guest:${R}'
-    optional: true
 - waitForAnimationToEnd
 - assertVisible:
     id: 'messages.answer'
