@@ -86,10 +86,13 @@ describe('Text links to {n} on the Staff list', () => {
     expect(roster).toMatch(/tell\(words\);\s+readOut\(words\);/);
   });
 
-  it('reads each row’s text line after its link word, on the screen and to a screen reader', () => {
-    expect(roster).toContain(
-      'const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);',
+  it('puts the text status on the link line unless the phone already shows it under the briefing', () => {
+    expect(roster).toMatch(
+      /const word = rowLinkWord\(\s*t,\s*linkWord\(t, entry\.link\),\s*entry,\s*locale,\s*phone \? note\?\.kind : undefined,/,
     );
+    expect(roster).toContain('{note.line}');
+    expect(roster).toMatch(/status: \[\s*word,/);
+    expect(roster).toContain('...(note == null ? [] : [note.line]),');
   });
 });
 
