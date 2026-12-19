@@ -1,4 +1,5 @@
-import { type ReactNode, type Ref, useRef } from 'react';
+import { type ReactNode, type Ref, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 
@@ -10,18 +11,28 @@ import { ReadOut } from '../../components/ReadOut.tsx';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import type { FrameIn } from '../assistant/assistantModel.ts';
+import { useAssistant } from '../assistant/AssistantState.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import type { Bar, SaveLine } from './SeatingModel.ts';
 import type { Chair, ChairState, Kind, Person } from './SeatingSample.ts';
 import { PROPOSED } from './SeatingTokens.ts';
 import { W, say } from './SeatingWords.ts';
+import { type SeatingFrameWords, seatingFrameWordsOf } from './seatingFrameWords.ts';
 
 export const TAKEN_FILL = PROPOSED.seatTaken;
 export const EMPTY_EDGE = PROPOSED.seatEdge;
 export const OFF_FILL = PROPOSED.seatUnusable;
 export const OFF_EDGE = PROPOSED.seatUnusableEdge;
 export const SUNK = tokens.colorNeutralFill;
+export function useSeatingFrameWords(): SeatingFrameWords {
+  const { i18n } = useTranslation();
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+
+  return useMemo(() => seatingFrameWordsOf(frameIn, i18n.getFixedT(frameIn)), [frameIn, i18n]);
+}
+
 const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',

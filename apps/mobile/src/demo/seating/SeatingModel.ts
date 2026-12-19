@@ -606,8 +606,8 @@ export const tableCount = (items: readonly Item[]): number => items.filter(isTab
 export const trayCount = (tray: readonly Party[]): number =>
   tray.reduce((n, p) => n + partySize(p), 0);
 
-export function summaryLine(m: Seating, coming: number): string {
-  return say.summary(tableCount(m.items), seatedCount(m.items), coming, freeCount(m.items));
+export function summaryLine(m: Seating, coming: number, words = say.summary): string {
+  return words(tableCount(m.items), seatedCount(m.items), coming, freeCount(m.items));
 }
 
 export const withSpace = (items: readonly Item[]): Item[] => items.filter((it) => free(it) > 0);
