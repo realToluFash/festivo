@@ -5647,7 +5647,7 @@ function InvitationSaid({
             <SentNoteMeta message={message} timeZone={timeZone} />
           ))}
         {countdown}
-        {!counting && message.sending && <SendingReceipt message={message} />}
+        {!counting && message.sending && <SendingReceipt message={message} onWho={onWho} />}
         <NotCancelledLine missed={missed} />
         {!counting && !message.sending && <MessageReceipt message={message} onWho={onWho} />}
       </li>
@@ -5718,8 +5718,8 @@ function MessageReceipt({ message, onWho }: { message: GuestMessageDetails; onWh
   );
 }
 
-/** A message the server is sending: Sending…, and how many it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). Who it reached waits until it is sent, as the demo's sending state has it (sc-144027). */
-function SendingReceipt({ message }: { message: GuestMessageDetails }) {
+/** A message the server is sending: Sending…, and how many it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). Who it reached opens from its first delivery (sc-3966, 19 Dec). */
+function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
   const { t } = useTranslation();
   const { reached, of } = reachedOf(message);
 
@@ -5740,6 +5740,10 @@ function SendingReceipt({ message }: { message: GuestMessageDetails }) {
         {t('eventMessages.sending')} ·{' '}
         {t('eventMessages.reachedSoFar', { count: reached, total: of })}
       </p>
+      <button type="button" className="desk-text mg-who" onClick={onWho}>
+        {t('eventMessages.whoItReached')}
+        <Glyph name="chevron" size={15} weight={2.4} />
+      </button>
     </div>
   );
 }
@@ -5825,7 +5829,7 @@ function Said({
             })}
           </p>
         )}
-        {message.sending && <SendingReceipt message={message} />}
+        {message.sending && <SendingReceipt message={message} onWho={onWho} />}
         <NotCancelledLine key="notCancelled" missed={missed} />
         {!message.sending && <MessageReceipt message={message} onWho={onWho} />}
       </li>
@@ -6098,7 +6102,10 @@ type ReachMessage = Pick<
   'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft' | 'pageSeen'
 > &
   Partial<
-    Pick<GuestMessageDetails, 'textable' | 'told' | 'updated' | 'whatsAppable' | 'textsStopped'>
+    Pick<
+      GuestMessageDetails,
+      'textable' | 'told' | 'updated' | 'whatsAppable' | 'textsStopped' | 'sending'
+    >
   > &
   Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
 
@@ -6409,7 +6416,13 @@ function ReachedList({
         {renderSummary?.(now.getTime()) ?? (
           <>
             <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
-              {t('eventMessages.reached', { count: who.reached, total: who.of })}
+              {t(
+                message.sending === true ? 'eventMessages.reachedSoFar' : 'eventMessages.reached',
+                {
+                  count: who.reached,
+                  total: who.of,
+                },
+              )}
             </h2>
             {notReachedGroups.length > 0 && (
               <p className="mg-reached-line">

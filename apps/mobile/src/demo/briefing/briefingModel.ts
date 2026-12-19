@@ -56,7 +56,7 @@ export const BW = {
   previewAs: 'Preview as',
   noMobile: 'No mobile number',
   noShift: 'No shift, so nothing to send',
-  held: 'Held: no credits',
+  held: TW.held,
   stopped: TW.stopped,
   waits: TW.waits,
   copyTitle: 'Copy a person’s link',

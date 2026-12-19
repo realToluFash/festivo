@@ -7,7 +7,7 @@ import {
   channelWord,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
@@ -20,7 +20,7 @@ import { readOut } from '../ReadOut.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
 import { SendButton, WhyNot } from './Composer.tsx';
-import { AskOwner } from './WaysPast.tsx';
+import { AskOwnerAction, useAskOwner } from './WaysPast.tsx';
 
 export function ReplyComposer({
   eventId,
@@ -36,6 +36,8 @@ export function ReplyComposer({
   whole,
   cap,
   onFocusChange,
+  uprightPhoneKeysUp,
+  children,
 }: {
   eventId: string;
   timeZone: string;
@@ -51,9 +53,12 @@ export function ReplyComposer({
   /** How tall Write your answer may grow before it scrolls inside itself; none lets it grow with its draft. */
   cap: number | undefined;
   onFocusChange?: (focused: boolean) => void;
+  uprightPhoneKeysUp: boolean;
+  children: (reply: ReactNode, replyLines?: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation();
   const answerLabel = t('eventMessages.yourAnswer');
+  const askOwner = useAskOwner({ id: eventId, organisationId });
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const [chosen, setChosen] = useState<GuestMessageChannel | null>(null);
@@ -176,8 +181,8 @@ export function ReplyComposer({
     }
   };
 
-  return (
-    <View style={[styles.answer, whole && styles.scrolling]}>
+  const lines = (
+    <View style={styles.answer}>
       {closed != null && <WhyNot words={closed} />}
       {windowClosed && (
         <View>
@@ -283,7 +288,7 @@ export function ReplyComposer({
                   {t('eventMessages.creditsNotInApp')}
                 </Text>
               ) : (
-                <AskOwner event={{ id: eventId, organisationId }} testID="messages.answer" />
+                <AskOwnerAction ownerAsk={askOwner} testID="messages.answer" />
               )}
             </>
           )}
@@ -322,6 +327,13 @@ export function ReplyComposer({
           )}
         </View>
       )}
+    </View>
+  );
+  const linesInTranscript = uprightPhoneKeysUp && !whole && focused && closed == null;
+
+  return children(
+    <View style={[styles.answer, whole && styles.scrolling, uprightPhoneKeysUp && styles.footBar]}>
+      {!linesInTranscript && lines}
       <View style={styles.inputRow}>
         <TextField
           value={text}
@@ -353,13 +365,20 @@ export function ReplyComposer({
           testID="messages.answer.send"
         />
       </View>
-    </View>
+    </View>,
+    linesInTranscript ? lines : null,
   );
 }
 
 const styles = StyleSheet.create({
   answer: { gap: tokens.spaceXs },
   scrolling: { paddingTop: tokens.spaceSm },
+  footBar: {
+    backgroundColor: tokens.colorCard,
+    paddingVertical: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
   refusalIndent: { paddingLeft: 23 },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   grow: { flex: 1, minWidth: 0 },
