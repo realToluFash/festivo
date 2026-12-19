@@ -55,10 +55,14 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     expect(seating).toMatch(/\{!barInPage && \(\s*<SeatBar\s+bottom=/u);
   });
 
-  it('opens the sheet on Review and scrolls it to the card', () => {
+  it('opens the sheet on Review and clears the request only after scrolling', () => {
     expect(state).toMatch(/review: \(\) => \{\s*setToCard\(true\);\s*setOpen\(true\);/u);
-    expect(block(parts, 'AssistantBody')).toMatch(
-      /if \(!toCard\) return undefined;[\s\S]*?scrollToEnd\(\{ animated: false \}\)/u,
+    const body = block(parts, 'AssistantBody');
+    expect(body).toMatch(
+      /const scrollToProposal = useEffectEvent\(\(\) => \{\s*scroll\.current\?\.scrollToEnd\(\{ animated: false \}\);\s*atCard\(\);\s*\}\);/u,
+    );
+    expect(body).toMatch(
+      /if \(!toCard\) return undefined;\s*const later = setTimeout\(\(\) => scrollToProposal\(\), FOCUS_AFTER_MS\);\s*return \(\) => clearTimeout\(later\);\s*\}, \[toCard\]\);/u,
     );
   });
 
