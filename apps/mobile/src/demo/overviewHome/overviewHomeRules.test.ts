@@ -47,9 +47,19 @@ describe('the event overview as a short home', () => {
   });
 
   it('leads What’s next with setup in a draft and the day-of tools on the day', () => {
-    expect(whatsNext('draft')[0]?.label).toBe('Add a venue');
-    expect(whatsNext('dayOf')[0]?.label).toBe('Who’s here');
-    expect(whatsNext('populated')[0]?.label).toBe('Replies close');
+    expect(whatsNext('draft')[0]?.rows[0]?.label).toBe('Add a venue');
+    expect(whatsNext('dayOf')[0]?.rows.map((row) => row.label)).toEqual([
+      'Your night',
+      'Kitchen station',
+      'Floor',
+    ]);
+    expect(whatsNext('populated').map((card) => card.heading)).toEqual(['Needs you', 'Coming up']);
+  });
+
+  it('ends What’s next with All dates in every state', () => {
+    for (const state of ['populated', 'dayOf', 'draft'] as const) {
+      expect(whatsNext(state).at(-1)?.rows.at(-1)?.to).toBe('allDates');
+    }
   });
 
   it('puts What’s next beside the links only on an iPad', () => {

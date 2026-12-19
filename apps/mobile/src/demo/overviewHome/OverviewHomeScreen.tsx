@@ -47,10 +47,12 @@ const NEXT_GLYPH = {
   venue: 'pin',
   guests: 'users',
   live: 'sparkle',
-  whosHere: 'tick',
-  run: 'clock',
-  final: 'clipboard',
+  night: 'clock',
+  station: 'clipboard',
+  floor: 'people',
   replyBy: 'mail',
+  final: 'clipboard',
+  allDates: 'calendar',
 } as const;
 
 export function OverviewHomeScreen({ state, menu }: { state: OverviewState; menu: boolean }) {
@@ -101,22 +103,24 @@ export function OverviewHomeScreen({ state, menu }: { state: OverviewState; menu
 
   const next = (
     <PageGroup name="What’s next">
-      <SectionCard
-        heading={
-          state === 'draft' ? 'Finish setting up' : state === 'dayOf' ? 'Today' : 'Coming up'
-        }
-      >
-        {whatsNext(state).map((row) => (
-          <TapRow
-            key={row.key}
-            glyph={NEXT_GLYPH[row.key as keyof typeof NEXT_GLYPH]}
-            label={row.label}
-            value={row.value}
-            onPress={open(row.to)}
-            testID={`demo.overviewHome.next.${row.key}`}
-          />
-        ))}
-      </SectionCard>
+      {whatsNext(state).map((card) => (
+        <SectionCard key={card.heading} heading={card.heading}>
+          {card.rows.map((row) =>
+            row.to == null ? (
+              <Row key={row.key} label={row.label} value={row.value} />
+            ) : (
+              <TapRow
+                key={row.key}
+                glyph={NEXT_GLYPH[row.key as keyof typeof NEXT_GLYPH]}
+                label={row.label}
+                value={row.value}
+                onPress={row.to === 'allDates' ? go(EXISTING_FLOWS.allDates) : open(row.to)}
+                testID={`demo.overviewHome.next.${row.key}`}
+              />
+            ),
+          )}
+        </SectionCard>
+      ))}
     </PageGroup>
   );
 

@@ -97,32 +97,74 @@ export interface NextRow {
   key: string;
   label: string;
   value: string;
-  to: Destination;
+  to: Destination | 'allDates' | null;
 }
 
-/** Setup steps lead a draft; on the day, the day-of tools lead; otherwise the next dates. */
-export function whatsNext(state: OverviewState): readonly NextRow[] {
+export interface NextCard {
+  heading: string;
+  rows: readonly NextRow[];
+}
+
+const ALL_DATES: NextRow = { key: 'allDates', label: 'All dates', value: '', to: 'allDates' };
+
+/** Setup steps lead a draft; on the day, today's day-of entry points lead; otherwise Needs you, then Coming up. */
+export function whatsNext(state: OverviewState): readonly NextCard[] {
   switch (state) {
     case 'draft':
       return [
-        { key: 'venue', label: 'Add a venue', value: 'Setup', to: 'next-venue' },
-        { key: 'guests', label: 'Add guests', value: 'Setup', to: 'next-guests' },
-        { key: 'live', label: 'Make it live', value: 'Setup', to: 'next-live' },
+        {
+          heading: 'Finish setting up',
+          rows: [
+            { key: 'venue', label: 'Add a venue', value: '', to: 'next-venue' },
+            { key: 'guests', label: 'Add guests', value: '', to: 'next-guests' },
+            { key: 'live', label: 'Make it live', value: '', to: 'next-live' },
+          ],
+        },
+        { heading: 'Coming up', rows: [ALL_DATES] },
       ];
     case 'dayOf':
       return [
-        { key: 'whosHere', label: 'Who’s here', value: '0 of 86 in', to: 'next-whos-here' },
-        { key: 'run', label: 'Running order', value: 'Starts 14:00', to: 'next-run' },
-        { key: 'final', label: 'Final numbers', value: 'Sent', to: 'next-final' },
+        {
+          heading: 'Today',
+          rows: [
+            { key: 'night', label: 'Your night', value: '14:00 to 23:30', to: 'next-night' },
+            {
+              key: 'station',
+              label: 'Kitchen station',
+              value: 'Pick a station',
+              to: 'next-station',
+            },
+            { key: 'floor', label: 'Floor', value: 'All tables · Starters', to: 'next-floor' },
+          ],
+        },
+        { heading: 'Coming up', rows: [ALL_DATES] },
       ];
     case 'populated':
       return [
-        { key: 'replyBy', label: 'Replies close', value: 'Fri, Jun 5', to: 'next-reply-by' },
         {
-          key: 'final',
-          label: 'Final numbers to the venue',
-          value: 'Mon, Jun 8',
-          to: 'next-final',
+          heading: 'Needs you',
+          rows: [
+            { key: 'seating', label: 'Share the seating plan', value: 'Due Wed, Jun 3', to: null },
+            {
+              key: 'finalDue',
+              label: 'Final numbers to the venue',
+              value: 'Due Mon, Jun 8',
+              to: null,
+            },
+          ],
+        },
+        {
+          heading: 'Coming up',
+          rows: [
+            { key: 'replyBy', label: 'Replies close', value: 'Fri, Jun 5', to: 'next-reply-by' },
+            {
+              key: 'final',
+              label: 'Final numbers to the venue',
+              value: 'Mon, Jun 8',
+              to: 'next-final',
+            },
+            ALL_DATES,
+          ],
         },
       ];
   }
@@ -134,8 +176,13 @@ export const DESTINATIONS = {
   'next-venue': { title: 'Venue', thing: 'Add a venue', opens: 'the venue form' },
   'next-guests': { title: 'Guests', thing: 'Add guests', opens: 'Guests, ready to add' },
   'next-live': { title: 'Make it live', thing: 'Make it live', opens: 'the Make it live check' },
-  'next-whos-here': { title: 'Who’s here', thing: 'Who’s here', opens: 'check-in' },
-  'next-run': { title: 'Running order', thing: 'Running order', opens: 'the running order' },
+  'next-night': { title: 'Your night', thing: 'Your night', opens: 'Your night' },
+  'next-station': {
+    title: 'Kitchen station',
+    thing: 'Kitchen station',
+    opens: 'the station picker',
+  },
+  'next-floor': { title: 'Floor', thing: 'Floor', opens: 'Floor' },
   'next-final': { title: 'Final numbers', thing: 'Final numbers', opens: 'the final numbers' },
   'next-reply-by': { title: 'Reply by', thing: 'Replies close', opens: 'the Reply by form' },
   'menu-edit': { title: 'Edit', thing: 'Edit in the page actions', opens: 'the event form' },
