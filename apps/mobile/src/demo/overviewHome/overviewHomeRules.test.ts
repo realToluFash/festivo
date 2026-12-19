@@ -9,6 +9,7 @@ import {
   bannerLine,
   destinationHref,
   destinationOf,
+  hrefOf,
   manageFor,
   menuOpenOf,
   nextBesideLinks,
@@ -71,6 +72,12 @@ describe('the event overview as a short home', () => {
   it('offers Manage by the product’s rule for the phase', () => {
     expect(manageFor('draft')).toEqual(['duplicate', 'delete']);
     expect(manageFor('populated')).toEqual(['duplicate', 'pause', 'callOff', 'delete']);
+  });
+
+  it('sends each Manage row where the demo opens it', () => {
+    expect(hrefOf(MANAGE.duplicate.to)).toBe('/demo/events/evt-wed-4?state=duplicate');
+    expect(hrefOf(MANAGE.pause.to)).toBe('/demo/overview-home-to?what=settings-pause');
+    expect(hrefOf('allDates')).toBe('/demo/all-dates');
   });
 
   it('names what was tapped on its stand-in page', () => {

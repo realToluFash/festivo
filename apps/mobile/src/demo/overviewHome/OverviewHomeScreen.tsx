@@ -14,10 +14,11 @@ import {
   PageHeader,
   Row,
   SectionCard,
+  SwitchRow,
   TapRow,
 } from '../pagePattern/PagePatternParts.tsx';
 import { PatternPage } from '../pagePattern/PagePatternScreen.tsx';
-import { CoverBanner, LinkCard, ManageRow, Prose, SettingSwitch } from './OverviewHomeParts.tsx';
+import { CoverBanner, LinkCard, ManageRow, Prose } from './OverviewHomeParts.tsx';
 import {
   type Destination,
   EXISTING_FLOWS,
@@ -26,6 +27,7 @@ import {
   type OverviewState,
   PAGES,
   destinationHref,
+  hrefOf,
   manageFor,
   nextBesideLinks,
   pageHref,
@@ -114,7 +116,7 @@ export function OverviewHomeScreen({ state, menu }: { state: OverviewState; menu
                 glyph={NEXT_GLYPH[row.key as keyof typeof NEXT_GLYPH]}
                 label={row.label}
                 value={row.value}
-                onPress={row.to === 'allDates' ? go(EXISTING_FLOWS.allDates) : open(row.to)}
+                onPress={go(hrefOf(row.to))}
                 testID={`demo.overviewHome.next.${row.key}`}
               />
             ),
@@ -428,7 +430,7 @@ function settingsCards(state: OverviewState): Halves {
             onPress={open('settings-preview')}
             testID="demo.overviewHome.settings.preview"
           />
-          <SettingSwitch
+          <SwitchRow
             label="Guests can write"
             help="Changes it for everyone on this event."
             start
@@ -436,7 +438,7 @@ function settingsCards(state: OverviewState): Halves {
           />
         </SectionCard>
         <SectionCard heading="Just for you">
-          <SettingSwitch
+          <SwitchRow
             label="Mute this event"
             help="Nobody else on this event is affected."
             start={false}
@@ -460,7 +462,7 @@ function settingsCards(state: OverviewState): Halves {
             glyph={MANAGE[key].glyph}
             label={MANAGE[key].label}
             line={MANAGE[key].line}
-            onPress={key === 'duplicate' ? go(EXISTING_FLOWS.duplicate) : open(MANAGE[key].to)}
+            onPress={go(hrefOf(MANAGE[key].to))}
             testID={`demo.overviewHome.settings.${key}`}
           />
         ))}

@@ -286,14 +286,36 @@ export function PatternField({ label, help }: { label: string; help: string }) {
   );
 }
 
-export function SwitchRow({ label, start = true }: { label: string; start?: boolean }) {
+/** The word beside the switch keeps its state from being the track's colour alone. */
+export function SwitchRow({
+  label,
+  help,
+  start = true,
+  testID = 'demo.pattern.switch',
+}: {
+  label: string;
+  help?: string;
+  start?: boolean;
+  testID?: string;
+}) {
   const [on, setOn] = useState(start);
 
   return (
     <View style={styles.row}>
-      <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
-        {label}
-      </Text>
+      {help === undefined ? (
+        <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
+          {label}
+        </Text>
+      ) : (
+        <View style={styles.labelWithHelp}>
+          <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight}>
+            {label}
+          </Text>
+          <Text size={tokens.typeSmall.size} muted wholeLines={tokens.typeSmall.lineHeight}>
+            {help}
+          </Text>
+        </View>
+      )}
       <Text size={CONTROL.size} muted wholeLines={CONTROL.lineHeight} accessible={false}>
         {settingWord(on)}
       </Text>
@@ -303,7 +325,8 @@ export function SwitchRow({ label, start = true }: { label: string; start?: bool
         trackColor={{ true: tokens.colorAccent, false: tokens.colorTrack }}
         ios_backgroundColor={tokens.colorTrack}
         accessibilityLabel={label}
-        testID="demo.pattern.switch"
+        accessibilityHint={help}
+        testID={testID}
       />
     </View>
   );
@@ -463,6 +486,7 @@ const styles = StyleSheet.create({
     columnGap: tokens.spaceLg,
   },
   label: { flexShrink: 1 },
+  labelWithHelp: { flex: 1, minWidth: 0 },
   value: { flexShrink: 1, textAlign: 'right' },
   input: { fontSize: CONTROL.size, minHeight: tokens.sizeHitPhonePrimary },
   menuItem: {

@@ -97,7 +97,7 @@ export interface NextRow {
   key: string;
   label: string;
   value: string;
-  to: Destination | 'allDates' | null;
+  to: Destination | ExistingFlow | null;
 }
 
 export interface NextCard {
@@ -238,6 +238,8 @@ export const EXISTING_FLOWS = {
   duplicate: '/demo/events/evt-wed-4?state=duplicate',
 } as const;
 
+export type ExistingFlow = keyof typeof EXISTING_FLOWS;
+
 export function overviewStateOf(name: string | undefined): OverviewState {
   return OVERVIEW_STATES.find((state) => state.key === name)?.key ?? 'populated';
 }
@@ -266,6 +268,12 @@ export function destinationHref(to: Destination): string {
   return `/demo/overview-home-to?what=${to}`;
 }
 
+export function hrefOf(to: Destination | ExistingFlow): string {
+  return Object.hasOwn(EXISTING_FLOWS, to)
+    ? EXISTING_FLOWS[to as ExistingFlow]
+    : destinationHref(to as Destination);
+}
+
 export function opensSentence(to: Destination): string {
   const { thing, opens } = DESTINATIONS[to];
   return `In the product, ${thing} opens ${opens}, as it does from today’s Overview.`;
@@ -276,20 +284,16 @@ export function nextBesideLinks(kind: LayoutKind): boolean {
   return kind !== 'phone';
 }
 
-export function settingWord(on: boolean): string {
-  return on ? 'On' : 'Off';
-}
-
 /** Manage's labels as today's Overview words them; each line is the first sentence of today's. */
 export const MANAGE: Record<
   ManageKey,
-  { glyph: GlyphName; label: string; line: string; to: Destination }
+  { glyph: GlyphName; label: string; line: string; to: Destination | ExistingFlow }
 > = {
   duplicate: {
     glyph: 'copy',
     label: 'Duplicate',
     line: 'Makes a new draft with the same name.',
-    to: 'menu-edit',
+    to: 'duplicate',
   },
   pause: {
     glyph: 'pause',
