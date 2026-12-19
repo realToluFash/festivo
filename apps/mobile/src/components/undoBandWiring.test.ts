@@ -65,6 +65,10 @@ describe('the service tabs at the accessibility sizes (sc-126439)', () => {
 });
 
 describe('Undo on Next after a tray is given away (sc-34107)', () => {
+  it('opts out of reserving the inline Undo slot only for an immediate phone tray refusal', () => {
+    expect(next).toMatch(/reserveSpace=\{!phone \|\| trayRefusal == null\}/u);
+  });
+
   it('clears only that tray’s Undo when a refusal is heard, including a queued refusal', () => {
     expect(next).toMatch(
       /onTrayRefused: \(owner, immediate\) => \{[\s\S]*?setUndo\(\(was\) => \(was\?\.trayId === trayId \? null : was\)\);\s*if \(!immediate\) return;/u,

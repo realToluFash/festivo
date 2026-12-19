@@ -551,6 +551,7 @@ export function NextScreen({
           undo={undo}
           kept={undo != null && keptOn.has(undo.subject)}
           phone={phone}
+          reserveSpace={!phone || trayRefusal == null}
           onUndo={undoStep}
         />
       )}

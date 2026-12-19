@@ -1118,17 +1118,21 @@ export function UndoLine({
   undo,
   kept,
   phone,
+  reserveSpace = true,
   onUndo,
 }: {
   undo: Pick<Undoable, 'line' | 'until'> | null;
   kept: boolean;
   phone: boolean;
+  reserveSpace?: boolean;
   onUndo: () => void;
 }) {
   const { t } = useTranslation();
   const [room, setRoom] = useState(0);
   const roomHeld = { minHeight: room };
   if (undo == null) {
+    if (!reserveSpace) return null;
+
     return (
       <View
         style={[styles.undo, styles.undoHeld, roomHeld]}
