@@ -59,7 +59,7 @@ describe('The Messages guest reply with the keyboard open', () => {
     expect(pane).toContain('marginBottom: Math.max(insets.bottom, tokens.spaceLg)');
     expect(pane).toMatch(/<ReplyComposer[\s\S]*?\{renderConversation\}\s*<\/ReplyComposer>/u);
     expect(conversation).toMatch(
-      /<ConversationScroll[^>]*reply=\{reply\} replyLines=\{replyLines\}>\s*\{transcript\}/u,
+      /<ConversationScroll[^>]*reply=\{reply\}\s+replyLines=\{replyLines\}\s*>\s*\{transcript\}/u,
     );
     expect(conversation.slice(conversation.indexOf('const transcript ='))).toContain(
       '<NoticeStatus',
@@ -76,6 +76,16 @@ describe('The Messages guest reply with the keyboard open', () => {
     expect(conversation).toMatch(
       /label=\{t\('eventMessages\.changeGuest'\)\}\s+onPress=\{\(\) => \{\s+putKeysAway\(\);\s+setPicking\(/,
     );
+  });
+
+  it('keeps the line being typed and Send above the keys in the one scroll (sc-193359)', () => {
+    expect(conversation).toContain('const typing = answering && keysUp;');
+    expect(conversation).toContain('cap={answerCap(whole, typing, viewport, tokens.sizeHit)}');
+    expect(conversation).toContain('onFocusChange={setAnswering}');
+    expect(conversation).toMatch(
+      /<ConversationScroll\s+whole=\{whole\}\s+typing=\{typing\}\s+viewport=\{setViewport\}/u,
+    );
+    expect(conversation).toContain('above={phone ? tokens.spaceSm : 0}');
   });
 });
 
@@ -95,6 +105,7 @@ it('moves the lines only when the focused reply and transcript scroll separately
     billing: false,
     onChanged: vi.fn(),
     whole: false,
+    cap: 140,
     uprightPhoneKeysUp: false,
     children: (reply, lines) =>
       jsxs('main', {

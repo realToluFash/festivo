@@ -47,7 +47,7 @@ import { putKeysAway, useKeysUp } from '../keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
 import { CONVERSATION_SIDE, ConversationScroll } from './ConversationScroll.tsx';
-import { conversationScrollsWhole } from './conversationScrollRules.ts';
+import { answerCap, conversationScrollsWhole } from './conversationScrollRules.ts';
 import { NoticeStatus } from './NoticeStatus.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
@@ -115,6 +115,9 @@ export function PersonConversation({
   const guestPhone = phone && conversation?.kind === 'guest';
   const whole = conversationScrollsWhole(guestPhone, fontScale);
   const uprightPhoneKeysUp = guestPhone && keysUp && !phoneOnItsSide({ phone, width, height });
+  const [answering, setAnswering] = useState(false);
+  const typing = answering && keysUp;
+  const [viewport, setViewport] = useState(0);
 
   useEffect(() => {
     if (!guestPhone) return undefined;
@@ -455,13 +458,21 @@ export function PersonConversation({
         {t(failed ? 'eventMessages.loadFailed' : 'eventMessages.loading')}
       </Text>
     ) : (
-      <ConversationScroll whole={whole} header={header} reply={reply} replyLines={replyLines}>
+      <ConversationScroll
+        whole={whole}
+        typing={typing}
+        viewport={setViewport}
+        header={header}
+        reply={reply}
+        replyLines={replyLines}
+      >
         {transcript}
       </ConversationScroll>
     );
 
   return (
     <KeysClear
+      above={phone ? tokens.spaceSm : 0}
       style={[
         styles.fill,
         phone && {
@@ -490,6 +501,8 @@ export function PersonConversation({
           onChanged={onChanged}
           whole={whole}
           uprightPhoneKeysUp={uprightPhoneKeysUp}
+          cap={answerCap(whole, typing, viewport, tokens.sizeHit)}
+          onFocusChange={setAnswering}
         >
           {renderConversation}
         </ReplyComposer>

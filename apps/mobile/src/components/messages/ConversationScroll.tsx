@@ -5,32 +5,66 @@ import { scrollAsked } from '../../kit/focusBack.ts';
 import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
+import { composerInView } from './conversationScrollRules.ts';
 
 export const CONVERSATION_SIDE = tokens.spaceXxl;
 
+/** In the one scroll, while `typing`, the keys coming up and every change to the reply's height bring its foot back above the keys; scrolling away leaves it until that height next changes (sc-193359). */
 export function ConversationScroll({
   whole,
+  typing = false,
   header,
   reply,
   replyLines,
   children,
+  viewport: heardViewport,
   testID,
 }: {
   whole: boolean;
+  typing?: boolean;
   header: ReactNode;
   reply: ReactNode;
   replyLines?: ReactNode;
   children: ReactNode;
+  /** Hears the scroll's visible height, which caps Write your answer while typing. */
+  viewport?: (height: number) => void;
   testID?: string;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const viewport = useRef(0);
+  const shown = useRef(0);
   const transcriptFoot = useRef<number | null>(null);
+  const composer = useRef<{ y: number; height: number } | null>(null);
   const landingOffset = useRef<number | null>(null);
   const initialPositionKept = useRef(false);
   const cancelLanding = useRef<(() => void) | null>(null);
+  const cancelKeep = useRef<(() => void) | null>(null);
+  const typingNow = useRef(typing);
 
-  useEffect(() => () => cancelLanding.current?.(), []);
+  useEffect(
+    () => () => {
+      cancelLanding.current?.();
+      cancelKeep.current?.();
+    },
+    [],
+  );
+
+  const keep = useCallback(() => {
+    if (!whole || !typingNow.current || composer.current == null || viewport.current === 0) return;
+    cancelKeep.current?.();
+    cancelKeep.current = afterMount(() => {
+      cancelKeep.current = null;
+      const box = composer.current;
+      if (box == null || scroll.current == null) return;
+      const y = composerInView(box, viewport.current, shown.current);
+      if (y != null) scroll.current.scrollTo({ y, animated: false });
+    });
+  }, [whole]);
+
+  useEffect(() => {
+    typingNow.current = typing;
+    keep();
+  }, [typing, keep]);
 
   const keepPosition = () => {
     initialPositionKept.current = true;
@@ -74,7 +108,9 @@ export function ConversationScroll({
         keyboardDismissMode={whole ? 'interactive' : 'none'}
         onLayout={(event) => {
           viewport.current = event.nativeEvent.layout.height;
+          heardViewport?.(viewport.current);
           land();
+          keep();
         }}
         onContentSizeChange={land}
         onTouchStart={whole ? keepPosition : undefined}
@@ -82,6 +118,7 @@ export function ConversationScroll({
         onScroll={
           whole
             ? ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+                shown.current = contentOffset.y;
                 if (landingOffset.current == null) return;
                 const maxOffset = Math.max(0, contentSize.height - layoutMeasurement.height);
                 const target = Math.min(landingOffset.current, maxOffset);
@@ -108,7 +145,18 @@ export function ConversationScroll({
           children
         )}
         {replyLines}
-        {whole && reply}
+        {whole && (
+          <View
+            onLayout={(event) => {
+              const { y, height } = event.nativeEvent.layout;
+              const resized = composer.current?.height !== height;
+              composer.current = { y, height };
+              if (resized) keep();
+            }}
+          >
+            {reply}
+          </View>
+        )}
       </ScrollView>
       {!whole && reply}
     </>

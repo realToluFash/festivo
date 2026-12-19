@@ -9,7 +9,13 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
 import { SeatReceipt } from '../../components/assistant/SeatReceipt.tsx';
 import {
@@ -61,6 +67,7 @@ import {
   planLine,
   proposalFor,
   seatAsked,
+  seatRefreshPlace,
   undone,
 } from './seatProposal.ts';
 
@@ -573,7 +580,7 @@ export function SeatDemo({ seat }: { seat: SeatAssist }) {
 
 const REFRESH_SHOWN_MS = 4000;
 
-/** sc-3983 #187603: on the closed Seating states, a control that reloads the plan: Refreshing… beside Back for four seconds, then idle again, so QA can see Back hold its place at the largest text sizes. Where it will not sit whole beside Back it takes its own line under the heading, as Guests' does (sc-71821). */
+/** sc-3983 #187603: on the closed Seating states, a control that reloads the plan: Refreshing… beside Back for four seconds, then idle again, so QA can see Back hold its place at the largest text sizes. Where it will not sit whole beside Back it takes its own line under the heading, as Guests' does (sc-71821). Where the plan's bar is stacked over all but its top edge (qa3's #194481), that edge starts it too, and it steps aside while the plan reloads so the heading and Refreshing… sit where the app has them. */
 export function useSeatRefresh(): {
   besideBack: BesideBackStatus | undefined;
   ownLine: ReactNode;
@@ -581,6 +588,8 @@ export function useSeatRefresh(): {
 } {
   const seat = useSeatAssist();
   const { i18n } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const barShown = useSeatBar();
   const [refreshing, setRefreshing] = useState(false);
   const [beside, setBeside] = useState(true);
 
@@ -600,16 +609,25 @@ export function useSeatRefresh(): {
   return {
     besideBack: refreshing ? { node: status('beside'), onPlaced: setBeside } : undefined,
     ownLine: refreshing && !beside ? status('line') : null,
-    control: (
-      <DemoOnly title={SP.demoRefreshTitle}>
-        <TextAction
-          label={SP.demoRefresh}
-          off={refreshing}
+    control:
+      seatRefreshPlace(refreshing, barShown && atAccessibilitySizes(fontScale)) ===
+      'aside' ? null : (
+        <Pressable
+          accessible={false}
+          disabled={refreshing}
           onPress={() => setRefreshing(true)}
-          testID="seat.demo.refresh"
-        />
-      </DemoOnly>
-    ),
+          testID="seat.demo.refreshBlock"
+        >
+          <DemoOnly title={SP.demoRefreshTitle}>
+            <TextAction
+              label={SP.demoRefresh}
+              off={refreshing}
+              onPress={() => setRefreshing(true)}
+              testID="seat.demo.refresh"
+            />
+          </DemoOnly>
+        </Pressable>
+      ),
   };
 }
 

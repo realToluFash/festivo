@@ -12,7 +12,11 @@ import { TextAction } from '../../components/SummaryRows.tsx';
 import { useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { SendButton } from '../../components/messages/Composer.tsx';
-import { CONVERSATION_SIDE } from '../../components/messages/ConversationScroll.tsx';
+import {
+  CONVERSATION_SIDE,
+  ConversationScroll,
+} from '../../components/messages/ConversationScroll.tsx';
+import { answerCap } from '../../components/messages/conversationScrollRules.ts';
 import { NoticeStatus } from '../../components/messages/NoticeStatus.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { isTablet } from '../../layout/classify.ts';
@@ -20,12 +24,10 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
-import { TypingScroll } from './TypingScroll.tsx';
 import {
   LONG_DRAFT,
   talkGuest,
   TALK_SEEN_AT,
-  answerCap,
   talkEntries,
   wholeScroll,
   type TalkArrangement,
@@ -187,7 +189,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
       ]}
       testID={whole ? 'demo.conversationTextSize.whole' : 'demo.conversationTextSize.pinned'}
     >
-      <TypingScroll
+      <ConversationScroll
         whole={whole}
         typing={typing}
         header={head}
@@ -196,7 +198,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
         testID="demo.conversationTextSize.scroll"
       >
         {transcript}
-      </TypingScroll>
+      </ConversationScroll>
     </View>
   );
 }
