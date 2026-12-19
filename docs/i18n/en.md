@@ -66,6 +66,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **19 Dec 2026. Country price lookup in Compare plans** (sc-184897,
+  `web:planAndBilling.compare.pricesLoading|pricesFailed`). Use “Loading prices ({{country}})…”
+  and “Prices did not load ({{country}}). Try again or choose another country.” Put the picker’s
+  country label in parentheses so names such as Netherlands can stand without an article.
+
 - **WhatsApp reminders to answer** (sc-187570 for sc-181859). The invitation check uses
   “Also send Reminders to answer by WhatsApp”. The standalone credit estimate names WhatsApp
   even when the checkbox is already on. In Automatic messages, “Also by WhatsApp” sits with the
