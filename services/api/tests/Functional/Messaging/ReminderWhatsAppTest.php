@@ -398,6 +398,39 @@ final class ReminderWhatsAppTest extends ApiTestCase
         self::assertSame($rows, self::connection()->fetchAllNumeric('SELECT channel, status, not_sent_reason FROM notification_deliveries WHERE type = :type AND recipient_id = :mo', ['type' => AnswerReminder::NAME, 'mo' => $mo]), 'the same reason as a fan-out without the approval');
     }
 
+    /** @return iterable<string, array{bool, ?string, list<list<?string>>, int}> */
+    public static function whatsAppStoppedWhileHeld(): iterable
+    {
+        foreach (self::lapsedApprovals() as $label => $case) {
+            yield 'STOP, ' . $label => [true, ...$case];
+            yield 'consent withdrawn, ' . $label => [false, ...$case];
+        }
+    }
+
+    #[Test]
+    #[DataProvider('whatsAppStoppedWhileHeld')]
+    public function aGuestWhoseWhatsAppStopsWhileTheReminderWaitsIsEmailedOnceOrRecordedWithNoEmailAddress(bool $stop, ?string $email, array $rows, int $emails): void
+    {
+        $halima = $this->add('Halima Bello', $email, '+447700900019', agreed: true);
+        $this->invite(['whatsapp'], ['remindersByWhatsApp' => true]);
+        $this->setCredits(0);
+        $this->sendAt(self::REPLY_DAYS[0]);
+        self::assertSame(['pending', 'credits', null], $this->whatsApp('2026-12-05'));
+
+        if ($stop) {
+            self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::WhatsApp, '+447700900019', GuestSuppressionReason::OptedOut);
+        } else {
+            self::connection()->executeStatement('DELETE FROM guest_whatsapp_consents WHERE organisation_id = :organisation', ['organisation' => $this->organisation->getId()->toRfc4122()]);
+        }
+        $this->setCredits(100000);
+        $this->sendAt('2026-12-05T15:10:00Z');
+
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertCount($emails, self::service(RecordingEmailSender::class)->sent);
+        self::assertSame($rows, self::connection()->fetchAllNumeric('SELECT channel, status, not_sent_reason FROM notification_deliveries WHERE type = :type AND recipient_id = :halima', ['type' => AnswerReminder::NAME, 'halima' => $halima]), 'the same as switching WhatsApp off');
+        self::assertSame(100000, $this->balance());
+    }
+
     /** @return iterable<string, array{bool}> */
     public static function mainSwitch(): iterable
     {
