@@ -662,9 +662,9 @@ export function MatchPicker({
           ))}
         </View>
       )}
-      {words.moving != null && (
+      {words.number != null && (
         <Text size={14} weight="medium" style={[styles.secondary, styles.line14]}>
-          {words.moving}
+          {words.number}
         </Text>
       )}
       <SearchField

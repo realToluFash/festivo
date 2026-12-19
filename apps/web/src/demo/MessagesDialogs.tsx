@@ -20,7 +20,7 @@ export function MatchPicker({
   hinted = true,
   addressed = true,
   senders = [],
-  moves,
+  number,
   failed = null,
 }: {
   failed?: string | null;
@@ -33,7 +33,7 @@ export function MatchPicker({
   addressed?: boolean;
   senders?: readonly Sender[];
   /** Change guest with one movable sender: its number as formatPhone shows it, absent without guests.manage (#193541). */
-  moves?: string;
+  number?: string;
 }) {
   const search = useRef<HTMLInputElement>(null);
   const [sender, setSender] = useState(() => latestSenderOf(senders));
@@ -75,7 +75,7 @@ export function MatchPicker({
             ))}
           </fieldset>
         )}
-        {!several && moves != null && <p className="mg-pick-sender">{moves}</p>}
+        {!several && number != null && <p className="mg-pick-sender">{number}</p>}
         <label className="mg-search">
           <Glyph name="search" size={16} />
           <input
