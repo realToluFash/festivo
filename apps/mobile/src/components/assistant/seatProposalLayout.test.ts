@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
 import type { SeatCard } from '@soirely/domain';
-import { Children, createElement, isValidElement } from 'react';
+import { act, Children, createElement, isValidElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { PressableProps, ViewProps } from 'react-native';
+import type { LayoutChangeEvent, PressableProps, ViewProps } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tokens } from '../../theme/tokens.ts';
@@ -15,13 +17,14 @@ const rendered = vi.hoisted(() => ({
   texts: [] as TextProps[],
   receiptWords: [] as string[],
   fontScale: 1.7,
+  windowWidth: 375,
 }));
 const idlePress = { pressed: false, hovered: false };
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   StyleSheet: { create: <T>(styles: T) => styles },
-  useWindowDimensions: () => ({ width: 375, height: 667, fontScale: rendered.fontScale }),
+  useWindowDimensions: () => ({ width: rendered.windowWidth, fontScale: rendered.fontScale }),
   View: (props: ViewProps) => {
     rendered.views.push(props);
     return props.children;
@@ -101,6 +104,54 @@ function flattenStyle(style: ViewProps['style'] | TextProps['style']): object {
   if (Array.isArray(style)) return Object.assign({}, ...style.map(flattenStyle));
   return style || {};
 }
+
+it('reflows both footer buttons when the card width or text scale changes on a tablet', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.createElement('div'));
+  const acts = { accept: vi.fn(), discard: vi.fn(), undo: vi.fn() };
+  const render = () =>
+    root.render(createElement(SeatCardView, { card, plan: null, off: false, acts }));
+  const measure = (width: number) => {
+    const onLayout = rendered.views.findLast((view) => view.testID === 'seat.card')?.onLayout;
+    expect(onLayout).toBeDefined();
+    return act(() => {
+      onLayout?.({
+        nativeEvent: { layout: { x: 0, y: 0, width, height: 600 } },
+      } as LayoutChangeEvent);
+    });
+  };
+  const expectButtons = (wide: boolean) => {
+    for (const testID of ['seat.acceptAll', 'seat.discardAll']) {
+      const style = rendered.buttons.findLast((button) => button.testID === testID)?.style;
+      const drawn = flattenStyle(typeof style === 'function' ? style(idlePress) : style);
+      expect(drawn, testID).toMatchObject({
+        alignSelf: wide ? 'flex-start' : 'stretch',
+        minHeight: wide ? tokens.sizeHit : 48,
+      });
+    }
+  };
+
+  try {
+    rendered.windowWidth = 1024;
+    rendered.fontScale = 1.69;
+    await act(render);
+    await measure(372);
+    expectButtons(false);
+    await measure(599);
+    expectButtons(false);
+    await measure(600);
+    expectButtons(true);
+
+    rendered.fontScale = 1.7;
+    await act(render);
+    expectButtons(false);
+  } finally {
+    await act(() => root.unmount());
+    rendered.windowWidth = 375;
+    rendered.fontScale = 1.7;
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('the seating proposal on a 375 pt phone (sc-147449)', () => {
   beforeEach(() => {
