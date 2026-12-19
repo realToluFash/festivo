@@ -32,6 +32,7 @@ import { currentLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SearchField } from '../EventsSearch.tsx';
 import { Glyph } from '../Glyph.tsx';
+import { KeysClear } from '../KeysClear.tsx';
 import { DeliveryMark, MessageGlyph, WhereMark } from '../MessageMarks.tsx';
 import { RadioMark } from '../RadioMark.tsx';
 import { SETTLED_MS } from '../Screen.tsx';
@@ -41,6 +42,7 @@ import { FocusedScreen } from '../SummaryOverlays.tsx';
 import { Row, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { SheetHead } from '../budget/MarkPaid.tsx';
+import { putKeysAway } from '../keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
 import { CONVERSATION_SIDE, ConversationScroll } from './ConversationScroll.tsx';
@@ -182,7 +184,10 @@ export function PersonConversation({
         <TextAction
           ref={pickerOpener}
           label={t('eventMessages.changeGuest')}
-          onPress={() => setPicking(latestId)}
+          onPress={() => {
+            putKeysAway();
+            setPicking(latestId);
+          }}
         />
       )}
       {triage != null && (
@@ -271,13 +276,13 @@ export function PersonConversation({
     );
 
   return (
-    <View
+    <KeysClear
       style={[
         styles.fill,
         phone && {
           paddingHorizontal: CONVERSATION_SIDE,
           paddingTop: insets.top,
-          paddingBottom: Math.max(insets.bottom, tokens.spaceLg),
+          marginBottom: Math.max(insets.bottom, tokens.spaceLg),
         },
         whole && {
           paddingLeft: insets.left + CONVERSATION_SIDE,
@@ -503,7 +508,7 @@ export function PersonConversation({
           onPick={(guest, senderId) => void match(guest, senderId)}
         />
       )}
-    </View>
+    </KeysClear>
   );
 }
 
