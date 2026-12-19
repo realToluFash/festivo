@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { scrollAsked } from '../../kit/focusBack.ts';
@@ -15,6 +15,7 @@ export function ConversationScroll({
   typing = false,
   header,
   reply,
+  replyLines,
   children,
   viewport: heardViewport,
   testID,
@@ -23,6 +24,7 @@ export function ConversationScroll({
   typing?: boolean;
   header: ReactNode;
   reply: ReactNode;
+  replyLines?: ReactNode;
   children: ReactNode;
   /** Hears the scroll's visible height, which caps Write your answer while typing. */
   viewport?: (height: number) => void;
@@ -71,7 +73,7 @@ export function ConversationScroll({
     cancelLanding.current = null;
   };
 
-  const land = () => {
+  const land = useCallback(() => {
     if (initialPositionKept.current || cancelLanding.current != null || viewport.current === 0)
       return;
     if (whole && transcriptFoot.current == null) return;
@@ -86,7 +88,14 @@ export function ConversationScroll({
         scroll.current.scrollToEnd({ animated: false });
       }
     });
-  };
+  }, [whole]);
+
+  const linesInTranscript = replyLines != null;
+  useLayoutEffect(() => {
+    if (!linesInTranscript) return;
+    initialPositionKept.current = false;
+    land();
+  }, [linesInTranscript, land]);
 
   return (
     <>
@@ -135,6 +144,7 @@ export function ConversationScroll({
         ) : (
           children
         )}
+        {replyLines}
         {whole && (
           <View
             onLayout={(event) => {

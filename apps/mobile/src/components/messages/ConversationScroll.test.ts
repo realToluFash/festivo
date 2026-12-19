@@ -1,4 +1,6 @@
-import type { RefObject } from 'react';
+// @vitest-environment jsdom
+import { act, type RefObject } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { jsx } from 'react/jsx-runtime';
 import type {
@@ -29,7 +31,7 @@ vi.mock('react-native', () => ({
     Object.assign(props.ref, {
       current: { scrollTo: native.scrollTo, scrollToEnd: native.scrollToEnd },
     });
-    return props.children;
+    return jsx('div', { id: 'transcript', children: props.children });
   },
   View: (props: ViewProps) => {
     if (native.views++ === 0) native.transcript = props;
@@ -101,6 +103,65 @@ describe('ConversationScroll', () => {
 
     expect(native.scrollToEnd).toHaveBeenCalledTimes(2);
     expect(native.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('reopens at the answer lines, keeps the input mounted and lets the host scroll back', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const render = (keysUp: boolean) =>
+      act(() =>
+        root.render(
+          jsx(ConversationScroll, {
+            whole: false,
+            header: null,
+            reply: jsx('footer', {
+              children: [
+                keysUp ? null : 'Refusal',
+                jsx('textarea', { defaultValue: 'draft' }, 'answer'),
+              ],
+            }),
+            replyLines: keysUp ? 'Refusal' : null,
+            children: 'SMS · Não enviado · Enviou STOP por SMS',
+          }),
+        ),
+      );
+    const drag = () =>
+      native.scroll.onScrollBeginDrag?.(
+        {} as Parameters<NonNullable<ScrollViewProps['onScrollBeginDrag']>>[0],
+      );
+
+    try {
+      render(false);
+      const field = container.querySelector('textarea');
+      const transcript = container.querySelector('#transcript');
+      native.scroll.onLayout?.(layout(0, 500));
+      finishFrame();
+      drag();
+      native.scrollToEnd.mockClear();
+
+      render(true);
+      native.scroll.onLayout?.(layout(0, 240));
+      finishFrame();
+
+      expect(transcript?.textContent).toBe('SMS · Não enviado · Enviou STOP por SMSRefusal');
+      expect(container.querySelector('textarea')).toBe(field);
+      expect(field?.value).toBe('draft');
+      expect(native.scroll.keyboardDismissMode).toBe('none');
+      expect(native.scrollToEnd).toHaveBeenCalledExactlyOnceWith({ animated: false });
+
+      drag();
+      native.scroll.onContentSizeChange?.(375, 1200);
+      finishFrame();
+      expect(native.scrollToEnd).toHaveBeenCalledTimes(1);
+
+      render(false);
+      expect(container.querySelector('textarea')).toBe(field);
+      expect(transcript?.textContent).toBe('SMS · Não enviado · Enviou STOP por SMS');
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps the transcript foot in view when the header and transcript grow after landing', () => {
