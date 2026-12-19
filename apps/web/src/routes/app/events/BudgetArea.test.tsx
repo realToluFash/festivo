@@ -1958,7 +1958,8 @@ describe('the margin face, for margin readers on a plan with margin (sc-92)', ()
     fireEvent.click(await screen.findByRole('button', { name: 'See margin' }));
 
     expect(await screen.findByText('Available on Solo')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'Buy Solo' })).toBeTruthy();
+    const buy = await screen.findByRole('button', { name: 'Buy Solo' });
+    expect(buy.parentElement?.classList.contains('desk-card-inner')).toBe(true);
     expect(screen.queryByText('Charged at')).toBeNull();
     expect(screen.queryByText('Client total')).toBeNull();
     expect(screen.getByText('Welcome drinks')).toBeTruthy();
@@ -1997,6 +1998,25 @@ describe('the margin face, for margin readers on a plan with margin (sc-92)', ()
     expect(screen.getByText('Canapés')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^(See|Hide) margin$/u })).toBeNull();
     expect(screen.queryByText('Available on Solo')).toBeNull();
+  });
+
+  it('places Talk to us at the foot of locked Margin where paid plans are not sold', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget/margin': () =>
+        json(
+          { type: 'https://soirely.com/errors/plan_required', status: 403, availableOn: 'solo' },
+          403,
+        ),
+      'GET /api/orgs/org_1/billing/plan': () =>
+        json({ sold: false, plan: 'free', status: 'active' }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'See margin' }));
+
+    expect(await screen.findByText('Available on Solo')).toBeTruthy();
+    const talk = await screen.findByRole('button', { name: 'Talk to us' });
+    expect(talk.parentElement?.classList.contains('desk-card-inner')).toBe(true);
   });
 
   it('asks nothing without budget.margin', async () => {

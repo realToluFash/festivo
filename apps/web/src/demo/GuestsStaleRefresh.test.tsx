@@ -203,6 +203,7 @@ describe('Edit refreshes after a 412 before saying why (sc-191694)', () => {
     expect(save().textContent).toBe('Saving…');
     expect(await screen.findByText(ERASED, {}, WAIT)).toBeDefined();
     expect(screen.getByText('1 of 3 named')).toBeDefined();
+    expect(screen.getByDisplayValue('The Hassans')).toBeDefined();
     await focusOn(ERASED);
   });
 

@@ -133,6 +133,10 @@ export function startProxy({
       return res.end('ok');
     }
 
+    if (req.url === '/__qa/held') {
+      return answer(200, JSON.stringify({ held: waiting.length, queued: queued.length }));
+    }
+
     if (req.url === '/__qa/reset') {
       req.resume();
       mode = undefined;

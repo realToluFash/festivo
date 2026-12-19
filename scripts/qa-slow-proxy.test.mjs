@@ -374,6 +374,18 @@ describe('forwarding through the proxy', () => {
     expect((await fetch(`${base}/__qa/reads/later`)).status).toBe(400);
   });
 
+  it('says how many answers it holds and how many specs are still queued', async () => {
+    const base = await stack(0, 'GET');
+    await fetch(`${base}/__qa/holds/held,status:503`);
+    expect(await (await fetch(`${base}/__qa/held`)).json()).toEqual({ held: 0, queued: 2 });
+    const held = fetch(`${base}/api/events/ev1/guests`);
+    await fetch(`${base}/__qa/sleep/200`);
+    expect(await (await fetch(`${base}/__qa/held`)).json()).toEqual({ held: 1, queued: 1 });
+    await fetch(`${base}/__qa/release`);
+    expect((await held).status).toBe(201);
+    expect(await (await fetch(`${base}/__qa/held`)).json()).toEqual({ held: 0, queued: 1 });
+  });
+
   it('fails the rereads only while a dropped request is still open', async () => {
     const base = await stack(0, 'GET');
     await fetch(`${base}/__qa/holds/drop`);

@@ -3,6 +3,8 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import en from '../i18n/locales/en.json';
+import fr from '../i18n/locales/fr.json';
 import { routes } from '../routes/index.tsx';
 import { buyerOf, moveClockOf, moveDate, moveTerms, termText } from './comparePlans.ts';
 
@@ -37,7 +39,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     expect(within(ask).getByText('$40 + $3.55 (sales tax).')).toBeDefined();
     expect(
       within(ask).getByText(
-        /^The difference for the 15 days left of this period\. Agency starts at once/u,
+        /^Price difference for the remaining 15 days of this billing period\. Agency starts immediately/u,
       ),
     ).toBeDefined();
     expect(
@@ -62,7 +64,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     await billing('?state=move_up_refused');
     const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
     expect(within(ask).getByRole('alert').textContent).toMatch(
-      /^The payment provider refused the charge\. Nothing was charged, and Ire Events stays on Solo\./u,
+      /^The payment provider refused the charge\. Nothing was charged and Ire Events stays on Solo\./u,
     );
     expect(within(ask).queryByRole('button', { name: 'Move to Agency' })).toBeNull();
     fireEvent.click(within(ask).getByRole('button', { name: 'Update payment method' }));
@@ -106,7 +108,27 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     expect(within(yourPlan()).getByText('Solo')).toBeDefined();
     expect(within(yourPlan()).getByText(/^\$49 a month, renews /u)).toBeDefined();
     expect(
-      within(yourPlan()).getByText(/^Nothing was deleted\. Everything over Solo’s limits/u),
+      within(yourPlan()).getByText(
+        /^Nothing was deleted\. You can still view anything that exceeds the limits of Solo/u,
+      ),
+    ).toBeDefined();
+    cleanup();
+  });
+
+  it('keeps the product’s Free wording on a downgrade to Free, apart from the paid one (#7772)', async () => {
+    await billing('?state=downgraded');
+    expect(within(yourPlan()).getByText(en.planAndBilling.compare.downgraded)).toBeDefined();
+    cleanup();
+
+    await billing('?state=downgraded&lang=fr', 'Forfait et facturation');
+    expect(screen.getByText(fr.planAndBilling.compare.downgraded)).toBeDefined();
+    cleanup();
+
+    await billing('?state=moved_down');
+    expect(
+      within(yourPlan()).getByText(
+        en.planAndBilling.compare.downgradedPaid.replace('{{plan}}', 'Solo'),
+      ),
     ).toBeDefined();
     cleanup();
   });

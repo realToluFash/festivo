@@ -685,7 +685,7 @@ final class NotificationWorker implements StopsReleasedInterface
             }
 
             if (!$available) {
-                $this->emailReminderInstead($id, $now);
+                $this->emailReminderInstead($id, $now, 'the template is not approved as Utility in that language', DeliveryNotSentReason::WhatsAppNoticeUnavailable);
 
                 return;
             }
@@ -707,6 +707,12 @@ final class NotificationWorker implements StopsReleasedInterface
         $refused ??= $rendered->notSent;
         if (null === $refused && true === $rendered->whatsApp?->categoryConfirmed && WhatsAppInvitationTemplate::excludesUsNumber($rendered->whatsApp->category, $recipient->emailAddress)) {
             $refused = DeliveryNotSentReason::UsNumber;
+        }
+
+        if (null !== $refused && NotificationChannel::WhatsApp === $channel && $type instanceof WhatsAppTemplateAtHandOverInterface) {
+            $this->emailReminderInstead($id, $now, 'the number may no longer be sent this', $refused);
+
+            return;
         }
 
         if (null !== $refused) {
@@ -894,8 +900,8 @@ final class NotificationWorker implements StopsReleasedInterface
         );
     }
 
-    /** A reminder's WhatsApp template lost its Utility approval while it waited (sc-181859): emailed instead, unless that day's email already went to them, or failed as an email with No email address, as the fan-out records it. */
-    private function emailReminderInstead(string $id, DateTimeImmutable $now): void
+    /** A reminder's guest stopped WhatsApp, or its template lost its Utility approval, while it waited (sc-181859): emailed instead, unless that day's email already went to them, or failed as an email with No email address, as the fan-out records it. */
+    private function emailReminderInstead(string $id, DateTimeImmutable $now, string $reason, DeliveryNotSentReason $notSent): void
     {
         $changed = $this->connection->executeStatement(
             <<<'SQL'
@@ -950,8 +956,8 @@ final class NotificationWorker implements StopsReleasedInterface
         $this->finishDelivery(
             $id,
             NotificationDeliveryStatus::Failed,
-            'the template is not approved as Utility in that language',
-            notSent: 0 < $noAddress ? DeliveryNotSentReason::NoAddress : DeliveryNotSentReason::WhatsAppNoticeUnavailable,
+            $reason,
+            notSent: 0 < $noAddress ? DeliveryNotSentReason::NoAddress : $notSent,
         );
     }
 

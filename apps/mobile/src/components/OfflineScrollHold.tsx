@@ -21,8 +21,9 @@ import { heldAcross, viewportFloor, type ViewportClamp } from './heldOffset.ts';
 import { type measureOfflineBand } from './measureOfflineBand.ts';
 
 export const OfflineBandMeasure = createContext<{
-  measure: ReturnType<typeof measureOfflineBand>;
-  visible: boolean;
+  measure?: ReturnType<typeof measureOfflineBand>;
+  expected: boolean;
+  drawn: boolean;
 } | null>(null);
 
 export function useBandHold(
@@ -32,7 +33,7 @@ export function useBandHold(
 ) {
   const frame = useContext(OfflineBandMeasure);
   const measure = followsFrame ? frame?.measure : undefined;
-  const bandVisible = followsFrame ? frame?.visible : localBandVisible;
+  const bandVisible = followsFrame ? frame?.expected : localBandVisible;
   const visible = useRef(bandVisible);
   const offset = useRef(0);
   const heights = useRef(new Map([['band', 0]]));

@@ -1,4 +1,4 @@
-# sc-188919 (qa3): Events scrolled partway, Soirely gone (API and hub), the band and Search needs a connection come; Soirely back, Try again if needed, both clear. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, ROW (a title regex).
+# sc-188919 (qa3): Events scrolled partway, Soirely gone (API and hub), the band and Search needs a connection come; Soirely back, Try again if needed, both clear. Compare c-cleared with b-band-rescrolled (taken after the scroll back), not a-before. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, ROW (a title regex).
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -7,7 +7,9 @@ onFlowComplete:
         ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
+- waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/events
+- waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }
 - scrollUntilVisible: { element: { id: 'events.tab.drafts' }, direction: DOWN, timeout: 20000 }
 - tapOn: { id: 'events.tab.drafts' }
@@ -22,9 +24,15 @@ onFlowComplete:
       ASK: /api?to=offline
 - extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 90000 }
 - waitForAnimationToEnd
-- assertVisible: '{{t:eventsSearch.searchOff}}'
 - assertVisible: '${ROW}'
 - takeScreenshot: b-band
+- scrollUntilVisible: { element: { id: 'events.search' }, direction: UP, timeout: 20000 }
+- assertVisible: '{{t:eventsSearch.searchOff}}'
+- scrollUntilVisible:
+    { element: { text: '${ROW}' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: '${ROW}'
+- takeScreenshot: b-band-rescrolled
 - runScript:
     file: ../batch/helper.js
     env:

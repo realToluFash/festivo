@@ -149,6 +149,10 @@
   flex: none;
 }
 
+.lr-plan.is-stacked > a.desk-text:not(:hover) {
+  text-decoration: none;
+}
+
 .lr-plan > .button {
   margin-inline-start: auto;
 }

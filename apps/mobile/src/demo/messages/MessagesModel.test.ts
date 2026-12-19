@@ -1406,6 +1406,18 @@ describe('an automatic send (sc-3974, #108088)', () => {
     ).toBe(false);
   });
 
+  it('draws every held row with the pause bars its legend shows, on SMS and WhatsApp (qa3 #193178)', () => {
+    const heldLines = [AUTO_SENT_BOTH, AUTO_SENT_WHATSAPP].flatMap((sent) =>
+      sent.groups
+        .flatMap((group) => group.people)
+        .flatMap((one) => one.lines)
+        .filter((line) => line.word.includes('Held')),
+    );
+
+    expect(heldLines).toHaveLength(4);
+    expect(heldLines.every((line) => line.held === true)).toBe(true);
+  });
+
   it('opens while its deliveries load, as its own state', () => {
     const loading = startOf('automaticSentLoading', true);
 

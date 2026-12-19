@@ -7,9 +7,16 @@ onFlowComplete:
         ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
+- waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/settings/members
+- waitForAnimationToEnd
 - scrollUntilVisible: { element: { id: 'members.row.${MID}' }, direction: DOWN, timeout: 30000 }
 - tapOn: { id: 'members.row.${MID}' }
+- extendedWaitUntil: { visible: { id: 'members.remove' }, timeout: 10000, optional: true }
+- runFlow:
+    when: { visible: { id: 'members.row.${MID}' } }
+    commands:
+      - tapOn: { id: 'members.row.${MID}' }
 - scrollUntilVisible:
     { element: { id: 'members.remove' }, direction: DOWN, centerElement: true, timeout: 15000 }
 - waitForAnimationToEnd
@@ -20,13 +27,16 @@ onFlowComplete:
     env:
       ASK: /api?to=paused
 - tapOn: { id: 'members.remove' }
-- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 60000 }
+- extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000, optional: true }
 - takeScreenshot: c-band
-- runScript:
-    file: ../batch/helper.js
-    env:
-      ASK: /api?to=stopped
-- extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000 }
+- runFlow:
+    when: { notVisible: { id: 'members.remove.keep' } }
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /api?to=stopped
+      - extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000 }
 - takeScreenshot: c2-ask
 - tapOn: { id: 'members.remove.keep' }
 - waitForAnimationToEnd

@@ -35,6 +35,7 @@ const SMS_WAITING: ReachLine = {
 };
 const SMS_HELD: ReachLine = {
   mark: 'sending',
+  held: true,
   word: say.where(CHANNEL_WORD.sms, W.heldForCredits),
 };
 const SMS_TOO_LATE: ReachLine = { mark: 'notsent', word: say.where(CHANNEL_WORD.sms, W.tooLate) };
@@ -115,6 +116,7 @@ const whatsAppAt = (at: string): ReachLine => ({
 });
 const WHATSAPP_HELD: ReachLine = {
   mark: 'sending',
+  held: true,
   word: say.where(CHANNEL_WORD.wa, W.heldForCredits),
 };
 const WHATSAPP_TOO_LATE: ReachLine = {

@@ -391,6 +391,7 @@ export function EventsScreen({
   const searchRow = (off: boolean, filterUnseen = false) => (
     <SearchRow
       offline={searchOff}
+      withBand
       field={
         <SearchField
           typed={typed}

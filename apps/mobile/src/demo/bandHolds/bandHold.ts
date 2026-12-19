@@ -60,3 +60,38 @@ export function reloaded(
 export function reachOn(given: string | undefined): boolean {
   return given === 'on';
 }
+
+/** Where the page goes as the band comes or grows: held, from `from` to `to`, unless Back and the bell still show, the page above `topEnd`, the bottom edge of their row; then the page stays and starts below the band (sc-188919, decided 19 Dec). With no top row, `topEnd` is null and the page always holds. */
+export function roomForTop(from: number, to: number, topEnd: number | null): number {
+  return to > from && topEnd != null && from < topEnd ? from : to;
+}
+
+export interface ScrollTo {
+  scrollTo(to: { x?: number; y?: number; animated?: boolean }): void;
+}
+
+/** The page's scroll as the band's hold sees it: each `scrollTo` passes through `roomForTop`, from `at`, where the page last was, which the page's own scroll keeps up to date. */
+export function roomyScroll<View extends ScrollTo>(
+  scroll: { readonly current: View | null },
+  at: { current: number },
+  topEnd: () => number | null,
+): { readonly current: View | null } {
+  return {
+    get current() {
+      const view = scroll.current;
+      if (view == null) return null;
+
+      return new Proxy(view, {
+        get(target, key, receiver) {
+          if (key !== 'scrollTo') return Reflect.get(target, key, receiver);
+
+          return (to: Parameters<ScrollTo['scrollTo']>[0]) => {
+            const y = roomForTop(at.current, to.y ?? 0, topEnd());
+            at.current = y;
+            target.scrollTo({ ...to, y });
+          };
+        },
+      });
+    },
+  };
+}

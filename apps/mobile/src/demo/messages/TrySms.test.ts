@@ -247,6 +247,21 @@ describe('after Send by SMS', () => {
     );
   });
 
+  it('draws a held SMS or WhatsApp row with the pause bars its legend shows (lead on #7773, qa3 #193178)', () => {
+    const m = { ...startOf('trySms', false), balance: 0 };
+    const texted = run(m, { type: 'sendBySms', key: 'olumide' });
+    const waHeld = { ...m, whatsAppHeld: ['parking.olumide'] };
+    const heldLines = [texted, waHeld].flatMap((one) =>
+      (personOf(run(one, { type: 'filter', filter: 'held' }), 'olumide')?.lines ?? []).filter(
+        (line) => line.mark === 'sending',
+      ),
+    );
+
+    expect(heldLines.map((line) => line.word)).toEqual(['SMS · Held', 'WhatsApp · Held']);
+    expect(heldLines.every((line) => line.held === true)).toBe(true);
+    expect(viewOf(texted).parts.find((part) => part.held === true)).toBeDefined();
+  });
+
   it('moves the Filter on only when its group is left with nobody', () => {
     const m = run(
       startOf('trySms', false),
