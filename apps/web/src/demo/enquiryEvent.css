@@ -1,0 +1,35 @@
+.enq-made-title {
+  overflow-wrap: anywhere;
+}
+
+.enq-made-foot {
+  display: flex;
+}
+
+.enq-close {
+  flex: none;
+  white-space: nowrap;
+}
+
+.enq-made.is-phone .enq-create {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.enq-made.is-phone .enq-member-line {
+  max-width: none;
+}
+
+/* The demo's mark, dashed as the app's DemoOnly box is: it never reaches the product. */
+.enq-made-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin: 0;
+  padding: var(--spaceMd) var(--spaceLg);
+  border: var(--borderAdd);
+  border-radius: var(--radiusRow);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}

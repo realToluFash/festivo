@@ -1,0 +1,10 @@
+# sc-138485: the Reminder the day before card on the app's Staff area for a seeded event (EVENT), in the batch's language. Needs ORIENT and STATE, a label for the screenshot.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil: { visible: { id: 'events.area.staff' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'reminder.lines' }, timeout: 90000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 10000 }
+- takeScreenshot: card-${STATE}

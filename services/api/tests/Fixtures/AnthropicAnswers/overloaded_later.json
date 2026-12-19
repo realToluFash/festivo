@@ -1,0 +1,17 @@
+{
+    "source": "https://platform.claude.com/docs/en/api/errors, with a Retry-After a client can act on (sc-3987)",
+    "anthropic": {
+        "status": 529,
+        "headers": {
+            "retry-after": "17"
+        },
+        "body": {
+            "type": "error",
+            "error": {
+                "type": "overloaded_error",
+                "message": "Overloaded"
+            },
+            "request_id": "req_01SyntheticOverloadedLater"
+        }
+    }
+}

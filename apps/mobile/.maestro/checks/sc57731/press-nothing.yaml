@@ -1,0 +1,24 @@
+# sc-57731: on the release build's Guests, presses Paste a reply with no text copied; shot as nothing when "Nothing to paste" shows, whose when Whose reply is this? opens instead, and pressed otherwise.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: false
+- tapOn:
+    id: 'guests.paste'
+- extendedWaitUntil:
+    visible: 'Nothing to paste.*'
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      visible: 'Nothing to paste.*'
+    commands:
+      - takeScreenshot: nothing
+- runFlow:
+    when:
+      visible:
+        id: 'paste.whose'
+    commands:
+      - takeScreenshot: whose
+- takeScreenshot: pressed

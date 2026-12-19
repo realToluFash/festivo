@@ -1,0 +1,22 @@
+# sc-59384: on ${EVENT_ID}, open the run-out panel from the alert, tap the bulk ${LATER}, Cancel its confirmation, and screenshot what is left; then the demo's confirmation and its Cancel. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${LATER}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000 }
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- tapOn: { id: 'runOut.bulk.${LATER}' }
+- extendedWaitUntil: { visible: { id: runOut.confirm }, timeout: 10000 }
+- tapOn: { id: 'runOut.confirm.cancel' }
+- extendedWaitUntil: { notVisible: { id: runOut.confirm }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'going.*|runOut.*' }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-after-cancel-product
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutConfirmLater
+- extendedWaitUntil: { visible: { id: 'runOut.confirm.cancel' }, timeout: 30000 }
+- tapOn: { id: 'runOut.confirm.cancel' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'service.*|runOut.*' }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-after-cancel-demo
