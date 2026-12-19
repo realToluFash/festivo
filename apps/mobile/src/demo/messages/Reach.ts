@@ -255,7 +255,11 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   return { ...person, lines, fixes: [W.toldInPerson], offer: false };
 }
 
-const WHATSAPP_HELD: ReachLine = { mark: 'sending', word: say.where(CHANNEL_WORD.wa, W.held) };
+const WHATSAPP_HELD: ReachLine = {
+  mark: 'sending',
+  held: true,
+  word: say.where(CHANNEL_WORD.wa, W.held),
+};
 
 function resentLines(
   resent: readonly ChannelKey[],
