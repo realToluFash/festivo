@@ -320,16 +320,18 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
 
   it('hides the keys on the Back key before any layer hears it, and leaves Escape alone', () => {
     expect(module()).toMatch(
-      /if \(back && pressed\) keysBack = keysUp\(\)\s*if \(back && pressed && keysBack[^\n]*\n\s*if \(back && keysBack\) \{/,
+      /if \(back && pressed\) keysBack = !keysHidden && keysUp\(\)\s*if \(back && pressed && keysBack[^\n]*\n\s*if \(back && keysBack\) \{/,
     );
-    expect(module().match(/.*keysBack = keysUp\(\)/g)).toEqual([
-      '      if (back && pressed) keysBack = keysUp()',
+    expect(module().match(/.*keysBack = .*keysUp\(\)/g)).toEqual([
+      '      if (back && pressed) keysBack = !keysHidden && keysUp()',
     ]);
     expect(module()).toMatch(/val back = event\.keyCode == KeyEvent\.KEYCODE_BACK\n/);
   });
 
   it('passes on a Back whose key-down the window took before it gave up focus to leave (qa2 #192598)', () => {
-    expect(module()).toContain('if (back && pressed) passingBack = passes() && !keysUp()');
+    expect(module()).toContain(
+      'if (back && pressed) passingBack = passes() && (keysHidden || !keysUp())',
+    );
     expect(module()).toMatch(
       /if \(back && event\.isCanceled && passingBack && leaving\) passBack\(\)[\s\S]*if \(event\.isCanceled && \(back \|\| event\.keyCode == KeyEvent\.KEYCODE_ESCAPE\)\) return true/,
     );
@@ -348,7 +350,9 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     expect(module()).toMatch(
       /if \(back && pressed && keysBack && event\.downTime - lastTap < LATE\) holdField\(\)/,
     );
-    expect(module()).toMatch(/if \(held != null\) keysBackAfterTap = event\.eventTime/);
+    expect(module()).toMatch(
+      /else if \(held != null\) \{\s*keysBackAfterTap = event\.eventTime\s*hidePending = dialog\?\.window\?\.decorView\?\.postDelayed\(keysAfterTap, SETTLE\) == true/,
+    );
     expect(module()).toMatch(
       /onViewDetachedFromWindow[\s\S]*if \(SystemClock\.uptimeMillis\(\) - keysBackAfterTap < LATE\) backAgain\(\)/,
     );
@@ -364,9 +368,35 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
   });
 
+  it('waits for the tap to swap the page before a Back pressed at once is spent on the keys (qa2 #194425)', () => {
+    expect(module()).toMatch(
+      /private val keysAfterTap = Runnable \{\s*hidePending = false\s*if \(keysField\?\.let\(::inWindow\) == true\) hideKeys\(\)\s*\}/,
+    );
+    expect(module()).toMatch(
+      /OnGlobalLayoutListener \{\s*keysAway\.isEnabled = keysUp\(\)\s*if \(fieldLeft\(\)\) backAgain\(\)/,
+    );
+    expect(module()).toMatch(
+      /return !keysBack && SystemClock\.uptimeMillis\(\) - keysBackAfterTap < LATE && !inWindow\(field\)/,
+    );
+    expect(module()).toMatch(
+      /private fun forgetTap\(\) \{\s*dialog\?\.window\?\.decorView\?\.removeCallbacks\(keysAfterTap\)/,
+    );
+  });
+
+  it('spends a waiting Back on the keys at once when a second Back comes inside the wait, so that one closes the picker', () => {
+    expect(module()).toMatch(
+      /val keysHidden = pressed && hideWaiting\(\)\s*if \(pressed\) forgetTap\(\)/,
+    );
+    expect(module()).toMatch(/if \(back && pressed\) keysBack = !keysHidden && keysUp\(\)/);
+    expect(module()).toMatch(
+      /private fun hideWaiting\(\): Boolean \{\s*if \(!hidePending\) return false[\s\S]*?hideKeys\(\)\s*keysAway\.isEnabled = false\s*return true/,
+    );
+    expect(module()).toMatch(/removeCallbacks\(keysAfterTap\)\s*hidePending = false/);
+  });
+
   it('lets go of the held field whenever the replay window ends', () => {
     expect(module()).toMatch(
-      /private fun forgetTap\(\) \{\s*keysBackAfterTap = NEVER\s*keysField\?\.removeOnAttachStateChangeListener\(fieldGone\)\s*keysField = null/,
+      /private fun forgetTap\(\) \{\s*dialog[^\n]*\n\s*hidePending = false\s*keysBackAfterTap = NEVER\s*keysField\?\.removeOnAttachStateChangeListener\(fieldGone\)\s*keysField = null/,
     );
     expect(module()).toMatch(/override fun onDetachedFromWindow\(\) \{[^}]*forgetTap\(\)/);
     expect(module()).toMatch(/if \(pressed\) forgetTap\(\)/);
