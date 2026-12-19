@@ -23,7 +23,7 @@ import {
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { SETTLED_MS } from '../../components/Screen.tsx';
-import { Sheet } from '../../components/Sheet.tsx';
+import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx';
 import { ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
@@ -41,6 +41,7 @@ import {
 } from '../../components/Summary.tsx';
 import { ChannelPill } from './CheckCard.tsx';
 import { NoGuestsMatch } from './ToPanels.tsx';
+import { EscapeAsBackView } from '../../../modules/escape-as-back/index.ts';
 import { backDropsKeys } from './keysFirstBack.ts';
 import {
   type Moment,
@@ -646,6 +647,7 @@ export function MatchPicker({
   const backOrDrag = () => {
     const keysOnly = backDropsKeys({
       android: Platform.OS === 'android',
+      nativeBack: EscapeAsBackView != null,
       keysUp: Keyboard.isVisible(),
       sinceTouchEnded: performance.now() - touchEndedAt.current,
     });
@@ -753,10 +755,11 @@ export function MatchPicker({
       open={open}
       onClose={backOrDrag}
       scrimLabel="Close"
+      scrimKeysFirst
       opener={opener}
       testID="messages.match"
     >
-      <ScrollView
+      <SheetScrollView
         contentContainerStyle={styles.sheetBody}
         keyboardShouldPersistTaps="handled"
         onTouchEnd={() => {
@@ -770,7 +773,7 @@ export function MatchPicker({
           onPress={() => onMatch(picked)}
           testID="messages.match.go"
         />
-      </ScrollView>
+      </SheetScrollView>
     </Sheet>
   );
 }
