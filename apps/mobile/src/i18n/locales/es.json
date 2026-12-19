@@ -7209,7 +7209,7 @@
       "other": "Otro"
     },
     "form": {
-      "leaveBody": "What you typed for this enquiry will be lost.",
+      "leaveBody": "Se perderá lo que ha escrito para esta consulta.",
       "editEnquiry": "Editar consulta",
       "saveEnquiry": "Guardar consulta",
       "saveChanges": "Guardar cambios",
