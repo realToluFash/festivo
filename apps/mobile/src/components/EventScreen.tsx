@@ -213,6 +213,7 @@ export function EventScreen({
       >,
   );
   const [guestsOffline, setGuestsOffline] = useState<ScreenOffline>(NOT_OFFLINE);
+  const [seatingOffline, setSeatingOffline] = useState<ScreenOffline>(NOT_OFFLINE);
   const [refreshingBesideBack, setRefreshingBesideBack] = useState<boolean | null>(null);
   const [guestsTop, setGuestsTop] = useState<GuestsTop>({
     add: null,
@@ -582,7 +583,10 @@ export function EventScreen({
   useEffect(() => {
     if (opensPayers && budget) navigation.setParams({ [BUDGET_OPENS]: undefined });
   }, [opensPayers, budget, navigation]);
-  const refreshingNow = opened.refreshing || (guests && guestsOffline.refreshing);
+  const refreshingNow =
+    opened.refreshing ||
+    (guests && guestsOffline.refreshing) ||
+    (phone && seating && seatingOffline.refreshing);
   const refreshing = refreshingNow ? (
     <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
   ) : null;
@@ -788,6 +792,7 @@ export function EventScreen({
           titleRef={title}
           opens={seatingOpens}
           onOpened={seatingOpened}
+          onOffline={setSeatingOffline}
           refreshStatus={ownLine}
           switched={switched}
         />
