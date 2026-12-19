@@ -13,5 +13,6 @@ appId: host.exp.Exponent
     id: notifications.pushAsk.notNow
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
 - takeScreenshot: b307-feed-after-not-now
+- assertNotVisible: 'Allow'
 - assertNotVisible:
     id: notifications.pushAsk
