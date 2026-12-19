@@ -298,6 +298,7 @@ export function PersonConversation({
       ) : (
         <ConversationScroll
           whole={whole}
+          openAtReply={conversation.items.at(-1)?.type === 'whatsappTap'}
           header={
             <>
               {whole && phoneHeader}
