@@ -1,0 +1,14 @@
+# sc-31228 (qa8): the app's design demo /demo/consultations at ?state=${STATE}, top and a scroll. The demo's words are English in every batch, so it matches any language's word.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/consultations?state=${STATE}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*{{t:any:calendar.consultation}}.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}-top
+- scroll
+- waitForAnimationToEnd
+- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- takeScreenshot: demo-${STATE}-2

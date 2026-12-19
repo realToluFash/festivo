@@ -1,0 +1,14 @@
+# sc-114607: the app demo's /demo/requests in state addNoSection, the form's route line or the moment card, for the side-by-side pair. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- openLink: ${METRO_URL}/--/demo/requests?state=addNoSection
+- extendedWaitUntil: { visible: { id: 'requests\.form\..*' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- assertVisible: { id: 'requests\.form\..*' }
+- takeScreenshot: addNoSection-${L}-top-demo
+- scrollUntilVisible:
+    { element: { text: 'Goes to .*, floor lead\.' }, timeout: 15000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: 'Goes to .*, floor lead\.'
+- takeScreenshot: addNoSection-${L}-demo
