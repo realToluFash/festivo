@@ -4,6 +4,7 @@ import {
   composerScrolls,
   conversationHref,
   UNMATCHED_SENDER,
+  listCounts,
   listArrangementOf,
   listLanguageOf,
   listSenderOf,
@@ -66,5 +67,18 @@ describe('route values', () => {
     expect(listArrangementOf('sideways')).toBe('auto');
     expect(listSenderOf(undefined)).toBe('none');
     expect(listSenderOf('shown')).toBe('shown');
+  });
+});
+
+describe('listCounts', () => {
+  it('counts each listed guest as waiting, as the tab badge does', () => {
+    expect(listCounts(listedGuests('en', 'many'), 'none')).toEqual({
+      waiting: listedGuests('en', 'many').length,
+      notMatched: 0,
+    });
+  });
+
+  it('counts the unmatched sender apart when shown', () => {
+    expect(listCounts(listedGuests('en', 'one'), 'shown')).toEqual({ waiting: 1, notMatched: 1 });
   });
 });
