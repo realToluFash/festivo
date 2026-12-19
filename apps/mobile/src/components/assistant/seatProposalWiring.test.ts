@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const card = read('./SeatCard.tsx');
+const demo = read('../../demo/assistant/SeatProposal.tsx');
 const parts = read('./AssistantParts.tsx');
 const state = read('./EventAssistant.tsx');
 const seating = read('../seating/EventSeating.tsx');
@@ -63,6 +64,14 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     expect(block(parts, 'AssistantButton')).toMatch(
       /assistant\.form === 'panel' && assistant\.seats\.people > 0/u,
     );
+  });
+
+  it('uses the same full-width proposal banner in the app and demo', () => {
+    expect(block(card, 'SeatBanner')).toContain(
+      "<SeatProposalBanner words={t('seatAssist.banner')} />",
+    );
+    expect(block(demo, 'SeatBanner')).toContain('<SeatProposalBanner words={SP.banner} />');
+    expect(read('./SeatProposalBanner.tsx')).not.toMatch(/\bmargin\w*:/u);
   });
 
   it('draws the proposed chairs in every tablet view and the phone’s sheet, from one context', () => {

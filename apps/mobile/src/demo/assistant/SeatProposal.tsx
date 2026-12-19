@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SeatProposalBanner } from '../../components/assistant/SeatProposalBanner.tsx';
 import { SeatReceipt } from '../../components/assistant/SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
@@ -32,7 +33,6 @@ import { costLine } from '../enquiries/AssistantDraftModel.ts';
 import type { BesideBackStatus } from '../events/EventFrame.tsx';
 import type { Party } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
-import { StateMark } from '../seating/SeatingParts.tsx';
 import { useAssistant } from './AssistantState.tsx';
 import { AA, workingLine } from './assistantModel.ts';
 import {
@@ -778,15 +778,8 @@ export function SeatBanner() {
   if (seat == null || seat.people === 0) return null;
 
   return (
-    <View style={[styles.banner, { marginRight: insets.right }]} testID="seat.banner">
-      <StateMark state="proposed" side={18} />
-      <Text
-        size={SEAT_SMALL_TEXT_SIZE}
-        weight="semibold"
-        style={[styles.small, styles.ink, styles.grow]}
-      >
-        {SP.banner}
-      </Text>
+    <View style={{ marginRight: insets.right }}>
+      <SeatProposalBanner words={SP.banner} />
     </View>
   );
 }
@@ -877,16 +870,4 @@ const styles = StyleSheet.create({
   },
   barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   barWordsStacked: { alignItems: 'flex-start' },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    paddingHorizontal: tokens.spaceLg,
-    paddingVertical: tokens.spaceSm,
-    borderRadius: tokens.radiusRow,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: tokens.colorAttention,
-    backgroundColor: tokens.colorAttentionWash,
-  },
 });

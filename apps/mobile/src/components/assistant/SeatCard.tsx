@@ -16,11 +16,11 @@ import { seatReceiptWords } from '../../kit/seatCardActs.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
-import { ChairMark } from '../seating/SeatingMarks.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { useEventAssistant } from './EventAssistant.tsx';
+import { SeatProposalBanner } from './SeatProposalBanner.tsx';
 import { SeatReceipt } from './SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
@@ -470,18 +470,7 @@ export function SeatBanner() {
   const assistant = useEventAssistant();
   if (assistant?.form !== 'panel' || assistant.seats.people === 0) return null;
 
-  return (
-    <View style={styles.banner} testID="seat.banner">
-      <ChairMark state="proposed" side={18} />
-      <Text
-        size={SEAT_SMALL_TEXT_SIZE}
-        weight="semibold"
-        style={[styles.small, styles.ink, styles.grow]}
-      >
-        {t('seatAssist.banner')}
-      </Text>
-    </View>
-  );
+  return <SeatProposalBanner words={t('seatAssist.banner')} />;
 }
 
 const styles = StyleSheet.create({
@@ -559,18 +548,4 @@ const styles = StyleSheet.create({
   },
   barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   barWordsStacked: { alignItems: 'flex-start' },
-  banner: {
-    marginHorizontal: tokens.space3xl,
-    marginBottom: tokens.spaceSm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    paddingHorizontal: tokens.spaceLg,
-    paddingVertical: tokens.spaceSm,
-    borderRadius: tokens.radiusRow,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: tokens.colorAttention,
-    backgroundColor: tokens.colorAttentionWash,
-  },
 });
