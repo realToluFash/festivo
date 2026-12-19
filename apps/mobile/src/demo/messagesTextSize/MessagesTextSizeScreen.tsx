@@ -8,8 +8,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import type { GlyphName } from '../../components/Glyph.tsx';
 import { MiniComposer } from '../../components/messages/Composer.tsx';
+import { ConversationListRow } from '../../components/messages/ConversationListRow.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
-import { Row, RowList } from '../../components/SummaryRows.tsx';
+import { RowList } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import {
   TabBar,
@@ -29,7 +30,6 @@ import {
   composerScrolls,
   conversationHref,
   listedGuests,
-  rowShape,
   type ListArrangement,
   type ListLanguage,
   type ListSize,
@@ -124,7 +124,6 @@ function MessagesList({
     />
   );
 
-  const shape = rowShape(scrolls);
   const rows = (
     <RowList
       gutter={10}
@@ -132,40 +131,16 @@ function MessagesList({
         key: String(guest),
         inset: 52,
         row: (
-          <Row
+          <ConversationListRow
             title={name}
-            titleLines={shape.nameLines}
+            stacked={scrolls}
             weight="semibold"
-            line={shape.timeBelow ? undefined : line}
-            below={
-              shape.timeBelow ? (
-                <>
-                  <Text
-                    size={14}
-                    weight="medium"
-                    numberOfLines={shape.lineLines}
-                    accessible={false}
-                    style={styles.secondary}
-                  >
-                    {line}
-                  </Text>
-                  <Text
-                    size={15}
-                    weight="medium"
-                    accessible={false}
-                    style={[styles.secondary, styles.figures]}
-                  >
-                    {at}
-                  </Text>
-                </>
-              ) : undefined
-            }
+            line={line}
+            time={at}
             lead={<Avatar name={name} side={40} tone={0} />}
-            value={shape.timeBelow ? undefined : at}
             gutter={10}
             onPress={() => router.push(conversationHref(language, guest) as Href)}
             accessibilityRole="link"
-            accessibilityLabel={`${name}. ${line}. ${at}`}
             testID={`demo.messagesTextSize.row.${guest}`}
           />
         ),
@@ -266,7 +241,6 @@ const styles = StyleSheet.create({
   list: { gap: tokens.spaceLg, paddingHorizontal: tokens.spaceXxl },
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' },
   secondary: { color: tokens.colorInkSecondary },
-  figures: { fontVariant: ['tabular-nums'] },
   inScroll: { marginHorizontal: 14 - tokens.spaceXxl, paddingTop: tokens.spaceSm },
   pinned: { position: 'absolute', left: 14, right: 14 },
   controls: { gap: tokens.spaceSm, paddingTop: tokens.space3xl },
