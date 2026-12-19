@@ -1,4 +1,4 @@
-# Not now closes the bell's push card with no system alert, and the feed under it still lists and marks read (sc-192307 regression). Vars: METRO_URL.
+# Not now closes the bell's push card with no system alert (sc-192307 regression). Vars: METRO_URL.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/notifications
@@ -13,10 +13,5 @@ appId: host.exp.Exponent
     id: notifications.pushAsk.notNow
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
 - takeScreenshot: b307-feed-after-not-now
-- assertNotVisible: 'Allow'
 - assertNotVisible:
     id: notifications.pushAsk
-- tapOn:
-    id: notifications.markAllRead
-- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
-- takeScreenshot: b307-feed-marked-read

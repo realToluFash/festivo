@@ -17,6 +17,9 @@ appId: host.exp.Exponent
     direction: DOWN
     centerElement: true
     timeout: 20000
-    optional: true
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- assertVisible:
+    id: messages.bell.pushAsk.turnOn
+- assertVisible:
+    id: messages.bell.pushAsk.notNow
 - takeScreenshot: b307-demo-actions
