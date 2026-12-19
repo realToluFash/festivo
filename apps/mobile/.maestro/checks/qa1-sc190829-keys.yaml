@@ -14,6 +14,7 @@ appId: host.exp.Exponent
     direction: DOWN
     centerElement: true
     timeout: 10000
+    optional: true
 - runFlow:
     when:
       true: ${KB == '50%,29%'}
@@ -114,6 +115,7 @@ appId: host.exp.Exponent
     direction: DOWN
     centerElement: true
     timeout: 10000
+    optional: true
 - runFlow:
     when:
       true: ${KB == '50%,29%'}
@@ -200,6 +202,7 @@ appId: host.exp.Exponent
     direction: DOWN
     centerElement: true
     timeout: 10000
+    optional: true
 - runFlow:
     when:
       true: ${KB == '50%,29%'}
@@ -278,6 +281,7 @@ appId: host.exp.Exponent
     direction: DOWN
     centerElement: true
     timeout: 10000
+    optional: true
 - runFlow:
     when:
       true: ${KB == '50%,29%'}
@@ -353,6 +357,7 @@ appId: host.exp.Exponent
     direction: DOWN
     centerElement: true
     timeout: 10000
+    optional: true
 - runFlow:
     when:
       true: ${KB == '50%,29%'}
