@@ -3,18 +3,22 @@ import { StyleSheet, View } from 'react-native';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { DeliveryMark } from './MessageMarks.tsx';
+import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
 import type { MarkKey, ReachLine } from './MessagesSample.ts';
 
 export function ReachMark({
   mark,
   held,
+  waits,
   side,
 }: {
   mark: MarkKey;
   held?: boolean | undefined;
+  waits?: boolean | undefined;
   side: number;
 }) {
+  if (waits === true)
+    return <MessageGlyph name="clock" size={side} ink={tokens.colorAttentionText} weight={2.4} />;
   if (held === true) return <ShapeMark kind="paused" side={side} ink={tokens.colorAttention} />;
 
   return <DeliveryMark mark={mark} side={side} />;
@@ -45,7 +49,7 @@ export function ReachLineRow({ line, grouped = false }: { line: ReachLine; group
       }
     >
       <View style={styles.markAt}>
-        <ReachMark mark={line.mark} held={line.held} side={15} />
+        <ReachMark mark={line.mark} held={line.held} waits={line.waits} side={15} />
       </View>
       <View style={styles.words}>
         <Text

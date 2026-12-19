@@ -466,7 +466,7 @@ function Messages({
   const heldKey = inbox.outs
     .flatMap((out) => (out.stage === 'countdown' && out.holding != null ? [out.holding] : []))
     .join(' ');
-  const sending = inbox.outs.some((out) => out.stage === 'sending');
+  const sending = inbox.outs.some((out) => out.stage === 'sending' && out.midSend !== true);
 
   const onTick = useEffectEvent(() => {
     if (counting != null && counting.left <= 1) focus('follow');
