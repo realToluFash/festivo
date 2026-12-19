@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BellBody, BellFrame, BellMute } from '../../components/BellParts.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
+import { PushAsk } from '../../components/PushAsk.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -30,7 +31,6 @@ import {
 } from './BellStates.ts';
 import { BELL, EVENT, PARKING, PARKING_REACH } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
-import { PushAsk } from './PushAsk.tsx';
 import type { RefObject } from 'react';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
