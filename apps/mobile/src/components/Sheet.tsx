@@ -59,8 +59,8 @@ import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 type SheetProps = {
   open: boolean;
-  /** System back and VoiceOver's escape; the sheet's own buttons close it themselves. */
   onClose: () => void;
+  onBack?: () => void;
   /** Given, a tap on the scrim closes the sheet, and a screen reader names it so. */
   scrimLabel?: string;
   /** On Android, a scrim tap with the keys up puts away only the keys, as Back does (sc-194920). */
@@ -144,6 +144,7 @@ export function Sheet(props: SheetProps) {
 function SheetFrame({
   open,
   onClose,
+  onBack = onClose,
   scrimLabel,
   scrimKeysFirst = false,
   held = false,
@@ -159,7 +160,7 @@ function SheetFrame({
   // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
   useOpenSheet(open, onClose, held);
   const back = () => {
-    if (!pickerTookBack()) close();
+    if (!held && !pickerTookBack()) onBack();
   };
   const { kind, height } = useLayout();
   const insets = useSafeAreaInsets();
@@ -193,7 +194,10 @@ function SheetFrame({
     reduced,
     held,
     keysCover,
-    onClose,
+    onClose: () => {
+      if (Platform.OS === 'android' && keysUp) putKeysAway();
+      onClose();
+    },
     holdStrip: setStripHeld,
   });
   const fingers = useRef(0);
@@ -433,11 +437,15 @@ function sheetDrag(first: SheetDragNow) {
     touch != null &&
     !touch.dragging &&
     sheetDragRises({ dx: pageX - touch.x0, dy: pageY - touch.y0 });
-  // Claimed once the drag is the sheet's, so the content under the strip does not also act on it. A finger that landed in the strip and rose is claimed too: the content's scroll was held when it landed, so it never scrolls, and its release would read the drag as a tap on empty space and close the keys (sc-138190). On Android that claim leaves the native scroll free; iOS ignores the flag.
+  const dragsDown = ({ pageX, pageY }: { pageX: number; pageY: number }) =>
+    touch != null &&
+    (touch.dragging ||
+      sheetDragStarts({ from: touch.from, dx: pageX - touch.x0, dy: pageY - touch.y0 }));
+  // Responder capture runs before onTouchMove can mark the first downward move as a drag (sc-195433).
   const { panHandlers } = PanResponder.create({
     onMoveShouldSetPanResponderCapture: ({ nativeEvent }) =>
-      touch?.dragging === true || rose || rises(nativeEvent),
-    onShouldBlockNativeResponder: () => touch?.dragging === true,
+      dragsDown(nativeEvent) || rose || rises(nativeEvent),
+    onShouldBlockNativeResponder: ({ nativeEvent }) => dragsDown(nativeEvent),
     onPanResponderTerminationRequest: () => false,
   });
 
@@ -463,7 +471,7 @@ function sheetDrag(first: SheetDragNow) {
       },
       onTouchMove: ({ nativeEvent }: GestureResponderEvent) => {
         if (touch == null) return;
-        const { pageX, pageY, timestamp } = nativeEvent;
+        const { pageY, timestamp } = nativeEvent;
         const dy = pageY - touch.y0;
         if (rises(nativeEvent)) {
           rose = true;
@@ -471,7 +479,7 @@ function sheetDrag(first: SheetDragNow) {
           now.holdStrip(false);
           return;
         }
-        touch.dragging ||= sheetDragStarts({ from: touch.from, dx: pageX - touch.x0, dy });
+        touch.dragging = dragsDown(nativeEvent);
         if (!touch.dragging) return;
         touch.samples = [...touch.samples, { y: pageY, t: timestamp }];
         now.shift.setValue(Math.max(0, dy));

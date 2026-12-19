@@ -175,6 +175,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **SMS en attente avec les liens du personnel** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). « Des SMS contenant les liens du personnel sont en attente. » couvre les SMS en attente, retenus ou en cours d’envoi. La ligne de chaque personne indique le motif et l’heure.
+
 - **Date limite pour garder le forfait Agency** (sc-191450). Dans la confirmation du
   passage à Solo et sous Votre forfait, écrire « avant le {{at}} » lorsque la date
   longue commence par le jour du mois, comme « avant le 18 janvier 2027, 14:01 GMT ».

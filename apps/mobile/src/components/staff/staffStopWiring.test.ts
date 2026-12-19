@@ -56,7 +56,7 @@ describe('the roster and the briefing while messages are stopped (sc-156159)', (
     const refused = roster.indexOf("refusedAt('bulk', 'staff.stop.refused')");
     expect(bulk).toBeGreaterThan(0);
     expect(refused).toBeGreaterThan(bulk);
-    expect(refused).toBeLessThan(roster.indexOf('testID="staff.allSent"'));
+    expect(refused).toBeLessThan(roster.indexOf('testID={`staff.${summary}`}'));
   });
 
   it("refuses the briefing's sends before their check, and in the race closes it", () => {

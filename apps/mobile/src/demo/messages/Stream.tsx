@@ -326,6 +326,7 @@ const BAR: Record<MarkKey, string> = {
   delivered: tokens.marks.done.fill,
   sent: tokens.marks.done.fill,
   sending: tokens.colorAttention,
+  waiting: tokens.colorAttention,
   bounced: tokens.colorBroken,
   notsent: tokens.colorBroken,
   unconfirmed: tokens.colorInkTertiary,

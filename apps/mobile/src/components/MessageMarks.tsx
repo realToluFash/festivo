@@ -6,7 +6,15 @@ import { Glyph } from './Glyph.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 
 export type MarkKey =
-  'delivered' | 'sent' | 'sending' | 'bounced' | 'notsent' | 'unconfirmed' | 'optout' | 'none';
+  | 'delivered'
+  | 'sent'
+  | 'sending'
+  | 'waiting'
+  | 'bounced'
+  | 'notsent'
+  | 'unconfirmed'
+  | 'optout'
+  | 'none';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -118,6 +126,8 @@ export function DeliveryMark({ mark, side = 14 }: { mark: MarkKey; side?: number
       return <ShapeMark kind="yes" side={side} ink={tokens.colorInk} />;
     case 'sending':
       return <ShapeMark kind="waiting" side={side} ink={tokens.colorAttention} />;
+    case 'waiting':
+      return <MessageGlyph name="clock" size={side} ink={tokens.colorAttentionText} weight={2.4} />;
     case 'none':
       return <ShapeMark kind="ended" side={side} ink={ink2} />;
     case 'sent':

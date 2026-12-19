@@ -5211,6 +5211,7 @@
     "thisTextUses_one": "This text uses {{count, number}} credit.",
     "thisTextUses_other": "This text uses {{count, number}} credits.",
     "cancel": "Cancel",
+    "pending": "Staff link texts are pending.",
     "allSent": "Everyone with a mobile number has been sent a link.",
     "sendingToCount_one": "Sending to {{count, number}} person.",
     "sendingToCount_other": "Sending to {{count, number}} people.",

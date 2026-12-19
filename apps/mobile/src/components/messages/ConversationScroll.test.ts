@@ -92,19 +92,26 @@ describe('ConversationScroll', () => {
     native.pending = undefined;
   });
 
-  it('settles the pinned transcript after viewport or content layout until the host scrolls', () => {
-    openConversation(false);
+  it('lands a pinned tap conversation vertically when the transcript is wider than the viewport', () => {
+    openConversation(false, { openAtReply: true });
     finishFrame();
-    native.scroll.onContentSizeChange?.(375, 1200);
+    expect(native.scrollTo).not.toHaveBeenCalled();
+
+    native.scroll.onContentSizeChange?.(600, 1200);
+    finishFrame();
+    native.scroll.onLayout?.(layout(0, 400));
     finishFrame();
     native.scroll.onScrollBeginDrag?.(
       {} as Parameters<NonNullable<ScrollViewProps['onScrollBeginDrag']>>[0],
     );
-    native.scroll.onContentSizeChange?.(375, 1500);
+    native.scroll.onContentSizeChange?.(600, 1500);
     finishFrame();
 
-    expect(native.scrollToEnd).toHaveBeenCalledTimes(2);
-    expect(native.scrollTo).not.toHaveBeenCalled();
+    expect(native.scrollTo.mock.calls).toEqual([
+      [{ y: 700, animated: false }],
+      [{ y: 800, animated: false }],
+    ]);
+    expect(native.scrollToEnd).not.toHaveBeenCalled();
   });
 
   it('reopens at the answer lines, keeps the input mounted and lets the host scroll back', () => {
@@ -138,24 +145,26 @@ describe('ConversationScroll', () => {
       const field = container.querySelector('textarea');
       const transcript = container.querySelector('#transcript');
       native.scroll.onLayout?.(layout(0, 500));
+      native.scroll.onContentSizeChange?.(375, 1100);
       finishFrame();
       drag();
-      native.scrollToEnd.mockClear();
+      native.scrollTo.mockClear();
 
       render(true);
       native.scroll.onLayout?.(layout(0, 240));
+      native.scroll.onContentSizeChange?.(375, 1200);
       finishFrame();
 
       expect(transcript?.textContent).toBe('SMS · Não enviado · Enviou STOP por SMSRefusal');
       expect(container.querySelector('textarea')).toBe(field);
       expect(field?.value).toBe('draft');
       expect(native.scroll.keyboardDismissMode).toBe('none');
-      expect(native.scrollToEnd).toHaveBeenCalledExactlyOnceWith({ animated: false });
+      expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 960, animated: false });
 
       drag();
-      native.scroll.onContentSizeChange?.(375, 1200);
+      native.scroll.onContentSizeChange?.(375, 1300);
       finishFrame();
-      expect(native.scrollToEnd).toHaveBeenCalledTimes(1);
+      expect(native.scrollTo).toHaveBeenCalledTimes(1);
 
       render(false);
       expect(container.querySelector('textarea')).toBe(field);
@@ -183,15 +192,15 @@ describe('ConversationScroll', () => {
     ]);
   });
 
-  it('opens a long tap conversation at the reply and keeps up with late composer layout', () => {
+  it('opens a long tap conversation at the vertical reply offset through late layout', () => {
     openConversation(true, { openAtReply: true });
     native.transcript.onLayout?.(layout(100, 1000));
     finishFrame();
-    expect(native.scrollToEnd).not.toHaveBeenCalled();
+    expect(native.scrollTo).not.toHaveBeenCalled();
 
     native.scroll.onContentSizeChange?.(375, 1250);
     finishFrame();
-    expect(native.scrollToEnd).toHaveBeenCalledExactlyOnceWith({ animated: false });
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 750, animated: false });
     scrollToOffset(0, 1250);
     scrollToOffset(750, 1250);
 
@@ -205,8 +214,11 @@ describe('ConversationScroll', () => {
     native.scroll.onContentSizeChange?.(375, 1400);
     finishFrame();
 
-    expect(native.scrollToEnd.mock.calls).toEqual([[{ animated: false }], [{ animated: false }]]);
-    expect(native.scrollTo).not.toHaveBeenCalled();
+    expect(native.scrollTo.mock.calls).toEqual([
+      [{ y: 750, animated: false }],
+      [{ y: 820, animated: false }],
+    ]);
+    expect(native.scrollToEnd).not.toHaveBeenCalled();
   });
 
   it('keeps settling when a conversation without a reply clamps the landing offset', () => {

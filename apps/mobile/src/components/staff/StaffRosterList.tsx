@@ -19,6 +19,7 @@ import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
 import {
   briefingDue,
+  staffLinkTextSummary,
   cannotBeReached,
   noticeClock,
   noticeLines,
@@ -360,8 +361,8 @@ export function StaffRosterList({
   const staff = seen.kind === 'shown' ? seen.staff : null;
   const counted = staff != null && staff.length > 0;
   const people = counted ? t('staffRoster.people', { count: staff.length }) : null;
-  const texting = manages && staff != null && staff.some((one) => !one.contactsErased);
   const owed = staff == null ? 0 : owedCount(staff);
+  const summary = acts && staff != null && owed === 0 ? staffLinkTextSummary(staff) : null;
 
   let body;
   if (seen.kind === 'loading')
@@ -561,7 +562,7 @@ export function StaffRosterList({
           right={people == null ? undefined : <HeadCount text={people} />}
         />
       </View>
-      {texting && owed > 0 && (
+      {acts && owed > 0 && (
         <View style={phone ? undefined : styles.bulkBeside} testID="staff.bulkHead">
           <SecondaryButton
             ref={bulkOpener}
@@ -577,10 +578,10 @@ export function StaffRosterList({
           )}
         </View>
       )}
-      {texting && owed > 0 && refusedAt('bulk', 'staff.stop.refused')}
-      {texting && owed === 0 && (
-        <Text size={15} weight="medium" style={styles.secondary} testID="staff.allSent">
-          {t('staffText.allSent')}
+      {acts && owed > 0 && refusedAt('bulk', 'staff.stop.refused')}
+      {summary != null && (
+        <Text size={15} weight="medium" style={styles.secondary} testID={`staff.${summary}`}>
+          {summary === 'pending' ? t('staffText.pending') : t('staffText.allSent')}
         </Text>
       )}
       {copying.over && side?.kind !== 'copy' && (

@@ -64,10 +64,13 @@ describe('Text the link on the link screen (sc-77904)', () => {
 });
 
 describe('Text links to {n} on the Staff list', () => {
-  it('shows at the roster’s head with staff.manage and somebody owed one, else the next step', () => {
-    expect(roster).toContain('const texting = manages && staff != null');
-    expect(roster).toMatch(/texting && owed > 0 && \(/);
-    expect(roster).toMatch(/texting && owed === 0 && \(/);
+  it('shows the bulk button or the texting summary in the roster head for staff.manage', () => {
+    expect(roster).toContain('const acts = manages && !finished');
+    expect(roster).toMatch(/acts && owed > 0 && \(/);
+    expect(roster).toContain('acts && staff != null && owed === 0 ? staffLinkTextSummary(staff)');
+    expect(roster).toContain(
+      "summary === 'pending' ? t('staffText.pending') : t('staffText.allSent')",
+    );
     expect(roster.indexOf('testID="staff.bulk"')).toBeGreaterThan(
       roster.indexOf('testID="staff.heading"'),
     );

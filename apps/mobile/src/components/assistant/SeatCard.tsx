@@ -21,6 +21,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { useEventAssistant } from './EventAssistant.tsx';
+import { SeatBarView, type SeatBarPlace } from './SeatBarView.tsx';
 import { SeatReceipt } from './SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
@@ -30,7 +31,6 @@ import {
 } from './SeatRowHeading.tsx';
 import type { SeatingAssist, HeldSeatCard, SeatCardActs } from './useSeatProposal.ts';
 
-const BAR_TEXT_CAP = 2;
 const SIDE_BY_SIDE_FROM = 600;
 const STACKED_HEIGHT = 48;
 
@@ -418,53 +418,20 @@ export function useSeatBar(): boolean {
   );
 }
 
-export function SeatBar({
-  bottom,
-  side,
-  measured,
-}: {
-  bottom: number;
-  side: number;
-  measured: (height: number) => void;
-}) {
+export function SeatBar(place: SeatBarPlace & { measured?: (height: number) => void }) {
   const { t } = useTranslation();
   const assistant = useEventAssistant();
   const shown = useSeatBar();
-  const stacked = useAccessibilitySizes();
   if (!shown || assistant == null) return null;
 
   return (
-    <View
-      style={[styles.bar, stacked && styles.barStacked, { bottom, left: side, right: side }]}
-      onLayout={(e) => measured(Math.ceil(e.nativeEvent.layout.height))}
-      testID="seat.bar"
-    >
-      <View style={[styles.barWords, stacked ? styles.barWordsStacked : styles.grow]}>
-        <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
-        <View style={styles.grow}>
-          <Text size={15} weight="semibold" maxFontSizeMultiplier={BAR_TEXT_CAP} style={styles.ink}>
-            {t('seatAssist.bar', { count: assistant.seats.people })}
-          </Text>
-          <Text
-            size={SEAT_SMALL_TEXT_SIZE}
-            weight="medium"
-            maxFontSizeMultiplier={BAR_TEXT_CAP}
-            style={[styles.small, styles.secondary]}
-          >
-            {t('seatAssist.barLine')}
-          </Text>
-        </View>
-      </View>
-      <Pill
-        label={t('seatAssist.review')}
-        kind="secondary"
-        full={stacked}
-        grows={stacked}
-        height={tokens.sizeHit}
-        onPress={assistant.seats.review}
-        testID="seat.review"
-      />
-    </View>
+    <SeatBarView
+      {...place}
+      title={t('seatAssist.bar', { count: assistant.seats.people })}
+      line={t('seatAssist.barLine')}
+      review={t('seatAssist.review')}
+      onReview={assistant.seats.review}
+    />
   );
 }
 
@@ -540,29 +507,6 @@ const styles = StyleSheet.create({
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardActsStack: { flexDirection: 'column' },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
-  bar: {
-    position: 'absolute',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingVertical: tokens.spaceSm,
-    paddingLeft: tokens.spaceXl,
-    paddingRight: tokens.spaceSm,
-    borderRadius: tokens.radiusRow,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-    ...tokens.elevationNative.raised.ios,
-    elevation: tokens.elevationNative.raised.android.elevation,
-  },
-  barStacked: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    paddingRight: tokens.spaceXl,
-    paddingVertical: tokens.spaceMd,
-  },
-  barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  barWordsStacked: { alignItems: 'flex-start' },
   banner: {
     marginHorizontal: tokens.space3xl,
     marginBottom: tokens.spaceSm,
