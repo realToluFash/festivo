@@ -410,9 +410,15 @@ export function StaffRosterList({
         )}
         <RowList
           items={seen.staff.map((entry) => {
-            const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);
-            const line = rowLine(t, entry, locale);
             const note = noteOf(entry, t, finished);
+            const word = rowLinkWord(
+              t,
+              linkWord(t, entry.link),
+              entry,
+              locale,
+              phone ? note?.kind : undefined,
+            );
+            const line = rowLine(t, entry, locale);
             const changed = entry.briefing === 'changed';
             const unreachable = cannotBeReached(entry);
             const cants = rosterLines(t, entry.job?.name ?? null, entry.shifts, locale);
@@ -471,7 +477,7 @@ export function StaffRosterList({
                             style={styles.secondary}
                             testID={`staff.briefing.${entry.id}.note`}
                           >
-                            {note}
+                            {note.line}
                           </Text>
                         )}
                         <NoticeLines person={entry.id} lines={lines} />
@@ -489,7 +495,7 @@ export function StaffRosterList({
                       status: [
                         word,
                         unreachable ? t('notices.unreachable') : t(BRIEFING_WORDS[entry.briefing]),
-                        ...(note == null ? [] : [note]),
+                        ...(note == null ? [] : [note.line]),
                         ...lines.map((one) => one.words),
                       ].join('. '),
                     })}
