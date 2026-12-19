@@ -1,0 +1,543 @@
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type AccessibilityActionEvent,
+  Animated,
+  type LayoutChangeEvent,
+  PanResponder,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+
+import { readOut } from '../../components/ReadOut.tsx';
+import { TextAction } from '../../components/SummaryRows.tsx';
+import { Text } from '../../components/Text.tsx';
+import { glide } from '../../motion.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
+import { tokens } from '../../theme/tokens.ts';
+import {
+  type Keyed,
+  type ListDraft,
+  type RowBox,
+  SWIPE_REVEAL,
+  dragTarget,
+  isSwipe,
+  movedTo,
+  movesOf,
+  removedAt,
+  reorders,
+  shiftOf,
+  swipeOffset,
+  swipeOpens,
+  undone,
+} from './repeatingListRules.ts';
+
+const CARD_HEADING = 17;
+const ROW_GAP = 1;
+
+export interface RepeatingListProps<T extends Keyed> {
+  heading: string;
+  help?: string;
+  aside?: string;
+  draft: ListDraft<T>;
+  onDraft: (next: ListDraft<T>) => void;
+  nameOf: (item: T, at: number) => string;
+  renderItem: (item: T, at: number) => ReactNode;
+  addLabel: string;
+  onAdd: () => void;
+  most: number;
+  mostWords: string;
+  onDragging: (dragging: boolean) => void;
+  testID: string;
+}
+
+interface Drag {
+  key: number;
+  from: number;
+  target: number;
+  span: number;
+}
+
+/** sc-190504's shared repeating list: one section card, rows with a handle, a remove icon and an iOS swipe, the add row last and Undo under the card. */
+export function RepeatingList<T extends Keyed>({
+  heading,
+  help,
+  aside,
+  draft,
+  onDraft,
+  nameOf,
+  renderItem,
+  addLabel,
+  onAdd,
+  most,
+  mostWords,
+  onDragging,
+  testID,
+}: RepeatingListProps<T>) {
+  const [openKey, setOpenKey] = useState<number | null>(null);
+  const [movesKey, setMovesKey] = useState<number | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const boxes = useRef(new Map<number, RowBox>());
+  const count = draft.items.length;
+  const handles = reorders(count);
+  const removedName = draft.removed?.name ?? null;
+
+  const remove = (at: number) => {
+    const item = draft.items[at];
+    if (item == null) return;
+    const name = nameOf(item, at);
+    setOpenKey(null);
+    setMovesKey(null);
+    onDraft(removedAt(draft, at, name));
+    readOut(`${name} removed. Undo is under the list.`);
+  };
+
+  const move = (from: number, to: number) => {
+    const item = draft.items[from];
+    if (item == null) return;
+    onDraft(movedTo(draft, from, to));
+    readOut(`${nameOf(item, from)} moved to ${to + 1} of ${count}`);
+  };
+
+  const rowsInOrder = (): RowBox[] =>
+    draft.items.map((one) => boxes.current.get(one.key) ?? { y: 0, height: 0 });
+
+  const span = (key: number) => (boxes.current.get(key)?.height ?? 0) + ROW_GAP;
+
+  return (
+    <View style={styles.list}>
+      <View style={styles.card} testID={testID}>
+        <View style={styles.head}>
+          <Text size={CARD_HEADING} weight="bold" accessibilityRole="header" style={styles.grow}>
+            {heading}
+          </Text>
+          {aside != null && (
+            <Text
+              size={tokens.typeSmall.size}
+              weight="medium"
+              style={[styles.secondary, styles.figures]}
+            >
+              {aside}
+            </Text>
+          )}
+        </View>
+        {help != null && (
+          <Text size={tokens.typeSmall.size} style={styles.secondary}>
+            {help}
+          </Text>
+        )}
+
+        <View>
+          {draft.items.map((item, at) => (
+            <Fragment key={item.key}>
+              <ListRow
+                at={at}
+                count={count}
+                name={nameOf(item, at)}
+                handles={handles}
+                open={openKey === item.key}
+                movesOpen={movesKey === item.key}
+                dragged={drag?.key === item.key}
+                listDragging={drag != null}
+                shift={drag == null ? 0 : shiftOf(at, drag.from, drag.target, drag.span)}
+                onOpen={(open) => setOpenKey(open ? item.key : null)}
+                onMoves={() => setMovesKey((was) => (was === item.key ? null : item.key))}
+                onRemove={() => remove(at)}
+                onMove={(to) => move(at, to)}
+                onLayout={(event) => {
+                  const { y, height } = event.nativeEvent.layout;
+                  boxes.current.set(item.key, { y, height });
+                }}
+                onDragStart={() => {
+                  setOpenKey(null);
+                  setMovesKey(null);
+                  setDrag({ key: item.key, from: at, target: at, span: span(item.key) });
+                  onDragging(true);
+                }}
+                onDragMove={(dy) => {
+                  const target = dragTarget(at, dy, rowsInOrder());
+                  setDrag((was) =>
+                    was == null || was.target === target ? was : { ...was, target },
+                  );
+                }}
+                onDragEnd={(dy) => {
+                  const target = dragTarget(at, dy, rowsInOrder());
+                  setDrag(null);
+                  onDragging(false);
+                  if (target !== at) move(at, target);
+                }}
+                testID={`${testID}.row.${at}`}
+              >
+                {renderItem(item, at)}
+              </ListRow>
+              <View style={styles.hairline} />
+            </Fragment>
+          ))}
+          {count >= most ? (
+            <View style={styles.addRow} testID={`${testID}.most`}>
+              <Text size={tokens.typeSmall.size} weight="medium" style={styles.secondary}>
+                {mostWords}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.addRow}>
+              <TextAction label={addLabel} glyph="plus" onPress={onAdd} testID={`${testID}.add`} />
+            </View>
+          )}
+        </View>
+      </View>
+
+      {draft.removed != null && removedName != null && (
+        <View style={styles.undo} testID={`${testID}.undo`}>
+          <Text size={tokens.typeSmall.size} weight="medium" style={styles.grow}>
+            {`${removedName} removed. It stays until you save.`}
+          </Text>
+          <TextAction
+            label="Undo"
+            glyph="undo"
+            accessibilityLabel={`Undo removing ${removedName}`}
+            onPress={() => {
+              onDraft(undone(draft));
+              readOut(`${removedName} is back`);
+            }}
+            testID={`${testID}.undo.action`}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ListRow({
+  at,
+  count,
+  name,
+  handles,
+  open,
+  movesOpen,
+  dragged,
+  listDragging,
+  shift,
+  onOpen,
+  onMoves,
+  onRemove,
+  onMove,
+  onLayout,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
+  children,
+  testID,
+}: {
+  at: number;
+  count: number;
+  name: string;
+  handles: boolean;
+  open: boolean;
+  movesOpen: boolean;
+  dragged: boolean;
+  listDragging: boolean;
+  shift: number;
+  onOpen: (open: boolean) => void;
+  onMoves: () => void;
+  onRemove: () => void;
+  onMove: (to: number) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
+  onDragStart: () => void;
+  onDragMove: (dy: number) => void;
+  onDragEnd: (dy: number) => void;
+  children: ReactNode;
+  testID: string;
+}) {
+  const reduced = useReducedMotion();
+  const now: RowNow = { open, onOpen, onDragStart, onDragMove, onDragEnd, onMoves };
+  const [gestures] = useState(() => rowGestures(now));
+  useLayoutEffect(() => gestures.follow(now));
+  const { across, down, aside } = gestures;
+  const swipes = Platform.OS === 'ios';
+  const moves = movesOf(at, count);
+  const duration = reduced ? 0 : tokens.motionFast;
+
+  useEffect(() => {
+    glide(across, open ? -SWIPE_REVEAL : 0, duration).start();
+  }, [open, across, duration]);
+
+  useLayoutEffect(() => {
+    if (dragged) return;
+    if (!listDragging) {
+      down.setValue(0);
+      aside.setValue(0);
+      return;
+    }
+    glide(aside, shift, duration).start();
+  }, [shift, dragged, listDragging, down, aside, duration]);
+
+  const actions = [
+    ...(moves.up ? [{ name: 'moveUp', label: `Move ${name} up` }] : []),
+    ...(moves.down ? [{ name: 'moveDown', label: `Move ${name} down` }] : []),
+  ];
+  const onAction = (event: AccessibilityActionEvent) => {
+    if (event.nativeEvent.actionName === 'moveUp') onMove(at - 1);
+    if (event.nativeEvent.actionName === 'moveDown') onMove(at + 1);
+    if (event.nativeEvent.actionName === 'activate') onMoves();
+  };
+
+  return (
+    <Animated.View
+      onLayout={onLayout}
+      style={[
+        styles.rowWrap,
+        dragged && styles.lifted,
+        { transform: [{ translateY: dragged ? down : aside }] },
+      ]}
+      testID={testID}
+    >
+      {swipes && (
+        <View style={styles.behind}>
+          <Pressable
+            onPress={onRemove}
+            style={({ pressed }) => [styles.swipeRemove, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${name}`}
+            accessibilityElementsHidden={!open}
+            importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+            testID={`${testID}.swipeRemove`}
+          >
+            <Text size={tokens.typeSmall.size} weight="semibold" style={styles.onDark}>
+              Remove
+            </Text>
+          </Pressable>
+        </View>
+      )}
+      <Animated.View
+        {...(swipes ? gestures.swipe : {})}
+        style={[styles.front, { transform: [{ translateX: across }] }]}
+      >
+        <View style={styles.row}>
+          {handles && (
+            <View
+              {...gestures.handle}
+              style={styles.icon}
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel={`Reorder ${name}, ${at + 1} of ${count}`}
+              accessibilityHint="Drag to move, or double tap for Move up and Move down."
+              accessibilityState={{ expanded: movesOpen }}
+              accessibilityActions={[{ name: 'activate' }, ...actions]}
+              onAccessibilityAction={onAction}
+              testID={`${testID}.handle`}
+            >
+              <GripMark />
+            </View>
+          )}
+          <View style={styles.grow}>{children}</View>
+          <Pressable
+            onPress={onRemove}
+            style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${name}`}
+            testID={`${testID}.remove`}
+          >
+            <RemoveMark />
+          </Pressable>
+        </View>
+        {handles && movesOpen && (
+          <View style={styles.moves} testID={`${testID}.moves`}>
+            {moves.up && (
+              <TextAction
+                label="Move up"
+                glyph="arrowUp"
+                accessibilityLabel={`Move ${name} up`}
+                onPress={() => onMove(at - 1)}
+                testID={`${testID}.moveUp`}
+              />
+            )}
+            {moves.down && (
+              <TextAction
+                label="Move down"
+                glyph="down"
+                accessibilityLabel={`Move ${name} down`}
+                onPress={() => onMove(at + 1)}
+                testID={`${testID}.moveDown`}
+              />
+            )}
+          </View>
+        )}
+        {open && (
+          <Pressable
+            onPress={() => onOpen(false)}
+            style={StyleSheet.absoluteFill}
+            accessibilityRole="button"
+            accessibilityLabel={`Keep ${name}`}
+            testID={`${testID}.keep`}
+          />
+        )}
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+interface RowNow {
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onDragStart: () => void;
+  onDragMove: (dy: number) => void;
+  onDragEnd: (dy: number) => void;
+  onMoves: () => void;
+}
+
+/** Made once per row, so a drag keeps its gesture while the list re-renders under it; `follow` hands it each render's props. */
+function rowGestures(first: RowNow) {
+  let now = first;
+  let dragging = false;
+  const across = new Animated.Value(0);
+  const down = new Animated.Value(0);
+  const aside = new Animated.Value(0);
+  const settle = () => glide(across, now.open ? -SWIPE_REVEAL : 0, tokens.motionFast).start();
+  const letGo = (dy: number, tapped: boolean) => {
+    if (!dragging) {
+      if (tapped) now.onMoves();
+      return;
+    }
+    dragging = false;
+    now.onDragEnd(dy);
+  };
+
+  const swipe = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, move) => !dragging && isSwipe(move.dx, move.dy),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, move) => across.setValue(swipeOffset(move.dx, now.open)),
+    onPanResponderRelease: (_, move) => {
+      const opens = swipeOpens(move.dx, move.vx, now.open);
+      glide(across, opens ? -SWIPE_REVEAL : 0, tokens.motionFast).start();
+      now.onOpen(opens);
+    },
+    onPanResponderTerminate: settle,
+  }).panHandlers;
+
+  const handle = PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, move) => {
+      if (!dragging && Math.abs(move.dy) < 4) return;
+      if (!dragging) {
+        dragging = true;
+        now.onDragStart();
+      }
+      down.setValue(move.dy);
+      now.onDragMove(move.dy);
+    },
+    onPanResponderRelease: (_, move) => letGo(move.dy, true),
+    onPanResponderTerminate: (_, move) => letGo(move.dy, false),
+  }).panHandlers;
+
+  return {
+    across,
+    down,
+    aside,
+    swipe,
+    handle,
+    follow: (next: RowNow) => {
+      now = next;
+    },
+  };
+}
+
+function GripMark() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" aria-hidden accessibilityElementsHidden>
+      {[5, 12, 19].map((y) => (
+        <Path
+          key={y}
+          d={`M4 ${y}h16`}
+          stroke={tokens.colorInkSecondary}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      ))}
+    </Svg>
+  );
+}
+
+function RemoveMark() {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" aria-hidden accessibilityElementsHidden>
+      <Circle
+        cx={12}
+        cy={12}
+        r={9.5}
+        fill="none"
+        stroke={tokens.colorInkSecondary}
+        strokeWidth={1.8}
+      />
+      <Path d="M8 12h8" stroke={tokens.colorInkSecondary} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { gap: tokens.spaceSm },
+  card: {
+    padding: tokens.spaceXl,
+    paddingBottom: tokens.spaceXs,
+    gap: tokens.spaceXs,
+    borderRadius: tokens.radiusCardPhone,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  head: { flexDirection: 'row', alignItems: 'baseline', gap: tokens.spaceSm },
+  grow: { flex: 1, minWidth: 0 },
+  secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
+  hairline: { height: ROW_GAP, backgroundColor: tokens.colorBorder },
+  rowWrap: { overflow: 'hidden', backgroundColor: tokens.colorCard },
+  lifted: {
+    zIndex: 1,
+    overflow: 'visible',
+    shadowColor: tokens.colorInk,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  behind: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'flex-end' },
+  swipeRemove: {
+    width: SWIPE_REVEAL,
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorDark,
+  },
+  onDark: { color: tokens.colorInkOnDark },
+  front: { backgroundColor: tokens.colorCard, paddingVertical: tokens.spaceSm },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXxs },
+  icon: {
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moves: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.spaceLg,
+    paddingLeft: tokens.sizeHit + tokens.spaceXxs,
+  },
+  addRow: { minHeight: tokens.sizeHit + tokens.spaceSm, justifyContent: 'center' },
+  undo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    minHeight: tokens.sizeHit + tokens.spaceSm,
+    paddingLeft: tokens.spaceXl,
+    paddingRight: tokens.spaceSm,
+    borderRadius: tokens.radiusInset,
+    borderWidth: 1,
+    borderColor: tokens.colorInsetBorder,
+    backgroundColor: tokens.colorInset,
+  },
+  pressed: { opacity: tokens.opacityPressed },
+});

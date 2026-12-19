@@ -1,0 +1,32 @@
+# sc-123666: Hox, then t, o, n one at a time: the form does not move
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
+- inputText: 'Hox'
+- extendedWaitUntil: { visible: { id: 'eventForm\.venue\.suggestion\..*' }, timeout: 15000 }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=hox
+- inputText: 't'
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=plus-t
+- inputText: 'o'
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=plus-o
+- inputText: 'n'
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=plus-n

@@ -1,0 +1,43 @@
+# sc-158708: on ${EV}'s Night, ${ITEM} chosen, Move, then place ${PLACE}; the cancel button is shot in the state the place gives, then tapped, and the item's panel shot after (Cancel leaves Move, back to the chosen item). P prefixes the screenshots; ORIENT is PORTRAIT or LANDSCAPE_LEFT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/night
+- extendedWaitUntil:
+    visible:
+      id: 'night\.later\.${ITEM}'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-before
+- tapOn:
+    id: 'night\.later\.${ITEM}'
+- extendedWaitUntil:
+    visible:
+      id: 'night\.chosen\.move\.${ITEM}'
+    timeout: 10000
+- tapOn:
+    id: 'night\.chosen\.move\.${ITEM}'
+- extendedWaitUntil:
+    visible:
+      id: 'night\.move\.place\.${PLACE}'
+    timeout: 10000
+- tapOn:
+    id: 'night\.move\.place\.${PLACE}'
+- extendedWaitUntil:
+    visible:
+      id: 'night\.move\.cancel'
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'night\.move\.cancel'
+- takeScreenshot: ${P}-state
+- tapOn:
+    id: 'night\.move\.cancel'
+- extendedWaitUntil:
+    notVisible:
+      id: 'night\.move\.cancel'
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'night\.chosen\.move\.${ITEM}'
+- takeScreenshot: ${P}-after-cancel

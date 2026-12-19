@@ -1,0 +1,14 @@
+# Dismisses Chrome's first-run prompts on a fresh emulator so a Custom Tab shows its page.
+appId: com.android.chrome
+---
+- tapOn:
+    text: 'Stay signed out'
+    optional: true
+- tapOn:
+    text: '(No thanks|Got it|Skip|Continue|Accept & continue)'
+    optional: true
+- tapOn:
+    text: '(No thanks|Got it|Skip)'
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: after-first-run

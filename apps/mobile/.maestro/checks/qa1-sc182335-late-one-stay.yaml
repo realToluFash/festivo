@@ -1,0 +1,37 @@
+# sc-182335 (qa1): FIRST's follow-up cancelled with its 204 held 30 s while the host stays. TAGA returns at the client's timeout; the host appends a blank line and APPEND; the 204 then lands and nothing doubles. Requests go through PROXY (QA_API_URL=PROXY on ios): node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/holds/')}
+---
+- runFlow:
+    file: qa1-sc182335-cancel-first.yaml
+    env:
+      SPEC: '30000'
+      NAME: stay
+- evalScript: ${(function(){for(var i=0;i<4;i++){http.get(PROXY + '/__qa/sleep/5500')}})()}
+- assertVisible:
+    id: messages.body
+- takeScreenshot: stay-timedout-phone-product
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- evalScript: ${(function(){for(var i=0;i<2;i++){http.get(PROXY + '/__qa/sleep/5000')}})()}
+- assertVisible:
+    id: messages.body
+- takeScreenshot: stay-204landed-phone-product
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+      text: '.*${TAGA}.*'
+    timeout: 5000
+- tapOn:
+    id: messages.body
+- pressKey: Enter
+- pressKey: Enter
+- inputText: ${APPEND}
+- assertVisible:
+    id: messages.body
+    text: '.*${APPEND}'
+- takeScreenshot: stay-appended-phone-product
+- takeScreenshot: stay-answered-phone-product
+- assertVisible:
+    id: messages.body
+    text: '${TAGA}\s+${APPEND}'

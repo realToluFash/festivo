@@ -1,0 +1,44 @@
+# sc-3950: an Edit save of ${GUEST_ID} (searched as ${SEARCH}) on Guests A, the confirmation a WhatsApp record must match on the same layout.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 40000
+- tapOn:
+    id: 'guests.search'
+- inputText: ${SEARCH}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${GUEST_ID}'
+    timeout: 20000
+- tapOn:
+    id: 'guests.row.${GUEST_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${GUEST_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'guest.edit'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.form.greetAs'
+    timeout: 10000
+- tapOn:
+    id: 'guest.form.greetAs'
+- eraseText: 80
+- inputText: 'Aunty Ngozi'
+- tapOn:
+    id: 'guest.form.save'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.saved'
+    timeout: 15000
+- assertVisible:
+    id: 'guest.greetAs'
+    text: '.*Aunty Ngozi.*'
+- waitForAnimationToEnd
+- takeScreenshot: editSaved

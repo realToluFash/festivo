@@ -1,0 +1,59 @@
+# sc-165763 (qa2): the cut-off turn's Try again held after a real 429 until Retry-After, and
+# offline until the connection is back, each enabling by itself; then it goes through as one
+# new turn and the input keeps what was typed. Needs
+# apps/mobile/.maestro/support/assistant-proxy/proxy.mjs (PROXY_STATE set) on PROXY, with the
+# emulator's API port reversed to it (adb reverse tcp:28080 tcp:28290): PROXY/__next?m=cut
+# cuts the next answer, PROXY/__next?m=spend429 spends the per-IP assistant bucket on the real
+# API just before forwarding the next chat, so the API itself answers it 429.
+# Vars: ORIENT, EVENT, PROXY, TYPED (ASCII).
+appId: host.exp.Exponent
+---
+- setAirplaneMode: disabled
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil: { visible: { id: 'assistant.button' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'assistant.button' }
+- extendedWaitUntil: { visible: { id: 'assistant.input' }, timeout: 15000 }
+- runFlow:
+    when: { visible: { id: 'assistant.startAgain' } }
+    commands:
+      - tapOn: { id: 'assistant.startAgain' }
+- evalScript: ${http.get(PROXY + '/__next?m=cut')}
+- tapOn: { id: 'assistant.input' }
+- inputText: '!long'
+- hideKeyboard
+- tapOn: { id: 'assistant.ask' }
+- extendedWaitUntil: { visible: { id: 'assistant.cutOff.tryAgain' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: held-1-cut-off
+# A real 429
+- evalScript: ${http.get(PROXY + '/__next?m=spend429')}
+- tapOn: { id: 'assistant.cutOff.tryAgain' }
+- extendedWaitUntil: { visible: { id: 'assistant.notice' }, timeout: 15000 }
+- assertVisible: { id: 'assistant.cutOff.tryAgain', enabled: false }
+- assertNotVisible: { id: 'assistant.tryAgain' }
+- takeScreenshot: held-2-429-held
+- extendedWaitUntil: { visible: { id: 'assistant.cutOff.tryAgain', enabled: true }, timeout: 20000 }
+- takeScreenshot: held-3-429-lifted
+# Offline, with text typed first (the app's API stays reachable over adb reverse, so the app
+# finds its way back online by itself after a while in airplane mode)
+- tapOn: { id: 'assistant.input' }
+- inputText: ${TYPED}
+- hideKeyboard
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    { visible: { id: 'assistant.cutOff.tryAgain', enabled: false }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 1000 }
+- assertVisible: { id: 'assistant.input', text: '${TYPED}' }
+- takeScreenshot: held-4-offline-held-typed
+- setAirplaneMode: disabled
+- extendedWaitUntil: { visible: { id: 'assistant.cutOff.tryAgain', enabled: true }, timeout: 30000 }
+- takeScreenshot: held-6-online-enabled
+# Goes through once the bucket has a token again
+- evalScript: ${http.get(PROXY + '/__wait')}
+- tapOn: { id: 'assistant.cutOff.tryAgain' }
+- extendedWaitUntil: { notVisible: { id: 'assistant.stop' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'assistant.input', text: '${TYPED}' }
+- takeScreenshot: held-7-through
