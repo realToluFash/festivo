@@ -82,8 +82,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 26, sc-46343’s 17, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its five automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, and sc-183315’s one-guest mixed sheet, and sc-184409’s three follow-ups refused with nobody left, and sc-185392’s six follow-ups whose Cancel is not yet confirmed, and sc-4330’s three opened changes told by their own channels, and #187786’s answered guest writing again, and #188096’s long guest name, and sc-188197’s two follow-ups to conditions and to a group, and sc-191106’s two to a group with nobody left, and sc-3978’s long name leaving More actions in the bar, its medium name beside it and its crowded bar, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(373);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 27, sc-46343’s 17, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its five automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-174692’s two with nobody left, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit ux #172989’s five New messages cancelled elsewhere, sc-172489’s follow-up cancelled on Who it reached and sc-171830’s two WhatsApp-only waits and dev3 #177051’s two and #177348’s one for a message to many marked done, sc-178072’s six failed while a Cancel was held, and sc-178356’s two follow-ups counting only guests still on the list, and sc-176552’s one sending beside its row in Done, and sc-174692’s two Who it reached with guests since gone, and sc-179346’s gone guest’s follow-up in pt, and sc-183315’s one-guest mixed sheet, and sc-184409’s three follow-ups refused with nobody left, and sc-185392’s six follow-ups whose Cancel is not yet confirmed, and sc-4330’s three opened changes told by their own channels, and #187786’s answered guest writing again, and #188096’s long guest name, and sc-188197’s two follow-ups to conditions and to a group, and sc-191106’s two to a group with nobody left, and sc-3978’s long name leaving More actions in the bar, its medium name beside it and its crowded bar, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(374);
     const followAt = MESSAGES_STATES.indexOf('followUpWho');
     expect(MESSAGES_STATES.slice(followAt, followAt + 2)).toEqual([...FOLLOW_AUDIENCE_STATES]);
     expect(MESSAGES_STATES.slice(-30, -13)).toEqual([...CREDITS_STATES]);
@@ -115,8 +115,8 @@ describe('the states', () => {
     expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 34)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(153, 160)).toEqual([...SMS_STATES]);
-    expect(MESSAGES_STATES.slice(82, 85)).toEqual([
+    expect(MESSAGES_STATES.slice(154, 161)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(83, 86)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
       'whatsAppRead',
@@ -129,7 +129,7 @@ describe('the states', () => {
       'noticeNotSent',
     ]);
     expect(MESSAGES_STATES.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
-    expect(MESSAGES_STATES.slice(29, 64)).toEqual([
+    expect(MESSAGES_STATES.slice(29, 65)).toEqual([
       'invitedReached',
       'sentReached',
       'notMatched',
@@ -160,6 +160,7 @@ describe('the states', () => {
       'longSubject',
       'longMessage',
       'closedDraft',
+      'closedDraftAnswer',
       'closedEnded',
       'noManage',
       'noManageDraft',
@@ -1227,6 +1228,27 @@ describe('sc-32077’s four states', () => {
       { type: 'send' },
     );
     expect(tried.draft?.step).toBe('write');
+  });
+
+  it('holds only a conversation a guest started on a draft: nothing was ever sent from it (sc-3976, 14 Dec point 4)', () => {
+    const draft = startOf('closedDraftAnswer', false);
+    expect(draft).toMatchObject({ closed: 'draft', phase: 'list' });
+    expect(sectionsOf(draft)).toEqual({
+      top: [],
+      needs: [{ kind: 'guest', key: 'valentina' }],
+      scheduled: [],
+      done: [],
+    });
+    expect(badgeOf(draft)).toEqual({ waiting: 1, notMatched: 0, total: 1 });
+    const done = run(draft, { type: 'markDone', key: 'valentina' });
+    expect(sectionsOf(done).done).toEqual([{ kind: 'guest', key: 'valentina' }]);
+  });
+
+  it('refuses an answer on a draft: nothing on the page, no credits', () => {
+    const draft = startOf('closedDraftAnswer', false);
+    const tried = run(draft, { type: 'answer', key: 'valentina', text: 'Yes, at 17:00' });
+    expect(tried.answers).toEqual({});
+    expect(tried.balance).toBe(draft.balance);
   });
 
   it('refuses an answer on an event that can’t send: nothing on the page, no credits', () => {

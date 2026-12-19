@@ -256,6 +256,7 @@ export const MESSAGES_STATES = [
   'longSubject',
   'longMessage',
   'closedDraft',
+  'closedDraftAnswer',
   'closedEnded',
   'noManage',
   'noManageDraft',
@@ -638,6 +639,8 @@ export interface Messages {
   clock?: string;
   smsFailed?: boolean;
   closed: Closed | null;
+  /** A list holding only these guests' conversations: a Draft's, where a guest wrote first and nothing was ever sent (sc-3976, 14 Dec point 4). */
+  only?: readonly GuestKey[];
   /** The language the title row speaks; the rest of the demo stays in English (sc-107762). */
   titleIn: 'en' | 'fr';
   /** WhatsApp's receipts (sc-3950): Parking told by email and WhatsApp stands in Parking's place. */
@@ -960,6 +963,7 @@ const DRAFTED: Partial<Record<MessagesState, Draft>> = {
 
 const CLOSED: Partial<Record<MessagesState, Closed>> = {
   closedDraft: 'draft',
+  closedDraftAnswer: 'draft',
   closedEnded: 'ended',
   titleFrDraft: 'draft',
   titleFrEnded: 'ended',
@@ -1457,6 +1461,8 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     };
   const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];
+  if (state === 'closedDraftAnswer')
+    return { ...BASE, closed: 'draft', kept: [], only: ['valentina'], titleIn };
   if (closed != null) return { ...closedStart(closed), titleIn };
   if (titleIn === 'fr') return { ...BASE, titleIn };
   const reading = state == null ? undefined : NO_MANAGE[state];
@@ -2906,13 +2912,23 @@ function askedAt(m: Messages, id: RowId): string {
 }
 
 /** The guests whose questions wait in the open state: the sample's three, and sc-3976's Valentina in hers. */
-export function waitingGuests(m: Pick<Messages, 'notice'>): GuestKey[] {
+export function waitingGuests(m: Pick<Messages, 'notice' | 'only'>): GuestKey[] {
+  if (m.only != null) return [...m.only];
   return m.notice?.key === 'valentina'
     ? ['ines', 'lucia', 'kwame', 'valentina']
     : ['ines', 'lucia', 'kwame'];
 }
 
 export function sectionsOf(m: Messages): Sections {
+  if (m.only != null)
+    return {
+      top: [],
+      needs: waitingGuests(m)
+        .filter((key) => !m.done.includes(key) && !answeredOf(m, key))
+        .map(guest),
+      scheduled: [],
+      done: m.only.filter((key) => m.done.includes(key)).map(guest),
+    };
   const sent: ManyKey = m.receipts ? 'receipts' : 'parking';
   const first =
     m.arrived && !m.done.includes('lucia') && !answeredOf(m, 'lucia') ? [guest('lucia')] : [];
@@ -2980,7 +2996,7 @@ export function badgeOf(
   const waiting =
     guests.filter((key) => !m.done.includes(key) && !answeredOf(m, key)).length +
     (m.arrived && !answeredOf(m, 'lucia') ? 1 : 0);
-  const notMatched = m.matched == null && !m.done.includes('unknown') ? 1 : 0;
+  const notMatched = m.only == null && m.matched == null && !m.done.includes('unknown') ? 1 : 0;
 
   return { waiting, notMatched, total: waiting + notMatched };
 }

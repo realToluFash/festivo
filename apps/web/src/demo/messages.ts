@@ -351,6 +351,7 @@ export const MESSAGE_STATES = [
   { key: 'followUp', name: 'A follow-up' },
   { key: 'tellPlace', name: 'Tell guests, a new place' },
   { key: 'closedDraft', name: 'New unavailable, a draft' },
+  { key: 'closedDraftAnswer', name: 'A draft, a guest wrote first' },
   { key: 'closedEnded', name: 'New unavailable, finished over 30 days ago' },
   { key: 'whoAdded', name: 'A quick pick, then a condition' },
   { key: 'whoNone', name: 'Guests who…, no condition' },
@@ -458,6 +459,7 @@ export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
 export function closedOf(state: MessagesState | null): string | null {
   switch (state) {
     case 'closedDraft':
+    case 'closedDraftAnswer':
       return MW.closedDraft;
     case 'closedEnded':
     case 'closedReached':
@@ -4560,6 +4562,8 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'first':
     case 'closedDraft':
       return { ...base, present: [] };
+    case 'closedDraftAnswer':
+      return { ...base, present: ['valentina'], done: [] };
     case 'closedEnded':
       return { ...base, present: ALL.filter((id) => id !== 'sched'), scheds: [] };
     case 'loading':

@@ -234,7 +234,11 @@ function startEvent(
   if (live != null) return seededEvent(event, live);
   if (messages === 'tell' || messages === 'untold') return { ...event, startsAt: TELL.startsAt };
   if (messages === 'tellPlace') return { ...event, venue: PLACE };
-  if (messages === 'closedDraft' || messages === 'noManageDraft')
+  if (
+    messages === 'closedDraft' ||
+    messages === 'closedDraftAnswer' ||
+    messages === 'noManageDraft'
+  )
     return { ...event, status: 'draft' };
   if (messages === 'closedEnded' || messages === 'noManageEnded')
     return { ...event, ...LONG_FINISHED, status: 'ended' };
