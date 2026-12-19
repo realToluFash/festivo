@@ -28,7 +28,7 @@ export const MESSAGES_TEXT_SIZE_BOARDS: readonly MessagesTextSizeBoard[] = [
   },
   {
     title: 'English · an unmatched sender among the guests',
-    what: 'm.dubois@orange.fr comes second, at 18:09: the address wraps whole, Not matched goes under it, then Email · their message on two lines and the time under that, as a guest’s row; it opens the Messages demo’s sender not matched',
+    what: 'm.dubois@orange.fr comes second, at 18:09: the address wraps whole, Not matched beside it only where both fit whole on one line, so here under it, then Email · their message on two lines and the time under that, as a guest’s row; it opens the Messages demo’s sender not matched',
     href: '/demo/messages-text-size?lang=en&list=many&sender=shown',
   },
   {
