@@ -9,9 +9,9 @@ import { TextField } from '../../components/Field.tsx';
 import { MessageGlyph, WhereMark } from '../../components/MessageMarks.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
+import { useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { SendButton } from '../../components/messages/Composer.tsx';
-import { ConversationScroll } from '../../components/messages/ConversationScroll.tsx';
 import { NoticeStatus } from '../../components/messages/NoticeStatus.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { isTablet } from '../../layout/classify.ts';
@@ -19,12 +19,16 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
+import { TypingScroll } from './TypingScroll.tsx';
 import {
+  LONG_DRAFT,
   talkGuest,
   TALK_SEEN_AT,
+  answerCap,
   talkEntries,
   wholeScroll,
   type TalkArrangement,
+  type TalkDraft,
   type TalkEntry,
   type TalkHistory,
   type TalkLanguage,
@@ -37,9 +41,12 @@ export interface ConversationTextSizeStart {
   seen: boolean;
   /** Which listed guest, as the Messages list at text size opens it (sc-193351). */
   guest: number;
+  draft: TalkDraft;
+  /** Write your answer takes the focus as the screen opens, so the keys come up with it. */
+  focus: boolean;
 }
 
-/** A guest's conversation at the phone's own text size: from 1.35 on a phone the header, the transcript, the reply notice and Write your answer share one scroll, so no line is out of reach; below it, and on a tablet, the header and reply stay pinned as today (sc-191235). */
+/** A guest's conversation at the phone's own text size: from 1.35 on a phone the header, the transcript, the reply notice and Write your answer share one scroll, so no line is out of reach; below it, and on a tablet, the header and reply stay pinned as today (sc-191235). With the keys up the screen ends at their top edge, and in the one scroll the composer stays above them as the draft grows (sc-193359). */
 export function ConversationTextSizeScreen({ start }: { start: ConversationTextSizeStart }) {
   const { i18n } = useTranslation();
   const words = useMemo(
@@ -57,12 +64,17 @@ export function ConversationTextSizeScreen({ start }: { start: ConversationTextS
 function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height } = useWindowDimensions();
   const { kind } = useLayout();
   const phone = !isTablet(kind);
   const whole = wholeScroll(start.arrangement, fontScale, kind);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(start.draft === 'long' ? LONG_DRAFT[start.language] : '');
   const [focused, setFocused] = useState(false);
+  const keysUp = useKeysUp();
+  const cover = useWindowKeysCover(height, keysUp);
+  const typing = focused && cover > 0;
+  const [viewport, setViewport] = useState(0);
+  const cap = answerCap(whole, typing, viewport, tokens.sizeHit);
   const [done, setDone] = useState(false);
   const headRef = useRef<TextHandle>(null);
   const entries = talkEntries(start.language, start.history, deliveriesOf('both'), start.guest);
@@ -135,8 +147,9 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           multiline
-          scrollEnabled={!whole}
-          style={[styles.input, !whole && styles.capped, focused && styles.active]}
+          autoFocus={start.focus}
+          scrollEnabled={cap != null}
+          style={[styles.input, cap != null && { maxHeight: cap }, focused && styles.active]}
           testID="demo.conversationTextSize.answer"
         />
         <SendButton on={false} why={null} testID="demo.conversationTextSize.send" />
@@ -150,7 +163,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
         <Text size={tokens.typeSmall.size} testID="demo.conversationTextSize.arrangement">
           {`Text size ${fontScale.toFixed(2)} · ${
             whole ? 'one scroll' : 'header and reply pinned'
-          }`}
+          }${cover > 0 ? ' · keyboard open' : ''}`}
         </Text>
       </DemoOnly>
       {entries.map((entry) => (
@@ -165,21 +178,24 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
         styles.screen,
         {
           paddingTop: insets.top,
-          paddingBottom: Math.max(insets.bottom, tokens.spaceLg),
+          paddingBottom:
+            cover > 0 ? cover + tokens.spaceSm : Math.max(insets.bottom, tokens.spaceLg),
           paddingLeft: insets.left + tokens.spaceXxl,
           paddingRight: insets.right + tokens.spaceXxl,
         },
       ]}
       testID={whole ? 'demo.conversationTextSize.whole' : 'demo.conversationTextSize.pinned'}
     >
-      <ConversationScroll
+      <TypingScroll
         whole={whole}
+        typing={typing}
         header={head}
         reply={reply}
+        viewport={setViewport}
         testID="demo.conversationTextSize.scroll"
       >
         {transcript}
-      </ConversationScroll>
+      </TypingScroll>
     </View>
   );
 }
@@ -329,6 +345,5 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     fontSize: 16,
   },
-  capped: { maxHeight: 140 },
   active: { borderWidth: 2, borderColor: tokens.colorAccent },
 });

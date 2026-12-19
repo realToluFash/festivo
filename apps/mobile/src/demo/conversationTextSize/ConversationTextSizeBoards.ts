@@ -4,7 +4,7 @@ export interface ConversationTextSizeBoard {
   href: string;
 }
 
-/** sc-191235's states: a guest's conversation at the phone's own text size. Set the system text size first (iOS accessibility XXXL, Android 150% or 200%), then open each. */
+/** sc-191235's and sc-193359's states: a guest's conversation at the phone's own text size. Set the system text size first (iOS accessibility XXXL, Android 150% or 200%), then open each. */
 export const CONVERSATION_TEXT_SIZE_BOARDS: readonly ConversationTextSizeBoard[] = [
   {
     title: 'English · change note',
@@ -40,5 +40,25 @@ export const CONVERSATION_TEXT_SIZE_BOARDS: readonly ConversationTextSizeBoard[]
     title: 'One scroll at any size',
     what: 'The large-text arrangement at this phone’s own size, to review it without changing the system setting',
     href: '/demo/conversation-text-size?lang=fr&history=long&arrangement=whole',
+  },
+  {
+    title: 'English · keyboard open (sc-193359)',
+    what: 'Write your answer opens with the keys up: the one scroll ends at their top, the field and Send sit just above them, and the header and oldest entry are a scroll up',
+    href: '/demo/conversation-text-size?lang=en&history=long&focus=yes',
+  },
+  {
+    title: 'English · long draft, keyboard open (sc-193359)',
+    what: 'A draft taller than the room above the keys: the field stops at that room and scrolls inside itself, so the line being typed or edited stays beside Send. Dismiss the keys (drag on iOS, Back on Android) and the draft fills the scroll again',
+    href: '/demo/conversation-text-size?lang=en&history=long&draft=long&focus=yes',
+  },
+  {
+    title: 'French · long draft, keyboard open (sc-193359)',
+    what: 'The same in French, where every line runs longer',
+    href: '/demo/conversation-text-size?lang=fr&history=long&draft=long&focus=yes',
+  },
+  {
+    title: 'Default size · pinned, keyboard open (sc-193359)',
+    what: 'Android at the default size: the header stays at the top, the notice, field and Send stay pinned above the keys, and the transcript scrolls between them',
+    href: '/demo/conversation-text-size?lang=en&history=long&draft=long&focus=yes&arrangement=pinned',
   },
 ];
