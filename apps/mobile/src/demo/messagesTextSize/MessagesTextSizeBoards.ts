@@ -28,7 +28,7 @@ export const MESSAGES_TEXT_SIZE_BOARDS: readonly MessagesTextSizeBoard[] = [
   },
   {
     title: 'Default size · composer pinned (regression)',
-    what: 'Below 1.35×, and on iPad in both orientations at any size, the composer stays pinned above the tab bar as today',
+    what: 'On the phone below 1.35×, the composer stays pinned above the tab bar as today',
     href: '/demo/messages-text-size?lang=en&list=many&arrangement=pinned',
   },
   {

@@ -107,7 +107,7 @@ const LAST_QUESTION: Record<TalkLanguage, string> = {
 };
 
 /** The guests whose conversations sc-193351's Messages list shows, newest first; the first is sc-191235's guest. */
-export const TALK_GUESTS: readonly string[] = [
+export const TALK_GUESTS = [
   'Chiamaka Obi',
   'Daniel Mensah',
   'Amara Nwosu',
@@ -120,7 +120,7 @@ export const TALK_GUESTS: readonly string[] = [
   'Samuel Okoro',
   'Zainab Bello',
   'Élodie Martin',
-];
+] as const;
 
 export const talkGuestOf = (raw?: string) => {
   const index = Number(raw);
@@ -131,7 +131,7 @@ export const talkGuestOf = (raw?: string) => {
 /** A listed guest's name and mobile number; each has a number and no email address, as sc-191235's guest has. */
 export function talkGuest(guest: number): { name: string; phone: string } {
   return {
-    name: TALK_GUESTS[guest] ?? 'Chiamaka Obi',
+    name: TALK_GUESTS[guest] ?? TALK_GUESTS[0],
     phone: `+44 7700 900${String(123 + guest).padStart(3, '0')}`,
   };
 }

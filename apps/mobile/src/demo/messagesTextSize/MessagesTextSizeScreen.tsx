@@ -160,7 +160,7 @@ function MessagesList({
                 </>
               ) : undefined
             }
-            lead={<Avatar name={name} side={40} tone={guest} />}
+            lead={<Avatar name={name} side={40} tone={0} />}
             value={shape.timeBelow ? undefined : at}
             gutter={10}
             onPress={() => router.push(conversationHref(language, guest) as Href)}
