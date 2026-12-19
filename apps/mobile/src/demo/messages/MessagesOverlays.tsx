@@ -1,6 +1,8 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -38,6 +40,8 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { ChannelPill } from './CheckCard.tsx';
+import { CHW } from './ToWords.ts';
+import { backDropsKeys } from './keysFirstBack.ts';
 import {
   type Moment,
   type ReachFilter,
@@ -450,6 +454,7 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   markTop: { paddingTop: tokens.spaceHair },
+  none: { gap: tokens.spaceXs, paddingVertical: tokens.spaceLg },
   sheetBody: {
     gap: tokens.spaceLg,
     paddingTop: tokens.spaceXl,
@@ -638,6 +643,20 @@ export function MatchPicker({
   }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
   const words = matchWords(feed, sender, picked);
+  const touchEndedAt = useRef(0);
+  const backOrDrag = () => {
+    const keysOnly = backDropsKeys({
+      android: Platform.OS === 'android',
+      keysUp: Keyboard.isVisible(),
+      sinceTouchEnded: performance.now() - touchEndedAt.current,
+    });
+    if (keysOnly) {
+      searchRef.current?.blur();
+      Keyboard.dismiss();
+      return;
+    }
+    onClose();
+  };
   const body = (
     <>
       {words.senders.length > 0 && (
@@ -699,6 +718,19 @@ export function MatchPicker({
           />
         ))}
       </View>
+      {shown.length === 0 && (
+        <View style={styles.none}>
+          <Text size={16} weight="semibold">
+            {CHW.noMatch}
+          </Text>
+          <TextAction
+            label={CHW.clear}
+            accessibilityLabel={CHW.clearSearch}
+            onPress={() => setSearch('')}
+            testID="messages.match.clear"
+          />
+        </View>
+      )}
       {words.hint != null && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
           {words.hint}
@@ -728,8 +760,20 @@ export function MatchPicker({
     );
 
   return (
-    <Sheet open={open} onClose={onClose} scrimLabel="Close" opener={opener} testID="messages.match">
-      <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+    <Sheet
+      open={open}
+      onClose={backOrDrag}
+      scrimLabel="Close"
+      opener={opener}
+      testID="messages.match"
+    >
+      <ScrollView
+        contentContainerStyle={styles.sheetBody}
+        keyboardShouldPersistTaps="handled"
+        onTouchEnd={() => {
+          touchEndedAt.current = performance.now();
+        }}
+      >
         <MessageSheetHead title={W.whoIsThis} close="Close" onClose={onClose} />
         {body}
         <Pill
