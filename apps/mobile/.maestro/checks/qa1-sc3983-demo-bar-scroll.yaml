@@ -1,0 +1,40 @@
+# sc-3983 (qa1): the demo's closed Seating in ${STATE} at the largest text on an iPhone SE, with its pending plan: the heading, event name and Refresh Seating above the plan's bar; Refreshing… whole above the bar once tapped; the bar scrolls with the page.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: bar-top
+- tapOn:
+    id: seat.demo.refresh
+- extendedWaitUntil:
+    visible:
+      id: "seat\\.demo\\.refreshing\\..*"
+    timeout: 3000
+- takeScreenshot: bar-refreshing
+- extendedWaitUntil:
+    notVisible:
+      id: "seat\\.demo\\.refreshing\\..*"
+    timeout: 8000
+- swipe:
+    start: 50%, 70%
+    end: 50%, 35%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: bar-scrolled
+- swipe:
+    start: 50%, 70%
+    end: 50%, 35%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: bar-scrolled-more
