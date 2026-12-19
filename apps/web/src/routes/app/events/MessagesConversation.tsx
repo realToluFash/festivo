@@ -308,7 +308,7 @@ export function ConversationPane({
       )}
       {picking && conversation.senderId != null && (
         <WhoIsThis
-          sender={name}
+          conversationName={name}
           email={conversation.address ?? null}
           guests={desk.guests ?? []}
           onCancel={() => {
@@ -327,8 +327,8 @@ export function ConversationPane({
       )}
       {changing && latestId != null && (
         <WhoIsThis
-          sender={moved?.address ?? name}
-          guestName={name}
+          conversationName={name}
+          movingAddress={conversationContact(moved?.address)}
           senders={senders}
           latestId={latestId}
           guests={(desk.guests ?? []).filter((guest) => guest.id !== conversation.guestId)}
@@ -865,9 +865,9 @@ function AnswerBox({
 
 /** Choose the guest: the event's guests, the sender under the title, and This is {guest}. */
 function WhoIsThis({
-  sender,
+  conversationName,
   email,
-  guestName,
+  movingAddress,
   senders = [],
   latestId,
   guests,
@@ -875,9 +875,9 @@ function WhoIsThis({
   save,
   onSaved,
 }: {
-  sender: string;
+  conversationName: string;
   email?: string | null;
-  guestName?: string;
+  movingAddress?: string | null;
   senders?: readonly ConversationSenderChoice[];
   latestId?: string;
   guests: readonly PickableGuest[];
@@ -897,6 +897,7 @@ function WhoIsThis({
   const [senderId, setSenderId] = useState(latestId);
   const moving = senders.find((one) => one.senderId === senderId);
   const several = senders.length > 1;
+  const addressLine = latestId == null ? conversationName : movingAddress;
   const hint =
     picked == null
       ? null
@@ -960,9 +961,9 @@ function WhoIsThis({
               </label>
             ))}
           </fieldset>
-        ) : (
-          <p className="mg-pick-sender">{sender}</p>
-        )}
+        ) : addressLine != null ? (
+          <p className="mg-pick-sender">{addressLine}</p>
+        ) : null}
         <label className="mg-search">
           <Glyph name="search" size={16} />
           <input
@@ -999,8 +1000,8 @@ function WhoIsThis({
           <MessagesActionFailure
             action={
               latestId == null
-                ? { kind: 'choose', address: sender }
-                : { kind: 'change', name: guestName ?? sender }
+                ? { kind: 'choose', address: conversationName }
+                : { kind: 'change', name: conversationName }
             }
             failure={failed}
           />
