@@ -75,6 +75,23 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private fun passes() = backBeneath || leaving
 
+  private var backKey: BackKeyBeneath? = null
+
+  /**
+   * While the keys show they take Back before the window hears it, and spend it on hiding themselves: one
+   * pressed hard after a tap that left the picker was lost (qa2 #194827). Wrapped round the field, this view
+   * hears that Back first.
+   */
+  override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
+    if (event.keyCode == KeyEvent.KEYCODE_BACK && beforeKeys(event)) return backKey?.dispatchKeyEvent(event) ?: false
+    return super.dispatchKeyEventPreIme(event)
+  }
+
+  private fun beforeKeys(event: KeyEvent): Boolean {
+    if (keysBack && keysToScreen) return true
+    return event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && keysUp() && screenAsks(event.downTime)
+  }
+
   private val passing =
       object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = passBack()
@@ -184,7 +201,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     owner.onBackPressedDispatcher.addCallback(owner, keysAway)
     val window = owner.window ?: return
     // React Native's key listener answers Back's key before any dispatcher callback is asked.
-    window.callback = BackKeyBeneath(window.callback)
+    window.callback = BackKeyBeneath(window.callback).also { backKey = it }
     passThrough()
   }
 
