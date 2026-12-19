@@ -244,9 +244,13 @@ appId: host.exp.Exponent
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: ${LAYOUT}-eligible-typing
-- tapOn:
-    id: 'messages.row.guest:${R}'
-- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${LAYOUT.startsWith('ipad')}
+    commands:
+      - tapOn:
+          id: 'messages.row.guest:${R}'
+      - waitForAnimationToEnd
 - assertVisible:
     id: 'messages.answer'
 - takeScreenshot: ${LAYOUT}-row-tapped-keys-up
@@ -370,6 +374,7 @@ appId: host.exp.Exponent
           element:
             id: 'messages.row.guest:${B}'
           direction: UP
+          centerElement: true
           timeout: 10000
       - waitForAnimationToEnd
 - waitForAnimationToEnd
