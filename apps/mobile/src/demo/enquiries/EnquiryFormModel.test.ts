@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { PEOPLE } from './EnquiriesModel.ts';
+import { ENQUIRIES, PEOPLE } from './EnquiriesModel.ts';
 import {
   NEW_STATES,
   TODAY,
+  asksBeforeLeaving,
   newStartOf,
   newStateOf,
   savedEnquiry,
@@ -41,6 +42,14 @@ describe('New enquiry’s states', () => {
     expect(typedSomething(newStartOf('countryOnly').typed)).toBe(false);
     expect(typedSomething({ ...newStartOf('blank').typed, where: '  ' })).toBe(false);
     expect(typedSomething({ ...newStartOf('blank').typed, guests: '80' })).toBe(true);
+  });
+
+  it('never asks over an enquiry being edited (sc-194703)', () => {
+    const typed = newStartOf('leaving').typed;
+    const edited = ENQUIRIES[0] ?? null;
+    expect(edited).not.toBeNull();
+    expect(asksBeforeLeaving(typed, null)).toBe(true);
+    expect(asksBeforeLeaving(typed, edited)).toBe(false);
   });
 
   it('falls back to blank', () => {

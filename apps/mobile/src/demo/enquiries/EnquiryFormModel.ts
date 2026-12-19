@@ -165,6 +165,11 @@ export function typedSomething(typed: EnquiryTyped): boolean {
   ].some((value) => value.trim() !== '');
 }
 
+/** Only New enquiry asks: Edit enquiry closes over its saved values as it does today (sc-194703). */
+export function asksBeforeLeaving(typed: EnquiryTyped, editing: Enquiry | null): boolean {
+  return editing == null && typedSomething(typed);
+}
+
 /** The enquiry's own values as Edit opens them; its notes stay in Notes. */
 export function typedOf(enquiry: Enquiry): EnquiryTyped {
   const phone = enquiry.phone == null ? null : phoneFields(enquiry.phone);

@@ -42,10 +42,10 @@ import { W } from './EnquiriesWords.ts';
 import {
   type NewStart,
   TODAY,
+  asksBeforeLeaving,
   blankFor,
   savedEnquiry,
   typedOf,
-  typedSomething,
 } from './EnquiryFormModel.ts';
 import { Chips } from '../../components/EnquiryParts.tsx';
 import {
@@ -188,7 +188,7 @@ export function EnquiryForm({
     setStatus(online ? 'saving' : 'noConnection');
   };
   const cancel = () => {
-    if (editing == null && typedSomething(typed)) setLeaving(true);
+    if (asksBeforeLeaving(typed, editing)) setLeaving(true);
     else onClose();
   };
   const ask: AskProps | null = leaving
