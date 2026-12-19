@@ -1428,6 +1428,20 @@ describe('an automatic send (sc-3974, #108088)', () => {
     ).toBe(false);
   });
 
+  it('draws the automatic message’s quiet-hours text with the clock, not the half ring (lead, PR #7851)', () => {
+    const waitingOf = (sent: Pick<typeof AUTO_SENT_BOTH, 'groups'>, name: string) =>
+      sent.groups
+        .flatMap((group) => group.people)
+        .find((one) => one.name === name)
+        ?.lines.find((line) => line.reason === 'Waiting until 09:00, their time');
+
+    for (const sent of [AUTO_SENT_BOTH, AUTO_SENT_WHATSAPP]) {
+      expect(sent.groups[0]?.word).toBe(W.inProgress);
+      expect(waitingOf(sent, 'Valentina Restrepo')?.waits).toBe(true);
+    }
+    expect(waitingOf(AUTO_SENT_BOTH, 'Hana Sato')?.waits).toBe(true);
+  });
+
   it('draws every held row with the pause bars its legend shows, on SMS and WhatsApp (qa3 #193178)', () => {
     const heldLines = [AUTO_SENT_BOTH, AUTO_SENT_WHATSAPP].flatMap((sent) =>
       sent.groups
