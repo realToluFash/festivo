@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { PEOPLE } from './EnquiriesModel.ts';
-import { NEW_STATES, TODAY, newStartOf, newStateOf, savedEnquiry } from './EnquiryFormModel.ts';
+import {
+  NEW_STATES,
+  TODAY,
+  newStartOf,
+  newStateOf,
+  savedEnquiry,
+  typedSomething,
+} from './EnquiryFormModel.ts';
 import { firstRefused, refusalsOf } from './EnquiryRules.ts';
 
 describe('New enquiry’s states', () => {
@@ -25,6 +32,15 @@ describe('New enquiry’s states', () => {
     expect(newStartOf('member').viewer).toBe(PEOPLE.tunde);
     expect(newStartOf('duplicateMember').viewer).toBe(PEOPLE.tunde);
     expect(newStartOf('duplicateAdmin').viewer).toBe(PEOPLE.folake);
+  });
+
+  it('asks before leaving only once a text field holds something (sc-194703)', () => {
+    expect(newStartOf('leaving').leaving).toBe(true);
+    expect(typedSomething(newStartOf('leaving').typed)).toBe(true);
+    expect(typedSomething(newStartOf('blank').typed)).toBe(false);
+    expect(typedSomething(newStartOf('countryOnly').typed)).toBe(false);
+    expect(typedSomething({ ...newStartOf('blank').typed, where: '  ' })).toBe(false);
+    expect(typedSomething({ ...newStartOf('blank').typed, guests: '80' })).toBe(true);
   });
 
   it('falls back to blank', () => {

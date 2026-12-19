@@ -82,6 +82,16 @@ const NEW: readonly [NewState, string, string][] = [
   ['member', 'New enquiry · a Member', 'No Assigned to: it is his'],
   ['saving', 'New enquiry · saving', 'Saving…, the fields held'],
   ['keyboardSe', 'New enquiry · the keys up', 'The name focused, the keys up on a small phone'],
+  [
+    'leaving',
+    'New enquiry · Leave without saving?',
+    'Cancel or Back over a typed draft: Keep editing keeps Nigeria, Leave returns to Enquiries',
+  ],
+  [
+    'countryOnly',
+    'New enquiry · only a country chosen',
+    'Nigeria picked, nothing typed: Cancel or Back closes at once',
+  ],
 ];
 
 const PAGE: readonly [PageState, string, string][] = [
