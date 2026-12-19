@@ -158,6 +158,7 @@ export function sheetWindows(): SheetWindows {
 
 /** The top of a phone sheet a drag that moves it starts in, Apple's minimum hit target (sc-27948). */
 export const SHEET_DRAG_STRIP = 44;
+export const SHEET_DRAG_SLOP = 8;
 
 /** Whether a finger that landed `from` below the sheet's top landed in its strip. */
 export function sheetStripHas(from: number): boolean {
@@ -187,12 +188,12 @@ export function sheetDragStarts({
   dx: number;
   dy: number;
 }): boolean {
-  return sheetStripHas(from) && dy > 8 && dy > Math.abs(dx);
+  return sheetStripHas(from) && dy > SHEET_DRAG_SLOP && dy > Math.abs(dx);
 }
 
 /** A held finger that moves more up than across can never move the sheet, so it lets the content scroll (sc-138190). */
 export function sheetDragRises({ dx, dy }: { dx: number; dy: number }): boolean {
-  return dy < -8 && -dy > Math.abs(dx);
+  return dy < -SHEET_DRAG_SLOP && -dy > Math.abs(dx);
 }
 
 /** How fast the finger was moving down as it let go, in pt per ms, over its last tenth of a second. */

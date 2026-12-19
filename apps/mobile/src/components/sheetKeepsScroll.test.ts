@@ -67,6 +67,12 @@ describe('A downward drag from the strip with the keys up (sc-195433)', () => {
     expect(drag).toMatch(/touch\.dragging \|\|\s+sheetDragStarts\(/u);
   });
 
+  it('uses the release to classify the drag when no qualifying move reached the sheet', () => {
+    expect(drag).toMatch(
+      /onTouchEnd: \(\{ nativeEvent \}: GestureResponderEvent\) => \{\s+const ended = touch;\s+const dragged = dragsDown\(nativeEvent\);/u,
+    );
+  });
+
   it('dismisses the Android keyboard before closing the sheet', () => {
     expect(frame).toMatch(
       /const drag = useSheetDrag\(\{[^}]*onClose: \(\) => \{\s+if \(Platform\.OS === 'android' && keysUp\) putKeysAway\(\);\s+onClose\(\);\s+\}/u,

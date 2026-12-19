@@ -30,10 +30,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SheetDragGuardView } from '../../modules/sheet-drag-guard/index.ts';
 import {
   DIALOG_WIDTH,
   DOCKED_SHEET_WIDTH,
   LAYER_WIDTH,
+  SHEET_DRAG_SLOP,
+  SHEET_DRAG_STRIP,
   sheetDragCloses,
   sheetDragSpeed,
   sheetDragRises,
@@ -188,6 +191,7 @@ function SheetFrame({
   );
   const drags = phone && scrimLabel != null;
   const [stripHeld, setStripHeld] = useState(false);
+  const [scrolledAway, setScrolledAway] = useState(false);
   const drag = useSheetDrag({
     shift,
     fade,
@@ -200,12 +204,21 @@ function SheetFrame({
     },
     holdStrip: setStripHeld,
   });
+  const recordScroll = useCallback(
+    (away: boolean) => {
+      drag.scrolledAway(away);
+      setScrolledAway(away);
+    },
+    [drag],
+  );
+  const Guard = Platform.OS === 'android' && drags ? SheetDragGuardView : null;
   const fingers = useRef(0);
   const { shown, gone } = useWindowTurn(useModalOpen(present));
   const unnamed = useUnnamedWindow(
     Platform.OS === 'android' && headingTakesFocus && shown,
     onScreen,
   );
+  const content = <Revealed.Provider value={!unnamed}>{children}</Revealed.Provider>;
   if (!shown && (onScreen || laidOut)) {
     setOnScreen(false);
     setLaidOut(false);
@@ -299,8 +312,18 @@ function SheetFrame({
           >
             <Drags.Provider value={drags}>
               <StripHeld.Provider value={drags && stripHeld}>
-                <ScrolledAway.Provider value={drag.scrolledAway}>
-                  <Revealed.Provider value={!unnamed}>{children}</Revealed.Provider>
+                <ScrolledAway.Provider value={recordScroll}>
+                  {Guard == null ? (
+                    content
+                  ) : (
+                    <Guard
+                      style={styles.dragGuard}
+                      stripHeight={keysUp && !scrolledAway ? SHEET_DRAG_STRIP : 0}
+                      touchSlop={SHEET_DRAG_SLOP}
+                    >
+                      {content}
+                    </Guard>
+                  )}
                 </ScrolledAway.Provider>
               </StripHeld.Provider>
             </Drags.Provider>
@@ -486,9 +509,10 @@ function sheetDrag(first: SheetDragNow) {
       },
       onTouchEnd: ({ nativeEvent }: GestureResponderEvent) => {
         const ended = touch;
+        const dragged = dragsDown(nativeEvent);
         touch = null;
         now.holdStrip(false);
-        if (!ended?.dragging) return;
+        if (ended == null || !dragged) return;
         const closes = sheetDragCloses({
           dy: nativeEvent.pageY - ended.y0,
           vy: sheetDragSpeed(ended.samples, { y: nativeEvent.pageY, t: nativeEvent.timestamp }),
@@ -720,6 +744,7 @@ export const SHEET_GRABBER_STRIP = tokens.spaceSm * 2 + GRABBER_HEIGHT;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  dragGuard: { flexShrink: 1 },
   // Above everything else in the window, so Android, which orders a window's texts top to bottom, takes it first.
   windowName: { position: 'absolute', top: -1, left: 0, width: 1, height: 1, opacity: 0 },
   scrim: { flex: 1 },

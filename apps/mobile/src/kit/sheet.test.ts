@@ -257,6 +257,19 @@ describe('dragging a sheet down', () => {
     expect(sheetDragCloses({ ...sheet, dy: 125 })).toBe(true);
     expect(sheetDragCloses({ ...sheet, dy: 124 })).toBe(false);
   });
+
+  it('recognises a short flick with the keys up when intermediate moves are coalesced', () => {
+    const start = { y: 20, t: 0 };
+    const end = { y: 134, t: 80 };
+    const dy = end.y - start.y;
+    const sheet = { height: 550, keysCover: 300, held: false };
+
+    expect(sheetDragStarts({ from: 20, dx: 0, dy })).toBe(true);
+    expect(sheetDragCloses({ ...sheet, dy, vy: sheetDragSpeed([start], end) })).toBe(true);
+    expect(sheetDragCloses({ ...sheet, dy, vy: sheetDragSpeed([start], { ...end, t: 800 }) })).toBe(
+      false,
+    );
+  });
 });
 
 describe('the space under a layer sheet’s last control (sc-108769)', () => {
