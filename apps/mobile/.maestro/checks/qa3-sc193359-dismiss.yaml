@@ -1,0 +1,71 @@
+# sc-193359 (iOS): in ${GUEST}'s conversation in ${EV}, focus Write your answer, type a long draft, drag the transcript into the keys to dismiss them, refocus and go on, then Send. Needs ${EV}, ${GUEST}, ${TAG}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=guest:${GUEST}
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.answer'
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: 'messages.answer'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359x-keys-up
+- inputText: 'Start ${TAG}. Thank you for your questions about the coaches, the hotel block and the children. '
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359x-typing-1
+- inputText: 'Coaches leave the Radisson at 13:00 and come back from the venue at 23:30, with a second run at 01:00 for anyone who stays on. '
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359x-typing-2
+- inputText: 'Children are welcome at the reception, and there is a quiet room beside the marquee with a sitter from 19:00. The hotel block holds rooms until 1 March. End ${TAG}.'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359x-typing-long
+- swipe:
+    start: 93%, 30%
+    end: 93%, 95%
+    duration: 700
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359x-dismissed
+- assertVisible:
+    id: 'messages.answer'
+- tapOn:
+    id: 'messages.answer'
+- inputText: ' Again ${TAG}.'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359x-refocused
+- tapOn:
+    id: 'messages.answer.send'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages.answer'
+      text: '.*Again ${TAG}.*'
+    timeout: 15000
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359x-sent
