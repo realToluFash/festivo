@@ -95,7 +95,8 @@ export function ConversationScroll({
         : bottomScrollOffset(transcriptFoot.current ?? 0, viewport.current);
       if (landingOffset.current !== y) landed.current = false;
       landingOffset.current = y;
-      scroll.current.scrollTo({ y, animated: false });
+      if (openAtReply) scroll.current.scrollToEnd({ animated: false });
+      else scroll.current.scrollTo({ y, animated: false });
     });
   }, [openAtReply, whole]);
 
@@ -134,12 +135,13 @@ export function ConversationScroll({
                 if (landingOffset.current == null) return;
                 if (
                   openAtReply &&
-                  (!scrollAsked(contentHeight.current, contentSize.height) ||
+                  (cancelLanding.current != null ||
+                    !scrollAsked(contentHeight.current, contentSize.height) ||
                     !scrollAsked(viewport.current, layoutMeasurement.height))
                 )
                   return;
                 const maxOffset = Math.max(0, contentSize.height - layoutMeasurement.height);
-                const target = Math.min(landingOffset.current, maxOffset);
+                const target = openAtReply ? maxOffset : Math.min(landingOffset.current, maxOffset);
                 if (scrollAsked(target, contentOffset.y)) landed.current = true;
                 else if (!openAtReply || landed.current) keepPosition();
               }

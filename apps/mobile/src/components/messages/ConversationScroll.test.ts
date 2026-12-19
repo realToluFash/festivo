@@ -187,26 +187,26 @@ describe('ConversationScroll', () => {
     openConversation(true, { openAtReply: true });
     native.transcript.onLayout?.(layout(100, 1000));
     finishFrame();
-    expect(native.scrollTo).not.toHaveBeenCalled();
+    expect(native.scrollToEnd).not.toHaveBeenCalled();
 
     native.scroll.onContentSizeChange?.(375, 1250);
     finishFrame();
+    expect(native.scrollToEnd).toHaveBeenCalledExactlyOnceWith({ animated: false });
     scrollToOffset(0, 1250);
     scrollToOffset(750, 1250);
 
     native.scroll.onContentSizeChange?.(375, 1320);
-    finishFrame();
     scrollToOffset(750, 1250);
     scrollToOffset(0, 1250);
+    scrollToOffset(0, 1320);
+    finishFrame();
     scrollToOffset(820, 1320);
     scrollToOffset(300, 1320);
     native.scroll.onContentSizeChange?.(375, 1400);
     finishFrame();
 
-    expect(native.scrollTo.mock.calls).toEqual([
-      [{ y: 750, animated: false }],
-      [{ y: 820, animated: false }],
-    ]);
+    expect(native.scrollToEnd.mock.calls).toEqual([[{ animated: false }], [{ animated: false }]]);
+    expect(native.scrollTo).not.toHaveBeenCalled();
   });
 
   it('keeps settling when a conversation without a reply clamps the landing offset', () => {
