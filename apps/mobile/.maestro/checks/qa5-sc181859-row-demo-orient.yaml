@@ -1,0 +1,6 @@
+# sc-181859 (qa5): the app demo's Reminders to answer row in each WhatsApp state, in ${ORIENT}, for the tablet side-by-side. Needs ${ORIENT}, ${LAYOUT} and ${METRO_URL}; no account. On an Android tablet PORTRAIT gives the landscape arrangement and LANDSCAPE the portrait one.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- runFlow: qa2-sc181859-row-demo.yaml
