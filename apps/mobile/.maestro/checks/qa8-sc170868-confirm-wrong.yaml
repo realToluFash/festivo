@@ -1,0 +1,17 @@
+# sc-170868: Settings › Your account, the second address (qa-… under a two.… primary) opened, Make primary and its dialog, Confirm it's you open with a wrong password typed. Needs: the account's primary changed to a two.… address, its qa-… sign-in address now the second (`continue-waiting` does it). Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- tapOn: { id: 'settings.account' }
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: 'qa-[0-9]+@soirely\.test.*', direction: DOWN, centerElement: true }
+- tapOn: 'qa-[0-9]+@soirely\.test.*'
+- extendedWaitUntil: { visible: { id: '.*\.primary' }, timeout: 10000 }
+- tapOn: { id: '.*\.primary' }
+- extendedWaitUntil: { visible: { id: 'account.promote.confirm' }, timeout: 10000 }
+- tapOn: { id: 'account.promote.confirm' }
+- extendedWaitUntil: { visible: { id: 'account.confirm.password' }, timeout: 10000 }
+- tapOn: { id: 'account.confirm.password' }
+- inputText: 'wrongpass123'
+- extendedWaitUntil: { visible: { id: 'account.confirm.continue' }, timeout: 5000 }
+- takeScreenshot: confirm-wrong

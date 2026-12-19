@@ -1,0 +1,36 @@
+# sc-134137: in the app, a follow-up's Send to {{count}} people with every request held 2 s, then leaving the app (Home) while the countdown shows: the message must still go within 20 s of the press. EV is an event with a sent message FIRST; TAG is the follow-up's words. Read when it went from guest_messages.went_at.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 40000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- takeScreenshot: followUp-leave-countdown-${LAYOUT}-product
+- pressKey: Home
+- extendedWaitUntil:
+    visible: 'zz-never'
+    timeout: 25000
+    optional: true

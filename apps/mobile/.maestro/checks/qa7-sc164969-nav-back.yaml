@@ -1,0 +1,41 @@
+# Needs METRO_URL, EVENT (EVENT is an event today with check-in open).
+# sc-164969 tablet on its side: reached by navigation, the Back after a docked panel closes leaves the page as with no panel
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil: { visible: '{{t:eventNav.overview}}', timeout: 20000 }
+- tapOn: '{{t:guestNumbers.openList}}'
+- extendedWaitUntil: { visible: { id: 'guests.openCheckIn' }, timeout: 15000 }
+- takeScreenshot: nav-0-guests
+- tapOn: { id: 'guests.openCheckIn' }
+- extendedWaitUntil: { visible: { id: 'checkIn.search' }, timeout: 15000 }
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'checkIn.search' }
+- takeScreenshot: nav-1-checkin-back-no-panel
+- scrollUntilVisible: { element: { id: 'guests.openCheckIn' }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: 'guests.openCheckIn' }
+- extendedWaitUntil: { visible: { id: 'checkIn.search' }, timeout: 15000 }
+- tapOn: { id: 'checkIn.search' }
+- inputText: 'Ngozi'
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn' }, timeout: 5000 }
+- tapOn: { id: 'checkIn.walkIn' }
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn.name' }, timeout: 5000 }
+- inputText: ' Eze'
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'checkIn.walkIn.name' }
+- assertVisible: { id: 'checkIn.search' }
+- takeScreenshot: nav-2-checkin-panel-closed
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'checkIn.search' }
+- takeScreenshot: nav-3-checkin-back-after-panel

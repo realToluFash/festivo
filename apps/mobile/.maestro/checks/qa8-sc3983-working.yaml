@@ -1,0 +1,35 @@
+# sc-3983: Working… with its duration from the third second, on a slow turn. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.input
+- eraseText: 60
+- inputText: '!slow-primary'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      text: '(Working|Trabajando|Travail en cours|A trabalhar)… .*'
+    timeout: 15000
+- takeScreenshot: working
+- extendedWaitUntil:
+    visible:
+      id: nothing.here.sc3983
+    timeout: 3000
+    optional: true
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: working-later
