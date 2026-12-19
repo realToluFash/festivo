@@ -67,7 +67,11 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
         }
       }
 
-  private val keysWatch = ViewTreeObserver.OnGlobalLayoutListener { keysAway.isEnabled = keysUp() }
+  private val keysWatch =
+      ViewTreeObserver.OnGlobalLayoutListener {
+        keysAway.isEnabled = keysUp()
+        if (fieldLeft()) backAgain()
+      }
 
   private var keysBack = false
 
@@ -95,10 +99,25 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
         override fun onViewDetachedFromWindow(view: View) {
           view.removeOnAttachStateChangeListener(this)
           if (keysField !== view || keysBack) return
-          keysField = null
-          if (SystemClock.uptimeMillis() - keysBackAfterTap < LATE) backAgain()
+          if (SystemClock.uptimeMillis() - keysBackAfterTap < LATE) backAgain() else forgetTap()
         }
       }
+
+  /**
+   * Such a Back waits a moment before it is spent on the keys: one pressed before JS has read the tap
+   * hid them ahead of the swap, and the swap that followed never gave it back (qa2 #194425).
+   */
+  private val keysAfterTap = Runnable { if (keysField?.let(::inWindow) == true) hideKeys() }
+
+  private fun inWindow(view: View): Boolean {
+    val decor = dialog?.window?.decorView ?: return false
+    return view.isAttachedToWindow && generateSequence(view.parent) { it.parent }.any { it === decor }
+  }
+
+  private fun fieldLeft(): Boolean {
+    val field = keysField ?: return false
+    return !keysBack && SystemClock.uptimeMillis() - keysBackAfterTap < LATE && !inWindow(field)
+  }
 
   private var dialog: ComponentDialog? = null
 
@@ -149,6 +168,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun forgetTap() {
+    dialog?.window?.decorView?.removeCallbacks(keysAfterTap)
     keysBackAfterTap = NEVER
     keysField?.removeOnAttachStateChangeListener(fieldGone)
     keysField = null
@@ -190,9 +210,11 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
           } else if (held != null && !held.isAttachedToWindow) {
             // The tap swapped the page while the Back was held: the keys are going with their field.
             backAgain()
+          } else if (held != null) {
+            keysBackAfterTap = event.eventTime
+            dialog?.window?.decorView?.postDelayed(keysAfterTap, SETTLE)
           } else {
             hideKeys()
-            if (held != null) keysBackAfterTap = event.eventTime
           }
         }
         return true
@@ -220,6 +242,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private companion object {
     const val NEVER = Long.MIN_VALUE / 2
     const val LATE = 1000L
+    const val SETTLE = 200L
   }
 }
 

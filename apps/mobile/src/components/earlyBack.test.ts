@@ -348,7 +348,9 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     expect(module()).toMatch(
       /if \(back && pressed && keysBack && event\.downTime - lastTap < LATE\) holdField\(\)/,
     );
-    expect(module()).toMatch(/if \(held != null\) keysBackAfterTap = event\.eventTime/);
+    expect(module()).toMatch(
+      /else if \(held != null\) \{\s*keysBackAfterTap = event\.eventTime\s*dialog\?\.window\?\.decorView\?\.postDelayed\(keysAfterTap, SETTLE\)/,
+    );
     expect(module()).toMatch(
       /onViewDetachedFromWindow[\s\S]*if \(SystemClock\.uptimeMillis\(\) - keysBackAfterTap < LATE\) backAgain\(\)/,
     );
@@ -364,9 +366,24 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
   });
 
+  it('waits for the tap to swap the page before a Back pressed at once is spent on the keys (qa2 #194425)', () => {
+    expect(module()).toMatch(
+      /private val keysAfterTap = Runnable \{ if \(keysField\?\.let\(::inWindow\) == true\) hideKeys\(\) \}/,
+    );
+    expect(module()).toMatch(
+      /OnGlobalLayoutListener \{\s*keysAway\.isEnabled = keysUp\(\)\s*if \(fieldLeft\(\)\) backAgain\(\)/,
+    );
+    expect(module()).toMatch(
+      /return !keysBack && SystemClock\.uptimeMillis\(\) - keysBackAfterTap < LATE && !inWindow\(field\)/,
+    );
+    expect(module()).toMatch(
+      /private fun forgetTap\(\) \{\s*dialog\?\.window\?\.decorView\?\.removeCallbacks\(keysAfterTap\)/,
+    );
+  });
+
   it('lets go of the held field whenever the replay window ends', () => {
     expect(module()).toMatch(
-      /private fun forgetTap\(\) \{\s*keysBackAfterTap = NEVER\s*keysField\?\.removeOnAttachStateChangeListener\(fieldGone\)\s*keysField = null/,
+      /private fun forgetTap\(\) \{\s*dialog[^\n]*\n\s*keysBackAfterTap = NEVER\s*keysField\?\.removeOnAttachStateChangeListener\(fieldGone\)\s*keysField = null/,
     );
     expect(module()).toMatch(/override fun onDetachedFromWindow\(\) \{[^}]*forgetTap\(\)/);
     expect(module()).toMatch(/if \(pressed\) forgetTap\(\)/);
