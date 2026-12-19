@@ -51,6 +51,7 @@ import { answerCap, conversationScrollsWhole } from './conversationScrollRules.t
 import { NoticeStatus } from './NoticeStatus.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
+import { NoGuestsMatch } from './ToPanels.tsx';
 import { SystemLine } from './Unsent.tsx';
 import { WhatsAppTapLine, WhatsAppTapMessage } from './WhatsAppTap.tsx';
 import { useGuestWritingControls } from './useGuestWritingControls.tsx';
@@ -627,7 +628,7 @@ function MatchGuest({
   const fold = (words: string) =>
     words.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(currentLocale());
   const found = guests.filter((guest) => fold(guest.name).includes(fold(query.trim())));
-  const selected = found.find((guest) => guest.id === picked);
+  const selected = guests.find((guest) => guest.id === picked);
   const hint =
     selected == null
       ? null
@@ -693,6 +694,9 @@ function MatchGuest({
           />
         ))}
       </View>
+      {found.length === 0 && (
+        <NoGuestsMatch onClear={() => setQuery('')} testID="messages.match.clear" />
+      )}
       {hint != null && (
         <Text size={13.5} weight="medium" style={styles.secondary}>
           {hint}
@@ -720,6 +724,7 @@ function MatchGuest({
       held={saving}
       onClose={onClose}
       scrimLabel={t('eventMessages.cancel')}
+      scrimKeysFirst
       opener={opener}
       testID="messages.match"
     >

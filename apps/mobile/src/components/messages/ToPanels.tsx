@@ -229,17 +229,7 @@ export function ChooseBody({
             {t('eventMessages.loadingGuests')}
           </Text>
         ) : (
-          <View style={styles.none}>
-            <Text size={16} weight="semibold">
-              {t('eventMessages.noMatch')}
-            </Text>
-            <TextAction
-              label={t('eventMessages.clear')}
-              accessibilityLabel={t('eventMessages.clearSearch')}
-              onPress={() => onTyped('')}
-              testID="messages.choose.clear"
-            />
-          </View>
+          <NoGuestsMatch onClear={() => onTyped('')} testID="messages.choose.clear" />
         )
       }
       renderItem={({ item }) => (
@@ -450,6 +440,24 @@ export function DeleteAsk({
         label={t('eventMessages.keepIt')}
         onPress={onKeep}
         testID="messages.to.keep"
+      />
+    </View>
+  );
+}
+
+export function NoGuestsMatch({ onClear, testID }: { onClear: () => void; testID: string }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.none}>
+      <Text size={16} weight="semibold">
+        {t('eventMessages.noMatch')}
+      </Text>
+      <TextAction
+        label={t('eventMessages.clear')}
+        accessibilityLabel={t('eventMessages.clearSearch')}
+        onPress={onClear}
+        testID={testID}
       />
     </View>
   );
