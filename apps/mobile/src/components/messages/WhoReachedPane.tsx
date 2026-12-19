@@ -99,6 +99,7 @@ export function WhoReachedPane({
     | 'untold'
     | 'noRecipientsLeft'
   > &
+    Partial<Pick<GuestMessageDetails, 'sending'>> &
     Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
   phone: boolean;
   manages: boolean;
@@ -402,6 +403,7 @@ export function WhoReachedPane({
       <WhoReached
         view={view}
         noRecipientsLeft={message.noRecipientsLeft === true}
+        sending={message.sending === true}
         head={head}
         headRef={listHead}
         filterRef={filterRef}

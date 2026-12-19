@@ -558,6 +558,7 @@ function GroupHead({ word, count }: { word: string; count: number }) {
 export function WhoReached({
   view,
   noRecipientsLeft,
+  sending = false,
   head,
   headRef,
   filterRef,
@@ -578,6 +579,8 @@ export function WhoReached({
 }: {
   view: WhoView;
   noRecipientsLeft: boolean;
+  /** While the message reads as Sending…, the heading says so far. */
+  sending?: boolean;
   head: ReactNode;
   headRef: Ref<TextHandle>;
   filterRef: Ref<ViewInstance>;
@@ -600,7 +603,10 @@ export function WhoReached({
   const { t } = useTranslation();
   const title = noRecipientsLeft
     ? t('eventMessages.noRecipientsLeft')
-    : t('eventMessages.reached', { count: view.reached, total: view.of });
+    : t(sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', {
+        count: view.reached,
+        total: view.of,
+      });
   const line = sumLine(t, view, currentLocale());
   const listHead = showHead(t, view, currentLocale());
   const empty = view.sections.length === 0 ? EMPTY_SHOW[view.show] : undefined;

@@ -404,7 +404,7 @@ export function HostMessage({
   );
 }
 
-/** Under a sent message's words: how far it has got, that it is queued, a Cancel that did not stop it, and once it reads as sent its receipt with Who it reached. */
+/** Under a sent message's words: how far it has got, Who it reached from its first delivery (sc-3966, 19 Dec), that it is queued, a Cancel that did not stop it, and once it reads as sent its receipt. */
 export function SentMessage({
   message,
   notCancelled = null,
@@ -447,6 +447,11 @@ export function SentMessage({
         />
       ) : (
         notCancelled
+      )}
+      {sending && message.deliveries.length > 0 && (
+        <View style={styles.right}>
+          <WhoItReached onWho={onWho} />
+        </View>
       )}
       {sending && queuedHere(id) && (
         <QueuedLine id={id} count={message.people ?? counts.total} onSaid={() => setTold(true)} />

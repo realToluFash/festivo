@@ -4575,9 +4575,10 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
       1,
       'Sending… · Reached 1 of 1 so far',
       'Reached 1 of 1 so far',
+      true,
     ],
-    ['Sending… alone before any delivery is counted', 0, 'Sending…', 'Sending…'],
-  ])('reads %s, in the stream and on its row', async (_name, counted, stream, row) => {
+    ['Sending… alone before any delivery is counted', 0, 'Sending…', 'Sending…', false],
+  ])('reads %s, in the stream and on its row', async (_name, counted, stream, row, who) => {
     const heard = hearing();
     const SENDING = {
       ...SENT,
@@ -4599,9 +4600,38 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
     fireEvent.click(open);
     await waitFor(() => expect(document.querySelector('.mg-sending')?.textContent).toBe(stream));
     expect(queuedLine()?.textContent).toBe(QUEUED_1);
-    expect(screen.queryByRole('button', { name: /Who it reached/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Who it reached/ }) != null).toBe(who);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(heard.filter((words) => QUEUED.test(words) || /so far/u.test(words))).toEqual([]);
+  });
+
+  it('opens Who it reached while sending at none reached, its heading so far (sc-3966)', async () => {
+    const SENDING = {
+      ...SENT,
+      follows: null,
+      sending: true,
+      people: 1,
+      reached: 0,
+      deliveries: [{ ...SENT.deliveries[0], state: 'queued' }],
+    };
+    const { message: _body, deliveries, ...summary } = SENDING;
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: SENDING }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    await waitFor(() =>
+      expect(document.querySelector('.mg-sending')?.textContent).toBe(
+        'Sending… · Reached 0 of 1 so far',
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Who it reached/ }));
+
+    expect(
+      (await screen.findByRole('heading', { name: 'Reached 0 of 1 so far' })).textContent,
+    ).toBe('Reached 0 of 1 so far');
   });
 });
 
