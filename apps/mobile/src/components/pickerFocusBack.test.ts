@@ -225,7 +225,7 @@ describe('New event’s Type, Time zone and Currency sheet (sc-103322)', () => {
     );
     expect(screen.match(/setList\(null\)/g)).toHaveLength(1);
     expect(screen).toMatch(
-      /const openList = \([^)]*\) => \{\s*listFocusBack\.opening\(opener\);\s*takeBack\(\);\s*setList\(which\);/,
+      /const openList = \([^)]*\) => \{\s*listFocusBack\.opening\(opener\);\s*setList\(which\);/,
     );
   });
 

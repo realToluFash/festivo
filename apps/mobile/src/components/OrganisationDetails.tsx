@@ -16,7 +16,6 @@ import { refusedMove } from '../kit/notReleased.ts';
 import { type CardSaid, cardWords, type SaveOutcome, savedWords } from '../kit/organisationSave.ts';
 import { tokens } from '../theme/tokens.ts';
 import { focusPicker } from './CountryPicker.tsx';
-import type { KeysBackAsk } from './EscapeAsBack.tsx';
 import { Refusal } from './CreateWalkParts.tsx';
 import { FailureLine } from './FailureLine.tsx';
 import {
@@ -54,6 +53,7 @@ import {
   TextAction,
 } from './Summary.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { usePickerBack } from './usePickerBack.ts';
 import { ZoneSearchList } from './ZoneLists.tsx';
 
 const hidden = {
@@ -272,7 +272,11 @@ export function DetailsScreen({
     timezone: saved.timezone,
     locale: saved.locale,
   });
-  const [picking, setPicking] = useState<Picked | null>(opening.picking);
+  const {
+    picker: picking,
+    show: setPicking,
+    keysBack: pickerKeysBack,
+  } = usePickerBack<Picked>(opening.picking);
   const [errors, setErrors] = useState<FieldErrors<OrganisationField>>(() => ({
     ...(opening.contactWrong != null && { contactAddress: t('orgGeneral.contactInvalid') }),
     ...(opening.currencyBlank && { currency: t('orgGeneral.currencyBlank') }),
@@ -289,7 +293,6 @@ export function DetailsScreen({
   const contactRef = useRef<TextInputInstance>(null);
   const rowRefs = useRef<Partial<Record<Picked, ViewInstance | null>>>({});
   const cameBack = useRef<Picked | null>(null);
-  const inPicker = useRef(opening.picking != null);
 
   useEffect(() => {
     if (!open || opening.contactWrong == null) return;
@@ -354,7 +357,6 @@ export function DetailsScreen({
 
   function backFrom(field: Picked, code?: string): void {
     cameBack.current = field;
-    inPicker.current = false;
     setPicking(null);
     if (code == null) return;
     const next = { ...picked, [field]: code };
@@ -406,14 +408,7 @@ export function DetailsScreen({
     );
   }
 
-  // A Back pressed with the picker's keys up, hard after a tap, is read here after that tap: one that left the picker makes it General's Back, whose ask opens once General is drawn (qa2 #194674).
-  const keysBack: KeysBackAsk = {
-    asks: picking != null,
-    onBack: () => {
-      if (!inPicker.current) setTimeout(leaves.leave, 0);
-    },
-  };
-
+  const keysBack = pickerKeysBack(leaves.leave);
   const ask: AskProps | null = discarding
     ? {
         title: t('orgGeneral.discardTitle', { count: changes }),
@@ -487,7 +482,6 @@ export function DetailsScreen({
             invalid={error != null}
             onPress={() => {
               setGiven({ ...typed.current });
-              inPicker.current = true;
               setPicking(field);
             }}
             accessibilityLabel={

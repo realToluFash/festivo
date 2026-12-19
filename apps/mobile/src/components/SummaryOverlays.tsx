@@ -121,6 +121,7 @@ function useArriving(up: boolean): boolean {
 function Window({
   open,
   onClose,
+  onBack = onClose,
   opener,
   slides = false,
   waitsAway = false,
@@ -131,6 +132,7 @@ function Window({
 }: {
   open: boolean;
   onClose: () => void;
+  onBack?: () => void;
   opener: Opener;
   slides?: boolean;
   waitsAway?: boolean;
@@ -172,7 +174,7 @@ function Window({
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={({ timeStamp }) => {
-        if (!pickerTookBack(timeStamp)) onClose();
+        if (!pickerTookBack(timeStamp)) onBack();
       }}
       onShow={onShow}
       onDismiss={gone}
@@ -316,6 +318,8 @@ export function FocusedScreen({
   const pinnedBottom = keysUp ? 0 : bottom;
   const cancel = waits ? stay : onCancel;
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
+  const pickerWindowBack = !asking && keysBack?.asks ? keysBack.onWindowBack : undefined;
+  const backFromWindow = pickerWindowBack == null ? close : () => pickerWindowBack(close);
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const origin = useRef(0);
@@ -363,6 +367,7 @@ export function FocusedScreen({
     <Window
       open={open}
       onClose={close}
+      onBack={backFromWindow}
       opener={opener}
       slides={phone}
       waitsAway

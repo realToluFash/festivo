@@ -28,9 +28,12 @@ vi.mock('react', () => {
   const slot = <T>(first: () => T): T => (hook.slots[hook.at++] ??= first()) as T;
   return {
     useRef: (value: unknown) => slot(() => ({ current: value })),
-    useState: (value: number) => {
+    useState: (value: unknown) => {
       const state = slot(() => ({ value }));
-      return [state.value, (next: (was: number) => number) => (state.value = next(state.value))];
+      return [
+        state.value,
+        (next: unknown) => (state.value = typeof next === 'function' ? next(state.value) : next),
+      ];
     },
     useEffect: (effect: () => unknown, deps?: unknown[]) => {
       const last = slot(() => ({ deps: undefined as unknown[] | undefined, ran: false }));
@@ -49,6 +52,7 @@ const {
   pickerTookBack,
   useEarlyBack: hooked,
 } = await import('./earlyBack.ts');
+const { usePickerBack: pickerBackHook } = await import('./usePickerBack.ts');
 vi.useFakeTimers();
 // On Android `performance.now()` and a Back's stamp read one clock.
 vi.spyOn(performance, 'now').mockImplementation(() => Date.now());
@@ -252,22 +256,6 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
 
   const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
 
-  it('is taken by every sheet picker on New event', () => {
-    const screen = source('NewEvent.tsx');
-
-    expect(screen).toMatch(
-      /const openList = \(which: ListOpen, opener: [^)]*\) => \{\s*listFocusBack\.opening\(opener\);\s*takeBack\(\);\s*setList\(which\);/,
-    );
-    expect(screen.match(/openList\('(type|zone|currency)', /g)).toHaveLength(3);
-    expect(screen).not.toMatch(/setList\('/);
-  });
-
-  it('is told when a sheet on New event is drawn', () => {
-    expect(source('NewEvent.tsx')).toContain('useEarlyBack(list != null, listDrawn, closeList)');
-    expect(source('NewEvent.tsx')).toContain('onDrawn={() => setListDrawn(true)}');
-    expect(source('FormLayers.tsx')).toContain('onLayout={onDrawn}');
-  });
-
   it('is told when the list menu has risen into place', () => {
     expect(source('ListPicker.tsx')).toMatch(
       /motion\.start\(\(\{ finished \}\) => \{\s*if \(finished && shown\) setInPlace\(true\);/,
@@ -303,7 +291,7 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
 
   it('gets the Back a window under the picker is given', () => {
     expect(source('SummaryOverlays.tsx')).toMatch(
-      /onRequestClose=\{\(\{ timeStamp \}\) => \{\s*if \(!pickerTookBack\(timeStamp\)\) onClose\(\);/,
+      /onRequestClose=\{\(\{ timeStamp \}\) => \{\s*if \(!pickerTookBack\(timeStamp\)\) onBack\(\);/,
     );
   });
 });
@@ -438,22 +426,23 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
 describe('Organisation General reads a Back pressed hard after a tap in its picker (qa2 #194674)', () => {
   const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
 
-  it('asks only while a picker shows, and hears the answer on both pages', () => {
-    const details = source('OrganisationDetails.tsx');
-    expect(details).toMatch(/const keysBack: KeysBackAsk = \{\s*asks: picking != null,/);
-    expect(details.match(/keysBack=\{keysBack\}/g)).toHaveLength(2);
-  });
+  it.each(['OrganisationDetails.tsx', '../demo/settings/ZoneDetails.tsx'])(
+    'keeps the keyboard Back handler on both pages in %s',
+    (file) => {
+      const details = source(file);
+      expect(details).toContain('const keysBack = pickerKeysBack(leaves.leave);');
+      expect(details.match(/keysBack=\{keysBack\}/g)).toHaveLength(2);
+    },
+  );
 
-  it("makes it General's Back once the tap has left the picker, the keys already put away", () => {
-    const details = source('OrganisationDetails.tsx');
-    expect(details).toMatch(
-      /onBack: \(\) => \{\s*if \(!inPicker\.current\) setTimeout\(leaves\.leave, 0\);\s*\}/,
-    );
-    expect(details).toMatch(
-      /function backFrom[^{]*\{\s*cameBack\.current = field;\s*inPicker\.current = false;/,
-    );
-    expect(details).toMatch(/inPicker\.current = true;\s*setPicking\(field\);/);
-  });
+  it.each(['GuestForm.tsx', 'PeopleParts.tsx', 'NewEvent.tsx'])(
+    'routes picker Back to the form cancel handler in %s',
+    (file) => {
+      const form = source(file);
+      expect(form).toContain('keysBack={keysBack(cancel)}');
+      expect(form).not.toContain('useEarlyBack');
+    },
+  );
 
   it('carries the ask from the focused screen to the native view', () => {
     expect(source('SummaryOverlays.tsx')).toMatch(
@@ -464,6 +453,49 @@ describe('Organisation General reads a Back pressed hard after a tap in its pick
     expect(source('EscapeAsBack.tsx')).toMatch(
       /asksOnKeys=\{keysBack\?\.asks \?\? false\}\s*onKeysBack=\{keysBack\?\.onBack\}/,
     );
+  });
+});
+
+describe('Back during a picker handoff', () => {
+  function openPicker() {
+    hook.at = 0;
+    hook.slots = [];
+    return pickerBackHook('zone');
+  }
+
+  it('leaves the picker alone when Back hides the keyboard', () => {
+    const picker = openPicker();
+    const leave = vi.fn();
+    const dismiss = vi.fn();
+    const back = picker.keysBack(leave);
+
+    expect(back.asks).toBe(true);
+    back.onBack();
+    vi.runAllTimers();
+    expect(leave).not.toHaveBeenCalled();
+
+    back.onWindowBack?.(dismiss);
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it.each(['keyboard', 'window'])('hands a %s Back to the form after a choice', (channel) => {
+    const picker = openPicker();
+    const leave = vi.fn();
+    const dismiss = vi.fn();
+    const back = picker.keysBack(leave);
+
+    picker.show(null);
+    if (channel === 'keyboard') back.onBack();
+    else back.onWindowBack?.(dismiss);
+
+    expect(leave).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(leave).toHaveBeenCalledOnce();
+    expect(dismiss).not.toHaveBeenCalled();
+
+    hook.at = 0;
+    expect(pickerBackHook('zone').keysBack(leave).asks).toBe(false);
   });
 });
 
