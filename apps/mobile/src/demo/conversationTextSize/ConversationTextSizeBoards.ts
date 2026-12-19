@@ -8,7 +8,7 @@ export interface ConversationTextSizeBoard {
 export const CONVERSATION_TEXT_SIZE_BOARDS: readonly ConversationTextSizeBoard[] = [
   {
     title: 'English · change note',
-    what: 'From 1.35× on a phone, header, transcript, reply notice and Write your answer share one scroll; it opens at the newest entry',
+    what: 'From 1.35× on a phone, and at every size on one under 660 tall in portrait, header, transcript, reply notice and Write your answer share one scroll; it opens at the newest entry',
     href: '/demo/conversation-text-size?lang=en',
   },
   {
@@ -33,7 +33,7 @@ export const CONVERSATION_TEXT_SIZE_BOARDS: readonly ConversationTextSizeBoard[]
   },
   {
     title: 'Default size · pinned (regression)',
-    what: 'Below 1.35×, and on iPad in both orientations at any size, the header and the reply stay pinned as today',
+    what: 'Below 1.35× on a phone 660 or taller, and on iPad in both orientations at any size, the header and the reply stay pinned as today',
     href: '/demo/conversation-text-size?lang=en&history=long&arrangement=pinned',
   },
   {
@@ -57,8 +57,23 @@ export const CONVERSATION_TEXT_SIZE_BOARDS: readonly ConversationTextSizeBoard[]
     href: '/demo/conversation-text-size?lang=fr&history=long&draft=long&focus=yes',
   },
   {
+    title: 'Default size · short phone, keyboard open (sc-193359)',
+    what: 'On a phone under 660 tall in portrait, such as a 360 × 640 Android, the default size takes the one scroll too, chosen with the keys down: open this at the default size and the long draft behaves as at 150%, with the header and oldest entry a scroll up',
+    href: '/demo/conversation-text-size?lang=en&history=long&draft=long&focus=yes',
+  },
+  {
+    title: 'French · short phone, keyboard open (sc-193359)',
+    what: 'The same in French, at the default size on a phone under 660 tall',
+    href: '/demo/conversation-text-size?lang=fr&history=long&draft=long&focus=yes',
+  },
+  {
     title: 'Default size · pinned, keyboard open (sc-193359)',
-    what: 'Android at the default size: the header stays at the top, the notice, field and Send stay pinned above the keys, and the transcript scrolls between them',
+    what: 'A phone 660 or taller at the default size: the header stays at the top, the notice, field and Send stay pinned above the keys, and the field grows only into the room left above them less one transcript line (at most 140, at least 44), so Send is never under the keys and a full line of the transcript scrolls between them',
     href: '/demo/conversation-text-size?lang=en&history=long&draft=long&focus=yes&arrangement=pinned',
+  },
+  {
+    title: 'French · pinned, keyboard open (sc-193359)',
+    what: 'The pinned default size in French, where the notice runs to more lines and leaves the field less room',
+    href: '/demo/conversation-text-size?lang=fr&history=long&draft=long&focus=yes&arrangement=pinned',
   },
 ];

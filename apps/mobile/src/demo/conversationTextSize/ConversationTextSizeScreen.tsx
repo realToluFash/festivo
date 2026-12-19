@@ -2,7 +2,7 @@ import { answerChannelWord } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
@@ -26,6 +26,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
 import {
   LONG_DRAFT,
+  pinnedAnswerCap,
   talkGuest,
   TALK_SEEN_AT,
   talkEntries,
@@ -49,7 +50,7 @@ export interface ConversationTextSizeStart {
   focus: boolean;
 }
 
-/** A guest's conversation at the phone's own text size: from 1.35 on a phone the header, the transcript, the reply notice and Write your answer share one scroll, so no line is out of reach; below it, and on a tablet, the header and reply stay pinned as today (sc-191235). With the keys up the screen ends at their top edge, and in the one scroll the composer stays above them as the draft grows (sc-193359). */
+/** A guest's conversation at the phone's own text size: from 1.35 on a phone, and at every size on a phone under 660 tall in portrait, the header, the transcript, the reply notice and Write your answer share one scroll, so no line is out of reach; otherwise, and on a tablet, the header and reply stay pinned (sc-191235). With the keys up the screen ends at their top edge; in the one scroll the composer stays above them as the draft grows, and pinned the field grows only into the room above them less a transcript line (sc-193359). The arrangement is chosen with the keys down and held while they are up. */
 export function ConversationTextSizeScreen({ start }: { start: ConversationTextSizeStart }) {
   const { i18n } = useTranslation();
   const words = useMemo(
@@ -67,17 +68,27 @@ export function ConversationTextSizeScreen({ start }: { start: ConversationTextS
 function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { fontScale, height } = useWindowDimensions();
+  const { fontScale, height, width } = useWindowDimensions();
   const { kind } = useLayout();
   const phone = !isTablet(kind);
-  const whole = wholeScroll(start.arrangement, fontScale, kind);
+  const keysUp = useKeysUp();
+  const [held, setHeld] = useState({ width, height });
+  if (!keysUp && (held.width !== width || held.height !== height)) setHeld({ width, height });
+  const whole = wholeScroll(start.arrangement, fontScale, kind, held);
   const [draft, setDraft] = useState(start.draft === 'long' ? LONG_DRAFT[start.language] : '');
   const [focused, setFocused] = useState(false);
-  const keysUp = useKeysUp();
   const cover = useWindowKeysCover(height, keysUp);
   const typing = focused && cover > 0;
   const [viewport, setViewport] = useState(0);
-  const cap = answerCap(whole, typing, viewport, tokens.sizeHit);
+  const [screenHeight, setScreenHeight] = useState(0);
+  const [headHeight, setHeadHeight] = useState(0);
+  const [noticeFoot, setNoticeFoot] = useState(0);
+  const paddingBottom =
+    cover > 0 ? cover + tokens.spaceSm : Math.max(insets.bottom, tokens.spaceLg);
+  const room = screenHeight - insets.top - paddingBottom - headHeight - noticeFoot - tokens.spaceXs;
+  const cap = whole
+    ? answerCap(true, typing, viewport, tokens.sizeHit)
+    : pinnedAnswerCap(typing, screenHeight === 0 ? 0 : room, Platform.OS, fontScale);
   const [done, setDone] = useState(false);
   const headRef = useRef<TextHandle>(null);
   const entries = talkEntries(start.language, start.history, deliveriesOf('both'), start.guest);
@@ -93,7 +104,10 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
   );
 
   const head = phone ? (
-    <View style={styles.phoneHead}>
+    <View
+      style={styles.phoneHead}
+      onLayout={(event) => setHeadHeight(event.nativeEvent.layout.height)}
+    >
       <PhoneBar
         title={guest}
         onBack={() => router.back()}
@@ -112,7 +126,10 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
       />
     </View>
   ) : (
-    <View style={styles.header}>
+    <View
+      style={styles.header}
+      onLayout={(event) => setHeadHeight(event.nativeEvent.layout.height)}
+    >
       <Avatar name={guest} side={44} tone={0} />
       <View style={styles.grow}>
         <Text ref={headRef} size={18} weight="bold" accessibilityRole="header" wholeLines={1.25}>
@@ -128,7 +145,13 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
 
   const reply = (
     <View style={styles.answer} testID="demo.conversationTextSize.reply">
-      <View style={styles.line}>
+      <View
+        style={styles.line}
+        onLayout={(event) => {
+          const { y, height: lineHeight } = event.nativeEvent.layout;
+          setNoticeFoot(y + lineHeight);
+        }}
+      >
         <MessageGlyph name="page" size={15} ink={tokens.colorInkSecondary} />
         <Text
           size={13.5}
@@ -164,7 +187,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
     <>
       <DemoOnly title="Stand in for the conversation only. Nothing is sent: Send stays off and the draft stays on this screen.">
         <Text size={tokens.typeSmall.size} testID="demo.conversationTextSize.arrangement">
-          {`Text size ${fontScale.toFixed(2)} · ${
+          {`Text size ${fontScale.toFixed(2)} · window ${Math.round(held.height)} · ${
             whole ? 'one scroll' : 'header and reply pinned'
           }${cover > 0 ? ' · keyboard open' : ''}`}
         </Text>
@@ -181,12 +204,12 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
         styles.screen,
         {
           paddingTop: insets.top,
-          paddingBottom:
-            cover > 0 ? cover + tokens.spaceSm : Math.max(insets.bottom, tokens.spaceLg),
+          paddingBottom,
           paddingLeft: insets.left + CONVERSATION_SIDE,
           paddingRight: insets.right + CONVERSATION_SIDE,
         },
       ]}
+      onLayout={(event) => setScreenHeight(event.nativeEvent.layout.height)}
       testID={whole ? 'demo.conversationTextSize.whole' : 'demo.conversationTextSize.pinned'}
     >
       <ConversationScroll
