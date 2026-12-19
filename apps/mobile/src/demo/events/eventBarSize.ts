@@ -17,8 +17,3 @@ export function eventBarLabelSize(fontScale: number, widest: number, slot: numbe
 
   return fitWidest(EVENT_BAR_LEAST, start, widest, slot);
 }
-
-/**
- * The Messages tab's badge figure is drawn at this size at every text size, on one line, as iOS's own tab bar badge: grown with the text, 12 wrapped at iOS accessibility XXXL on an iPhone SE and the bar cut its second digit (sc-195847). The tab's name carries both counts in full.
- */
-export const BADGE_FIGURE = 12;

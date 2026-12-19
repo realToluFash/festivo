@@ -31,7 +31,8 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
 import { tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
-import { BADGE_FIGURE, eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
+import { BADGE_FIGURE } from '../../layout/tabLabel.ts';
+import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
 import { AssistantRows, assistantGoesUnder, widthOf } from '../../components/AssistantRows.tsx';
 import {

@@ -30,7 +30,6 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { SAMPLE_EVENT_ID } from '../messages/MessagesSample.ts';
-import { BADGE_FIGURE } from '../events/eventBarSize.ts';
 import {
   ALL_GUESTS_COUNT,
   AUTOMATIC_CARD,
@@ -344,18 +343,15 @@ function MessagesList({
         )}
       </TitleCap.Provider>
       <TabBarFade />
-      {/* A design PR may not touch components/: in the product the badge's own Text in TabBar takes allowFontScaling={false} and numberOfLines={1}, as EventFrame's does, not a TitleCap around the bar. */}
-      <TitleCap.Provider value={BADGE_FIGURE}>
-        <TabBar
-          tabs={EVENT_BAR}
-          bottom={tabBarFoot(insets.bottom)}
-          at={area}
-          say={(tab) => t(`eventNav.${tab}`)}
-          onTab={setArea}
-          stepsBelowDefault
-          badge={badge && { tab: 'messages', count: badge.count, name: badge.name }}
-        />
-      </TitleCap.Provider>
+      <TabBar
+        tabs={EVENT_BAR}
+        bottom={tabBarFoot(insets.bottom)}
+        at={area}
+        say={(tab) => t(`eventNav.${tab}`)}
+        onTab={setArea}
+        stepsBelowDefault
+        badge={badge && { tab: 'messages', count: badge.count, name: badge.name }}
+      />
     </View>
   );
 }
