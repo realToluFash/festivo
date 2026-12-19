@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { afterMount } from '../../components/afterMount.ts';
@@ -6,7 +6,7 @@ import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { composerInView } from './conversationTextSizeRules.ts';
 
-/** ConversationScroll with what sc-193359 adds to the one scroll: while Write your answer has the keys up, every change to the composer's size brings its foot back to the foot of the area above the keys, so the line being typed and Send stay in view. Scrolling away leaves it where it was until the next change. `viewport` hears the scroll's visible height, which the screen uses to cap the field. */
+/** ConversationScroll with what sc-193359 adds to the one scroll: while Write your answer has the keys up, the keys coming up and every change to the composer's height bring its foot back to the foot of the area above the keys, so the line being typed and Send stay in view. Scrolling away leaves it where the host put it until the next change to that height: a re-render or the composer moving down the content does not pull it back. `viewport` hears the scroll's visible height, which the screen uses to cap the field. */
 export function TypingScroll({
   whole,
   typing,
@@ -42,7 +42,7 @@ export function TypingScroll({
     [],
   );
 
-  const keep = () => {
+  const keep = useCallback(() => {
     if (!whole || !typingNow.current || composer.current == null || viewport.current === 0) return;
     cancelKeep.current?.();
     cancelKeep.current = afterMount(() => {
@@ -52,12 +52,12 @@ export function TypingScroll({
       const y = composerInView(box, viewport.current, shown.current);
       if (y != null) scroll.current.scrollTo({ y, animated: false });
     });
-  };
+  }, [whole]);
 
   useEffect(() => {
     typingNow.current = typing;
     keep();
-  });
+  }, [typing, keep]);
 
   const land = () => {
     if (initialPositionKept.current || cancelLanding.current != null || viewport.current === 0)
@@ -122,8 +122,9 @@ export function TypingScroll({
           <View
             onLayout={(event) => {
               const { y, height } = event.nativeEvent.layout;
+              const resized = composer.current?.height !== height;
               composer.current = { y, height };
-              keep();
+              if (resized) keep();
             }}
           >
             {reply}

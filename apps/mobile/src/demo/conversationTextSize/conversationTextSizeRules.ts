@@ -32,10 +32,7 @@ function oneOf<Key extends string>(
   return options.find((option) => option.key === raw)?.key ?? fallback;
 }
 
-export const TALK_DRAFTS: readonly { key: TalkDraft; label: string }[] = [
-  { key: 'none', label: 'No draft' },
-  { key: 'long', label: 'A draft taller than the room above the keys' },
-];
+export const TALK_DRAFTS: readonly { key: TalkDraft }[] = [{ key: 'none' }, { key: 'long' }];
 
 export const talkDraftOf = (raw?: string) => oneOf(TALK_DRAFTS, raw, 'none');
 export const talkLanguageOf = (raw?: string) => oneOf(TALK_LANGUAGES, raw, 'en');
