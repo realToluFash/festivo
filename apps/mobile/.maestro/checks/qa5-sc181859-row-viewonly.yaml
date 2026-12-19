@@ -1,0 +1,54 @@
+# sc-181859 (qa5): Reminders to answer read-only, as a Member at Can view: Also by WhatsApp on with its figure, and with a saved follow-up and the main switch off. Needs ${VIEW} and ${FOLLOWUP}, ${ORIENT}, ${LAYOUT}, ${METRO_URL}, signed in as that Member.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${VIEW}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.loading}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-viewOnly-product
+- openLink: ${METRO_URL}/--/events/${FOLLOWUP}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.loading}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-followUpViewOnly-product

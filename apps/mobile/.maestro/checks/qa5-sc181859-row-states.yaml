@@ -1,0 +1,116 @@
+# sc-181859 (qa5): Also by WhatsApp's unavailable (off, then pressed; on), loading and saved follow-up states. Needs ${UNAVAIL}, ${UNAVAILON}, ${FOLLOWUP} and ${LOADING}, events whose automatic messages a proxy answers in those states (whatsAppCredits null; savedAsks with the main switch off; the WhatsApp PUT held), ${ORIENT}, ${LAYOUT}, ${METRO_URL}, signed in as their owner.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${UNAVAIL}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.loading}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-unavailable-product
+- tapOn:
+    id: 'auto.switch.remindersWhatsApp'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Credit estimate unavailable.*|Estimación de créditos no disponible.*|.*indisponible.*|.*indisponível.*'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-unavailable-pressed-product
+- openLink: ${METRO_URL}/--/events/${UNAVAILON}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.loading}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-unavailableOn-product
+- openLink: ${METRO_URL}/--/events/${FOLLOWUP}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.loading}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-followUp-product
+- openLink: ${METRO_URL}/--/events/${LOADING}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.loading}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- tapOn:
+    id: 'auto.switch.remindersWhatsApp'
+- extendedWaitUntil:
+    visible: 'Working out the cost.*|Calculando el coste.*|Calcul du co.*|A calcular o custo.*'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-loading-product
