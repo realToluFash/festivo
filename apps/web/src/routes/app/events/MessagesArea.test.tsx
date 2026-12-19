@@ -4633,6 +4633,47 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
       (await screen.findByRole('heading', { name: 'Reached 0 of 1 so far' })).textContent,
     ).toBe('Reached 0 of 1 so far');
   });
+
+  it('keeps Who it reached open on the host’s filter as sending ends, dropping so far (sc-3966)', async () => {
+    let sending = true;
+    const read = () => ({
+      ...SENT,
+      follows: null,
+      sending,
+      people: 1,
+      reached: sending ? 0 : 1,
+      deliveries: [{ ...SENT.deliveries[0], state: sending ? 'queued' : 'delivered' }],
+    });
+    onMessages({
+      'GET /api/events/ev_1/messages': () => {
+        const { message: _body, deliveries, ...summary } = read();
+        return json({ messages: [{ ...summary, deliveries: deliveries.length }] });
+      },
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: read() }),
+    });
+    const filtered = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      const chosen = screen
+        .getAllByRole('menuitemradio')
+        .find((one) => one.getAttribute('aria-checked') === 'true')?.textContent;
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      return chosen;
+    };
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+    await screen.findByRole('heading', { name: 'Reached 0 of 1 so far', level: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Reached/ }));
+    expect(filtered()).toBe('Reached0');
+
+    sending = false;
+    act(() => hubMessage(realtimeTopic('EventMessages', 'ev_1'))?.({ type: 'delivery' }));
+
+    expect(await screen.findByRole('heading', { name: 'Reached 1 of 1', level: 2 })).toBeTruthy();
+    expect(filtered()).toBe('Reached1');
+    expect(screen.queryByRole('log', { name: 'Dinner starts at seven' })).toBeNull();
+  });
 });
 
 describe('Who gets it (sc-3957)', () => {
