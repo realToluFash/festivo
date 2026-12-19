@@ -101,7 +101,10 @@ describe('The Messages guest reply with the keyboard open', () => {
 
   it('chooses the arrangement from the window held before the keys came up (sc-193359)', () => {
     expect(conversation).toContain(
-      'if (!keysUp && (held.width !== width || held.height !== height)) setHeld({ width, height });',
+      "const fullSize = fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));",
+    );
+    expect(conversation).toMatch(
+      /if \(!keysUp && \(held\.width !== fullSize\.width \|\| held\.height !== fullSize\.height\)\) \{\s+setHeld\(fullSize\);/u,
     );
     expect(conversation).toContain('conversationScrollsWhole(guestPhone, fontScale, held)');
   });
