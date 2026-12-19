@@ -4,13 +4,11 @@ import { classifyLayout } from '../../layout/classify.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
 import {
   LONG_DRAFT,
-  pinnedAnswerCap,
   talkArrangementOf,
   talkDraftOf,
   talkEntries,
   talkHistoryOf,
   talkLanguageOf,
-  transcriptLineRoom,
   wholeScroll,
 } from './conversationTextSizeRules.ts';
 
@@ -68,41 +66,6 @@ describe('wholeScroll on a short phone (sc-193359)', () => {
 
   it('keeps a short tablet window pinned', () => {
     expect(wholeScroll('auto', 1, 'tabletPortrait', { width: 600, height: 640 })).toBe(false);
-  });
-});
-
-describe('pinnedAnswerCap', () => {
-  it('is 140 with the keys down', () => {
-    expect(pinnedAnswerCap(false, 60, 'ios', 1)).toBe(140);
-  });
-
-  it('is 140 with the keys up when the room above them allows it', () => {
-    expect(pinnedAnswerCap(true, 400, 'ios', 1)).toBe(140);
-  });
-
-  it('leaves a full transcript line, 43, above the field with the keys up', () => {
-    expect(pinnedAnswerCap(true, 150, 'ios', 1)).toBe(107);
-    expect(pinnedAnswerCap(true, 150, 'android', 1)).toBe(107);
-  });
-
-  it('never goes under one line, so Send keeps its 44', () => {
-    expect(pinnedAnswerCap(true, 62, 'ios', 1)).toBe(44);
-  });
-
-  it('keeps 140 until the room is measured', () => {
-    expect(pinnedAnswerCap(true, 0, 'ios', 1)).toBe(140);
-  });
-});
-
-describe('transcriptLineRoom', () => {
-  it('is a 23 line and 10 above and below it at the default size', () => {
-    expect(transcriptLineRoom('ios', 1)).toBe(43);
-    expect(transcriptLineRoom('android', 1)).toBe(43);
-  });
-
-  it('grows with the line Text draws at a larger size', () => {
-    expect(transcriptLineRoom('ios', 1.35)).toBe(51);
-    expect(transcriptLineRoom('android', 1.5)).toBeLessThan(transcriptLineRoom('ios', 1.5));
   });
 });
 

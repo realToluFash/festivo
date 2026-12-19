@@ -35,6 +35,7 @@ export function ReplyComposer({
   onChanged,
   whole,
   cap,
+  heardField,
   onFocusChange,
   uprightPhoneKeysUp,
   children,
@@ -52,6 +53,8 @@ export function ReplyComposer({
   whole: boolean;
   /** How tall Write your answer may grow before it scrolls inside itself; none lets it grow with its draft. */
   cap: number | undefined;
+  /** Hears the height of the row holding Write your answer, which with the pinned transcript's height is the room the field may grow into. */
+  heardField?: (height: number) => void;
   onFocusChange?: (focused: boolean) => void;
   uprightPhoneKeysUp: boolean;
   children: (reply: ReactNode, replyLines?: ReactNode) => ReactNode;
@@ -334,7 +337,10 @@ export function ReplyComposer({
   return children(
     <View style={[styles.answer, whole && styles.scrolling, uprightPhoneKeysUp && styles.footBar]}>
       {!linesInTranscript && lines}
-      <View style={styles.inputRow}>
+      <View
+        style={styles.inputRow}
+        onLayout={(event) => heardField?.(event.nativeEvent.layout.height)}
+      >
         <TextField
           value={text}
           placeholder={t('eventMessages.writeAnswer')}

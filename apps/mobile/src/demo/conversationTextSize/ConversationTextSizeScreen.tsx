@@ -16,7 +16,7 @@ import {
   CONVERSATION_SIDE,
   ConversationScroll,
 } from '../../components/messages/ConversationScroll.tsx';
-import { answerCap } from '../../components/messages/conversationScrollRules.ts';
+import { answerCap, pinnedAnswerCap } from '../../components/messages/conversationScrollRules.ts';
 import { NoticeStatus } from '../../components/messages/NoticeStatus.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { isTablet } from '../../layout/classify.ts';
@@ -26,7 +26,6 @@ import { tokens } from '../../theme/tokens.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
 import {
   LONG_DRAFT,
-  pinnedAnswerCap,
   talkGuest,
   TALK_SEEN_AT,
   talkEntries,
