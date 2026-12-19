@@ -182,6 +182,17 @@ describe('the check’s lines', () => {
   });
 });
 
+describe('Preview as with nobody on the staff (sc-138190, qa3 #196271)', () => {
+  it('is offered only when there is someone to preview, as the product does', () => {
+    const screen = readFileSync(new URL('./StaffBriefing.tsx', import.meta.url), 'utf8');
+    expect(screen).toContain('const firstOnShift = onShift(people)[0] ?? people[0];');
+    expect(screen).toMatch(
+      /\{firstOnShift != null && \(\s*<QuietButton\s+label=\{offers\.preview\}/,
+    );
+    expect(screen).not.toContain("?? 'chinedu'");
+  });
+});
+
 describe('stopped numbers and quiet hours on the tablet (sc-95657)', () => {
   const stopped = (...ids: string[]) =>
     people().map((p) => (ids.includes(p.id) ? { ...p, stopped: true } : p));

@@ -54,6 +54,12 @@ describe('the briefing on the web (sc-3917)', () => {
     expect(button('Preview as')).toBeTruthy();
   });
 
+  it('offers no Preview as with nobody on the staff, as the product does (sc-138190)', async () => {
+    await open('noticesEmpty');
+    expect(button('Edit the rules')).toBeTruthy();
+    expect(button('Preview as')).toBeNull();
+  });
+
   it('gives a finished event House rules, opening on the rules with no Edit', async () => {
     await open('finished');
     expect(button('Edit the rules')).toBeNull();

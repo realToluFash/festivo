@@ -150,6 +150,7 @@ export function useBriefing(
   const changed = dueChanged(people);
   const { tally, unreachable } = reachTallyOf(people);
   const shown = (id: string) => people.find((one) => one.id === id) as Person;
+  const firstOnShift = onShift(people)[0] ?? people[0];
   const sidewaysRoom =
     kind === 'phone' && width > height && side?.kind === 'rules' && side.editing ? room : null;
 
@@ -399,11 +400,13 @@ export function useBriefing(
           onPress={() => open({ kind: 'rules', editing: false })}
           testID="briefing.rules"
         />
-        <QuietButton
-          label={offers.preview}
-          onPress={() => open({ kind: 'preview', id: onShift(people)[0]?.id ?? 'chinedu' })}
-          testID="briefing.preview"
-        />
+        {firstOnShift != null && (
+          <QuietButton
+            label={offers.preview}
+            onPress={() => open({ kind: 'preview', id: firstOnShift.id })}
+            testID="briefing.preview"
+          />
+        )}
       </View>
       {result != null && (
         <View style={styles.result} testID="briefing.result">
