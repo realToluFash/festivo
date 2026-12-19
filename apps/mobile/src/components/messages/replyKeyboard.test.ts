@@ -91,12 +91,26 @@ describe('The Messages guest reply with the keyboard open', () => {
 
   it('keeps the line being typed and Send above the keys in the one scroll (sc-193359)', () => {
     expect(conversation).toContain('const typing = answering && keysUp;');
-    expect(conversation).toContain('cap={answerCap(whole, typing, viewport, tokens.sizeHit)}');
+    expect(conversation).toContain('answerCap(true, typing, viewport, tokens.sizeHit)');
     expect(conversation).toContain('onFocusChange={setAnswering}');
     expect(conversation).toMatch(
       /<ConversationScroll\s+whole=\{whole\}\s+typing=\{typing\}\s+viewport=\{setViewport\}/u,
     );
     expect(conversation).toContain('above={phone ? tokens.spaceSm : 0}');
+  });
+
+  it('chooses the arrangement from the window held before the keys came up (sc-193359)', () => {
+    expect(conversation).toContain(
+      'if (!keysUp && (held.width !== width || held.height !== height)) setHeld({ width, height });',
+    );
+    expect(conversation).toContain('conversationScrollsWhole(guestPhone, fontScale, held)');
+  });
+
+  it('caps the pinned answer to the room it shares with the transcript (sc-193359)', () => {
+    expect(conversation).toContain(
+      'pinnedAnswerCap(typing, field === 0 ? 0 : viewport + field, Platform.OS, fontScale)',
+    );
+    expect(conversation).toContain('heardField={setField}');
   });
 });
 

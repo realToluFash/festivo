@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { answerCap, composerInView, conversationScrollsWhole } from './conversationScrollRules.ts';
+import {
+  answerCap,
+  composerInView,
+  conversationScrollsWhole,
+  pinnedAnswerCap,
+  transcriptLineRoom,
+} from './conversationScrollRules.ts';
 
 describe('conversationScrollsWhole', () => {
   it('uses one scroll on phones starting at 1.35×', () => {
@@ -12,6 +18,18 @@ describe('conversationScrollsWhole', () => {
 
   it('keeps the header and reply pinned on tablets at the largest text size', () => {
     expect(conversationScrollsWhole(false, 3.571)).toBe(false);
+  });
+
+  it('uses one scroll at every size on a phone under 660 tall in portrait (sc-193359)', () => {
+    expect(conversationScrollsWhole(true, 1, { width: 360, height: 640 })).toBe(true);
+    expect(conversationScrollsWhole(true, 1, { width: 360, height: 659 })).toBe(true);
+    expect(conversationScrollsWhole(true, 1, { width: 360, height: 660 })).toBe(false);
+    expect(conversationScrollsWhole(true, 1, { width: 375, height: 667 })).toBe(false);
+  });
+
+  it('leaves a short phone on its side, and a tablet, to the text size', () => {
+    expect(conversationScrollsWhole(true, 1, { width: 640, height: 360 })).toBe(false);
+    expect(conversationScrollsWhole(false, 1, { width: 600, height: 640 })).toBe(false);
   });
 });
 
@@ -60,5 +78,40 @@ describe('answerCap', () => {
   it('caps the field to the room above the keys while typing in the one scroll', () => {
     expect(answerCap(true, true, 300, 44)).toBe(252);
     expect(answerCap(true, true, 60, 44)).toBe(44);
+  });
+});
+
+describe('pinnedAnswerCap', () => {
+  it('is 140 with the keys down', () => {
+    expect(pinnedAnswerCap(false, 60, 'ios', 1)).toBe(140);
+  });
+
+  it('is 140 with the keys up when the room above them allows it', () => {
+    expect(pinnedAnswerCap(true, 400, 'ios', 1)).toBe(140);
+  });
+
+  it('leaves a full transcript line, 43, above the field with the keys up', () => {
+    expect(pinnedAnswerCap(true, 150, 'ios', 1)).toBe(107);
+    expect(pinnedAnswerCap(true, 150, 'android', 1)).toBe(107);
+  });
+
+  it('never goes under one line, so Send keeps its 44', () => {
+    expect(pinnedAnswerCap(true, 62, 'ios', 1)).toBe(44);
+  });
+
+  it('keeps 140 until the room is measured', () => {
+    expect(pinnedAnswerCap(true, 0, 'ios', 1)).toBe(140);
+  });
+});
+
+describe('transcriptLineRoom', () => {
+  it('is a 23 line and 10 above and below it at the default size', () => {
+    expect(transcriptLineRoom('ios', 1)).toBe(43);
+    expect(transcriptLineRoom('android', 1)).toBe(43);
+  });
+
+  it('grows with the line Text draws at a larger size', () => {
+    expect(transcriptLineRoom('ios', 1.35)).toBe(51);
+    expect(transcriptLineRoom('android', 1.5)).toBeLessThan(transcriptLineRoom('ios', 1.5));
   });
 });

@@ -24,7 +24,7 @@ import {
 } from '@soirely/domain';
 import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
@@ -47,7 +47,7 @@ import { putKeysAway, useKeysUp } from '../keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
 import { CONVERSATION_SIDE, ConversationScroll } from './ConversationScroll.tsx';
-import { answerCap, conversationScrollsWhole } from './conversationScrollRules.ts';
+import { answerCap, conversationScrollsWhole, pinnedAnswerCap } from './conversationScrollRules.ts';
 import { NoticeStatus } from './NoticeStatus.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
@@ -113,11 +113,17 @@ export function PersonConversation({
 
   const sender = conversation?.kind === 'sender';
   const guestPhone = phone && conversation?.kind === 'guest';
-  const whole = conversationScrollsWhole(guestPhone, fontScale);
+  const [held, setHeld] = useState({ width, height });
+  if (!keysUp && (held.width !== width || held.height !== height)) setHeld({ width, height });
+  const whole = conversationScrollsWhole(guestPhone, fontScale, held);
   const uprightPhoneKeysUp = guestPhone && keysUp && !phoneOnItsSide({ phone, width, height });
   const [answering, setAnswering] = useState(false);
   const typing = answering && keysUp;
   const [viewport, setViewport] = useState(0);
+  const [field, setField] = useState(0);
+  const cap = whole
+    ? answerCap(true, typing, viewport, tokens.sizeHit)
+    : pinnedAnswerCap(typing, field === 0 ? 0 : viewport + field, Platform.OS, fontScale);
 
   useEffect(() => {
     if (!guestPhone) return undefined;
@@ -502,7 +508,8 @@ export function PersonConversation({
           onChanged={onChanged}
           whole={whole}
           uprightPhoneKeysUp={uprightPhoneKeysUp}
-          cap={answerCap(whole, typing, viewport, tokens.sizeHit)}
+          cap={cap}
+          heardField={setField}
           onFocusChange={setAnswering}
         >
           {renderConversation}
