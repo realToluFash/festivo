@@ -277,7 +277,7 @@ export const MW = {
   changeGuest: 'Change guest',
   couldntMatch: 'Soirely could not match {{address}} to a guest. Choose the guest to answer them.',
   matchHint:
-    'Later emails from {{address}} land on {{name}} in this event. Their own contact details don’t change.',
+    'Future emails from {{address}} will go to {{name}}’s conversation in this event. The guest’s contact details stay the same.',
   matchedLine: 'Matched to {{name}} by {{by}}. Later emails from {{address}} land here.',
   matchedByHand: 'matched by hand',
   matchedSaid: 'Matched to {{name}}.',

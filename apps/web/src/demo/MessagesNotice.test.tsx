@@ -350,7 +350,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
 
     expect(
       within(picker).getByText(
-        'Messages from +44 7700 900412, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+        'Existing and future messages from +44 7700 900412 will move to Kwame Mensah in this event. The guest’s contact details stay the same.',
       ),
     ).toBeDefined();
   });
@@ -460,7 +460,7 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       expect(within(picker).getAllByRole('radio')).toHaveLength(3);
       expect(
         within(picker).getByText(
-          'Later emails from this sender land on Camille Dubois in this event. Their own contact details don’t change.',
+          'Future emails from this sender will go to Camille Dubois’s conversation in this event. The guest’s contact details stay the same.',
         ),
       ).toBeDefined();
       expect(picker.textContent).not.toMatch(/@|\+234|No email/u);
