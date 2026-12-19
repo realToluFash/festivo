@@ -34,6 +34,8 @@ export function ReplyComposer({
   billing,
   onChanged,
   whole,
+  cap,
+  onFocusChange,
 }: {
   eventId: string;
   timeZone: string;
@@ -46,6 +48,9 @@ export function ReplyComposer({
   billing: boolean;
   onChanged: () => void;
   whole: boolean;
+  /** How tall Write your answer may grow before it scrolls inside itself; none lets it grow with its draft. */
+  cap: number | undefined;
+  onFocusChange?: (focused: boolean) => void;
 }) {
   const { t } = useTranslation();
   const answerLabel = t('eventMessages.yourAnswer');
@@ -328,11 +333,17 @@ export function ReplyComposer({
             key.current = null;
             setText(value);
           }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => {
+            setFocused(true);
+            onFocusChange?.(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            onFocusChange?.(false);
+          }}
           multiline
-          scrollEnabled={!whole}
-          style={[styles.input, !whole && styles.capped, focused && styles.active]}
+          scrollEnabled={cap != null}
+          style={[styles.input, cap != null && { maxHeight: cap }, focused && styles.active]}
           testID="messages.answer"
         />
         <SendButton
@@ -373,6 +384,5 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     fontSize: 16,
   },
-  capped: { maxHeight: 140 },
   active: { borderWidth: 2, borderColor: tokens.colorAccent },
 });

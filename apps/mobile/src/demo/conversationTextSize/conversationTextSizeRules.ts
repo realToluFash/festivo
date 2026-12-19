@@ -1,6 +1,5 @@
 import { isTablet, type LayoutKind } from '../../layout/classify.ts';
 import { conversationScrollsWhole } from '../../components/messages/conversationScrollRules.ts';
-import { tokens } from '../../theme/tokens.ts';
 import type { NoteDelivery } from '../changeNoteMarks/changeNoteMarksRules.ts';
 
 export type TalkLanguage = 'en' | 'fr';
@@ -213,32 +212,3 @@ export const LONG_DRAFT: Record<TalkLanguage, string> = {
     'Votre sœur figure sur la liste à votre nom : il lui suffit de le donner à l’entrée.',
   ].join('\n\n'),
 };
-
-/** Where the one scroll goes so the composer's foot meets the foot of what is shown above the keys, or null when it is already in view (sc-193359). `box` is the composer inside the scroll's content, `shown` how far the content is scrolled. */
-export function composerInView(
-  box: { y: number; height: number },
-  viewport: number,
-  shown: number,
-): number | null {
-  const foot = box.y + box.height + FOOT_ROOM;
-
-  return foot > shown + viewport ? Math.max(0, foot - viewport) : null;
-}
-
-const FOOT_ROOM = tokens.spaceMd;
-
-/** How tall Write your answer may grow in the one scroll: with the keys up, no taller than the room above them less the reply notice's line, so it scrolls inside itself and keeps the line being edited beside Send; with them down, as tall as its draft (sc-193359). */
-export function answerCap(
-  whole: boolean,
-  typing: boolean,
-  viewport: number,
-  floor: number,
-): number | undefined {
-  if (!whole) return PINNED_CAP;
-  if (!typing || viewport === 0) return undefined;
-
-  return Math.max(floor, viewport - NOTICE_ROOM);
-}
-
-const PINNED_CAP = 140;
-const NOTICE_ROOM = 48;

@@ -28,4 +28,14 @@ describe('The Messages guest reply with the keyboard open', () => {
       /label=\{t\('eventMessages\.changeGuest'\)\}\s+onPress=\{\(\) => \{\s+putKeysAway\(\);\s+setPicking\(/,
     );
   });
+
+  it('keeps the line being typed and Send above the keys in the one scroll (sc-193359)', () => {
+    expect(conversation).toContain('const typing = answering && keysUp;');
+    expect(conversation).toContain('cap={answerCap(whole, typing, viewport, tokens.sizeHit)}');
+    expect(conversation).toContain('onFocusChange={setAnswering}');
+    expect(conversation).toMatch(
+      /<ConversationScroll\s+whole=\{whole\}\s+typing=\{typing\}\s+viewport=\{setViewport\}/u,
+    );
+    expect(conversation).toContain('above={phone ? tokens.spaceSm : 0}');
+  });
 });

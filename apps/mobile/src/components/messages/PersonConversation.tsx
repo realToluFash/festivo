@@ -42,11 +42,11 @@ import { FocusedScreen } from '../SummaryOverlays.tsx';
 import { Row, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { SheetHead } from '../budget/MarkPaid.tsx';
-import { putKeysAway } from '../keyboardWatch.ts';
+import { putKeysAway, useKeysUp } from '../keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
 import { CONVERSATION_SIDE, ConversationScroll } from './ConversationScroll.tsx';
-import { conversationScrollsWhole } from './conversationScrollRules.ts';
+import { answerCap, conversationScrollsWhole } from './conversationScrollRules.ts';
 import { NoticeStatus } from './NoticeStatus.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
@@ -112,6 +112,10 @@ export function PersonConversation({
   const sender = conversation?.kind === 'sender';
   const guestPhone = phone && conversation?.kind === 'guest';
   const whole = conversationScrollsWhole(guestPhone, fontScale);
+  const [answering, setAnswering] = useState(false);
+  const keysUp = useKeysUp();
+  const typing = answering && keysUp;
+  const [viewport, setViewport] = useState(0);
 
   useEffect(() => {
     if (!guestPhone) return undefined;
@@ -271,12 +275,15 @@ export function PersonConversation({
           billing={billing}
           onChanged={onChanged}
           whole={whole}
+          cap={answerCap(whole, typing, viewport, tokens.sizeHit)}
+          onFocusChange={setAnswering}
         />
       )
     );
 
   return (
     <KeysClear
+      above={phone ? tokens.spaceSm : 0}
       style={[
         styles.fill,
         phone && {
@@ -298,6 +305,8 @@ export function PersonConversation({
       ) : (
         <ConversationScroll
           whole={whole}
+          typing={typing}
+          viewport={setViewport}
           header={
             <>
               {whole && phoneHeader}
