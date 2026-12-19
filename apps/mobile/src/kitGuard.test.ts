@@ -1438,7 +1438,8 @@ describe('Create an organisation cannot be closed while it sends (sc-25667)', ()
     };
 
     expect(frame).toContain('const close = held ? () => undefined : onClose;');
-    expect(frame).toContain('if (!pickerTookBack(timeStamp)) close();');
+    expect(frame).toContain('onBack = onClose');
+    expect(frame).toContain('if (!held && !pickerTookBack(timeStamp)) onBack();');
     expect(propValue(tag('<Modal'), 'onRequestClose')).toBe('{back}');
     expect(frame).toContain('    else close();');
     expect(propValue(tag('<Pressable'), 'onPress')).toBe('{scrimTap}');

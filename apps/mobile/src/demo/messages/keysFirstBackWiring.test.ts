@@ -5,16 +5,15 @@ import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(join('src', 'demo', 'messages', 'MessagesOverlays.tsx'), 'utf8');
 const picker = source.slice(source.indexOf('export function MatchPicker('));
+const sheet = /<Sheet\b[^>]*>/u.exec(picker)?.[0];
 
 describe("Who is this?'s sheet runs keys-first Back (sc-194920)", () => {
-  it('hands the sheet the rule rather than its plain close', () => {
-    expect(picker).toMatch(/<Sheet\s+open=\{open\}\s+onClose=\{backOrDrag\}/);
+  it('uses the keys-first handler for Back', () => {
+    expect(sheet).toContain('onBack={back}');
   });
 
-  it('stamps the end of a touch on its content, so a closing drag still closes', () => {
-    expect(picker).toMatch(
-      /onTouchEnd=\{\(\) => \{\s+touchEndedAt\.current = performance\.now\(\);/,
-    );
+  it('gives a closing drag the plain close callback', () => {
+    expect(sheet).toContain('onClose={onClose}');
   });
 
   it('drops only the keys when the rule says so', () => {

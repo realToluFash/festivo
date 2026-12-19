@@ -645,13 +645,11 @@ export function MatchPicker({
   }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
   const words = matchWords(feed, sender, picked);
-  const touchEndedAt = useRef(0);
-  const backOrDrag = () => {
+  const back = () => {
     const keysOnly = backDropsKeys({
       android: Platform.OS === 'android',
       nativeBack: EscapeAsBackView != null,
       keysUp: Keyboard.isVisible(),
-      sinceTouchEnded: performance.now() - touchEndedAt.current,
     });
     if (keysOnly) {
       searchRef.current?.blur();
@@ -755,19 +753,14 @@ export function MatchPicker({
   return (
     <Sheet
       open={open}
-      onClose={backOrDrag}
+      onClose={onClose}
+      onBack={back}
       scrimLabel="Close"
       scrimKeysFirst
       opener={opener}
       testID="messages.match"
     >
-      <SheetScrollView
-        contentContainerStyle={styles.sheetBody}
-        keyboardShouldPersistTaps="handled"
-        onTouchEnd={() => {
-          touchEndedAt.current = performance.now();
-        }}
-      >
+      <SheetScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
         <MessageSheetHead title={W.whoIsThis} close="Close" onClose={onClose} />
         {body}
         <Pill
