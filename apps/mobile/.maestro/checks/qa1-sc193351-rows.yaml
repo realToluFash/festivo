@@ -1,0 +1,83 @@
+# sc-193351: ${EV}'s Messages list at the device's text size. Bring ${FIRST}'s row into view with ${TOFIRST} short scrolls, tap it once, shoot the conversation's header, return with Messages in it, then scroll ${TOLAST} more to ${LAST}'s row and open it the same way. With one guest, FIRST and LAST are the same. Needs ${EV}, ${FIRST}, ${LAST}, ${TOFIRST}, ${TOLAST}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '{{t:eventNav.messages}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: rows-list-top
+- repeat:
+    times: ${TOFIRST}
+    commands:
+      - swipe:
+          start: 50%, 60%
+          end: 50%, 30%
+          duration: 800
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${FIRST}.*'
+    timeout: 10000
+- takeScreenshot: rows-first-in-view
+- tapOn: '${FIRST}.*'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.conversation.back'
+    direction: UP
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: {id: 'messages.conversation.back'}
+    timeout: 10000
+- takeScreenshot: rows-first-open
+- tapOn:
+    id: 'messages.conversation.back'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${FIRST}.*'
+    timeout: 10000
+- takeScreenshot: rows-first-back
+- repeat:
+    times: ${TOLAST}
+    commands:
+      - swipe:
+          start: 50%, 60%
+          end: 50%, 30%
+          duration: 800
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${LAST}.*'
+    timeout: 10000
+- takeScreenshot: rows-last-in-view
+- tapOn: '${LAST}.*'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.conversation.back'
+    direction: UP
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: {id: 'messages.conversation.back'}
+    timeout: 10000
+- takeScreenshot: rows-last-open
+- tapOn:
+    id: 'messages.conversation.back'
+- waitForAnimationToEnd
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 60%
+          end: 50%, 25%
+          duration: 600
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.to}}'
+    timeout: 10000
+- takeScreenshot: rows-list-foot
