@@ -52,11 +52,8 @@ export function composerScrolls(
 }
 
 export interface RowShape {
-  /** Lines the guest's name may take; undefined lets it wrap whole. */
   nameLines: number | undefined;
-  /** Lines their last message may take before it ends in an ellipsis; undefined shows it whole. */
   lineLines: number | undefined;
-  /** The time goes under the last message, giving the name and the message the row's whole width. */
   timeBelow: boolean;
 }
 
@@ -88,7 +85,6 @@ export function listedGuests(language: ListLanguage, size: ListSize): readonly L
   }));
 }
 
-/** The conversation a row opens: sc-191235's demo for that guest, in the list's language. */
 export function conversationHref(language: ListLanguage, guest: number): string {
   return `/demo/conversation-text-size?lang=${language}&guest=${guest}`;
 }
