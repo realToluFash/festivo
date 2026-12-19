@@ -24,6 +24,7 @@ import { LIST_EDGES, SETTINGS_COLUMN, titleFoot } from './listFrame.ts';
 import { COLUMN } from './Summary.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { QuietButton } from './Buttons.tsx';
+import { BandTopControls } from './OfflineScrollHold.tsx';
 import { type ColumnRows, Screen, ScrollColumn } from './Screen.tsx';
 import { Back } from './SettingsParts.tsx';
 import { useEdgeSwipeBack } from './useEdgeSwipeBack.ts';
@@ -147,6 +148,8 @@ export function ListAndPage<Item = never>({
       : spacing.tabletPortrait;
   const pageColumn = kind === 'phone' ? (spacing.phonePage ?? column) : column;
   const topStyle = spacing.settingsTitle ? titleFoot(column) : undefined;
+  const holdsPage = holdOfflineScroll === 'page' && page != null;
+  const PageBackRow = holdsPage ? BandTopControls : View;
 
   return (
     <Screen
@@ -195,21 +198,26 @@ export function ListAndPage<Item = never>({
           ) : (
             <ScrollColumn
               key={pageKey}
-              holdOfflineScroll={holdOfflineScroll === 'page' && page != null}
+              holdOfflineScroll={holdsPage}
               style={styles.fill}
               contentContainerStyle={
                 inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? pageColumn)
               }
             >
-              {!landscape && pageInFront && <FrameTop style={topStyle} />}
+              {!landscape && pageInFront && (
+                <FrameTop
+                  style={topStyle}
+                  holdTopControls={holdsPage && (kind === 'phone' || backInFrame)}
+                />
+              )}
               {kind === 'tabletPortrait' && !backInFrame && (
-                <View style={styles.start}>
+                <PageBackRow style={styles.start}>
                   {back.pill === true ? (
                     <Back label={back.label} onPress={back.onPress} testID={back.testID} />
                   ) : (
                     <QuietButton label={back.label} onPress={back.onPress} testID={back.testID} />
                   )}
-                </View>
+                </PageBackRow>
               )}
               {page}
             </ScrollColumn>

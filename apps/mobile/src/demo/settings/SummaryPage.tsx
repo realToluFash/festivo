@@ -1,6 +1,5 @@
-import { type ReactNode, type RefObject, useCallback, useMemo, useRef } from 'react';
+import { type ReactNode, type RefObject, useRef } from 'react';
 import {
-  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   ScrollView,
@@ -20,9 +19,13 @@ import { tokens } from '../../theme/tokens.ts';
 import { PAGE_TITLE, PANE_TITLE, pageTitle, paneTitle } from '../../components/topTitle.ts';
 import { Bell, Landscape, OrgPill, PortraitTop, SettingsTabBar } from './Frame.tsx';
 import { useWayBackToNone } from '../../components/wayBackToNone.ts';
-import { BandSlot, useBandHold } from '../../components/OfflineScrollHold.tsx';
+import {
+  BandSlot,
+  BandTopControls,
+  HoldsTopControls,
+  useBandHold,
+} from '../../components/OfflineScrollHold.tsx';
 import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
-import { roomyScroll } from '../bandHolds/bandHold.ts';
 
 /** A section page in B, summary first: back and the bell on top, the title, then the card and the lists. Back draws no larger than the title (sc-67471). */
 export function SummaryPage({
@@ -60,30 +63,13 @@ export function SummaryPage({
   const banded = band != null || reach?.band != null;
   const phone = shell.layout === 'phone';
   const landscape = shell.layout === 'landscape';
-  const at = useRef(0);
-  // Upright, Back and the bell lead the page; while any of their row shows, holding would cover them, so the page starts below the band (decided 19 Dec).
-  const topRowEnd = useRef<number | null>(null);
-  const topEnd = useCallback(() => (landscape ? null : topRowEnd.current), [landscape]);
-  const roomy = useMemo(
-    () => ({
-      get current() {
-        return roomyScroll(scroll, at, topEnd).current;
-      },
-    }),
-    [scroll, topEnd],
-  );
+  const hold = useBandHold(scroll, false, banded);
   // Unbanded on a phone, the top inset under the status strip is padding, not page.
   const underStrip = phone && !banded ? insets.top : 0;
-  const topRowLaid = (event: LayoutChangeEvent) => {
-    const { y, height } = event.nativeEvent.layout;
-    topRowEnd.current = y + height - underStrip;
-  };
-  const hold = useBandHold(roomy, false, banded);
   const slot =
     reach == null ? band : <BandSlot onLayout={hold.onBand}>{band ?? <ReachBand />}</BandSlot>;
   const viewportFloor = reach != null && { minHeight: hold.viewportFloor };
   const scrolled = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    at.current = event.nativeEvent.contentOffset.y;
     hold.onScroll(event);
     onScroll?.(event);
   };
@@ -140,16 +126,18 @@ export function SummaryPage({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.top} onLayout={topRowLaid}>
-          {backTo != null && (
-            <TitleCap.Provider value={cap}>
-              <Back {...backTo} />
-            </TitleCap.Provider>
-          )}
-          {phone && backTo == null && <OrgPill />}
-          <View style={styles.grow} />
-          {phone && <Bell tell={shell.tell} />}
-        </View>
+        <HoldsTopControls value={reach == null ? null : hold.topControls}>
+          <BandTopControls style={styles.top} topInset={underStrip}>
+            {backTo != null && (
+              <TitleCap.Provider value={cap}>
+                <Back {...backTo} />
+              </TitleCap.Provider>
+            )}
+            {phone && backTo == null && <OrgPill />}
+            <View style={styles.grow} />
+            {phone && <Bell tell={shell.tell} />}
+          </BandTopControls>
+        </HoldsTopControls>
         {title == null ? (
           <View style={styles.untitled} />
         ) : (

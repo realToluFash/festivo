@@ -167,7 +167,7 @@ import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
-import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
+import { BandTopControls, OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { measureOfflineBand } from './measureOfflineBand.ts';
 import { sideInsets } from './bodyEdges.ts';
 import { LIST_EDGES, useSideFrame } from './listFrame.ts';
@@ -1133,10 +1133,12 @@ const ScrolledTop = createContext<FrameHeaderProps | null>(null);
 export function FrameTop({
   style,
   rowStyle,
+  holdTopControls = false,
 }: {
   style?: StyleProp<ViewStyle>;
   /** The title's row, as Settings' column draws it shorter. */
   rowStyle?: StyleProp<ViewStyle>;
+  holdTopControls?: boolean;
 }) {
   const top = useContext(ScrolledTop);
 
@@ -1145,7 +1147,7 @@ export function FrameTop({
   // The pill and the bell keep their own sizes; ScreenTop caps Back and what is under the title (sc-67338, sc-67471).
   return (
     <TitleCap.Provider value={null}>
-      <ScreenTop {...top} style={style} rowStyle={rowStyle} />
+      <ScreenTop {...top} style={style} rowStyle={rowStyle} holdTopControls={holdTopControls} />
     </TitleCap.Provider>
   );
 }
@@ -1233,10 +1235,12 @@ function ScreenTop({
   stays = false,
   style,
   rowStyle,
+  holdTopControls,
 }: FrameHeaderProps & {
   stays?: boolean;
   style?: StyleProp<ViewStyle>;
   rowStyle?: StyleProp<ViewStyle>;
+  holdTopControls?: boolean;
 }) {
   const { read } = useFocusOnAnswer<TextHandle>(switchAnswer, titleRef);
   const page = back != null && back.overTop !== true;
@@ -1336,13 +1340,14 @@ function ScreenTop({
     </View>
   );
 
+  const TopControlsRow = holdTopControls ? BandTopControls : View;
   if (kind === 'phone')
     return (
       <View style={[staysStyle, style]}>
-        <View style={styles.titleRow}>
+        <TopControlsRow style={styles.titleRow}>
           <View style={styles.fill}>{backView}</View>
           <BellButton />
-        </View>
+        </TopControlsRow>
         {!untitled && titleRow}
         {under}
       </View>
@@ -1350,7 +1355,12 @@ function ScreenTop({
 
   return (
     <View style={[staysStyle, style]}>
-      {kind === 'tabletPortrait' && backView}
+      {kind === 'tabletPortrait' &&
+        (holdTopControls && backView != null ? (
+          <BandTopControls>{backView}</BandTopControls>
+        ) : (
+          backView
+        ))}
       {!untitled && titleRow}
       {under}
     </View>
