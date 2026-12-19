@@ -1,0 +1,49 @@
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${E1}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'briefing\.rules'
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.(view|text|none)'
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules\.edit'
+    direction: DOWN
+- waitForAnimationToEnd
+- tapOn:
+    id: 'briefing\.rules\.edit'
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.box'
+    timeout: 15000
+- tapOn:
+    id: 'briefing\.rules\.box'
+
+- longPressOn:
+    id: 'briefing\.rules\.box'
+- waitForAnimationToEnd
+- tapOn:
+    text: 'Paste'
+- waitForAnimationToEnd
+- tapOn:
+    point: 50%,10%
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'briefing\.rules\.box'
+- takeScreenshot: r10-rulesPasted-top
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules\.cut'
+    direction: DOWN
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'briefing\.rules\.cut'
+- takeScreenshot: r10-rulesPasted
