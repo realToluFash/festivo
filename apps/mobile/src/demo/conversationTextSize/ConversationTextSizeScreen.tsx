@@ -2,7 +2,14 @@ import { answerChannelWord } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
+import {
+  Dimensions,
+  Platform,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
@@ -10,6 +17,11 @@ import { MessageGlyph, WhereMark } from '../../components/MessageMarks.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { useKeysCover, useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts';
+import {
+  fullWindow,
+  answerCap,
+  pinnedAnswerCap,
+} from '../../components/messages/conversationScrollRules.ts';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { SendButton } from '../../components/messages/Composer.tsx';
@@ -17,7 +29,6 @@ import {
   CONVERSATION_SIDE,
   ConversationScroll,
 } from '../../components/messages/ConversationScroll.tsx';
-import { answerCap, pinnedAnswerCap } from '../../components/messages/conversationScrollRules.ts';
 import { NoticeStatus } from '../../components/messages/NoticeStatus.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { isTablet } from '../../layout/classify.ts';
@@ -78,8 +89,11 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const { kind } = useLayout();
   const phone = !isTablet(kind);
   const keysUp = useKeysUp();
-  const [held, setHeld] = useState({ width, height });
-  if (!keysUp && (held.width !== width || held.height !== height)) setHeld({ width, height });
+  const fullSize = fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));
+  const [held, setHeld] = useState(fullSize);
+  if (!keysUp && (held.width !== fullSize.width || held.height !== fullSize.height)) {
+    setHeld(fullSize);
+  }
   const whole = wholeScroll(start.arrangement, fontScale, kind, held);
   const [draft, setDraft] = useState(start.draft === 'long' ? LONG_DRAFT[start.language] : '');
   const [focused, setFocused] = useState(false);

@@ -24,7 +24,14 @@ import {
 } from '@soirely/domain';
 import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import {
+  Dimensions,
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
@@ -47,7 +54,12 @@ import { putKeysAway, useKeysUp } from '../keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { OnlySendCard } from './Composer.tsx';
 import { CONVERSATION_SIDE, ConversationScroll } from './ConversationScroll.tsx';
-import { answerCap, conversationScrollsWhole, pinnedAnswerCap } from './conversationScrollRules.ts';
+import {
+  answerCap,
+  conversationScrollsWhole,
+  fullWindow,
+  pinnedAnswerCap,
+} from './conversationScrollRules.ts';
 import { NoticeStatus } from './NoticeStatus.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
 import { ReplyComposer } from './ReplyComposer.tsx';
@@ -114,8 +126,11 @@ export function PersonConversation({
 
   const sender = conversation?.kind === 'sender';
   const guestPhone = phone && conversation?.kind === 'guest';
-  const [held, setHeld] = useState({ width, height });
-  if (!keysUp && (held.width !== width || held.height !== height)) setHeld({ width, height });
+  const fullSize = fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));
+  const [held, setHeld] = useState(fullSize);
+  if (!keysUp && (held.width !== fullSize.width || held.height !== fullSize.height)) {
+    setHeld(fullSize);
+  }
   const whole = conversationScrollsWhole(phone && conversation != null, fontScale, held);
   const titleWraps = guestPhone || (sender && whole);
   const uprightPhoneKeysUp = guestPhone && keysUp && !phoneOnItsSide({ phone, width, height });

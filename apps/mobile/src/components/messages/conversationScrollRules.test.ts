@@ -6,6 +6,7 @@ import {
   answerCap,
   composerInView,
   conversationScrollsWhole,
+  fullWindow,
   pinnedAnswerCap,
   transcriptLineRoom,
 } from './conversationScrollRules.ts';
@@ -30,6 +31,22 @@ describe('conversationScrollsWhole', () => {
   it('leaves a short phone on its side, and a tablet, to the text size', () => {
     expect(conversationScrollsWhole(true, 1, { width: 640, height: 360 })).toBe(false);
     expect(conversationScrollsWhole(false, 1, { width: 600, height: 640 })).toBe(false);
+  });
+});
+
+describe('fullWindow', () => {
+  it('reads an Android phone by its screen, before the status and navigation bars', () => {
+    const window = { width: 360, height: 668 };
+    const screen = { width: 360, height: 740 };
+
+    expect(fullWindow('android', window, screen)).toEqual(screen);
+    expect(conversationScrollsWhole(true, 1, fullWindow('android', window, screen))).toBe(false);
+  });
+
+  it('reads an iPhone by its window, which already runs under the bars', () => {
+    const window = { width: 375, height: 667 };
+
+    expect(fullWindow('ios', window, { width: 375, height: 667 })).toEqual(window);
   });
 });
 

@@ -15,8 +15,11 @@ describe('a guest conversation on a phone at large text is the product’s one s
     expect(phone).toContain(
       "const whole = open.kind === 'guest' && conversationScrollsWhole(true, fontScale, heldWindow);",
     );
+    expect(phone).toContain(
+      "const fullSize = fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));",
+    );
     expect(phone).toMatch(
-      /if \(!keysUp && \(heldWindow\.width !== width \|\| heldWindow\.height !== height\)\)\s+setHeldWindow/u,
+      /if \(!keysUp && \(heldWindow\.width !== fullSize\.width \|\| heldWindow\.height !== fullSize\.height\)\)\s+setHeldWindow\(fullSize\)/u,
     );
   });
 
