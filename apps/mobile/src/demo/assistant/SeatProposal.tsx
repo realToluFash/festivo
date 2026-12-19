@@ -10,7 +10,6 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SeatReceipt } from '../../components/assistant/SeatReceipt.tsx';
 import {
@@ -48,6 +47,7 @@ import {
   type Plan,
   type Row,
   SP,
+  sideBySide,
   type SeatStart,
   accept,
   acceptable,
@@ -260,15 +260,16 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
     };
     const act = (then: SeatStart['then'][number]) => {
       if (offline) return;
-      const next = step(held, then, start.fr ? SP_FR : SP);
+      const words = start.fr ? SP_FR : SP;
+      const next = step(held, then, words);
       setHeld(next);
       const said =
         then.kind === 'accept'
           ? next.said?.words
           : then.kind === 'discard' && held.card != null
-            ? discard(held.plan, held.card, then.table)?.words
+            ? discard(held.plan, held.card, then.table, words)?.words
             : then.kind === 'auto' && next.card?.phase === 'ended'
-              ? SP.autoEnded
+              ? words.autoEnded
               : null;
       if (said != null) readOut(said);
     };
@@ -403,14 +404,14 @@ function Line({
 function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean }) {
   const live = liveMarks(seat.plan, row);
   const people = row.at === 'pending' || row.at === 'stale' ? live.length : row.people;
+  const words: CardWords = seat.start.fr ? SP_FR : SP;
   if (row.at === 'discarded')
     return (
       <View style={styles.row} testID={`seat.row.${row.table}`}>
-        <Line glyph="info" words={SP.discardedRow(row.name, row.people)} tone="plain" />
+        <Line glyph="info" words={words.discardedRow(row.name, row.people)} tone="plain" />
       </View>
     );
   const names = namesOf(row.at === 'accepted' ? row.marks : live);
-  const words: CardWords = seat.start.fr ? SP_FR : SP;
 
   return (
     <View
@@ -509,18 +510,15 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
   );
 }
 
-/** Accept all and Discard sit side by side only where the card itself is 600 pt or wider and the text is below the accessibility sizes: the tablet's upright sheet. In the 372 pt panel, on a phone and from fontScale 1.7 they stack full width at 48 pt, in every locale (qa3's #193697). */
-const SIDE_BY_SIDE_FROM = 600;
-
 function CardView({ card, seat, off }: { card: Card; seat: SeatAssist; off: boolean }) {
   const { fontScale } = useWindowDimensions();
   const [cardWidth, setCardWidth] = useState(0);
-  const wide = cardWidth >= SIDE_BY_SIDE_FROM && !atAccessibilitySizes(fontScale);
+  const wide = sideBySide(cardWidth, fontScale);
   const words: CardWords = seat.start.fr ? SP_FR : SP;
   if (card.phase === 'ended')
     return (
       <View style={styles.card} testID="seat.card">
-        <Line glyph="info" words={SP.autoEnded} tone="plain" />
+        <Line glyph="info" words={words.autoEnded} tone="plain" />
       </View>
     );
   const rows = card.rows.filter(
@@ -774,14 +772,10 @@ export const SEAT_BAR_ROOM = 96;
 
 export function SeatBanner() {
   const seat = useSeatAssist();
-  const insets = useSafeAreaInsets();
   if (seat == null || seat.people === 0) return null;
 
   return (
-    <View
-      style={[styles.banner, { marginRight: tokens.space3xl + insets.right }]}
-      testID="seat.banner"
-    >
+    <View style={styles.banner} testID="seat.banner">
       <StateMark state="proposed" side={18} />
       <Text
         size={SEAT_SMALL_TEXT_SIZE}

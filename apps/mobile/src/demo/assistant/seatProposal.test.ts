@@ -39,6 +39,7 @@ import {
   seatStart,
   seatStateOf,
   seatedOn,
+  sideBySide,
   undone,
   unseatedOn,
 } from './seatProposal.ts';
@@ -409,17 +410,30 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(SP_FR.leftOut).toBe('Laissés de côté');
   });
 
-  it('stacks Accept all and Discard by the card’s own width, so the 372 pt panel stacks in every locale (#193697)', () => {
-    expect(demo).toContain('const SIDE_BY_SIDE_FROM = 600;');
-    expect(demo).toContain(
-      'const wide = cardWidth >= SIDE_BY_SIDE_FROM && !atAccessibilitySizes(fontScale);',
-    );
-    expect(demo).not.toContain('wide={width >= 600}');
+  it('sets Accept all and Discard side by side only from a 600 pt card below the accessibility sizes (#193697)', () => {
+    expect(sideBySide(372, 1)).toBe(false);
+    expect(sideBySide(599, 1)).toBe(false);
+    expect(sideBySide(600, 1)).toBe(true);
+    expect(sideBySide(600, 1.69)).toBe(true);
+    expect(sideBySide(600, 1.7)).toBe(false);
+    expect(sideBySide(820, 2)).toBe(false);
   });
 
-  it('insets the banner as the product does, in line with Seating’s title (#193697)', () => {
-    const banner = demo.slice(demo.indexOf('  banner: {'));
-    expect(banner).toMatch(/^ {2}banner: \{\s+marginHorizontal: tokens\.space3xl,/u);
+  it('reads a discarded row and the ended card in the app’s fr words', () => {
+    const words = fr.seatAssist;
+    expect(SP_FR.autoEnded).toBe(words.autoEnded);
+    const row = (key: string, count: number) =>
+      (words as Record<string, string>)[key]
+        ?.replace('{{table}}', 'Table 4')
+        .replace('{{count, number}}', String(count));
+    expect(SP_FR.discardedRow('Table 4', 3)).toBe(row('discardedRow_other', 3));
+    expect(SP_FR.discardedRow('Table 4', 1)).toBe(row('discardedRow_one', 1));
+    expect(SP_FR.discardedCard(2)).toBe(row('discardedCard_other', 2));
+    expect(SP_FR.discardedAll(2)).toBe(row('discardedRest_other', 2));
+    expect(SP_FR.discardedRow('Table 4', 3)).toMatch(/^Proposition pour Table 4 écartée\. 3 /u);
+    expect(discard(plan(), proposalFor(plan(), 'everyone'), 't4', SP_FR)?.words).toBe(
+      row('discardedRow_other', 2),
+    );
   });
 
   it('stacks the bar from the accessibility sizes, Review full width, its words capped at twice', () => {

@@ -1,4 +1,5 @@
 import fr from '../../i18n/locales/fr.json';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { ALLOWANCE, type Allowance } from '../enquiries/AssistantDraftModel.ts';
 import type { SeatingState } from '../seating/SeatingModel.ts';
 import type { Chair, Item, Party } from '../seating/SeatingSample.ts';
@@ -127,6 +128,13 @@ export const SP_FR = {
     }.`,
   changed: (table: string) =>
     `${table} a changé depuis la proposition. Redemandez-moi pour ${table}.`,
+  discardedRow: (table: string, n: number) =>
+    filled(n <= 1 ? FA.discardedRow_one : FA.discardedRow_other, { table, count: n }),
+  discardedCard: (n: number) =>
+    filled(n <= 1 ? FA.discardedCard_one : FA.discardedCard_other, { count: n }),
+  discardedAll: (n: number) =>
+    filled(n <= 1 ? FA.discardedRest_one : FA.discardedRest_other, { count: n }),
+  autoEnded: FA.autoEnded,
   undo: 'Annuler',
 } as const;
 
@@ -150,6 +158,17 @@ export interface CardWords {
   seatedRow: (n: number) => string;
   why: string;
   changed: (table: string) => string;
+  discardedRow: (table: string, n: number) => string;
+  discardedCard: (n: number) => string;
+  discardedAll: (n: number) => string;
+  autoEnded: string;
+}
+
+/** Accept all and Discard sit side by side only where the card itself is 600 pt or wider and the text is below the accessibility sizes: the tablet's upright sheet. In the 372 pt panel, on a phone and from fontScale 1.7 they stack full width at 48 pt, in every locale (qa3's #193697). */
+export const SIDE_BY_SIDE_FROM = 600;
+
+export function sideBySide(cardWidth: number, fontScale: number): boolean {
+  return cardWidth >= SIDE_BY_SIDE_FROM && !atAccessibilitySizes(fontScale);
 }
 
 export interface ReceiptWords {
@@ -535,6 +554,7 @@ export function discard(
   plan: Plan,
   card: Card,
   table: string | null,
+  said: Pick<CardWords, 'discardedRow' | 'discardedCard' | 'discardedAll'> = SP,
 ): { card: Card; words: string } | null {
   if (card.phase !== 'card') return null;
   const gone = pendingRows(card).filter((row) => table == null || row.table === table);
@@ -544,10 +564,10 @@ export function discard(
   const handled = card.rows.some((row) => row.at === 'accepted' || row.at === 'discarded');
   const words =
     table != null
-      ? SP.discardedRow(gone[0]?.name ?? '', n)
+      ? said.discardedRow(gone[0]?.name ?? '', n)
       : handled
-        ? SP.discardedAll(n)
-        : SP.discardedCard(n);
+        ? said.discardedAll(n)
+        : said.discardedCard(n);
   const rows = card.rows.map((row) =>
     gone.includes(row)
       ? {
