@@ -1,0 +1,93 @@
+# sc-193359: the conversation text-size demo at ${Q}, keys up: the focus, typing on to the long draft, an earlier line edited, scrolled away and back, the keys dismissed and refocused. Needs ${Q}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/conversation-text-size?${Q}
+- extendedWaitUntil:
+    visible:
+      id: 'demo.conversationTextSize.answer'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'demo.conversationTextSize.answer'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359d-keys-up
+- inputText: ' Coaches leave the Radisson at 13:00 and come back from the venue at 23:30, with a second run at 01:00.'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359d-typing-long
+- repeat:
+    times: 6
+    commands:
+      - swipe:
+          start: 40%, 14%
+          end: 40%, 46%
+          duration: 300
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359d-field-start
+- tapOn:
+    id: 'demo.conversationTextSize.answer'
+- inputText: ' EDIT here earlier and more words to wrap the line '
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359d-edit-2
+- repeat:
+    times: 30
+    commands:
+      - swipe:
+          start: 93%, 16%
+          end: 93%, 50%
+          duration: 150
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359d-away-top
+- repeat:
+    times: 40
+    commands:
+      - swipe:
+          start: 93%, 48%
+          end: 93%, 14%
+          duration: 150
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'demo.conversationTextSize.answer'
+    direction: DOWN
+    timeout: 60000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'demo.conversationTextSize.answer'
+      - waitForAnimationToEnd
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: 'demo.conversationTextSize.answer'
+      - waitForAnimationToEnd
+      - swipe:
+          start: 93%, 30%
+          end: 93%, 95%
+          duration: 700
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: s193359d-dismissed
