@@ -103,7 +103,9 @@ describe('The Messages guest reply with the keyboard open', () => {
     expect(conversation).toContain(
       'if (!keysUp && (held.width !== width || held.height !== height)) setHeld({ width, height });',
     );
-    expect(conversation).toContain('conversationScrollsWhole(guestPhone, fontScale, held)');
+    expect(conversation).toContain(
+      'conversationScrollsWhole(phone && conversation != null, fontScale, held)',
+    );
   });
 
   it('caps the pinned answer to the room it shares with the transcript (sc-193359)', () => {

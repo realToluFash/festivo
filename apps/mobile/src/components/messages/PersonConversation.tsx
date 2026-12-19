@@ -116,7 +116,8 @@ export function PersonConversation({
   const guestPhone = phone && conversation?.kind === 'guest';
   const [held, setHeld] = useState({ width, height });
   if (!keysUp && (held.width !== width || held.height !== height)) setHeld({ width, height });
-  const whole = conversationScrollsWhole(guestPhone, fontScale, held);
+  const whole = conversationScrollsWhole(phone && conversation != null, fontScale, held);
+  const titleWraps = guestPhone || (sender && whole);
   const uprightPhoneKeysUp = guestPhone && keysUp && !phoneOnItsSide({ phone, width, height });
   const [answering, setAnswering] = useState(false);
   const typing = answering && keysUp;
@@ -241,8 +242,8 @@ export function PersonConversation({
         backLabel={t('eventNav.messages')}
         headRef={headRef}
         headFirst
-        startTitle={guestPhone}
-        wrapTitle={guestPhone}
+        startTitle={titleWraps}
+        wrapTitle={titleWraps}
         action={compactMore ? writing.more : undefined}
         detailActions={
           !compactMore && (
@@ -447,6 +448,7 @@ export function PersonConversation({
             <Pill
               ref={pickerOpener}
               label={t('eventMessages.chooseGuest')}
+              grows
               onPress={() => {
                 if (conversation.senderId != null) setPicking(conversation.senderId);
               }}
