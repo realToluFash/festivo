@@ -1,3 +1,5 @@
+import { staffLinkOwed, staffLinkTextSummary } from '@soirely/domain';
+
 import { EVENT_OF_KEY, sampleEvent } from '../events/EventsSample.ts';
 import { LINK_CHARS, asSent, smsParts, textCost } from '../events/MakeLive.ts';
 import { ORG, formatCount } from '../messages/MessagesSample.ts';
@@ -350,24 +352,18 @@ export function textable(person: OnRoster): boolean {
   );
 }
 
-const linkOwed = (p: OnRoster) =>
-  p.status === 'none' || p.status === 'copied' || p.status === 'shared';
-
-/** sc-194008, at Text links to 0: a roster or Briefing text with their link still to go for someone owed one, else everyone numbered has theirs, else nothing. */
-export function textSummary(people: readonly OnRoster[]): 'pending' | 'allSent' | null {
-  const numbered = people.filter((p) => p.mobile != null);
-  if (
-    numbered.some(
-      (p) => linkOwed(p) && (p.pending != null || p.heldText === true || p.waitText === true),
-    )
-  )
-    return 'pending';
-
-  return numbered.length > 0 && numbered.every((p) => !linkOwed(p)) ? 'allSent' : null;
+export function textSummary(people: readonly OnRoster[]) {
+  return staffLinkTextSummary(
+    people.map(({ status, mobile, pending, heldText, waitText }) => ({
+      link: status,
+      mobile,
+      linkText: pending ?? (heldText || waitText ? 'queued' : null),
+    })),
+  );
 }
 
 export function owed(person: OnRoster): boolean {
-  return textable(person) && linkOwed(person);
+  return textable(person) && staffLinkOwed(person.status);
 }
 
 const costOfPerson = (p: OnRoster) => textCostOf(p.mobile, p.trail);

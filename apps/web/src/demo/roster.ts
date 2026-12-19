@@ -1,4 +1,4 @@
-import { emailProblem, phoneE164, phoneLengthProblem } from '@soirely/domain';
+import { emailProblem, phoneE164, phoneLengthProblem, staffLinkOwed } from '@soirely/domain';
 
 import type { BriefingStart } from './briefing.ts';
 import { bisiShifts, lineOf } from './cantMakeIt.ts';
@@ -225,10 +225,7 @@ export function nextLine(
   rw: typeof RW = RW,
 ): string | null {
   if (finished) return rw.nextHours;
-  const unsent = entries.some(
-    (one) =>
-      one.mobile != null && (one.link === 'none' || one.link === 'copied' || one.link === 'shared'),
-  );
+  const unsent = entries.some((one) => one.mobile != null && staffLinkOwed(one.link));
 
   return unsent ? rw.nextSend : null;
 }

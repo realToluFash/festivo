@@ -1,5 +1,5 @@
 import type { StaffEntry, StaffTextCheck, StaffTextResult } from '@soirely/api-client';
-import type { BriefingNote } from '@soirely/domain';
+import { type BriefingNote, staffLinkOwed } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { clockAt } from './myNight.ts';
@@ -22,7 +22,7 @@ export function owedText(entry: StaffEntry): boolean {
     !entry.textsStopped &&
     entry.linkText == null &&
     entry.linkTextNotDeliveredReason !== 'no_country_price' &&
-    (entry.link === 'none' || entry.link === 'copied' || entry.link === 'shared')
+    staffLinkOwed(entry.link)
   );
 }
 
