@@ -1,0 +1,25 @@
+# sc-3966: open one message's Who it reached in the app and shoot it, then its filter. Needs ${EV}, ${ROW}, ${SHOT}, ${ORIENT}, ${METRO_URL}. ${ROW} is the messages.row.* key of the message's conversation.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${ROW}'
+    timeout: 30000
+- takeScreenshot: list-${SHOT}
+- tapOn:
+    id: 'messages.row.${ROW}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- takeScreenshot: conv-${SHOT}
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: who-${SHOT}
