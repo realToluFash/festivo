@@ -1,0 +1,10 @@
+# sc-34107 (qa): the waiter's-Next demo at nextRefused, Carry on tapped: the refusal card, as demo-next-refused-tapped. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/how-its-going-next?state=nextRefused
+- extendedWaitUntil: { visible: { id: next.carryOn }, timeout: 20000 }
+- waitForAnimationToEnd
+- tapOn: { id: next.carryOn }
+- waitForAnimationToEnd
+- assertVisible: 'Bisi Lawal has this tray now.'
+- takeScreenshot: demo-next-refused-tapped

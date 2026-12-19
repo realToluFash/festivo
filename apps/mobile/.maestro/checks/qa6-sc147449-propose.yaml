@@ -1,0 +1,84 @@
+# sc-147449: Seating's assistant proposes seats (!seat on the scripted stack): the card, the bar after closing, Review. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- assertNotVisible:
+    id: seat.card
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: '!seat'
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: assistant.ask
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible:
+        id: seat.acceptAll
+    commands:
+      - tapOn:
+          id: assistant.ask
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.acceptAll
+    timeout: 30000
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-card
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: seat.acceptAll
+- takeScreenshot: ${SHOT}-card-foot
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 15000
+- takeScreenshot: ${SHOT}-bar
+- tapOn:
+    id: seat.review
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-review

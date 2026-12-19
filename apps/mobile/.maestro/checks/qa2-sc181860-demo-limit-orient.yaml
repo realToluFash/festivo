@@ -1,0 +1,10 @@
+# sc-181860: the app's Design demo, /demo/limit-reached at ${STATE}, at ${ORIENT}, for its side-by-side with the product on a tablet. Needs ${METRO_URL}, ${STATE}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=${STATE}
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'demo.limit.wayBack' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-${ORIENT}

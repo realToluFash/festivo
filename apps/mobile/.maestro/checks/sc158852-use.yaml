@@ -1,0 +1,26 @@
+# sc-158852: ${EV} with no plan, ${ORIENT}: card with both starts; list; Use with nothing chosen; choose ${LAYOUT}; Use creates the plan.
+appId: host.exp.Exponent
+---
+- runFlow: sc158852-orient.yaml
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.startFromLayout' }, timeout: 40000 }
+- assertVisible: { id: 'seating\.startPlan' }
+- waitForAnimationToEnd
+- takeScreenshot: card
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.startFromLayout' }
+- extendedWaitUntil: { visible: { id: 'seating\.layouts\.cards' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn: { id: 'seating\.layouts\.use' }
+- extendedWaitUntil: { visible: '{{t:seating.layouts.choose}}', timeout: 5000 }
+- waitForAnimationToEnd
+- takeScreenshot: nothing-chosen
+- tapOn: { id: 'seating\.layout\.${LAYOUT}' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.layouts\.preview' }
+- takeScreenshot: chosen
+- tapOn: { id: 'seating\.layouts\.use' }
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: used

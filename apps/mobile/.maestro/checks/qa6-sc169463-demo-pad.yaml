@@ -1,0 +1,14 @@
+# sc-169463: the demo's held-back board (${Q}) on a tablet upright and on its side, for pairs beside the product. P names the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/held-back?${Q}
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { text: '${SEE}' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-up
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { text: '${SEE}' }, timeout: 20000 }
+- takeScreenshot: ${P}-side
+- setOrientation: PORTRAIT

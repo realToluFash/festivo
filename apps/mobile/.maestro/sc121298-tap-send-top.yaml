@@ -1,0 +1,8 @@
+# sc-121298: tap the docked Send code on its upper strip, above iOS's bar, at point ${AT}.
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: '${AT}'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: after-tap
