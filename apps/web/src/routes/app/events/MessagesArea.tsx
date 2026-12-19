@@ -2254,7 +2254,7 @@ function Rows({
     const channels =
       first.kind === 'change'
         ? channelsWords(first.channels, t, HEAD_CHANNEL_KEY).map((channels) =>
-            t('eventMessages.rowToldBy', { count: first.deliveries, channels }),
+            t('eventMessages.rowToldBy', { count: first.people ?? first.deliveries, channels }),
           )
         : channelsWords(message.channels, t);
     const line =
