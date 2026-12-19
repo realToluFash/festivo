@@ -292,6 +292,7 @@ export function PersonConversation({
         </Text>
       ) : (
         <ConversationScroll
+          side={tokens.spaceXxl}
           whole={whole}
           header={
             <>

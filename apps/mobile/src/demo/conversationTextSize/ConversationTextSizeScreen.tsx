@@ -171,6 +171,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
       testID={whole ? 'demo.conversationTextSize.whole' : 'demo.conversationTextSize.pinned'}
     >
       <ConversationScroll
+        side={tokens.spaceXxl}
         whole={whole}
         header={head}
         reply={reply}

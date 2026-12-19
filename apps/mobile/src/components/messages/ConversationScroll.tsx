@@ -10,9 +10,11 @@ export function ConversationScroll({
   header,
   reply,
   children,
+  side,
   testID,
 }: {
   whole: boolean;
+  side: number;
   header: ReactNode;
   reply: ReactNode;
   children: ReactNode;
@@ -50,8 +52,8 @@ export function ConversationScroll({
       {!whole && header}
       <ScrollView
         ref={scroll}
-        style={styles.fill}
-        contentContainerStyle={whole ? styles.whole : styles.pinned}
+        style={[styles.fill, whole && { marginHorizontal: -side }]}
+        contentContainerStyle={whole ? [styles.whole, { paddingHorizontal: side }] : styles.pinned}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={whole ? 'interactive' : 'none'}
         onLayout={(event) => {
