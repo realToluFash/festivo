@@ -2,7 +2,7 @@ import { answerChannelWord } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
@@ -88,7 +88,7 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const room = screenHeight - insets.top - paddingBottom - headHeight - noticeFoot - tokens.spaceXs;
   const cap = whole
     ? answerCap(true, typing, viewport, tokens.sizeHit)
-    : pinnedAnswerCap(typing, screenHeight === 0 ? 0 : room, fontScale);
+    : pinnedAnswerCap(typing, screenHeight === 0 ? 0 : room, Platform.OS, fontScale);
   const [done, setDone] = useState(false);
   const headRef = useRef<TextHandle>(null);
   const entries = talkEntries(start.language, start.history, deliveriesOf('both'), start.guest);

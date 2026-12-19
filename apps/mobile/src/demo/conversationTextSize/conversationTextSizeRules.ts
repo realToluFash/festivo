@@ -1,4 +1,7 @@
+import type { PlatformOSType } from 'react-native';
+
 import { isTablet, type LayoutKind } from '../../layout/classify.ts';
+import { androidDp, drawsBelowScale, textLineHeight } from '../../layout/textSize.ts';
 import { conversationScrollsWhole } from '../../components/messages/conversationScrollRules.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { NoteDelivery } from '../changeNoteMarks/changeNoteMarksRules.ts';
@@ -60,17 +63,27 @@ export function wholeScroll(
 export const SHORT_PHONE_BELOW = 660;
 
 /** How tall Write your answer may grow in the pinned arrangement: 140, and with the keys up no more than `room`, the height the transcript and the field share above them, less one full transcript line, and never under one line (sc-193359). */
-export function pinnedAnswerCap(typing: boolean, room: number, fontScale: number): number {
+export function pinnedAnswerCap(
+  typing: boolean,
+  room: number,
+  os: PlatformOSType,
+  fontScale: number,
+): number {
   if (!typing || room <= 0) return PINNED_CAP;
 
-  return Math.min(PINNED_CAP, Math.max(tokens.sizeHit, room - transcriptLineRoom(fontScale)));
+  return Math.min(PINNED_CAP, Math.max(tokens.sizeHit, room - transcriptLineRoom(os, fontScale)));
 }
 
 const PINNED_CAP = 140;
 
-/** A message's line at 15.5 and 1.45, with the pinned transcript's padding above and below it. */
-export function transcriptLineRoom(fontScale: number): number {
-  return Math.ceil(15.5 * 1.45 * fontScale) + 2 * tokens.spaceMd;
+const MESSAGE_LINE = { size: 15.5, wholeLines: 1.45, scales: true, lineAsDrawn: false } as const;
+
+/** A message's line as `Text` draws it in the transcript, with the pinned transcript's padding above and below it: 23 + 20 at the default size. */
+export function transcriptLineRoom(os: PlatformOSType, fontScale: number): number {
+  const given = textLineHeight(os, fontScale, MESSAGE_LINE) ?? 0;
+  const drawn = drawsBelowScale(os, fontScale) ? androidDp(given, fontScale) : given * fontScale;
+
+  return Math.round(drawn) + 2 * tokens.spaceMd;
 }
 
 export type TalkEntry =
