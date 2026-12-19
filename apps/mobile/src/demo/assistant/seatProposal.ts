@@ -90,8 +90,27 @@ export const LEFT_OUT = {
 
 export type LeftOutReason = keyof typeof LEFT_OUT;
 
-/** The fr words for the closed bar and the card's row header, status and Why label, as the app's fr.json has them, for the fr states. */
+const FA = fr.seatAssist;
+
+const filled = (words: string, values: Record<string, string | number>): string =>
+  words.replace(/\{\{(\w+)(?:, number)?\}\}/gu, (_, key: string) => String(values[key]));
+
+/** The fr words for the closed bar, the banner and the whole card, its buttons included, as the app's fr.json has them, for the fr states (qa3's #193697). */
 export const SP_FR = {
+  planFor: (n: number, m: number) =>
+    filled(m <= 1 ? FA.planFor_one : FA.planFor_other, { n, count: m }),
+  askRest: FA.askRest,
+  accept: FA.accept,
+  discard: FA.discard,
+  acceptAt: (table: string) => filled(FA.acceptAt, { table }),
+  discardAt: (table: string) => filled(FA.discardAt, { table }),
+  acceptAll: (n: number) => filled(n <= 1 ? FA.acceptAll_one : FA.acceptAll_other, { count: n }),
+  notPlaced: FA.notPlaced,
+  notPlacedLine: FA.notPlacedLine,
+  leftOut: FA.leftOut,
+  banner: FA.banner,
+  withProposal: FA.withProposal,
+  offline: fr.seating.changesNeedConnection,
   people: (n: number) => (n === 1 ? '1 personne' : `${n} personnes`),
   proposed: 'Proposition',
   seatedRow: (n: number) => (n === 1 ? 'Placés · 1 personne' : `Placés · ${n} personnes`),
@@ -110,6 +129,28 @@ export const SP_FR = {
     `${table} a changé depuis la proposition. Redemandez-moi pour ${table}.`,
   undo: 'Annuler',
 } as const;
+
+/** The words the card, its buttons and the banner take, in en or fr. */
+export interface CardWords {
+  planFor: (n: number, m: number) => string;
+  askRest: string;
+  accept: string;
+  discard: string;
+  acceptAt: (table: string) => string;
+  discardAt: (table: string) => string;
+  acceptAll: (n: number) => string;
+  notPlaced: string;
+  notPlacedLine: string;
+  leftOut: string;
+  banner: string;
+  withProposal: string;
+  offline: string;
+  people: (n: number) => string;
+  proposed: string;
+  seatedRow: (n: number) => string;
+  why: string;
+  changed: (table: string) => string;
+}
 
 export interface ReceiptWords {
   seatedAt: (n: number, table: string) => string;
@@ -405,8 +446,8 @@ export function acceptable(plan: Plan, card: Card): number {
     .reduce((sum, row) => sum + liveMarks(plan, row).length, 0);
 }
 
-export function planLine(card: Card): string {
-  return SP.planFor(card.planned, card.sent);
+export function planLine(card: Card, words: CardWords = SP): string {
+  return words.planFor(card.planned, card.sent);
 }
 
 const GUEST_OF = 'Guest of ';

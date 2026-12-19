@@ -37,6 +37,7 @@ import { useAssistant } from './AssistantState.tsx';
 import { AA, workingLine } from './assistantModel.ts';
 import {
   type Card,
+  type CardWords,
   type Chip,
   LEFT_OUT,
   LEFT_OUT_FR,
@@ -409,7 +410,7 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
       </View>
     );
   const names = namesOf(row.at === 'accepted' ? row.marks : live);
-  const words = seat.start.fr ? SP_FR : SP;
+  const words: CardWords = seat.start.fr ? SP_FR : SP;
 
   return (
     <View
@@ -429,18 +430,18 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
         <View style={styles.acts}>
           {row.at === 'pending' && (
             <TextAction
-              label={SP.accept}
+              label={words.accept}
               off={off}
-              accessibilityLabel={SP.acceptAt(row.name)}
+              accessibilityLabel={words.acceptAt(row.name)}
               onPress={() => seat.accept(row.table)}
               testID={`seat.accept.${row.table}`}
             />
           )}
           <TextAction
-            label={SP.discard}
+            label={words.discard}
             plain
             off={off}
-            accessibilityLabel={SP.discardAt(row.name)}
+            accessibilityLabel={words.discardAt(row.name)}
             onPress={() => seat.discard(row.table)}
             testID={`seat.discard.${row.table}`}
           />
@@ -451,6 +452,7 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
 }
 
 function Out({ card, fr }: { card: Card; fr: boolean }) {
+  const words: CardWords = fr ? SP_FR : SP;
   return (
     <>
       {card.notPlaced.length > 0 && (
@@ -461,14 +463,14 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
             accessibilityRole="header"
             style={[styles.small, styles.secondary]}
           >
-            {SP.notPlaced}
+            {words.notPlaced}
           </Text>
           {card.notPlaced.map((one) => (
             <View key={one.party} style={styles.outLine}>
               <Small strong>{partyName(card, one.party)}</Small>
               <View style={styles.reason}>
                 <Glyph name="alert" size={16} ink={tokens.colorAttention} weight={2.2} />
-                <Labelled label={SP.notPlacedLine} words={one.why} />
+                <Labelled label={words.notPlacedLine} words={one.why} />
               </View>
             </View>
           ))}
@@ -476,16 +478,14 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
       )}
       {card.leftOut.length > 0 && (
         <View style={styles.out} testID="seat.leftOut">
-          {!fr && (
-            <Text
-              size={SEAT_SMALL_TEXT_SIZE}
-              weight="bold"
-              accessibilityRole="header"
-              style={[styles.small, styles.secondary]}
-            >
-              {SP.leftOut}
-            </Text>
-          )}
+          <Text
+            size={SEAT_SMALL_TEXT_SIZE}
+            weight="bold"
+            accessibilityRole="header"
+            style={[styles.small, styles.secondary]}
+          >
+            {words.leftOut}
+          </Text>
           {card.leftOut.map((one) => (
             <View key={one.party} style={styles.outLine}>
               <Small strong>{partyName(card, one.party)}</Small>
@@ -509,17 +509,14 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
   );
 }
 
-function CardView({
-  card,
-  seat,
-  off,
-  wide,
-}: {
-  card: Card;
-  seat: SeatAssist;
-  off: boolean;
-  wide: boolean;
-}) {
+/** Accept all and Discard sit side by side only where the card itself is 600 pt or wider and the text is below the accessibility sizes: the tablet's upright sheet. In the 372 pt panel, on a phone and from fontScale 1.7 they stack full width at 48 pt, in every locale (qa3's #193697). */
+const SIDE_BY_SIDE_FROM = 600;
+
+function CardView({ card, seat, off }: { card: Card; seat: SeatAssist; off: boolean }) {
+  const { fontScale } = useWindowDimensions();
+  const [cardWidth, setCardWidth] = useState(0);
+  const wide = cardWidth >= SIDE_BY_SIDE_FROM && !atAccessibilitySizes(fontScale);
+  const words: CardWords = seat.start.fr ? SP_FR : SP;
   if (card.phase === 'ended')
     return (
       <View style={styles.card} testID="seat.card">
@@ -535,12 +532,16 @@ function CardView({
   const guests = acceptable(seat.plan, card);
 
   return (
-    <View style={styles.card} testID="seat.card">
+    <View
+      style={styles.card}
+      onLayout={(e: LayoutChangeEvent) => setCardWidth(e.nativeEvent.layout.width)}
+      testID="seat.card"
+    >
       <View style={styles.cardTop}>
         <Text size={17} weight="bold" accessibilityRole="header" style={[styles.title, styles.ink]}>
-          {planLine(card)}
+          {planLine(card, words)}
         </Text>
-        {card.over != null && <Small muted>{SP.askRest}</Small>}
+        {card.over != null && <Small muted>{words.askRest}</Small>}
       </View>
       {rows.map((row) => (
         <RowView key={row.table} row={row} seat={seat} off={off} />
@@ -551,7 +552,7 @@ function CardView({
         <View style={[styles.cardActs, wide ? styles.cardActsRow : styles.cardActsStack]}>
           {guests > 0 && (
             <Pill
-              label={SP.acceptAll(guests)}
+              label={words.acceptAll(guests)}
               kind={off ? 'off' : 'primary'}
               full={!wide}
               grows
@@ -561,7 +562,7 @@ function CardView({
             />
           )}
           <Pill
-            label={SP.discard}
+            label={words.discard}
             kind={off ? 'off' : 'secondary'}
             full={!wide}
             grows
@@ -571,13 +572,12 @@ function CardView({
           />
         </View>
       )}
-      {off && open && <Line glyph="info" words={SP.offline} tone="plain" />}
+      {off && open && <Line glyph="info" words={words.offline} tone="plain" />}
     </View>
   );
 }
 
 export function SeatTalk({ seat }: { seat: SeatAssist }) {
-  const { width } = useWindowDimensions();
   const assistant = useAssistant();
   if (seat.asked == null) return null;
   const off = seat.offline || assistant?.offline === true;
@@ -593,7 +593,7 @@ export function SeatTalk({ seat }: { seat: SeatAssist }) {
         ? seat.working !== '' && <Small muted>{seat.working}</Small>
         : seat.card != null && (
             <View style={styles.answer}>
-              <CardView card={seat.card} seat={seat} off={off} wide={width >= 600} />
+              <CardView card={seat.card} seat={seat} off={off} />
               {seat.said != null && (
                 <SeatReceipt
                   words={seat.said.words}
@@ -778,14 +778,17 @@ export function SeatBanner() {
   if (seat == null || seat.people === 0) return null;
 
   return (
-    <View style={[styles.banner, { marginRight: insets.right }]} testID="seat.banner">
+    <View
+      style={[styles.banner, { marginRight: tokens.space3xl + insets.right }]}
+      testID="seat.banner"
+    >
       <StateMark state="proposed" side={18} />
       <Text
         size={SEAT_SMALL_TEXT_SIZE}
         weight="semibold"
         style={[styles.small, styles.ink, styles.grow]}
       >
-        {SP.banner}
+        {(seat.start.fr ? SP_FR : SP).banner}
       </Text>
     </View>
   );
@@ -878,6 +881,8 @@ const styles = StyleSheet.create({
   barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   barWordsStacked: { alignItems: 'flex-start' },
   banner: {
+    marginHorizontal: tokens.space3xl,
+    marginBottom: tokens.spaceSm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceSm,

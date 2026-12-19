@@ -397,6 +397,31 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(SP_FR.bar(1)).toBe(words['bar_one']?.replace('{{count, number}}', '1'));
   });
 
+  it('draws the fr card’s buttons, labels and banner in the app’s fr words (#193697)', () => {
+    expect(SP_FR.acceptAll(12)).toBe('Tout accepter (12 invités)');
+    expect(SP_FR.acceptAll(1)).toBe('Tout accepter (1 invité)');
+    expect(SP_FR.discard).toBe('Écarter');
+    expect(SP_FR.acceptAt('Table 4')).toBe('Accepter Table 4');
+    expect(SP_FR.discardAt('Table 4')).toBe('Écarter Table 4');
+    expect(SP_FR.planFor(9, 12)).toBe('Un plan pour 9 sur 12 invités sans place.');
+    expect(SP_FR.banner).toBe(fr.seatAssist.banner);
+    expect(SP_FR.withProposal).toBe('Assistant · proposition');
+    expect(SP_FR.leftOut).toBe('Laissés de côté');
+  });
+
+  it('stacks Accept all and Discard by the card’s own width, so the 372 pt panel stacks in every locale (#193697)', () => {
+    expect(demo).toContain('const SIDE_BY_SIDE_FROM = 600;');
+    expect(demo).toContain(
+      'const wide = cardWidth >= SIDE_BY_SIDE_FROM && !atAccessibilitySizes(fontScale);',
+    );
+    expect(demo).not.toContain('wide={width >= 600}');
+  });
+
+  it('insets the banner as the product does, in line with Seating’s title (#193697)', () => {
+    const banner = demo.slice(demo.indexOf('  banner: {'));
+    expect(banner).toMatch(/^ {2}banner: \{\s+marginHorizontal: tokens\.space3xl,/u);
+  });
+
   it('stacks the bar from the accessibility sizes, Review full width, its words capped at twice', () => {
     expect(bar).toContain('const stacked = atAccessibilitySizes(fontScale);');
     expect(bar).toContain('full={stacked}');

@@ -64,7 +64,7 @@ import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx'
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { RunBar } from '../assistant/RunningOrder.tsx';
 import { useSeatAssist } from '../assistant/SeatProposal.tsx';
-import { SP } from '../assistant/seatProposal.ts';
+import { SP, SP_FR } from '../assistant/seatProposal.ts';
 import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
 import { type FrameKey, frameWordOf } from './frameWords.ts';
 import { I18nextProvider, useTranslation } from 'react-i18next';
@@ -225,7 +225,8 @@ export function EventFrame({
   const [room, setRoom] = useState(0);
   const [backWidth, setBackWidth] = useState(0);
   const [assistantWidth, setAssistantWidth] = useState(0);
-  const seatPending = (useSeatAssist()?.people ?? 0) > 0;
+  const seat = useSeatAssist();
+  const seatPending = (seat?.people ?? 0) > 0;
   const form = assistant == null ? null : formOf(shell.layout);
   const areas = {
     shown: AREAS.filter((one) => one !== without),
@@ -261,7 +262,9 @@ export function EventFrame({
       assistant == null || assistant.off ? null : (
         <AssistantButton
           assistant={assistant}
-          {...(area === 'seating' && seatPending ? { label: SP.withProposal } : {})}
+          {...(area === 'seating' && seatPending
+            ? { label: (seat?.start.fr === true ? SP_FR : SP).withProposal }
+            : {})}
         />
       );
     const pane = capped(
