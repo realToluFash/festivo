@@ -325,7 +325,7 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('compare_enterprise', 'Compare plans on Enterprise, with Downgrade'),
       at('downgrade_ask', 'Downgrade to Free?'),
       at('cancel_ask', 'Cancel Enterprise?'),
-      at('scheduled', 'Moving to Free on Wednesday, Dec 2'),
+      at('scheduled', 'Moving to Free on Wednesday, Dec 2, 2026'),
       at('downgraded', 'On Free after the downgrade: nothing deleted'),
     ],
   },
@@ -496,6 +496,11 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         '&lang=fr',
       ),
       at('free_scheduled_solo', 'Moving to Free from Solo, monthly, in French', '&lang=fr'),
+      at(
+        'free_scheduled_enterprise',
+        'Moving to Free from Enterprise, monthly, in French',
+        '&lang=fr',
+      ),
     ],
   },
   {

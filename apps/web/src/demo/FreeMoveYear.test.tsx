@@ -81,6 +81,11 @@ describe('A move to Free from a paid plan shows its year (sc-193875)', () => {
     expect(screen.getByText(/^Passage à .+ le dimanche 19 déc\. 2027\.$/u)).toBeDefined();
   });
 
+  it('dates an Enterprise move to Free in French with its year', async () => {
+    await billing('?state=free_scheduled_enterprise&lang=fr', 'Forfait et facturation');
+    expect(screen.getByText(/^Passage à .+ le jeudi 31 déc\. 2026\.$/u)).toBeDefined();
+  });
+
   it('dates an Enterprise move to Free with its year, the existing fixture included', async () => {
     await billing('?state=scheduled');
     expect(within(yourPlan()).getByText('Moving to Free on Wednesday, Dec 2, 2026.')).toBeDefined();
