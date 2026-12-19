@@ -50,7 +50,7 @@ import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
-import { MiniComposer } from './Composers.tsx';
+import { AnswerLinesInStream, MiniComposer } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
@@ -130,6 +130,7 @@ import { CopyCut, cutEntryLine } from './CopyCut.ts';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
 import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
+import type { KeptAsk } from './KeptAsk.ts';
 import { beforeSentOf } from './BeforeSent.ts';
 import { AW, type AutoState, type AutoStateName, seed as autoSeed } from './AutomaticModel.ts';
 
@@ -239,6 +240,7 @@ export function MessagesScreen({
   const subjectRef = useRef<TextInputInstance>(null);
   const bodyRef = useRef<TextInputInstance>(null);
   const answerRef = useRef<TextInputInstance>(null);
+  const ownerAsks = useRef(new Map<GuestKey, KeptAsk>());
   const bellRef = useRef<ViewInstance>(null);
   const moreRef = useRef<ViewInstance>(null);
   const insetRef = useRef<TextHandle>(null);
@@ -608,6 +610,7 @@ export function MessagesScreen({
     subjectRef,
     bodyRef,
     answerRef,
+    ownerAsks,
     typed: m.open?.kind === 'guest' ? (typed[m.open.key] ?? '') : '',
     onTyped: (text) => {
       const at = m.open;
@@ -1438,6 +1441,8 @@ function PhoneConversation({
     keysUp,
     sideways,
   });
+  // The field stays in the foot as the lines move, or it remounts and the keys go down (sc-190829).
+  const linesInStream = keysUp && !sideways && parts.footLines != null;
   const draft = talk.m.draft;
   const refusedAt = refusedAtOf(draft);
   const [refusals, setRefusals] = useState(0);
@@ -1546,6 +1551,11 @@ function PhoneConversation({
           onContentSizeChange={held.onContentSizeChange}
         >
           <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
+          {linesInStream && (
+            <View style={styles.linesInStream} testID="messages.answer.linesInStream">
+              {parts.footLines}
+            </View>
+          )}
           {parts.head != null && !headFixed && (
             <View
               onLayout={(event) => {
@@ -1569,7 +1579,9 @@ function PhoneConversation({
               settlePage();
             }}
           >
-            {parts.foot}
+            <AnswerLinesInStream.Provider value={linesInStream}>
+              {parts.foot}
+            </AnswerLinesInStream.Provider>
           </View>
         )}
       </ScrollView>
@@ -1718,6 +1730,7 @@ const styles = StyleSheet.create({
   },
   footFloat: { paddingHorizontal: 14, paddingTop: tokens.spaceXs },
   footInStream: { paddingHorizontal: tokens.spaceXxl },
+  linesInStream: { gap: tokens.spaceXs },
   phoneReached: { paddingHorizontal: tokens.spaceXxl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   beforeResend: { gap: tokens.spaceXl },
