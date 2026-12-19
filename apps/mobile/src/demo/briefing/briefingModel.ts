@@ -1,5 +1,5 @@
 import type { Finished, Reach, ShiftNotice } from '../shiftNotices/shiftNoticesModel.ts';
-import type { LinkStatus, Trail } from '../staffLink/StaffLinkModel.ts';
+import { type LinkStatus, type Trail, W as LW } from '../staffLink/StaffLinkModel.ts';
 import { type OnRoster, rosterOrder, sampleRoster } from '../staffLink/StaffRosterModel.ts';
 import { OWED_LINK, TW, textedOn } from '../staffLink/StaffTextModel.ts';
 import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
@@ -62,7 +62,7 @@ export const BW = {
   copyTitle: 'Copy a person’s link',
   copyLine: 'Everyone with a shift. Copy a link to send it yourself, by any app.',
   copied: 'Link copied.',
-  notCopied: '[Not copied. That did not work. Try again in a moment.]',
+  notCopied: LW.notIssued,
   refused: 'The link could not be copied. Copy it from the link field.',
   linkFor: (name: string) => `Link for ${name}`,
   copiedBy: (trail: Trail) => `Copied by ${trail.by} · ${trail.at} · not marked as sent`,
