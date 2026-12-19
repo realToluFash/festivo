@@ -189,7 +189,7 @@ export const W = {
   phoneShape: 'That does not look like a phone number. Start with + and the country code.',
   undo: 'Undo',
   markedAsTold: 'Marked as told',
-  noneTold: 'Nobody is marked as told yet.',
+  noneTold: 'No notices recorded yet.',
   noneLeft: 'Nobody is left to reach.',
   noneReached: 'Nobody has been reached yet.',
   showNotReached: 'Show not reached',
@@ -361,7 +361,7 @@ export const say = {
       : `Includes ${count} guests whose delivery was not confirmed. They may already have this message.`,
   noneCanBeTold: (count: number) =>
     count === 1 ? 'They can’t be told yet' : `None of the ${count} can be told yet`,
-  markedToldLine: (who: string, when: string) => `Marked as told by ${who} at ${when}`,
+  markedToldLine: (who: string, when: string) => `Marked as told by ${who} · ${when}`,
   markedTold: (name: string) => `${name} is marked as told.`,
   unmarkedTold: (name: string) => `${name} is no longer marked as told.`,
   filterItem: (word: string, count: number) => `${word} · ${count}`,

@@ -108,7 +108,7 @@ describe('Who it reached: Tell on WhatsApp at a desk (sc-115363)', () => {
       expect(said()).toContain('Olumide Bello is marked as told.');
       await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('H3'));
       expect(
-        rowOf('Olumide Bello').getByText('Marked as told by Folake Adeyemi at 09:44'),
+        rowOf('Olumide Bello').getByText('Marked as told by Folake Adeyemi · 09:44'),
       ).toBeDefined();
     },
   );
