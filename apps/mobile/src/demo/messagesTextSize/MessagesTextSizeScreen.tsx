@@ -25,13 +25,17 @@ import { SAMPLE_EVENT_ID } from '../messages/MessagesSample.ts';
 import {
   LIST_ARRANGEMENTS,
   LIST_LANGUAGES,
+  LIST_SENDERS,
   LIST_SIZES,
+  UNMATCHED_SENDER,
   composerScrolls,
   conversationHref,
   listedGuests,
   rowShape,
+  senderPlace,
   type ListArrangement,
   type ListLanguage,
+  type ListSender,
   type ListSize,
 } from './messagesTextSizeRules.ts';
 
@@ -39,6 +43,7 @@ export interface MessagesTextSizeStart {
   language: ListLanguage;
   size: ListSize;
   arrangement: ListArrangement;
+  sender: ListSender;
 }
 
 type EventTab = (typeof PHONE_EVENT_TABS)[number] | 'more';
@@ -54,6 +59,7 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
   const [language, setLanguage] = useState(start.language);
   const [size, setSize] = useState(start.size);
   const [arrangement, setArrangement] = useState(start.arrangement);
+  const [sender, setSender] = useState(start.sender);
   const words = useMemo(
     () => i18n.cloneInstance({ lng: language, initAsync: false }),
     [i18n, language],
@@ -61,8 +67,8 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
 
   return (
     <I18nextProvider i18n={words}>
-      <MessagesList language={language} size={size} arrangement={arrangement}>
-        <DemoOnly title="Stand in for the language, the list and where the composer sits. Each row opens its guest’s conversation, whose Messages comes back here; Write to your guests opens New message in the Messages demo. Nothing is sent.">
+      <MessagesList language={language} size={size} arrangement={arrangement} sender={sender}>
+        <DemoOnly title="Stand in for the language, the list and where the composer sits. Each guest’s row opens their conversation, whose Messages comes back here; the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
           <Choices
             heading="Language"
             options={LIST_LANGUAGES}
@@ -77,6 +83,14 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
             chosen={size}
             onChoose={setSize}
             id="size"
+            prefix="demo.messagesTextSize"
+          />
+          <Choices
+            heading="Unmatched sender"
+            options={LIST_SENDERS}
+            chosen={sender}
+            onChoose={setSender}
+            id="sender"
             prefix="demo.messagesTextSize"
           />
           <Choices
@@ -97,11 +111,13 @@ function MessagesList({
   language,
   size,
   arrangement,
+  sender,
   children,
 }: {
   language: ListLanguage;
   size: ListSize;
   arrangement: ListArrangement;
+  sender: ListSender;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -125,53 +141,64 @@ function MessagesList({
   );
 
   const shape = rowShape(scrolls);
-  const rows = (
-    <RowList
-      gutter={10}
-      items={guests.map(({ guest, name, line, at }) => ({
-        key: String(guest),
-        inset: 52,
-        row: (
-          <Row
-            title={name}
-            titleLines={shape.nameLines}
-            weight="semibold"
-            line={shape.timeBelow ? undefined : line}
-            below={
-              shape.timeBelow ? (
-                <>
-                  <Text
-                    size={14}
-                    weight="medium"
-                    numberOfLines={shape.lineLines}
-                    accessible={false}
-                    style={styles.secondary}
-                  >
-                    {line}
-                  </Text>
-                  <Text
-                    size={15}
-                    weight="medium"
-                    accessible={false}
-                    style={[styles.secondary, styles.figures]}
-                  >
-                    {at}
-                  </Text>
-                </>
-              ) : undefined
-            }
-            lead={<Avatar name={name} side={40} tone={0} />}
-            value={shape.timeBelow ? undefined : at}
-            gutter={10}
-            onPress={() => router.push(conversationHref(language, guest) as Href)}
-            accessibilityRole="link"
-            accessibilityLabel={`${name}. ${line}. ${at}`}
-            testID={`demo.messagesTextSize.row.${guest}`}
-          />
-        ),
-      }))}
-    />
-  );
+  const guestItems = guests.map(({ guest, name, line, at }) => ({
+    key: String(guest),
+    inset: 52,
+    row: (
+      <Row
+        title={name}
+        titleLines={shape.nameLines}
+        weight="semibold"
+        line={shape.timeBelow ? undefined : line}
+        below={
+          shape.timeBelow ? <LineThenTime line={line} at={at} lines={shape.lineLines} /> : undefined
+        }
+        lead={<Avatar name={name} side={40} tone={0} />}
+        value={shape.timeBelow ? undefined : at}
+        gutter={10}
+        onPress={() => router.push(conversationHref(language, guest) as Href)}
+        accessibilityRole="link"
+        accessibilityLabel={`${name}. ${line}. ${at}`}
+        testID={`demo.messagesTextSize.row.${guest}`}
+      />
+    ),
+  }));
+  const { address, said, at: senderAt } = UNMATCHED_SENDER;
+  const senderLine = `${t('eventMessages.email')} · ${said}`;
+  const notMatched = t('eventMessages.notMatched');
+  const senderItem = {
+    key: 'sender',
+    inset: 52,
+    row: (
+      <Row
+        title={address}
+        titleLines={shape.nameLines}
+        weight="semibold"
+        tag={{ kind: 'notyet', word: notMatched, wraps: true }}
+        line={shape.timeBelow ? undefined : senderLine}
+        below={
+          shape.timeBelow ? (
+            <LineThenTime line={senderLine} at={senderAt} lines={shape.lineLines} />
+          ) : undefined
+        }
+        lead={<Avatar initials="?" side={40} tone={0} />}
+        value={shape.timeBelow ? undefined : senderAt}
+        gutter={10}
+        onPress={() =>
+          router.push(`/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=notMatched` as Href)
+        }
+        accessibilityRole="link"
+        accessibilityLabel={`${address}. ${notMatched}. ${senderLine}. ${senderAt}`}
+        testID="demo.messagesTextSize.row.sender"
+      />
+    ),
+  };
+  const place = senderPlace(guests, UNMATCHED_SENDER);
+  const items =
+    sender === 'shown'
+      ? [...guestItems.slice(0, place), senderItem, ...guestItems.slice(place)]
+      : guestItems;
+  const rows = <RowList gutter={10} items={items} />;
 
   const body =
     area === 'messages' ? (
@@ -183,13 +210,13 @@ function MessagesList({
           style={styles.sectionHead}
           accessible
           accessibilityRole="header"
-          accessibilityLabel={`${t('eventMessages.needsYou')} · ${guests.length}`}
+          accessibilityLabel={`${t('eventMessages.needsYou')} · ${items.length}`}
         >
           <Text size={15} weight="bold" accessible={false}>
             {t('eventMessages.needsYou')}
           </Text>
           <Text size={15} weight="semibold" accessible={false} style={styles.secondary}>
-            {` · ${guests.length}`}
+            {` · ${items.length}`}
           </Text>
         </View>
         {rows}
@@ -257,6 +284,34 @@ function MessagesList({
         stepsBelowDefault
       />
     </View>
+  );
+}
+
+/** With the composer in the scroll, a row's last message, on at most two lines, and its time under it (sc-193351). */
+function LineThenTime({
+  line,
+  at,
+  lines,
+}: {
+  line: string;
+  at: string;
+  lines: number | undefined;
+}) {
+  return (
+    <>
+      <Text
+        size={14}
+        weight="medium"
+        numberOfLines={lines}
+        accessible={false}
+        style={styles.secondary}
+      >
+        {line}
+      </Text>
+      <Text size={15} weight="medium" accessible={false} style={[styles.secondary, styles.figures]}>
+        {at}
+      </Text>
+    </>
   );
 }
 

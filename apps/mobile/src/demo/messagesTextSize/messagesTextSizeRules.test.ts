@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   composerScrolls,
   conversationHref,
+  UNMATCHED_SENDER,
   listArrangementOf,
   listLanguageOf,
+  listSenderOf,
   listSizeOf,
   listedGuests,
   rowShape,
+  senderPlace,
 } from './messagesTextSizeRules.ts';
 
 describe('composerScrolls', () => {
@@ -59,10 +62,20 @@ describe('listedGuests', () => {
   });
 });
 
+describe('senderPlace', () => {
+  it('puts the unmatched sender second, after the guest who wrote at 18:12', () => {
+    expect(UNMATCHED_SENDER.at).toBe('18:09');
+    expect(senderPlace(listedGuests('en', 'one'), UNMATCHED_SENDER)).toBe(1);
+    expect(senderPlace(listedGuests('en', 'many'), UNMATCHED_SENDER)).toBe(1);
+  });
+});
+
 describe('route values', () => {
   it('falls back to English, one guest and the phone’s own size', () => {
     expect(listLanguageOf('de')).toBe('en');
     expect(listSizeOf(undefined)).toBe('one');
     expect(listArrangementOf('sideways')).toBe('auto');
+    expect(listSenderOf(undefined)).toBe('none');
+    expect(listSenderOf('shown')).toBe('shown');
   });
 });
