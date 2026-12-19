@@ -1,4 +1,4 @@
-# sc-191004 (qa1): iPad Tables (ORIENT): PARTY's party of 3 picked, the next seating-plan read held, TABLE (1 free) tapped gives the short choice; seating just the head while that read is held shows Undo; once the held read is released the seat stays. Pass EVENT, PARTY, TABLE, ORIENT. Runs with QA_API_URL on `node scripts/qa-slow-proxy.mjs --target <api url> --port 18191 --delay 0 --path '^/api/events/[^/]+/seating-plan$'`, the bundler started as `QA_API_URL=http://127.0.0.1:18191 qa-env ios --ipad --clear`.
+# sc-191004 (qa1): iPad Tables (ORIENT): PARTY's party of 3 picked, the next seating-plan read held, TABLE (1 free) tapped gives the short choice; seating just the head while that read is held shows Undo; once the held read is released the seat stays. Pass EVENT, PARTY, TABLE, ORIENT. Runs with QA_API_URL on `node scripts/qa-slow-proxy.mjs --target <api url> --port 18191 --delay 0 --path '^/api/events/[^/]+/seating-plan$'`, the bundler started as `QA_API_URL=http://localhost:18191 qa-env ios --ipad --clear`.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
