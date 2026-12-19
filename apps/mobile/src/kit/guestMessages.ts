@@ -16,6 +16,7 @@ import {
 } from '@soirely/api-client';
 import {
   DELIVERY_STATE_KEY,
+  type ReceiptGroup,
   byGuest,
   bounceKey,
   clockText,
@@ -702,7 +703,7 @@ export function waitingWords(t: TFunction, locale: string): string {
   return t('eventMessages.waitingUntil', { time: morningTime(locale) });
 }
 
-function waitsForMorning(delivery: GuestMessageDelivery): boolean {
+export function waitsForMorning(delivery: GuestMessageDelivery): boolean {
   return delivery.state === 'queued' && delivery.waitsForMorning === true;
 }
 
@@ -759,6 +760,33 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
   bounced: 'bounced',
   not_sent: 'notsent',
 };
+
+export const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
+  inProgress: 'sending',
+  held: 'sending',
+  bounced: 'bounced',
+  failed: 'bounced',
+  notConfirmed: 'unconfirmed',
+  tooLate: 'notsent',
+  stopped: 'notsent',
+  optedOut: 'optout',
+  skipped: 'notsent',
+  noEmail: 'none',
+  cant: 'none',
+  cantBeTold: 'none',
+  pageOnly: 'none',
+  reached: 'delivered',
+};
+
+/** An automatic send's line: a text waiting for the morning is the clock, a failed one the bounced cross, a stopped one the optout slash, as the demo draws them. */
+export function sentMarkOf(delivery: GuestMessageDelivery): MarkKey {
+  if (smsFailed(delivery)) return 'bounced';
+  if (waitsForMorning(delivery)) return 'waiting';
+
+  return delivery.state === 'not_sent'
+    ? RECEIPT_MARK[receiptGroupOf(delivery)]
+    : MARKS[delivery.state];
+}
 
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKey {
