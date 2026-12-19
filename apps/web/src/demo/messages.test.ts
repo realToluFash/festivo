@@ -735,7 +735,7 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(shownOf(who, 'told').groups[0]?.people.map((one) => one.lines.at(-1))).toEqual([
       {
         mark: 'delivered',
-        word: 'Marked as told by Folake Adeyemi at 09:44',
+        word: 'Marked as told by Folake Adeyemi · 09:44',
       },
     ]);
     expect(resendOf(told, 'parking', TICKS, GROUPS)).toMatchObject({ count: 2, unconfirmed: 1 });
@@ -889,6 +889,17 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(shownOf(who, 'told').groups[0]?.people.map((one) => one.name)).toEqual(['Kwame Mensah']);
   });
 
+  it('counts the row mid-send as its Who it reached heading does, so far (qa3, #195148)', () => {
+    const sent = seedOf('sentReached');
+    const kwame = changed(sent, { kind: 'toldInPerson', id: 'kwame', thread: 'new' });
+
+    expect(rowOf(sent, 'new', GROUPS).line).toMatch(/· Reached 38 of 96 so far$/u);
+    expect(rowOf(kwame, 'new', GROUPS).line).toMatch(/· Reached 39 of 96 so far$/u);
+    expect(rowOf({ ...sent, pane: { kind: 'convo', id: 'new' } }, 'new', GROUPS).line).toMatch(
+      /· Reached 94 of 96$/u,
+    );
+  });
+
   it('keeps the Filter until the group shown is left with nobody, then Not reached, then Everyone', () => {
     const tell = (inbox: typeof reached, ...ids: string[]) =>
       ids.reduce((now, id) => changed(now, { kind: 'toldInPerson', id, thread: 'parking' }), inbox);
@@ -914,13 +925,13 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
 
     expect(shownOf(who, 'told')).toMatchObject({
       heading: 'Marked as told · 0',
-      empty: 'Nobody is marked as told yet.',
+      empty: 'No notices recorded yet.',
     });
     expect(shownOf(who, 'bounced').empty).toBeNull();
     expect(EMPTY_LINE).toEqual({
       notReached: 'Nobody is left to reach.',
       reached: 'Nobody has been reached yet.',
-      told: 'Nobody is marked as told yet.',
+      told: 'No notices recorded yet.',
     });
   });
 

@@ -1364,7 +1364,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       const told = screen.getByRole('region', { name: 'Marked as told · 1' });
 
       expect(screen.getByRole('heading', { level: 3, name: 'Marked as told · 1' })).toBeDefined();
-      expect(within(told).getByText('Marked as told by Folake Adeyemi at 09:44')).toBeDefined();
+      expect(within(told).getByText('Marked as told by Folake Adeyemi · 09:44')).toBeDefined();
 
       fireEvent.click(within(told).getByRole('button', { name: 'Undo' }));
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 131 of 142' })).toBeDefined();
@@ -1433,7 +1433,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Marked as told · 0' }));
-    expect(screen.getByText('Nobody is marked as told yet.')).toBeDefined();
+    expect(screen.getByText('No notices recorded yet.')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show not reached' }));
     expect(screen.getByRole('heading', { level: 3, name: 'Not reached · 11' })).toBeDefined();

@@ -5286,8 +5286,13 @@ export function earlierReachLine(out: Out, groups: readonly Group[]): string {
     : `${reached} · ${filled(MW.seenBy, { count: reach.seen })}`;
 }
 
-/** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
-export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
+/** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). Mid-send it counts as Who it reached does: so far (qa3, #195148). */
+export function outLine(
+  out: Out,
+  groups: readonly Group[],
+  to: Audience = out.to,
+  soFar: number | null = null,
+): string {
   const reach = outReach(out, groups);
   const channels =
     out.change == null ? channelsOf(out.ticks).map(channelWord) : changeToldBy(out.change.channels);
@@ -5299,7 +5304,11 @@ export function outLine(out: Out, groups: readonly Group[], to: Audience = out.t
     case 'sending':
       return about(filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count }));
     case 'sent':
-      return about(filled(MW.reached, { count: reach.reached, total: reach.count }));
+      return about(
+        soFar == null
+          ? filled(MW.reached, { count: reach.reached, total: reach.count })
+          : filled(MW.reachedSoFar, { count: soFar, total: reach.count }),
+      );
     default:
       return MW.nothingWasSent;
   }
@@ -5555,7 +5564,7 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
   const line =
     outs.length > 1 && busy(last)
       ? `${MW.followUp} · ${outLine(last, groups, first.to)}`
-      : outLine(last, groups, first.to);
+      : outLine(last, groups, first.to, midSendOf(inbox, id, groups));
 
   return manyRow(
     id,
@@ -5564,6 +5573,15 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
     last.at,
     last.stage === 'failed' ? { kind: 'notyet', word: MW.notSent } : null,
   );
+}
+
+/** A message whose Who it reached is open mid-send: its count so far, as the heading reads it. */
+function midSendOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): number | null {
+  const { pane } = inbox;
+
+  return pane.kind === 'reached' && pane.of === 'new' && pane.thread === id
+    ? whoOf(inbox, 'new', id, groups).reach.reached
+    : null;
 }
 
 export function litOf(inbox: Inbox): ConvoId | null {
