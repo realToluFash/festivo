@@ -1,0 +1,59 @@
+# sc-138190 (qa3, r6): send the briefing from the phone, then read the card's result and every roster row
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: staff.roster
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: briefing.send
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: briefing.send
+- extendedWaitUntil:
+    visible:
+      id: briefing.check.go
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: r6-${TAG}-check
+- tapOn:
+    id: briefing.check.go
+- extendedWaitUntil:
+    visible:
+      id: briefing.result
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: r6-${TAG}-result
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: ".+"
+    timeout: 10000
+- takeScreenshot: r6-${TAG}-rows1
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: ".+"
+    timeout: 10000
+- takeScreenshot: r6-${TAG}-rows2
+- swipe:
+    start: 50%,75%
+    end: 50%,35%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: ".+"
+    timeout: 10000
+- takeScreenshot: r6-${TAG}-rows3
