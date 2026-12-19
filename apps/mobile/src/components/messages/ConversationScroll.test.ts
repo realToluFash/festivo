@@ -69,16 +69,18 @@ function scrollToOffset(y: number, contentHeight = 1500) {
   } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
 }
 
-function openConversation(whole: boolean, typing = false, viewport?: (height: number) => void) {
+function openConversation(
+  whole: boolean,
+  options?: Pick<Parameters<typeof ConversationScroll>[0], 'openAtReply' | 'typing' | 'viewport'>,
+) {
   native.views = 0;
   renderToStaticMarkup(
     jsx(ConversationScroll, {
       whole,
-      typing,
       header: null,
       reply: null,
       children: null,
-      ...(viewport == null ? {} : { viewport }),
+      ...options,
     }),
   );
   native.scroll.onLayout?.(layout(0, 500));
@@ -181,6 +183,32 @@ describe('ConversationScroll', () => {
     ]);
   });
 
+  it('opens a long tap conversation at the reply and keeps up with late composer layout', () => {
+    openConversation(true, { openAtReply: true });
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    expect(native.scrollTo).not.toHaveBeenCalled();
+
+    native.scroll.onContentSizeChange?.(375, 1250);
+    finishFrame();
+    scrollToOffset(0, 1250);
+    scrollToOffset(750, 1250);
+
+    native.scroll.onContentSizeChange?.(375, 1320);
+    finishFrame();
+    scrollToOffset(750, 1250);
+    scrollToOffset(0, 1250);
+    scrollToOffset(820, 1320);
+    scrollToOffset(300, 1320);
+    native.scroll.onContentSizeChange?.(375, 1400);
+    finishFrame();
+
+    expect(native.scrollTo.mock.calls).toEqual([
+      [{ y: 750, animated: false }],
+      [{ y: 820, animated: false }],
+    ]);
+  });
+
   it('keeps settling when a conversation without a reply clamps the landing offset', () => {
     openConversation(true);
     native.transcript.onLayout?.(layout(100, 1000));
@@ -228,9 +256,23 @@ describe('ConversationScroll', () => {
     });
   });
 
+  it('keeps a VoiceOver scroll before the transcript landing offset is reported', () => {
+    openConversation(true);
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    scrollToOffset(300);
+    native.transcript.onLayout?.(layout(160, 1050));
+    finishFrame();
+
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({
+      y: 600 + tokens.spaceLg,
+      animated: false,
+    });
+  });
+
   it('brings the composer foot back above the keys each time it grows while typing (sc-193359)', () => {
     const heard = vi.fn();
-    openConversation(true, true, heard);
+    openConversation(true, { typing: true, viewport: heard });
     native.transcript.onLayout?.(layout(100, 1000));
     finishFrame();
     native.composer.onLayout?.(layout(1100, 200));
@@ -256,7 +298,7 @@ describe('ConversationScroll', () => {
   });
 
   it('leaves the scroll alone when the composer grows with the keys down', () => {
-    openConversation(true, false);
+    openConversation(true, { typing: false });
     native.transcript.onLayout?.(layout(100, 1000));
     finishFrame();
     native.composer.onLayout?.(layout(1100, 400));
