@@ -1,0 +1,17 @@
+# sc-192410: the read-only member opens Alba's conversation in the change-guest fixture event, which has no Change guest action.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/19241004-0000-4000-8000-000000000001?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:19241005-0000-4000-8000-000000000001'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.guest:19241005-0000-4000-8000-000000000001'
+- extendedWaitUntil:
+    visible: 'QA fixture reply'
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: 'QA fixture reply'
+- takeScreenshot: sc192410-reader-alba
+- assertNotVisible: '{{t:eventMessages.changeGuest}}'
