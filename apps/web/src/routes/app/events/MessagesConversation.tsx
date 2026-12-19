@@ -222,7 +222,10 @@ export function ConversationPane({
     <div className="mg-in">
       <ConversationHeader
         lead={
-          <span className="mg-avatar is-44" aria-hidden="true">
+          <span
+            className={sender ? 'mg-avatar is-44' : 'mg-avatar is-44 is-unread'}
+            aria-hidden="true"
+          >
             {sender ? '?' : initials || <Glyph name="user" size={22} weight={2.1} />}
           </span>
         }
