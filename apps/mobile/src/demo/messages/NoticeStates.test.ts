@@ -452,7 +452,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       '+44 7700 900412',
     ]);
     expect(sayNotice.moveHint('+44 7700 900412', 'Abena Mensah')).toBe(
-      'Messages from +44 7700 900412, and later ones, move to Abena Mensah in this event. Their own contact details don’t change.',
+      'Existing and future messages from +44 7700 900412 will move to Abena Mensah in this event. The guest’s contact details stay the same.',
     );
   });
 
@@ -539,7 +539,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(feed.moves).toBe(false);
     expect(feed.picks.every((one) => one.line === '')).toBe(true);
     expect(words.hint).toBe(
-      'Later emails from this sender land on Camille Dubois in this event. Their own contact details don’t change.',
+      'Future emails from this sender will go to Camille Dubois’s conversation in this event. The guest’s contact details stay the same.',
     );
     expect(JSON.stringify([feed, words])).not.toMatch(/@|\+234|No email/u);
 

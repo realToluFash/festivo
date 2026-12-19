@@ -430,7 +430,7 @@ export const say = {
   couldntMatch: (address: string) =>
     `Soirely could not match ${address} to a guest. Choose the guest to answer them.`,
   matchHint: (address: string, guest: string) =>
-    `Later emails from ${address} land on ${guest} in this event. Their own contact details don’t change.`,
+    `Future emails from ${address} will go to ${guest}’s conversation in this event. The guest’s contact details stay the same.`,
   matchedLine: (guest: string, name: string, address: string) =>
     `Matched to ${guest} by ${name}. Later emails from ${address} land here.`,
   matchedSaid: (guest: string) => `Matched to ${guest}.`,
