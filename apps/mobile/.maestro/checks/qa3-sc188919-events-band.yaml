@@ -24,9 +24,12 @@ onFlowComplete:
       ASK: /api?to=offline
 - extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 90000 }
 - waitForAnimationToEnd
-- assertVisible: { text: '{{t:eventsSearch.searchOff}}', optional: true }
 - assertVisible: '${ROW}'
 - takeScreenshot: b-band
+- scrollUntilVisible: { element: { id: 'events.search' }, direction: UP, timeout: 20000 }
+- assertVisible: '{{t:eventsSearch.searchOff}}'
+- scrollUntilVisible:
+    { element: { text: '${ROW}' }, direction: DOWN, centerElement: true, timeout: 20000 }
 - runScript:
     file: ../batch/helper.js
     env:
