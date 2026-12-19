@@ -30,6 +30,7 @@ const smsFailed = (code: string): ReachLine => ({
 });
 const SMS_WAITING: ReachLine = {
   mark: 'sending',
+  waits: true,
   word: CHANNEL_WORD.sms,
   reason: sayNotice.waitingUntil(QUIET_UNTIL),
 };
