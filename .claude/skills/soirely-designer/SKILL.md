@@ -148,7 +148,7 @@ it on the owner's list to draw, which `sq web` shows with a copy button:
 
 ```sh
 sq ux to-draw sc-N <<'EOF'
-/soirely-designer Draw sc-N (<story name>) on page `<epic number> · <area>` in Soirely — Redesign 3, https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB.
+/soirely-designer Draw sc-N (<story name>) on page `<epic number> · <area>` in Soirely — Redesign 4, https://claude.ai/artifact/JgN5ZJqGmvp7rEw9Mxfqn8.
 Screens: <each screen, by artboard name>, in the four layouts.
 States: <the states the AC asks for, each named>.
 Fields: <each field and the API field that feeds it; what is required and valid>.
@@ -238,9 +238,8 @@ nor any AC feeds comes out (`SHARED.md`, **Three boards per screen**).
 
 ## 6. Publishing
 
-**Every new board goes in one artifact, Soirely — Redesign 3:
-https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB**, one page per epic. The owner set one
-artifact for every epic on 30 Oct 2026, and the work has been in this one since 8 Dec 2026. Inside an epic's page, one artboard per screen, named for what it is —
+**Every new board goes in [Soirely — Redesign 4](https://claude.ai/artifact/JgN5ZJqGmvp7rEw9Mxfqn8)**, one page per epic. The owner approved this publishing destination
+on 19 Dec 2026. Inside an epic's page, one artboard per screen, named for what it is —
 `SignIn.dc.html`, `VerifyEmail-Phone.dc.html`. Add your boards to your epic's page, and add
 the page first when the epic has none: id `e<epic number>`, name `<epic number> · <area>`,
 the area as the epic's handoff file titles it (`27 · Accounts and sign-in`).
@@ -249,14 +248,15 @@ Update it with `Artifact` using **`url` + `root` + `files`**. **Never create an 
 from `type_url`**, for any epic: a second artifact splits the design and the stories'
 links.
 
-The two before it are closed to new boards. A canvas holds 512 files at most, and a
+The three before it are closed to new boards. A canvas holds 512 files at most, and a
 publish to a full one times out:
 
+- Soirely — Redesign 3, https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB, from 8 Dec 2026. Its canvas reached the 512-file limit.
 - "Soirely Settings · Summary first", https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW, from 22 Nov 2026
 - Soirely — Redesign, https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx, from 30 Oct 2026
 
-Never draw in either. Links to them stay as they are. A board revised from one is drawn
-again in Soirely — Redesign 3, and the story's Design section then links that.
+Keep existing links to published boards. Publish revisions in Soirely — Redesign 4
+and link the revised boards in the story's Design section.
 
 Three per-epic artifacts came before those and are superseded too. They stay as they are,
 and nothing is drawn in them:

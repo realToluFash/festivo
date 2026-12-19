@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import fr from '../../i18n/locales/fr.json';
-import { piecesIn } from '../../layout/textSize.ts';
+import fr from '../i18n/locales/fr.json';
+import { piecesIn } from '../layout/textSize.ts';
+
 import { PUSH_REASON, PUSH_TITLE, pushAskSize } from './pushAskRules.ts';
 
 describe('Turn on push?’s words on an iPhone (sc-192307)', () => {
