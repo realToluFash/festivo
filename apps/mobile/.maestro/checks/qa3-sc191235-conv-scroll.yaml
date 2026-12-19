@@ -1,0 +1,94 @@
+# sc-191235: ${GUEST}'s conversation in ${EV}: where it lands on first open, three pages down to the reply, then up to the header. Needs ${EV}, ${GUEST}, ${SHOT}, ${METRO_URL}, and ${WAITFOR}: text on the landing (the 09:00 entry, in the device's time zone). ${GUEST}'s conversation must be long enough to take more than three pages at large text.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=guest:${GUEST}
+- extendedWaitUntil:
+    visible: '${WAITFOR}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-landing
+- swipe:
+    start: 50%, 75%
+    end: 50%, 30%
+    duration: 600
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-down1
+- swipe:
+    start: 50%, 75%
+    end: 50%, 30%
+    duration: 600
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-down2
+- swipe:
+    start: 50%, 75%
+    end: 50%, 30%
+    duration: 600
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-down3
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 30%
+          duration: 600
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-end
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 75%
+          duration: 600
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-up3
+- swipe:
+    start: 50%, 30%
+    end: 50%, 75%
+    duration: 600
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-up4
+- swipe:
+    start: 50%, 30%
+    end: 50%, 75%
+    duration: 600
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-up5
+- repeat:
+    times: 20
+    commands:
+      - swipe:
+          start: 50%, 15%
+          end: 50%, 90%
+          duration: 150
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.back'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-top
