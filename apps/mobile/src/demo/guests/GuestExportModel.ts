@@ -139,6 +139,14 @@ export function exportWordsIn(
   return { export: t('guestExport.export'), needsConnection: t('guestExport.needsConnection') };
 }
 
+/** Export's words in the language the Guests header is drawn in: English as written here, else the locale's (sc-3983, qa3's #194481). */
+export function exportWordsFor(
+  headerIn: 'en' | 'fr' | 'pt',
+  tIn: (lng: 'fr' | 'pt') => (key: 'guestExport.export' | 'guestExport.needsConnection') => string,
+) {
+  return headerIn === 'en' ? undefined : exportWordsIn(tIn(headerIn));
+}
+
 export const XW = {
   export: 'Export',
   title: 'Export guests',
