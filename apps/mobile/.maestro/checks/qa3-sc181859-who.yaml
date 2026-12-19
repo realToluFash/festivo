@@ -1,0 +1,30 @@
+# sc-181859 (qa3): Who it reached for the reminder of ${DAY} on ${E1} (one WhatsApp reminder still held for credits), then the demo's automaticSentWhatsApp. Needs ${E1}, ${DAY}, ${ORIENT}, ${LAYOUT}, ${METRO_URL}, signed in as the owner.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${E1}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic.${DAY}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic.${DAY}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.autoSent'
+    timeout: 15000
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.heldForCredits}}.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: sc181859-who-${LAYOUT}-${TAG}-product
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=automaticSentWhatsApp
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.heldForCredits}}.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: sc181859-who-${LAYOUT}-automaticSentWhatsApp-demo

@@ -1,0 +1,95 @@
+# sc-181859 (qa3): Reminders to answer's paid rows on four live events, scrolled to Also by WhatsApp, then the footer. Needs ${PAIDBOTH} (SMS and WhatsApp on, both figures), ${WAON} (WhatsApp on, SMS off), ${WAOFF} (WhatsApp off with a figure), ${WAZERO} (WhatsApp on, a calculated zero), ${ORIENT}, ${LAYOUT}, ${METRO_URL}, signed in as their owner.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${PAIDBOTH}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-paidBoth-product
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-paidBoth-footer-product
+- openLink: ${METRO_URL}/--/events/${WAON}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-whatsAppOn-product
+- openLink: ${METRO_URL}/--/events/${WAOFF}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-live-product
+- openLink: ${METRO_URL}/--/events/${WAZERO}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: sc181859-auto-${LAYOUT}-whatsAppNone-product

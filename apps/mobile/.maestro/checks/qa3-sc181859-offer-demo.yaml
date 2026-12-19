@@ -1,0 +1,25 @@
+# sc-181859 (qa3): the app demo's Make live offer in each WhatsApp state. Needs ${METRO_URL}, ${ORIENT}, ${LAYOUT}; no account.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOfferWhatsApp
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.whatsAppTick'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: sc181859-makelive-${LAYOUT}-makeLiveOfferWhatsApp-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmail
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.whatsAppTick'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: sc181859-makelive-${LAYOUT}-makeLiveOfferWhatsAppNoEmail-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmailEs
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.whatsAppTick'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: sc181859-makelive-${LAYOUT}-makeLiveOfferWhatsAppNoEmailEs-demo
