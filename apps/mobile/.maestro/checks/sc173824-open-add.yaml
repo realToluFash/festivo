@@ -1,9 +1,0 @@
-# sc-173824: ${EVENT}'s Guests, turned to ${ORIENT}, with Add guest open on Paste a list.
-appId: host.exp.Exponent
----
-- setOrientation: ${ORIENT}
-- openLink: ${METRO_URL}/--/events/${EVENT}?area=guests
-- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
-- tapOn: { id: 'guests.add' }
-- extendedWaitUntil: { visible: { id: 'guests.add.pasteList' }, timeout: 20000 }
-- waitForAnimationToEnd
