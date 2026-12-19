@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
@@ -80,6 +81,24 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
    */
   private var keysBackAfterTap = NEVER
 
+  /**
+   * The field the keys were up for when such a Back hid them. A picker that is a page of its window
+   * never leaves it: the tap swaps the page and the field goes, so that Back was the page's (qa2 #193740).
+   */
+  private var keysField: View? = null
+
+  private val fieldGone =
+      object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = Unit
+
+        override fun onViewDetachedFromWindow(view: View) {
+          view.removeOnAttachStateChangeListener(this)
+          if (keysField !== view) return
+          keysField = null
+          if (SystemClock.uptimeMillis() - keysBackAfterTap < LATE) backAgain()
+        }
+      }
+
   private var dialog: ComponentDialog? = null
 
   override fun onAttachedToWindow() {
@@ -117,8 +136,20 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private fun keysUp(): Boolean {
     // A leaving window's insets still show keys it has already lost with its focus.
     if (leaving) return false
-    val decor = dialog?.window?.decorView ?: return false
-    return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    val window = dialog?.window ?: return false
+    // Nor are keys up whose field has gone: they are on their way out, and the Back is the page's.
+    if (window.currentFocus?.onCheckIsTextEditor() != true) return false
+    return ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+  }
+
+  private fun holdField() {
+    keysField?.removeOnAttachStateChangeListener(fieldGone)
+    keysField = dialog?.window?.currentFocus?.also { it.addOnAttachStateChangeListener(fieldGone) }
+  }
+
+  private fun backAgain() {
+    keysBackAfterTap = NEVER
+    if (passes()) passBack() else dialog?.onBackPressedDispatcher?.onBackPressed()
   }
 
   private fun hideKeys() {
@@ -146,7 +177,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
             passBack()
           } else if (!event.isCanceled) {
             hideKeys()
-            if (event.downTime - lastTap < LATE) keysBackAfterTap = event.eventTime
+            if (event.downTime - lastTap < LATE) {
+              keysBackAfterTap = event.eventTime
+              holdField()
+            }
           }
         }
         return true

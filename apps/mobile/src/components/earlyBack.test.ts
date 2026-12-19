@@ -346,6 +346,22 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
   });
 
+  it('gives a page of its own window the Back that a tap leaving the page spent on the keys (qa2 #193740)', () => {
+    expect(module()).toMatch(/keysBackAfterTap = event\.eventTime\s*holdField\(\)/);
+    expect(module()).toMatch(
+      /onViewDetachedFromWindow[\s\S]*if \(SystemClock\.uptimeMillis\(\) - keysBackAfterTap < LATE\) backAgain\(\)/,
+    );
+    expect(module()).toMatch(
+      /if \(passes\(\)\) passBack\(\) else dialog\?\.onBackPressedDispatcher\?\.onBackPressed\(\)/,
+    );
+  });
+
+  it('reads keys whose field has gone as already going', () => {
+    expect(module()).toMatch(
+      /if \(leaving\) return false[\s\S]*if \(window\.currentFocus\?\.onCheckIsTextEditor\(\) != true\) return false/,
+    );
+  });
+
   it("asks its keys callback first on the window's Back dispatcher", () => {
     expect(module()).toMatch(
       /addCallback\(owner, passing\)\s*owner\.onBackPressedDispatcher\.addCallback\(owner, keysAway\)/,
