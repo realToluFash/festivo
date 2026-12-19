@@ -3,6 +3,8 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import en from '../i18n/locales/en.json';
+import fr from '../i18n/locales/fr.json';
 import { routes } from '../routes/index.tsx';
 import { buyerOf, moveClockOf, moveDate, moveTerms, termText } from './comparePlans.ts';
 
@@ -108,6 +110,24 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     expect(
       within(yourPlan()).getByText(
         /^Nothing was deleted\. You can still view anything that exceeds the limits of Solo/u,
+      ),
+    ).toBeDefined();
+    cleanup();
+  });
+
+  it('keeps the product’s Free wording on a downgrade to Free, apart from the paid one (#7772)', async () => {
+    await billing('?state=downgraded');
+    expect(within(yourPlan()).getByText(en.planAndBilling.compare.downgraded)).toBeDefined();
+    cleanup();
+
+    await billing('?state=downgraded&lang=fr', 'Forfait et facturation');
+    expect(screen.getByText(fr.planAndBilling.compare.downgraded)).toBeDefined();
+    cleanup();
+
+    await billing('?state=moved_down');
+    expect(
+      within(yourPlan()).getByText(
+        en.planAndBilling.compare.downgradedPaid.replace('{{plan}}', 'Solo'),
       ),
     ).toBeDefined();
     cleanup();

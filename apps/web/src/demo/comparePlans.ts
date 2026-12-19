@@ -804,7 +804,8 @@ export const COMPARE_WORDS = {
     unconfirmed: (plan: string) =>
       `We could not confirm the exact amount due today. Nothing was charged and ${ORG} stays on ${plan}. Try again or close this window and switch later.`,
     kept: (plan: string) => `Staying on ${plan}.`,
-    downgraded: (plan: string) =>
+    downgraded: 'Nothing was deleted. Everything over Free’s limits is kept and reads as it did.',
+    downgradedPaid: (plan: string) =>
       `Nothing was deleted. You can still view anything that exceeds the limits of ${plan}.`,
     yearly: (price: string, date: string) => `${price} a year, renews ${date}`,
     monthlyLine: (price: string, date: string) => `${price} a month, renews ${date}`,
@@ -994,8 +995,10 @@ export const COMPARE_WORDS = {
     unconfirmed: (plan: string) =>
       `Nous n’avons pas pu confirmer le montant exact à payer aujourd’hui. Rien n’a été débité et ${ORG} conserve le forfait ${plan}. Réessayez ou fermez cette fenêtre pour changer de forfait plus tard.`,
     kept: (plan: string) => `Vous restez sur ${plan}.`,
-    downgraded: (plan: string) =>
-      `Rien n’a été supprimé. Tout ce qui dépasse les limites de ${plan} est gardé et se lit comme avant.`,
+    downgraded:
+      'Rien n’a été supprimé. Tout ce qui dépasse les limites du forfait Gratuit est conservé et reste consultable comme avant.',
+    downgradedPaid: (plan: string) =>
+      `Rien n’a été supprimé. Tout ce qui dépasse les limites du forfait ${plan} reste consultable.`,
     yearly: (price: string, date: string) => `${price} par an, renouvelé le ${date}`,
     monthlyLine: (price: string, date: string) => `${price} par mois, renouvelé le ${date}`,
   },

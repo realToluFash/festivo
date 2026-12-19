@@ -254,12 +254,12 @@ export function PlanChange({
     if (to === 'free') {
       setPlan('free');
       setPeriod('month');
-      setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded(pw.names.free)}`);
+      setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded}`);
     } else {
       setPlan(to);
       setToday(renews);
       setRenews(renewalAfter(renews, period));
-      setSaid(`${cw.yourPlan}: ${pw.names[to]}. ${pw.downgraded(pw.names[to])}`);
+      setSaid(`${cw.yourPlan}: ${pw.names[to]}. ${pw.downgradedPaid(pw.names[to])}`);
     }
     focusLater(() => changePlan.current);
   };
@@ -291,7 +291,9 @@ export function PlanChange({
           </div>
           {onPlan != null && <OnCard>{planLine()}</OnCard>}
           {downgraded && plan !== 'confirming' && (
-            <OnCard>{pw.downgraded(pw.names[current])}</OnCard>
+            <OnCard>
+              {current === 'free' ? pw.downgraded : pw.downgradedPaid(pw.names[current])}
+            </OnCard>
           )}
           {onPlan != null && scheduled && (
             <div className="bl-inset cp-plan-inset">
