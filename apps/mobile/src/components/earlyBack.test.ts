@@ -411,7 +411,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
 
   it('hands a Back pressed hard after a tap to a screen that asks, judged as it goes down (qa2 #194674)', () => {
     expect(module()).toMatch(
-      /private fun screenAsks\(at: Long\) = asksOnKeys && at - lastTap < LATE/,
+      /private fun screenAsks\(at: Long\) = asksAfterTap\(asksOnKeys, at, lastTap\)/,
     );
     expect(module()).toMatch(
       /if \(back && pressed\) keysToScreen = keysBack && screenAsks\(event\.downTime\)/,
@@ -456,11 +456,46 @@ describe('Organisation General reads a Back pressed hard after a tap in its pick
   });
 
   it('carries the ask from the focused screen to the native view', () => {
-    expect(source('SummaryOverlays.tsx')).toMatch(/<EscapeAsBack keysBack=\{keysBack\} \/>/);
+    expect(source('SummaryOverlays.tsx')).toMatch(
+      /keysBack == null \? \(\s*children\s*\) : \(\s*<EscapeAsBack keysBack=\{keysBack\}>\{children\}<\/EscapeAsBack>/,
+    );
+    expect(source('SummaryOverlays.tsx')).toMatch(/\{keysBack == null && <EscapeAsBack \/>\}/);
     expect(source('SummaryOverlays.tsx')).toMatch(/origin=\{origin\}\s*keysBack=\{keysBack\}/);
     expect(source('EscapeAsBack.tsx')).toMatch(
       /asksOnKeys=\{keysBack\?\.asks \?\? false\}\s*onKeysBack=\{keysBack\?\.onBack\}/,
     );
+  });
+});
+
+describe('a Back pressed hard after a tap is heard before the keys take it (qa2 #194827)', () => {
+  const module = () =>
+    readFileSync(
+      join(
+        import.meta.dirname,
+        '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
+      ),
+      'utf8',
+    );
+
+  it('takes the Back ahead of the keys only when the screen asks, and keeps its release', () => {
+    expect(module()).toMatch(
+      /override fun dispatchKeyEventPreIme\(event: KeyEvent\): Boolean \{\s*if \(event\.keyCode == KeyEvent\.KEYCODE_BACK && beforeKeys\(event\)\) return backKey\?\.dispatchKeyEvent\(event\) \?: false\s*return super\.dispatchKeyEventPreIme\(event\)/,
+    );
+    expect(module()).toMatch(
+      /private fun beforeKeys\(event: KeyEvent\) =\s*backBeforeKeys\(\s*pressed = event\.action == KeyEvent\.ACTION_DOWN && event\.repeatCount == 0,\s*at = event\.downTime,\s*keysUp = keysUp\(\),\s*asks = asksOnKeys,\s*lastTap = lastTap,\s*takenToScreen = keysBack && keysToScreen,/,
+    );
+    expect(module()).toMatch(
+      /window\.callback = BackKeyBeneath\(window\.callback\)\.also \{ backKey = it \}/,
+    );
+  });
+
+  it('wraps the window round its field when the screen asks, and stays out of touch and sight otherwise', () => {
+    const view = readFileSync(join(import.meta.dirname, 'EscapeAsBack.tsx'), 'utf8');
+    expect(view).toMatch(/return children \?\? null;/);
+    expect(view).toMatch(
+      /if \(children != null\) \{\s*return \(\s*<EscapeAsBackView\s*style=\{StyleSheet\.absoluteFill\}\s*collapsable=\{false\}\s*backBeneath/,
+    );
+    expect(view).toMatch(/style=\{styles\.none\}\s*collapsable=\{false\}\s*pointerEvents="none"/);
   });
 });
 

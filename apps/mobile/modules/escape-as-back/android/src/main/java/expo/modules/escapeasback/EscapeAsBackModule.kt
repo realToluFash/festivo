@@ -65,7 +65,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   /** Judged as the Back goes down: the tap's swap can end `asksOnKeys` while the Back is held. */
   private var keysToScreen = false
 
-  private fun screenAsks(at: Long) = asksOnKeys && at - lastTap < LATE
+  private fun screenAsks(at: Long) = asksAfterTap(asksOnKeys, at, lastTap)
 
   private fun askScreen() {
     hideKeys()
@@ -74,6 +74,28 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun passes() = backBeneath || leaving
+
+  private var backKey: BackKeyBeneath? = null
+
+  /**
+   * While the keys show they take Back before the window hears it, and spend it on hiding themselves: one
+   * pressed hard after a tap that left the picker was lost (qa2 #194827). Wrapped round the field, this view
+   * hears that Back first.
+   */
+  override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
+    if (event.keyCode == KeyEvent.KEYCODE_BACK && beforeKeys(event)) return backKey?.dispatchKeyEvent(event) ?: false
+    return super.dispatchKeyEventPreIme(event)
+  }
+
+  private fun beforeKeys(event: KeyEvent) =
+      backBeforeKeys(
+          pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0,
+          at = event.downTime,
+          keysUp = keysUp(),
+          asks = asksOnKeys,
+          lastTap = lastTap,
+          takenToScreen = keysBack && keysToScreen,
+      )
 
   private val passing =
       object : OnBackPressedCallback(false) {
@@ -184,7 +206,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     owner.onBackPressedDispatcher.addCallback(owner, keysAway)
     val window = owner.window ?: return
     // React Native's key listener answers Back's key before any dispatcher callback is asked.
-    window.callback = BackKeyBeneath(window.callback)
+    window.callback = BackKeyBeneath(window.callback).also { backKey = it }
     passThrough()
   }
 
@@ -297,7 +319,6 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private companion object {
     const val NEVER = Long.MIN_VALUE / 2
-    const val LATE = 1000L
     const val SETTLE = 200L
   }
 }

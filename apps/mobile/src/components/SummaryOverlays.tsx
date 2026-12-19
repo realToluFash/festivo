@@ -180,10 +180,14 @@ function Window({
       {Platform.OS === 'android' && <SilentWindowName />}
       <WindowArriving.Provider value={windowArrival(slidesIn, arriving)}>
         <OwnWindowOrigin arrived={shown && !arriving} originRef={origin}>
-          {children}
+          {keysBack == null ? (
+            children
+          ) : (
+            <EscapeAsBack keysBack={keysBack}>{children}</EscapeAsBack>
+          )}
         </OwnWindowOrigin>
       </WindowArriving.Provider>
-      <EscapeAsBack keysBack={keysBack} />
+      {keysBack == null && <EscapeAsBack />}
     </Modal>
   );
 }
