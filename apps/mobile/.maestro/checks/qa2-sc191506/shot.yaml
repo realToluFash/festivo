@@ -1,0 +1,5 @@
+# A shot named NAME and the ms since the tap.
+appId: host.exp.Exponent
+---
+- evalScript: ${output.ms = Date.now() - output.t0}
+- runScript: { file: ../../batch/helper.js, env: { ASK: '/shot?name=${NAME}-${output.ms}ms' } }

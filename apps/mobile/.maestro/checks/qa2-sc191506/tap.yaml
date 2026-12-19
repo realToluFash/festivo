@@ -1,0 +1,4 @@
+appId: host.exp.Exponent
+---
+- evalScript: ${output.t0 = Date.now()}
+- tapOn: { id: "${KIND == 'leave' ? 'organisation.ownership.leave' : 'members.remove'}", waitToSettleTimeoutMs: 300 }

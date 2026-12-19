@@ -1,0 +1,13 @@
+# sc-191506 (qa2): the product's checking row and failed Ask with the band, to set beside the demo. Vars: KIND, MID, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+---
+- setOrientation: ${ORIENT}
+- runFlow: qa2-sc191506/arrive.yaml
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- runFlow: qa2-sc191506/tap.yaml
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: checking } }
+- extendedWaitUntil: { visible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: failed } }

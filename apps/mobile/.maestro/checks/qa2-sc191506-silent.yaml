@@ -1,0 +1,15 @@
+# sc-191506 (qa2): Try again with the API still silent fails again at 20 s from the retry tap. Vars: KIND, MID, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+---
+- setOrientation: ${ORIENT}
+- runFlow: qa2-sc191506/arrive.yaml
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- runFlow: qa2-sc191506/tap.yaml
+- extendedWaitUntil: { visible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }, timeout: 40000 }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: a-failed } }
+- evalScript: ${output.t0 = Date.now()}
+- tapOn: { id: "${KIND == 'leave' ? 'organisation.leave.tryAgain' : 'members.remove.ask.tryAgain'}", waitToSettleTimeoutMs: 300 }
+- extendedWaitUntil: { visible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }, timeout: 40000 }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: d-retry-failed } }

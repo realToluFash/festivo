@@ -1,0 +1,16 @@
+# Leave (KIND=leave, as the member) or Remove (KIND=remove, as the owner, MID the member's row), fully visible.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when: { true: "${KIND == 'leave'}" }
+    commands:
+      - openLink: ${METRO_URL}/--/settings/organisation
+      - scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, direction: DOWN, centerElement: true, timeout: 30000 }
+- runFlow:
+    when: { true: "${KIND == 'remove'}" }
+    commands:
+      - openLink: ${METRO_URL}/--/settings/members
+      - scrollUntilVisible: { element: { id: 'members.row.${MID}' }, direction: DOWN, timeout: 30000 }
+      - tapOn: { id: 'members.row.${MID}' }
+      - scrollUntilVisible: { element: { id: 'members.remove' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- waitForAnimationToEnd

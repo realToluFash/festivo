@@ -1,0 +1,29 @@
+# sc-191506 (qa2): leaving the screen while it checks, past 20 s: no Ask there, nor on return. Vars: KIND, MID, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+---
+- setOrientation: ${ORIENT}
+- runFlow: qa2-sc191506/arrive.yaml
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- runFlow: qa2-sc191506/tap.yaml
+- assertVisible: { text: '(?:{{t:handover.checkingYou}}|{{t:handover.checking}})' }
+- back
+- waitForAnimationToEnd
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: a-away } }
+- runScript: { file: qa2-sc191506/wait.js, env: { UNTIL: '30000' } }
+- assertNotVisible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }
+- assertNotVisible: { text: '(?:{{t:handover.checkingYou}}|{{t:handover.checking}})' }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: b-away-30s } }
+- runFlow:
+    when: { true: "${KIND == 'leave'}" }
+    commands:
+      - tapOn: { id: 'settings.organisation', optional: true }
+- runFlow:
+    when: { true: "${KIND == 'remove'}" }
+    commands:
+      - tapOn: { id: 'members.row.${MID}' }
+- waitForAnimationToEnd
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: c-returned } }
+- assertNotVisible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }
+- assertNotVisible: { text: '(?:{{t:handover.checkingYou}}|{{t:handover.checking}})' }

@@ -1,0 +1,43 @@
+# sc-191506 (qa2): the API paused, the check fails at 20 s with the band; again with the band up; extra taps; Stay; a late answer; Try again answered. Vars: KIND, MID, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+---
+- setOrientation: ${ORIENT}
+- runFlow: qa2-sc191506/arrive.yaml
+- evalScript: ${output.t0 = Date.now()}
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: a-loaded } }
+# A minute between the load and the tap, so the band's time can only be the load's.
+- runScript: { file: qa2-sc191506/wait.js, env: { UNTIL: '62000' } }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- runFlow: qa2-sc191506/tap.yaml
+- extendedWaitUntil: { visible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }, timeout: 40000 }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: d-failed } }
+- assertNotVisible: { text: '(?:{{t:handover.checkingYou}}|{{t:handover.checking}})' }
+# Stay closes it and starts nothing.
+- tapOn: { id: "${KIND == 'leave' ? 'organisation.leave.stay' : 'members.remove.keep'}" }
+- waitForAnimationToEnd
+- assertNotVisible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }
+- assertNotVisible: { text: '(?:{{t:handover.checkingYou}}|{{t:handover.checking}})' }
+- assertVisible: { id: 'offline.band' }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: e-stayed } }
+# The band already up: tap, tap again at 5 s, one Ask at 20 s from the first.
+- runScript: { file: qa2-sc191506/wait.js, env: { UNTIL: '62000' } }
+- runFlow: qa2-sc191506/tap.yaml
+- runScript: { file: qa2-sc191506/wait.js, env: { UNTIL: '5000' } }
+- tapOn: { id: "${KIND == 'leave' ? 'organisation.ownership.leave' : 'members.remove'}", waitToSettleTimeoutMs: 300 }
+- tapOn: { id: "${KIND == 'leave' ? 'organisation.ownership.leave' : 'members.remove'}", waitToSettleTimeoutMs: 300 }
+- extendedWaitUntil: { visible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }, timeout: 40000 }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: g-band-failed } }
+# A late answer to the expired check leaves the failed Ask.
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- runScript: { file: qa2-sc191506/wait.js, env: { UNTIL: '45000' } }
+- assertVisible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }
+- assertNotVisible: { text: '(?:{{t:handover.youLead_one}}|{{t:handover.leads_one}})' }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: h-late-answer } }
+# Try again, answered: the complete Ask.
+- evalScript: ${output.t0 = Date.now()}
+- tapOn: { id: "${KIND == 'leave' ? 'organisation.leave.tryAgain' : 'members.remove.ask.tryAgain'}", waitToSettleTimeoutMs: 300 }
+- extendedWaitUntil: { visible: { text: '(?:{{t:handover.youLead_one}}|{{t:handover.leads_one}})' }, timeout: 25000 }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: i-retry-complete } }
+- tapOn: { id: "${KIND == 'leave' ? 'organisation.leave.stay' : 'members.remove.keep'}" }

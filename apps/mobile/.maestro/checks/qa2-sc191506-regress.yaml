@@ -1,0 +1,17 @@
+# sc-191506 (qa2): answered in time opens the complete Ask, no band; a connection cut fails at once. Vars: KIND, MID, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+---
+- setOrientation: ${ORIENT}
+- runFlow: qa2-sc191506/arrive.yaml
+- runFlow: qa2-sc191506/tap.yaml
+- extendedWaitUntil: { visible: { text: '(?:{{t:handover.youLead_one}}|{{t:handover.leads_one}})' }, timeout: 20000 }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: a-complete } }
+- assertNotVisible: { id: 'offline.band' }
+- tapOn: { id: "${KIND == 'leave' ? 'organisation.leave.stay' : 'members.remove.keep'}" }
+- waitForAnimationToEnd
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=stopped' } }
+- runFlow: qa2-sc191506/tap.yaml
+- extendedWaitUntil: { visible: { text: '(?:{{t:handover.notLoadedYou}}|{{t:handover.notLoaded}})' }, timeout: 20000 }
+- runFlow: { file: qa2-sc191506/shot.yaml, env: { NAME: b-cut-failed } }
