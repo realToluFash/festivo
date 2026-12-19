@@ -662,6 +662,11 @@ export function MatchPicker({
           ))}
         </View>
       )}
+      {words.number != null && (
+        <Text size={14} weight="medium" style={[styles.secondary, styles.line14]}>
+          {words.number}
+        </Text>
+      )}
       <SearchField
         ref={searchRef}
         typed={search}

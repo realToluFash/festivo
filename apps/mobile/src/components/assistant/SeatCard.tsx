@@ -9,7 +9,7 @@ import {
 } from '@soirely/domain';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { seatReceiptWords } from '../../kit/seatCardActs.ts';
@@ -31,7 +31,6 @@ import {
 import type { SeatingAssist, HeldSeatCard, SeatCardActs } from './useSeatProposal.ts';
 
 const BAR_TEXT_CAP = 2;
-/** At 600 pt and wider, both tablet layouts and the 372 pt panel among them, Accept all and Discard sit side by side at 44 pt; narrower, they stack full width at 48. */
 const SIDE_BY_SIDE_FROM = 600;
 const STACKED_HEIGHT = 48;
 
@@ -233,8 +232,9 @@ export function SeatCardView({
   acts: SeatCardActs;
 }) {
   const { t } = useTranslation();
-  const { width } = useWindowDimensions();
-  const wide = width >= SIDE_BY_SIDE_FROM;
+  const [cardWidth, setCardWidth] = useState(0);
+  const atAccessibilitySize = useAccessibilitySizes();
+  const wide = cardWidth >= SIDE_BY_SIDE_FROM && !atAccessibilitySize;
   const locale = dateLocale();
 
   if (card.ended)
@@ -254,7 +254,11 @@ export function SeatCardView({
 
   return (
     <View style={styles.answer}>
-      <View style={styles.card} testID="seat.card">
+      <View
+        style={styles.card}
+        onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)}
+        testID="seat.card"
+      >
         <View style={styles.cardTop}>
           <Text
             size={17}

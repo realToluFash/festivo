@@ -73,6 +73,7 @@ import {
   addressesHidden,
   languageOf,
   markOf,
+  movedNumberOf,
   movesSenders,
   noticeCaseOf,
   notSentWhy,
@@ -381,6 +382,7 @@ function GuestThread({
   const toldBy = guest?.toldBy ?? 'email';
   const stop = useStopWriting(id, state);
   const moving = movesSenders(kase);
+  const moved = movedNumberOf(kase);
   const doneFail = useFailOnce(state, 'done');
   const waitFail = useFailOnce(state, 'waiting');
   const pickFail = useFailOnce(state, match == null ? 'choose' : 'change');
@@ -646,6 +648,7 @@ function GuestThread({
                 first: { query: 'Mensah', picked: name },
                 hinted: false,
                 senders: kase?.senders ?? [],
+                ...(moved == null ? {} : { number: moved }),
               })}
           failed={
             pickFail.failed == null
