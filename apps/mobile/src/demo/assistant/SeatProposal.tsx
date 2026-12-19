@@ -29,9 +29,8 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { costLine } from '../enquiries/AssistantDraftModel.ts';
 import type { BesideBackStatus } from '../events/EventFrame.tsx';
-import type { Party } from '../seating/SeatingSample.ts';
-import { planningOf } from '../seating/SeatingStart.ts';
 import { StateMark } from '../seating/SeatingParts.tsx';
+import { type Held, type Said, type Seated, opened, step } from './seatHeld.ts';
 import { useAssistant } from './AssistantState.tsx';
 import { AA, workingLine } from './assistantModel.ts';
 import {
@@ -41,7 +40,6 @@ import {
   LEFT_OUT,
   LEFT_OUT_FR,
   SP_FR,
-  type ReceiptWords,
   type Mark,
   type Offer,
   type Plan,
@@ -49,14 +47,11 @@ import {
   SP,
   sideBySide,
   type SeatStart,
-  accept,
   acceptable,
   chipWords,
   chipsOf,
-  colleagueSeats,
   comingWithout,
   discard,
-  endedByAuto,
   liveMarks,
   lookedAt,
   namesOf,
@@ -66,27 +61,15 @@ import {
   planLine,
   proposalFor,
   seatAsked,
-  seatedOn,
   undone,
 } from './seatProposal.ts';
+
+export type { Said, Seated };
 
 const LOCALE = 'en-GB';
 const ANSWER_AFTER_S = 4;
 /** The closed bar's words grow to twice their size and no further, as the app's other words over a screen (sc-147449, QA #178116). */
 const BAR_TEXT_CAP = 2;
-
-/** Seats that stand on the plan: the card's accepted rows, or a colleague's, each undone as one. */
-export interface Seated {
-  key: string;
-  marks: readonly Mark[];
-  parties: readonly Party[];
-}
-
-export interface Said {
-  words: string;
-  key: string | null;
-  tables: readonly string[];
-}
 
 export interface SeatAssist {
   start: SeatStart;
@@ -120,89 +103,6 @@ const SeatAt = createContext<SeatAssist | null>(null);
 
 export function useSeatAssist(): SeatAssist | null {
   return useContext(SeatAt);
-}
-
-interface Held {
-  plan: Plan;
-  card: Card | null;
-  seated: Seated[];
-  said: Said | null;
-  autoProposal: boolean;
-  serial: number;
-}
-
-const partiesOf = (plan: Plan, marks: readonly Mark[]): Party[] =>
-  plan.tray.filter((party) => marks.some((mark) => mark.party === party.id));
-
-function opened(start: SeatStart): Held {
-  const m = planningOf(start.seating, 'landscape');
-  let held: Held = {
-    plan: { items: m.items, tray: m.tray },
-    card: null,
-    seated: [],
-    said: null,
-    autoProposal: start.autoProposal,
-    serial: 0,
-  };
-  if (start.chip != null) {
-    const card = proposalFor(held.plan, start.chip, start.over);
-    held = {
-      ...held,
-      card: start.fr ? { ...card, leftOut: [{ party: 'kwame', reason: 'outOfReach' }] } : card,
-    };
-  }
-  for (const then of start.then) held = step(held, then, start.fr ? SP_FR : SP);
-  return held;
-}
-
-function step(held: Held, then: SeatStart['then'][number], said: ReceiptWords = SP): Held {
-  const serial = held.serial + 1;
-  if (then.kind === 'colleague') {
-    const marks = colleagueSeats(held.plan, then.at);
-    return {
-      ...held,
-      plan: seatedOn(held.plan, marks),
-      seated: [
-        ...held.seated,
-        { key: `colleague-${serial}`, marks, parties: partiesOf(held.plan, marks) },
-      ],
-      serial,
-    };
-  }
-  if (then.kind === 'auto')
-    return {
-      ...held,
-      card: endedByAuto(held.plan, held.card),
-      autoProposal: true,
-      said: null,
-      serial,
-    };
-  if (held.card == null) return held;
-  if (then.kind === 'discard') {
-    const gone = discard(held.plan, held.card, then.table);
-    return gone == null ? held : { ...held, card: gone.card, said: null, serial };
-  }
-  const done = accept(held.plan, held.card, then.table, said);
-  if (done == null) return held;
-  const key = `card-${serial}`;
-  const tables = done.card.rows
-    .filter(
-      (row) =>
-        row.at === 'accepted' &&
-        held.card?.rows.find((r) => r.table === row.table)?.at === 'pending',
-    )
-    .map((row) => row.table);
-  return {
-    ...held,
-    card: done.card,
-    plan: seatedOn(held.plan, done.seat),
-    seated:
-      done.seat.length === 0
-        ? held.seated
-        : [...held.seated, { key, marks: done.seat, parties: partiesOf(held.plan, done.seat) }],
-    said: { words: done.words, key: done.seat.length === 0 ? null : key, tables },
-    serial,
-  };
 }
 
 /** Held above the event's areas with sc-3983's conversation, so closing the sheet, turning the tablet and moving between areas keep the card and its chairs. */

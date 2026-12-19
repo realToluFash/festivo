@@ -7,6 +7,7 @@ import { type Action, reduce } from '../seating/SeatingActs.ts';
 import { type Seating, chairWord } from '../seating/SeatingModel.ts';
 import { sampleItems, sampleTray } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
+import { opened } from './seatHeld.ts';
 import {
   LEFT_OUT_FR,
   type Plan,
@@ -434,6 +435,22 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(discard(plan(), proposalFor(plan(), 'everyone'), 't4', SP_FR)?.words).toBe(
       row('discardedRow_other', 2),
     );
+  });
+
+  it('keeps the card’s own discard line in fr when its Écarter is pressed (#7793)', () => {
+    const closed = seatStart('seatClosedFr');
+    const all = opened({ ...closed, then: [{ kind: 'discard', table: null }] });
+    expect(all.card?.said).toBe(SP_FR.discardedCard(9));
+    const rest = opened({
+      ...closed,
+      then: [
+        { kind: 'accept', table: 't8' },
+        { kind: 'discard', table: null },
+      ],
+    });
+    expect(rest.card?.said).toBe(SP_FR.discardedAll(9 - (rest.seated[0]?.marks.length ?? 0)));
+    const en = opened({ ...seatStart('seatClosed'), then: [{ kind: 'discard', table: null }] });
+    expect(en.card?.said).toBe(SP.discardedCard(9));
   });
 
   it('stacks the bar from the accessibility sizes, Review full width, its words capped at twice', () => {
