@@ -1,0 +1,23 @@
+# sc-193351 regression: a cold load of ${EV}'s Messages with the API unreachable shows the list's retry (messages.reload); once the API answers again, the retry loads ${FIRST}'s row. The failure proxy (`qa-env proxy start`, then restart the bundler) drops requests while the list loads. Needs ${PROXY_URL}, ${METRO_URL}, ${EV}, ${FIRST}.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/off')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible: '{{t:eventNav.messages}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/drop')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: {id: 'messages.reload'}
+    timeout: 60000
+    optional: true
+- takeScreenshot: cold-retry-failed
+- evalScript: ${http.get(PROXY_URL + '/__qa/mode/off')}
+- tapOn:
+    id: 'messages.reload'
+- extendedWaitUntil:
+    visible: '${FIRST}.*'
+    timeout: 30000
+- takeScreenshot: cold-retry-reloaded

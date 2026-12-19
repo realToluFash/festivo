@@ -1,0 +1,40 @@
+# sc-193351: ${EV}'s Messages list with unmatched senders. Shoot the list top, scroll ${TOSENDER} short scrolls to ${SENDER}'s row, shoot it, open it with one tap and shoot the conversation, then return with Messages. Needs ${EV}, ${SENDER}, ${TOSENDER}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '{{t:eventNav.messages}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: sender-list-top
+- repeat:
+    times: ${TOSENDER}
+    commands:
+      - swipe:
+          start: 50%, 60%
+          end: 50%, 30%
+          duration: 800
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*${SENDER}.*'
+    timeout: 10000
+- takeScreenshot: sender-row
+- tapOn: '.*${SENDER}.*'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.conversation.back'
+    direction: UP
+    timeout: 30000
+- extendedWaitUntil:
+    visible: {id: 'messages.conversation.back'}
+    timeout: 10000
+- takeScreenshot: sender-open
+- tapOn:
+    id: 'messages.conversation.back'
+- extendedWaitUntil:
+    visible: '.*${SENDER}.*'
+    timeout: 10000
+- takeScreenshot: sender-back
