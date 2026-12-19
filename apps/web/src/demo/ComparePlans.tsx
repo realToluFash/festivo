@@ -14,7 +14,7 @@ import {
   RECHECK_DRIFT,
   type TermChange,
   cutoffText,
-  moveDate,
+  movesOn,
   moveTerms,
   termText,
   termsChanged,
@@ -615,7 +615,7 @@ export function PlanAsk({
   const target = kind === 'cancel' ? 'free' : to;
   const enterprise = catalogue.enterprise;
   const onPlan = catalogue[current];
-  const end = target === 'solo' ? moveDate(ends, locale, clock) : houseDate(ends, locale);
+  const end = movesOn(current, target, ends, locale, clock);
 
   if (kind === 'upgrade') {
     return (
