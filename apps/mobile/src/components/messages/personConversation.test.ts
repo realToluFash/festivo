@@ -24,7 +24,7 @@ describe('person conversations', () => {
     );
   });
 
-  it('stacks guest rows with the full name, a two-line preview and the usual timestamp below', () => {
+  it('stacks guest and sender rows with a whole title, a two-line preview and the timestamp below', () => {
     const page = readFileSync(new URL('./EventMessages.tsx', import.meta.url), 'utf8');
     const row = readFileSync(new URL('./ConversationListRow.tsx', import.meta.url), 'utf8');
     const personItem = page.slice(
@@ -32,8 +32,9 @@ describe('person conversations', () => {
       page.indexOf('const sectionOf ='),
     );
 
-    expect(personItem).toContain("const stacked = composerInList && row.kind === 'guest';");
-    expect(personItem).toMatch(/<ConversationListRow\s+title=\{title\}\s+stacked=\{stacked\}/u);
+    expect(personItem).toMatch(
+      /<ConversationListRow\s+title=\{title\}\s+titleMayBeAddress=\{composerInList && row\.kind === 'sender'\}\s+stacked=\{composerInList\}/u,
+    );
     expect(personItem).toContain('time={rowWhen(row.at, now, locale, zone)}');
     expect(row).toContain(
       'if (!stacked) return <Row {...row} titleLines={1} line={line} value={time} />;',

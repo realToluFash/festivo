@@ -2848,7 +2848,6 @@ export function EventMessages({
   const personRows = inbox.filter((row) => row.kind !== 'message');
   const personItem = (row: (typeof personRows)[number]) => {
     const { title, line, tag } = personRowWords(row, t);
-    const stacked = composerInList && row.kind === 'guest';
     const selected = !phone && open?.kind === 'person' && open.key === row.key;
     return {
       key: row.key,
@@ -2857,7 +2856,8 @@ export function EventMessages({
       row: (
         <ConversationListRow
           title={title}
-          stacked={stacked}
+          titleMayBeAddress={composerInList && row.kind === 'sender'}
+          stacked={composerInList}
           weight={row.section === 'needsYou' ? 'semibold' : 'medium'}
           line={line}
           lead={
