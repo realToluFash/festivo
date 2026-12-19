@@ -1,0 +1,44 @@
+# sc-3978: GUEST's conversation in EV's Messages beside the app demo's evt-wed-4 STATE, in portrait and landscape, for side-by-side pairs. Needs ${EXPECT}, ${DEMOEXPECT}, ${EV}, ${GUEST}, ${STATE}, ${TAG}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- waitForAnimationToEnd:
+    timeout: 5000
+- repeat:
+    times: 6
+    while:
+      notVisible: '${GUEST}.*'
+    commands:
+      - swipe:
+          start: 30%, 80%
+          end: 30%, 35%
+          duration: 600
+- tapOn: '${GUEST}.*'
+- extendedWaitUntil:
+    visible: '${EXPECT}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: conv-tabup-${TAG}-product
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: '${EXPECT}'
+    timeout: 15000
+- takeScreenshot: conv-tabside-${TAG}-product
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible: '${DEMOEXPECT}'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: conv-tabside-${TAG}-demo
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: '${DEMOEXPECT}'
+    timeout: 15000
+- takeScreenshot: conv-tabup-${TAG}-demo
