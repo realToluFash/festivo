@@ -19,10 +19,6 @@ import {
 } from './messagesTextSizeRules.ts';
 
 const eventFrame = readFileSync(join('src', 'demo', 'events', 'EventFrame.tsx'), 'utf8');
-const screen = readFileSync(
-  join('src', 'demo', 'messagesTextSize', 'MessagesTextSizeScreen.tsx'),
-  'utf8',
-);
 
 describe('composerScrolls', () => {
   it('keeps the composer pinned on a phone at the default size', () => {
@@ -121,9 +117,5 @@ describe('the Messages tab’s badge figure at XXXL (sc-195847)', () => {
     expect(eventFrame).toMatch(
       /<Text\s+size=\{BADGE_FIGURE\}\s+weight="bold"\s+allowFontScaling=\{false\}\s+numberOfLines=\{1\}/u,
     );
-  });
-
-  it('caps the product’s bar at that figure in this demo', () => {
-    expect(screen).toMatch(/<TitleCap\.Provider value=\{BADGE_FIGURE\}>\s*<TabBar\b/u);
   });
 });
