@@ -7,7 +7,6 @@ import {
   type SeatingPlan,
 } from '@soirely/api-client';
 import {
-  type ComponentType,
   type ReactNode,
   type Ref,
   act,
@@ -120,6 +119,7 @@ vi.mock('../../offline.ts', () => {
 
   return {
     useOffline: () => ({ ...still, stale: seen.stale }),
+    useHandOffline: () => undefined,
     usePullToRefresh: () => ({}),
   };
 });
@@ -315,11 +315,12 @@ const render = async () => {
   drawn.clear();
   await act(async () => {
     root.render(
-      createElement(EventSeating as ComponentType<Record<string, unknown>>, {
+      createElement(EventSeating, {
         event,
         titleRef: { current: null },
         opens,
         onOpened: () => undefined,
+        onOffline: () => undefined,
       }),
     );
   });

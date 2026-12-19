@@ -67,7 +67,7 @@ import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
 import { afterFailedRead, keepPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';
-import { useOffline, usePullToRefresh } from '../../offline.ts';
+import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
@@ -155,6 +155,7 @@ export function EventSeating({
   titleRef,
   opens,
   onOpened,
+  onOffline,
   refreshStatus,
   switched = null,
 }: {
@@ -164,6 +165,7 @@ export function EventSeating({
   titleRef: RefObject<TextHandle | null>;
   opens: SeatingOpens | null;
   onOpened: () => void;
+  onOffline: (offline: ScreenOffline) => void;
   refreshStatus?: ReactNode;
   /** Now working in ‹name›. under the title, once a link from another organisation moved the account here (sc-133431). */
   switched?: ReactNode;
@@ -204,6 +206,7 @@ export function EventSeating({
     focusTitle: () => undefined,
   });
   const pull = usePullToRefresh(refreshing, stale?.retry ?? freshen);
+  useHandOffline(onOffline, { stale, refreshing });
   const offline = stale != null;
   const editable = manages && !offline;
   const asOf = useOfflineAsOf(stale?.at ?? null);
