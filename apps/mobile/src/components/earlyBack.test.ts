@@ -411,7 +411,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
 
   it('hands a Back pressed hard after a tap to a screen that asks, judged as it goes down (qa2 #194674)', () => {
     expect(module()).toMatch(
-      /private fun screenAsks\(at: Long\) = asksOnKeys && at - lastTap < LATE/,
+      /private fun screenAsks\(at: Long\) = asksAfterTap\(asksOnKeys, at, lastTap\)/,
     );
     expect(module()).toMatch(
       /if \(back && pressed\) keysToScreen = keysBack && screenAsks\(event\.downTime\)/,
@@ -482,7 +482,7 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
       /override fun dispatchKeyEventPreIme\(event: KeyEvent\): Boolean \{\s*if \(event\.keyCode == KeyEvent\.KEYCODE_BACK && beforeKeys\(event\)\) return backKey\?\.dispatchKeyEvent\(event\) \?: false\s*return super\.dispatchKeyEventPreIme\(event\)/,
     );
     expect(module()).toMatch(
-      /private fun beforeKeys\(event: KeyEvent\): Boolean \{\s*if \(keysBack && keysToScreen\) return true\s*return event\.action == KeyEvent\.ACTION_DOWN && event\.repeatCount == 0 && keysUp\(\) && screenAsks\(event\.downTime\)/,
+      /private fun beforeKeys\(event: KeyEvent\) =\s*backBeforeKeys\(\s*pressed = event\.action == KeyEvent\.ACTION_DOWN && event\.repeatCount == 0,\s*at = event\.downTime,\s*keysUp = keysUp\(\),\s*asks = asksOnKeys,\s*lastTap = lastTap,\s*takenToScreen = keysBack && keysToScreen,/,
     );
     expect(module()).toMatch(
       /window\.callback = BackKeyBeneath\(window\.callback\)\.also \{ backKey = it \}/,

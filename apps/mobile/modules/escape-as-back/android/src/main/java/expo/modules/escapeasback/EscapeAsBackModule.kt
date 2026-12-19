@@ -65,7 +65,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   /** Judged as the Back goes down: the tap's swap can end `asksOnKeys` while the Back is held. */
   private var keysToScreen = false
 
-  private fun screenAsks(at: Long) = asksOnKeys && at - lastTap < LATE
+  private fun screenAsks(at: Long) = asksAfterTap(asksOnKeys, at, lastTap)
 
   private fun askScreen() {
     hideKeys()
@@ -87,10 +87,15 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     return super.dispatchKeyEventPreIme(event)
   }
 
-  private fun beforeKeys(event: KeyEvent): Boolean {
-    if (keysBack && keysToScreen) return true
-    return event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && keysUp() && screenAsks(event.downTime)
-  }
+  private fun beforeKeys(event: KeyEvent) =
+      backBeforeKeys(
+          pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0,
+          at = event.downTime,
+          keysUp = keysUp(),
+          asks = asksOnKeys,
+          lastTap = lastTap,
+          takenToScreen = keysBack && keysToScreen,
+      )
 
   private val passing =
       object : OnBackPressedCallback(false) {
@@ -314,7 +319,6 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private companion object {
     const val NEVER = Long.MIN_VALUE / 2
-    const val LATE = 1000L
     const val SETTLE = 200L
   }
 }
