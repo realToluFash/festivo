@@ -3,7 +3,7 @@ appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 4000, optional: true }
-- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn\&briefing=resendWaits
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&briefing=resendWaits
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 4000, optional: true }
 - runFlow: ../developer-menu-close.yaml
 - extendedWaitUntil:
