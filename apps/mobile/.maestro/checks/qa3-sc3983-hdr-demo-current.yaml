@@ -1,0 +1,76 @@
+# sc-3983: the app's demo of the phone's closed Guests and Seating with Back on the current route (‹ Overview / ‹ Aperçu, else ‹ Back / ‹ Retour), en and fr, and Seating's Refreshing… from the demo's Refresh Seating.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant?state=closedOverview
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: demo-cur-guests-en
+- openLink: ${METRO_URL}/--/demo/assistant?state=closedOverviewFr
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: demo-cur-guests-fr
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosedOverview
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: demo-cur-seating-en
+- scrollUntilVisible:
+    element:
+      id: seat.demo.refresh
+    timeout: 15000
+- tapOn:
+    id: seat.demo.refresh
+- extendedWaitUntil:
+    visible:
+      id: "seat\\.demo\\.refreshing\\..*"
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: assistant.button
+    direction: UP
+    timeout: 5000
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: demo-cur-seating-en-refreshing
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosedOverviewFr
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: demo-cur-seating-fr
+- scrollUntilVisible:
+    element:
+      id: seat.demo.refresh
+    timeout: 15000
+- tapOn:
+    id: seat.demo.refresh
+- extendedWaitUntil:
+    visible:
+      id: "seat\\.demo\\.refreshing\\..*"
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: assistant.button
+    direction: UP
+    timeout: 5000
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: demo-cur-seating-fr-refreshing
