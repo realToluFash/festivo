@@ -1,0 +1,31 @@
+# sc-138190 (qa3, r7): the check before sending on a phone, top and foot, for whoever is signed in. Needs EVENT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.send'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'briefing\.send'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.check\.go'
+    timeout: 20000
+- takeScreenshot: r7-check
+- swipe:
+    start: 50%,80%
+    end: 50%,30%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r7-check-foot

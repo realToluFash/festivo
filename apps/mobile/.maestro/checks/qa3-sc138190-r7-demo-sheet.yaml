@@ -1,0 +1,21 @@
+# sc-138190 (qa3, r7): a demo briefing= state on a phone, top and scrolled. STATE given.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&briefing=${STATE}
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil:
+    visible:
+      id: briefing.sheet
+    timeout: 10000
+- takeScreenshot: r7-demo-${STATE}
+- swipe:
+    start: 50%,80%
+    end: 50%,30%
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: briefing.sheet
+    timeout: 10000
+- takeScreenshot: r7-demo-${STATE}-foot
