@@ -1,0 +1,30 @@
+# sc-34107 (qa3): offline replay of a refused Carry on. The waiter's Next with their paused tray ${TRAY}; the shell stops Mercure after the before shot, the app goes offline, the lead gives the tray to ${TO} through the API, the waiter taps Carry on (queued), the shell starts Mercure after the queued shot, and the replay is refused: the Not sent card must show. Needs ${METRO_URL}, ${API_URL}, ${EV}, ${TRAY}, ${TO}, ${WAITER}, ${TOKEN}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- scrollUntilVisible:
+    { element: { id: 'next.carryOn' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'next.carryOn' }
+- takeScreenshot: replay-before-product
+- extendedWaitUntil:
+    { visible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*', timeout: 75000 }
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: replay-offline-product
+- runScript: sc34107-qa1-give.js
+- tapOn: { id: 'next.carryOn', retryTapIfNoChange: false }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: replay-queued-product
+- extendedWaitUntil: { visible: '{{t:service.fresh.connected}}', timeout: 75000 }
+- extendedWaitUntil: { visible: '{{t:service.notSent.heading}}', timeout: 40000 }
+- assertVisible: '{{t:service.notSent.trayNotYours}}'
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: replay-after-product
+- swipe: { direction: DOWN, duration: 300 }
+- swipe: { direction: DOWN, duration: 300 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: replay-top-product

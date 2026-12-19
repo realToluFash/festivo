@@ -1,0 +1,87 @@
+# sc-186625 (qa1, from qa3; KEYS=down switches the on-screen keys off first): the phone Messages demo, newCancelledOpened (restored New) and newCancelledInFollowUp (Send, Go, Cancel); banner under the bar, then one tap on Messages back with the banner up. KEYS (up or down) names the state; LAYOUT the screenshots.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- runFlow:
+    when:
+      true: ${KEYS == 'down'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /keys?to=off
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=newCancelledOpened
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 60000
+- runFlow:
+    when:
+      true: ${KEYS == 'up'}
+    commands:
+      - runFlow:
+          when:
+            notVisible: '(?i)(shift|delete)'
+          commands:
+            - tapOn:
+                id: messages.subject
+      - assertVisible: '(?i)(shift|delete)'
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: new-restored-keys${KEYS}-${LAYOUT}-demo
+- tapOn:
+    id: 'messages\.(new|conversation)\.back'
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages\.(new|conversation)\.back'
+    timeout: 5000
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: new-list-after-back-keys${KEYS}-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=newCancelledInFollowUp
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: fu-start-${LAYOUT}-demo
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 15000
+- runFlow:
+    when:
+      true: ${KEYS == 'up'}
+    commands:
+      - runFlow:
+          when:
+            notVisible: '(?i)(shift|delete)'
+          commands:
+            - tapOn:
+                id: messages.body
+      - assertVisible: '(?i)(shift|delete)'
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: fu-restored-keys${KEYS}-${LAYOUT}-demo
+- tapOn:
+    id: messages.conversation.back
+- extendedWaitUntil:
+    notVisible:
+      id: messages.conversation.back
+    timeout: 5000
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: fu-list-after-back-keys${KEYS}-${LAYOUT}-demo
