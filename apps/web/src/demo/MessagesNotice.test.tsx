@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -144,6 +144,46 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       ).toBeDefined();
     },
   );
+
+  it(
+    'names no channel until the check answers, then the refusal, then SMS (QA #194570)',
+    SLOW,
+    async () => {
+      await messages('noticeChecking');
+
+      expect(screen.getByText('Your answer goes on Kwame Mensah’s page.')).toBeDefined();
+      expect(screen.queryByText(/Soirely tells them by/)).toBeNull();
+      expect(screen.queryByText(/Soirely cannot tell them/)).toBeNull();
+      expect(screen.queryByText('Tell them now by:')).toBeNull();
+      expect(screen.queryByText(/No other channel can tell them now/)).toBeNull();
+
+      await screen.findByText(
+        'Your answer goes on Kwame Mensah’s page. Soirely cannot tell them by email.',
+        {},
+        WAIT,
+      );
+      expect(screen.getByText('Unsubscribed')).toBeDefined();
+      expect(screen.queryByText('Tell them now by:')).toBeNull();
+      expect(screen.queryByText(/No other channel can tell them now/)).toBeNull();
+      await waitFor(() =>
+        expect(said()).toContain(
+          'Your answer goes on Kwame Mensah’s page. Soirely cannot tell them by email. Unsubscribed',
+        ),
+      );
+
+      await screen.findByRole('button', { name: 'Tell them now by SMS' }, WAIT);
+      expect(screen.getByText('Tell them now by:')).toBeDefined();
+    },
+  );
+
+  it('records Not sent when Send is pressed before the check answers', SLOW, async () => {
+    await messages('noticeChecking');
+
+    send();
+    const log = screen.getByRole('log', { name: 'Kwame Mensah' });
+
+    expect(await within(log).findByText('Email · Not sent · Unsubscribed', {}, WAIT)).toBeDefined();
+  });
 
   it('marks a stop with its time, and a stopped number’s reason by Intl', SLOW, async () => {
     await messages('noticeStopped');

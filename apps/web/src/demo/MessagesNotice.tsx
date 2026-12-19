@@ -77,12 +77,14 @@ export function RefusedNotice({
   by,
   onTell,
   label,
+  othersChecking = false,
 }: {
   refusal: Refusal;
   name: string;
   by: string;
   onTell: (channel: Channel) => void;
   label: (channel: Channel) => string;
+  othersChecking?: boolean;
 }) {
   return (
     <>
@@ -97,7 +99,7 @@ export function RefusedNotice({
         <DeliveryMark kind={refusal.mark} />
         {refusal.reason}
       </p>
-      {refusal.others.length === 0 ? (
+      {othersChecking ? null : refusal.others.length === 0 ? (
         <p className="mg-refused-none">{NW.noOther}</p>
       ) : (
         <div className="mg-answer-others mg-refused-others">
