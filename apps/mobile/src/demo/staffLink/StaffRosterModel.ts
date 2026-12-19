@@ -1,4 +1,4 @@
-import type { LinkStatus, Trail } from './StaffLinkModel.ts';
+import type { LinkState, LinkStatus, Trail } from './StaffLinkModel.ts';
 
 export interface OnRoster {
   id: string;
@@ -220,6 +220,14 @@ export function keep(
   text: Pick<OnRoster, 'pending' | 'notDelivered'> = {},
 ): void {
   kept.set(id, { status, trail, ...text });
+}
+
+/** A link screen hands its person back to the roster, the text's pending and failure with them. */
+export function keepLink(s: LinkState): void {
+  keep(s.who.id, s.status, s.trail, {
+    pending: s.texting?.pending ?? null,
+    notDelivered: s.texting?.notDelivered ?? null,
+  });
 }
 
 export function removeKept(id: string): void {

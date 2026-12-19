@@ -1,7 +1,7 @@
 import type { Finished, Reach, ShiftNotice } from '../shiftNotices/shiftNoticesModel.ts';
 import type { LinkStatus, Trail } from '../staffLink/StaffLinkModel.ts';
 import { type OnRoster, rosterOrder, sampleRoster } from '../staffLink/StaffRosterModel.ts';
-import { TW, textedOn } from '../staffLink/StaffTextModel.ts';
+import { OWED_LINK, TW, textedOn } from '../staffLink/StaffTextModel.ts';
 import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 
 /** The briefing on the event's Staff page on every layout (sc-3917, sc-138190, Staffing.dc.html › Tweaks › Briefing, rows two and four), the web's demo rules on the app's roster sample. */
@@ -485,7 +485,6 @@ function afterSendAt(list: Person[], quiet: boolean): Person[] {
 
   return sendTo(list, due, check).people;
 }
-const OWED_LINK = new Set(['tolu', 'amina', 'kunle', 'emeka', 'chinedu']);
 /** sc-194008: every link owed went by text, but one. */
 const linksSentBut = (id: string | null) =>
   people().map((one): Person =>

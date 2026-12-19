@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { markSent, seed, trailLine } from './StaffLinkModel.ts';
+import { markSent, seed, seedFor, trailLine } from './StaffLinkModel.ts';
 import { briefingStart } from '../briefing/briefingModel.ts';
-import { type OnRoster, sampleRoster } from './StaffRosterModel.ts';
+import { type OnRoster, keepLink, resetKept, sampleRoster, withKept } from './StaffRosterModel.ts';
 import {
   BALANCE,
   TW,
@@ -22,6 +22,7 @@ import {
   textRoster,
   textSeed,
   textSummary,
+  textingFor,
   withdrawn,
 } from './StaffTextModel.ts';
 
@@ -187,8 +188,28 @@ describe('the roster summary at Text links to 0 (sc-194008)', () => {
     expect(summaryOf(at('smsEmpty'))).toBeNull();
   });
 
-  it('withdraws a failed text back into the count', () => {
-    const failed = at('pendingMixed').map((p) => (p.id === 'amina' ? { ...p, pending: null } : p));
-    expect(bulkCheck(failed, BALANCE).n).toBe(2);
+  it('restores Text links to {n} once a text from the roster is reported not delivered', () => {
+    resetKept();
+    const amina = sampleRoster().find((p) => p.id === 'amina');
+    if (amina == null) throw new Error('Amina is on the sample roster');
+    const screen = {
+      ...seedFor(
+        { id: amina.id, name: amina.name, job: '', shift: '', mobile: amina.mobile },
+        amina.status,
+        amina.trail,
+        'manage',
+      ),
+      texting: textingFor(amina, { credits: BALANCE, undelivered: true }),
+    };
+    const sending = pressText(screen);
+    keepLink(sending);
+    expect(bulkCheck(withKept(sampleRoster()), BALANCE).n).toBe(4);
+    keepLink(reportedSent(sending));
+    keepLink(reportedUndelivered(reportedSent(sending)));
+    const back = withKept(sampleRoster());
+    expect(back.find((p) => p.id === 'amina')?.notDelivered).toBe('19:12');
+    expect(bulkCheck(back, BALANCE).n).toBe(5);
+    expect(textSummary(back)).not.toBe('pending');
+    resetKept();
   });
 });

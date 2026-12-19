@@ -565,7 +565,7 @@ function sectionRemovedEntries(): Entry[] {
   ];
 }
 
-const OWED = ['tolu', 'amina', 'kunle', 'emeka', 'chinedu'];
+export const OWED_LINK = ['tolu', 'amina', 'kunle', 'emeka', 'chinedu'];
 const BULK_RESULT = ['Sending to 5 people.', '1 has no mobile number.'];
 
 /** Kunle shared from the app by Kemi Adeyemi, so {n} is five: Tolu, Amina, Kunle, Emeka and Chinedu. */
@@ -591,7 +591,7 @@ const only =
 const owedOnes =
   (change: Partial<Entry>) =>
   (one: Entry): Partial<Entry> =>
-    OWED.includes(one.id) ? change : {};
+    OWED_LINK.includes(one.id) ? change : {};
 
 function sms(
   o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>,
@@ -751,7 +751,7 @@ const SMS_STATES = {
         entries: smsEntries((one) =>
           one.id === 'tolu' || one.id === 'amina'
             ? { pending: 'sending' }
-            : OWED.includes(one.id)
+            : OWED_LINK.includes(one.id)
               ? { pending: 'held' }
               : {},
         ),

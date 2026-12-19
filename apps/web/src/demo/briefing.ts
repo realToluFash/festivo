@@ -1,4 +1,12 @@
-import { type Entry, LONG, type RosterStart, emekaShared, rosterWith, sample } from './roster.ts';
+import {
+  type Entry,
+  LONG,
+  OWED_LINK,
+  type RosterStart,
+  emekaShared,
+  rosterWith,
+  sample,
+} from './roster.ts';
 import {
   type Change,
   type Concluded,
@@ -381,7 +389,6 @@ export function people(): Person[] {
   return sample().map(briefed);
 }
 
-const OWED_LINK = ['tolu', 'amina', 'kunle', 'emeka', 'chinedu'];
 /** sc-194008: every link owed went by text, but one. */
 const linksSentBut = (id: string | null) =>
   people().map((one): Person =>

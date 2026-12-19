@@ -450,7 +450,7 @@ export interface TextRoster {
   toast: string[] | null;
 }
 
-const OWED = new Set(['tolu', 'amina', 'kunle', 'emeka', 'chinedu']);
+export const OWED_LINK = new Set(['tolu', 'amina', 'kunle', 'emeka', 'chinedu']);
 
 /** Twilio reported their text sent: Link sent by you. */
 export const textedOn = (p: OnRoster): OnRoster => sentOn({ ...p, pending: 'sending' });
@@ -496,7 +496,7 @@ export function textRoster(state: string): TextRoster | null {
     case 'bulkQuiet':
       return pressedTo(BALANCE, true);
     case 'bulkNone':
-      return list({ people: base.map((p) => (OWED.has(p.id) ? textedOn(p) : p)) });
+      return list({ people: base.map((p) => (OWED_LINK.has(p.id) ? textedOn(p) : p)) });
     case 'stopped':
       return list({ people: base.map((p) => (p.id === 'chinedu' ? { ...p, stopped: true } : p)) });
     case 'pendingMixed':
@@ -504,7 +504,7 @@ export function textRoster(state: string): TextRoster | null {
         people: base.map((p) =>
           p.id === 'amina'
             ? { ...p, pending: 'waits' as const }
-            : p.id === 'emeka' || !OWED.has(p.id)
+            : p.id === 'emeka' || !OWED_LINK.has(p.id)
               ? p
               : textedOn(p),
         ),
@@ -513,7 +513,7 @@ export function textRoster(state: string): TextRoster | null {
     case 'stoppedOwed':
       return list({
         people: base.map((p) =>
-          p.id === 'chinedu' ? { ...p, stopped: true } : OWED.has(p.id) ? textedOn(p) : p,
+          p.id === 'chinedu' ? { ...p, stopped: true } : OWED_LINK.has(p.id) ? textedOn(p) : p,
         ),
       });
     case 'noMobiles':
