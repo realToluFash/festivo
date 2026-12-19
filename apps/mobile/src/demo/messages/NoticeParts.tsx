@@ -12,6 +12,7 @@ import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, WW, say } from './Me
 import type { Extra, Refusal } from './NoticeStates.ts';
 import { NW, sayNotice } from './NoticeWords.ts';
 import { DayRule, GuestBubble, SystemLine } from './Stream.tsx';
+import type { AskKeeper } from './KeptAsk.ts';
 import { useOwnerAsk } from './useOwnerAsk.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -153,8 +154,16 @@ export function RefusedLines({
 }
 
 /** Ask an owner in the notice's wait, for a member without billing.manage, as sc-3963's check has it. */
-export function NoticeAsk({ start, owners = 2 }: { start: Ask; owners?: number }) {
-  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(start);
+export function NoticeAsk({
+  start,
+  owners = 2,
+  keeper,
+}: {
+  start: Ask;
+  owners?: number;
+  keeper?: AskKeeper;
+}) {
+  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(start, undefined, keeper);
   const sent = say.ownersAsked(owners);
 
   if (ask === 'sent')

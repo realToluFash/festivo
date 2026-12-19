@@ -21,6 +21,8 @@ import {
   phoneFields,
   phoneLengthProblem,
   slotWords,
+  staffLinkOwed,
+  staffLinkTextSummary,
 } from '@soirely/domain';
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
@@ -139,7 +141,7 @@ function owed(entry: StaffEntry): boolean {
   return (
     textable(entry) &&
     entry.linkTextNotDeliveredReason !== 'no_country_price' &&
-    (entry.link === 'none' || unmarked(entry.link))
+    staffLinkOwed(entry.link)
   );
 }
 
@@ -756,17 +758,20 @@ function Roster({
     }
   }
 
-  const unsent = staff.some((one) => one.link === 'none' || unmarked(one.link));
+  const unsent = staff.some((one) => one.mobile != null && staffLinkOwed(one.link));
   const acts = manage && !finished;
   const owing = acts ? staff.filter(owed).length : 0;
+  const summary = acts && owing === 0 ? staffLinkTextSummary(staff) : null;
   const next =
-    acts && owing === 0 && staff.length > 0
-      ? t('roster.textAllSent')
-      : finished
-        ? t('roster.nextHours')
-        : unsent
-          ? t('roster.nextSend')
-          : null;
+    summary === 'pending'
+      ? t('roster.textPending')
+      : summary === 'allSent'
+        ? t('roster.textAllSent')
+        : finished
+          ? t('roster.nextHours')
+          : unsent
+            ? t('roster.nextSend')
+            : null;
   const check = checking?.check ?? null;
   const stopWords =
     halt.stop == null ? null : stoppedRefusalWords('link', halt.stop.organisation, t);

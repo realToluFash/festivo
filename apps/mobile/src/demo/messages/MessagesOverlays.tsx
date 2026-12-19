@@ -1,6 +1,8 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -21,7 +23,7 @@ import {
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { SETTLED_MS } from '../../components/Screen.tsx';
-import { Sheet } from '../../components/Sheet.tsx';
+import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx';
 import { ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
@@ -38,6 +40,9 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { ChannelPill } from './CheckCard.tsx';
+import { NoGuestsMatch } from './ToPanels.tsx';
+import { EscapeAsBackView } from '../../../modules/escape-as-back/index.ts';
+import { backDropsKeys } from './keysFirstBack.ts';
 import {
   type Moment,
   type ReachFilter,
@@ -182,6 +187,7 @@ export function TellGuests({
   }, [refusedPress]);
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
+  const loadingFigures = run.figures === 'loading';
   const waits = quietWords(change);
   const held = heldWords(change, t);
   const title = tellTitle(change, run);
@@ -228,8 +234,9 @@ export function TellGuests({
         </Text>
       )}
       <View
+        key={loadingFigures ? 'loading' : 'settled'}
         style={styles.block}
-        accessibilityState={shown ? undefined : { busy: true }}
+        accessibilityState={loadingFigures ? { busy: true } : undefined}
         testID="messages.tell.figures"
       >
         <Text size={14} weight="semibold">
@@ -638,6 +645,21 @@ export function MatchPicker({
   }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
   const words = matchWords(feed, sender, picked);
+  const touchEndedAt = useRef(0);
+  const backOrDrag = () => {
+    const keysOnly = backDropsKeys({
+      android: Platform.OS === 'android',
+      nativeBack: EscapeAsBackView != null,
+      keysUp: Keyboard.isVisible(),
+      sinceTouchEnded: performance.now() - touchEndedAt.current,
+    });
+    if (keysOnly) {
+      searchRef.current?.blur();
+      Keyboard.dismiss();
+      return;
+    }
+    onClose();
+  };
   const body = (
     <>
       {words.senders.length > 0 && (
@@ -699,6 +721,9 @@ export function MatchPicker({
           />
         ))}
       </View>
+      {shown.length === 0 && (
+        <NoGuestsMatch onClear={() => setSearch('')} testID="messages.match.clear" />
+      )}
       {words.hint != null && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
           {words.hint}
@@ -728,8 +753,21 @@ export function MatchPicker({
     );
 
   return (
-    <Sheet open={open} onClose={onClose} scrimLabel="Close" opener={opener} testID="messages.match">
-      <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+    <Sheet
+      open={open}
+      onClose={backOrDrag}
+      scrimLabel="Close"
+      scrimKeysFirst
+      opener={opener}
+      testID="messages.match"
+    >
+      <SheetScrollView
+        contentContainerStyle={styles.sheetBody}
+        keyboardShouldPersistTaps="handled"
+        onTouchEnd={() => {
+          touchEndedAt.current = performance.now();
+        }}
+      >
         <MessageSheetHead title={W.whoIsThis} close="Close" onClose={onClose} />
         {body}
         <Pill
@@ -737,7 +775,7 @@ export function MatchPicker({
           onPress={() => onMatch(picked)}
           testID="messages.match.go"
         />
-      </ScrollView>
+      </SheetScrollView>
     </Sheet>
   );
 }

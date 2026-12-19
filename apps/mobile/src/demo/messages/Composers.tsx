@@ -2,6 +2,8 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -481,21 +483,8 @@ function TokenField({
   );
 }
 
-/** Under a guest's conversation: where the answer goes, how they are told and what that costs, then the field and Send. */
-export function AnswerBox({
-  name,
-  channel,
-  cost = null,
-  others = [],
-  value,
-  autoFocus = false,
-  reason = null,
-  fieldRef,
-  onChange,
-  onTellBy,
-  onSend,
-  notice = {},
-}: {
+/** What goes over the answer field: where the answer goes, how the guest is told and what that costs, or why not. */
+export type AnswerLinesProps = {
   name: string;
   channel: ChannelKey;
   /** sc-3976: the 24 hours closed over the line, a refusal in its place, a quiet-hours wait under the cost, and Ask an owner for the app's line. */
@@ -508,99 +497,124 @@ export function AnswerBox({
   };
   cost?: NoticeCost | null;
   others?: readonly ChannelKey[];
+  onTellBy?: (channel: ChannelKey) => void;
+};
+
+/** True where the transcript draws the answer's lines, so the answer box leaves them out (sc-190829). */
+export const AnswerLinesInStream = createContext(false);
+
+export function AnswerLines({
+  name,
+  channel,
+  cost = null,
+  others = [],
+  onTellBy,
+  notice = {},
+}: AnswerLinesProps) {
+  return (
+    <>
+      {notice.closed}
+      {notice.refused ?? (
+        <View style={styles.answerLine}>
+          <View style={styles.markTop}>
+            <MessageGlyph name="page" size={15} ink={INK2} />
+          </View>
+          <View style={[styles.grow, styles.lines]}>
+            <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
+              {notice.line ?? say.answerLine(name, CHANNEL_IN_LINE[channel])}
+            </Text>
+            {cost != null && !cost.waits && (
+              <Text
+                size={13.5}
+                weight="medium"
+                style={[styles.secondary, styles.line]}
+                testID="messages.answer.cost"
+              >
+                {say.noticeCost(cost.channel, cost.credits, formatCount(cost.after))}
+              </Text>
+            )}
+          </View>
+        </View>
+      )}
+      {notice.quiet != null && (
+        <View style={[styles.answerLine, styles.quiet]} testID="messages.answer.quiet">
+          <View style={styles.markTop}>
+            <DeliveryMark mark="sending" side={15} />
+          </View>
+          <Text size={14} weight="semibold" style={[styles.grow, styles.line]}>
+            {notice.quiet}
+          </Text>
+        </View>
+      )}
+      {cost?.waits === true && (
+        <View style={styles.waits} testID="messages.answer.waits">
+          <View style={styles.answerLine}>
+            <View style={styles.markTop}>
+              <DeliveryMark mark="sending" side={15} />
+            </View>
+            <View style={[styles.grow, styles.lines]}>
+              <Text size={14} weight="semibold" style={styles.line}>
+                {say.noticeWaits(cost.channel)}
+              </Text>
+              {notice.ask ?? (
+                <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
+                  {W.creditsNotInApp}
+                </Text>
+              )}
+            </View>
+          </View>
+          {others.length > 0 && onTellBy != null && (
+            <View style={styles.others}>
+              <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
+                {W.tellNowBy}
+              </Text>
+              <View style={styles.otherRow}>
+                {others.map((other) => (
+                  <Pill
+                    key={other}
+                    label={CHANNEL_WORD[other]}
+                    kind="secondary"
+                    height={tokens.sizeHit}
+                    full={false}
+                    accessibilityLabel={say.tellNowAs(CHANNEL_IN_LINE[other])}
+                    onPress={() => onTellBy(other)}
+                    testID={`messages.answer.tellBy.${other}`}
+                  />
+                ))}
+              </View>
+            </View>
+          )}
+        </View>
+      )}
+    </>
+  );
+}
+
+/** Under a guest's conversation: the answer's lines, then the field and Send. */
+export function AnswerBox({
+  value,
+  autoFocus = false,
+  reason = null,
+  fieldRef,
+  onChange,
+  onSend,
+  ...lines
+}: AnswerLinesProps & {
   value: string;
   autoFocus?: boolean;
   reason?: string | null | undefined;
   fieldRef?: RefObject<TextInputInstance | null>;
   onChange: (text: string) => void;
-  onTellBy?: (channel: ChannelKey) => void;
   onSend: () => void;
 }) {
   const closed = reason != null;
   const on = !closed && value.trim() !== '';
   const [focused, setFocused] = useState(false);
+  const inStream = useContext(AnswerLinesInStream);
 
   return (
     <View style={styles.answer}>
-      {closed ? (
-        <WhyNot words={reason} />
-      ) : (
-        <>
-          {notice.closed}
-          {notice.refused ?? (
-            <View style={styles.answerLine}>
-              <View style={styles.markTop}>
-                <MessageGlyph name="page" size={15} ink={INK2} />
-              </View>
-              <View style={[styles.grow, styles.lines]}>
-                <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
-                  {notice.line ?? say.answerLine(name, CHANNEL_IN_LINE[channel])}
-                </Text>
-                {cost != null && !cost.waits && (
-                  <Text
-                    size={13.5}
-                    weight="medium"
-                    style={[styles.secondary, styles.line]}
-                    testID="messages.answer.cost"
-                  >
-                    {say.noticeCost(cost.channel, cost.credits, formatCount(cost.after))}
-                  </Text>
-                )}
-              </View>
-            </View>
-          )}
-          {notice.quiet != null && (
-            <View style={[styles.answerLine, styles.quiet]} testID="messages.answer.quiet">
-              <View style={styles.markTop}>
-                <DeliveryMark mark="sending" side={15} />
-              </View>
-              <Text size={14} weight="semibold" style={[styles.grow, styles.line]}>
-                {notice.quiet}
-              </Text>
-            </View>
-          )}
-          {cost?.waits === true && (
-            <View style={styles.waits} testID="messages.answer.waits">
-              <View style={styles.answerLine}>
-                <View style={styles.markTop}>
-                  <DeliveryMark mark="sending" side={15} />
-                </View>
-                <View style={[styles.grow, styles.lines]}>
-                  <Text size={14} weight="semibold" style={styles.line}>
-                    {say.noticeWaits(cost.channel)}
-                  </Text>
-                  {notice.ask ?? (
-                    <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
-                      {W.creditsNotInApp}
-                    </Text>
-                  )}
-                </View>
-              </View>
-              {others.length > 0 && onTellBy != null && (
-                <View style={styles.others}>
-                  <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
-                    {W.tellNowBy}
-                  </Text>
-                  <View style={styles.otherRow}>
-                    {others.map((other) => (
-                      <Pill
-                        key={other}
-                        label={CHANNEL_WORD[other]}
-                        kind="secondary"
-                        height={tokens.sizeHit}
-                        full={false}
-                        accessibilityLabel={say.tellNowAs(CHANNEL_IN_LINE[other])}
-                        onPress={() => onTellBy(other)}
-                        testID={`messages.answer.tellBy.${other}`}
-                      />
-                    ))}
-                  </View>
-                </View>
-              )}
-            </View>
-          )}
-        </>
-      )}
+      {closed ? <WhyNot words={reason} /> : inStream ? null : <AnswerLines {...lines} />}
       <View style={styles.answerRow}>
         <TextField
           ref={fieldRef}

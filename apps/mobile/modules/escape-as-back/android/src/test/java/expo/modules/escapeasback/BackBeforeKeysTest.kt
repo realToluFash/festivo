@@ -1,0 +1,47 @@
+package expo.modules.escapeasback
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BackBeforeKeysTest {
+  private val tap = 10_000L
+
+  private fun back(
+    pressed: Boolean = true,
+    at: Long = tap + 300,
+    keysUp: Boolean = true,
+    asks: Boolean = true,
+    takenToScreen: Boolean = false,
+  ) = backBeforeKeys(pressed, at, keysUp, asks, tap, takenToScreen)
+
+  @Test
+  fun `takes a Back pressed hard after a tap while the keys are up and the screen asks`() {
+    assertTrue(back())
+  }
+
+  @Test
+  fun `leaves the Back to the keys when the screen does not ask`() {
+    assertFalse(back(asks = false))
+  }
+
+  @Test
+  fun `leaves the Back to the keys when they are down`() {
+    assertFalse(back(keysUp = false))
+  }
+
+  @Test
+  fun `leaves a Back pressed long after the tap to the keys`() {
+    assertFalse(back(at = tap + LATE))
+  }
+
+  @Test
+  fun `leaves a release or a repeat it did not take to the keys`() {
+    assertFalse(back(pressed = false))
+  }
+
+  @Test
+  fun `keeps the release of a Back it took`() {
+    assertTrue(back(pressed = false, keysUp = false, asks = false, at = tap + 5 * LATE, takenToScreen = true))
+  }
+}

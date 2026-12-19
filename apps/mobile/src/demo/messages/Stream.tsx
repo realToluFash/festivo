@@ -326,6 +326,7 @@ const BAR: Record<MarkKey, string> = {
   delivered: tokens.marks.done.fill,
   sent: tokens.marks.done.fill,
   sending: tokens.colorAttention,
+  waiting: tokens.colorAttention,
   bounced: tokens.colorBroken,
   notsent: tokens.colorBroken,
   unconfirmed: tokens.colorInkTertiary,
@@ -520,13 +521,31 @@ export function CountdownLine({
   );
 }
 
-export function SendingLine({ reach }: { reach?: { soFar: number; of: number } }) {
+export function SendingLine({
+  reach,
+  onWho,
+}: {
+  reach?: { soFar: number; of: number };
+  onWho?: (() => void) | undefined;
+}) {
   return (
-    <View style={styles.sending}>
-      <TurningMark side={18} />
-      <Text size={14} weight="semibold" style={styles.figures}>
-        {reach == null ? W.sending : `${W.sending} · ${say.soFar(reach.soFar, reach.of)}`}
-      </Text>
+    <View style={styles.right}>
+      <View style={styles.sending}>
+        <TurningMark side={18} />
+        <Text size={14} weight="semibold" style={styles.figures}>
+          {reach == null ? W.sending : `${W.sending} · ${say.soFar(reach.soFar, reach.of)}`}
+        </Text>
+      </View>
+      {onWho != null && (
+        <View>
+          <TextAction
+            label={W.whoItReached}
+            after="chevron"
+            onPress={onWho}
+            testID="messages.who"
+          />
+        </View>
+      )}
     </View>
   );
 }

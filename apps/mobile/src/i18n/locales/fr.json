@@ -5514,6 +5514,7 @@
     "thisTextUses_many": "Ce SMS utilise {{count, number}} de crédits.",
     "thisTextUses_other": "Ce SMS utilise {{count, number}} crédits.",
     "cancel": "Annuler",
+    "pending": "Des SMS contenant les liens du personnel sont en attente.",
     "allSent": "Un lien a été envoyé à toutes les personnes qui ont un numéro de portable.",
     "sendingToCount_one": "Envoi à {{count, number}} personne.",
     "sendingToCount_many": "Envoi à {{count, number}} de personnes.",

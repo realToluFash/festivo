@@ -1,4 +1,6 @@
-import type { RefObject } from 'react';
+// @vitest-environment jsdom
+import { act, type RefObject } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { jsx } from 'react/jsx-runtime';
 import type {
@@ -15,6 +17,8 @@ import { ConversationScroll } from './ConversationScroll.tsx';
 const native = vi.hoisted(() => ({
   scroll: {} as ScrollViewProps,
   transcript: {} as ViewProps,
+  composer: {} as ViewProps,
+  views: 0,
   scrollTo: vi.fn(),
   scrollToEnd: vi.fn(),
   pending: undefined as (() => void) | undefined,
@@ -27,10 +31,11 @@ vi.mock('react-native', () => ({
     Object.assign(props.ref, {
       current: { scrollTo: native.scrollTo, scrollToEnd: native.scrollToEnd },
     });
-    return props.children;
+    return jsx('div', { id: 'transcript', children: props.children });
   },
   View: (props: ViewProps) => {
-    native.transcript = props;
+    if (native.views++ === 0) native.transcript = props;
+    else native.composer = props;
     return props.children;
   },
 }));
@@ -64,9 +69,19 @@ function scrollToOffset(y: number, contentHeight = 1500) {
   } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
 }
 
-function openConversation(whole: boolean) {
+function openConversation(
+  whole: boolean,
+  options?: Pick<Parameters<typeof ConversationScroll>[0], 'openAtReply' | 'typing' | 'viewport'>,
+) {
+  native.views = 0;
   renderToStaticMarkup(
-    jsx(ConversationScroll, { whole, header: null, reply: null, children: null }),
+    jsx(ConversationScroll, {
+      whole,
+      header: null,
+      reply: null,
+      children: null,
+      ...options,
+    }),
   );
   native.scroll.onLayout?.(layout(0, 500));
 }
@@ -92,6 +107,65 @@ describe('ConversationScroll', () => {
     expect(native.scrollTo).not.toHaveBeenCalled();
   });
 
+  it('reopens at the answer lines, keeps the input mounted and lets the host scroll back', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const render = (keysUp: boolean) =>
+      act(() =>
+        root.render(
+          jsx(ConversationScroll, {
+            whole: false,
+            header: null,
+            reply: jsx('footer', {
+              children: [
+                keysUp ? null : 'Refusal',
+                jsx('textarea', { defaultValue: 'draft' }, 'answer'),
+              ],
+            }),
+            replyLines: keysUp ? 'Refusal' : null,
+            children: 'SMS · Não enviado · Enviou STOP por SMS',
+          }),
+        ),
+      );
+    const drag = () =>
+      native.scroll.onScrollBeginDrag?.(
+        {} as Parameters<NonNullable<ScrollViewProps['onScrollBeginDrag']>>[0],
+      );
+
+    try {
+      render(false);
+      const field = container.querySelector('textarea');
+      const transcript = container.querySelector('#transcript');
+      native.scroll.onLayout?.(layout(0, 500));
+      finishFrame();
+      drag();
+      native.scrollToEnd.mockClear();
+
+      render(true);
+      native.scroll.onLayout?.(layout(0, 240));
+      finishFrame();
+
+      expect(transcript?.textContent).toBe('SMS · Não enviado · Enviou STOP por SMSRefusal');
+      expect(container.querySelector('textarea')).toBe(field);
+      expect(field?.value).toBe('draft');
+      expect(native.scroll.keyboardDismissMode).toBe('none');
+      expect(native.scrollToEnd).toHaveBeenCalledExactlyOnceWith({ animated: false });
+
+      drag();
+      native.scroll.onContentSizeChange?.(375, 1200);
+      finishFrame();
+      expect(native.scrollToEnd).toHaveBeenCalledTimes(1);
+
+      render(false);
+      expect(container.querySelector('textarea')).toBe(field);
+      expect(transcript?.textContent).toBe('SMS · Não enviado · Enviou STOP por SMS');
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps the transcript foot in view when the header and transcript grow after landing', () => {
     openConversation(true);
     finishFrame();
@@ -107,6 +181,32 @@ describe('ConversationScroll', () => {
       [{ y: 600 + tokens.spaceLg, animated: false }],
       [{ y: 710 + tokens.spaceLg, animated: false }],
     ]);
+  });
+
+  it('opens a long tap conversation at the reply and keeps up with late composer layout', () => {
+    openConversation(true, { openAtReply: true });
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    expect(native.scrollToEnd).not.toHaveBeenCalled();
+
+    native.scroll.onContentSizeChange?.(375, 1250);
+    finishFrame();
+    expect(native.scrollToEnd).toHaveBeenCalledExactlyOnceWith({ animated: false });
+    scrollToOffset(0, 1250);
+    scrollToOffset(750, 1250);
+
+    native.scroll.onContentSizeChange?.(375, 1320);
+    scrollToOffset(750, 1250);
+    scrollToOffset(0, 1250);
+    scrollToOffset(0, 1320);
+    finishFrame();
+    scrollToOffset(820, 1320);
+    scrollToOffset(300, 1320);
+    native.scroll.onContentSizeChange?.(375, 1400);
+    finishFrame();
+
+    expect(native.scrollToEnd.mock.calls).toEqual([[{ animated: false }], [{ animated: false }]]);
+    expect(native.scrollTo).not.toHaveBeenCalled();
   });
 
   it('keeps settling when a conversation without a reply clamps the landing offset', () => {
@@ -148,6 +248,60 @@ describe('ConversationScroll', () => {
     scrollToOffset(300);
     finishFrame();
     native.scroll.onContentSizeChange?.(375, 1500);
+    finishFrame();
+
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({
+      y: 600 + tokens.spaceLg,
+      animated: false,
+    });
+  });
+
+  it('keeps a VoiceOver scroll before the transcript landing offset is reported', () => {
+    openConversation(true);
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    scrollToOffset(300);
+    native.transcript.onLayout?.(layout(160, 1050));
+    finishFrame();
+
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({
+      y: 600 + tokens.spaceLg,
+      animated: false,
+    });
+  });
+
+  it('brings the composer foot back above the keys each time it grows while typing (sc-193359)', () => {
+    const heard = vi.fn();
+    openConversation(true, { typing: true, viewport: heard });
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    native.composer.onLayout?.(layout(1100, 200));
+    finishFrame();
+
+    expect(heard).toHaveBeenCalledWith(500);
+    expect(native.scrollTo).toHaveBeenLastCalledWith({
+      y: 800 + tokens.spaceMd,
+      animated: false,
+    });
+
+    scrollToOffset(0);
+    native.composer.onLayout?.(layout(1100, 200));
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenCalledTimes(2);
+
+    native.composer.onLayout?.(layout(1100, 240));
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenLastCalledWith({
+      y: 840 + tokens.spaceMd,
+      animated: false,
+    });
+  });
+
+  it('leaves the scroll alone when the composer grows with the keys down', () => {
+    openConversation(true, { typing: false });
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    native.composer.onLayout?.(layout(1100, 400));
     finishFrame();
 
     expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({

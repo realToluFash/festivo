@@ -37,6 +37,7 @@ import {
   proposedName,
   proposedWord,
   seatAsked,
+  seatRefreshPlace,
   seatStart,
   seatStateOf,
   seatedOn,
@@ -356,10 +357,6 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     seatAssist: Record<string, string>;
   };
   const demo = readFileSync(join('src', 'demo', 'assistant', 'SeatProposal.tsx'), 'utf8');
-  const bar = demo.slice(
-    demo.indexOf('export function SeatBar('),
-    demo.indexOf('export function useSeatBarRoom('),
-  );
 
   it('keeps the fr Left out colon with its label, as fr.json words it (QA #192617)', () => {
     expect(LEFT_OUT_FR.label).toBe('Hors proposition\u00a0:');
@@ -373,6 +370,18 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
       'seatClosedOverview',
       'seatClosedOverviewFr',
     ]);
+  });
+
+  it('steps Refresh Seating aside while the plan reloads under a stacked bar, and starts from its top edge (qa3 #194481)', () => {
+    expect(seatRefreshPlace(true, true)).toBe('aside');
+    expect(seatRefreshPlace(false, true)).toBe('shown');
+    expect(seatRefreshPlace(true, false)).toBe('shown');
+    const refresh = demo.slice(
+      demo.indexOf('export function useSeatRefresh('),
+      demo.indexOf('export function SeatBar('),
+    );
+    expect(refresh).toContain('testID="seat.demo.refreshBlock"');
+    expect(refresh).toContain('atAccessibilitySizes(fontScale)');
   });
 
   it('has the closed states with ‹ Overview as the product has it, in English and French (Clarified 18 Dec)', () => {
@@ -453,17 +462,12 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(en.card?.said).toBe(SP.discardedCard(9));
   });
 
-  it('stacks the bar from the accessibility sizes, Review full width, its words capped at twice', () => {
-    expect(bar).toContain('const stacked = atAccessibilitySizes(fontScale);');
-    expect(bar).toContain('full={stacked}');
-    expect(bar).toMatch(
-      /maxFontSizeMultiplier=\{BAR_TEXT_CAP\}[\s\S]*maxFontSizeMultiplier=\{BAR_TEXT_CAP\}/u,
-    );
-    expect(demo).toContain('const BAR_TEXT_CAP = 2;');
+  it('renders the closed bar with the shared view and the demo state’s words', () => {
+    expect(demo).toContain("from '../../components/assistant/SeatBarView.tsx'");
+    expect(demo).toMatch(/<SeatBarView\s+\{\.\.\.place\}\s+title=\{words\.bar\(seat\.people\)\}/u);
   });
 
   it('gives Seating room for the bar as tall as it is drawn', () => {
-    expect(bar).toContain('onLayout={measured}');
     for (const file of ['SeatingPhone.tsx', 'SeatingTablet.tsx'])
       expect(readFileSync(join('src', 'demo', 'seating', file), 'utf8')).toContain(
         'const barRoom = useSeatBarRoom();',
@@ -474,7 +478,16 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     const phone = readFileSync(join('src', 'demo', 'seating', 'SeatingPhone.tsx'), 'utf8');
     expect(phone).toContain('onLayout={undoMeasured}');
     expect(phone).toContain('bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}');
-    expect(phone).toContain('barRoom + (barRoom > 0 ? undoRoom : 0)');
+    expect(phone).toContain('barFoot + (barFoot > 0 ? undoRoom : 0)');
+  });
+
+  it('draws the bar in a phone’s page under the heading and Refreshing… from the accessibility sizes (qa #195275)', () => {
+    const phone = readFileSync(join('src', 'demo', 'seating', 'SeatingPhone.tsx'), 'utf8');
+    expect(phone).toContain('const barInPage = atAccessibilitySizes(fontScale);');
+    expect(phone).toContain('{!guest && !barInPage && (');
+    expect(phone).toMatch(
+      /\{seatRefresh\.ownLine\}\s*\{barInPage && <SeatBar inPage \/>\}\s*<Body/u,
+    );
   });
 
   it('puts a label on its own line over its reason from the accessibility sizes', () => {

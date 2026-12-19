@@ -10,14 +10,13 @@ import {
   COMPARE_WORDS,
   NEXT_MONTH,
   NEXT_YEAR,
-  type MoveClock,
   type PaidKey,
   type Period,
   type PlanKey,
   catalogueOf,
   cutoffText,
-  houseDate,
   moveDate,
+  movesOn,
   renewalAfter,
   renewsOn,
 } from './comparePlans.ts';
@@ -159,7 +158,7 @@ export function PlanChange({
       focusLater(() => planName.current);
     } else {
       setScheduled(true);
-      setSaid(pw.moving(pw.names[to], movingOn(to, renews, locale, clock)));
+      setSaid(pw.moving(pw.names[to], movesOn(current, to, renews, locale, clock)));
       focusLater(() => keepPlan.current);
     }
   };
@@ -299,16 +298,21 @@ export function PlanChange({
             <div className="bl-inset cp-plan-inset">
               <Glyph name="clock" size={18} weight={2.2} />
               <div className="bl-inset-words">
-                <p>{pw.moving(pw.names[to], movingOn(to, renews, locale, clock))}</p>
+                <p>{pw.moving(pw.names[to], movesOn(current, to, renews, locale, clock))}</p>
                 {manages && to !== 'free' && !renewing && (
                   <p>{pw.keepUntil(onName, cutoffText(renews, locale, clock))}</p>
                 )}
                 {manages && to !== 'free' && renewing && !keepRefused && !start.late && (
-                  <p>{pw.renewingGoesAhead(pw.names[to], movingOn(to, renews, locale, clock))}</p>
+                  <p>
+                    {pw.renewingGoesAhead(
+                      pw.names[to],
+                      movesOn(current, to, renews, locale, clock),
+                    )}
+                  </p>
                 )}
                 {keepRefused && (
                   <p role="alert">
-                    {pw.keepLate(onName, pw.names[to], movingOn(to, renews, locale, clock))}
+                    {pw.keepLate(onName, pw.names[to], movesOn(current, to, renews, locale, clock))}
                   </p>
                 )}
               </div>
@@ -490,8 +494,4 @@ export function PlanChange({
       )}
     </>
   );
-}
-
-function movingOn(to: string, renews: string, locale: string, clock: MoveClock): string {
-  return to === 'solo' ? moveDate(renews, locale, clock) : houseDate(renews, locale);
 }

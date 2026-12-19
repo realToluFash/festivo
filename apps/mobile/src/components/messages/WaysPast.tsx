@@ -71,34 +71,48 @@ export function WaysPast({
   );
 }
 
-/** Ask an owner, after whatever leads its row: the owners emailed the link to Plan and billing, with the focus moved to say so, or not sent and pressed again. */
-export function AskOwner({
-  event,
-  lead,
-  pill = false,
-  quiet = false,
-  testID,
-}: {
-  event: { id: string; organisationId: string };
-  lead?: ReactNode;
-  /** The reminder card draws it as a secondary button (sc-96965). */
-  pill?: boolean | 'growing';
-  /** The staff link's check stretches it across the credits inset, its label centred (sc-77904). */
-  quiet?: boolean;
-  testID: string;
-}) {
-  const { t } = useTranslation();
+export function useAskOwner(event: { id: string; organisationId: string }) {
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
   const [press] = useState(() => askPress(setAsk));
   const sentRef = useRef<ViewInstance>(null);
 
   useEffect(() => {
     if (ask.now === 'sent') moveScreenReaderFocus(sentRef.current);
-  }, [ask.now]);
+  }, [ask]);
 
+  return {
+    ask,
+    sentRef,
+    onPress: () => press(() => api.askOwnersForCredits(event.organisationId, event.id)),
+  };
+}
+
+export function AskOwner({
+  event,
+  ...props
+}: AskOwnerProps & { event: { id: string; organisationId: string } }) {
+  const ownerAsk = useAskOwner(event);
+  return <AskOwnerAction {...props} ownerAsk={ownerAsk} />;
+}
+
+type AskOwnerProps = {
+  lead?: ReactNode;
+  /** The reminder card draws it as a secondary button (sc-96965). */
+  pill?: boolean | 'growing';
+  /** The staff link's check stretches it across the credits inset, its label centred (sc-77904). */
+  quiet?: boolean;
+  testID: string;
+};
+
+export function AskOwnerAction({
+  ownerAsk: { ask, sentRef, onPress },
+  lead,
+  pill = false,
+  quiet = false,
+  testID,
+}: AskOwnerProps & { ownerAsk: ReturnType<typeof useAskOwner> }) {
+  const { t } = useTranslation();
   const sent = ask.now === 'sent' ? t('eventMessages.ownersSent', { count: ask.owners }) : null;
-
-  const onPress = () => press(() => api.askOwnersForCredits(event.organisationId, event.id));
 
   return (
     <>

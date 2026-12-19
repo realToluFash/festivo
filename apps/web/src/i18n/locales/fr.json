@@ -5357,6 +5357,7 @@
     "textWaitCount_one": "{{count, number}} SMS attend jusqu’à {{time}}, heure locale de la personne.",
     "textWaitCount_many": "{{count, number}} de SMS attendent jusqu’à {{time}}, heure locale de chaque personne.",
     "textWaitCount_other": "{{count, number}} SMS attendent jusqu’à {{time}}, heure locale de chaque personne.",
+    "textPending": "Des SMS contenant les liens du personnel sont en attente.",
     "textAllSent": "Étape suivante : aucune. Un lien a été envoyé à toutes les personnes qui ont un numéro.",
     "linkRefused": "Impossible de copier le lien. Copiez-le depuis le champ du lien.",
     "linkFor": "Lien pour {{name}}",

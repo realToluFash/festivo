@@ -6,7 +6,7 @@ import type {
   PlanComparison,
   PlanDifference,
 } from '@soirely/api-client';
-import { numberFormat } from '@soirely/domain';
+import { formatLongDate, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { orderPlanFeatures } from '../../../planFeatures.ts';
@@ -260,12 +260,33 @@ export function changeLines(
 }
 
 /** "Wednesday, Dec 2": the day a period ends or a payment falls due. */
-export function longDay(iso: string, locale: string): string {
+export function longDay(
+  iso: string,
+  locale: string,
+  options: Pick<Intl.DateTimeFormatOptions, 'year' | 'timeZone'> = {},
+): string {
   return new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     month: 'short',
     day: 'numeric',
+    ...options,
   }).format(new Date(iso));
+}
+
+export function freeMoveDate(iso: string, locale: string, timeZone: string): string {
+  return longDay(iso, locale, { year: 'numeric', timeZone });
+}
+
+export function planChangeDate(
+  target: Plan,
+  iso: string,
+  locale: string,
+  timeZone: string,
+): string {
+  if (target === 'free') return freeMoveDate(iso, locale, timeZone);
+  if (target === 'solo') return formatLongDate(iso, locale, timeZone);
+
+  return longDay(iso, locale);
 }
 
 /** When the first request went, for the answer to a repeat within 24 hours. */

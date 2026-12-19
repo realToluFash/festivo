@@ -9,8 +9,15 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
+import { SeatBarView, type SeatBarPlace } from '../../components/assistant/SeatBarView.tsx';
 import { SeatReceipt } from '../../components/assistant/SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
@@ -61,6 +68,7 @@ import {
   planLine,
   proposalFor,
   seatAsked,
+  seatRefreshPlace,
   undone,
 } from './seatProposal.ts';
 
@@ -68,9 +76,6 @@ export type { Said, Seated };
 
 const LOCALE = 'en-GB';
 const ANSWER_AFTER_S = 4;
-/** The closed bar's words grow to twice their size and no further, as the app's other words over a screen (sc-147449, QA #178116). */
-const BAR_TEXT_CAP = 2;
-
 export interface SeatAssist {
   start: SeatStart;
   plan: Plan;
@@ -573,7 +578,7 @@ export function SeatDemo({ seat }: { seat: SeatAssist }) {
 
 const REFRESH_SHOWN_MS = 4000;
 
-/** sc-3983 #187603: on the closed Seating states, a control that reloads the plan: Refreshing… beside Back for four seconds, then idle again, so QA can see Back hold its place at the largest text sizes. Where it will not sit whole beside Back it takes its own line under the heading, as Guests' does (sc-71821). */
+/** sc-3983 #187603: on the closed Seating states, a control that reloads the plan: Refreshing… beside Back for four seconds, then idle again, so QA can see Back hold its place at the largest text sizes. Where it will not sit whole beside Back it takes its own line under the heading, as Guests' does (sc-71821). Where the plan's bar is stacked over all but its top edge (qa3's #194481), that edge starts it too, and it steps aside while the plan reloads so the heading and Refreshing… sit where the app has them. */
 export function useSeatRefresh(): {
   besideBack: BesideBackStatus | undefined;
   ownLine: ReactNode;
@@ -581,6 +586,8 @@ export function useSeatRefresh(): {
 } {
   const seat = useSeatAssist();
   const { i18n } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const barShown = useSeatBar();
   const [refreshing, setRefreshing] = useState(false);
   const [beside, setBeside] = useState(true);
 
@@ -600,63 +607,44 @@ export function useSeatRefresh(): {
   return {
     besideBack: refreshing ? { node: status('beside'), onPlaced: setBeside } : undefined,
     ownLine: refreshing && !beside ? status('line') : null,
-    control: (
-      <DemoOnly title={SP.demoRefreshTitle}>
-        <TextAction
-          label={SP.demoRefresh}
-          off={refreshing}
+    control:
+      seatRefreshPlace(refreshing, barShown && atAccessibilitySizes(fontScale)) ===
+      'aside' ? null : (
+        <Pressable
+          accessible={false}
+          disabled={refreshing}
           onPress={() => setRefreshing(true)}
-          testID="seat.demo.refresh"
-        />
-      </DemoOnly>
-    ),
+          testID="seat.demo.refreshBlock"
+        >
+          <DemoOnly title={SP.demoRefreshTitle}>
+            <TextAction
+              label={SP.demoRefresh}
+              off={refreshing}
+              onPress={() => setRefreshing(true)}
+              testID="seat.demo.refresh"
+            />
+          </DemoOnly>
+        </Pressable>
+      ),
   };
 }
 
-/** One row by default; from the accessibility sizes, the two lines across the bar and Review full width under them (sc-147449, QA #178116). */
-export function SeatBar({ bottom, side }: { bottom: number; side: number }) {
+export function SeatBar(place: SeatBarPlace) {
   const seat = useSeatAssist();
   const assistant = useAssistant();
   const shown = useSeatBar();
-  const { fontScale } = useWindowDimensions();
   if (!shown || seat == null || assistant == null) return null;
-  const stacked = atAccessibilitySizes(fontScale);
   const words = seat.start.fr ? SP_FR : SP;
-  const measured = (event: LayoutChangeEvent) =>
-    seat.setBarHeight(Math.ceil(event.nativeEvent.layout.height));
 
   return (
-    <View
-      style={[styles.bar, stacked && styles.barStacked, { bottom, left: side, right: side }]}
-      onLayout={measured}
-      testID="seat.bar"
-    >
-      <View style={[styles.barWords, stacked ? styles.barWordsStacked : styles.grow]}>
-        <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
-        <View style={styles.grow}>
-          <Text size={15} weight="semibold" maxFontSizeMultiplier={BAR_TEXT_CAP} style={styles.ink}>
-            {words.bar(seat.people)}
-          </Text>
-          <Text
-            size={SEAT_SMALL_TEXT_SIZE}
-            weight="medium"
-            maxFontSizeMultiplier={BAR_TEXT_CAP}
-            style={[styles.small, styles.secondary]}
-          >
-            {words.barLine}
-          </Text>
-        </View>
-      </View>
-      <Pill
-        label={words.review}
-        kind="secondary"
-        full={stacked}
-        grows={stacked}
-        height={tokens.sizeHit}
-        onPress={() => assistant.setOpen(true)}
-        testID="seat.review"
-      />
-    </View>
+    <SeatBarView
+      {...place}
+      title={words.bar(seat.people)}
+      line={words.barLine}
+      review={words.review}
+      onReview={() => assistant.setOpen(true)}
+      measured={seat.setBarHeight}
+    />
   );
 }
 
@@ -751,29 +739,6 @@ const styles = StyleSheet.create({
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardActsStack: { flexDirection: 'column' },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
-  bar: {
-    position: 'absolute',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingVertical: tokens.spaceSm,
-    paddingLeft: tokens.spaceXl,
-    paddingRight: tokens.spaceSm,
-    borderRadius: tokens.radiusRow,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-    ...tokens.elevationNative.raised.ios,
-    elevation: tokens.elevationNative.raised.android.elevation,
-  },
-  barStacked: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    paddingRight: tokens.spaceXl,
-    paddingVertical: tokens.spaceMd,
-  },
-  barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  barWordsStacked: { alignItems: 'flex-start' },
   banner: {
     marginHorizontal: tokens.space3xl,
     marginBottom: tokens.spaceSm,

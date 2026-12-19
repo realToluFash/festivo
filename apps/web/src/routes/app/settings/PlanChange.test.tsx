@@ -7,6 +7,7 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { atWideWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
+import { planChangeDate } from './planChange.ts';
 
 vi.mock('../../../paddle.ts', () => ({ openHostedCheckout: vi.fn(async () => undefined) }));
 
@@ -403,7 +404,7 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     });
     open('?plans=compare');
 
-    expect(await screen.findByText('Moving to Free on Wednesday, Dec 2.')).toBeTruthy();
+    expect(await screen.findByText('Moving to Free on Wednesday, Dec 2, 2026.')).toBeTruthy();
     expect(button('Keep Enterprise')).toBeTruthy();
     expect(button('Change plan')).toBeNull();
     expect(button('Switch to yearly')).toBeNull();
@@ -681,7 +682,7 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
       const ask = await screen.findByRole('alertdialog', {
         name: from === 'compare plans' ? 'Downgrade to Free?' : 'Cancel Solo?',
       });
-      expect(within(ask).getByText(/Wednesday, Dec 2/u)).toBeTruthy();
+      expect(within(ask).getByText(/Wednesday, Dec 2, 2026/u)).toBeTruthy();
       expect(within(ask).getByRole('button', { name: 'Keep Solo' })).toBeTruthy();
       const submit = within(ask).getByRole('button', {
         name: from === 'compare plans' ? 'Downgrade' : 'Cancel plan',
@@ -706,6 +707,70 @@ describe('paid plan moves and renewal cutoff (sc-181853)', () => {
         }
       });
     },
+  );
+});
+
+describe.each([
+  ['Cancel plan…', 'Cancel plan'],
+  ['Downgrade…', 'Downgrade'],
+] as const)('Free moves from %s (sc-193875)', (action, submit) => {
+  it.each([
+    ['solo', 'Solo', 'month'],
+    ['solo', 'Solo', 'year'],
+    ['agency', 'Agency', 'month'],
+    ['agency', 'Agency', 'year'],
+    ['enterprise', 'Enterprise', 'month'],
+    ['enterprise', 'Enterprise', 'year'],
+  ] as const)(
+    'keeps the dated year from %s (%s) on the %s interval',
+    async (key, name, interval) => {
+      signedIn();
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
+      vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-18T12:00:00Z'));
+      const periodEnd = interval === 'month' ? '2026-12-31T12:00:00Z' : '2027-12-19T12:00:00Z';
+      const date = interval === 'month' ? 'Thursday, Dec 31, 2026' : 'Sunday, Dec 19, 2027';
+      const plan = { ...MONTHLY, plan: key, interval, periodEnd };
+      const scheduled = { ...plan, scheduled: { plan: 'free', at: periodEnd } };
+      let moved = false;
+      answering(plan, {
+        'GET plan': () => json(moved ? scheduled : plan),
+        'GET plans': () => json({ ...SOLO_COMPARISON, current: key }),
+        'PUT scheduled-change': () => {
+          moved = true;
+
+          return json(scheduled);
+        },
+      });
+      open(action === 'Downgrade…' ? '?plans=compare' : '');
+
+      fireEvent.click(await screen.findByRole('button', { name: action }));
+      const ask = within(
+        await screen.findByRole('alertdialog', {
+          name: action === 'Downgrade…' ? 'Downgrade to Free?' : `Cancel ${name}?`,
+        }),
+      );
+      expect(
+        ask.getByText(`Ìrè Events stays on ${name} until ${date}, then moves to Free.`, {
+          exact: false,
+        }),
+      ).toBeTruthy();
+      expect(ask.getByRole('button', { name: `Keep ${name}` })).toBeTruthy();
+      const confirm = ask.getByRole('button', { name: submit });
+      await waitFor(() => expect(confirm.getAttribute('aria-disabled')).not.toBe('true'));
+      fireEvent.click(confirm);
+
+      expect(await screen.findByText(`Moving to Free on ${date}.`)).toBeTruthy();
+      expect(button(`Keep ${name}`)).toBeTruthy();
+    },
+  );
+});
+
+it('uses the supplied time zone for a move to Free near midnight', () => {
+  const periodEnd = '2027-01-01T00:30:00Z';
+
+  expect(planChangeDate('free', periodEnd, 'en-US', 'UTC')).toBe('Friday, Jan 1, 2027');
+  expect(planChangeDate('free', periodEnd, 'en-US', 'America/New_York')).toBe(
+    'Thursday, Dec 31, 2026',
   );
 });
 

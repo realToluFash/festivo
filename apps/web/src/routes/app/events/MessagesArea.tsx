@@ -274,6 +274,7 @@ import { MessagesActionFailure } from './MessagesActionFailure.tsx';
 import { useConversationMark } from './useConversationMark.ts';
 import { ConversationHeader } from './ConversationHeader.tsx';
 import { ConversationPane } from './MessagesConversation.tsx';
+import { WhyNot } from './MessagesWhyNot.tsx';
 import {
   failureWords,
   initialsOf,
@@ -385,7 +386,6 @@ interface Desk {
   guestRetry: { attempt: number; pending: boolean };
   retryGuests: (onSettled?: () => void) => void;
   whyOff: string | undefined;
-  /** The words `whyOff` names, said again above Who it reached's Resend as the demo's `closedReached` draws them. */
   whyOffWords: string | undefined;
   focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
@@ -1351,7 +1351,7 @@ export function MessagesArea({
           </button>
         )
       }
-      notice={closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
+      notice={desk.whyOffWords != null && <WhyNot id={whyId} words={desk.whyOffWords} />}
       moved={movedOn ? null : moved}
       banners={
         <CreditsBanners
@@ -1521,7 +1521,7 @@ export function MessagesArea({
                 organisationId: event.organisationId,
                 timeZone: event.timeZone,
                 manage,
-                whyOff: desk.whyOff,
+                whyOffWords: desk.whyOffWords,
                 keys,
                 guests: desk.guests,
                 focus,
@@ -1790,15 +1790,6 @@ export function MessagesArea({
         {said}
       </p>
     </MessagesFrame>
-  );
-}
-
-function WhyNot({ id, words }: { id?: string; words: string }) {
-  return (
-    <p id={id} className="mg-why" data-testid="messages-closed">
-      <Glyph name="info" size={16} weight={2.2} />
-      <span>{words}</span>
-    </p>
   );
 }
 
@@ -2263,7 +2254,7 @@ function Rows({
     const channels =
       first.kind === 'change'
         ? channelsWords(first.channels, t, HEAD_CHANNEL_KEY).map((channels) =>
-            t('eventMessages.rowToldBy', { count: first.deliveries, channels }),
+            t('eventMessages.rowToldBy', { count: first.people ?? first.deliveries, channels }),
           )
         : channelsWords(message.channels, t);
     const line =
@@ -5656,7 +5647,7 @@ function InvitationSaid({
             <SentNoteMeta message={message} timeZone={timeZone} />
           ))}
         {countdown}
-        {!counting && message.sending && <SendingReceipt message={message} />}
+        {!counting && message.sending && <SendingReceipt message={message} onWho={onWho} />}
         <NotCancelledLine missed={missed} />
         {!counting && !message.sending && <MessageReceipt message={message} onWho={onWho} />}
       </li>
@@ -5727,8 +5718,8 @@ function MessageReceipt({ message, onWho }: { message: GuestMessageDetails; onWh
   );
 }
 
-/** A message the server is sending: Sending…, and how many it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). Who it reached waits until it is sent, as the demo's sending state has it (sc-144027). */
-function SendingReceipt({ message }: { message: GuestMessageDetails }) {
+/** A message the server is sending: Sending…, and how many it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). Who it reached opens from its first delivery (sc-3966, 19 Dec). */
+function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
   const { t } = useTranslation();
   const { reached, of } = reachedOf(message);
 
@@ -5749,6 +5740,10 @@ function SendingReceipt({ message }: { message: GuestMessageDetails }) {
         {t('eventMessages.sending')} ·{' '}
         {t('eventMessages.reachedSoFar', { count: reached, total: of })}
       </p>
+      <button type="button" className="desk-text mg-who" onClick={onWho}>
+        {t('eventMessages.whoItReached')}
+        <Glyph name="chevron" size={15} weight={2.4} />
+      </button>
     </div>
   );
 }
@@ -5834,7 +5829,7 @@ function Said({
             })}
           </p>
         )}
-        {message.sending && <SendingReceipt message={message} />}
+        {message.sending && <SendingReceipt message={message} onWho={onWho} />}
         <NotCancelledLine key="notCancelled" missed={missed} />
         {!message.sending && <MessageReceipt message={message} onWho={onWho} />}
       </li>
@@ -6107,7 +6102,10 @@ type ReachMessage = Pick<
   'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft' | 'pageSeen'
 > &
   Partial<
-    Pick<GuestMessageDetails, 'textable' | 'told' | 'updated' | 'whatsAppable' | 'textsStopped'>
+    Pick<
+      GuestMessageDetails,
+      'textable' | 'told' | 'updated' | 'whatsAppable' | 'textsStopped' | 'sending'
+    >
   > &
   Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
 
@@ -6418,7 +6416,13 @@ function ReachedList({
         {renderSummary?.(now.getTime()) ?? (
           <>
             <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
-              {t('eventMessages.reached', { count: who.reached, total: who.of })}
+              {t(
+                message.sending === true ? 'eventMessages.reachedSoFar' : 'eventMessages.reached',
+                {
+                  count: who.reached,
+                  total: who.of,
+                },
+              )}
             </h2>
             {notReachedGroups.length > 0 && (
               <p className="mg-reached-line">
@@ -6906,21 +6910,24 @@ function ReachedLine({
   const ended = endedWords(delivery, t);
   const stated = waiting ? t('eventMessages.heldForCredits') : ended;
   const byWhatsApp = delivery.channel === 'whatsapp';
+  const sending = delivery.state === 'queued' && !waiting && morning == null;
   const why =
     morning ??
-    (unconfirmed
-      ? t('eventMessages.deliveryNotConfirmed')
-      : stated != null
-        ? null
-        : smsFailed(delivery)
-          ? smsFailureWords(delivery.reason, delivery.code, t)
-          : whatsAppFailed(delivery)
-            ? null
-            : delivery.state === 'not_sent'
-              ? notSentWords(delivery.channel, delivery.reason, t)
-              : byWhatsApp
-                ? null
-                : providerWords(delivery.state, delivery.code, t));
+    (sending
+      ? t(`eventMessages.${stateKey(delivery)}`)
+      : unconfirmed
+        ? t('eventMessages.deliveryNotConfirmed')
+        : stated != null
+          ? null
+          : smsFailed(delivery)
+            ? smsFailureWords(delivery.reason, delivery.code, t)
+            : whatsAppFailed(delivery)
+              ? null
+              : delivery.state === 'not_sent'
+                ? notSentWords(delivery.channel, delivery.reason, t)
+                : byWhatsApp
+                  ? null
+                  : providerWords(delivery.state, delivery.code, t));
   const timed = before
     ? !emailFailed(delivery) &&
       morning == null &&
@@ -6965,7 +6972,7 @@ function ReachedLine({
       />
       <span>
         <strong>
-          {morning != null
+          {morning != null || sending
             ? channel
             : `${channel} · ${stated ?? t(`eventMessages.${stateKey(delivery)}`)}`}
         </strong>
@@ -7271,30 +7278,34 @@ function SentLine({
   const morning = waits != null;
   const ended = endedWords(delivery, t);
   const failedText = smsFailed(delivery);
-  const word = morning
-    ? channel
-    : queued && delivery.held === 'credits'
-      ? `${channel} · ${t('eventMessages.heldForCredits')}`
-      : ended != null
-        ? `${channel} · ${ended}`
-        : failedText
-          ? `${channel} · ${t('eventMessages.receipt.failed')}`
-          : [
-              channel,
-              ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
-                ? []
-                : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
-            ].join(' · ');
+  const sending = queued && !morning && delivery.held !== 'credits';
+  const word =
+    morning || sending
+      ? channel
+      : queued && delivery.held === 'credits'
+        ? `${channel} · ${t('eventMessages.heldForCredits')}`
+        : ended != null
+          ? `${channel} · ${ended}`
+          : failedText
+            ? `${channel} · ${t('eventMessages.receipt.failed')}`
+            : [
+                channel,
+                ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
+                  ? []
+                  : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
+              ].join(' · ');
   const why = morning
     ? waits
-    : ended != null || (queued && delivery.held === 'credits')
-      ? null
-      : failedText
-        ? smsFailureWords(delivery.reason, delivery.code, t)
-        : delivery.state === 'not_sent'
-          ? notSentWords(delivery.channel, delivery.reason, t)
-          : (providerWords(delivery.state, delivery.code, t) ??
-            (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
+    : sending
+      ? t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)
+      : ended != null || (queued && delivery.held === 'credits')
+        ? null
+        : failedText
+          ? smsFailureWords(delivery.reason, delivery.code, t)
+          : delivery.state === 'not_sent'
+            ? notSentWords(delivery.channel, delivery.reason, t)
+            : (providerWords(delivery.state, delivery.code, t) ??
+              (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
   const mark: Mark = failedText
     ? 'bounced'
     : delivery.state === 'not_sent'

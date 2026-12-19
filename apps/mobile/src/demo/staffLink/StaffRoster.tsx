@@ -53,6 +53,7 @@ import {
   setCredits,
   textAll,
   textRoster,
+  textSummary,
 } from './StaffTextModel.ts';
 
 const RETRY_MS = 1200;
@@ -86,7 +87,7 @@ export function StaffRoster({
   const [people, setPeople] = useState<OnRoster[]>(() => {
     resetKept();
     setCredits(texts?.credits ?? BALANCE);
-    return state === 'empty' ? [] : rosterOrder(first());
+    return state === 'empty' || state === 'smsEmpty' ? [] : rosterOrder(first());
   });
   const [credits, setLeft] = useState(texts?.credits ?? BALANCE);
   const [checking, setChecking] = useState(texts?.checking ?? false);
@@ -109,7 +110,7 @@ export function StaffRoster({
   const counted = phase === 'ready' && people.length > 0;
 
   const reread = useCallback(() => {
-    if (state === 'empty') return;
+    if (state === 'empty' || state === 'smsEmpty') return;
     setPeople(rosterOrder(withKept(base)));
     setLeft(creditsNow());
   }, [state, base]);
@@ -159,10 +160,9 @@ export function StaffRoster({
   );
   const notices = useShiftNotices(shift, brief);
   const check = bulkCheck(people, credits);
-  const bulkShown =
-    sms && manage && !erased && opening?.finished !== true && phase === 'ready' && check.n > 0;
-  const allSent =
-    sms && manage && !erased && phase === 'ready' && people.length > 0 && check.n === 0;
+  const textsHere = sms && manage && !erased && opening?.finished !== true && phase === 'ready';
+  const bulkShown = textsHere && check.n > 0;
+  const summary = textsHere && check.n === 0 ? textSummary(people) : null;
 
   function hold(next: OnRoster[]): void {
     for (const p of next)
@@ -352,9 +352,14 @@ export function StaffRoster({
             testID="staff.soirelyStop.refused"
           />
         )}
-        {allSent && (
-          <Text size={15} weight="medium" style={styles.secondary} testID="staff.allSent">
-            {TW.allSent}
+        {summary != null && (
+          <Text
+            size={15}
+            weight="medium"
+            style={styles.secondary}
+            testID={summary === 'pending' ? 'staff.pending' : 'staff.allSent'}
+          >
+            {summary === 'pending' ? TW.pending : TW.allSent}
           </Text>
         )}
         {body}

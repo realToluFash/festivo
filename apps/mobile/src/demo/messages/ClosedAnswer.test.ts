@@ -9,8 +9,9 @@ const conversation = readFileSync(join('src', 'demo', 'messages', 'Conversation.
 describe('a closed event’s answer gives its reason and no page or delivery hint (sc-3976, pm 19 Dec)', () => {
   it('puts sc-3942’s reason where the answer line, its cost and its notices were', () => {
     expect(composers).toMatch(
-      /\{closed \? \(\s+<WhyNot words=\{reason\} \/>\s+\) : \(\s+<>\s+\{notice\.closed\}/u,
+      /\{closed \? <WhyNot words=\{reason\} \/> : inStream \? null : <AnswerLines \{\.\.\.lines\} \/>\}/u,
     );
+    expect(composers).toMatch(/: AnswerLinesProps\) \{\s+return \(\s+<>\s+\{notice\.closed\}/u);
   });
 
   it('reads the reason with the disabled field', () => {

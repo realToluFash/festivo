@@ -4144,6 +4144,9 @@ function outOf(stage: Stage, extra: Partial<Out> = {}): Out {
   };
 }
 
+/** The message Who it reached opens on mid-send: still sending, its count so far the heading's (qa3 #195148, lead on PR #7832). */
+const justSent = outOf('sending', { soFar: SO_FAR.reached });
+
 function wall(iso: string, timeZone: string, parts: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat('en-US', { timeZone, ...parts }).format(new Date(iso));
 }
@@ -4505,7 +4508,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return {
         ...base,
         pane: { kind: 'reached', of: 'new', thread: 'new' },
-        outs: [outOf('sent')],
+        outs: [justSent],
         smsFailed: true,
       };
     case 'previewFirstText':
@@ -4758,7 +4761,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return {
         ...base,
         pane: { kind: 'reached', of: 'new', thread: 'new' },
-        outs: [outOf('sent')],
+        outs: [justSent],
       };
     case 'sentPageOnly':
     case 'sentPageOnlyResent': {
@@ -4808,7 +4811,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         ...base,
         quietText: true,
         pane: { kind: 'reached', of: 'new', thread: 'new' },
-        outs: [outOf('sent')],
+        outs: [justSent],
       };
     case 'filterMenu':
     case 'filtered':
@@ -5554,8 +5557,8 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
 
   const line =
     outs.length > 1 && busy(last)
-      ? `${MW.followUp} · ${outLine(last, groups, first.to)}`
-      : outLine(last, groups, first.to);
+      ? `${MW.followUp} · ${outLine(withMarks(inbox, last, groups), groups, first.to)}`
+      : outLine(withMarks(inbox, last, groups), groups, first.to);
 
   return manyRow(
     id,
@@ -5564,6 +5567,15 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
     last.at,
     last.stage === 'failed' ? { kind: 'notyet', word: MW.notSent } : null,
   );
+}
+
+/** A message still sending counts the guests marked as told on its thread so far, as its Who it reached heading does (sc-3966, #195148). */
+export function withMarks(inbox: Pick<Inbox, 'marked'>, out: Out, groups: readonly Group[]): Out {
+  const marked = inbox.marked[out.thread]?.length ?? 0;
+
+  return out.stage !== 'sending' || marked === 0
+    ? out
+    : { ...out, soFar: outReach(out, groups).soFar + marked };
 }
 
 export function litOf(inbox: Inbox): ConvoId | null {

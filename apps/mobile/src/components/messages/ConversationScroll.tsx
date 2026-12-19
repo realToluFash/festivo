@@ -1,34 +1,74 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { scrollAsked } from '../../kit/focusBack.ts';
 import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
+import { composerInView } from './conversationScrollRules.ts';
 
 export const CONVERSATION_SIDE = tokens.spaceXxl;
 
+/** In the one scroll, while `typing`, the keys coming up and every change to the reply's height bring its foot back above the keys; scrolling away leaves it until that height next changes (sc-193359). */
 export function ConversationScroll({
   whole,
+  openAtReply = false,
+  typing = false,
   header,
   reply,
+  replyLines,
   children,
+  viewport: heardViewport,
   testID,
 }: {
   whole: boolean;
+  openAtReply?: boolean;
+  typing?: boolean;
   header: ReactNode;
   reply: ReactNode;
+  replyLines?: ReactNode;
   children: ReactNode;
+  /** Hears the scroll's visible height, which caps Write your answer while typing. */
+  viewport?: (height: number) => void;
   testID?: string;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const viewport = useRef(0);
+  const contentHeight = useRef(0);
+  const shown = useRef(0);
   const transcriptFoot = useRef<number | null>(null);
+  const composer = useRef<{ y: number; height: number } | null>(null);
   const landingOffset = useRef<number | null>(null);
+  const landed = useRef(false);
   const initialPositionKept = useRef(false);
   const cancelLanding = useRef<(() => void) | null>(null);
+  const cancelKeep = useRef<(() => void) | null>(null);
+  const typingNow = useRef(typing);
 
-  useEffect(() => () => cancelLanding.current?.(), []);
+  useEffect(
+    () => () => {
+      cancelLanding.current?.();
+      cancelKeep.current?.();
+    },
+    [],
+  );
+
+  const keep = useCallback(() => {
+    if (!whole || !typingNow.current || composer.current == null || viewport.current === 0) return;
+    cancelKeep.current?.();
+    cancelKeep.current = afterMount(() => {
+      cancelKeep.current = null;
+      const box = composer.current;
+      if (box == null || scroll.current == null) return;
+      const y = composerInView(box, viewport.current, shown.current);
+      if (y != null) scroll.current.scrollTo({ y, animated: false });
+    });
+  }, [whole]);
+
+  useEffect(() => {
+    typingNow.current = typing;
+    keep();
+  }, [typing, keep]);
 
   const keepPosition = () => {
     initialPositionKept.current = true;
@@ -37,22 +77,35 @@ export function ConversationScroll({
     cancelLanding.current = null;
   };
 
-  const land = () => {
+  const land = useCallback(() => {
     if (initialPositionKept.current || cancelLanding.current != null || viewport.current === 0)
       return;
-    if (whole && transcriptFoot.current == null) return;
+    if (whole && (openAtReply ? contentHeight.current === 0 : transcriptFoot.current == null))
+      return;
     cancelLanding.current = afterMount(() => {
       cancelLanding.current = null;
       if (initialPositionKept.current || scroll.current == null) return;
-      if (whole && transcriptFoot.current != null) {
-        const y = bottomScrollOffset(transcriptFoot.current, viewport.current);
-        landingOffset.current = y;
-        scroll.current.scrollTo({ y, animated: false });
-      } else {
+      if (!whole) {
         scroll.current.scrollToEnd({ animated: false });
+        return;
       }
+
+      const y = openAtReply
+        ? Math.max(0, contentHeight.current - viewport.current)
+        : bottomScrollOffset(transcriptFoot.current ?? 0, viewport.current);
+      if (landingOffset.current !== y) landed.current = false;
+      landingOffset.current = y;
+      if (openAtReply) scroll.current.scrollToEnd({ animated: false });
+      else scroll.current.scrollTo({ y, animated: false });
     });
-  };
+  }, [openAtReply, whole]);
+
+  const linesInTranscript = replyLines != null;
+  useLayoutEffect(() => {
+    if (!linesInTranscript) return;
+    initialPositionKept.current = false;
+    land();
+  }, [linesInTranscript, land]);
 
   return (
     <>
@@ -65,18 +118,32 @@ export function ConversationScroll({
         keyboardDismissMode={whole ? 'interactive' : 'none'}
         onLayout={(event) => {
           viewport.current = event.nativeEvent.layout.height;
+          heardViewport?.(viewport.current);
+          land();
+          keep();
+        }}
+        onContentSizeChange={(_, height) => {
+          contentHeight.current = height;
           land();
         }}
-        onContentSizeChange={land}
         onTouchStart={whole ? keepPosition : undefined}
         onScrollBeginDrag={keepPosition}
         onScroll={
           whole
             ? ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+                shown.current = contentOffset.y;
                 if (landingOffset.current == null) return;
+                if (
+                  openAtReply &&
+                  (cancelLanding.current != null ||
+                    !scrollAsked(contentHeight.current, contentSize.height) ||
+                    !scrollAsked(viewport.current, layoutMeasurement.height))
+                )
+                  return;
                 const maxOffset = Math.max(0, contentSize.height - layoutMeasurement.height);
-                const target = Math.min(landingOffset.current, maxOffset);
-                if (!scrollAsked(target, contentOffset.y)) keepPosition();
+                const target = openAtReply ? maxOffset : Math.min(landingOffset.current, maxOffset);
+                if (scrollAsked(target, contentOffset.y)) landed.current = true;
+                else if (!openAtReply || landed.current) keepPosition();
               }
             : undefined
         }
@@ -98,7 +165,19 @@ export function ConversationScroll({
         ) : (
           children
         )}
-        {whole && reply}
+        {replyLines}
+        {whole && (
+          <View
+            onLayout={(event) => {
+              const { y, height } = event.nativeEvent.layout;
+              const resized = composer.current?.height !== height;
+              composer.current = { y, height };
+              if (resized) keep();
+            }}
+          >
+            {reply}
+          </View>
+        )}
       </ScrollView>
       {!whole && reply}
     </>

@@ -80,7 +80,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 
-    expect(links).toHaveLength(167);
+    expect(links).toHaveLength(168);
     expect(links[0]?.getAttribute('href')).toBe(`${AT}?state=first`);
     expect(links[8]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
     expect(links.some((one) => one.getAttribute('href') === `${AT}?state=bell`)).toBe(false);
@@ -1364,7 +1364,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       const told = screen.getByRole('region', { name: 'Marked as told · 1' });
 
       expect(screen.getByRole('heading', { level: 3, name: 'Marked as told · 1' })).toBeDefined();
-      expect(within(told).getByText('Marked as told by Folake Adeyemi at 09:44')).toBeDefined();
+      expect(within(told).getByText('Marked as told by Folake Adeyemi · 09:44')).toBeDefined();
 
       fireEvent.click(within(told).getByRole('button', { name: 'Undo' }));
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 131 of 142' })).toBeDefined();
@@ -1433,7 +1433,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Marked as told · 0' }));
-    expect(screen.getByText('Nobody is marked as told yet.')).toBeDefined();
+    expect(screen.getByText('No notices recorded yet.')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show not reached' }));
     expect(screen.getByRole('heading', { level: 3, name: 'Not reached · 11' })).toBeDefined();
@@ -2081,6 +2081,31 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(screen.queryByText(/seen by/iu)).toBeNull();
     },
   );
+
+  it(
+    'reads so far in the bubble and the row once Who it reached closes mid-send (lead, PR #7832)',
+    SLOW,
+    async () => {
+      await messages('sentReached');
+
+      const sending = row(/Reached 38 of 96 so far/u);
+      fireEvent.click(sending);
+
+      expect(await screen.findByText('Sending… · Reached 38 of 96 so far', {}, WAIT)).toBeDefined();
+      expect(row(/Reached 38 of 96 so far/u)).toBeDefined();
+      expect(screen.queryByText(/Reached 94 of 96/u)).toBeNull();
+    },
+  );
+
+  it('opens Who it reached from under Sending…, so far (sc-3966, pm 19 Dec)', SLOW, async () => {
+    await messages('sending');
+
+    expect(await screen.findByText('Sending… · Reached 38 of 96 so far')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96 so far' }),
+    ).toBeDefined();
+  });
 
   it(
     'counts no one seen once a scheduled message has gone, nobody left to tell (sc-3978)',

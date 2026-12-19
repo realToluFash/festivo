@@ -91,6 +91,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
+import { ConversationListRow } from './ConversationListRow.tsx';
+import { conversationScrollsWhole } from './conversationScrollRules.ts';
 import { PersonConversation } from './PersonConversation.tsx';
 import {
   MessagesStopNotice,
@@ -539,6 +541,8 @@ export function EventMessages({
   const limits = useLimitWords();
   const now = useServerNow(Date.parse(event.startsAt));
   const phone = kind === 'phone';
+  const { fontScale } = useWindowDimensions();
+  const composerInList = conversationScrollsWhole(phone, fontScale);
   const reads = event.permissions.includes('messages.read');
   const manages = event.permissions.includes('messages.manage');
   const closed = closedOf(event, now);
@@ -2850,9 +2854,10 @@ export function EventMessages({
       inset: 52,
       selected,
       row: (
-        <Row
+        <ConversationListRow
           title={title}
-          titleLines={1}
+          titleMayBeAddress={composerInList && row.kind === 'sender'}
+          stacked={composerInList}
           weight={row.section === 'needsYou' ? 'semibold' : 'medium'}
           line={line}
           lead={
@@ -2862,7 +2867,7 @@ export function EventMessages({
               tone={row.section === 'done' ? 4 : 0}
             />
           }
-          value={rowWhen(row.at, now, locale, zone)}
+          time={rowWhen(row.at, now, locale, zone)}
           tag={tag == null ? undefined : { kind: 'notyet', word: tag, wraps: true }}
           selected={selected}
           gutter={10}
@@ -2936,7 +2941,6 @@ export function EventMessages({
   const besideBell = kind === 'tabletLandscape' && notice != null;
   // With the assistant on, an iPad on its side: Assistant counts in the row's fit, and where Messages, the round +, Assistant and the bell cannot share a line, the + and Assistant go under the title, the bell staying at its end; while Now working in shows, the bell stands alone beside it and the row fits without it (sc-3983, Decided 13 Dec).
   const pane = usePaneAssistant();
-  const { fontScale } = useWindowDimensions();
   const [titleRoom, setTitleRoom] = useState(0);
   const [titleWidth, setTitleWidth] = useState(0);
   const [assistantWidth, setAssistantWidth] = useState(0);
@@ -4333,8 +4337,11 @@ export function EventMessages({
           >
             <ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>
               {listColumn}
+              {composerInList && !followToFolded && (
+                <View style={styles.composerInList}>{mini}</View>
+              )}
             </ScrollView>
-            {!followToFolded && <View style={styles.phoneFoot}>{mini}</View>}
+            {!composerInList && !followToFolded && <View style={styles.phoneFoot}>{mini}</View>}
           </View>
         )}
         {pushedOpen ? (
@@ -5225,6 +5232,11 @@ const styles = StyleSheet.create({
   refusalBody: { textAlign: 'center', maxWidth: 420 },
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14, paddingBottom: tokens.space3xl },
   phoneFoot: { paddingHorizontal: 14 },
+  composerInList: {
+    marginHorizontal: 14 - tokens.spaceXxl,
+    marginTop: tokens.spaceLg,
+    paddingTop: tokens.spaceSm,
+  },
   phonePage: {
     gap: tokens.spaceLg,
     paddingHorizontal: tokens.spaceXxl,

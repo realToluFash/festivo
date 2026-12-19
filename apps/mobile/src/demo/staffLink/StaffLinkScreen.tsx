@@ -53,7 +53,7 @@ import {
   seedFor,
   trailLine,
 } from './StaffLinkModel.ts';
-import { RW, keep, personOf, removeKept, restoreKept } from './StaffRosterModel.ts';
+import { RW, keepLink, personOf, removeKept, restoreKept } from './StaffRosterModel.ts';
 import {
   BALANCE,
   MESSAGES_STOPPED,
@@ -150,11 +150,7 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
     if (next.removed) removedRef.current = true;
     if (!fromRoster) return;
     if (next.removed) removeKept(next.who.id);
-    else
-      keep(next.who.id, next.status, next.trail, {
-        pending: next.texting?.pending ?? null,
-        notDelivered: next.texting?.notDelivered ?? null,
-      });
+    else keepLink(next);
     if (next.texting != null) setCredits(next.texting.credits);
   }
 

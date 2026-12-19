@@ -64,10 +64,13 @@ describe('Text the link on the link screen (sc-77904)', () => {
 });
 
 describe('Text links to {n} on the Staff list', () => {
-  it('shows at the roster’s head with staff.manage and somebody owed one, else the next step', () => {
-    expect(roster).toContain('const texting = manages && staff != null');
-    expect(roster).toMatch(/texting && owed > 0 && \(/);
-    expect(roster).toMatch(/texting && owed === 0 && \(/);
+  it('shows the bulk button or the texting summary in the roster head for staff.manage', () => {
+    expect(roster).toContain('const acts = manages && !finished');
+    expect(roster).toMatch(/acts && owed > 0 && \(/);
+    expect(roster).toContain('acts && staff != null && owed === 0 ? staffLinkTextSummary(staff)');
+    expect(roster).toContain(
+      "summary === 'pending' ? t('staffText.pending') : t('staffText.allSent')",
+    );
     expect(roster.indexOf('testID="staff.bulk"')).toBeGreaterThan(
       roster.indexOf('testID="staff.heading"'),
     );
@@ -86,10 +89,13 @@ describe('Text links to {n} on the Staff list', () => {
     expect(roster).toMatch(/tell\(words\);\s+readOut\(words\);/);
   });
 
-  it('reads each row’s text line after its link word, on the screen and to a screen reader', () => {
-    expect(roster).toContain(
-      'const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);',
+  it('puts the text status on the link line unless the phone already shows it under the briefing', () => {
+    expect(roster).toMatch(
+      /const word = rowLinkWord\(\s*t,\s*linkWord\(t, entry\.link\),\s*entry,\s*locale,\s*phone \? note\?\.kind : undefined,/,
     );
+    expect(roster).toContain('{note.line}');
+    expect(roster).toMatch(/status: \[\s*word,/);
+    expect(roster).toContain('...(note == null ? [] : [note.line]),');
   });
 });
 

@@ -2,15 +2,14 @@ import { useState } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Pill } from '../../components/SettingsParts.tsx';
-import { TextAction } from '../../components/SummaryRows.tsx';
-import { Text } from '../../components/Text.tsx';
-import { useMeasuredAt } from '../../components/Title.tsx';
-import { atAccessibilitySizes, piecesIn } from '../../layout/textSize.ts';
-import { tokens } from '../../theme/tokens.ts';
+import { Pill } from './SettingsParts.tsx';
+import { TextAction } from './SummaryRows.tsx';
+import { Text } from './Text.tsx';
+import { useMeasuredAt } from './Title.tsx';
+import { atAccessibilitySizes, piecesIn } from '../layout/textSize.ts';
+import { tokens } from '../theme/tokens.ts';
 import { PUSH_REASON, PUSH_TITLE, pushAskSize } from './pushAskRules.ts';
 
-/** One of the card's texts at its size × the text size, its words wrapping whole, stepped down alone while its widest word is wider than the card (sc-192307, sc-94028's rule). */
 function FittedWords({
   text,
   size,
@@ -57,7 +56,6 @@ function FittedWords({
   );
 }
 
-/** Turn on push? above the bell's items: main's card, each text keeping its words whole at every text size, the card growing to fit, Turn on and Not now at their full labels below (sc-192307). */
 export function PushAsk({
   onAnswer,
   testID,

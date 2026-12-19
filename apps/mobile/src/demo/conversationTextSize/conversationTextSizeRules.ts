@@ -1,6 +1,5 @@
 import { isTablet, type LayoutKind } from '../../layout/classify.ts';
 import { conversationScrollsWhole } from '../../components/messages/conversationScrollRules.ts';
-import { tokens } from '../../theme/tokens.ts';
 import type { NoteDelivery } from '../changeNoteMarks/changeNoteMarksRules.ts';
 
 export type TalkLanguage = 'en' | 'fr';
@@ -19,7 +18,7 @@ export const TALK_HISTORIES: readonly { key: TalkHistory; label: string }[] = [
 ];
 
 export const TALK_ARRANGEMENTS: readonly { key: TalkArrangement; label: string }[] = [
-  { key: 'auto', label: 'By this phone’s text size' },
+  { key: 'auto', label: 'By this phone’s text size and height' },
   { key: 'whole', label: 'One scroll' },
   { key: 'pinned', label: 'Header and reply pinned' },
 ];
@@ -39,17 +38,16 @@ export const talkLanguageOf = (raw?: string) => oneOf(TALK_LANGUAGES, raw, 'en')
 export const talkHistoryOf = (raw?: string) => oneOf(TALK_HISTORIES, raw, 'short');
 export const talkArrangementOf = (raw?: string) => oneOf(TALK_ARRANGEMENTS, raw, 'auto');
 
-/**
- * Whether the header, the transcript, the reply notice and the answer field share one scroll: on a phone from the text size the assistant's header scrolls from (1.35), so Android 150% and 200% and iOS's accessibility sizes all do (sc-191235). A tablet keeps its pinned header and reply at every size.
- */
+/** Whether the header, the transcript, the reply notice and the answer field share one scroll, as the product decides it (sc-191235, sc-193359), unless the demo's own arrangement is chosen. */
 export function wholeScroll(
   arrangement: TalkArrangement,
   fontScale: number,
   kind: LayoutKind,
+  window?: { width: number; height: number },
 ): boolean {
   if (arrangement !== 'auto') return arrangement === 'whole';
 
-  return conversationScrollsWhole(!isTablet(kind), fontScale);
+  return conversationScrollsWhole(!isTablet(kind), fontScale, window);
 }
 
 export type TalkEntry =
@@ -213,32 +211,3 @@ export const LONG_DRAFT: Record<TalkLanguage, string> = {
     'Votre sœur figure sur la liste à votre nom : il lui suffit de le donner à l’entrée.',
   ].join('\n\n'),
 };
-
-/** Where the one scroll goes so the composer's foot meets the foot of what is shown above the keys, or null when it is already in view (sc-193359). `box` is the composer inside the scroll's content, `shown` how far the content is scrolled. */
-export function composerInView(
-  box: { y: number; height: number },
-  viewport: number,
-  shown: number,
-): number | null {
-  const foot = box.y + box.height + FOOT_ROOM;
-
-  return foot > shown + viewport ? Math.max(0, foot - viewport) : null;
-}
-
-const FOOT_ROOM = tokens.spaceMd;
-
-/** How tall Write your answer may grow in the one scroll: with the keys up, no taller than the room above them less the reply notice's line, so it scrolls inside itself and keeps the line being edited beside Send; with them down, as tall as its draft (sc-193359). */
-export function answerCap(
-  whole: boolean,
-  typing: boolean,
-  viewport: number,
-  floor: number,
-): number | undefined {
-  if (!whole) return PINNED_CAP;
-  if (!typing || viewport === 0) return undefined;
-
-  return Math.max(floor, viewport - NOTICE_ROOM);
-}
-
-const PINNED_CAP = 140;
-const NOTICE_ROOM = 48;

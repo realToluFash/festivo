@@ -27,6 +27,16 @@ export const MESSAGES_TEXT_SIZE_BOARDS: readonly MessagesTextSizeBoard[] = [
     href: '/demo/messages-text-size?lang=fr&list=many',
   },
   {
+    title: 'English · an unmatched sender among the guests',
+    what: 'm.dubois@orange.fr comes second, at 18:09: the address wraps whole, Not matched beside it only where both fit whole on one line, so here under it, then Email · their message on two lines and the time under that, as a guest’s row; it opens the Messages demo’s sender not matched',
+    href: '/demo/messages-text-size?lang=en&list=many&sender=shown',
+  },
+  {
+    title: 'French · an unmatched sender among the guests',
+    what: 'The same in French: Sans invité associé under the address, À traiter · 13',
+    href: '/demo/messages-text-size?lang=fr&list=many&sender=shown',
+  },
+  {
     title: 'Default size · composer pinned (regression)',
     what: 'On the phone below 1.35×, the composer stays pinned above the tab bar as today',
     href: '/demo/messages-text-size?lang=en&list=many&arrangement=pinned',

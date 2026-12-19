@@ -72,7 +72,14 @@ import {
   useScreenReader,
 } from './screenReaderFocus.ts';
 import { useUnderTabs } from './underTabs.ts';
-import { HoldsAbove, useBandHold } from './OfflineScrollHold.tsx';
+import {
+  HoldsAbove,
+  HoldsTopControls,
+  OfflineBandMeasure,
+  OfflineSearchMessageLayout,
+  useBandHold,
+  useOfflineRowsAnchor,
+} from './OfflineScrollHold.tsx';
 import {
   LIFT,
   keyboardTopNow,
@@ -1141,6 +1148,7 @@ export function useScreenScrollView(
   return {
     screenScroll,
     onAboveBand: band.onAbove,
+    topControls: holdOfflineScroll ? band.topControls : null,
     scrollProps: {
       ref: scrollView,
       onLayout: (event: LayoutChangeEvent) => {
@@ -1186,6 +1194,7 @@ export function ScrollColumn<Item>({
   away = false,
   holdOfflineScroll = false,
   rows,
+  offlineAnchoredRows,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -1193,14 +1202,25 @@ export function ScrollColumn<Item>({
   refreshControl?: ReactElement<RefreshControlProps> | undefined;
   /** Out of the layout behind another column; back in, it shows where it was left. */
   away?: boolean;
-  /** Under the children, virtualised rather than every row mounted (sc-49170). */
-  rows?: ColumnRows<Item> | undefined;
   holdOfflineScroll?: boolean;
-}) {
+} & (
+  | { rows?: ColumnRows<Item> | undefined; offlineAnchoredRows?: undefined }
+  | { rows?: undefined; offlineAnchoredRows: ReactNode }
+)) {
   const holdsBand = holdOfflineScroll && !away;
-  const { screenScroll, scrollProps, heldStyle, onContentLayout, contentSized, onAboveBand } =
-    useScreenScrollView(0, holdsBand, holdsBand && rows == null);
+  const {
+    screenScroll,
+    scrollProps,
+    heldStyle,
+    onContentLayout,
+    contentSized,
+    onAboveBand,
+    topControls,
+  } = useScreenScrollView(0, holdsBand, holdsBand && rows == null);
   const docked = useContext(Dock)?.docked ?? false;
+  const bandInset = useContext(OfflineBandMeasure)?.inset ?? 0;
+  const anchorsRows = offlineAnchoredRows !== undefined;
+  const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0);
   const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
   const restore = () => {
@@ -1220,6 +1240,7 @@ export function ScrollColumn<Item>({
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (away) return;
       scrollProps.onScroll(event);
+      if (anchorsRows) rowAnchor.onScroll(event);
       if (left.current != null && Math.abs(event.nativeEvent.contentOffset.y - left.current) < 1) {
         left.current = null;
       }
@@ -1235,7 +1256,9 @@ export function ScrollColumn<Item>({
   };
   const tabsGap = underTabs > 0 && <View style={{ height: underTabs }} />;
   const columnTop = (
-    <HoldsAbove value={holdOfflineScroll ? onAboveBand : null}>{children}</HoldsAbove>
+    <HoldsTopControls value={topControls}>
+      <HoldsAbove value={holdOfflineScroll ? onAboveBand : null}>{children}</HoldsAbove>
+    </HoldsTopControls>
   );
 
   if (rows != null) {
@@ -1268,6 +1291,42 @@ export function ScrollColumn<Item>({
             </>
           }
         />
+      </ScreenScroll.Provider>
+    );
+  }
+
+  if (anchorsRows) {
+    const { paddingTop, gap, rowGap, ...column } = StyleSheet.flatten(contentContainerStyle) ?? {};
+    const top = typeof paddingTop === 'number' ? paddingTop : 0;
+
+    return (
+      <ScreenScroll.Provider value={screenScroll}>
+        <ScrollView
+          {...shared}
+          ref={held}
+          scrollEventThrottle={16}
+          maintainVisibleContentPosition={rowAnchor.maintainVisibleContentPosition}
+          contentOffset={rowAnchor.contentOffset}
+          onContentSizeChange={(width, height) => {
+            contentSized(height);
+            rowAnchor.onContentSizeChange(width, height);
+          }}
+          contentContainerStyle={[
+            styles.grow,
+            column,
+            { paddingTop: top + bandInset, minHeight: rowAnchor.minHeight },
+          ]}
+        >
+          <View collapsable={false} style={{ gap, rowGap }}>
+            <OfflineSearchMessageLayout.Provider value={rowAnchor.onMessageLayout}>
+              {children}
+            </OfflineSearchMessageLayout.Provider>
+          </View>
+          <View collapsable={false} onLayout={rowAnchor.onRowsLayout}>
+            {offlineAnchoredRows}
+          </View>
+          {tabsGap}
+        </ScrollView>
       </ScreenScroll.Provider>
     );
   }
@@ -1350,10 +1409,8 @@ export function Screen({
   holdOfflineScroll = false,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
-  const { screenScroll, scrollProps, heldStyle, onContentLayout } = useScreenScrollView(
-    0,
-    scroll && holdOfflineScroll,
-  );
+  const { screenScroll, scrollProps, heldStyle, onContentLayout, topControls } =
+    useScreenScrollView(0, scroll && holdOfflineScroll);
   const tabs = useUnderTabs();
   // A screen that insets the bottom itself, as a sheet does, ends above the tab bar already.
   const underTabs = edges.includes('bottom') ? 0 : tabs;
@@ -1387,7 +1444,7 @@ export function Screen({
       {...scrollInsets(LIFT, docked != null)}
     >
       <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
-        {children}
+        <HoldsTopControls value={topControls}>{children}</HoldsTopControls>
       </View>
       {underTabs > 0 && <View style={{ height: underTabs }} />}
     </ScrollView>

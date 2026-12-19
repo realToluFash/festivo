@@ -1,3 +1,5 @@
+import { staffLinkOwed, staffLinkTextSummary } from '@soirely/domain';
+
 import { EVENT_OF_KEY, sampleEvent } from '../events/EventsSample.ts';
 import { LINK_CHARS, asSent, smsParts, textCost } from '../events/MakeLive.ts';
 import { ORG, formatCount } from '../messages/MessagesSample.ts';
@@ -44,6 +46,7 @@ export const TW = {
   askOwner: WW.askOwner,
   cancel: W.cancel,
   allSent: '[Everyone with a mobile number has been sent a link.]',
+  pending: 'Staff link texts are pending.',
   sendingToCount: (n: number) =>
     byCount(n, 'Sending to {count} person.', 'Sending to {count} people.'),
   noMobile: (m: number) =>
@@ -340,14 +343,27 @@ export function textingFor(person: OnRoster, over: Partial<Texting>): Texting {
 }
 
 export function textable(person: OnRoster): boolean {
-  return person.mobile != null && person.stopped !== true && person.pending == null;
+  return (
+    person.mobile != null &&
+    person.stopped !== true &&
+    person.pending == null &&
+    person.heldText !== true &&
+    person.waitText !== true
+  );
+}
+
+export function textSummary(people: readonly OnRoster[]) {
+  return staffLinkTextSummary(
+    people.map(({ status, mobile, pending, heldText, waitText }) => ({
+      link: status,
+      mobile,
+      linkText: pending ?? (heldText || waitText ? 'queued' : null),
+    })),
+  );
 }
 
 export function owed(person: OnRoster): boolean {
-  return (
-    textable(person) &&
-    (person.status === 'none' || person.status === 'copied' || person.status === 'shared')
-  );
+  return textable(person) && staffLinkOwed(person.status);
 }
 
 const costOfPerson = (p: OnRoster) => textCostOf(p.mobile, p.trail);
@@ -430,7 +446,10 @@ export interface TextRoster {
   toast: string[] | null;
 }
 
-const OWED = new Set(['tolu', 'amina', 'kunle', 'emeka', 'chinedu']);
+export const OWED_LINK = new Set(['tolu', 'amina', 'kunle', 'emeka', 'chinedu']);
+
+/** Twilio reported their text sent: Link sent by you. */
+export const textedOn = (p: OnRoster): OnRoster => sentOn({ ...p, pending: 'sending' });
 
 export function textRoster(state: string): TextRoster | null {
   const base = sampleRoster();
@@ -473,11 +492,30 @@ export function textRoster(state: string): TextRoster | null {
     case 'bulkQuiet':
       return pressedTo(BALANCE, true);
     case 'bulkNone':
-      return list({
-        people: base.map((p) => (OWED.has(p.id) ? sentOn({ ...p, pending: 'sending' }) : p)),
-      });
+      return list({ people: base.map((p) => (OWED_LINK.has(p.id) ? textedOn(p) : p)) });
     case 'stopped':
       return list({ people: base.map((p) => (p.id === 'chinedu' ? { ...p, stopped: true } : p)) });
+    case 'pendingMixed':
+      return list({
+        people: base.map((p) =>
+          p.id === 'amina'
+            ? { ...p, pending: 'waits' as const }
+            : p.id === 'emeka' || !OWED_LINK.has(p.id)
+              ? p
+              : textedOn(p),
+        ),
+        quiet: true,
+      });
+    case 'stoppedOwed':
+      return list({
+        people: base.map((p) =>
+          p.id === 'chinedu' ? { ...p, stopped: true } : OWED_LINK.has(p.id) ? textedOn(p) : p,
+        ),
+      });
+    case 'noMobiles':
+      return list({ people: base.map((p) => ({ ...p, mobile: null })) });
+    case 'smsEmpty':
+      return list({ people: [] });
     default:
       return null;
   }

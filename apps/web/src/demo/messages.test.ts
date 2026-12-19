@@ -80,43 +80,43 @@ import { CANCELLED_AWAY_STATES } from './messagesAway.ts';
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 
 describe('Messaging B · Conversations, the rules (sc-31371)', () => {
-  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 29, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 48 and sc-183315’s 3 with sc-171830’s 2 WhatsApp-only waits and #182411’s 2 texts-only waits, sc-46343’s 24, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 5 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, sc-174692’s 2 with nobody left, sc-3976’s 3 for a message to many marked done, sc-178356’s 2 follow-ups counting only guests still on the list, sc-178811’s 2 Invitation states with a guest list that did not load, sc-163997’s check with the reminders’ SMS box, #179022’s 8 requests that did not go, sc-182975’s 3 Write it once states with a guest list that did not load, sc-184409’s 3 follow-ups refused with nobody left, and sc-181859’s 3 checks with the reminders’ WhatsApp box, in order, each linked once from the demo home', () => {
+  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 30, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 48 and sc-183315’s 3 with sc-171830’s 2 WhatsApp-only waits and #182411’s 2 texts-only waits, sc-46343’s 24, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 5 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, sc-174692’s 2 with nobody left, sc-3976’s 3 for a message to many marked done, sc-178356’s 2 follow-ups counting only guests still on the list, sc-178811’s 2 Invitation states with a guest list that did not load, sc-163997’s check with the reminders’ SMS box, #179022’s 8 requests that did not go, sc-182975’s 3 Write it once states with a guest list that did not load, sc-184409’s 3 follow-ups refused with nobody left, and sc-181859’s 3 checks with the reminders’ WhatsApp box, in order, each linked once from the demo home', () => {
     const keys = MESSAGE_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(426);
-    expect(keys.slice(293, 298)).toEqual(REFUSAL_STATES.map((one) => one.key));
-    expect(keys.slice(298, 308)).toEqual(CHOOSE_STATES.map((one) => one.key));
-    expect(keys[308]).toBe('notLoaded');
-    expect(keys.slice(309, 314)).toEqual([
+    expect(keys).toHaveLength(427);
+    expect(keys.slice(294, 299)).toEqual(REFUSAL_STATES.map((one) => one.key));
+    expect(keys.slice(299, 309)).toEqual(CHOOSE_STATES.map((one) => one.key));
+    expect(keys[309]).toBe('notLoaded');
+    expect(keys.slice(310, 315)).toEqual([
       'automaticSent',
       'automaticSentOpen',
       'automaticSentLoading',
       'automaticSentBoth',
       'automaticSentWhatsApp',
     ]);
-    expect(keys.slice(314, 327)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
-    expect(keys.slice(327, 343)).toEqual(HELD_STATES.map((one) => one.key));
-    expect(keys.slice(343, 352)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
-    expect(keys.slice(352, 359)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
-    expect(keys.slice(359, 363)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
-    expect(keys.slice(363, 368)).toEqual(STOPPED_STATES.map((one) => one.key));
-    expect(keys.slice(368, 370)).toEqual(['toRowAll', 'toRowSaved']);
-    expect(keys.slice(370, 387)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
-    expect(keys.slice(387, 389)).toEqual(['resendLeftOut', 'resendShortAsk']);
-    expect(keys.slice(389, 391)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
-    expect(keys.slice(391, 396)).toEqual(CANCELLED_AWAY_STATES.map((one) => one.key));
-    expect(keys.slice(396, 398)).toEqual(BEFORE_OFF_STATES.map((one) => one.key));
-    expect(keys.slice(398, 400)).toEqual(['invitedGone', 'invitedGoneReached']);
-    expect(keys.slice(400, 403)).toEqual(['manyNeedsYou', 'manyDone', 'manyDoneReadOnly']);
-    expect(keys.slice(403, 409)).toEqual(CANCEL_BESIDE_STATES.map((one) => one.key));
-    expect(keys.slice(409, 411)).toEqual(['followFewer', 'followGone']);
-    expect(keys.slice(411, 419)).toEqual(FAILED_STATES.map((one) => one.key));
-    expect(keys.slice(419, 422)).toEqual([
+    expect(keys.slice(315, 328)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
+    expect(keys.slice(328, 344)).toEqual(HELD_STATES.map((one) => one.key));
+    expect(keys.slice(344, 353)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
+    expect(keys.slice(353, 360)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
+    expect(keys.slice(360, 364)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
+    expect(keys.slice(364, 369)).toEqual(STOPPED_STATES.map((one) => one.key));
+    expect(keys.slice(369, 371)).toEqual(['toRowAll', 'toRowSaved']);
+    expect(keys.slice(371, 388)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
+    expect(keys.slice(388, 390)).toEqual(['resendLeftOut', 'resendShortAsk']);
+    expect(keys.slice(390, 392)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
+    expect(keys.slice(392, 397)).toEqual(CANCELLED_AWAY_STATES.map((one) => one.key));
+    expect(keys.slice(397, 399)).toEqual(BEFORE_OFF_STATES.map((one) => one.key));
+    expect(keys.slice(399, 401)).toEqual(['invitedGone', 'invitedGoneReached']);
+    expect(keys.slice(401, 404)).toEqual(['manyNeedsYou', 'manyDone', 'manyDoneReadOnly']);
+    expect(keys.slice(404, 410)).toEqual(CANCEL_BESIDE_STATES.map((one) => one.key));
+    expect(keys.slice(410, 412)).toEqual(['followFewer', 'followGone']);
+    expect(keys.slice(412, 420)).toEqual(FAILED_STATES.map((one) => one.key));
+    expect(keys.slice(420, 423)).toEqual([
       'composeListFailed',
       'composeListFailedAgain',
       'composeListFailedNobody',
     ]);
-    expect(keys.slice(422, 426)).toEqual(FOLLOW_REFUSED_STATES.map((one) => one.key));
+    expect(keys.slice(423, 427)).toEqual(FOLLOW_REFUSED_STATES.map((one) => one.key));
     expect(keys.slice(103, 106)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
     expect(keys.slice(106, 112)).toEqual([
       'channelsWrite',
@@ -142,10 +142,10 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'tallFollowUp',
     ]);
     expect(keys.slice(125, 136)).toEqual(WAITS_STATES.map((one) => one.key));
-    expect(keys.slice(136, 167)).toEqual(NOTICE_STATES.map((one) => one.key));
-    expect(keys.slice(167, 186)).toEqual(INVITE_STATES.map((one) => one.key));
-    expect(keys.slice(186, 193)).toEqual(SMS_STATES.map((one) => one.key));
-    expect(keys.slice(216, 269)).toEqual(TELL_STATES.map((one) => one.key));
+    expect(keys.slice(136, 168)).toEqual(NOTICE_STATES.map((one) => one.key));
+    expect(keys.slice(168, 187)).toEqual(INVITE_STATES.map((one) => one.key));
+    expect(keys.slice(187, 194)).toEqual(SMS_STATES.map((one) => one.key));
+    expect(keys.slice(217, 270)).toEqual(TELL_STATES.map((one) => one.key));
     expect(keys.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
     expect(keys.slice(7, 11)).toEqual([
       'channelReply',
@@ -179,7 +179,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'editCancelled',
       'editTooLate',
     ]);
-    expect(new Set(keys).size).toBe(426);
+    expect(new Set(keys).size).toBe(427);
     expect(
       MESSAGES_PAGES.flatMap((page) => page.states.map((one) => one.to)).filter(
         (to) => !to.includes('/messages/automatic'),
@@ -735,7 +735,7 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(shownOf(who, 'told').groups[0]?.people.map((one) => one.lines.at(-1))).toEqual([
       {
         mark: 'delivered',
-        word: 'Marked as told by Folake Adeyemi at 09:44',
+        word: 'Marked as told by Folake Adeyemi · 09:44',
       },
     ]);
     expect(resendOf(told, 'parking', TICKS, GROUPS)).toMatchObject({ count: 2, unconfirmed: 1 });
@@ -889,6 +889,24 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(shownOf(who, 'told').groups[0]?.people.map((one) => one.name)).toEqual(['Kwame Mensah']);
   });
 
+  it('counts the row mid-send as its Who it reached heading does, so far, open or closed (qa3, #195148)', () => {
+    const sent = seedOf('sentReached');
+    const kwame = changed(sent, { kind: 'toldInPerson', id: 'kwame', thread: 'new' });
+    const closed = (inbox: typeof sent) => ({
+      ...inbox,
+      pane: { kind: 'convo' as const, id: 'new' as const },
+    });
+
+    expect(whoOf(sent, 'new', 'new', GROUPS).reach.reached).toBe(38);
+    expect(whoOf(kwame, 'new', 'new', GROUPS).reach.reached).toBe(39);
+    expect(rowOf(sent, 'new', GROUPS).line).toMatch(/· Reached 38 of 96 so far$/u);
+    expect(rowOf(kwame, 'new', GROUPS).line).toMatch(/· Reached 39 of 96 so far$/u);
+    expect(rowOf(closed(sent), 'new', GROUPS).line).toMatch(/· Reached 38 of 96 so far$/u);
+    expect(rowOf(closed(kwame), 'new', GROUPS).line).toMatch(/· Reached 39 of 96 so far$/u);
+    expect(seedOf('reachedQuiet').outs.map((out) => out.stage)).toEqual(['sending']);
+    expect(seedOf('reachedSmsFailed').outs.map((out) => out.stage)).toEqual(['sending']);
+  });
+
   it('keeps the Filter until the group shown is left with nobody, then Not reached, then Everyone', () => {
     const tell = (inbox: typeof reached, ...ids: string[]) =>
       ids.reduce((now, id) => changed(now, { kind: 'toldInPerson', id, thread: 'parking' }), inbox);
@@ -914,13 +932,13 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
 
     expect(shownOf(who, 'told')).toMatchObject({
       heading: 'Marked as told · 0',
-      empty: 'Nobody is marked as told yet.',
+      empty: 'No notices recorded yet.',
     });
     expect(shownOf(who, 'bounced').empty).toBeNull();
     expect(EMPTY_LINE).toEqual({
       notReached: 'Nobody is left to reach.',
       reached: 'Nobody has been reached yet.',
-      told: 'Nobody is marked as told yet.',
+      told: 'No notices recorded yet.',
     });
   });
 

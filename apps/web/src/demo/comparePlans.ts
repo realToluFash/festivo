@@ -2,6 +2,7 @@ import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
 import { formatLongDate } from '@soirely/domain';
 
 import { shortDate } from '../routes/app/settings/planAndBilling.ts';
+import { freeMoveDate } from '../routes/app/settings/planChange.ts';
 import { browserZone, renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, money } from './billing.ts';
 import { writtenTime } from './clock.ts';
@@ -233,6 +234,10 @@ export const NEXT_MONTH = '2026-12-28';
 export const NEXT_YEAR = '2027-11-28';
 /** A period half run, so the move up's prorated amount is visibly a part of the difference. */
 export const MID_PERIOD = '2026-12-13';
+/** sc-193875's fixtures, read on 18 Dec 2026: a month ending this year, a year ending next. */
+export const FREE_TODAY = '2026-12-18';
+export const FREE_MONTH_END = '2026-12-31';
+export const FREE_YEAR_END = '2027-12-19';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The provider's preview of a switch to yearly today, as a sample: the year, less what is left of the month. */
@@ -399,12 +404,28 @@ export function upgradeDue(plan: PlanTerms, currency: Currency): number {
 }
 
 export function houseDate(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${iso}T00:00:00Z`));
+  return new Intl.DateTimeFormat(locale, HOUSE_DATE).format(new Date(`${iso}T00:00:00Z`));
+}
+
+const HOUSE_DATE: Intl.DateTimeFormatOptions = {
+  weekday: 'long',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+};
+
+/** The date a move takes effect: Solo's in the viewer's zone (sc-191451), Free's with its year, and the house date otherwise. */
+export function movesOn(
+  from: PlanKey,
+  to: PlanKey,
+  ends: string,
+  locale: string,
+  clock: MoveClock,
+): string {
+  if (to === 'solo') return moveDate(ends, locale, clock);
+  if (to === 'free' && from !== 'free') return freeMoveDate(ends, locale, 'UTC');
+
+  return houseDate(ends, locale);
 }
 
 export const TALK_WINDOW_MS = DAY_MS;

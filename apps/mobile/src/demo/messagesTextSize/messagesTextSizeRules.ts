@@ -11,6 +11,7 @@ import {
 export type ListLanguage = TalkLanguage;
 export type ListSize = 'one' | 'many';
 export type ListArrangement = 'auto' | 'whole' | 'pinned';
+export type ListSender = 'none' | 'shown';
 
 export const LIST_LANGUAGES: readonly { key: ListLanguage; label: string }[] = [
   { key: 'en', label: 'English' },
@@ -20,6 +21,11 @@ export const LIST_LANGUAGES: readonly { key: ListLanguage; label: string }[] = [
 export const LIST_SIZES: readonly { key: ListSize; label: string }[] = [
   { key: 'one', label: 'One guest' },
   { key: 'many', label: 'Enough guests to scroll' },
+];
+
+export const LIST_SENDERS: readonly { key: ListSender; label: string }[] = [
+  { key: 'none', label: 'Guests only' },
+  { key: 'shown', label: 'With an unmatched sender' },
 ];
 
 export const LIST_ARRANGEMENTS: readonly { key: ListArrangement; label: string }[] = [
@@ -39,6 +45,7 @@ function oneOf<Key extends string>(
 export const listLanguageOf = (raw?: string) => oneOf(LIST_LANGUAGES, raw, 'en');
 export const listSizeOf = (raw?: string) => oneOf(LIST_SIZES, raw, 'one');
 export const listArrangementOf = (raw?: string) => oneOf(LIST_ARRANGEMENTS, raw, 'auto');
+export const listSenderOf = (raw?: string) => oneOf(LIST_SENDERS, raw, 'none');
 
 /**
  * Whether the To chip and Write to your guests join the end of the list's scroll rather than sitting pinned above the tab bar: on a phone from the same 1.35 a guest's conversation scrolls whole from (sc-191235), so at iOS accessibility XXXL on an iPhone SE every row can be brought clear of them (sc-193351). A tablet keeps the composer pinned at every size.
@@ -49,21 +56,6 @@ export function composerScrolls(
   kind: LayoutKind,
 ): boolean {
   return wholeScroll(arrangement, fontScale, kind);
-}
-
-export interface RowShape {
-  nameLines: number | undefined;
-  lineLines: number | undefined;
-  timeBelow: boolean;
-}
-
-/**
- * How a guest's row is laid out. Pinned, it is today's row: the name on one line, the time on the right. With the composer in the scroll, the time beside the words would leave the name about a sixth of an iPhone SE's width at iOS accessibility XXXL, cut to its first letters, and a long last message would make the row taller than the screen. So the name wraps whole, the message keeps two lines and the time goes under it (sc-193351).
- */
-export function rowShape(composerInScroll: boolean): RowShape {
-  return composerInScroll
-    ? { nameLines: undefined, lineLines: 2, timeBelow: true }
-    : { nameLines: 1, lineLines: undefined, timeBelow: false };
 }
 
 export interface ListedGuest {
@@ -87,4 +79,22 @@ export function listedGuests(language: ListLanguage, size: ListSize): readonly L
 
 export function conversationHref(language: ListLanguage, guest: number): string {
   return `/demo/conversation-text-size?lang=${language}&guest=${guest}`;
+}
+
+export interface ListedSender {
+  address: string;
+  said: string;
+  at: string;
+}
+
+/** Sample data: the Messages demo's sender Soirely could not match to a guest, who wrote by email at 18:09, so their row comes second, after the first guest's. */
+export const UNMATCHED_SENDER: ListedSender = {
+  address: 'm.dubois@orange.fr',
+  said: 'Camille and I will both be there. Marc',
+  at: '18:09',
+};
+
+/** Where the sender's row goes among the guests', newest first. */
+export function senderPlace(guests: readonly ListedGuest[], sender: ListedSender): number {
+  return guests.filter((one) => one.at > sender.at).length;
 }

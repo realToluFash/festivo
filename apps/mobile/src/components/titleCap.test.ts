@@ -70,7 +70,7 @@ describe('nothing under a page title draws larger than the title (sc-67338)', ()
 
   it('keeps the pill and the bell of a scrolling top outside the cap', () => {
     expect(frame).toMatch(
-      /<TitleCap\.Provider value=\{null\}>\s+<ScreenTop \{\.\.\.top\} style=\{style\} rowStyle=\{rowStyle\} \/>/u,
+      /<TitleCap\.Provider value=\{null\}>\s+<ScreenTop \{\.\.\.top\} style=\{style\} rowStyle=\{rowStyle\}[^>]*\/>/u,
     );
   });
 

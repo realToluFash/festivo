@@ -7,7 +7,7 @@ import {
   channelWord,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
@@ -20,7 +20,8 @@ import { readOut } from '../ReadOut.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
 import { SendButton, WhyNot } from './Composer.tsx';
-import { AskOwner } from './WaysPast.tsx';
+import { CONVERSATION_SIDE } from './ConversationScroll.tsx';
+import { AskOwnerAction, useAskOwner } from './WaysPast.tsx';
 
 export function ReplyComposer({
   eventId,
@@ -34,6 +35,11 @@ export function ReplyComposer({
   billing,
   onChanged,
   whole,
+  cap,
+  heardField,
+  onFocusChange,
+  uprightPhoneKeysUp,
+  children,
 }: {
   eventId: string;
   timeZone: string;
@@ -46,9 +52,17 @@ export function ReplyComposer({
   billing: boolean;
   onChanged: () => void;
   whole: boolean;
+  /** How tall Write your answer may grow before it scrolls inside itself; none lets it grow with its draft. */
+  cap: number | undefined;
+  /** Hears the height of the row holding Write your answer, which with the pinned transcript's height is the room the field may grow into. */
+  heardField?: (height: number) => void;
+  onFocusChange?: (focused: boolean) => void;
+  uprightPhoneKeysUp: boolean;
+  children: (reply: ReactNode, replyLines?: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation();
   const answerLabel = t('eventMessages.yourAnswer');
+  const askOwner = useAskOwner({ id: eventId, organisationId });
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const [chosen, setChosen] = useState<GuestMessageChannel | null>(null);
@@ -171,8 +185,8 @@ export function ReplyComposer({
     }
   };
 
-  return (
-    <View style={[styles.answer, whole && styles.scrolling]}>
+  const lines = (
+    <View style={styles.answer}>
       {closed != null && <WhyNot words={closed} />}
       {windowClosed && (
         <View>
@@ -278,7 +292,7 @@ export function ReplyComposer({
                   {t('eventMessages.creditsNotInApp')}
                 </Text>
               ) : (
-                <AskOwner event={{ id: eventId, organisationId }} testID="messages.answer" />
+                <AskOwnerAction ownerAsk={askOwner} testID="messages.answer" />
               )}
             </>
           )}
@@ -317,7 +331,17 @@ export function ReplyComposer({
           )}
         </View>
       )}
-      <View style={styles.inputRow}>
+    </View>
+  );
+  const linesInTranscript = uprightPhoneKeysUp && !whole && focused && closed == null;
+
+  return children(
+    <View style={[styles.answer, whole && styles.scrolling, uprightPhoneKeysUp && styles.footBar]}>
+      {!linesInTranscript && lines}
+      <View
+        style={styles.inputRow}
+        onLayout={(event) => heardField?.(event.nativeEvent.layout.height)}
+      >
         <TextField
           value={text}
           placeholder={t('eventMessages.writeAnswer')}
@@ -328,11 +352,17 @@ export function ReplyComposer({
             key.current = null;
             setText(value);
           }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => {
+            setFocused(true);
+            onFocusChange?.(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            onFocusChange?.(false);
+          }}
           multiline
-          scrollEnabled={!whole}
-          style={[styles.input, !whole && styles.capped, focused && styles.active]}
+          scrollEnabled={cap != null}
+          style={[styles.input, cap != null && { maxHeight: cap }, focused && styles.active]}
           testID="messages.answer"
         />
         <SendButton
@@ -342,13 +372,22 @@ export function ReplyComposer({
           testID="messages.answer.send"
         />
       </View>
-    </View>
+    </View>,
+    linesInTranscript ? lines : null,
   );
 }
 
 const styles = StyleSheet.create({
   answer: { gap: tokens.spaceXs },
   scrolling: { paddingTop: tokens.spaceSm },
+  footBar: {
+    marginHorizontal: -CONVERSATION_SIDE,
+    paddingHorizontal: CONVERSATION_SIDE,
+    backgroundColor: tokens.colorCard,
+    paddingVertical: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
   refusalIndent: { paddingLeft: 23 },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   grow: { flex: 1, minWidth: 0 },
@@ -373,6 +412,5 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     fontSize: 16,
   },
-  capped: { maxHeight: 140 },
   active: { borderWidth: 2, borderColor: tokens.colorAccent },
 });

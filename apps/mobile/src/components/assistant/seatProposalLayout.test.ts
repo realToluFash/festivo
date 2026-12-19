@@ -7,6 +7,7 @@ import type { LayoutChangeEvent, PressableProps, ViewProps } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tokens } from '../../theme/tokens.ts';
+import type { SeatBarPlace } from './SeatBarView.tsx';
 import type { TextAction } from '../SummaryRows.tsx';
 import type { TextProps } from '../Text.tsx';
 
@@ -163,11 +164,28 @@ describe('the seating proposal on a 375 pt phone (sc-147449)', () => {
     rendered.fontScale = 1.7;
   });
 
-  it('stacks the closed bar and lets the full-width Review button grow', () => {
-    renderToStaticMarkup(createElement(SeatBar, { bottom: 100, side: 20, measured: vi.fn() }));
+  it.each<{ place: SeatBarPlace; floats: boolean }>([
+    { place: { bottom: 100, side: 20 }, floats: true },
+    { place: { inPage: true }, floats: false },
+  ])('stacks Review at large text sizes, with floating placement $floats', ({ place, floats }) => {
+    const measured = vi.fn();
+    renderToStaticMarkup(createElement(SeatBar, { ...place, measured }));
 
     const bar = rendered.views.find((view) => view.testID === 'seat.bar');
-    expect(flattenStyle(bar?.style)).toMatchObject({ flexDirection: 'column' });
+    const style = flattenStyle(bar?.style);
+    expect(style).toHaveProperty('flexDirection', 'column');
+    if (floats) {
+      expect(style).toMatchObject({ position: 'absolute', bottom: 100, left: 20, right: 20 });
+      expect(bar?.onLayout).toBeTypeOf('function');
+      bar?.onLayout?.({ nativeEvent: { layout: { height: 80.5 } } } as LayoutChangeEvent);
+      expect(measured).toHaveBeenCalledWith(81);
+    } else {
+      expect(style).toHaveProperty('alignSelf', 'stretch');
+      expect(style).not.toHaveProperty('position');
+      expect(style).not.toHaveProperty('elevation');
+      expect(style).not.toHaveProperty('shadowOpacity');
+      expect(bar?.onLayout).toBeUndefined();
+    }
 
     const reviewStyle = rendered.buttons.find((button) => button.testID === 'seat.review')?.style;
     const review = flattenStyle(
