@@ -1,10 +1,12 @@
 import { isTablet, type LayoutKind } from '../../layout/classify.ts';
 import { conversationScrollsWhole } from '../../components/messages/conversationScrollRules.ts';
+import { tokens } from '../../theme/tokens.ts';
 import type { NoteDelivery } from '../changeNoteMarks/changeNoteMarksRules.ts';
 
 export type TalkLanguage = 'en' | 'fr';
 export type TalkHistory = 'short' | 'long';
 export type TalkArrangement = 'auto' | 'whole' | 'pinned';
+export type TalkDraft = 'none' | 'long';
 
 export const TALK_LANGUAGES: readonly { key: TalkLanguage; label: string }[] = [
   { key: 'en', label: 'English' },
@@ -30,6 +32,9 @@ function oneOf<Key extends string>(
   return options.find((option) => option.key === raw)?.key ?? fallback;
 }
 
+export const TALK_DRAFTS: readonly { key: TalkDraft }[] = [{ key: 'none' }, { key: 'long' }];
+
+export const talkDraftOf = (raw?: string) => oneOf(TALK_DRAFTS, raw, 'none');
 export const talkLanguageOf = (raw?: string) => oneOf(TALK_LANGUAGES, raw, 'en');
 export const talkHistoryOf = (raw?: string) => oneOf(TALK_HISTORIES, raw, 'short');
 export const talkArrangementOf = (raw?: string) => oneOf(TALK_ARRANGEMENTS, raw, 'auto');
@@ -149,3 +154,48 @@ export function talkEntries(
     { id: 'theirs.last', kind: 'theirs', text: LAST_QUESTION[language], at: '18:12' },
   ];
 }
+
+/** A draft of several paragraphs, taller than the room above the keys at 150% and more, to edit an earlier line of (sc-193359). */
+export const LONG_DRAFT: Record<TalkLanguage, string> = {
+  en: [
+    'The doors still open at 18:00, so nothing changes if you planned to arrive early.',
+    'Drinks are served in the garden from 18:00 and we sit down for dinner at 18:30.',
+    'If you are coming by taxi, ask to be dropped at the side gate on Marsh Lane, which is closer to the hall.',
+    'Your sister is on the list under your name, so she only needs to give it at the door.',
+  ].join('\n\n'),
+  fr: [
+    'Les portes ouvrent toujours à 18:00, rien ne change si vous pensiez arriver en avance.',
+    'Les boissons sont servies dans le jardin dès 18:00 et le dîner commence à 18:30.',
+    'Si vous venez en taxi, demandez à être déposés au portail latéral de Marsh Lane, plus proche de la salle.',
+    'Votre sœur figure sur la liste à votre nom : il lui suffit de le donner à l’entrée.',
+  ].join('\n\n'),
+};
+
+/** Where the one scroll goes so the composer's foot meets the foot of what is shown above the keys, or null when it is already in view (sc-193359). `box` is the composer inside the scroll's content, `shown` how far the content is scrolled. */
+export function composerInView(
+  box: { y: number; height: number },
+  viewport: number,
+  shown: number,
+): number | null {
+  const foot = box.y + box.height + FOOT_ROOM;
+
+  return foot > shown + viewport ? Math.max(0, foot - viewport) : null;
+}
+
+const FOOT_ROOM = tokens.spaceMd;
+
+/** How tall Write your answer may grow in the one scroll: with the keys up, no taller than the room above them less the reply notice's line, so it scrolls inside itself and keeps the line being edited beside Send; with them down, as tall as its draft (sc-193359). */
+export function answerCap(
+  whole: boolean,
+  typing: boolean,
+  viewport: number,
+  floor: number,
+): number | undefined {
+  if (!whole) return PINNED_CAP;
+  if (!typing || viewport === 0) return undefined;
+
+  return Math.max(floor, viewport - NOTICE_ROOM);
+}
+
+const PINNED_CAP = 140;
+const NOTICE_ROOM = 48;

@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { classifyLayout } from '../../layout/classify.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
 import {
+  answerCap,
+  composerInView,
+  LONG_DRAFT,
   talkArrangementOf,
+  talkDraftOf,
   talkEntries,
   talkHistoryOf,
   talkLanguageOf,
@@ -60,5 +64,42 @@ describe('route values', () => {
     expect(talkLanguageOf('de')).toBe('en');
     expect(talkHistoryOf(undefined)).toBe('short');
     expect(talkArrangementOf('sideways')).toBe('auto');
+    expect(talkDraftOf('short')).toBe('none');
+  });
+});
+
+describe('composerInView', () => {
+  it('brings a composer that has grown past the keys back to the foot of what is shown', () => {
+    expect(composerInView({ y: 900, height: 200 }, 300, 760)).toBe(810);
+  });
+
+  it('leaves the scroll where it is while the composer is in view', () => {
+    expect(composerInView({ y: 900, height: 100 }, 300, 760)).toBeNull();
+  });
+
+  it('brings it back after scrolling up to the header with the keys still up', () => {
+    expect(composerInView({ y: 900, height: 100 }, 300, 0)).toBe(710);
+  });
+});
+
+describe('answerCap', () => {
+  it('keeps the pinned field at its own cap', () => {
+    expect(answerCap(false, true, 300, 44)).toBe(140);
+  });
+
+  it('lets the field grow with its draft in the one scroll while the keys are down', () => {
+    expect(answerCap(true, false, 300, 44)).toBeUndefined();
+  });
+
+  it('caps the field to the room above the keys while typing in the one scroll', () => {
+    expect(answerCap(true, true, 300, 44)).toBe(252);
+    expect(answerCap(true, true, 60, 44)).toBe(44);
+  });
+});
+
+describe('LONG_DRAFT', () => {
+  it('has several paragraphs in both languages, so an earlier line can be edited', () => {
+    expect(LONG_DRAFT.en.split('\n\n')).toHaveLength(4);
+    expect(LONG_DRAFT.fr.split('\n\n')).toHaveLength(4);
   });
 });
