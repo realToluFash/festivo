@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **SMS pendientes con enlaces para el personal** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). «Hay SMS pendientes con enlaces para el personal.» abarca los SMS en espera, retenidos y en curso de envío. El estado de cada persona indica el motivo y la hora.
+
 - **Recordatorios de respuesta por WhatsApp** (sc-187570, sc-181859). En la revisión del envío,
   «Enviar también recordatorios de respuesta por WhatsApp». La estimación menciona WhatsApp
   aunque la casilla ya esté marcada. En Mensajes automáticos, «También por WhatsApp» comparte
