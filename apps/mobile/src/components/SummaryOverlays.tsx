@@ -78,7 +78,7 @@ import { TextAction } from './SummaryRows.tsx';
 import { menuFigure } from './menuFigure.ts';
 import { FocusNav, type FocusVerb } from './FocusNav.tsx';
 import { useShellLayout } from './settingsShell.ts';
-import { EscapeAsBack } from './EscapeAsBack.tsx';
+import { EscapeAsBack, type KeysBackAsk } from './EscapeAsBack.tsx';
 
 export { AskLayer, type AskProps } from './AskLayer.tsx';
 
@@ -126,6 +126,7 @@ function Window({
   waitsAway = false,
   onShow,
   origin,
+  keysBack,
   children,
 }: {
   open: boolean;
@@ -134,6 +135,7 @@ function Window({
   slides?: boolean;
   waitsAway?: boolean;
   onShow?: () => void;
+  keysBack?: KeysBackAsk | undefined;
   /** Kept at where this window's top measures, as `useWindowOrigin` reads it inside. */
   origin?: RefObject<number> | undefined;
   children: ReactNode;
@@ -181,7 +183,7 @@ function Window({
           {children}
         </OwnWindowOrigin>
       </WindowArriving.Provider>
-      <EscapeAsBack />
+      <EscapeAsBack keysBack={keysBack} />
     </Modal>
   );
 }
@@ -261,6 +263,7 @@ export function FocusedScreen({
   fills = false,
   docked = false,
   gap = tokens.spaceLg,
+  keysBack,
   children,
   testID,
 }: {
@@ -289,6 +292,7 @@ export function FocusedScreen({
   fills?: boolean;
   docked?: boolean;
   gap?: number;
+  keysBack?: KeysBackAsk | undefined;
   children: ReactNode;
   testID?: string;
 }) {
@@ -360,6 +364,7 @@ export function FocusedScreen({
       waitsAway
       onShow={() => setOnScreen(true)}
       origin={origin}
+      keysBack={keysBack}
     >
       {/* Whatever the keys take from the bottom stays the screen's white, or the dimmed page on an iPad. */}
       <KeyboardAvoidingView

@@ -320,7 +320,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
 
   it('hides the keys on the Back key before any layer hears it, and leaves Escape alone', () => {
     expect(module()).toMatch(
-      /if \(back && pressed\) keysBack = !keysHidden && keysUp\(\)\s*if \(back && pressed && keysBack[^\n]*\n\s*if \(back && keysBack\) \{/,
+      /if \(back && pressed\) keysBack = !keysHidden && keysUp\(\)\s*if \(pressed\) keysAsked = false\s*if \(back && pressed\) keysToScreen = [^\n]*\n\s*if \(back && pressed && keysBack[^\n]*\n\s*if \(back && keysBack\) \{/,
     );
     expect(module().match(/.*keysBack = .*keysUp\(\)/g)).toEqual([
       '      if (back && pressed) keysBack = !keysHidden && keysUp()',
@@ -339,7 +339,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
 
   it('lets a leaving window pass its Back beneath while its insets still show the keys', () => {
     expect(module()).toMatch(
-      /private fun keysUp\(\): Boolean \{\s*(\/\/.*\s*)?if \(leaving\) return false/,
+      /private fun keysUp\(\): Boolean \{\s*(\/\/.*\s*)?if \(leaving \|\| keysAsked\) return false/,
     );
     expect(module()).toMatch(
       /keysAway\.isEnabled = keysUp\(\)\s*passing\.isEnabled = passes\(\)\s*passThrough\(\)/,
@@ -348,7 +348,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
 
   it('gives a page of its own window the Back that a tap leaving the page spent on the keys (qa2 #193740)', () => {
     expect(module()).toMatch(
-      /if \(back && pressed && keysBack && event\.downTime - lastTap < LATE\) holdField\(\)/,
+      /if \(back && pressed && keysBack && !keysToScreen && event\.downTime - lastTap < LATE\) holdField\(\)/,
     );
     expect(module()).toMatch(
       /else if \(held != null\) \{\s*keysBackAfterTap = event\.eventTime\s*hidePending = dialog\?\.window\?\.decorView\?\.postDelayed\(keysAfterTap, SETTLE\) == true/,
@@ -400,18 +400,66 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
     expect(module()).toMatch(/override fun onDetachedFromWindow\(\) \{[^}]*forgetTap\(\)/);
     expect(module()).toMatch(/if \(pressed\) forgetTap\(\)/);
-    expect(module()).toMatch(/MotionEvent\.ACTION_DOWN\) forgetTap\(\)/);
+    expect(module()).toMatch(/MotionEvent\.ACTION_DOWN\) \{\s*forgetTap\(\)\s*keysAsked = false/);
   });
 
   it('reads keys whose field has gone as already going', () => {
     expect(module()).toMatch(
-      /if \(leaving\) return false[\s\S]*if \(window\.currentFocus\?\.onCheckIsTextEditor\(\) != true\) return false/,
+      /if \(leaving \|\| keysAsked\) return false[\s\S]*if \(window\.currentFocus\?\.onCheckIsTextEditor\(\) != true\) return false/,
     );
+  });
+
+  it('hands a Back pressed hard after a tap to a screen that asks, judged as it goes down (qa2 #194674)', () => {
+    expect(module()).toMatch(
+      /private fun screenAsks\(at: Long\) = asksOnKeys && at - lastTap < LATE/,
+    );
+    expect(module()).toMatch(
+      /if \(back && pressed\) keysToScreen = keysBack && screenAsks\(event\.downTime\)/,
+    );
+    expect(module()).toMatch(
+      /else if \(event\.isCanceled\) \{\s*forgetTap\(\)\s*\} else if \(keysToScreen\) \{\s*askScreen\(\)\s*\}/,
+    );
+    expect(module()).toMatch(
+      /if \(keysUp\(\)\) \{\s*if \(screenAsks\(SystemClock\.uptimeMillis\(\)\)\) askScreen\(\) else hideKeys\(\)/,
+    );
+    expect(module()).toMatch(
+      /private fun askScreen\(\) \{\s*hideKeys\(\)\s*keysAsked = true\s*onKeysBack\(mapOf\(\)\)\s*\}/,
+    );
+    expect(module()).toMatch(/Prop\("asksOnKeys"\)[^\n]*\n\s*Events\("onKeysBack"\)/);
   });
 
   it("asks its keys callback first on the window's Back dispatcher", () => {
     expect(module()).toMatch(
       /addCallback\(owner, passing\)\s*owner\.onBackPressedDispatcher\.addCallback\(owner, keysAway\)/,
+    );
+  });
+});
+
+describe('Organisation General reads a Back pressed hard after a tap in its picker (qa2 #194674)', () => {
+  const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
+
+  it('asks only while a picker shows, and hears the answer on both pages', () => {
+    const details = source('OrganisationDetails.tsx');
+    expect(details).toMatch(/const keysBack: KeysBackAsk = \{\s*asks: picking != null,/);
+    expect(details.match(/keysBack=\{keysBack\}/g)).toHaveLength(2);
+  });
+
+  it("makes it General's Back once the tap has left the picker, the keys already put away", () => {
+    const details = source('OrganisationDetails.tsx');
+    expect(details).toMatch(
+      /onBack: \(\) => \{\s*if \(!inPicker\.current\) setTimeout\(leaves\.leave, 0\);\s*\}/,
+    );
+    expect(details).toMatch(
+      /function backFrom[^{]*\{\s*cameBack\.current = field;\s*inPicker\.current = false;/,
+    );
+    expect(details).toMatch(/inPicker\.current = true;\s*setPicking\(field\);/);
+  });
+
+  it('carries the ask from the focused screen to the native view', () => {
+    expect(source('SummaryOverlays.tsx')).toMatch(/<EscapeAsBack keysBack=\{keysBack\} \/>/);
+    expect(source('SummaryOverlays.tsx')).toMatch(/origin=\{origin\}\s*keysBack=\{keysBack\}/);
+    expect(source('EscapeAsBack.tsx')).toMatch(
+      /asksOnKeys=\{keysBack\?\.asks \?\? false\}\s*onKeysBack=\{keysBack\?\.onBack\}/,
     );
   });
 });
