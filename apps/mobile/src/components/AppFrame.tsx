@@ -167,7 +167,12 @@ import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
-import { BandTopControls, OfflineBandMeasure } from './OfflineScrollHold.tsx';
+import {
+  BandTopControls,
+  OfflineBandMeasure,
+  OfflineBandOverlay,
+  useOfflineScrollInset,
+} from './OfflineScrollHold.tsx';
 import { measureOfflineBand } from './measureOfflineBand.ts';
 import { sideInsets } from './bodyEdges.ts';
 import { LIST_EDGES, useSideFrame } from './listFrame.ts';
@@ -323,11 +328,13 @@ export function AppFrame({
   listUnderTabs = false,
   switchedAt,
   offline = null,
+  anchorOfflineRows = false,
   children,
 }: {
   current: Destination;
   /** What the screen loaded, once Soirely stops answering (sc-22586). */
   offline?: Stale | null;
+  anchorOfflineRows?: boolean;
   /** A line under the title, in the header band, as Events' summary. */
   underTitle?: ReactNode;
   /** At the end of the title's row, as Members' Refreshing… (sc-27046). */
@@ -675,9 +682,17 @@ export function AppFrame({
   const stale = standIn == null ? offline : null;
   const offlineBand = useOfflineBand(stale, inFront);
   const bandExpected = stale != null;
+  const scrollInset = useOfflineScrollInset(anchorOfflineRows && offlineBand.drawn);
+  const inset = anchorOfflineRows ? scrollInset.inset : undefined;
+  const bandDrawn = inset == null ? offlineBand.drawn : inset > 0;
   const bandLayout = useMemo(
-    () => ({ measure: bandMeasure, expected: bandExpected, drawn: offlineBand.drawn }),
-    [bandMeasure, bandExpected, offlineBand.drawn],
+    () => ({
+      measure: bandMeasure,
+      expected: bandExpected,
+      drawn: bandDrawn,
+      ...(inset != null && { inset }),
+    }),
+    [bandMeasure, bandExpected, bandDrawn, inset],
   );
   const underTabs =
     floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
@@ -805,17 +820,19 @@ export function AppFrame({
                       <ScreenTop {...header} stays />
                     </View>
                   )}
-                  <View
-                    style={bandOnTop && { paddingTop: insets.top }}
-                    collapsable={false}
-                    onLayout={(event) =>
-                      bandMeasure.resize(
-                        event.nativeEvent.layout.height - (bandOnTop ? insets.top : 0),
-                      )
-                    }
-                  >
-                    {offlineBand.band}
-                  </View>
+                  {!anchorOfflineRows && (
+                    <View
+                      style={bandOnTop && { paddingTop: insets.top }}
+                      collapsable={false}
+                      onLayout={(event) =>
+                        bandMeasure.resize(
+                          event.nativeEvent.layout.height - (bandOnTop ? insets.top : 0),
+                        )
+                      }
+                    >
+                      {offlineBand.band}
+                    </View>
+                  )}
                   {inEvent != null &&
                     inEvent.bare !== true &&
                     !(kind === 'tabletPortrait' && framed && !ownTop) && (
@@ -833,6 +850,9 @@ export function AppFrame({
                     ]}
                     onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                   >
+                    {anchorOfflineRows && (
+                      <OfflineBandOverlay {...scrollInset}>{offlineBand.band}</OfflineBandOverlay>
+                    )}
                     <SafeAreaInsetsContext.Provider
                       value={bandOnTop ? { ...insets, top: 0 } : insets}
                     >

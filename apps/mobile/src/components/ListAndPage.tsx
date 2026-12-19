@@ -46,15 +46,13 @@ export interface ListAndPageSpacing {
   settingsTitle?: true;
 }
 
-export interface ListAndPageProps<Item = never> {
+export type ListAndPageProps<Item = never> = {
   heading?: ReactNode;
   /** Beside the heading on a tablet on its side, and nowhere otherwise. */
   besideHeading?: ReactNode;
   list: ReactNode;
   /** Pulling the list down. */
   listRefresh?: ReactElement<RefreshControlProps> | undefined;
-  /** Rows under the list, mounted only near the screen, for a list as long as an organisation (sc-49170). */
-  listRows?: ColumnRows<Item> | undefined;
   page: ReactNode;
   /** In the page's place while none is open, filling the pane without the column's padding or scroll, as the demo's pane holds it. */
   nothingOpen?: ReactNode;
@@ -85,7 +83,10 @@ export interface ListAndPageProps<Item = never> {
   /** On its side, the heading scrolls away at the top of the list's column rather than standing above both. */
   headingInList?: boolean;
   holdOfflineScroll?: 'list' | 'page';
-}
+} & (
+  | { listRows?: ColumnRows<Item> | undefined; offlineAnchoredRows?: undefined }
+  | { listRows?: undefined; offlineAnchoredRows: ReactNode }
+);
 
 function listBeside(spacing: ListAndPageSpacing) {
   return {
@@ -113,6 +114,7 @@ export function ListAndPage<Item = never>({
   heading,
   besideHeading,
   list,
+  offlineAnchoredRows,
   listRefresh,
   listRows,
   page,
@@ -150,6 +152,7 @@ export function ListAndPage<Item = never>({
   const topStyle = spacing.settingsTitle ? titleFoot(column) : undefined;
   const holdsPage = holdOfflineScroll === 'page' && page != null;
   const PageBackRow = holdsPage ? BandTopControls : View;
+  const columnRows = listRows === undefined ? { offlineAnchoredRows } : { rows: listRows };
 
   return (
     <Screen
@@ -173,11 +176,11 @@ export function ListAndPage<Item = never>({
           ]}
         >
           <ScrollColumn
+            {...columnRows}
             style={styles.fill}
             contentContainerStyle={inColumn ? COLUMN : (ruled?.list ?? column)}
             refreshControl={listRefresh}
             away={!landscape && pageInFront}
-            rows={listRows}
             holdOfflineScroll={holdOfflineScroll === 'list'}
           >
             {(landscape ? pageless : !pageInFront) && <FrameTop style={topStyle} />}
