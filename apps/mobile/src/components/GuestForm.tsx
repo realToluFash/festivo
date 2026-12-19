@@ -67,6 +67,7 @@ import { useSignedIn } from '../signedIn.ts';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { usePickerBack } from './usePickerBack.ts';
 import { type Values, addOf, discardNameOf, editOf, typedOf, valuesOf } from './guestValues.ts';
 
 export type GuestFormMode = { kind: 'add' } | { kind: 'edit'; tagged: TaggedGuest };
@@ -145,7 +146,7 @@ export function GuestForm({
   const [refusedReadOnly, setRefusedReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const { organisation } = useSignedIn();
   const [choosing, setChoosing] = useState(false);
-  const [picking, setPicking] = useState(false);
+  const { picker: picking, show: setPicking, keysBack } = usePickerBack<true>(null);
   const [typedGroup, setTypedGroup] = useState('');
   const [returned, setReturned, returnedAttempt] = useFieldRefusal<PickProblem | null>(null);
   const [groupRefusal, setGroupRefusal] = useState<GroupRefusal>(null);
@@ -219,7 +220,7 @@ export function GuestForm({
   }
 
   function closePicker() {
-    setPicking(false);
+    setPicking(null);
     setTypedGroup('');
     setReturned(null);
     setTimeout(() => moveScreenReaderFocus(groupField.current), 300);
@@ -415,6 +416,7 @@ export function GuestForm({
       }}
       waits={sending}
       onCancel={cancel}
+      keysBack={keysBack(cancel)}
       cancelTestID="guest.form.cancel"
       opener={opener}
       ask={

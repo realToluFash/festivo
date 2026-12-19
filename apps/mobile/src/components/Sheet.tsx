@@ -50,7 +50,7 @@ import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
-import { pickerTookBack } from './earlyBack.ts';
+import { pickerTookBack } from './listPickerBack.ts';
 import { putKeysAway, useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveFocusBack, moveKeysBack } from './screenReaderFocus.ts';
@@ -159,8 +159,8 @@ function SheetFrame({
   const close = held ? () => undefined : onClose;
   // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
   useOpenSheet(open, onClose, held);
-  const back = ({ timeStamp }: { timeStamp: number }) => {
-    if (!held && !pickerTookBack(timeStamp)) onBack();
+  const back = () => {
+    if (!held && !pickerTookBack()) onBack();
   };
   const { kind, height } = useLayout();
   const insets = useSafeAreaInsets();

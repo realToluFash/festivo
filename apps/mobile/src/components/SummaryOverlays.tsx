@@ -73,7 +73,7 @@ import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { Glyph } from './Glyph.tsx';
 import { AskLayer, type AskProps } from './AskLayer.tsx';
-import { pickerTookBack } from './earlyBack.ts';
+import { pickerTookBack } from './listPickerBack.ts';
 import { TextAction } from './SummaryRows.tsx';
 import { menuFigure } from './menuFigure.ts';
 import { FocusNav, type FocusVerb } from './FocusNav.tsx';
@@ -121,6 +121,7 @@ function useArriving(up: boolean): boolean {
 function Window({
   open,
   onClose,
+  onBack = onClose,
   opener,
   slides = false,
   waitsAway = false,
@@ -131,6 +132,7 @@ function Window({
 }: {
   open: boolean;
   onClose: () => void;
+  onBack?: () => void;
   opener: Opener;
   slides?: boolean;
   waitsAway?: boolean;
@@ -171,8 +173,8 @@ function Window({
       supportedOrientations={TURNS_WITH_THE_APP}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={({ timeStamp }) => {
-        if (!pickerTookBack(timeStamp)) onClose();
+      onRequestClose={() => {
+        if (!pickerTookBack()) onBack();
       }}
       onShow={onShow}
       onDismiss={gone}
@@ -316,6 +318,8 @@ export function FocusedScreen({
   const pinnedBottom = keysUp ? 0 : bottom;
   const cancel = waits ? stay : onCancel;
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
+  const pickerWindowBack = !asking && keysBack?.asks ? keysBack.onWindowBack : undefined;
+  const backFromWindow = pickerWindowBack == null ? close : () => pickerWindowBack(close);
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const origin = useRef(0);
@@ -363,6 +367,7 @@ export function FocusedScreen({
     <Window
       open={open}
       onClose={close}
+      onBack={backFromWindow}
       opener={opener}
       slides={phone}
       waitsAway

@@ -71,9 +71,9 @@ import { AlertLine } from './AlertLine.tsx';
 import { focusPicker } from './CountryPicker.tsx';
 import { discardCoverUpload } from './CoverField.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { usePickerBack } from './usePickerBack.ts';
 import { useZoneTitle } from '../zoneCities.ts';
 import { ZoneChoices } from './ZoneLists.tsx';
-import { useEarlyBack } from './earlyBack.ts';
 import { EventCover } from './EventCover.tsx';
 import {
   ArrivalNoteField,
@@ -169,20 +169,16 @@ export function NewEventScreen({
   const [failedKey, setFailedKey] = useState('eventForm.notCreated');
   const [opening, setOpening] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
-  const [list, setList] = useState<ListOpen | null>(null);
+  const { picker: list, show: setList, keysBack } = usePickerBack<ListOpen>(null);
   const [leaving, setLeaving] = useState(false);
   const listFocusBack = usePickerFocusBack(list == null, true);
   const closeList = () => {
     listFocusBack.closing();
     setList(null);
   };
-  const [listDrawn, setListDrawn] = useState(false);
-  if (list == null && listDrawn) setListDrawn(false);
-  const takeBack = useEarlyBack(list != null, listDrawn, closeList);
   const landing = useLanding(list);
   const openList = (which: ListOpen, opener: RefObject<ViewInstance | null>) => {
     listFocusBack.opening(opener);
-    takeBack();
     setList(which);
   };
   const [said, setSaid] = useState<string | null>(null);
@@ -716,11 +712,7 @@ export function NewEventScreen({
       ? null
       : {
           layer: (
-            <SheetLayer
-              onClose={closeList}
-              label={t('eventEdit.cancel')}
-              onDrawn={() => setListDrawn(true)}
-            >
+            <SheetLayer onClose={closeList} label={t('eventEdit.cancel')}>
               <SheetBody
                 title={listed.title}
                 close={t('eventEdit.cancel')}
@@ -783,6 +775,7 @@ export function NewEventScreen({
       verb={null}
       waits={status === 'sending'}
       onCancel={cancel}
+      keysBack={keysBack(cancel)}
       cancelTestID="eventForm.cancel"
       opener={opener}
       ask={leave ?? assistant?.ask ?? null}

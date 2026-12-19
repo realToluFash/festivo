@@ -36,6 +36,7 @@ import { atAccessibilitySizes, wordsIn } from '../layout/textSize.ts';
 import { cancelUnder } from '../layout/titleFit.ts';
 import { Text } from './Text.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { usePickerBack } from './usePickerBack.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 type Sending = 'idle' | 'saving' | 'saved';
@@ -600,7 +601,7 @@ export function AddScreen<R extends string, T>({
   onAdded: (role: R, added: readonly T[], finished: boolean) => void;
 }) {
   const [role, setRole] = useState<R>(first);
-  const [picking, setPicking] = useState(false);
+  const { picker: picking, show: setPicking, keysBack } = usePickerBack<true>(null);
   const [typed, setTyped] = useState(startTyped);
   const [cleared, setCleared] = useState(0);
   const [ticked, setTicked] = useState<readonly string[]>([]);
@@ -700,21 +701,21 @@ export function AddScreen<R extends string, T>({
   const over: Layer | null = picking
     ? {
         layer: (
-          <RoleLayer closeLabel={words.done} onClose={() => setPicking(false)}>
+          <RoleLayer closeLabel={words.done} onClose={() => setPicking(null)}>
             <View style={styles.layerHead}>
               <Text size={18} weight="bold" accessibilityRole="header" style={styles.grow}>
                 {words.theirRole}
               </Text>
               <DoneAction
                 label={words.done}
-                onPress={() => setPicking(false)}
+                onPress={() => setPicking(null)}
                 testID="people.add.roles.done"
               />
             </View>
             <EventRoles words={words} picked={role} onPick={setRole} testID="people.add.roles" />
           </RoleLayer>
         ),
-        onClose: () => setPicking(false),
+        onClose: () => setPicking(null),
       }
     : null;
 
@@ -732,6 +733,7 @@ export function AddScreen<R extends string, T>({
       cancelLabel={words.cancel}
       waits={busy}
       onCancel={cancel}
+      keysBack={keysBack(cancel)}
       cancelTestID="people.add.cancel"
       opener={opener}
       ask={ask}

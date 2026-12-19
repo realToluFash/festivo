@@ -8,7 +8,6 @@ import {
   newStartOf,
   newStateOf,
   savedEnquiry,
-  typedSomething,
 } from './EnquiryFormModel.ts';
 import { firstRefused, refusalsOf } from './EnquiryRules.ts';
 
@@ -37,11 +36,11 @@ describe('New enquiry’s states', () => {
 
   it('asks before leaving only once a text field holds something (sc-194703)', () => {
     expect(newStartOf('leaving').leaving).toBe(true);
-    expect(typedSomething(newStartOf('leaving').typed)).toBe(true);
-    expect(typedSomething(newStartOf('blank').typed)).toBe(false);
-    expect(typedSomething(newStartOf('countryOnly').typed)).toBe(false);
-    expect(typedSomething({ ...newStartOf('blank').typed, where: '  ' })).toBe(false);
-    expect(typedSomething({ ...newStartOf('blank').typed, guests: '80' })).toBe(true);
+    expect(asksBeforeLeaving(newStartOf('leaving').typed, null)).toBe(true);
+    expect(asksBeforeLeaving(newStartOf('blank').typed, null)).toBe(false);
+    expect(asksBeforeLeaving(newStartOf('countryOnly').typed, null)).toBe(false);
+    expect(asksBeforeLeaving({ ...newStartOf('blank').typed, where: '  ' }, null)).toBe(false);
+    expect(asksBeforeLeaving({ ...newStartOf('blank').typed, guests: '80' }, null)).toBe(true);
   });
 
   it('never asks over an enquiry being edited (sc-194703)', () => {

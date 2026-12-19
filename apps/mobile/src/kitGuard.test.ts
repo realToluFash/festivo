@@ -391,6 +391,9 @@ describe('every Modal hears Escape as Back on Android (sc-112028)', () => {
         '<Modal visible={open}>\n  <EscapeAsBack backBeneath leaving={!open} />\n</Modal>',
       ),
     ).toBe(1);
+    expect(
+      escapesAsBack('<Modal visible={open}><EscapeAsBack><View /></EscapeAsBack></Modal>'),
+    ).toBe(1);
   });
 });
 
@@ -1439,7 +1442,7 @@ describe('Create an organisation cannot be closed while it sends (sc-25667)', ()
 
     expect(frame).toContain('const close = held ? () => undefined : onClose;');
     expect(frame).toContain('onBack = onClose');
-    expect(frame).toContain('if (!held && !pickerTookBack(timeStamp)) onBack();');
+    expect(frame).toContain('if (!held && !pickerTookBack()) onBack();');
     expect(propValue(tag('<Modal'), 'onRequestClose')).toBe('{back}');
     expect(frame).toContain('    else close();');
     expect(propValue(tag('<Pressable'), 'onPress')).toBe('{scrimTap}');
@@ -1769,7 +1772,7 @@ function modalsOpened(text: string): number {
 }
 
 function escapesAsBack(text: string): number {
-  return [...text.matchAll(/(?<![\w.])<EscapeAsBack(?: [^<>]*)? \/>/gu)].length;
+  return [...text.matchAll(/(?<![\w.])<EscapeAsBack\b/gu)].length;
 }
 
 /** How many Modals take their visible from somewhere other than useModalOpen, or have none. */
