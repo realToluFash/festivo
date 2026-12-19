@@ -48,6 +48,7 @@ export function ReplyComposer({
   whole: boolean;
 }) {
   const { t } = useTranslation();
+  const answerLabel = t('eventMessages.yourAnswer');
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const [chosen, setChosen] = useState<GuestMessageChannel | null>(null);
@@ -190,40 +191,42 @@ export function ReplyComposer({
           {t(failure)}
         </Text>
       )}
-      <View style={styles.line}>
-        <MessageGlyph name="page" size={15} ink={tokens.colorInkSecondary} />
-        <View style={styles.grow}>
-          <Text size={13.5} style={styles.secondary}>
-            {line}
-          </Text>
-          {channel == null && (
+      {closed == null && (
+        <View style={styles.line}>
+          <MessageGlyph name="page" size={15} ink={tokens.colorInkSecondary} />
+          <View style={styles.grow}>
             <Text size={13.5} style={styles.secondary}>
-              {t('eventMessages.noNoticeChannel')}
+              {line}
             </Text>
-          )}
-          {closed == null && check?.smsNotice != null && (
-            <Text size={13.5} style={styles.secondary}>
-              {[
-                t('eventMessages.sms'),
-                t('eventMessages.smsParts', { count: check.smsNotice.parts }),
-                t(check.smsNotice.unicode ? 'eventMessages.smsUnicode' : 'eventMessages.smsGsm'),
-              ].join(' · ')}
-            </Text>
-          )}
-          {closed == null && held == null && check?.credits != null && check.credits.used > 0 && (
-            <Text size={13.5} style={styles.secondary}>
-              {t(
-                channel === 'whatsapp'
-                  ? 'eventMessages.noticeWhatsAppUses'
-                  : 'eventMessages.noticeTextUses',
-                { count: check.credits.used },
-              ) +
-                ' ' +
-                t('eventMessages.creditsAfter', { count: check.credits.after })}
-            </Text>
-          )}
+            {channel == null && (
+              <Text size={13.5} style={styles.secondary}>
+                {t('eventMessages.noNoticeChannel')}
+              </Text>
+            )}
+            {check?.smsNotice != null && (
+              <Text size={13.5} style={styles.secondary}>
+                {[
+                  t('eventMessages.sms'),
+                  t('eventMessages.smsParts', { count: check.smsNotice.parts }),
+                  t(check.smsNotice.unicode ? 'eventMessages.smsUnicode' : 'eventMessages.smsGsm'),
+                ].join(' · ')}
+              </Text>
+            )}
+            {held == null && check?.credits != null && check.credits.used > 0 && (
+              <Text size={13.5} style={styles.secondary}>
+                {t(
+                  channel === 'whatsapp'
+                    ? 'eventMessages.noticeWhatsAppUses'
+                    : 'eventMessages.noticeTextUses',
+                  { count: check.credits.used },
+                ) +
+                  ' ' +
+                  t('eventMessages.creditsAfter', { count: check.credits.after })}
+              </Text>
+            )}
+          </View>
         </View>
-      </View>
+      )}
       {closed == null &&
         reasons.map(({ channel, reason }) => (
           <View key={channel} style={[styles.line, styles.refusalIndent]}>
@@ -318,7 +321,8 @@ export function ReplyComposer({
         <TextField
           value={text}
           placeholder={t('eventMessages.writeAnswer')}
-          accessibilityLabel={t('eventMessages.yourAnswer')}
+          accessibilityLabel={closed == null ? answerLabel : `${answerLabel}, ${closed}`}
+          accessibilityState={{ disabled: closed != null }}
           editable={closed == null && !sending}
           onChangeText={(value) => {
             key.current = null;
