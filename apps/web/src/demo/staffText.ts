@@ -31,6 +31,7 @@ export interface TextWords {
   askOwner: string;
   cancel: string;
   allSent: string;
+  pending: string;
   result: (r: Result) => string[];
   noMobile: (m: number) => string;
   stoppedCount: (k: number) => string;
@@ -62,6 +63,7 @@ const STAFF_TEXT = {
   checkLine: '[Each gets a text with their own link. Links sent before keep working.]',
   askOwner: 'Ask an owner',
   allSent: '[Next: nothing. Everyone with a number has been sent a link.]',
+  pending: 'Staff link texts are pending.',
   sendingTo_one: 'Sending to {{count, number}} person.',
   sendingTo_other: 'Sending to {{count, number}} people.',
   noMobile_one: '{{count, number}} has no mobile number.',
@@ -108,6 +110,7 @@ const FR_WORDS: StaffTextWords = {
     '[Chacune reçoit un SMS avec son propre lien. Les liens envoyés avant continuent de fonctionner.]',
   askOwner: '[Demander à un propriétaire]',
   allSent: '[Étape suivante : aucune. Toutes les personnes avec un numéro ont reçu un lien.]',
+  pending: '[Les SMS contenant les liens du personnel sont en attente.]',
   sendingTo_one: '[Envoi à {{count, number}} personne.]',
   sendingTo_other: '[Envoi à {{count, number}} personnes.]',
   noMobile_one: '[{{count, number}} n’a pas de numéro de portable.]',
@@ -157,6 +160,7 @@ function textWordsOf(words: StaffTextWords, locale: string): TextWords {
     askOwner: words.askOwner,
     cancel: words.cancel,
     allSent: words.allSent,
+    pending: words.pending,
     noMobile: (m) => many('noMobile', m),
     stoppedCount: (k) => many('stoppedTexts', k),
     waitCount: (w, time) => many('waitCount', w, { time }),
@@ -207,13 +211,34 @@ export function texting(over: Partial<Texting> = {}): Texting {
 
 /** Text the link: a number that has not stopped texts, with no text sending or waiting. */
 export function textable(entry: Entry): boolean {
-  return entry.mobile != null && entry.stopped !== true && entry.pending == null;
+  return (
+    entry.mobile != null &&
+    entry.stopped !== true &&
+    entry.pending == null &&
+    entry.heldText !== true &&
+    entry.waitText !== true
+  );
 }
 
+const linkOwed = (entry: Entry) =>
+  entry.link === 'none' || entry.link === 'copied' || entry.link === 'shared';
+
 export function owed(entry: Entry): boolean {
-  return (
-    textable(entry) && (entry.link === 'none' || entry.link === 'copied' || entry.link === 'shared')
-  );
+  return textable(entry) && linkOwed(entry);
+}
+
+/** sc-194008, at Text links to 0: a roster or Briefing text with their link still to go for someone owed one, else everyone numbered has theirs, else nothing. */
+export function textSummary(entries: readonly Entry[]): 'pending' | 'allSent' | null {
+  const numbered = entries.filter((one) => one.mobile != null);
+  if (
+    numbered.some(
+      (one) =>
+        linkOwed(one) && (one.pending != null || one.heldText === true || one.waitText === true),
+    )
+  )
+    return 'pending';
+
+  return numbered.length > 0 && numbered.every((one) => !linkOwed(one)) ? 'allSent' : null;
 }
 
 export interface Check {

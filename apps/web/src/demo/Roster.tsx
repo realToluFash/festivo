@@ -77,6 +77,7 @@ import {
   owed,
   reported,
   textSome,
+  textSummary,
   textable,
 } from './staffText.ts';
 import { PanelFoot, PanelTop, Select, StaffTabs } from './Stations.tsx';
@@ -489,7 +490,13 @@ function RosterView({
         ? bulk
         : checkOf([shown(checking)], [], sms);
   const n = bulk?.n ?? 0;
-  const next = texts && n === 0 && rows.length > 0 ? TW.allSent : nextLine(entries, finished, RW);
+  const summary = texts && n === 0 ? textSummary(entries) : null;
+  const next =
+    summary === 'pending'
+      ? TW.pending
+      : summary === 'allSent'
+        ? TW.allSent
+        : nextLine(entries, finished, RW);
 
   return (
     <div

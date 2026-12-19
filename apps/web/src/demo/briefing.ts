@@ -381,6 +381,15 @@ export function people(): Person[] {
   return sample().map(briefed);
 }
 
+const OWED_LINK = ['tolu', 'amina', 'kunle', 'emeka', 'chinedu'];
+/** sc-194008: every link owed went by text, but one. */
+const linksSentBut = (id: string | null) =>
+  people().map((one): Person =>
+    OWED_LINK.includes(one.id) && one.id !== id && one.mobile != null
+      ? { ...one, link: 'sent', trail: { by: YOU, at: NOW_AT, via: 'text' } }
+      : one,
+  );
+
 export const RULES =
   'Black shirt, black trousers, closed shoes.\nPhones stay in the staff room during service.\nAsk the guest before clearing a plate.\nAnything spilled or broken: tell your lead first.';
 
@@ -1030,6 +1039,22 @@ const STATES = {
       note: 'Amina Yusuf’s text waits for 09:00, her time: Not sent with Text waits until 09:00, their time under it. Out of Send the briefing to 2. Copy it from Copy link, then Mark as sent, and the waiting text is withdrawn.',
       people: people().map((one) => (one.id === 'amina' ? { ...one, waitText: true } : one)),
     }),
+  waitingRowAllSent: () =>
+    start({
+      name: 'A link text waits, nobody else to text',
+      note: 'Everyone else with a number has their link; Amina Yusuf’s text waits until 09:00, her time. No Text links to, and Staff link texts are pending. under Roster (sc-194008).',
+      people: linksSentBut('amina').map((one) =>
+        one.id === 'amina' ? { ...one, waitText: true } : one,
+      ),
+    }),
+  resendWaits: () =>
+    start({
+      name: 'A resend waits, everyone has a link',
+      note: 'Sade Lawal’s changed briefing waits until 09:00 and her link was sent: the sent line stays under Roster (sc-194008).',
+      people: linksSentBut(null).map((one) =>
+        one.id === 'sade' ? { ...one, waitText: true } : one,
+      ),
+    }),
   checkQuiet: () =>
     start({
       name: 'The check at 22:40 the night before',
@@ -1329,6 +1354,8 @@ export const BRIEFING_PAGES: readonly { name: string; states: readonly DemoLink[
         'changedRefused',
         'stoppedRow',
         'waitingRow',
+        'waitingRowAllSent',
+        'resendWaits',
         'notLive',
         'finished',
         'readOnly',
