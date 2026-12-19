@@ -148,6 +148,22 @@ export function NotLoaded({
   );
 }
 
+export function NoGuestsMatch({ onClear, testID }: { onClear: () => void; testID: string }) {
+  return (
+    <View style={styles.none}>
+      <Text size={16} weight="semibold">
+        {CHW.noMatch}
+      </Text>
+      <TextAction
+        label={CHW.clear}
+        accessibilityLabel={CHW.clearSearch}
+        onPress={onClear}
+        testID={testID}
+      />
+    </View>
+  );
+}
+
 function FlagLine({ guest }: { guest: Pickable }) {
   if (guest.flag == null) return null;
 
@@ -214,17 +230,7 @@ export function ChooseBody({
         </View>
       }
       ListEmptyComponent={
-        <View style={styles.none}>
-          <Text size={16} weight="semibold">
-            {CHW.noMatch}
-          </Text>
-          <TextAction
-            label={CHW.clear}
-            accessibilityLabel={CHW.clearSearch}
-            onPress={() => onTyped('')}
-            testID="messages.choose.clear"
-          />
-        </View>
+        <NoGuestsMatch onClear={() => onTyped('')} testID="messages.choose.clear" />
       }
       renderItem={({ item }) => (
         <ChooseRow
