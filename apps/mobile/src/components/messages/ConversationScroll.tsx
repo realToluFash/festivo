@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { scrollAsked } from '../../kit/focusBack.ts';
@@ -12,12 +12,14 @@ export function ConversationScroll({
   whole,
   header,
   reply,
+  replyLines,
   children,
   testID,
 }: {
   whole: boolean;
   header: ReactNode;
   reply: ReactNode;
+  replyLines?: ReactNode;
   children: ReactNode;
   testID?: string;
 }) {
@@ -37,7 +39,7 @@ export function ConversationScroll({
     cancelLanding.current = null;
   };
 
-  const land = () => {
+  const land = useCallback(() => {
     if (initialPositionKept.current || cancelLanding.current != null || viewport.current === 0)
       return;
     if (whole && transcriptFoot.current == null) return;
@@ -52,7 +54,14 @@ export function ConversationScroll({
         scroll.current.scrollToEnd({ animated: false });
       }
     });
-  };
+  }, [whole]);
+
+  const linesInTranscript = replyLines != null;
+  useLayoutEffect(() => {
+    if (!linesInTranscript) return;
+    initialPositionKept.current = false;
+    land();
+  }, [linesInTranscript, land]);
 
   return (
     <>
@@ -98,6 +107,7 @@ export function ConversationScroll({
         ) : (
           children
         )}
+        {replyLines}
         {whole && reply}
       </ScrollView>
       {!whole && reply}
