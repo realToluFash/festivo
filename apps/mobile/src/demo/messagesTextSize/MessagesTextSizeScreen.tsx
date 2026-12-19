@@ -12,12 +12,14 @@ import { ConversationListRow } from '../../components/messages/ConversationListR
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { RowList } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
+import { Title } from '../../components/Title.tsx';
 import {
   TabBar,
   TabBarFade,
   phoneTabBarClearance,
   tabBarFoot,
 } from '../../components/TodayCover.tsx';
+import { PAGE_TITLE, pageTitle } from '../../components/topTitle.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -68,7 +70,7 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
   return (
     <I18nextProvider i18n={words}>
       <MessagesList language={language} size={size} arrangement={arrangement} sender={sender}>
-        <DemoOnly title="Stand in for the language, the list and where the composer sits. Each guest’s row opens their conversation, whose Messages comes back here; the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
+        <DemoOnly title="Stand in for the language, the list and where the composer sits. The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Each guest’s row opens their conversation, whose Messages comes back here; the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
           <Choices
             heading="Language"
             options={LIST_LANGUAGES}
@@ -124,6 +126,7 @@ function MessagesList({
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const { kind } = useLayout();
+  const titleSize = kind === 'phone' ? PAGE_TITLE : 26;
   const [area, setArea] = useState<EventTab>('messages');
   const [composerHeight, setComposerHeight] = useState(116);
   const scrolls = composerScrolls(arrangement, fontScale, kind);
@@ -191,9 +194,9 @@ function MessagesList({
   const body =
     area === 'messages' ? (
       <>
-        <Text size={30} weight="bold" accessibilityRole="header">
+        <Title size={titleSize} accessibilityRole="header" style={pageTitle}>
           {t('eventNav.messages')}
-        </Text>
+        </Title>
         <View
           style={styles.sectionHead}
           accessible
@@ -216,9 +219,9 @@ function MessagesList({
       </>
     ) : (
       <>
-        <Text size={30} weight="bold" accessibilityRole="header">
+        <Title size={titleSize} accessibilityRole="header" style={pageTitle}>
           {t(`eventNav.${area}`)}
-        </Text>
+        </Title>
         <DemoOnly title="Stand in for the event’s other areas: this demo draws Messages only. Tap Messages to come back.">
           <Text size={tokens.typeSmall.size}>{t(`eventNav.${area}`)}</Text>
         </DemoOnly>
