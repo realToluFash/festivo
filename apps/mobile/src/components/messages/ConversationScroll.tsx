@@ -80,21 +80,19 @@ export function ConversationScroll({
   const land = useCallback(() => {
     if (initialPositionKept.current || cancelLanding.current != null || viewport.current === 0)
       return;
-    if (whole && (openAtReply ? contentHeight.current === 0 : transcriptFoot.current == null))
-      return;
+    const landAtEnd = !whole || openAtReply;
+    if (landAtEnd ? contentHeight.current === 0 : transcriptFoot.current == null) return;
     cancelLanding.current = afterMount(() => {
       cancelLanding.current = null;
       if (initialPositionKept.current || scroll.current == null) return;
-      if (!whole) {
-        scroll.current.scrollToEnd({ animated: false });
-        return;
-      }
 
-      const y = openAtReply
+      const y = landAtEnd
         ? Math.max(0, contentHeight.current - viewport.current)
         : bottomScrollOffset(transcriptFoot.current ?? 0, viewport.current);
-      if (landingOffset.current !== y) landed.current = false;
-      landingOffset.current = y;
+      if (whole) {
+        if (landingOffset.current !== y) landed.current = false;
+        landingOffset.current = y;
+      }
       scroll.current.scrollTo({ y, animated: false });
     });
   }, [openAtReply, whole]);
