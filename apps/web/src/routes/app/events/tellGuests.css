@@ -69,13 +69,6 @@
   margin-bottom: 0;
 }
 
-.mg-tell-box {
-  padding: 14px var(--spaceXl);
-  border-radius: var(--radiusInset);
-  background: var(--colorInset);
-  font: 500 16px/1.5 var(--fontFamily);
-}
-
 .mg-tell-note {
   box-sizing: border-box;
   min-height: 52px;

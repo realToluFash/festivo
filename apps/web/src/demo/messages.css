@@ -1952,13 +1952,6 @@
   font: 600 12.5px/1 var(--fontFamily);
 }
 
-.mg-tell-box {
-  padding: 14px var(--spaceXl);
-  border-radius: var(--radiusInset);
-  background: var(--colorInset);
-  font: 500 16px/1.5 var(--fontFamily);
-}
-
 .mg-tell-hint {
   color: var(--colorInkSecondary);
   font: 500 13.5px/1.45 var(--fontFamily);
