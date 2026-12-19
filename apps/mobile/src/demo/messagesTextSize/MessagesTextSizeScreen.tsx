@@ -19,7 +19,7 @@ import {
   phoneTabBarClearance,
   tabBarFoot,
 } from '../../components/TodayCover.tsx';
-import { frameTitleSize } from '../../layout/textSize.ts';
+import { PAGE_TITLE, pageTitle } from '../../components/topTitle.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -124,9 +124,9 @@ function MessagesList({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { fontScale, width, height } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
   const { kind } = useLayout();
-  const titleSize = frameTitleSize(kind !== 'phone', Math.min(width, height));
+  const titleSize = kind === 'phone' ? PAGE_TITLE : 26;
   const [area, setArea] = useState<EventTab>('messages');
   const [composerHeight, setComposerHeight] = useState(116);
   const scrolls = composerScrolls(arrangement, fontScale, kind);
@@ -194,7 +194,7 @@ function MessagesList({
   const body =
     area === 'messages' ? (
       <>
-        <Title size={titleSize} accessibilityRole="header">
+        <Title size={titleSize} accessibilityRole="header" style={pageTitle}>
           {t('eventNav.messages')}
         </Title>
         <View
@@ -219,7 +219,7 @@ function MessagesList({
       </>
     ) : (
       <>
-        <Title size={titleSize} accessibilityRole="header">
+        <Title size={titleSize} accessibilityRole="header" style={pageTitle}>
           {t(`eventNav.${area}`)}
         </Title>
         <DemoOnly title="Stand in for the event’s other areas: this demo draws Messages only. Tap Messages to come back.">
