@@ -138,3 +138,19 @@ describe('EventPage draws ‹ from these, so taking a line out goes red', () => 
     expect(route).toMatch(/tabBack: start\.overviewBack \? 'overview' : 'opener'/u);
   });
 });
+
+describe('EventFrame refits ‹ when Assistant moves under, as the app’s EventHeaderRow does (qa3’s #193606)', () => {
+  const frame = readFileSync(join('src', 'demo', 'events', 'EventFrame.tsx'), 'utf8');
+
+  it('remounts the named ‹ on Assistant’s row and draws it at full size', () => {
+    expect(frame).toMatch(
+      /<NameOrBack\s+key=\{assistantUnder \? 'back-beside-bell' : 'back'\}\s+place=\{behind\.name\}\s+plain=\{behind\.short\}\s+onPress=\{behind\.onPress\}\s+fullSize\s/u,
+    );
+  });
+
+  it('counts the short form at full size', () => {
+    expect(frame).toMatch(
+      /<NameOrBack place=\{null\} plain=\{behind\.short\} onPress=\{behind\.onPress\} fullSize \/>/u,
+    );
+  });
+});

@@ -358,12 +358,15 @@ export function EventFrame({
         : way === 'events'
           ? { label: frameWord('events'), onPress: backToEvents }
           : null;
+  // Keyed on Assistant's row, as the app's EventHeaderRow is, so the name refits the room it gains when Assistant moves under (sc-3983, qa3's #193606).
   const backNode = (drawn: boolean) =>
     back == null && behind != null ? (
       <NameOrBack
+        key={assistantUnder ? 'back-beside-bell' : 'back'}
         place={behind.name}
         plain={behind.short}
         onPress={behind.onPress}
+        fullSize
         {...(drawn ? { testID: 'event.behind.back' } : {})}
       />
     ) : (
@@ -377,7 +380,7 @@ export function EventFrame({
   // Back counts at the form it steps down to, so it reads Back before Assistant leaves the line (sc-3983, PR #7446).
   const backShortest =
     back == null && behind != null ? (
-      <NameOrBack place={null} plain={behind.short} onPress={behind.onPress} />
+      <NameOrBack place={null} plain={behind.short} onPress={behind.onPress} fullSize />
     ) : (
       backNode(false)
     );
