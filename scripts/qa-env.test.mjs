@@ -7323,6 +7323,8 @@ describe('talkback', () => {
     expect(talkbackConsoleRotation(phone, 1)).toBe(0);
     expect(talkbackConsoleRotation(phone, 3)).toBe(0);
     expect(talkbackConsoleRotation('Physical size: 1600x2560', 1)).toBe(1);
+    expect(talkbackConsoleRotation('Physical size: 1600x2560', 3)).toBe(3);
+    expect(talkbackConsoleRotation('Physical size: 1600x2560', 0)).toBe(0);
     expect(talkbackConsoleRotation(null, 1)).toBe(0);
   });
 
