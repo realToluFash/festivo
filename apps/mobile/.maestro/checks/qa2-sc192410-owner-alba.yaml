@@ -1,4 +1,4 @@
-# sc-192410: opens owner-alba's conversation in the change-guest fixture event, Change guest, picks Inês Élodie Núñez de Sá, selects each sender row and shoots the hint.
+# sc-192410 (owner number formatted, PR #7786): opens owner-alba's conversation in the change-guest fixture event, Change guest, picks Inês Élodie Núñez de Sá, selects each sender row and shoots the hint.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/19241004-0000-4000-8000-000000000001?area=messages
@@ -33,11 +33,11 @@ appId: host.exp.Exponent
 - assertVisible: '.*(Inês Élodie Núñez de Sá en este|Inês Élodie Núñez de Sá pour cet|Inês Élodie Núñez de Sá neste|Inês Élodie Núñez de Sá in this).*'
 - takeScreenshot: sc192410-owner-alba-row1-hint
 - scrollUntilVisible:
-    element: '\+447700900101, .*'
+    element: '\+44 7700 900101, .*'
     direction: UP
-- tapOn: '\+447700900101, .*'
+- tapOn: '\+44 7700 900101, .*'
 - waitForAnimationToEnd
-- assertVisible: '\+447700900101, .*'
+- assertVisible: '\+44 7700 900101, .*'
 - takeScreenshot: sc192410-owner-alba-row2
 - scrollUntilVisible:
     element: '.*(Inês Élodie Núñez de Sá en este|Inês Élodie Núñez de Sá pour cet|Inês Élodie Núñez de Sá neste|Inês Élodie Núñez de Sá in this).*'
