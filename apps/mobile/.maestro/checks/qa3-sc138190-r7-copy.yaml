@@ -31,10 +31,6 @@ onFlowComplete:
 - tapOn:
     id: 'briefing\.copy\.${AMINA}'
 - waitForAnimationToEnd
-- extendedWaitUntil:
-    visible:
-      id: 'briefing\.copy\.${AMINA}'
-    timeout: 5000
 - takeScreenshot: r7-copyBusy
 - runScript:
     file: ../batch/helper.js

@@ -1,7 +1,7 @@
-# sc-138190 (qa3, r7): a demo briefing= state on a phone, top and scrolled. STATE given.
+# sc-138190 (qa3, r7): a demo briefing= state on a phone, top and scrolled. STATE and STAFF given (the board's staff= for that state: smsOn, smsReadOnly for readOnly, populated for notLive).
 appId: host.exp.Exponent
 ---
-- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&briefing=${STATE}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=${STAFF}&briefing=${STATE}
 - waitForAnimationToEnd:
     timeout: 6000
 - extendedWaitUntil:

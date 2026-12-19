@@ -1,7 +1,7 @@
-# sc-138190 (qa3, r6): the demo's briefing=${STATE} on a phone, the card and every roster row
+# sc-138190 (qa3, r6): the demo's briefing=${STATE} on a phone, the card and every roster row. STATE and STAFF given (staff= as the board links it).
 appId: host.exp.Exponent
 ---
-- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&briefing=${STATE}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=${STAFF}&briefing=${STATE}
 - waitForAnimationToEnd:
     timeout: 6000
 - extendedWaitUntil:

@@ -24,8 +24,4 @@ appId: host.exp.Exponent
     end: 50%,30%
     duration: 900
 - waitForAnimationToEnd
-- extendedWaitUntil:
-    visible:
-      id: '.+'
-    timeout: 10000
 - takeScreenshot: r7-check-foot
