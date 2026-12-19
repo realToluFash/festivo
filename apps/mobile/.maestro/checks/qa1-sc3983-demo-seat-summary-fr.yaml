@@ -1,0 +1,56 @@
+# sc-3983: the demo's French Seating frames read their summary line and Print in French (PR #7858).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosedOverviewFr
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: seat-summary-overviewFr-top
+- scrollUntilVisible:
+    element:
+      text: ".*84 sur 96 placés.*"
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    text: ".*36 places libres.*"
+- assertVisible:
+    text: "Imprimer"
+- takeScreenshot: seat-summary-overviewFr
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosedFr
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: seat-summary-closedFr-top
+- scrollUntilVisible:
+    element:
+      text: ".*84 sur 96 placés.*"
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    text: ".*36 places libres.*"
+- assertVisible:
+    text: "Imprimer"
+- takeScreenshot: seat-summary-closedFr
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosed
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      text: ".*84 of 96 seated.*"
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    text: ".*84 of 96 seated.*"
+- takeScreenshot: seat-summary-closed-en
