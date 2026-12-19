@@ -135,7 +135,9 @@ vi.mock('./FrameOverlay.tsx', () => ({
 }));
 vi.mock('./useEdgeSwipeBack.ts', () => ({ EdgeSwipeStrip: createContext(null) }));
 vi.mock('./useSystemBack.ts', () => ({ useSystemBack: () => {} }));
-vi.mock('./OfflineBand.tsx', () => ({ OfflineBand: () => null }));
+vi.mock('./OfflineBand.tsx', () => ({
+  useOfflineBand: () => ({ band: null, drawn: false }),
+}));
 vi.mock('./OfflineScrollHold.tsx', () => ({ OfflineBandMeasure: createContext(null) }));
 vi.mock('./listFrame.ts', () => ({
   LIST_EDGES: { phone: { paddingHorizontal: 0 } },

@@ -166,7 +166,7 @@ import {
 import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
-import { OfflineBand } from './OfflineBand.tsx';
+import { useOfflineBand } from './OfflineBand.tsx';
 import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { measureOfflineBand } from './measureOfflineBand.ts';
 import { sideInsets } from './bodyEdges.ts';
@@ -673,10 +673,11 @@ export function AppFrame({
   // A body that draws its own top, as Today's cover, starts under the band, and the band under the status bar (sc-93).
   const bandOnTop = !framed && offline != null;
   const stale = standIn == null ? offline : null;
-  const bandVisible = stale != null;
+  const offlineBand = useOfflineBand(stale, inFront);
+  const bandExpected = stale != null;
   const bandLayout = useMemo(
-    () => ({ measure: bandMeasure, visible: bandVisible }),
-    [bandMeasure, bandVisible],
+    () => ({ measure: bandMeasure, expected: bandExpected, drawn: offlineBand.drawn }),
+    [bandMeasure, bandExpected, offlineBand.drawn],
   );
   const underTabs =
     floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
@@ -813,7 +814,7 @@ export function AppFrame({
                       )
                     }
                   >
-                    <OfflineBand stale={stale} inFront={inFront} />
+                    {offlineBand.band}
                   </View>
                   {inEvent != null &&
                     inEvent.bare !== true &&

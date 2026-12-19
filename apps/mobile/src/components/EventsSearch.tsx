@@ -45,7 +45,7 @@ import { tokens } from '../theme/tokens.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, type Picking, PickerLayer, pick } from './MomentPick.tsx';
-import { HeldAbove } from './OfflineScrollHold.tsx';
+import { HeldAbove, OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -952,13 +952,16 @@ export function SearchRow({
   field,
   filter,
   offline,
+  withBand = false,
 }: {
   field: ReactNode;
   filter: ReactNode;
   offline: boolean;
+  withBand?: boolean;
 }) {
   const { t } = useTranslation();
   const [held, setHeld] = useState(false);
+  const band = useContext(OfflineBandMeasure);
 
   return (
     <HeldAbove style={styles.searchBlock}>
@@ -973,7 +976,7 @@ export function SearchRow({
           {filter}
         </RowHold.Provider>
       </View>
-      {offline && (
+      {offline && (!withBand || band?.drawn) && (
         <Text size={14} weight="medium" style={[styles.secondary, styles.said]}>
           {t('eventsSearch.searchOff')}
         </Text>
