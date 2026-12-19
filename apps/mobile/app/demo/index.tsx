@@ -18,9 +18,20 @@ import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
 import { COSTS_BOARDS } from '../../src/demo/costs/CostsModel.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
+import {
+  FORM_ERRORS_BOARDS,
+  REQUIRED_FIELDS_BOARDS,
+} from '../../src/demo/requiredFields/RequiredFieldsBoards.ts';
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
+import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeNoteMarksBoards.ts';
+import { CONVERSATION_TEXT_SIZE_BOARDS } from '../../src/demo/conversationTextSize/ConversationTextSizeBoards.ts';
+import { GROWING_FIELD_BOARDS } from '../../src/demo/growingField/GrowingFieldBoards.ts';
+import { ORGANISATION_BAR_BOARDS } from '../../src/demo/organisationBar/OrganisationBarBoards.ts';
+import { REPEATING_LIST_BOARDS } from '../../src/demo/repeatingList/RepeatingListBoards.ts';
+import { BARS_AND_TABS_BOARDS } from '../../src/demo/barsAndTabs/BarsAndTabsBoards.ts';
+import { SHARED_SHEET_BOARDS } from '../../src/demo/sharedSheet/SharedSheetBoards.ts';
 import { DATA_BOARDS } from '../../src/demo/settings/DataBoards.ts';
 import { PLAN_BOARDS } from '../../src/demo/settings/PlanModel.ts';
 import { SSO_BOARDS } from '../../src/demo/settings/SingleSignOnBoards.ts';
@@ -50,6 +61,8 @@ import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/run
 import { SEAT_STATE_NAMES, seatHref, seatStart } from '../../src/demo/assistant/seatProposal.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
+import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoards.ts';
+import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
@@ -72,6 +85,7 @@ import {
   PHONE_BELL_TOP_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
+import { BAND_HOLDS_BOARDS } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -82,6 +96,7 @@ import { DOOR_CODE_BOARDS } from '../../src/demo/doorCode/DoorCodeBoards.ts';
 import { OUTSIDE_BOARDS } from '../../src/demo/outsideEvents/OutsideModel.ts';
 import { AREA_LINK_BOARDS, LINK_BOARDS } from '../../src/demo/events/EventLink.ts';
 import { BEHIND_BOARDS } from '../../src/demo/events/opener.ts';
+import { TAB_ROOT_BOARDS } from '../../src/demo/events/rootBack.ts';
 import { HELD_ASSISTANT_BOARDS, HELD_BOARDS } from '../../src/demo/heldBack/heldBackModel.ts';
 import { GUESTS_BOARDS } from '../../src/demo/guests/GuestsBoards.ts';
 import { PASS_BOARDS } from '../../src/demo/pass/PassBoards.ts';
@@ -104,6 +119,7 @@ import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { isToState } from '../../src/demo/messages/ToAudience.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
 import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
+import { COPY_CUT_BOARDS } from '../../src/demo/messages/CopyCut.ts';
 import { isBeforeSentState } from '../../src/demo/messages/BeforeSent.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
@@ -375,6 +391,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: 'Offline band · what you were using stays in place as the band comes and goes (sc-188919)',
+    boards: BAND_HOLDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
     page: 'Today · the upright iPad’s band holds its live line whole under the tabs at the largest text sizes (sc-92315)',
     boards: BAND_LIVE_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -437,6 +461,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'The phone’s tab bars on a 320dp Android phone, every word whole (sc-99214)',
     boards: NARROW_BARS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Required fields · the mark and what Save is missing (sc-190500)',
+    boards: REQUIRED_FIELDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Form errors · focus on the first, each clears as it is fixed (sc-190501)',
+    boards: FORM_ERRORS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -2279,6 +2319,26 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-draft-4?state=makeLiveOfferNoEmail',
       },
       {
+        title: 'Make live · Reminders to answer by WhatsApp, ticked or not (sc-181859)',
+        what: 'A guest by WhatsApp with no email: its own checkbox says 1 guest would miss the reminders',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmail',
+      },
+      {
+        title: 'Make live · Reminders to answer by WhatsApp, in Spanish (sc-181859)',
+        what: 'The same checkbox in Spanish, its estimate and missed-guest sentence, for the fit at phone width',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmailEs',
+      },
+      {
+        title: 'Make live · Reminders to answer by WhatsApp, in French (sc-181859)',
+        what: 'The same checkbox in French, its estimate and missed-guest sentence, for the fit at phone width',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmailFr',
+      },
+      {
+        title: 'Make live · Reminders to answer by WhatsApp, in Portuguese (sc-181859)',
+        what: 'The same checkbox in Portuguese, its estimate and missed-guest sentence, for the fit at phone width',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppNoEmailPt',
+      },
+      {
         title: 'Make live · sending',
         what: 'Sending…, Not yet waits',
         href: '/demo/events/evt-draft-4?state=makeLiveOfferSending',
@@ -2652,6 +2712,31 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-wed-4?state=currencyRefused',
       },
       {
+        title: 'Currency · no match',
+        what: 'zzz searched: the no-match line (sc-190508)',
+        href: '/demo/events/evt-wed-4?state=currencyNoMatch',
+      },
+      {
+        title: 'Lagos and naira',
+        what: 'Dates · Lagos, and Nigerian Naira (NGN) (sc-190508)',
+        href: '/demo/events/evt-wed-4?state=lagos',
+      },
+      {
+        title: 'Lagos · Dates',
+        what: 'Lagos (UTC+01:00); the pickers say Times in Lagos',
+        href: '/demo/events/evt-wed-4?state=lagosDates',
+      },
+      {
+        title: 'Lagos · Currency',
+        what: 'Nigerian Naira (NGN) chosen, the code once',
+        href: '/demo/events/evt-wed-4?state=lagosCurrency',
+      },
+      {
+        title: 'A zone with no city name, a code with no name',
+        what: 'Dates · Rio Gallegos, and ZWL (no longer in use) (sc-190508)',
+        href: '/demo/events/evt-wed-4?state=zoneUnlisted',
+      },
+      {
         title: 'Event name',
         what: 'The name, with its count',
         href: '/demo/events/evt-wed-4?state=name',
@@ -2725,6 +2810,56 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'New event · a venue’s zone',
         what: 'A spelling the list lacks: its city alone',
         href: '/demo/events?state=newZoneVenue',
+      },
+      {
+        title: 'New event · Lagos and naira',
+        what: 'Times in Lagos, once; Nigerian Naira (NGN) (sc-190508)',
+        href: '/demo/events?state=newLagos',
+      },
+      {
+        title: 'New event · Lagos · time zone list',
+        what: 'Lagos chosen, as the field names it',
+        href: '/demo/events?state=newLagosZone',
+      },
+      {
+        title: 'New event · Lagos · currency list',
+        what: 'Each currency by name, then its code once',
+        href: '/demo/events?state=newLagosCurrency',
+      },
+      {
+        title: 'New event · Aden · start time',
+        what: 'The picker’s title: Times in Aden',
+        href: '/demo/events?state=newAden',
+      },
+      {
+        title: 'New event · a zone with no city name',
+        what: 'The last part of its ID: Rio Gallegos',
+        href: '/demo/events?state=newZoneUnlisted',
+      },
+      {
+        title: 'New event · New York in March',
+        what: 'New York (UTC-04:00): the offset at the start, 20 March 2027',
+        href: '/demo/events?state=newNewYork',
+      },
+      {
+        title: 'New event · New York in March · time zone list',
+        what: 'Each row’s offset at the start; change it to January for UTC-05:00',
+        href: '/demo/events?state=newNewYorkZone',
+      },
+      {
+        title: 'New event · across a clock change',
+        what: '01:30 to 03:30 on 14 March 2027: the start’s UTC-05:00',
+        href: '/demo/events?state=newClockChange',
+      },
+      {
+        title: 'New event · no start yet',
+        what: 'New York (UTC-05:00): today’s offset, as Account shows it',
+        href: '/demo/events?state=newNoStart',
+      },
+      {
+        title: 'New event · no start yet · time zone list',
+        what: 'Each row at today’s offset until a start is set',
+        href: '/demo/events?state=newNoStartZone',
       },
       {
         title: 'New event · offline',
@@ -3174,6 +3309,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: BEHIND_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'Back on an event’s tabs leaves the event · sc-190507 · phone and tablet portrait and landscape',
+    boards: TAB_ROOT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'An event held from outside, opened over another screen: ‹ above its Overview · sc-113614 · phone and tablet portrait',
     boards: HELD_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -3239,10 +3378,86 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: AUTO_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: '190493 · App presentation uplift · The shared page pattern (sc-190494) · phone, tablet portrait and landscape',
+    boards: PAGE_PATTERN_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · A colour as the event’s cover (sc-190511) · phone, tablet portrait and landscape',
+    boards: COVER_CHOICE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Automatic messages with the copy cut: one line each, the rest in an info tip (sc-190495) · phone, tablet portrait and landscape',
+    boards: COPY_CUT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Before you come: who it reached (sc-4329) · phone, tablet portrait and landscape',
     boards: MESSAGES_BOARDS.filter(({ state }) => isBeforeSentState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
     ),
+  },
+  {
+    page: 'One shared repeating list: Hosted by and Companions (sc-190504) · phone, tablet portrait and landscape',
+    boards: REPEATING_LIST_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Your organisation’s bar names the step, Sign out at its right (sc-190530) · phone, tablet portrait and landscape',
+    boards: ORGANISATION_BAR_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Top bar, tab bar and iPad tab row: spacing, backdrop, highlight and scroll cue (sc-190505) · phone and iPad upright',
+    boards: BARS_AND_TABS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Shared sheet: opens at the current choice, pins its head, takes the caret (sc-190499) · phone, tablet portrait and landscape',
+    boards: SHARED_SHEET_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Growing text fields centre one line (sc-190498) · phone, tablet portrait and landscape',
+    boards: GROWING_FIELD_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'A change note’s delivery marks beside their words when they wrap (sc-189078)',
+    boards: CHANGE_NOTE_MARKS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'A guest conversation at the largest text sizes (sc-191235)',
+    boards: CONVERSATION_TEXT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Stop writing from their page (sc-3978)',
@@ -3583,6 +3798,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/calendar?state=subscribeRefused',
       },
       {
+        title: 'Calendar · no calendar app',
+        what: 'Open in calendar app, nothing opened it',
+        href: '/demo/calendar?state=subscribeNoApp',
+      },
+      {
         title: 'Calendar · reset your link?',
         what: 'Reset link, or keep it',
         href: '/demo/calendar?state=resetLink',
@@ -3740,6 +3960,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Join link · signed in',
         what: 'A message of up to 500 characters',
         href: '/demo/join-message',
+      },
+      {
+        title: 'Join link · a short message',
+        what: 'Folake introduces herself from the London team',
+        href: '/demo/join-message?message=short',
       },
       {
         title: 'Join link · a long message',

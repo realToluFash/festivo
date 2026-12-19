@@ -79,7 +79,7 @@ final readonly class ConversationReader
             'items' => $items,
             'senders' => $this->senders($event, $guest, $inbound, $addresses),
             'noticeChannels' => Vec\map($this->noticeChannels($event, $guest), static fn (GuestChannel $channel): string => $channel->value),
-            'done' => $this->conversationList->guestDone($event->getId()->toRfc4122(), $guest->getId()->toRfc4122()),
+            ...$this->conversationList->guestTriage($event->getId()->toRfc4122(), $guest->getId()->toRfc4122()),
         ];
     }
 

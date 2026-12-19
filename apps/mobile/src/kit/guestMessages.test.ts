@@ -19,7 +19,9 @@ import { createInstance, type TFunction } from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../i18n/locales/en.json';
+import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
 
 import {
   ALL_GUESTS,
@@ -1132,25 +1134,97 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
   });
 
   it.each([
-    ['en', en, 'To Guests who… Has an email address · 6 · Email'],
-    ['fr', fr, 'À : Invités qui… A une adresse e-mail · 6 · e-mail'],
+    [
+      'en',
+      en,
+      'To',
+      'To ',
+      'Guests who… Has an email address',
+      'Guests who… Is in group: ',
+      'Email',
+    ],
+    [
+      'es',
+      es,
+      'Para',
+      'Para: ',
+      'Invitados que… Tiene correo electrónico',
+      'Invitados que… Está en el grupo: ',
+      'correo electrónico',
+    ],
+    [
+      'fr',
+      fr,
+      'À',
+      'À : ',
+      'Invités qui… A une adresse e-mail',
+      'Invités qui… Fait partie du groupe : ',
+      'e-mail',
+    ],
+    [
+      'pt',
+      pt,
+      'Para',
+      'Para: ',
+      'Convidados que… Tem endereço de e-mail',
+      'Convidados que… Está no grupo: ',
+      'e-mail',
+    ],
   ] as const)(
-    'labels a conditions audience once in a %s follow-up check',
-    async (locale, translation, expected) => {
+    'keeps the audience label outside both locked chips and includes it in the %s check',
+    async (locale, translation, label, checkPrefix, emailWords, groupWords, email) => {
       const words = await createInstance().init({
         lng: locale,
         resources: { [locale]: { translation } },
       });
-      const audience = followAudience(
-        words,
-        { audience: 'conditions', conditions: [{ type: 'hasEmail' }] },
-        6,
-        locale,
-      );
+      const name = 'The bride’s cousins, aunts and uncles from Lagos and Bristol';
+      const cases = [
+        [{ type: 'hasEmail' }, emailWords],
+        [
+          { type: 'inGroup', groupId: 'family', group: { name, deleted: false } },
+          `${groupWords}${name}`,
+        ],
+      ] as const;
 
-      expect(checkLine(words, audience.to, ['email'], locale)).toBe(expected);
+      expect(words('eventMessages.to')).toBe(label);
+      for (const [condition, description] of cases) {
+        const audience = followAudience(
+          words,
+          { audience: 'conditions', conditions: [condition] },
+          6,
+          locale,
+        );
+
+        expect(audience.chip).toBe(`${description} · 6`);
+        expect(checkLine(words, audience.to, ['email'], locale)).toBe(
+          `${checkPrefix}${description} · 6 · ${email}`,
+        );
+      }
+
+      const [, [group, groupDescription]] = cases;
+      expect(
+        followAudience(words, { audience: 'conditions', conditions: [group] }, 0, locale).chip,
+      ).toBe(groupDescription);
     },
   );
+
+  it('drops the count and its separator once nobody is left, and shows it again when one is restored (sc-191106)', () => {
+    const group = {
+      audience: 'conditions' as const,
+      conditions: [
+        {
+          type: 'inGroup' as const,
+          groupId: 'family',
+          group: { name: 'Cousins', deleted: false },
+        },
+      ],
+    };
+
+    expect(followAudience(t, first, 0, 'en').chip).toBe('eventMessages.allGuests');
+    expect(followAudience(t, group, 0, 'en').chip).not.toContain('·');
+    expect(followAudience(t, group, 0, 'en').to).not.toContain('·');
+    expect(followAudience(t, group, 1, 'en').chip).toMatch(/ · 1$/);
+  });
 
   it('shows only the audience in the chip for a removed or erased guest', () => {
     const change = {

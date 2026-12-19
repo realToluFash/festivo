@@ -506,6 +506,83 @@ export function CountryStep({
   const { t } = useTranslation();
   const sizes = sizesOf(look);
   const list = useRef<FlatListInstance>(null);
+  const searching = walk.query.trim() !== '';
+  const arrivedWith = useRef(answer);
+
+  // Continue with a country not sold picked: back to the search at the top, which takes the focus.
+  useEffect(() => {
+    if (!look.phone || line == null || answer === arrivedWith.current) return;
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answer]);
+
+  const top = (
+    <>
+      <StepWords look={look} words={stepWords} />
+      <Question ref={question} words={t('createOrganisation.whereTitle')} size={sizes.question} />
+      {walk.refusal != null && line == null && (
+        <Refusal words={walk.refusal} size={sizes.help} answer={answer} />
+      )}
+      <CountrySearch
+        value={walk.query}
+        field={field}
+        quiet={quiet}
+        described={line}
+        onQuery={onQuery}
+        onFocused={onSearchFocused}
+      />
+      {!look.phone && line != null && (
+        <Refusal
+          words={line}
+          size={13.5}
+          answer={walk.country}
+          announce={announce}
+          testID="createWalk.notAvailable"
+        />
+      )}
+    </>
+  );
+
+  return (
+    <View style={!look.phone && searching ? styles.shrink : styles.fill}>
+      {!look.phone && <View style={styles.wideTop}>{top}</View>}
+      <WalkCountryList
+        list={list}
+        walk={walk}
+        naming={naming}
+        header={look.phone ? top : null}
+        toPick={toPick}
+        phone={look.phone}
+        onPick={(code) => {
+          putKeysAway();
+          onPick(code);
+        }}
+        onScrolled={onScrolled}
+      />
+    </View>
+  );
+}
+
+export function WalkCountryList({
+  walk,
+  naming,
+  list,
+  header,
+  toPick,
+  phone,
+  onPick,
+  onScrolled,
+}: {
+  walk: Walk;
+  naming: Naming;
+  list: RefObject<FlatListInstance | null>;
+  header: ReactNode;
+  toPick: boolean;
+  phone: boolean;
+  onPick: (code: string) => void;
+  onScrolled: (scrolled: boolean) => void;
+}) {
+  const { t } = useTranslation();
   const [headerHeight, setHeaderHeight] = useState(0);
   const [pinned, setPinned] = useState(false);
   const [rowHeight, setRowHeight] = useState(0);
@@ -524,20 +601,8 @@ export function CountryStep({
   const noMatch = countryNoMatch(walk.query, shown.length, t);
   const device = all.find((country) => country.code === walk.device.country) ?? null;
   useReadOut(noMatch, { afterTyping: walk.query, quietAtMount: true });
-  const pick = (code: string) => {
-    putKeysAway();
-    onPick(code);
-  };
 
   const measured = rowHeight > 0 && headingHeight > 0 && headerHeight > 0 && listHeight > 0;
-  const arrivedWith = useRef(answer);
-
-  // Continue with a country not sold picked: back to the search at the top, which takes the focus.
-  useEffect(() => {
-    if (!look.phone || line == null || answer === arrivedWith.current) return;
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answer]);
 
   useEffect(() => {
     if (searching) {
@@ -566,7 +631,7 @@ export function CountryStep({
         scrolledToPick.current = true;
         return;
       }
-      // getItemLayout assumes every row is the first row's height, so at a larger display size each offset after a wrapped name falls short, most at the end; revisit the fixed height if a larger size cuts a row again.
+      // Wrapped rows can exceed the estimated height, so use the measured end of the list.
       if (target >= furthest) list.current?.scrollToEnd({ animated: false });
       else list.current?.scrollToOffset({ offset: target, animated: false });
       passes += 1;
@@ -596,34 +661,9 @@ export function CountryStep({
     headingHeight,
     rowHeight,
     listHeight,
+    list,
   ]);
 
-  const top = (
-    <>
-      <StepWords look={look} words={stepWords} />
-      <Question ref={question} words={t('createOrganisation.whereTitle')} size={sizes.question} />
-      {walk.refusal != null && line == null && (
-        <Refusal words={walk.refusal} size={sizes.help} answer={answer} />
-      )}
-      <CountrySearch
-        value={walk.query}
-        field={field}
-        quiet={quiet}
-        described={line}
-        onQuery={onQuery}
-        onFocused={onSearchFocused}
-      />
-      {!look.phone && line != null && (
-        <Refusal
-          words={line}
-          size={13.5}
-          answer={walk.country}
-          announce={announce}
-          testID="createWalk.notAvailable"
-        />
-      )}
-    </>
-  );
   const deviceGroup = !searching && device != null && (
     <View style={styles.deviceGroup}>
       <GroupHeading words={t('createOrganisation.fromDevice')} first />
@@ -632,96 +672,93 @@ export function CountryStep({
         naming={naming}
         picked={walk.country === device.code}
         ruled={false}
-        onPick={pick}
+        onPick={onPick}
       />
     </View>
   );
-  const header = (
+  const listHeader = (
     <View
       style={styles.header}
       onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
     >
-      {look.phone && top}
+      {header}
       {deviceGroup}
     </View>
   );
 
   return (
-    <View style={!look.phone && searching ? styles.shrink : styles.fill}>
-      {!look.phone && <View style={styles.wideTop}>{top}</View>}
-      <FlatList
-        ref={list}
-        data={items}
-        keyExtractor={(item) => (item.kind === 'heading' ? 'all' : item.country.code)}
-        renderItem={({ item, index }) =>
-          item.kind === 'heading' ? (
-            searching ? (
-              <View />
-            ) : (
-              <View onLayout={(event) => setHeadingHeight(event.nativeEvent.layout.height)}>
-                <GroupHeading words={t('createOrganisation.allCountries')} ruled={pinned} />
-              </View>
-            )
+    <FlatList
+      ref={list}
+      data={items}
+      keyExtractor={(item) => (item.kind === 'heading' ? 'all' : item.country.code)}
+      renderItem={({ item, index }) =>
+        item.kind === 'heading' ? (
+          searching ? (
+            <View />
           ) : (
-            <View
-              onLayout={(event) => {
-                if (index === 1) setRowHeight(event.nativeEvent.layout.height);
-              }}
+            <View onLayout={(event) => setHeadingHeight(event.nativeEvent.layout.height)}>
+              <GroupHeading words={t('createOrganisation.allCountries')} ruled={pinned} />
+            </View>
+          )
+        ) : (
+          <View
+            onLayout={(event) => {
+              if (index === 1) setRowHeight(event.nativeEvent.layout.height);
+            }}
+          >
+            <CountryRow
+              country={item.country}
+              naming={naming}
+              picked={walk.country === item.country.code}
+              ruled={index < items.length - 1}
+              onPick={onPick}
+            />
+          </View>
+        )
+      }
+      getItemLayout={
+        searching || rowHeight === 0 || headingHeight === 0 || headerHeight === 0
+          ? undefined
+          : (_data, index) => ({
+              length: index === 0 ? headingHeight : rowHeight,
+              offset: headerHeight + (index === 0 ? 0 : headingHeight + (index - 1) * rowHeight),
+              index,
+            })
+      }
+      ListHeaderComponent={listHeader}
+      ListFooterComponent={
+        noMatch == null ? undefined : (
+          <View style={styles.noMatch}>
+            <Text
+              size={15}
+              weight="medium"
+              style={styles.noMatchWords}
+              testID="createWalk.countries.noMatch"
             >
-              <CountryRow
-                country={item.country}
-                naming={naming}
-                picked={walk.country === item.country.code}
-                ruled={index < items.length - 1}
-                onPick={pick}
-              />
-            </View>
-          )
-        }
-        getItemLayout={
-          searching || rowHeight === 0 || headingHeight === 0 || headerHeight === 0
-            ? undefined
-            : (_data, index) => ({
-                length: index === 0 ? headingHeight : rowHeight,
-                offset: headerHeight + (index === 0 ? 0 : headingHeight + (index - 1) * rowHeight),
-                index,
-              })
-        }
-        ListHeaderComponent={header}
-        ListFooterComponent={
-          noMatch == null ? undefined : (
-            <View style={styles.noMatch}>
-              <Text
-                size={15}
-                weight="medium"
-                style={styles.noMatchWords}
-                testID="createWalk.countries.noMatch"
-              >
-                {noMatch}
-              </Text>
-            </View>
-          )
-        }
-        stickyHeaderIndices={STICKY}
-        style={look.phone ? styles.fill : styles.wideList}
-        contentContainerStyle={look.phone && styles.phoneList}
-        keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={16}
-        onScrollBeginDrag={() => {
-          if (!searching) dragged.current = true;
-        }}
-        initialNumToRender={24}
-        onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
-        onScroll={(event) => {
-          const at = event.nativeEvent.contentOffset.y;
-          offset.current = at;
-          const pins = !searching && at > headerHeight;
-          onScrolled(at > 0 && !pins);
-          setPinned(pins);
-        }}
-        testID="createWalk.countries"
-      />
-    </View>
+              {noMatch}
+            </Text>
+          </View>
+        )
+      }
+      stickyHeaderIndices={STICKY}
+      style={phone ? styles.fill : styles.wideList}
+      contentContainerStyle={phone && styles.phoneList}
+      keyboardShouldPersistTaps="handled"
+      scrollEventThrottle={16}
+      onScrollBeginDrag={() => {
+        if (!searching) dragged.current = true;
+      }}
+      initialNumToRender={24}
+      onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
+      onScroll={(event) => {
+        const at = event.nativeEvent.contentOffset.y;
+        offset.current = at;
+        const pins = !searching && at > headerHeight;
+        onScrolled(at > 0 && !pins);
+        setPinned(pins);
+      }}
+      testID="createWalk.countries"
+    />
   );
 }
 

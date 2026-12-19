@@ -8,6 +8,7 @@ import { type Seating, chairWord } from '../seating/SeatingModel.ts';
 import { sampleItems, sampleTray } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
 import {
+  LEFT_OUT_FR,
   type Plan,
   SEAT_STATE_NAMES,
   SP,
@@ -336,7 +337,7 @@ describe('the card', () => {
 
 describe('the demo’s states', () => {
   it('opens every state, and an unknown one on the chips', () => {
-    expect(SEAT_STATE_NAMES).toHaveLength(24);
+    expect(SEAT_STATE_NAMES).toHaveLength(26);
     for (const state of SEAT_STATE_NAMES) expect(seatStart(state).name).not.toBe('');
     expect(seatStateOf('nonsense')).toBe('seatEmpty');
   });
@@ -358,9 +359,32 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     demo.indexOf('export function useSeatBarRoom('),
   );
 
+  it('keeps the fr Left out colon with its label, as fr.json words it (QA #192617)', () => {
+    expect(LEFT_OUT_FR.label).toBe('Hors proposition\u00a0:');
+  });
+
   it('offers the refresh control on the closed states only (#187603)', () => {
     const refreshing = SEAT_STATE_NAMES.filter((name) => seatStart(name).refreshes);
-    expect(refreshing).toEqual(['seatClosed', 'seatClosedFr']);
+    expect(refreshing).toEqual([
+      'seatClosed',
+      'seatClosedFr',
+      'seatClosedOverview',
+      'seatClosedOverviewFr',
+    ]);
+  });
+
+  it('has the closed states with ‹ Overview as the product has it, in English and French (Clarified 18 Dec)', () => {
+    expect(seatStart('seatClosed')).toMatchObject({ overviewBack: false });
+    expect(seatStart('seatClosedOverview')).toMatchObject({
+      open: false,
+      fr: false,
+      overviewBack: true,
+    });
+    expect(seatStart('seatClosedOverviewFr')).toMatchObject({
+      open: false,
+      fr: true,
+      overviewBack: true,
+    });
   });
 
   it('has a closed state in French, in the app’s own fr words', () => {
@@ -404,10 +428,20 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(demo).toContain("labelledStacked: { flexDirection: 'column' },");
   });
 
-  it('renders the accepted message with the product receipt and shows Undo while available', () => {
+  it('renders the accepted message in the receipt and shows Undo while available', () => {
     expect(demo).toContain("from '../../components/assistant/SeatReceipt.tsx'");
     expect(demo).toContain('<SeatReceipt');
     expect(demo).toContain('onUndo={seat.said.key != null ? seat.undo : null}');
+  });
+
+  it('wraps the receipt message between words from AX1, stepping down rather than break one (sc-147449)', () => {
+    const receipt = readFileSync(join('src', 'components', 'assistant', 'SeatReceipt.tsx'), 'utf8');
+    expect(receipt).toContain("import { GrownWords } from '../Title.tsx';");
+    expect(receipt).toMatch(
+      /<GrownWords\s+size=\{SEAT_SMALL_TEXT_SIZE\}\s+weight="semibold"\s+style=\{styles\.text\}\s+room=\{room\}\s*>\s*\{words\}/u,
+    );
+    expect(receipt).toContain('onLayout={(event) => setRoom(event.nativeEvent.layout.width)}');
+    expect(receipt).not.toContain('maxFontSizeMultiplier');
   });
 
   it('renders the demo table header and pending status with the product components', () => {

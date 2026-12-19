@@ -112,6 +112,7 @@ import {
   keysLeft,
   keysOn,
   movePanelKeys,
+  movePanelKeysOnOpen,
   openedPanel,
   panelHadKeysAtTurn,
 } from '../kit/roomPanel.ts';
@@ -612,9 +613,14 @@ function Room({
     cancelDockedFocus();
     const next = openedPanel(key, top, from);
     const reader = screenReaderNow();
-    const keys = movePanelKeys(reader, focusedStop.current === from);
     // Removing the alert before the panel takes focus sends TalkBack to the first page control.
     const holdAlert = byAlert && !column && Platform.OS === 'android' && reader !== false;
+    const keys = movePanelKeysOnOpen(
+      reader,
+      focusedStop.current,
+      from,
+      holdAlert ? alertStops : [],
+    );
     setAlertInHandoff(holdAlert ? { open: next.open, keys } : null);
     setPanel(next);
     setRefusedInCard(false);
@@ -708,7 +714,7 @@ function Room({
   };
   const order = planOrder(sections);
   const docked = !column && openTable != null;
-  const afterPlan =
+  const alertStops =
     read.manage && !docked ? alerts.flatMap((alert) => alertStop(alert, onTeam != null) ?? []) : [];
   const rows = sortedRows(tables, sort, locale);
   const run =
@@ -720,7 +726,7 @@ function Room({
   const stops =
     run == null
       ? []
-      : planStops(roomViews(read.manage), run, afterPlan, docked ? PANEL_CLOSE : TAB_BAR);
+      : planStops(roomViews(read.manage), run, alertStops, docked ? PANEL_CLOSE : TAB_BAR);
   const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
   const tabs = tabStops(barRefs.length);
   const stopNode = (stop: string) => {

@@ -9,6 +9,7 @@ import {
   messageTooLong,
   startingMessage,
 } from './joinMessage.ts';
+import { SAMPLE } from './samples.ts';
 
 describe('Ask to join’s message in the demo', () => {
   it('is too long only past the most, counted as a person sees it', () => {
@@ -19,6 +20,7 @@ describe('Ask to join’s message in the demo', () => {
 
   it('starts each state with what QA types', () => {
     expect(startingMessage('empty')).toBe('');
+    expect(startingMessage('short')).toBe(SAMPLE.joinMessage);
     expect(visibleLength(startingMessage('long'))).toBeGreaterThan(300);
     expect(messageTooLong(startingMessage('long'))).toBe(false);
     expect(startingMessage('lines').split('\n')).toHaveLength(40);
@@ -27,6 +29,7 @@ describe('Ask to join’s message in the demo', () => {
 
   it('takes only the states and languages it draws', () => {
     expect(joinStart('over')).toBe('over');
+    expect(joinStart('short')).toBe('short');
     expect(joinStart('nonsense')).toBe('empty');
     expect(joinStart(undefined)).toBe('empty');
     expect(joinLanguage('fr')).toBe('fr');

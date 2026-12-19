@@ -15,7 +15,17 @@ import { useDialogKeys } from '../../../dialogFocus.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
-import { type Asking, type CardLoad, beforeOf, remindersOf, shownOn } from './automaticMessages.ts';
+import {
+  type Asking,
+  type CardLoad,
+  type WhatsAppFigure,
+  beforeOf,
+  remindersOf,
+  shownOn,
+  whatsAppCanTurnOn,
+  whatsAppFigure,
+  whatsAppShown,
+} from './automaticMessages.ts';
 import { CreditsRowMark } from './CreditsBanners.tsx';
 import { BellRow } from './MessagesBellRow.tsx';
 import '../../../components/GeneralParts.css';
@@ -113,6 +123,8 @@ export function AutomaticCard({
   asking,
   onPress,
   onPressTexts,
+  onPressWhatsApp,
+  whatsAppWorking,
   onKeep,
   onTurnOff,
   onAgain,
@@ -124,6 +136,8 @@ export function AutomaticCard({
   asking: Asking | null;
   onPress: (row: AutomaticMessageRow | BeforeYouComeRow) => void;
   onPressTexts: (row: AutomaticMessageRow | BeforeYouComeRow) => void;
+  onPressWhatsApp: (row: AutomaticMessageRow) => void;
+  whatsAppWorking: boolean;
   onKeep: () => void;
   onTurnOff: () => void;
   onAgain: () => void;
@@ -185,6 +199,9 @@ export function AutomaticCard({
             whyId={whyId}
             onPress={onPress}
             onPressTexts={onPressTexts}
+            published={load.card.published}
+            whatsAppWorking={whatsAppWorking}
+            onPressWhatsApp={onPressWhatsApp}
           />
           {before != null && (
             <BeforeRow
@@ -234,6 +251,9 @@ function RemindersRow({
   whyId,
   onPress,
   onPressTexts,
+  published,
+  whatsAppWorking,
+  onPressWhatsApp,
 }: {
   eventId: string;
   row: AutomaticMessageRow;
@@ -242,12 +262,16 @@ function RemindersRow({
   whyId: string;
   onPress: (row: AutomaticMessageRow) => void;
   onPressTexts: (row: AutomaticMessageRow) => void;
+  published: boolean;
+  whatsAppWorking: boolean;
+  onPressWhatsApp: (row: AutomaticMessageRow) => void;
 }) {
   const { t } = useTranslation();
   const name = t('eventMessages.automatic.reminders');
   const on = shownOn(row);
   const off = !row.available || !manage;
   const marked = on && row.texts && warning != null ? warning : null;
+  const whatsApp = whatsAppFigure(row, whatsAppWorking);
 
   return (
     <li className="am-row">
@@ -296,7 +320,30 @@ function RemindersRow({
           onPress={() => onPressTexts(row)}
         />
       )}
+      {whatsAppShown(published, row) && (
+        <TextsSwitch
+          name={t('eventMessages.automatic.remindersWhatsApp')}
+          on={row.whatsApp === true}
+          credits={null}
+          figure={whatsApp}
+          creditsId="am-reminders-whatsapp-credits"
+          focusAt="switch:remindersWhatsApp"
+          told={[manage ? null : whyId]}
+          off={!manage || (row.whatsApp !== true && !whatsAppCanTurnOn(whatsApp))}
+          onPress={() => onPressWhatsApp(row)}
+        />
+      )}
       {marked != null && <CreditsRowMark warning={marked} id="am-reminders-mark" />}
+      {!on &&
+        (row.savedAsks ?? []).map((ask) => (
+          <p key={ask.date} className="am-inset am-next" data-testid="am-saved-ask">
+            <Glyph name="clock" size={16} weight={2.2} />
+            {t('eventMessages.automatic.savedAsk', {
+              date: nextDay(ask.date),
+              count: ask.count,
+            })}
+          </p>
+        ))}
       {on && row.next != null && (
         <p className="am-inset am-next">
           <Glyph name="clock" size={16} weight={2.2} />
@@ -318,11 +365,12 @@ function RemindersRow({
   );
 }
 
-/** A row's second switch, its paid channels (sc-4329, sc-163997): pressed either way it asks nothing, and its figure is what it adds or would add. */
+/** A row's paid channels (sc-4329, sc-163997, sc-181859): pressed either way it asks nothing, and its figure is what it adds or would add, or why there is none yet. */
 function TextsSwitch({
   name,
   on,
   credits,
+  figure,
   creditsId,
   focusAt,
   told,
@@ -332,6 +380,7 @@ function TextsSwitch({
   name: string;
   on: boolean;
   credits: number | null | undefined;
+  figure?: WhatsAppFigure;
   creditsId: string;
   focusAt: string;
   told: (string | null)[];
@@ -339,8 +388,17 @@ function TextsSwitch({
   onPress: () => void;
 }) {
   const { t } = useTranslation();
-  const shown = credits != null && credits > 0 ? credits : null;
-  const describedBy = [...told, shown == null ? null : creditsId].filter(Boolean).join(' ');
+  const shown =
+    figure?.kind === 'credits' ? figure.credits : credits != null && credits > 0 ? credits : null;
+  const note =
+    figure?.kind === 'working'
+      ? t('briefing.working')
+      : figure?.kind === 'unavailable'
+        ? t('eventMessages.automatic.creditsUnavailable')
+        : null;
+  const describedBy = [...told, shown == null && note == null ? null : creditsId]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className="am-inset am-paid">
@@ -369,6 +427,11 @@ function TextsSwitch({
         <span id={creditsId} className="am-paid-credits">
           <Glyph name="coin" size={16} weight={2.2} />
           {t('eventMessages.automatic.credits', { count: shown })}
+        </span>
+      )}
+      {note != null && (
+        <span id={creditsId} className="am-paid-credits am-paid-note">
+          {note}
         </span>
       )}
     </div>

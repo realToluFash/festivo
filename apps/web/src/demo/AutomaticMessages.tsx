@@ -21,6 +21,7 @@ import {
   keepOn,
   press,
   pressPaid,
+  pressWhatsApp,
   publish,
   rowOf,
 } from './automaticMessages.ts';
@@ -213,6 +214,9 @@ function Row({
         <p className="am-line">{row.time}</p>
       </div>
       {row.paid != null && <Paid s={s} k={k} paid={row.paid} act={act} manage={manage} />}
+      {row.whatsApp != null && (
+        <Paid s={s} k={k} paid={row.whatsApp} act={act} manage={manage} whatsApp />
+      )}
       {k === 'reminders' && <RowMark k={k} id="am-reminders-short" />}
       {row.paid != null && k === 'before' && <RowMark k={k} id="am-before-short" />}
       {row.gone != null && (
@@ -227,6 +231,12 @@ function Row({
           {row.next}
         </p>
       )}
+      {row.savedAsk != null && (
+        <p className="am-inset am-next">
+          <Glyph name="clock" size={16} weight={2.2} />
+          {row.savedAsk}
+        </p>
+      )}
       {row.unavailable != null && (
         <p className="am-inset am-unavailable">
           <span className="am-ring" aria-hidden="true" />
@@ -237,28 +247,38 @@ function Row({
   );
 }
 
-/** A row's own paid channels, Before you come's SMS and WhatsApp (sc-4329) and Reminders to answer's SMS (sc-163997): pressed either way it asks nothing, and its figure is what it adds or would add. */
+/** A row's own paid channels, Before you come's SMS and WhatsApp (sc-4329), Reminders to answer's SMS (sc-163997) and its WhatsApp (sc-181859): pressed either way it asks nothing, and its figure is what it adds or would add. */
 function Paid({
   s,
   k,
   paid,
   act,
   manage,
+  whatsApp = false,
 }: {
   s: AutoState;
   k: AutoKey;
   paid: PaidView;
   act: (next: AutoState, focus?: string) => void;
   manage: boolean;
+  whatsApp?: boolean;
 }) {
   const off = !paid.live || !manage;
   const short = useRowMarked(k);
-  const switchAt = k === 'before' ? 'switch-paid' : 'switch-reminders-paid';
-  const creditsId = k === 'before' ? 'am-paid-credits' : 'am-reminders-paid-credits';
+  const switchAt = whatsApp
+    ? 'switch-reminders-whatsapp'
+    : k === 'before'
+      ? 'switch-paid'
+      : 'switch-reminders-paid';
+  const creditsId = whatsApp
+    ? 'am-reminders-whatsapp-credits'
+    : k === 'before'
+      ? 'am-paid-credits'
+      : 'am-reminders-paid-credits';
   const told = [
     manage ? null : 'am-why',
-    paid.credits == null ? null : creditsId,
-    short ? `am-${k}-short` : null,
+    paid.credits == null && paid.note == null ? null : creditsId,
+    short && !whatsApp ? `am-${k}-short` : null,
   ]
     .filter(Boolean)
     .join(' ');
@@ -274,20 +294,29 @@ function Paid({
         data-am={switchAt}
         data-dim={off || undefined}
         {...offButton(off, { dim: false })}
-        onClick={() => act(pressPaid(s, k), `[data-am="${switchAt}"]`)}
+        onClick={() =>
+          act(whatsApp ? pressWhatsApp(s) : pressPaid(s, k), `[data-am="${switchAt}"]`)
+        }
       >
         <span className="am-paid-name">{paid.name}</span>
         <span className="am-paid-control" aria-hidden="true">
           <span className="general-track">
             <span className="general-knob" />
           </span>
-          <span className="general-word">{paid.on ? AW.on : AW.off}</span>
+          <span className="general-word">
+            {paid.on ? (paid.words?.on ?? AW.on) : (paid.words?.off ?? AW.off)}
+          </span>
         </span>
       </button>
       {paid.credits != null && (
         <span id={creditsId} className="am-paid-credits">
           <Coin />
           {paid.credits}
+        </span>
+      )}
+      {paid.note != null && (
+        <span id={creditsId} className="am-paid-credits am-paid-note" data-am="whatsapp-note">
+          {paid.note}
         </span>
       )}
     </div>

@@ -18,6 +18,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TopicFollower } from '../followTopic.ts';
 
+const trayGiven = {
+  type: 'https://soirely.com/errors/tray_given',
+  title: 'Tray given',
+  status: 409,
+  waiter: { name: 'Bisi Adebayo' },
+};
+
 const held = vi.hoisted(() => ({
   appState: null as ((next: string) => void) | null,
   network: null as ((change: ConnectionChange) => void) | null,
@@ -28,6 +35,8 @@ const held = vi.hoisted(() => ({
   floor: (() => new Promise(() => undefined)) as (signal?: AbortSignal) => Promise<unknown>,
   subscribed: [] as (AbortSignal | undefined)[],
   sent: [] as string[],
+  nextKey: 0,
+  send: null as ((tap: KeptServiceTap) => Promise<unknown>) | null,
   answers: true as boolean | 'refused' | 'given' | string[],
   freshness: null as Freshness | null,
   states: [] as unknown[],
@@ -76,7 +85,9 @@ vi.mock('@soirely/domain', async (actual) => ({
     },
   },
 }));
-vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
+vi.mock('expo-crypto', () => ({
+  randomUUID: () => (held.nextKey === 0 ? 'uuid' : `uuid-${held.nextKey++}`),
+}));
 vi.mock('../api.ts', () => ({
   api: {
     serviceFloor: (_id: string, init?: { signal?: AbortSignal }) => held.floor(init?.signal),
@@ -87,17 +98,9 @@ vi.mock('../api.ts', () => ({
     },
     sendServiceTap: (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
+      if (held.send != null) return held.send(tap);
 
-      if (held.answers === 'given') {
-        const problem = {
-          type: 'https://soirely.com/errors/tray_given',
-          title: 'Tray given',
-          status: 409,
-          waiter: { name: 'Bisi Adebayo' },
-        };
-
-        return Promise.reject(new ApiError(problem));
-      }
+      if (held.answers === 'given') return Promise.reject(new ApiError(trayGiven));
 
       if (
         held.answers === 'refused' ||
@@ -149,6 +152,8 @@ async function settled(): Promise<void> {
 describe('useFloor', () => {
   beforeEach(async () => {
     held.sent = [];
+    held.nextKey = 0;
+    held.send = null;
     held.answers = true;
     held.freshness = null;
     held.cleanups = [];
@@ -335,11 +340,57 @@ describe('useFloor', () => {
     const result = await floor.tap({ kind: 'carryOn', trayId: 't1' }, {}, { onTrayRefused });
 
     expect(result).toBeNull();
-    expect(onTrayRefused).toHaveBeenCalledExactlyOnceWith('Bisi Adebayo');
+    expect(onTrayRefused).toHaveBeenCalledExactlyOnceWith('Bisi Adebayo', true);
     expect(held.sent).toEqual(['uuid']);
     expect(held.floor).toHaveBeenCalledTimes(4);
     expect(held.states).not.toContainEqual([{ kind: 'trayNotYours', name: 'Bisi Adebayo' }]);
     expect(held.states).toContainEqual(new Set(['uuid']));
+  });
+
+  it('shows Not sent for a tray refusal queued during an active send (sc-34107)', async () => {
+    held.states = [];
+    held.nextKey = 1;
+    const store = memoryServiceTapStore();
+    held.store = store;
+    held.floor = () => Promise.resolve({ courses: [], requests: [] });
+    const floor = useFloor('e1');
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    expect(held.freshness?.state).toBe('connected');
+
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    held.send = async (tap) => {
+      if (tap.key === 'uuid-1') {
+        started.resolve();
+        return resume.promise;
+      }
+      if (tap.kind === 'carryOn') throw new ApiError(trayGiven);
+    };
+    const onTrayRefused = vi.fn();
+    const options = { onTrayRefused };
+    const first = floor.tap({ kind: 'carryOn', trayId: 't1' }, {}, options);
+    await started.promise;
+    const pauseCompleted = vi.fn();
+    const pause = floor.tap({ kind: 'pauseTray', trayId: 't1' }, {}, options).then((result) => {
+      pauseCompleted();
+      return result;
+    });
+    await settled();
+    const queued = floor.tap({ kind: 'carryOn', trayId: 't1' }, {}, options);
+    await settled();
+    resume.resolve();
+
+    expect(await Promise.all([first, pause, queued])).toEqual([
+      { key: 'uuid-1', replacedNotOn: false },
+      { key: 'uuid-2', replacedNotOn: false },
+      null,
+    ]);
+    expect(held.sent).toEqual(['uuid-1', 'uuid-2', 'uuid-3']);
+    expect(onTrayRefused).toHaveBeenCalledExactlyOnceWith('Bisi Adebayo', false);
+    expect(onTrayRefused).toHaveBeenCalledBefore(pauseCompleted);
+    expect(held.states).toContainEqual([{ kind: 'trayNotYours', name: 'Bisi Adebayo' }]);
   });
 
   it('keeps the replay alert when a tray tap sent while connected has to wait for a connection', async () => {

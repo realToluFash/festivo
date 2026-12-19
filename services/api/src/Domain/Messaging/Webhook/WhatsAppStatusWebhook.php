@@ -9,6 +9,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppSubsidy;
 use App\Domain\Messaging\WhatsApp\WhatsAppTapNotice;
 use App\Enum\MailProviderReport;
 use App\Enum\NotificationChannel;
@@ -27,6 +28,7 @@ final readonly class WhatsAppStatusWebhook
         private Connection $connection,
         private UsageMeter $usageMeter,
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private WhatsAppSubsidy $whatsAppSubsidy,
         private GuestMessagesChanged $guestMessagesChanged,
         private GuestMessageNotice $guestMessageNotice,
         private ClockInterface $clock,
@@ -34,7 +36,7 @@ final readonly class WhatsAppStatusWebhook
     }
 
     /** @param ?string $billed the pricing category Meta's status carries, once it bills the message */
-    public function receive(string $messageId, string $status, ?string $billed, ?string $errorCode): void
+    public function receive(string $messageId, string $status, ?string $billed, ?string $errorCode, bool $billable = true): void
     {
         $delivery = '' === $messageId ? false : $this->connection->fetchAssociative(
             'SELECT id, type, address, provider_report, usage_reservation_id FROM notification_deliveries WHERE provider_message_id = :id AND channel = :whatsapp',
@@ -54,6 +56,16 @@ final readonly class WhatsAppStatusWebhook
             default => null,
         };
         $this->charge($id, Type\nullable(Type\string())->coerce($delivery['usage_reservation_id']), Type\nullable(Type\string())->coerce($delivery['address']), $failed, $category);
+
+        if ($tap) {
+            $this->whatsAppSubsidy->report(
+                $id,
+                $failed,
+                (null === $billed ? null : WhatsAppCategory::tryFrom($billed))
+                    ?? (null === $category ? null : WhatsAppCategory::Service),
+                $billable,
+            );
+        }
 
         $said = match ($status) {
             'delivered' => MailProviderReport::Delivered,

@@ -31,6 +31,7 @@ import { useSystemBack } from './useSystemBack.ts';
 
 export interface ListAndPageSpacing {
   phone: StyleProp<ViewStyle>;
+  phonePage?: StyleProp<ViewStyle>;
   tabletPortrait: StyleProp<ViewStyle>;
   /** Around the heading and both columns on a tablet on its side. */
   landscape: ViewStyle & { paddingHorizontal: number };
@@ -82,6 +83,7 @@ export interface ListAndPageProps<Item = never> {
   settingsColumn?: boolean;
   /** On its side, the heading scrolls away at the top of the list's column rather than standing above both. */
   headingInList?: boolean;
+  holdOfflineScroll?: 'list' | 'page';
 }
 
 function listBeside(spacing: ListAndPageSpacing) {
@@ -124,6 +126,7 @@ export function ListAndPage<Item = never>({
   kind,
   settingsColumn = false,
   headingInList = false,
+  holdOfflineScroll,
 }: ListAndPageProps<Item>) {
   const { kind: frame } = useLayout();
   const listWidth = useSideListWidth(spacing.listWidth);
@@ -142,6 +145,7 @@ export function ListAndPage<Item = never>({
     : kind === 'phone'
       ? spacing.phone
       : spacing.tabletPortrait;
+  const pageColumn = kind === 'phone' ? (spacing.phonePage ?? column) : column;
   const topStyle = spacing.settingsTitle ? titleFoot(column) : undefined;
 
   return (
@@ -171,6 +175,7 @@ export function ListAndPage<Item = never>({
             refreshControl={listRefresh}
             away={!landscape && pageInFront}
             rows={listRows}
+            holdOfflineScroll={holdOfflineScroll === 'list'}
           >
             {(landscape ? pageless : !pageInFront) && <FrameTop style={topStyle} />}
             {!headingAbove && heading}
@@ -190,9 +195,10 @@ export function ListAndPage<Item = never>({
           ) : (
             <ScrollColumn
               key={pageKey}
+              holdOfflineScroll={holdOfflineScroll === 'page' && page != null}
               style={styles.fill}
               contentContainerStyle={
-                inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? column)
+                inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? pageColumn)
               }
             >
               {!landscape && pageInFront && <FrameTop style={topStyle} />}

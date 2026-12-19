@@ -25,9 +25,12 @@ describe('a Cancel at Sending in 1… on a long conversation, in the app (qa4 #1
   it('sends every read of Messages through one gate, with its signal, so the countdown’s start and its Cancel find a connection', () => {
     expect(read('messagesGate.ts')).toContain('export const gate = createReadGate();');
     expect(page).toContain("import { gate } from './messagesGate.ts';");
-    expect(page.match(/gate\(\s*\(signal\) => api\.\w+\([^)]*\{ signal \}\)/g)).toHaveLength(6);
+    expect(page.match(/gate\(\s*\(signal\) => api\.\w+\([^)]*\{ signal \}\)/g)).toHaveLength(5);
+    expect(page).toMatch(
+      /gate\(\s*\(signal\) =>\s*Promise\.all\(\[\s*api\.guestMessages\(event\.id, \{ signal \}\),\s*api\.conversations\(event\.id, \{ signal \}\)/,
+    );
     expect(page).not.toMatch(
-      /^\s*api\.(guestMessages|waitingForCredits|automaticMessages|automaticSend)\(/m,
+      /^\s*api\.(guestMessages|waitingForCredits|automaticMessages|automaticSend|conversations)\((?![^)]*\{ signal \}\))/m,
     );
   });
 

@@ -83,7 +83,7 @@ export function time(minutes: number): string {
 
 export const EVENT = 'Adébáyọ̀ at 60';
 export const COUNTRY = 'GB';
-export const LEAD = { id: 5, station: 'Section A · T1–T6' };
+export const LEAD = { id: 5, station: 'Section A' };
 export const FLOOR_LEAD = 1;
 export const DOOR_LEAD = 2;
 /** Joy Okoro, on Section A, whom the floor lead makes its lead in Stations once Grace stops leading it. */
@@ -113,9 +113,9 @@ export const JOBS: readonly string[] = [
 
 export const STATIONS: readonly string[] = [
   'Door',
-  'Section A · T1–T6',
-  'Section B · T7–T12',
-  'Section C · T13–T18',
+  'Section A',
+  'Section B',
+  'Section C',
   'Pass',
   'Bar',
   'Kitchen',
@@ -149,9 +149,9 @@ function sample(): Staffer[] {
     one(1, 'Dayo Okafor', '+44 7700 900101', 'Floor lead', 'Floor lead', at(14), at(26), at(14)),
     one(2, 'Bisi Adeyemi', '+44 7700 900102', 'Front of house', 'Door', at(16), at(23), at(15, 55)),
     one(3, 'Chidi Okoro', '+44 7700 900103', 'Kitchen', 'Kitchen', at(13), at(24), at(13, 5)),
-    one(4, 'Tope Bello', '+44 7700 900104', 'Waiter', 'Section B · T7–T12', at(17), at(25)),
+    one(4, 'Tope Bello', '+44 7700 900104', 'Waiter', 'Section B', at(17), at(25)),
     one(5, 'Grace Okon', '+44 7700 900105', 'Waiter', LEAD.station, at(17), at(25), at(16, 50)),
-    one(6, 'Yusuf Bello', '+44 7700 900106', 'Waiter', 'Section C · T13–T18', at(17), at(25)),
+    one(6, 'Yusuf Bello', '+44 7700 900106', 'Waiter', 'Section C', at(17), at(25)),
     one(7, 'Amina Yusuf', '+44 7700 900107', 'Runner', 'Pass', at(18), at(25)),
     one(8, 'Kelechi Nnamdi', '+44 7700 900108', 'Runner', 'Pass', at(18), at(25), at(17, 40)),
     one(9, 'Funmi Alabi', '+44 7700 900109', 'Bar', 'Bar', at(17), at(26), at(16, 58)),
@@ -160,7 +160,7 @@ function sample(): Staffer[] {
     one(12, 'Samuel Okafor', '+44 7700 900112', 'Security', 'Door', at(16), at(26), at(15, 50)),
     one(13, 'Tunde Adebayo', '+44 7700 900113', 'MC', 'Stage', at(18), at(23), at(17, 30)),
     one(14, 'Peter Eze', '+44 7700 900114', 'Sound', 'Stage', at(15), at(24), at(14, 45)),
-    one(15, 'Ngozi Eze', '', 'Waiter', 'Section C · T13–T18', at(18), at(25)),
+    one(15, 'Ngozi Eze', '', 'Waiter', 'Section C', at(18), at(25)),
   ];
 }
 
@@ -285,7 +285,7 @@ export function seed(k: WhStateName): WhState {
     name: WALK_ON,
     phone,
     job: 'Waiter',
-    station: role === 'station' ? LEAD.station : 'Section B · T7–T12',
+    station: role === 'station' ? LEAD.station : 'Section B',
     start: s.clock,
     end: at(25),
     here: false,
@@ -293,11 +293,11 @@ export function seed(k: WhStateName): WhState {
     addedBy: role === 'station' ? LEAD.id : FLOOR_LEAD,
   });
   const door = (o: Partial<DoorForm>): Sheet => ({ kind: 'door', form: { ...blankDoor(), ...o } });
-  const filled = { name: WALK_ON, job: 'Waiter', station: 'Section B · T7–T12' };
+  const filled = { name: WALK_ON, job: 'Waiter', station: 'Section B' };
 
   switch (k) {
     case 'covered':
-      person(12).station = 'Section B · T7–T12';
+      person(12).station = 'Section B';
       person(12).movedFrom = { station: 'Door', at: at(18, 4) };
       person(4).coveredBy = [12];
       s.toast = { kind: 'moved', id: 12, from: 'Door' };
@@ -309,7 +309,7 @@ export function seed(k: WhStateName): WhState {
     case 'cover_lead_moved':
     case 'covered_twice':
     case 'covered_dropped':
-      person(5).station = 'Section B · T7–T12';
+      person(5).station = 'Section B';
       person(5).movedFrom = { station: LEAD.station, at: at(18, 4) };
       person(4).coveredBy = [5];
       delete s.leads[LEAD.station];
@@ -320,7 +320,7 @@ export function seed(k: WhStateName): WhState {
         name: SECOND_COVER.name,
         phone: '+44 7700 900116',
         job: 'Runner',
-        station: 'Section B · T7–T12',
+        station: 'Section B',
         start: at(17, 30),
         end: at(25),
         here: true,
@@ -911,7 +911,7 @@ export function loseLead(s: WhState, how: 'moved' | 'ended'): WhState {
           q.id === LEAD.id
             ? {
                 ...q,
-                station: 'Section B · T7–T12',
+                station: 'Section B',
                 movedFrom: { station: LEAD.station, at: s.clock },
               }
             : q,

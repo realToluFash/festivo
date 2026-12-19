@@ -139,9 +139,9 @@ function RowListOverview({ shown }: { shown: Extract<WayInOverview, { page: 'row
       shown={{
         id: 'evt-adaeze-tunde',
         name: EVENT,
-        day: '2026-11-28',
+        day: '2026-11-07',
         starts: '17:00',
-        ends: { date: '2026-11-29', time: '01:00' },
+        ends: { date: '2026-11-08', time: '01:00' },
         venue: 'The Ashcombe Rooms, London',
         job: shown.rostered ? night.job : null,
       }}

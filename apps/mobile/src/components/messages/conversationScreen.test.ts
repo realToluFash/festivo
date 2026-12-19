@@ -45,9 +45,42 @@ describe('An opened message on its own screen (sc-125896)', () => {
       /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{backLabel\}\s+headRef=\{headRef\}\s+headFirst/,
     );
     expect(phone).toMatch(/detail=\{[\s\S]*?<Text[^>]*>\s*\{line\}/);
-    expect(bar.indexOf('{below}')).toBeLessThan(bar.indexOf('style={styles.detail}'));
-    expect(bar).toContain('{!place.moved && right}');
-    expect(bar).toMatch(/style=\{styles\.detail\}>\s*\{detail\}\s*\{place\.moved && right\}/);
+    expect(bar.indexOf('{below}')).toBeLessThan(bar.indexOf('style={[styles.detail,'));
+    expect(bar).toContain('{!moveAction && right}');
+    expect(bar).toContain('{!under && moveAction && right}');
+  });
+
+  it('starts the guest title after Back and keeps actions below a contact line', () => {
+    const guest = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(guest).toMatch(
+      /startTitle=\{guestPhone\}\s+wrapTitle=\{guestPhone\}[\s\S]*?detailActions=\{[\s\S]*?\{phoneActions\}\s+\{writing\.more\}/u,
+    );
+    expect(bar).toContain(
+      'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null)',
+    );
+    expect(bar).toContain('actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null)');
+    expect(bar).toMatch(
+      /\{under && \(\s*<Text ref=\{headRef\} size=\{17\} weight="bold" wholeLines=\{1\.3\} accessibilityRole="header">\s*\{title\}\s*<\/Text>\s*\)\}\s*\{detail\}/u,
+    );
+    expect(bar.indexOf('{detail}')).toBeLessThan(bar.indexOf('style={styles.detailActions}'));
+    expect(bar).toContain("justifyContent: 'flex-end'");
+    expect(messages).toContain("guestPhone ? '' : backKey");
+    expect(guest).toMatch(
+      /if \(!guestPhone\) return undefined;\s*const later = setTimeout\(\(\) => moveScreenReaderFocus\(headRef\.current\), SETTLED_MS\)/u,
+    );
+  });
+
+  it('keeps a lone More actions beside the title when there is no contact line', () => {
+    const guest = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(guest).toContain('const compactMore = headLine == null && !phoneActions');
+    expect(guest).toContain('action={compactMore ? writing.more : undefined}');
+    expect(guest).toMatch(/detailActions=\{\s*!compactMore &&/u);
   });
 
   it('reads the title before the way back, then the line', () => {
@@ -116,6 +149,22 @@ describe('An opened message on its own screen (sc-125896)', () => {
   it('lays the pushed page on the card ground, as the demo does', () => {
     expect(pushed).toContain('backgroundColor: tokens.colorCard,');
     expect(pushed).not.toContain('colorPage');
+  });
+});
+
+describe('Guest conversation triage (sc-3976)', () => {
+  it('hides both actions after an answer and uses triage when the host marks the conversation', () => {
+    const person = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(person).toContain('conversationTriage(conversation, waiting)');
+    expect(person).toMatch(
+      /\{triage != null && \(\s*<TextAction\b[^>]*onPress=\{\(\) => void mark\(\)\}\s*testID="messages\.conversation\.done"/u,
+    );
+    expect(person).toContain(
+      "await api.markConversationDone(eventId, conversationKey, triage === 'markDone');",
+    );
   });
 });
 

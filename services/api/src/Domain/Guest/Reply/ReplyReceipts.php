@@ -29,6 +29,11 @@ final readonly class ReplyReceipts
         return ReplyReceipt::NAME . ':' . $guest->getId()->toRfc4122();
     }
 
+    public function cancel(Guest $guest): void
+    {
+        $this->notificationScheduler->cancel(self::key($guest));
+    }
+
     /** @param bool $byHost the change was a reply a host recorded (sc-3787), which the email then says */
     public function changed(Guest $guest, bool $byHost): void
     {

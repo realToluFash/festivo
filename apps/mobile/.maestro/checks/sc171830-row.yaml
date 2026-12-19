@@ -4,11 +4,11 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
 - extendedWaitUntil:
     visible:
-      text: '.*SMS (and|y|et|e) WhatsApp.*'
+      text: '.*, SMS (and|y|et|e) WhatsApp.*'
     timeout: 30000
 - takeScreenshot: row
 - tapOn:
-    text: '.*SMS (and|y|et|e) WhatsApp.*'
+    text: '.*, SMS (and|y|et|e) WhatsApp.*'
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:

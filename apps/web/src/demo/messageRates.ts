@@ -197,10 +197,6 @@ export const ORG_COUNTRY = 'GB';
 
 export const ORG_ZONE = 'Europe/London';
 
-export function longDay(at: string, locale: string, timeZone = ORG_ZONE): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(new Date(at));
-}
-
 const plural = (n: number, locale: string) => new Intl.PluralRules(locale).select(n);
 const num = (n: number, locale: string) => numberFormat(locale).format(n);
 

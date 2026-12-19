@@ -1,4 +1,5 @@
 import type {
+  AnswerCheck,
   Conversation,
   ConversationItem,
   ConversationRow,
@@ -16,6 +17,20 @@ import { formatEventClock, formatEventDate } from './datetime.ts';
 import { type Translate } from './eventWords.ts';
 import { notSentOnKey, opensDayAt } from './guestMessages.ts';
 import { listFormat } from './locales.ts';
+import { formatPhone } from './phone.ts';
+
+export function conversationContact(address: Conversation['address']): string | null {
+  return address != null && /^\+\d+$/u.test(address) ? formatPhone(address) : (address ?? null);
+}
+
+export function conversationTriage(
+  conversation: Pick<Conversation, 'kind' | 'triage' | 'done'>,
+  waiting: boolean,
+): NonNullable<Conversation['triage']> | null {
+  if (conversation.triage !== undefined) return conversation.triage;
+  if (conversation.done != null) return 'markWaiting';
+  return conversation.kind === 'sender' || waiting ? 'markDone' : null;
+}
 
 export function messageConversationRows(
   rows: readonly ConversationRow[],
@@ -32,7 +47,7 @@ export function channelWord(channel: InboundChannel | null, t: Translate): strin
     case 'whatsapp':
       return t('eventMessages.whatsApp');
     case 'page':
-      return t('eventMessages.onTheirPage');
+      return t('eventMessages.onGuestPage');
     default:
       return null;
   }
@@ -115,6 +130,44 @@ export function answerChannelWord(channel: GuestMessageChannel, t: Translate): s
         ? 'eventMessages.answerChannelSms'
         : 'eventMessages.answerChannelWhatsApp',
   );
+}
+
+const NOTICE_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
+
+type NoticeReach = Pick<
+  AnswerCheck,
+  | 'toldByEmail'
+  | 'toldByTexts'
+  | 'toldByWhatsApp'
+  | 'textsWaiting'
+  | 'textsHeld'
+  | 'whatsAppWaiting'
+  | 'whatsAppHeld'
+>;
+
+export async function answerNoticeAlternatives(
+  channels: readonly GuestMessageChannel[],
+  check: (channel: GuestMessageChannel) => Promise<NoticeReach>,
+): Promise<GuestMessageChannel[]> {
+  const remaining = NOTICE_CHANNELS.filter((channel) => !channels.includes(channel));
+  const checked = await Promise.all(
+    remaining.map(async (channel) => {
+      const reach = await check(channel);
+      switch (channel) {
+        case 'email':
+          return reach.toldByEmail > 0 ? channel : null;
+        case 'sms':
+          return reach.toldByTexts > 0 && reach.textsWaiting + reach.textsHeld === 0
+            ? channel
+            : null;
+        case 'whatsapp':
+          return reach.toldByWhatsApp > 0 && reach.whatsAppWaiting + reach.whatsAppHeld === 0
+            ? channel
+            : null;
+      }
+    }),
+  );
+  return checked.filter((channel) => channel != null);
 }
 
 export function answerNoticeRefusal(

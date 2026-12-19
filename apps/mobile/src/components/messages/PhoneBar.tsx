@@ -1,22 +1,26 @@
 import { type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { tokens } from '../../theme/tokens.ts';
 import { Back } from '../SettingsParts.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
-import { barTitlePlace } from './barTitlePlace.ts';
+import { actionBesideBack, barTitlePlace, nameUnderBar } from './barTitlePlace.ts';
+import { tokens } from '../../theme/tokens.ts';
 
-/** A page's one bar on a phone, ‹ Messages with its title beside it, centred while it fits and cut short, never wrapped (sc-32077). */
+const BAR_INSET = 14;
+
 export function PhoneBar({
   title,
   onBack,
   backLabel,
   headRef,
   headFirst = false,
+  startTitle = false,
+  wrapTitle = false,
   testID,
   action,
   below,
   detail,
+  detailActions,
   onBottom,
 }: {
   title: string;
@@ -25,10 +29,13 @@ export function PhoneBar({
   headRef: RefObject<TextHandle | null>;
   /** A screen reader reads the title before the way back, as an opened conversation's focus order has it (sc-125896). */
   headFirst?: boolean;
+  startTitle?: boolean;
+  wrapTitle?: boolean;
   testID: string;
   action?: ReactNode;
   below?: ReactNode;
   detail?: ReactNode;
+  detailActions?: ReactNode;
   /** Where the bar ends, from the top of the page, so the phone's Cancelled banner sits under it and Back stays in reach (sc-186625). */
   onBottom?: (bottom: number | null) => void;
 }) {
@@ -38,6 +45,17 @@ export function PhoneBar({
     action != null,
     tokens.spaceXl,
   );
+  const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null);
+  const keepsBar =
+    under && action != null && actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null);
+  const besideAction = wrapTitle && !under && place.moved;
+  const moveAction = under ? !keepsBar : place.moved && !besideAction;
+  const titleRight =
+    startTitle && action == null
+      ? tokens.spaceXl
+      : besideAction
+        ? sides.right + tokens.spaceXl
+        : place.right;
 
   useEffect(() => () => onBottom?.(null), [onBottom]);
   const back = (
@@ -47,12 +65,12 @@ export function PhoneBar({
       <Back label={backLabel} onPress={onBack} testID={testID} />
     </View>
   );
-  const head = (
+  const head = under ? null : (
     <View
       style={[
         styles.title,
-        !place.centred && styles.titleStart,
-        { left: place.left, right: place.right },
+        (startTitle || !place.centred) && styles.titleStart,
+        { left: place.left, right: titleRight },
       ]}
       pointerEvents="none"
     >
@@ -66,7 +84,7 @@ export function PhoneBar({
     action == null ? null : (
       <View
         onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
-        style={place.moved ? styles.movedRight : undefined}
+        style={moveAction && !under ? styles.movedRight : undefined}
       >
         {action}
       </View>
@@ -100,13 +118,24 @@ export function PhoneBar({
         {back}
         {!headFirst && head}
         {right != null && <View style={styles.grow} />}
-        {!place.moved && right}
+        {!moveAction && right}
       </View>
       {below}
-      {(detail != null || place.moved) && (
-        <View style={styles.detail}>
+      {(detail != null || detailActions || moveAction || under) && (
+        <View style={[styles.detail, under && styles.detailUnder]}>
+          {under && (
+            <Text ref={headRef} size={17} weight="bold" wholeLines={1.3} accessibilityRole="header">
+              {title}
+            </Text>
+          )}
           {detail}
-          {place.moved && right}
+          {(detailActions || (under && moveAction && right)) && (
+            <View style={styles.detailActions}>
+              {detailActions}
+              {under && moveAction && right}
+            </View>
+          )}
+          {!under && moveAction && right}
         </View>
       )}
     </>
@@ -118,7 +147,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: BAR_INSET,
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
   },
@@ -136,6 +165,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
+  },
+  detailUnder: { gap: tokens.spaceXs },
+  detailActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: tokens.spaceXs,
   },
   titleStart: { alignItems: 'flex-start' },
   measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },

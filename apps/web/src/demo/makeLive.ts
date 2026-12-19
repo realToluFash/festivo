@@ -6,6 +6,8 @@ import {
   invitedPlan,
   remindersCheck,
   remindersCredits,
+  remindersWhatsAppCredits,
+  whatsAppCheck,
 } from './automaticMessages.ts';
 import { demoWords } from './demoWords.ts';
 import { CLOCKS, type SampleEvent } from './events.ts';
@@ -42,6 +44,7 @@ const LIVE_BEHIND: readonly MakeLiveState[] = [
   'makeLiveOfferPart',
   'makeLiveOfferWhatsApp',
   'makeLiveOfferWhatsAppOnly',
+  'makeLiveOfferWhatsAppNoEmail',
   'makeLiveOfferWhatsAppWaits',
   'makeLiveOfferSending',
   'makeLiveOfferSent',
@@ -108,6 +111,7 @@ export function phaseOf(state: MakeLiveState | null): Phase | null {
     case 'makeLiveOfferPart':
     case 'makeLiveOfferWhatsApp':
     case 'makeLiveOfferWhatsAppOnly':
+    case 'makeLiveOfferWhatsAppNoEmail':
     case 'makeLiveOfferWhatsAppWaits':
       return { at: 'offer', failed: false };
     case 'makeLiveOfferNotSent':
@@ -155,6 +159,9 @@ export interface Offer {
   reminders: number;
   /** Of those, the guests with no email address, who get no reminder without SMS (sc-163997). */
   missed: number;
+  /** sc-181859's own figure and missed count, for the guests this send reaches by WhatsApp. */
+  remindersWhatsApp: number;
+  missedWhatsApp: number;
 }
 
 /** Who has agreed to WhatsApp in the states that send it, and the category Meta approved the template in. */
@@ -162,6 +169,7 @@ const WHATSAPP: Partial<Record<MakeLiveState, { category: Category; agreed: read
   {
     makeLiveOfferWhatsApp: { category: 'marketing', agreed: ['tola', 'grace'] },
     makeLiveOfferWhatsAppOnly: { category: 'utility', agreed: ['tola', 'grace', 'ryan'] },
+    makeLiveOfferWhatsAppNoEmail: { category: 'utility', agreed: ['tola', 'grace', 'ryan'] },
     makeLiveOfferWhatsAppWaits: { category: 'marketing', agreed: ['tola', 'grace'] },
   };
 
@@ -172,6 +180,7 @@ function waitingOn(id: string, state: MakeLiveState | null): Guest[] {
     case 'makeLiveOfferEmail':
       return waiting.map((one) => ({ ...one, phone: null }));
     case 'makeLiveOfferNoEmail':
+    case 'makeLiveOfferWhatsAppNoEmail':
       return waiting.map((one) => (one.id === 'ryan' ? { ...one, email: null } : one));
     case 'makeLiveOfferOne':
       return waiting.filter((one) => one.email != null && one.phone == null).slice(0, 1);
@@ -235,6 +244,10 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
   const missed = guests.filter(
     (one, at) => one.email == null && !byWhatsApp(one) && remindedOf(one, at).length > 0,
   ).length;
+  const missedWhatsApp = guests.filter(
+    (one, at) => one.email == null && byWhatsApp(one) && remindedOf(one, at).length > 0,
+  ).length;
+  const plan = invitedPlan(CLOCKS.rest, event.startsAt.slice(0, 10), replyByIn(event), reminded);
 
   return {
     count: guests.length,
@@ -259,11 +272,10 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
             (sum, one) => sum + whatsAppCreditsIn(one.phone?.country ?? '', wa.category),
             0,
           ),
-    reminders: remindersCredits(
-      invitedPlan(CLOCKS.rest, event.startsAt.slice(0, 10), replyByIn(event), reminded),
-      about,
-    ),
+    reminders: remindersCredits(plan, about),
     missed,
+    remindersWhatsApp: remindersWhatsAppCredits(plan),
+    missedWhatsApp,
   };
 }
 
@@ -274,22 +286,42 @@ export interface Cost {
   /** Under the credit lines, and only with them: never while they load or cannot be worked out. sc-5937's line while the reminders' SMS is on, sc-163997's checkbox while it is off. */
   reminders: string | null;
   tick: RemindersTick | null;
+  /** sc-181859's, by their own conditions beside SMS's. */
+  whatsAppReminders: string | null;
+  whatsAppTick: RemindersTick | null;
 }
 
 /** Messaging B's credits line when the balance covers every text; sc-3963's wait lines in Credits after sending's place when it does not, a text going only when its whole cost is covered. */
-export function costOf(offer: Offer, remindersOn = true, smsOn = false): Cost {
+export function costOf(
+  offer: Offer,
+  remindersOn = true,
+  smsOn = false,
+  whatsAppOn = false,
+  manage = true,
+): Cost {
   const cost = linesOf(offer);
   const shown = cost.credits != null || cost.waits != null;
   const check = remindersCheck(offer.reminders, offer.missed, remindersOn, smsOn);
+  const wa = whatsAppCheck(
+    offer.remindersWhatsApp,
+    offer.missedWhatsApp,
+    remindersOn,
+    whatsAppOn,
+    manage,
+  );
 
   return {
     ...cost,
     reminders: shown ? check.line : null,
     tick: shown ? check.tick : null,
+    whatsAppReminders: shown ? wa.line : null,
+    whatsAppTick: shown ? wa.tick : null,
   };
 }
 
-function linesOf(offer: Offer): Omit<Cost, 'reminders' | 'tick'> {
+function linesOf(
+  offer: Offer,
+): Omit<Cost, 'reminders' | 'tick' | 'whatsAppReminders' | 'whatsAppTick'> {
   const { texts, balance, whatsAppCredits } = offer;
   const textCost = texts.reduce((sum, credits) => sum + credits, 0);
   const needs = textCost + whatsAppCredits;

@@ -103,16 +103,29 @@
     script: |
       {{ $name := index .Request.QueryParams.name 0 }}
       {{ $category := "MARKETING" }}
+      {{ $status := "APPROVED" }}
       {{ if eq $name "soirely_change_notice" }}{{ $category = "UTILITY" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_page" }}{{ $category = "UTILITY" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_page_paused" }}{{ $category = "UTILITY" }}{{ $status = "PAUSED" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_page_disabled" }}{{ $category = "UTILITY" }}{{ $status = "DISABLED" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_page_unapproved" }}{{ $category = "UTILITY" }}{{ $status = "PENDING" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_no_reply" }}{{ $category = "UTILITY" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_no_reply_paused" }}{{ $category = "UTILITY" }}{{ $status = "PAUSED" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_no_reply_disabled" }}{{ $category = "UTILITY" }}{{ $status = "DISABLED" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_no_reply_unapproved" }}{{ $category = "UTILITY" }}{{ $status = "PENDING" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_not_sure_yet" }}{{ $category = "UTILITY" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_not_sure_yet_paused" }}{{ $category = "UTILITY" }}{{ $status = "PAUSED" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_not_sure_yet_disabled" }}{{ $category = "UTILITY" }}{{ $status = "DISABLED" }}{{ end }}
+      {{ if eq $name "soirely_guest_reminder_not_sure_yet_unapproved" }}{{ $category = "UTILITY" }}{{ $status = "PENDING" }}{{ end }}
       status: 200
       headers:
         Content-Type: [application/json]
       body: >
         {"data": [
-          {"name": "{{ $name }}", "language": "en", "category": "{{ $category }}", "status": "APPROVED"},
-          {"name": "{{ $name }}", "language": "es", "category": "{{ $category }}", "status": "APPROVED"},
-          {"name": "{{ $name }}", "language": "fr", "category": "{{ $category }}", "status": "APPROVED"},
-          {"name": "{{ $name }}", "language": "pt_PT", "category": "{{ $category }}", "status": "APPROVED"}
+          {"name": "{{ $name }}", "language": "en", "category": "{{ $category }}", "status": "{{ $status }}"},
+          {"name": "{{ $name }}", "language": "es", "category": "{{ $category }}", "status": "{{ $status }}"},
+          {"name": "{{ $name }}", "language": "fr", "category": "{{ $category }}", "status": "{{ $status }}"},
+          {"name": "{{ $name }}", "language": "pt_PT", "category": "{{ $category }}", "status": "{{ $status }}"}
         ]}
 
 # Meta refusing every message for the account's payment (sc-45470): a code to a number starting
@@ -688,6 +701,7 @@
          "meta": {"request_id": "development"}}
 
 # Switching to yearly, or keeping a subscription its cancellation would have ended: the subscription as changed.
+# The custom_data sent comes back, so a Solo move scheduled from Agency (`solo_at`) shows as scheduled (sc-188570).
 # A subscription whose id has `_declined` in it, as `qa-env paddle … DECLINED=true` names one, has its charge for
 # the switch refused, as Paddle refuses one with `on_payment_failure: prevent_change` (sc-117564).
 - request:
@@ -711,13 +725,14 @@
       headers:
         Content-Type: [application/json]
       body: >
-        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
-         "billing_cycle": {"interval": "{{ if .Request.Body.items }}year{{ else }}month{{ end }}", "frequency": 1}, "scheduled_change": null,
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active",
+         "custom_data": {{ if .Request.Body.custom_data }}{{ toJson .Request.Body.custom_data }}{{ else }}{"plan": "enterprise"}{{ end }},
+         "billing_cycle": {"interval": "{{ if and .Request.Body.items (not (contains "month" (index .Request.Body.items 0).price.description)) }}year{{ else }}month{{ end }}", "frequency": 1}, "scheduled_change": null,
          "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}"}},
          "meta": {"request_id": "development"}}
       {{ end }}
 
-# The charge a switch to yearly would make now: the yearly amount sent, untaxed.
+# The charge a switch to yearly or a move to Agency would make now, and at the renewal: the amount sent, untaxed (sc-188570).
 - request:
     method: PATCH
     path:
@@ -732,7 +747,8 @@
         Content-Type: [application/json]
       body: >
         {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active",
-         "immediate_transaction": {"details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ $item.price.unit_price.currency_code }}"}}}},
+         "immediate_transaction": {"details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ $item.price.unit_price.currency_code }}"}}},
+         "next_transaction": {"details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ $item.price.unit_price.currency_code }}"}}}},
          "meta": {"request_id": "development"}}
 
 # A cancellation: at the period's end it is scheduled and the subscription stays active; at once it is canceled.

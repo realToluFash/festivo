@@ -175,6 +175,25 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Date limite pour garder le forfait Agency** (sc-191450). Dans la confirmation du
+  passage à Solo et sous Votre forfait, écrire « avant le {{at}} » lorsque la date
+  longue commence par le jour du mois, comme « avant le 18 janvier 2027, 14:01 GMT ».
+
+- **Rappels de réponse par WhatsApp** (sc-187570, sc-181859). À la vérification de l’envoi,
+  « Envoyer aussi les rappels de réponse par WhatsApp ». L’estimation mentionne WhatsApp même
+  si la case est déjà cochée. Dans Messages automatiques, « Aussi par WhatsApp » reprend
+  l’estimation commune « Environ … crédits ». Pendant le calcul, reprendre `briefing.working`.
+  Si l’estimation manque, l’indiquer. À zéro, masquer l’estimation. L’avis `savedAsk_*` indique
+  la date dans le fuseau horaire de l’événement et vaut pour tous les canaux.
+  Le rappel envoyé aux invités commence par « Un rappel envoyé par {hosts} ».
+  Cette formule convient aussi aux noms commençant par une voyelle.
+
+- **Réponse individuelle dans Messages** (sc-188083, `web|mobile:eventMessages.onGuestPage`). Sous la réponse, afficher « Sur la page de l’invité ». Pour les envois groupés, garder « Sur leur page ».
+
+- **Avis enregistrés dans les destinataires** (sc-187811). L’état vide couvre les avis donnés
+  de vive voix ou par WhatsApp. Après le point médian, afficher l’heure seule ou la date et
+  l’heure selon le jour.
+
 - **17 déc. 2026. Le forfait qui permet de continuer** (sc-184897). La feuille de refus
   reprend « événements publiés », « personnes par événement » et « places d’équipe » sur le
   Web et dans l’application. La carte indique « Disponible avec le forfait {{plan}} ». La
@@ -1214,3 +1233,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Comparer les forfaits** (sc-183694). Les noms **Solo** et **Agency** gardent leur graphie. La comparaison reprend « événement actif » et « place d’équipe ». Zéro prend le singulier, et la forme `many` prend « de » ou « d’ ».
 
 - **17 déc. 2026. Arrêt des SMS dans une réponse** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). La ligne de suivi indique « A envoyé STOP par SMS ». Dans la zone de réponse, le refus précise la date et l’heure de l’événement et explique que l’envoi de START permet de recevoir de nouveau des SMS. Les mots-clés restent en majuscules.
+
+- **18 déc. 2026. Reprendre une modification après un effacement** (sc-189520).
+  Les données d’un accompagnant sont effacées et sa place compte toujours dans le total.
+  Les modifications en attente restent « dans le formulaire » jusqu’au clic sur « Enregistrer ».

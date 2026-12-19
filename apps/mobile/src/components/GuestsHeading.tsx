@@ -58,6 +58,7 @@ export function GuestsHeading({
   const title = t('eventNav.guests');
   const size = kind === 'tabletLandscape' ? COLUMN_TITLE : PAGE_TITLE;
   const style = kind === 'tabletLandscape' ? columnTitle : pageTitle;
+  const rowStyle = [styles.row, phone && styles.phoneRow];
   const label = usePrimaryLabel({
     title,
     size,
@@ -163,6 +164,7 @@ export function GuestsHeading({
           accessibilityRole="header"
           ref={titleRef}
           style={style}
+          line={phone ? 1.12 : undefined}
           room={titleRoom}
           grows={!keepsDefault}
           onTextLayout={onTitleLines}
@@ -251,7 +253,7 @@ export function GuestsHeading({
       {widest}
       {under ? (
         <>
-          <View style={styles.row}>
+          <View style={rowStyle}>
             {heading}
             {pane == null ? <PaneBell /> : pane.bell}
           </View>
@@ -261,7 +263,7 @@ export function GuestsHeading({
           </View>
         </>
       ) : (
-        <View style={styles.row}>
+        <View style={rowStyle}>
           {heading}
           {onRow && refreshing}
           {actions}
@@ -277,6 +279,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  phoneRow: { minHeight: tokens.sizeHitPhonePrimary },
   stack: { gap: tokens.spaceSm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   wrap: { flexWrap: 'wrap' },

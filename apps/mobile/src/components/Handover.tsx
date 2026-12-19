@@ -1,4 +1,5 @@
 import type { LedEvent } from '@soirely/api-client';
+import { answeredWithin } from '@soirely/domain';
 import { useFocusEffect } from 'expo-router';
 import {
   type ReactNode,
@@ -85,7 +86,7 @@ export interface LeadsWork {
   reread: () => void;
 }
 
-/** The work list and whoever may take it, read on the opener's own row before its Ask opens: active members, never the one leaving. `onIn` opens the Ask whole once the list is in; going elsewhere, or to someone else, while it checks opens nothing (sc-120407). Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
+/** The work list and whoever may take it, read on the opener's own row before its Ask opens: active members, never the one leaving. `onIn` opens the Ask whole once the list is in; going elsewhere, or to someone else, while it checks opens nothing (sc-120407). A check unanswered at 20 s fails, with the band (sc-191506). Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
 export function useLeadsCheck(
   organisation: string,
   departing: string | 'self',
@@ -127,7 +128,8 @@ export function useLeadsCheck(
     asked.current += 1;
     const ask = asked.current;
 
-    workOf(organisation, departing)
+    const loading = workOf(organisation, departing);
+    (underAsk ? loading : answeredWithin(loading, () => new Error('unanswered')))
       .then((loaded) => {
         if (asked.current !== ask) return;
         setWork(loaded);

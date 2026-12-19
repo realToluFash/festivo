@@ -49,6 +49,7 @@ import {
   latestWaitingNew,
   filled,
   guestOf,
+  answeredOf,
   isGuest,
   keepInbox,
   keptInbox,
@@ -63,6 +64,7 @@ import {
   litOf,
   cancelsAway,
   FOLLOW_REFUSED_FOCUS,
+  RESTORED_AFTER_MS,
   lastGoesAt,
 } from './messages.ts';
 import { ConversationPane, type SortKey } from './MessagesThread.tsx';
@@ -187,6 +189,8 @@ function firstFocus(state: MessagesState | null): string | null {
       return 'to-pick';
     case 'whoNoneSend':
       return 'refused';
+    case 'followRestored':
+      return FOLLOW_REFUSED_FOCUS;
     case 'chooseNone':
     case 'allRefused':
     case 'chosen':
@@ -522,6 +526,22 @@ function Messages({
   }, []);
 
   const waiting = inbox.draft?.going === 'waiting';
+  const back = inbox.followRefused != null && inbox.parkingBack === true;
+
+  const onBack = useEffectEvent(() => {
+    const held = document.activeElement?.getAttribute('data-focus');
+
+    act({ kind: 'followRestored' });
+    if (held === FOLLOW_REFUSED_FOCUS) focus('body');
+    else if (held === 'row:parking') focus('row:parking');
+  });
+
+  useEffect(() => {
+    if (!back) return;
+    const timer = window.setTimeout(onBack, RESTORED_AFTER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [back]);
 
   const answered = useEffectEvent(() => {
     const here = inDraft(inbox);
@@ -636,6 +656,20 @@ function Messages({
 
     return () => window.clearTimeout(timer);
   }, [arriving, act, tell]);
+
+  const writesAgain =
+    state === 'answeredWritesAgain' && inbox.wroteAgain?.ines == null && answeredOf(inbox, 'ines');
+
+  useEffect(() => {
+    if (!writesAgain) return;
+
+    const timer = window.setTimeout(() => {
+      act({ kind: 'arrive', id: 'ines' });
+      tell(filled(MW.arrived, { name: GUESTS.ines.name }));
+    }, ARRIVES_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [writesAgain, act, tell]);
 
   useEffect(() => {
     if (inbox.fresh == null) return;
@@ -770,6 +804,7 @@ function Messages({
           (!inbox.done.includes(lit) && rowOf(inbox, lit, groups).tag?.kind !== 'waiting'))
       )
         return;
+      if (answeredOf(inbox, lit)) return;
       event.preventDefault();
       if (sortKey.current?.(lit) === true) return;
       if (inbox.done.includes(lit)) act({ kind: 'waiting', id: lit });

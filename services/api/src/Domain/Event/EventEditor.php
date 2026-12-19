@@ -69,7 +69,7 @@ final readonly class EventEditor
     }
 
     /**
-     * A field left out keeps its value. Start and end are wall-clock times, so a new zone alone keeps them as typed.
+     * Start and end accept UTC instants when timeZone is omitted. A new zone keeps omitted dates as wall times.
      *
      * A type sent as null is refused like a missing one on create: an event, once typed, stays typed (sc-3588).
      * `hosts` replaces the whole list, and an event made live keeps at least one (sc-6713).
@@ -110,18 +110,21 @@ final readonly class EventEditor
         $startedAt = $event->getStartsAt();
         $phase = EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $this->clock->now());
         $calledOff = EventPhase::calledOff($event->getEndedAt(), $event->getStartsAt());
+        $keepZone = !Iter\contains_key($fields, 'timeZone');
+        $inputZone = $keepZone ? new DateTimeZone('UTC') : $startedAt->getTimezone();
+        $format = $keepZone ? 'Y-m-d\TH:i:s\Z' : 'Y-m-d\TH:i:s';
         $checked = $this->eventRules->check([
             'name' => $fields['name'] ?? $event->getName(),
             'type' => Iter\contains_key($fields, 'type') ? $fields['type'] : $event->getType()->value,
-            'startsAt' => $fields['startsAt'] ?? $event->getStartsAt()->format('Y-m-d\TH:i:s'),
-            'endsAt' => $fields['endsAt'] ?? $event->getEndsAt()->format('Y-m-d\TH:i:s'),
+            'startsAt' => $fields['startsAt'] ?? $startedAt->setTimezone($inputZone)->format($format),
+            'endsAt' => $fields['endsAt'] ?? $event->getEndsAt()->setTimezone($inputZone)->format($format),
             'timeZone' => $fields['timeZone'] ?? $event->getTimeZone(),
             'currency' => $fields['currency'] ?? $event->getCurrency(),
             ...Iter\contains_key($fields, 'venue') ? ['venue' => $fields['venue']] : [],
             ...Iter\contains_key($fields, 'arrivalNote') ? ['arrivalNote' => $fields['arrivalNote']] : [],
             ...Iter\contains_key($fields, 'hosts') ? ['hosts' => $fields['hosts']] : [],
             ...Iter\contains_key($fields, 'replyBy') ? ['replyBy' => $fields['replyBy']] : [],
-        ], $by, $event->getCurrency(), EventVenue::of($event));
+        ], $by, $event->getCurrency(), EventVenue::of($event), savedZone: $keepZone ? $startedAt->getTimezone() : null);
         $wasClosed = ReplyDeadline::of($event)?->passedAt($this->clock->now()) ?? false;
 
         if ($checked['currency'] !== $event->getCurrency()) {

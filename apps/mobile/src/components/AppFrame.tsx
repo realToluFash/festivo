@@ -167,6 +167,8 @@ import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
 import { OfflineBand } from './OfflineBand.tsx';
+import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
+import { measureOfflineBand } from './measureOfflineBand.ts';
 import { sideInsets } from './bodyEdges.ts';
 import { LIST_EDGES, useSideFrame } from './listFrame.ts';
 import { type Stale } from '../offline.ts';
@@ -400,6 +402,7 @@ export function AppFrame({
   );
   const [choosing, setChoosing] = useState(false);
   const [bodyTop, setBodyTop] = useState(0);
+  const [bandMeasure] = useState(measureOfflineBand);
   const [creating, setCreating] = useState(false);
   const pill = useRef<ViewInstance>(null);
   const ownTitle = useRef<TextHandle>(null);
@@ -669,6 +672,12 @@ export function AppFrame({
   const ownTop = framed && top != null && standIn == null;
   // A body that draws its own top, as Today's cover, starts under the band, and the band under the status bar (sc-93).
   const bandOnTop = !framed && offline != null;
+  const stale = standIn == null ? offline : null;
+  const bandVisible = stale != null;
+  const bandLayout = useMemo(
+    () => ({ measure: bandMeasure, visible: bandVisible }),
+    [bandMeasure, bandVisible],
+  );
   const underTabs =
     floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
   // A top that stays sits outside any Screen, so it and the body under it clear the side bars here, as a Screen does for Events (sc-52423).
@@ -720,6 +729,7 @@ export function AppFrame({
     kind,
     entries,
     inEvent: inEvent != null,
+    eventArea: inEvent?.area,
     bare: inEvent?.bare === true,
     title,
     titleRef: frameTitle,
@@ -794,8 +804,16 @@ export function AppFrame({
                       <ScreenTop {...header} stays />
                     </View>
                   )}
-                  <View style={bandOnTop && { paddingTop: insets.top }}>
-                    <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
+                  <View
+                    style={bandOnTop && { paddingTop: insets.top }}
+                    collapsable={false}
+                    onLayout={(event) =>
+                      bandMeasure.resize(
+                        event.nativeEvent.layout.height - (bandOnTop ? insets.top : 0),
+                      )
+                    }
+                  >
+                    <OfflineBand stale={stale} inFront={inFront} />
                   </View>
                   {inEvent != null &&
                     inEvent.bare !== true &&
@@ -857,7 +875,11 @@ export function AppFrame({
                                                       value={sidebar && untitled && !bareList}
                                                     >
                                                       <PausedCard.Provider value={pausedCard}>
-                                                        {children}
+                                                        <OfflineBandMeasure.Provider
+                                                          value={bandLayout}
+                                                        >
+                                                          {children}
+                                                        </OfflineBandMeasure.Provider>
                                                       </PausedCard.Provider>
                                                     </BellInPane.Provider>
                                                   </UnderTabsProvider>
@@ -1067,6 +1089,7 @@ interface FrameHeaderProps {
   besideBack: BesideBackNode;
   entries: readonly NavEntry[];
   inEvent: boolean;
+  eventArea: EventPlace | undefined;
   title: string;
   titleRef: RefObject<TextHandle | null> | undefined;
   /** A tapped switch of organisation, which takes screen reader focus to the title. */
@@ -1338,6 +1361,7 @@ function FrameHeader({
   kind,
   entries,
   inEvent,
+  eventArea,
   bare,
   title,
   titleRef,
@@ -1464,7 +1488,12 @@ function FrameHeader({
   }
 
   const eventBackAndBell = (
-    <EventHeaderRow back={backHidden ? undefined : back} cap={cap} beside={besideBack} />
+    <EventHeaderRow
+      key={eventArea}
+      back={backHidden ? undefined : back}
+      cap={cap}
+      beside={besideBack}
+    />
   );
 
   // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the assistant's unavailable line under it, then the area pills, no organisation pill (sc-30413, sc-3983).

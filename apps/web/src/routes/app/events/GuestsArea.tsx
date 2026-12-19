@@ -81,6 +81,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -107,7 +108,7 @@ import {
 } from '../../../components/SettingsParts.tsx';
 import { Toast } from '../../../components/Toast.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
-import { LayersContext, focusWhenFree, useDeskLayers } from '../../../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers, useHandOver } from '../../../layers.ts';
 import { type Mesh, meshFor } from '../../../mesh.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { phoneProblemMessage } from '../../../phoneProblem.ts';
@@ -150,6 +151,7 @@ import {
   type Action,
   type Line,
   type MarkQuestion,
+  type RemoveQuestion,
   companionsWith,
   markQuestion,
   onlyCompanions,
@@ -318,6 +320,7 @@ export function GuestsArea({
   const dock = useRef<HTMLDivElement>(null);
   const resultRegion = useRef<HTMLDivElement>(null);
   const focus = useFocusKeys(root);
+  const handOver = useHandOver();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
@@ -360,11 +363,18 @@ export function GuestsArea({
   const [selected, setSelected] = useState<ReadonlySet<string>>(NONE);
   const [selectionCleared, setSelectionCleared] = useState(false);
   const [sheet, setSheet] = useState<{ refused: string | null } | null>(null);
-  const [removing, setRemoving] = useState<{ busy: boolean } | null>(null);
+  const [removing, setRemoving] = useState<
+    { busy: false } | { busy: true; asked: RemoveQuestion } | null
+  >(null);
   // The guests selected as the dialog opened: one removed meanwhile is still sent, so the line counts it (sc-46880).
   const [marking, setMarking] = useState<{ ids: string[]; asked: MarkQuestion } | null>(null);
   const [notLiveAt, setNotLiveAt] = useState<string | null>(null);
   const [line, setLine] = useState<Line | null>(null);
+  useLayoutEffect(() => {
+    if (line?.kind === 'removed' && line.removed.removal == null) {
+      handOver(() => resultRegion.current, { committed: true });
+    }
+  }, [handOver, line]);
   const [removal, setRemoval] = useState<string | null>(null);
   const [emptied, setEmptied] = useState(false);
   const addingOnEmptied = useRef(false);
@@ -876,6 +886,19 @@ export function GuestsArea({
   }, [selected, shownIds]);
   const everyone = shownIds.length > 0 && shownIds.every((id) => picked.has(id));
   const companionsPicked = companionsWith(guests, picked);
+  const removalQuestion =
+    removing == null || picked.size === 0
+      ? null
+      : removing.busy
+        ? removing.asked
+        : removeQuestion(guests, picked, shownIds);
+  if (removing?.busy === false && removalQuestion?.goes === 0) {
+    setAssigned(null);
+    setLine({ kind: 'removed', removed: nothingRemoved(removalQuestion.stays) });
+    setSheet(null);
+    setRemoving(null);
+    setMarking(null);
+  }
   const undoing = line?.kind === 'removed' && removal != null;
   const bar = manages && picked.size > 0 && (line == null || line.kind === 'undone');
   useGuestDockFocus(page, dock, bar || line != null || assigned != null);
@@ -903,7 +926,7 @@ export function GuestsArea({
     setSheet(null);
     setRemoving(null);
     setMarking(null);
-    focus('many-line');
+    if (next.kind !== 'removed' || next.removed.removal != null) focus('many-line');
   }
 
   /** A removal still inside its Undo is erased once another action ends it, since one line shows at a time. */
@@ -1018,13 +1041,13 @@ export function GuestsArea({
 
   function removeMany(): void {
     const ids = [...picked];
-    const stays = removeQuestion(guests, picked, shownIds).stays;
+    const asked = removeQuestion(guests, picked, shownIds);
 
-    if (stays.length === ids.length) {
-      ended({ kind: 'removed', removed: nothingRemoved(stays) });
+    if (asked.goes === 0) {
+      ended({ kind: 'removed', removed: nothingRemoved(asked.stays) });
       return;
     }
-    setRemoving({ busy: true });
+    setRemoving({ busy: true, asked });
     api.removeGuests(event.id, ids).then(
       (removed) => {
         endUndo();
@@ -1801,9 +1824,9 @@ export function GuestsArea({
             onMark={(how) => mark(how, marking.ids)}
           />
         )}
-        {removing != null && picked.size > 0 && (
+        {removing != null && removalQuestion != null && (
           <RemoveMany
-            asked={removeQuestion(guests, picked, shownIds)}
+            asked={removalQuestion}
             busy={removing.busy}
             onKeep={() => {
               setRemoving(null);

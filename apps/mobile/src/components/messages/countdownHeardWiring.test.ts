@@ -33,7 +33,7 @@ describe('the countdown heard again at 5, in the app (sc-166073)', () => {
     );
     expect(messages).toMatch(/cancelAnswered\(cancel, \(\) => countdownRunOut\(counting\)/);
     expect(messages).toMatch(
-      /const after = afterRefusal\(was, counting, error\);\s*stop = after\.stopped;/,
+      /const after = afterRefusal\(was, counting, error, backInTheBoxOnce\.current\);\s*if \(after == null\) return;\s*stop = after\.stopped;/,
     );
     expect(messages).toMatch(
       /\.finally\(\(\) => \{\s*if \(!stop\) setCancelOut\(\(was\) => dropped\(was, id\)\);/,

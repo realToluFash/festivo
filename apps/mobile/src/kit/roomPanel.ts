@@ -24,6 +24,18 @@ export function movePanelKeys(screenReader: boolean | null, hadKeys: boolean): b
   return screenReader !== true || hadKeys;
 }
 
+export function movePanelKeysOnOpen(
+  screenReader: boolean | null,
+  focusedStop: string | null,
+  opener: string,
+  disappearingAlertStops: readonly string[],
+): boolean {
+  const focusWillBeCovered =
+    focusedStop != null && (focusedStop === opener || disappearingAlertStops.includes(focusedStop));
+
+  return movePanelKeys(screenReader, focusWillBeCovered);
+}
+
 /** A blur and the focus that follows it arrive together; one further apart was not a single Tab. */
 export const STRAY_MS = 500;
 

@@ -7,6 +7,7 @@ import {
   MID_PERIOD,
   FREE_METER,
   type Meter,
+  type MoveClock,
   NEXT_MONTH,
   NEXT_YEAR,
   type PaidKey,
@@ -43,6 +44,7 @@ export const PLAN_CHANGE_STATES = [
   'buy_checkout',
   'buy_confirming',
   'on_solo',
+  'on_solo_yearly',
   'compare_solo',
   'compare_solo_before_move',
   'compare_elsewhere',
@@ -50,6 +52,7 @@ export const PLAN_CHANGE_STATES = [
   'compare_lookup_failed',
   'buy_elsewhere',
   'on_agency',
+  'on_agency_yearly',
   'compare_agency',
   'compare_agency_before_move',
   'move_up_ask',
@@ -87,6 +90,8 @@ export interface PlanChangeStart {
   country: string;
   /** The country Compare plans' picker shows when it opens, where the buyer browsed another. */
   shown: string | null;
+  /** The viewer's zone and the period end's time of day, which date a move between Solo and Agency (sc-191451). */
+  clock: MoveClock;
 }
 
 export type Plan = 'free' | 'confirming' | PaidKey;
@@ -239,6 +244,8 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...base, plan: 'confirming', paidAgo: 4000, buying: buyingSolo };
     case 'on_solo':
       return onSolo;
+    case 'on_solo_yearly':
+      return { ...onSolo, period: 'year', renews: NEXT_YEAR };
     case 'compare_solo':
       return { ...soloMid, compare: true };
     case 'compare_solo_before_move':
@@ -267,6 +274,8 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...soloMid, plan: 'agency' };
     case 'on_agency':
       return onAgency;
+    case 'on_agency_yearly':
+      return agencyYearly;
     case 'compare_agency':
       return { ...onAgency, compare: true };
     case 'compare_agency_before_move':

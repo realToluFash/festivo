@@ -32,6 +32,7 @@ import {
   type NoticeCost,
   SUBJECT_MOST,
   draftChip,
+  followChip,
   matchesNobody,
   reachLines,
 } from './MessagesModel.ts';
@@ -136,21 +137,28 @@ export function ToHead({
 }) {
   const lines = reachLines(draft);
   const instead = matchesNobody(draft) ? null : lines.instead;
-  const chip = draftChip(draft);
+  const toWord = (
+    <View style={styles.toWord}>
+      <Text size={14} weight="semibold" style={styles.secondary}>
+        {W.to}
+      </Text>
+    </View>
+  );
+
+  // A follow-up goes by email and chooses no channel, so its head is To alone, as the product's (sc-129290).
+  if (locked)
+    return (
+      <View style={styles.headRow}>
+        {toWord}
+        <ToChip ref={toRef} text={followChip(draft)} toWord={W.to} />
+      </View>
+    );
 
   return (
     <View style={styles.head}>
       <View style={styles.headRow}>
-        <View style={styles.toWord}>
-          <Text size={14} weight="semibold" style={styles.secondary}>
-            {W.to}
-          </Text>
-        </View>
-        {locked ? (
-          <ToChip ref={toRef} text={chip} toWord={W.to} />
-        ) : (
-          <ToChip ref={toRef} text={chip} toWord={W.to} onPress={onTo} open={picking} />
-        )}
+        {toWord}
+        <ToChip ref={toRef} text={draftChip(draft)} toWord={W.to} onPress={onTo} open={picking} />
         {matchesNobody(draft) && (
           <View style={styles.nobody} testID="messages.nobody">
             <Glyph name="info" size={15} ink={INK2} weight={2.2} />

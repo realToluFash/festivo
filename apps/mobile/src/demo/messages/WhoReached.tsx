@@ -407,14 +407,16 @@ export function WhoReached({
           </Text>
           {!view.gone && (
             <>
-              <Text
-                size={14}
-                weight="medium"
-                wholeLines={1.4}
-                style={[styles.secondary, styles.figures]}
-              >
-                {view.line}
-              </Text>
+              {view.line !== '' && (
+                <Text
+                  size={14}
+                  weight="medium"
+                  wholeLines={1.4}
+                  style={[styles.secondary, styles.figures]}
+                >
+                  {view.line}
+                </Text>
+              )}
               <ReachBar parts={view.parts} label={view.title} />
               <Legend parts={view.parts} />
             </>

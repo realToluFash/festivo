@@ -1,6 +1,11 @@
 import type { AnswerCheck, GuestMessageChannel } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
-import { answerChannelWord, answerNoticeRefusal, channelWord } from '@soirely/domain';
+import {
+  answerChannelWord,
+  answerNoticeAlternatives,
+  answerNoticeRefusal,
+  channelWord,
+} from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,13 +22,6 @@ import { Text } from '../Text.tsx';
 import { SendButton, WhyNot } from './Composer.tsx';
 import { AskOwner } from './WaysPast.tsx';
 
-const CHANNELS = ['email', 'sms', 'whatsapp'] as const;
-const REACHED = {
-  email: 'toldByEmail',
-  sms: 'toldByTexts',
-  whatsapp: 'toldByWhatsApp',
-} as const;
-
 export function ReplyComposer({
   eventId,
   timeZone,
@@ -35,6 +33,7 @@ export function ReplyComposer({
   closed,
   billing,
   onChanged,
+  whole,
 }: {
   eventId: string;
   timeZone: string;
@@ -46,13 +45,14 @@ export function ReplyComposer({
   closed: string | null;
   billing: boolean;
   onChanged: () => void;
+  whole: boolean;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const [chosen, setChosen] = useState<GuestMessageChannel | null>(null);
   const [check, setCheck] = useState<AnswerCheck | null>(null);
-  const [alternatives, setAlternatives] = useState<GuestMessageChannel[]>([]);
+  const [alternatives, setAlternatives] = useState<GuestMessageChannel[] | null>(null);
   const [sending, setSending] = useState(false);
   const [windowClosed, setWindowClosed] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -67,26 +67,19 @@ export function ReplyComposer({
       async (found) => {
         if (!active) return;
         setCheck(found);
+        setAlternatives(null);
         const refuses = found.cantBeTold.some(
           (row) => row.guestId === guestId && row.reasons.length > 0,
         );
         const held = found.textsHeld > 0 || found.whatsAppHeld > 0;
         if (!refuses && !held) return;
-        const remaining = CHANNELS.filter((channel) => !found.channels.includes(channel));
-        if (remaining.length === 0) return;
         try {
-          const other = await api.answerCheck(eventId, guestId, remaining);
-          if (active)
-            setAlternatives(
-              remaining.filter(
-                (channel) =>
-                  other[REACHED[channel]] > 0 &&
-                  (channel !== 'sms' || other.textsWaiting + other.textsHeld === 0) &&
-                  (channel !== 'whatsapp' || other.whatsAppWaiting + other.whatsAppHeld === 0),
-              ),
-            );
+          const available = await answerNoticeAlternatives(found.channels, (channel) =>
+            api.answerCheck(eventId, guestId, [channel]),
+          );
+          if (active) setAlternatives(available);
         } catch {
-          if (active) setAlternatives([]);
+          if (active) setAlternatives(null);
         }
       },
       () => {
@@ -153,21 +146,21 @@ export function ReplyComposer({
       setText('');
       setWindowClosed(false);
       setChosen(null);
-      setAlternatives([]);
+      setAlternatives(null);
       setRevision((was) => was + 1);
       onChanged();
     } catch (error) {
       if (error instanceof ApiError && error.is('whatsapp_window_closed')) {
         setWindowClosed(true);
         setCheck(null);
-        setAlternatives([]);
+        setAlternatives(null);
         setRevision((was) => was + 1);
         readOut(t('eventMessages.answerWindowClosed'));
         return;
       }
       if (error instanceof ApiError && error.status === 409) {
         setCheck(null);
-        setAlternatives([]);
+        setAlternatives(null);
         setRevision((was) => was + 1);
         onChanged();
       }
@@ -178,7 +171,7 @@ export function ReplyComposer({
   };
 
   return (
-    <View style={styles.answer}>
+    <View style={[styles.answer, whole && styles.scrolling]}>
       {closed != null && <WhyNot words={closed} />}
       {windowClosed && (
         <View>
@@ -233,11 +226,12 @@ export function ReplyComposer({
       </View>
       {closed == null &&
         reasons.map(({ channel, reason }) => (
-          <View key={channel} style={styles.line}>
+          <View key={channel} style={[styles.line, styles.refusalIndent]}>
             <DeliveryMark
               mark={reason === 'opted_out' || reason === 'unsubscribed' ? 'optout' : 'notsent'}
+              side={15}
             />
-            <Text size={13.5} style={styles.grow}>
+            <Text size={14} weight="semibold" wholeLines={1.45} style={styles.grow}>
               {answerNoticeRefusal(
                 { channel, reason },
                 {
@@ -265,7 +259,7 @@ export function ReplyComposer({
         </View>
       )}
       {closed == null && (held != null || refused) && (
-        <View style={held == null ? styles.answer : styles.waits}>
+        <View style={held == null ? [styles.answer, styles.refusalIndent] : styles.waits}>
           {held != null && (
             <>
               <View style={styles.line}>
@@ -285,7 +279,7 @@ export function ReplyComposer({
               )}
             </>
           )}
-          {alternatives.length > 0 ? (
+          {alternatives != null && alternatives.length > 0 ? (
             <>
               <Text size={13.5} style={styles.secondary}>
                 {t('eventMessages.tellNowBy')}
@@ -303,7 +297,7 @@ export function ReplyComposer({
                     })}
                     onPress={() => {
                       setCheck(null);
-                      setAlternatives([]);
+                      setAlternatives(null);
                       setChosen(other);
                     }}
                   />
@@ -311,7 +305,8 @@ export function ReplyComposer({
               </View>
             </>
           ) : (
-            refused && (
+            refused &&
+            alternatives?.length === 0 && (
               <Text size={13.5} style={styles.secondary}>
                 {t('eventMessages.noOtherChannel')}
               </Text>
@@ -332,7 +327,8 @@ export function ReplyComposer({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           multiline
-          style={[styles.input, focused && styles.active]}
+          scrollEnabled={!whole}
+          style={[styles.input, !whole && styles.capped, focused && styles.active]}
           testID="messages.answer"
         />
         <SendButton
@@ -348,6 +344,8 @@ export function ReplyComposer({
 
 const styles = StyleSheet.create({
   answer: { gap: tokens.spaceXs },
+  scrolling: { paddingTop: tokens.spaceSm },
+  refusalIndent: { paddingLeft: 23 },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -365,12 +363,12 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minHeight: tokens.sizeHit,
-    maxHeight: 140,
     paddingHorizontal: 14,
     paddingVertical: tokens.spaceMd,
     borderRadius: 22,
     borderWidth: 1.5,
     fontSize: 16,
   },
+  capped: { maxHeight: 140 },
   active: { borderWidth: 2, borderColor: tokens.colorAccent },
 });

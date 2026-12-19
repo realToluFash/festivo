@@ -46,6 +46,7 @@ import {
 import { BillingAccountCard } from './BillingAccountCard.tsx';
 import { CreditsCard } from './CreditsCard.tsx';
 import { type PlanChange, PlanChangeLayers, PlanSteps, usePlanChange } from './PlanChangeSteps.tsx';
+import { browserZone } from './renewal.ts';
 import { TaxInvoices } from './TaxInvoices.tsx';
 import '../../../components/SettingsParts.css';
 import './planAndBilling.css';
@@ -453,7 +454,7 @@ function PlanCard({
   const status = statusOf(plan, t);
   const term = billingContract?.contract ?? null;
   const contract = plan.invoiced || plan.onContract;
-  const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale, plan.timeZone);
+  const renews = plan.periodEnd == null ? null : shortDate(plan.periodEnd, locale, browserZone());
   const line =
     plan.plan === 'free'
       ? plan.sold

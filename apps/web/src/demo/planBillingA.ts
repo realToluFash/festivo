@@ -10,7 +10,9 @@ export const A_STATES = [
   'a-yearly',
   'a-free',
   'a-contract',
+  'a-contract-13-dec',
   'trial',
+  'trial-13-dec',
   'a-not-sold',
   'a-failed',
   'a-overdue',
@@ -173,6 +175,9 @@ const FROM_ACME: Sample = {
   },
 };
 
+/** sc-191502's contract and trial period end, read either side of a day boundary at 11:15 UTC. */
+const DAY_BOUNDARY = '2026-12-13';
+
 const PAST_DUE = { start: '2026-11-26', end: '2026-12-25', renews: '2026-12-26' } as const;
 
 export function sampleOf(state: AState): Sample {
@@ -189,8 +194,12 @@ export function sampleOf(state: AState): Sample {
       return { ...BASE, ...free };
     case 'a-contract':
       return { ...BASE, source: 'invoice', renews: '2027-09-30', method: null };
+    case 'a-contract-13-dec':
+      return { ...BASE, source: 'invoice', renews: DAY_BOUNDARY, method: null };
     case 'trial':
       return { ...BASE, trialEnds: '2027-01-10', method: null, usage: FREE_USE, balance: 50 };
+    case 'trial-13-dec':
+      return { ...BASE, trialEnds: DAY_BOUNDARY, method: null, usage: FREE_USE, balance: 50 };
     case 'a-not-sold':
       return { ...BASE, ...free, sold: false };
     case 'a-failed':
@@ -711,7 +720,7 @@ export const A_WORDS = {
   },
 } as const;
 
-const at = (state: AState, name: string, more = ''): DemoLink => ({
+export const yourPlanLink = (state: AState, name: string, more = ''): DemoLink => ({
   to: `/demo/settings/plan-and-billing?state=${state}${more}`,
   name,
 });
@@ -720,71 +729,71 @@ export const A_PAGES: readonly { name: string; states: readonly DemoLink[] }[] =
   {
     name: 'Your plan',
     states: [
-      at('a', 'Enterprise, monthly, an Owner'),
-      at('a-yearly', 'Enterprise, yearly'),
-      at('a-free', 'Free, no payment method'),
-      at('a-contract', 'Enterprise on a contract'),
-      at('a-contract', 'On a contract, an Administrator', '&as=julien'),
-      at('trial', 'On an Enterprise trial given by staff (sc-147457)'),
-      at('a-not-sold', 'Free where plans are not sold'),
-      at('a', 'An Administrator: no change controls', '&as=julien'),
+      yourPlanLink('a', 'Enterprise, monthly, an Owner'),
+      yourPlanLink('a-yearly', 'Enterprise, yearly'),
+      yourPlanLink('a-free', 'Free, no payment method'),
+      yourPlanLink('a-contract', 'Enterprise on a contract'),
+      yourPlanLink('a-contract', 'On a contract, an Administrator', '&as=julien'),
+      yourPlanLink('trial', 'On an Enterprise trial given by staff (sc-147457)'),
+      yourPlanLink('a-not-sold', 'Free where plans are not sold'),
+      yourPlanLink('a', 'An Administrator: no change controls', '&as=julien'),
     ],
   },
   {
     name: 'Status',
     states: [
-      at('a-failed', 'Payment failed, with sc-3937’s banner'),
-      at('a-overdue', 'Payment overdue on a contract, with sc-613’s banner'),
-      at('a-read-only', 'Read-only'),
-      at('a-failed', 'Payment failed, an Administrator', '&as=julien'),
+      yourPlanLink('a-failed', 'Payment failed, with sc-3937’s banner'),
+      yourPlanLink('a-overdue', 'Payment overdue on a contract, with sc-613’s banner'),
+      yourPlanLink('a-read-only', 'Read-only'),
+      yourPlanLink('a-failed', 'Payment failed, an Administrator', '&as=julien'),
     ],
   },
   {
     name: 'Usage this period',
     states: [
-      at('a-free-full', 'Free at and over its limits: Full and All used'),
-      at('a-ent-full', 'Enterprise at 10,000 people: Full'),
-      at('a-ent-one', 'Enterprise, largest event 1 person'),
-      at('a-ent-zero', 'Enterprise, largest event 0 people'),
-      at('a-no-event', 'No live or draft event'),
-      at('a-storage-edge', '1.99 GB of 2 GB: no word'),
-      at('a', 'SMS and WhatsApp split by what they were for; a line at 0 not shown'),
-      at('a-lines-other', 'Other shown under SMS and WhatsApp'),
-      at('a-free', 'SMS at 0: no lines under it'),
-      at('a-arrived', 'Opened from a usage warning, at Usage this period'),
+      yourPlanLink('a-free-full', 'Free at and over its limits: Full and All used'),
+      yourPlanLink('a-ent-full', 'Enterprise at 10,000 people: Full'),
+      yourPlanLink('a-ent-one', 'Enterprise, largest event 1 person'),
+      yourPlanLink('a-ent-zero', 'Enterprise, largest event 0 people'),
+      yourPlanLink('a-no-event', 'No live or draft event'),
+      yourPlanLink('a-storage-edge', '1.99 GB of 2 GB: no word'),
+      yourPlanLink('a', 'SMS and WhatsApp split by what they were for; a line at 0 not shown'),
+      yourPlanLink('a-lines-other', 'Other shown under SMS and WhatsApp'),
+      yourPlanLink('a-free', 'SMS at 0: no lines under it'),
+      yourPlanLink('a-arrived', 'Opened from a usage warning, at Usage this period'),
     ],
   },
   {
     name: 'Credits and Payment method',
     states: [
-      at('a-rise', 'A rise in credit costs announced'),
-      at('a-brandless', 'A card with no brand'),
-      at('a-paypal', 'PayPal'),
-      at('a-other', 'A method the provider names no way to show'),
-      at('a-update-failed', 'Update: the payment page did not open'),
+      yourPlanLink('a-rise', 'A rise in credit costs announced'),
+      yourPlanLink('a-brandless', 'A card with no brand'),
+      yourPlanLink('a-paypal', 'PayPal'),
+      yourPlanLink('a-other', 'A method the provider names no way to show'),
+      yourPlanLink('a-update-failed', 'Update: the payment page did not open'),
     ],
   },
   {
     name: 'Loading and failures',
     states: [
-      at('a-loading', 'Loading plan and billing…'),
-      at('a-plan-failed', 'Your plan did not load'),
-      at('a-usage-failed', 'Usage did not load'),
-      at('a-credits-failed', 'Credits did not load'),
-      at('a-method-failed', 'Payment method did not load'),
-      at('a-two-failed', 'Two cards did not load'),
-      at('a-nothing', 'Nothing loaded'),
-      at('a', 'A Member: the 403', '&as=ana'),
+      yourPlanLink('a-loading', 'Loading plan and billing…'),
+      yourPlanLink('a-plan-failed', 'Your plan did not load'),
+      yourPlanLink('a-usage-failed', 'Usage did not load'),
+      yourPlanLink('a-credits-failed', 'Credits did not load'),
+      yourPlanLink('a-method-failed', 'Payment method did not load'),
+      yourPlanLink('a-two-failed', 'Two cards did not load'),
+      yourPlanLink('a-nothing', 'Nothing loaded'),
+      yourPlanLink('a', 'A Member: the 403', '&as=ana'),
     ],
   },
   {
     name: 'At 320 px, in French length',
     states: [
-      at('a', 'Enterprise in French', '&lang=fr'),
-      at('a-free-full', 'Free at its limits in French', '&lang=fr'),
-      at('a-ent-one', 'Largest event 1 personne', '&lang=fr'),
-      at('a-ent-zero', 'Largest event 0 personne', '&lang=fr'),
-      at('a-lines-other', 'SMS and WhatsApp lines in French', '&lang=fr'),
+      yourPlanLink('a', 'Enterprise in French', '&lang=fr'),
+      yourPlanLink('a-free-full', 'Free at its limits in French', '&lang=fr'),
+      yourPlanLink('a-ent-one', 'Largest event 1 personne', '&lang=fr'),
+      yourPlanLink('a-ent-zero', 'Largest event 0 personne', '&lang=fr'),
+      yourPlanLink('a-lines-other', 'SMS and WhatsApp lines in French', '&lang=fr'),
     ],
   },
 ];

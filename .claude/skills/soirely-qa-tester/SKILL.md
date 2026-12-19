@@ -260,6 +260,7 @@ node .qa/bin/qa-env.mjs checkout 36          # the PR under test: fetch, check o
 node .qa/bin/qa-env.mjs checkout sc-55       # or by story, when one remote branch names it
 node .qa/bin/qa-env.mjs checkout e58c423     # or a commit, such as main before a merge
 node .qa/bin/qa-env.mjs status               # what is checked out, and whether it answers
+# Docker holds a ghost container for your project? Name another, built from yours (soirely-qa3b), in the worktree's .claude/settings.local.json "env" so every call carries it: SOIRELY_QA_COMPOSE_PROJECT=soirely-qa3b. The next checkout prints the switch.
 node .qa/bin/qa-env.mjs scheduler on          # the crontab's timed jobs run on this stack; off stops them (off by default)
 node .qa/bin/qa-env.mjs account --json       # a throwaway account, on this stack
 node .qa/bin/qa-env.mjs paddle-stub          # Add credits pays in a stub of Paddle.js; keep it running (sc-135113)
@@ -427,12 +428,13 @@ node .qa/bin/qa-env.mjs account --two-factor             # the same, two-factor 
 node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in no organisation
 node .qa/bin/qa-env.mjs account --second-owner           # --ready, and a second account an Owner of it (add --two-factor)
 node .qa/bin/qa-env.mjs account --role member             # --ready, and a second account joined as owner, administrator or member; a Member reads no events until added with POST /api/events/{id}/people
-node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [--lang en,es] [--ipad | --se | --android]
+node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [KEYTO=off] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
 node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
 node .qa/bin/qa-env.mjs plans enterprise=contract       # sell a plan by contract (or self_serve) until the next setup
 node .qa/bin/qa-env.mjs whatsapp-delivered [ID=…] [STATUS=delivered]   # keep the newest WhatsApp code on WhatsApp
+node .qa/bin/qa-env.mjs mail-delivered [MESSAGE=…]   # report the sent emails delivered, as Postmark would
 ```
 
 **Real push on the Android emulator** (`checkout <target> --real-push`). Every QA stack sends push
@@ -474,6 +476,8 @@ sign-ins inside one 30-second step wait for the next, as the API refuses a code 
 Pass `SSO=true` when the account's email is at a company domain signed in through its identity
 provider: the sign-in then waits for the single sign-on handoff and fails loudly if it never comes.
 Leave it off for any other account.
+Pass `KEYTO=off` on Android to close a keyboard left up before each check starts; `KEYTO=on`
+or none leaves it alone, iOS ignores it, and any other value is refused.
 On the web, where no batch types for you, `code` prints the next code to type, waiting for
 a fresh step if a batch has just used this one; type it at once, as it lasts the rest of its step.
 
@@ -497,6 +501,17 @@ own flow (`- runFlow: open-settings.yaml`), without relaunching Expo Go or signi
 for its outcome and never `_tmp-`, and posts it to `[ops]` on the story under test with the
 flow's whole contents in the comment, for ops to commit. That is the part of a QA pass that
 survives it: a flow left only in your worktree is lost at the next checkout.
+
+**Before you send a check under `checks/`**, list the other checks that shoot any of its
+`takeScreenshot` names, with `c` the check you are sending:
+
+```sh
+grep -hoE "takeScreenshot: *[^ ]+" "$c" | sort -u | grep -rnFf - apps/mobile/.maestro/checks/ | grep -v "^$c:"
+```
+
+Rename any name another check uses for a different view: two views under one name
+overwrite each other in a layout's shots folder. A name repeated for the same view is
+fine. Nothing printed means every name is the check's own.
 
 Maestro needs a Java runtime (`brew install --cask temurin@21`). Rotating a simulator is
 `xcrun simctl` — and **the three layouts are three arrangements**, so test the tablet in

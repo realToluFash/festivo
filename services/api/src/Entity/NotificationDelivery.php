@@ -107,11 +107,11 @@ class NotificationDelivery
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $providerMessageId = null;
 
-    // @mago-expect analysis:unused-property WhatsAppInvitationButtons owns this field through DBAL.
+    // @mago-expect analysis:unused-property WhatsAppAnswerButtons owns this field through DBAL.
     #[ORM\Column(name: 'whatsapp_no_reference', type: Types::STRING, length: 32, nullable: true)]
     private ?string $whatsAppNoReference = null;
 
-    // @mago-expect analysis:unused-property WhatsAppInvitationButtons owns this field through DBAL.
+    // @mago-expect analysis:unused-property WhatsAppAnswerButtons owns this field through DBAL.
     #[ORM\Column(name: 'whatsapp_maybe_reference', type: Types::STRING, length: 32, nullable: true)]
     private ?string $whatsAppMaybeReference = null;
 

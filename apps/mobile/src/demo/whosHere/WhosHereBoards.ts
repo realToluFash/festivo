@@ -11,10 +11,7 @@ const BOARDS: Record<WhStateName, readonly [string, string]> = {
     'Cover · a station’s lead',
     'Grace leads Section A: the lead line, then Leaves; Bisi leads Door: the lead line alone',
   ],
-  cover_lead_moved: [
-    'After moving a lead',
-    'Grace Okon left Section A · T1–T6, so it has no lead now.',
-  ],
+  cover_lead_moved: ['After moving a lead', 'Grace Okon left Section A, so it has no lead now.'],
   covered_twice: [
     'Covered twice',
     'Covered by Grace Okon and Oluwaseun Adebayo-Williamson Okonkwo, in move order',

@@ -42,14 +42,14 @@ describe('the Before you come row’s second switch (sc-4329)', () => {
       credits: 'About 56 credits',
       words: { on: 'On', off: 'Off' },
     });
-    expect(rowOf(live, 'before').next).toBe('Next on Friday, Dec 18, to 9 guests as things stand.');
+    expect(rowOf(live, 'before').next).toBe('Next on Friday 18 Dec, to 9 guests as things stand.');
 
     const on = pressPaid(live);
     expect(on.confirm).toBeNull();
     expect(on.said).toBe('Also by SMS and WhatsApp is on.');
     expect(rowOf(on, 'before').paid?.on).toBe(true);
     expect(rowOf(on, 'before').paid?.credits).toBe('About 56 credits');
-    expect(rowOf(on, 'before').next).toBe('Next on Friday, Dec 18, to 12 guests as things stand.');
+    expect(rowOf(on, 'before').next).toBe('Next on Friday 18 Dec, to 12 guests as things stand.');
 
     const off = pressPaid(on);
     expect(off.confirm).toBeNull();
@@ -79,14 +79,14 @@ describe('the Before you come row’s second switch (sc-4329)', () => {
   it('reads Sent on in alreadyGone in the Next line’s place, the second switch off with what the no-email guests would add', () => {
     const row = rowOf(seed('alreadyGone'), 'before');
     expect(row.next).toBeNull();
-    expect(row.gone).toBe('Sent on Friday, Dec 18, to 10 guests.');
+    expect(row.gone).toBe('Sent on Friday 18 Dec, to 10 guests.');
     expect(row.paid).toMatchObject({ on: false, credits: 'About 34 credits' });
   });
 
   it('reads Sent on to 13 in alreadyGonePaid, the second switch on with no figure', () => {
     const row = rowOf(seed('alreadyGonePaid'), 'before');
     expect(row.next).toBeNull();
-    expect(row.gone).toBe('Sent on Friday, Dec 18, to 13 guests.');
+    expect(row.gone).toBe('Sent on Friday 18 Dec, to 13 guests.');
     expect(row.paid).toMatchObject({ on: true, credits: null });
   });
 
@@ -99,7 +99,7 @@ describe('the Before you come row’s second switch (sc-4329)', () => {
       expect(off.said).toBe('Before you come is off.');
     }
     expect(rowOf(seed('beforeNobody'), 'before').next).toBe(
-      'Next on Friday, Dec 18, to nobody as things stand.',
+      'Next on Friday 18 Dec, to nobody as things stand.',
     );
     expect(rowOf(seed('beforeNobody'), 'before').paid?.credits).toBe('About 12 credits');
   });

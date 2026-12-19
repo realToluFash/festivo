@@ -4,7 +4,8 @@ import { StyleSheet, View } from 'react-native';
 import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
 import { OrgTile } from '../../../src/components/OrgTile.tsx';
 import { Text } from '../../../src/components/Text.tsx';
-import { DemoScreen, NavBar, closeFlow } from '../../../src/demo/DemoScreen.tsx';
+import { DemoScreen } from '../../../src/demo/DemoScreen.tsx';
+import { OrganisationBar } from '../../../src/demo/organisationBar/OrganisationBar.tsx';
 import { Heading } from '../../../src/steps/Lines.tsx';
 import { SAMPLE } from '../../../src/demo/samples.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
@@ -15,12 +16,7 @@ export default function Invited() {
 
   return (
     <DemoScreen
-      nav={
-        <NavBar
-          left={{ label: 'Sign out', onPress: () => closeFlow('/demo/welcome') }}
-          step={[3, 4]}
-        />
-      }
+      nav={<OrganisationBar />}
       foot={
         <>
           <PrimaryButton

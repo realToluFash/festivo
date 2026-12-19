@@ -285,6 +285,40 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     },
   );
 
+  it(
+    'shows Reminders to answer’s WhatsApp checkbox beside SMS’s, each ticked on its own (sc-181859)',
+    SLOW,
+    async () => {
+      await messages('inviteCheckWhatsApp');
+      const sms = within(card()).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by SMS',
+      }) as HTMLInputElement;
+      const whatsApp = within(card()).getByRole('checkbox', {
+        name: 'Also send Reminders to answer by WhatsApp',
+      }) as HTMLInputElement;
+
+      expect(
+        within(card()).getByText(
+          'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
+        ),
+      ).toBeDefined();
+      fireEvent.click(whatsApp);
+      expect(whatsApp.checked).toBe(true);
+      expect(sms.checked).toBe(false);
+    },
+  );
+
+  it('shows WhatsApp’s line and no WhatsApp checkbox once it is on (sc-181859)', SLOW, async () => {
+    await messages('inviteCheckRemindersWhatsApp');
+
+    expect(
+      within(card()).getByText('Up to about 22 credits for WhatsApp reminders.'),
+    ).toBeDefined();
+    expect(
+      within(card()).queryByRole('checkbox', { name: /Reminders to answer by WhatsApp/u }),
+    ).toBeNull();
+  });
+
   it('sends again to one guest already invited, with no choice', SLOW, async () => {
     await messages('inviteCheckAll');
 

@@ -1,4 +1,4 @@
-# sc-147622: opens TalkBack's Log output level (Advanced settings > Developer settings), with TalkBack off, so its speech reaches logcat for `talkback said`.
+# sc-147622: opens TalkBack's Log output level (Advanced settings > Developer settings), with TalkBack off, and sets it to VERBOSE, so its speech reaches logcat for `talkback said`.
 appId: com.google.android.marvin.talkback
 ---
 - scrollUntilVisible:
@@ -14,3 +14,11 @@ appId: com.google.android.marvin.talkback
     visible: 'VERBOSE|Verbose'
     timeout: 10000
 - takeScreenshot: tb-loglevel
+- tapOn: 'VERBOSE|Verbose'
+- tapOn:
+    text: 'OK|Ok'
+    optional: true
+- extendedWaitUntil:
+    visible: '.*VERBOSE.*|.*Verbose.*'
+    timeout: 10000
+- takeScreenshot: tb-loglevel-verbose

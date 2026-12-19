@@ -891,6 +891,78 @@ describe('The invitation in New message (sc-3971)', () => {
     ).not.toHaveProperty('remindersBySms');
   });
 
+  it('offers Reminders to answer by WhatsApp unticked under SMS’s, and the send carries its own tick (sc-181859)', async () => {
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+      'GET /api/events/ev_1/messages/m_9': () => json({ message: COUNTING_INVITATION }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          toldByWhatsApp: 1,
+          reminders: null,
+          remindersTexts: { credits: 8, noEmail: 0 },
+          remindersWhatsApp: { credits: 20, noEmail: 1, on: false },
+        }),
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    const tick = within(check).getByRole('checkbox', {
+      name: 'Also send Reminders to answer by WhatsApp',
+    });
+    expect((tick as HTMLInputElement).checked).toBe(false);
+    expect(within(check).getByText('Up to about 20 credits for WhatsApp reminders.')).toBeTruthy();
+    expect(
+      within(check).getByText(
+        'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
+      ),
+    ).toBeTruthy();
+    const boxes = within(check).getAllByRole('checkbox', { name: /^Also send Reminders/u });
+    expect(boxes.map((box) => box.parentElement?.textContent)).toEqual([
+      'Also send Reminders to answer by SMS',
+      'Also send Reminders to answer by WhatsApp',
+    ]);
+
+    fireEvent.click(tick);
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+    await waitFor(() =>
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+      ).toMatchObject({ remindersByWhatsApp: true }),
+    );
+    expect(
+      sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body,
+    ).not.toHaveProperty('remindersBySms');
+  });
+
+  it('shows the WhatsApp figure alone once its reminders are on, and nothing when the send has no WhatsApp (sc-181859)', async () => {
+    const answer = {
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          toldByWhatsApp: 1,
+          reminders: null,
+          remindersWhatsApp: { credits: 22, noEmail: 0, on: true },
+        }),
+    };
+    inviting(answer);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).getByTestId('invite-reminders-whatsapp').textContent).toBe(
+      'Up to about 22 credits for WhatsApp reminders.',
+    );
+    expect(within(check).queryByRole('checkbox', { name: /by WhatsApp$/u })).toBeNull();
+    cleanup();
+
+    inviting(answer);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    const without = await screen.findByRole('alertdialog');
+    expect(within(without).queryByTestId('invite-reminders-whatsapp')).toBeNull();
+  });
+
   it('offers no SMS box while the credit lines cannot be worked out (sc-163997)', async () => {
     inviting({
       'POST /api/events/ev_1/messages/check': () =>
@@ -1270,6 +1342,21 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(within(log).queryByText('On their page', { exact: true })).toBeNull();
     expect(within(log).queryByText(/^Worked out at/u)).toBeNull();
     expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
+  });
+
+  it('shows only Reached for an invitation guest reached on their page (sc-3978)', async () => {
+    openInvitation({
+      people: 1,
+      reached: 0,
+      deliveries: [{ ...INVITED.deliveries[0], state: 'bounced' }],
+      pageSeen: { g_ada: '2030-11-10T08:24:00Z' },
+    });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    fireEvent.click(await within(log).findByRole('button', { name: 'Who it reached' }));
+    await screen.findByRole('heading', { name: 'Reached 1 of 1' });
+    expect(screen.queryByText(/now Invited/iu)).toBeNull();
+    expect(screen.queryByText(/seen by/iu)).toBeNull();
   });
 
   it('wraps the line under Soirely’s card between words, at the right edge, in the account’s language (sc-171684)', async () => {

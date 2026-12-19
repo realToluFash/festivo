@@ -4,16 +4,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { buyerOf, moveClockOf, moveDate, moveTerms, termText } from './comparePlans.ts';
 
 const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
 const AT = '/demo/settings/plan-and-billing';
 
-async function billing(query: string) {
+async function billing(query: string, title = 'Plan and billing') {
   render(
     <RouterProvider router={createMemoryRouter(routes, { initialEntries: [`${AT}${query}`] })} />,
   );
-  await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
+  await screen.findByRole('heading', { level: 1, name: title }, FIRST_LOAD);
 }
 
 function box(plan: string): HTMLElement {
@@ -40,7 +41,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
       ),
     ).toBeDefined();
     expect(
-      within(ask).getByText(/^Next payment .+: \$129 plus sales tax a month\.$/u),
+      within(ask).getByText(/^Next payment .*13.*2026: \$129 plus sales tax a month\.$/u),
     ).toBeDefined();
 
     fireEvent.click(within(ask).getByRole('button', { name: 'Move to Agency' }));
@@ -90,7 +91,7 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
     expect(within(ask).getByText(/Branding\.$/u)).toBeDefined();
 
     fireEvent.click(within(ask).getByRole('button', { name: 'Downgrade' }));
-    expect(within(yourPlan()).getByText(/^Moving to Solo on .*13\.$/u)).toBeDefined();
+    expect(within(yourPlan()).getByText(/^Moving to Solo on .*13.*2026\.$/u)).toBeDefined();
     expect(within(yourPlan()).queryByRole('button', { name: 'Change plan' })).toBeNull();
     expect(within(yourPlan()).queryByRole('button', { name: 'Cancel plan…' })).toBeNull();
 
@@ -120,17 +121,31 @@ describe('Moving between Solo and Agency (sc-181853)', () => {
 describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 
+  it.each([
+    ['move_down_ask', 'Si vous changez d’avis, vous pouvez demander à garder le forfait Agency'],
+    ['move_scheduled', 'Pour garder le forfait Agency, faites-en la demande'],
+  ])('uses “avant le” before the French cutoff date in %s', async (state, sentenceStart) => {
+    await billing(`?state=${state}&lang=fr`, 'Forfait et facturation');
+
+    expect(
+      await screen.findByText((text) =>
+        text.startsWith(`${sentenceStart} avant le 13 décembre 2026`),
+      ),
+    ).toBeDefined();
+    cleanup();
+  });
+
   it('names the last time to keep Agency in the downgrade and on the scheduled move', async () => {
-    await billing('?state=move_down_ask');
+    await billing('?state=move_down_ask&zone=Europe/London');
     const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' });
     expect(
       within(ask).getByText(
-        /^If you change your mind, you can keep Agency by acting before .*13.*08:44 GMT\.$/u,
+        /^If you change your mind, you can keep Agency by acting before .*13.*2026.*08:44 GMT\.$/u,
       ),
     ).toBeDefined();
     cleanup();
 
-    await billing('?state=move_scheduled');
+    await billing('?state=move_scheduled&zone=Europe/London');
     expect(
       within(yourPlan()).getByText(/^To keep Agency, act before .*08:44 GMT\.$/u),
     ).toBeDefined();
@@ -138,7 +153,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
     expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
     expect(
       within(yourPlan()).getByText(
-        /^Your renewal is being processed\. The move to Solo will go ahead/u,
+        /^Your renewal is being processed\. The move to Solo will go ahead on .*13.*2026\.$/u,
       ),
     ).toBeDefined();
     cleanup();
@@ -160,7 +175,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
     await billing('?state=keep_late');
     fireEvent.click(within(yourPlan()).getByRole('button', { name: 'Keep Agency' }));
     expect(within(yourPlan()).getByRole('alert').textContent).toMatch(
-      /^It is too late to keep Agency\. Your renewal is being processed/u,
+      /^It is too late to keep Agency\. Your renewal is being processed.* on .*13.*2026\.$/u,
     );
     expect(within(yourPlan()).getByText(/^Moving to Solo on /u)).toBeDefined();
     expect(within(yourPlan()).queryByRole('button', { name: 'Keep Agency' })).toBeNull();
@@ -303,4 +318,104 @@ describe('Compare plans on Solo or Agency before the move between them (sc-18185
       cleanup();
     },
   );
+});
+
+describe('What changed names the next payment date with its year (sc-181853)', () => {
+  it('writes both dates of a moved next payment in full', () => {
+    const buyer = buyerOf('USD', false);
+    const seen = moveTerms(80, buyer, 'USD', '2026-12-13', 129);
+    const fresh = moveTerms(80, buyer, 'USD', '2027-01-13', 129);
+
+    const london = moveClockOf('Europe/London', null);
+
+    expect(termText('next_date', seen, 'en-GB', london)).toBe('13 December 2026');
+    expect(termText('next_date', fresh, 'en-GB', london)).toBe('13 January 2027');
+
+    const auckland = moveClockOf('Pacific/Auckland', '11:15');
+
+    expect(termText('next_date', seen, 'en-GB', auckland)).toBe('14 December 2026');
+    expect(termText('next_date', fresh, 'en-GB', auckland)).toBe('14 January 2027');
+  });
+});
+
+describe('Solo and Agency move dates read in the viewer’s zone (sc-191451)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  const AUCKLAND = '&zone=Pacific/Auckland&renewal=11:15';
+
+  it('dates the move and its cutoff each on its own local day in Auckland', async () => {
+    await billing(`?state=move_down_ask${AUCKLAND}`);
+    const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Solo?' });
+    expect(within(ask).getByText(/until \D*14\D*2026, then moves to Solo\./u)).toBeDefined();
+    expect(within(ask).getByText(/acting before \D*13\D*2026, 23:45 GMT\+13\.$/u)).toBeDefined();
+    cleanup();
+
+    await billing(`?state=move_scheduled${AUCKLAND}`);
+    expect(within(yourPlan()).getByText(/^Moving to Solo on \D*14\D*2026\.$/u)).toBeDefined();
+    expect(
+      within(yourPlan()).getByText(/^To keep Agency, act before \D*13\D*2026, 23:45 GMT\+13\.$/u),
+    ).toBeDefined();
+    cleanup();
+
+    await billing(`?state=move_scheduled${AUCKLAND}&as=julien`);
+    expect(within(yourPlan()).getByText(/^Moving to Solo on \D*14\D*2026\.$/u)).toBeDefined();
+    expect(within(yourPlan()).queryByText(/act before/u)).toBeNull();
+    cleanup();
+  });
+
+  it('dates Move to Agency?’s next payment in the viewer’s zone', async () => {
+    await billing(`?state=move_up_ask${AUCKLAND}`);
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(
+      await within(ask).findByText(/^Next payment \D*14\D*2026: /u, {}, FIRST_LOAD),
+    ).toBeDefined();
+    cleanup();
+  });
+
+  it('dates the changed terms’ next payment in the viewer’s zone', async () => {
+    await billing(`?state=move_up_changed${AUCKLAND}`);
+    const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
+    expect(within(ask).getByText('Due today went from $43.55 to $43.48.')).toBeDefined();
+    expect(within(ask).getByText(/^Next payment \D*14\D*2026: /u)).toBeDefined();
+    cleanup();
+  });
+
+  it('keeps the late lines on the viewer’s day', async () => {
+    await billing(`?state=keep_late${AUCKLAND}`);
+    fireEvent.click(within(yourPlan()).getByRole('button', { name: 'Keep Agency' }));
+    expect(within(yourPlan()).getByRole('alert').textContent).toMatch(
+      /will go ahead on \D*14\D*2026\.$/u,
+    );
+    cleanup();
+  });
+
+  it('writes the cutoff with the zone’s short name, and UTC when the browser gives none', async () => {
+    await billing('?state=move_scheduled&zone=America/New_York&renewal=02:00');
+    expect(within(yourPlan()).getByText(/^Moving to Solo on \D*12\D*2026\.$/u)).toBeDefined();
+    expect(
+      within(yourPlan()).getByText(/^To keep Agency, act before \D*12\D*2026, 20:30 GMT-5\.$/u),
+    ).toBeDefined();
+    cleanup();
+
+    await billing('?state=move_scheduled&zone=none');
+    expect(
+      within(yourPlan()).getByText(/^To keep Agency, act before \D*13\D*2026, 08:44 UTC\.$/u),
+    ).toBeDefined();
+    cleanup();
+  });
+
+  it.each([
+    ['en-GB', '14 December 2026'],
+    ['es', '14 de diciembre de 2026'],
+    ['fr', '14 décembre 2026'],
+    ['pt', '14 de dezembro de 2026'],
+  ])('writes the Auckland move date in %s’s long form', (locale, date) => {
+    expect(moveDate('2026-12-13', locale, moveClockOf('Pacific/Auckland', '11:15'))).toBe(date);
+  });
+
+  it('falls back to the sample time and the browser’s zone for what it cannot read', () => {
+    const clock = moveClockOf('Not/AZone', '25:00');
+    expect(clock.renewsAt).toBe('09:14');
+    expect(clock.zone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  });
 });

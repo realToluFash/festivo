@@ -60,7 +60,7 @@ final readonly class GuestPageMessageSender
 
             $now = $this->clock->now();
             if (!GuestPageWriting::allowed($guest, $now)) {
-                throw ApiException::forbidden();
+                throw ApiException::forbidden('access.guest_page_writing_unavailable');
             }
 
             if ('' === Str\trim($body) || self::BODY_LIMIT < Str\length($body)) {

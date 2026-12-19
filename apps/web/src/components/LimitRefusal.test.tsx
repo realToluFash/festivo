@@ -234,7 +234,14 @@ it('shows the support raise, its end and the plan’s own allowance in the refus
 describe('a plan limit’s Change plan (sc-100169)', () => {
   it('uses the billed interval and shared Agency confirmation when a Solo owner reaches a limit', async () => {
     signedIn(OWNER_PERMISSIONS, 'solo');
-    const periodEnd = new Date(Date.now() + 14 * 86_400_000).toISOString();
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      ...options,
+      timeZone: 'Pacific/Auckland',
+    });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-17T09:00:00Z'));
+    const periodEnd = '2027-12-17T12:00:00Z';
     const quote = {
       due: 4355,
       dueBeforeTax: 4000,
@@ -275,6 +282,9 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
     fireEvent.click(move);
     const ask = await screen.findByRole('alertdialog', { name: 'Move to Agency?' });
     expect(await within(ask).findByText('$43.55')).toBeTruthy();
+    expect(
+      within(ask).getByText('Next payment 18 December 2027: $1,200 plus sales tax a year.'),
+    ).toBeTruthy();
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/billing\/agency-preview$/u),
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ interval: 'year' }) }),
@@ -347,7 +357,9 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
       showWall(true, cutoff);
       expect(await screen.findByText('Moving to Free on 7 January 2027.')).toBeTruthy();
       expect(screen.getByText(line)).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Plan and billing' }).getAttribute('href')).toBe(
+      const billing = screen.getByRole('link', { name: 'Plan and billing' });
+      expect(billing.parentElement?.classList.contains('is-stacked')).toBe(true);
+      expect(billing.getAttribute('href')).toBe(
         '/app/settings/plan-and-billing?organisation=org_1',
       );
       expect(screen.queryByText(/Your renewal is being processed/u)).toBeNull();

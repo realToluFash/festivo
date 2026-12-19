@@ -29,12 +29,15 @@ import { THEIR_CONVERSATIONS, type TheirConversation } from './theirConversation
 import {
   CHOICE_WORDS,
   GW,
+  REPLY_ES,
   REPLY_WORDS,
   type HowInvited,
   type HowTold,
   midSentence,
 } from './guestsWords.ts';
 import { numberLine } from './rules.ts';
+import type { Elsewhere } from './erasedRecovery.ts';
+import type { Stale } from './staleRefresh.ts';
 import { NO_OPT_OUTS, type OptOuts } from './optOuts.ts';
 import { type HowAgreed, NO_CONSENT, type WhatsAppConsent, hostAgreed } from './whatsAppConsent.ts';
 import type { DemoLink } from './settings.ts';
@@ -178,8 +181,10 @@ export interface Guest {
   needs: Needs;
   /** sc-3775: the one group they are in, by id; their companions follow them. Absent is No group. */
   group?: string;
-  /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link. */
+  /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. sc-46343 adds WhatsApp's button and answer link, sc-187551 the reminder's. */
   via?: ReplyVia;
+  /** sc-187551: the reply row in Spanish, the longest translation of its dated source. */
+  replyLang?: 'es';
   /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
   receipts?: readonly Receipt[];
   /** sc-4328's fr and pt states: the rows' words at their length. */
@@ -783,14 +788,17 @@ export function removePlaceName(
   return companionShown(REMOVE_WORDS, host, names, at);
 }
 
+/** An erased place reads Erased guest, so it is never one of the blank places `placeName` numbers. */
+export function placeNames(
+  companions: readonly { name: string | null; erased?: boolean }[],
+): (string | null)[] {
+  return companions.map((one) => (one.erased === true ? GW.erasedGuest : one.name));
+}
+
 export function companionName(host: Guest, companion: Companion): string {
   if (companion.erased === true) return GW.erasedGuest;
 
-  return placeName(
-    host.name,
-    host.companions.map((one) => one.name),
-    host.companions.indexOf(companion),
-  );
+  return placeName(host.name, placeNames(host.companions), host.companions.indexOf(companion));
 }
 
 export function sorted(list: readonly Guest[]): Guest[] {
@@ -884,8 +892,20 @@ export function invitesOn(event: SampleEvent, now: Date): boolean {
   return eventAllows(eventPhase(event, now), 'invite');
 }
 
+/** The reply row's word, in Spanish for sc-187551's longest-translation states. */
+export function replyWord(one: Guest): string {
+  return one.replyLang === 'es' ? REPLY_ES.reply[one.reply] : REPLY_WORDS[one.reply];
+}
+
+const DAY_ES = new Intl.DateTimeFormat('es', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+function spanishTail(one: Guest): string {
+  const on = REPLY_ES.repliedOn(DAY_ES.format(new Date(`${one.replied ?? ADDED.on}T12:00:00Z`)));
+  return one.via == null ? on : GW.withWord(on, REPLY_ES[one.via]);
+}
+
 export function replyLine(one: Guest, replyBy: string | null): string {
-  const word = REPLY_WORDS[one.reply];
+  const word = replyWord(one);
 
   switch (one.reply) {
     case 'noReply':
@@ -900,6 +920,7 @@ export function replyLine(one: Guest, replyBy: string | null): string {
 }
 
 export function replyTail(one: Guest, replyBy: string | null): string {
+  if (one.replyLang === 'es') return spanishTail(one);
   if (one.recorded != null)
     return GW.recordedOn(
       one.recorded.by ?? READER,
@@ -1303,13 +1324,106 @@ export function erasedHouseholds(list: readonly Guest[]): Guest[] {
         ...one,
         companions: [
           { id: 'tariq-hassan-c1', name: 'Amira Hassan', reply: 'coming' },
-          { id: 'tariq-hassan-c2', name: '   ', reply: 'coming' },
+          { id: 'tariq-hassan-c2', name: '', reply: 'coming' },
           erased('tariq-hassan-c3'),
         ],
       };
 
     return one;
   });
+}
+
+/** sc-188765's draft on Tariq Hassan before Bilal Hassan is erased elsewhere, who also set Greet as; each state is a point in that recovery. */
+export function erasedMidEdit(state: string): EditStart {
+  const named = (amira: string, bilal: string) => [
+    { id: 'tariq-hassan-c1', name: amira, needs: NO_NEEDS },
+    {
+      id: 'tariq-hassan-c2',
+      name: state === 'erasedBothConflict' ? 'Yusuf Hassan' : '',
+      needs: NO_NEEDS,
+    },
+    { id: 'tariq-hassan-c3', name: bilal, needs: NO_NEEDS },
+  ];
+  const draft: Partial<Values> =
+    state === 'erasedOnlyPlace'
+      ? { companions: named('Amira Hassan', 'Bilal O. Hassan') }
+      : { name: 'Tariq A. Hassan', companions: named('Amira N. Hassan', 'Bilal O. Hassan') };
+  const elsewhere: Elsewhere = {
+    erase: ['tariq-hassan-c3'],
+    greetAs: 'The Hassans',
+    ...(state === 'erasedConflict' || state === 'erasedBothConflict'
+      ? { renames: { 'tariq-hassan-c1': 'Amira Hassan-Ali' } }
+      : {}),
+    ...(state === 'erasedSameRename' ? { renames: { 'tariq-hassan-c1': 'Amira N. Hassan' } } : {}),
+    ...(state === 'erasedNameConflict' || state === 'erasedBothConflict'
+      ? { name: 'Tariq Al-Hassan' }
+      : {}),
+    ...(state === 'erasedAgain' ? { then: { erase: ['tariq-hassan-c1'] } } : {}),
+  };
+  const at: Partial<Record<string, EditStart['refusedAt']>> = {
+    erasedLoadFailed: 'failed',
+    erasedRecovered: 'recovered',
+    erasedConflict: 'recovered',
+    erasedSameRename: 'recovered',
+    erasedNameConflict: 'recovered',
+    erasedBothConflict: 'recovered',
+    erasedOnlyPlace: 'recovered',
+    erasedAgain: 'recovered',
+  };
+  const refusedAt = at[state];
+
+  return {
+    values: draft,
+    erasedElsewhere: elsewhere,
+    ...(refusedAt == null ? {} : { refusedAt }),
+  };
+}
+
+/** sc-191694's draft on Tariq Hassan: Full name changed and two companions renamed, while another session saves first. */
+export function staleMidEdit(state: string): EditStart {
+  const amira = 'tariq-hassan-c1';
+  const bilal = 'tariq-hassan-c3';
+  const erased: Elsewhere = { name: 'Tariq Al-Hassan', erase: [bilal] };
+  const ordinary: Elsewhere = {
+    name: 'Tariq Al-Hassan',
+    erase: [],
+    renames: { [amira]: 'Amira Hassan-Ali' },
+  };
+  const stale: Record<string, Stale> = {
+    staleErased: { elsewhere: erased },
+    staleRefreshing: { elsewhere: erased },
+    staleFailed: { elsewhere: erased, fails: 1 },
+    staleFailedOrdinary: { elsewhere: ordinary },
+    staleOrdinary: { elsewhere: ordinary },
+    staleKeepMine: { elsewhere: ordinary, then: { elsewhere: { erase: [bilal] } } },
+    staleAlready: {
+      elsewhere: {
+        name: 'Tariq A. Hassan',
+        erase: [],
+        renames: { [amira]: 'Amira N. Hassan', [bilal]: 'Bilal O. Hassan' },
+      },
+    },
+  };
+  const at: Partial<Record<string, EditStart['refreshAt']>> = {
+    staleRefreshing: 'loading',
+    staleFailed: 'failed',
+    staleFailedOrdinary: 'failed',
+  };
+  const refreshAt = at[state];
+  const pending = stale[state];
+
+  return {
+    values: {
+      name: 'Tariq A. Hassan',
+      companions: [
+        { id: amira, name: 'Amira N. Hassan', needs: NO_NEEDS },
+        { id: 'tariq-hassan-c2', name: '', needs: NO_NEEDS },
+        { id: bilal, name: 'Bilal O. Hassan', needs: NO_NEEDS },
+      ],
+    },
+    ...(pending == null ? {} : { stale: pending }),
+    ...(refreshAt == null ? {} : { refreshAt }),
+  };
 }
 
 /** sc-185659: Tariq Hassan before Bilal Hassan's erasure completes, asked for or not: two named and one blank, both names still there. */
@@ -1320,7 +1434,7 @@ export function erasurePendingHousehold(list: readonly Guest[]): Guest[] {
           ...one,
           companions: [
             { id: 'tariq-hassan-c1', name: 'Amira Hassan', reply: 'coming' },
-            { id: 'tariq-hassan-c2', name: '   ', reply: 'coming' },
+            { id: 'tariq-hassan-c2', name: '', reply: 'coming' },
             { id: 'tariq-hassan-c3', name: 'Bilal Hassan', reply: 'coming' },
           ],
         }
@@ -1782,6 +1896,14 @@ export interface EditStart {
   group?: GroupFieldStart;
   /** sc-5223: a change refused in the Chief case, under the control that made it. */
   householdRefused?: HouseholdRefusal;
+  /** sc-188765: a companion erased in another session, so the next Save is refused 409 guest_erased. */
+  erasedElsewhere?: Elsewhere;
+  /** sc-188765: open already refused, recovered or with the latest guest not loaded. */
+  refusedAt?: 'recovered' | 'failed';
+  /** sc-191694: another session saved first, so the next write is refused 412 and the latest guest loads. */
+  stale?: Stale;
+  /** sc-191694: open with that read under way, held there, or failed. */
+  refreshAt?: 'loading' | 'failed';
 }
 
 export interface RecordStart {
@@ -1900,7 +2022,29 @@ function everyoneReplied(list: readonly Guest[]): Guest[] {
   );
 }
 
-export type ReplyVia = 'emailLink' | 'whatsAppButton' | 'whatsAppLink';
+export type ReplyVia =
+  | 'emailLink'
+  | 'whatsAppButton'
+  | 'whatsAppLink'
+  | 'whatsAppReminderButton'
+  | 'whatsAppReminderLink';
+
+/** sc-187551: Kwame's Not coming from a tap in the WhatsApp reminder; Sophie's Coming sent from the page its Yes link opened. */
+function fromReminder(list: readonly Guest[], id: 'kwame' | 'sophie', spanish: boolean): Guest[] {
+  const lang = spanish ? { replyLang: 'es' as const } : {};
+  return list.map((one) => {
+    if (one.id !== id) return one;
+    if (id === 'sophie') return { ...one, via: 'whatsAppReminderLink' as const, ...lang };
+    return {
+      ...one,
+      reply: 'notComing' as const,
+      replied: RECEIPT_TODAY,
+      receipts: [],
+      via: 'whatsAppReminderButton' as const,
+      ...lang,
+    };
+  });
+}
 
 /** sc-46343: Kwame's Not coming from a tap in the WhatsApp invitation, his first, which started his conversation; Sophie's Coming sent from the page its Yes button opened. */
 function fromWhatsApp(list: readonly Guest[]): Guest[] {
@@ -2097,6 +2241,22 @@ export const GUESTS_STATES = [
     key: 'replyFromWhatsApp',
     name: 'Where a reply came from: the WhatsApp button, and the conversation it started (sc-46343)',
   },
+  {
+    key: 'replyFromReminderButton',
+    name: 'Where a reply came from: the WhatsApp reminder button (sc-187551)',
+  },
+  {
+    key: 'replyFromReminderLink',
+    name: 'Where a reply came from: the WhatsApp reminder link, after Send my answer (sc-187551)',
+  },
+  {
+    key: 'replyFromReminderButtonEs',
+    name: 'The WhatsApp reminder button, in Spanish, the longest translation',
+  },
+  {
+    key: 'replyFromReminderLinkEs',
+    name: 'The WhatsApp reminder link, in Spanish, the longest translation',
+  },
   { key: 'receiptSending', name: 'Reply received: Sending… (sc-4328)' },
   { key: 'receiptSent', name: 'Reply received: Sent, accepted with no report yet' },
   { key: 'receiptDelivered', name: 'Reply received: Delivered · Nov 3, 09:36' },
@@ -2269,6 +2429,70 @@ export const GUESTS_STATES = [
   {
     key: 'erasurePendingEdit',
     name: 'Edit, a companion’s erasure asked for and not done: still 2 of 3 named (sc-185659)',
+  },
+  {
+    key: 'erasedMidEdit',
+    name: 'Edit, Bilal Hassan erased in another session: Save is refused and Edit recovers your draft (sc-188765)',
+  },
+  {
+    key: 'erasedRecovered',
+    name: 'Edit, recovered: your name and Amira’s rename kept, Bilal’s place erased, 1 of 3 named (sc-188765)',
+  },
+  {
+    key: 'erasedLoadFailed',
+    name: 'Edit, refused and the latest guest did not load: Save off, Try again (sc-188765)',
+  },
+  {
+    key: 'erasedConflict',
+    name: 'Edit, recovered with Amira Hassan renamed differently in both sessions: the Companions row asks Theirs or Yours (sc-188765)',
+  },
+  {
+    key: 'erasedSameRename',
+    name: 'Edit, recovered with Amira Hassan given the same name in both sessions: nothing to ask (sc-188765)',
+  },
+  {
+    key: 'erasedNameConflict',
+    name: 'Edit, recovered with Full name changed in both sessions: Theirs or Yours (sc-188765)',
+  },
+  {
+    key: 'erasedBothConflict',
+    name: 'Edit, recovered with Full name and Amira Hassan both changed in both sessions: one choice settles both, Yusuf’s new name kept (sc-188765)',
+  },
+  {
+    key: 'erasedOnlyPlace',
+    name: 'Edit, recovered when the only change was to the erased place: nothing left to save (sc-188765)',
+  },
+  {
+    key: 'erasedAgain',
+    name: 'Edit, recovered, then Amira Hassan erased before the next Save: recovered again (sc-188765)',
+  },
+  {
+    key: 'staleErased',
+    name: 'Edit, another session renamed Tariq and erased Bilal Hassan: Save is refused 412, the places hide while the latest guest loads, then the erasure recovery (sc-191694)',
+  },
+  {
+    key: 'staleRefreshing',
+    name: 'Edit, refused 412 and the latest guest still loading, held there: no places, Save off (sc-191694)',
+  },
+  {
+    key: 'staleFailed',
+    name: 'Edit, refused 412 and the latest guest did not load: Try again fails once more, then the erasure recovery (sc-191694)',
+  },
+  {
+    key: 'staleFailedOrdinary',
+    name: 'Edit, refused 412 and the latest guest did not load: Try again, then a colleague’s change with nobody erased (sc-191694)',
+  },
+  {
+    key: 'staleOrdinary',
+    name: 'Edit, another session renamed Tariq and Amira, nobody erased: Save is refused 412, then Theirs or Yours with the Companions row (sc-191694)',
+  },
+  {
+    key: 'staleKeepMine',
+    name: 'Edit, Keep mine refused 412 after Bilal Hassan is erased: the places hide again, then the erasure recovery (sc-191694)',
+  },
+  {
+    key: 'staleAlready',
+    name: 'Edit, refused 412 when the latest guest already has your changes: nothing to ask, Edit closes (sc-191694)',
   },
   { key: 'namedByGuest', name: 'Details: Named by the guest' },
   { key: 'needsDetails', name: 'Details: Dr Emeka Nwosu’s allergies, diet and note' },
@@ -2651,6 +2875,18 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
           list: fromWhatsApp(start.list),
         },
       );
+    case 'replyFromReminderButton':
+    case 'replyFromReminderButtonEs':
+      return column(guestPane('kwame'), {
+        choice: 'all',
+        list: fromReminder(start.list, 'kwame', state === 'replyFromReminderButtonEs'),
+      });
+    case 'replyFromReminderLink':
+    case 'replyFromReminderLinkEs':
+      return column(guestPane('sophie'), {
+        choice: 'all',
+        list: fromReminder(start.list, 'sophie', state === 'replyFromReminderLinkEs'),
+      });
     case 'receiptSending':
     case 'receiptSent':
     case 'receiptDelivered':
@@ -2983,6 +3219,32 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return { ...edit('tariq-hassan'), choice: 'all', list: erasedHouseholds(start.list) };
     case 'erasurePendingEdit':
       return { ...edit('tariq-hassan'), choice: 'all', list: erasurePendingHousehold(start.list) };
+    case 'erasedMidEdit':
+    case 'erasedRecovered':
+    case 'erasedLoadFailed':
+    case 'erasedConflict':
+    case 'erasedSameRename':
+    case 'erasedNameConflict':
+    case 'erasedBothConflict':
+    case 'erasedOnlyPlace':
+    case 'erasedAgain':
+      return {
+        ...edit('tariq-hassan', erasedMidEdit(state)),
+        choice: 'all',
+        list: erasurePendingHousehold(start.list),
+      };
+    case 'staleErased':
+    case 'staleRefreshing':
+    case 'staleFailed':
+    case 'staleFailedOrdinary':
+    case 'staleOrdinary':
+    case 'staleKeepMine':
+    case 'staleAlready':
+      return {
+        ...edit('tariq-hassan', staleMidEdit(state)),
+        choice: 'all',
+        list: erasurePendingHousehold(start.list),
+      };
     case 'namedByGuest':
       return column(guestPane('sophie'), { choice: 'coming' });
     case 'needsDetails':
@@ -3408,6 +3670,10 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'noCompanionsWaiting',
     'replyFromLink',
     'replyFromWhatsApp',
+    'replyFromReminderButton',
+    'replyFromReminderLink',
+    'replyFromReminderButtonEs',
+    'replyFromReminderLinkEs',
     'closesToday',
     'closesLater',
     'repliesClosedLive',

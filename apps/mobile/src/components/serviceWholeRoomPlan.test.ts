@@ -61,7 +61,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
 
     expect(source).toMatch(
-      /planStops\(roomViews\(read\.manage\), run, afterPlan, docked \? PANEL_CLOSE : TAB_BAR\)/u,
+      /planStops\(roomViews\(read\.manage\), run, alertStops, docked \? PANEL_CLOSE : TAB_BAR\)/u,
     );
     expect(source).toMatch(
       /view === 'plan'\s*\? order\s*: listOrder\(rows\.map\(\(table\) => table\.key\)\)/u,

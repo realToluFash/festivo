@@ -22,6 +22,7 @@ import { type MarkKey, REACH, type ReachPart, type Where } from './MessagesSampl
 import { W, say } from './MessagesWords.ts';
 import { receiptWordsOf } from './Reach.ts';
 import { ReachMark } from './ReachLineRow.tsx';
+import { guestWhereWord } from './AnswerBits.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -91,8 +92,7 @@ export function GuestBubble({
   when: string;
   more?: readonly Bit[];
 }) {
-  const word =
-    where === 'page' ? W.onTheirPage : { email: 'Email', sms: 'SMS', wa: 'WhatsApp' }[where];
+  const word = guestWhereWord(where);
 
   return (
     <View style={styles.left}>

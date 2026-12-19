@@ -1,7 +1,7 @@
-import { formattingLocale } from '@soirely/domain';
+import { formatLongDate, formattingLocale } from '@soirely/domain';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
@@ -20,7 +20,7 @@ import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
 import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
 import type { Talk } from './ComparePlans.tsx';
-import { COMPARE_WORDS, answerTalk, sentWhen } from './comparePlans.ts';
+import { COMPARE_WORDS, answerTalk, moveClockOf, renewsOn, sentWhen } from './comparePlans.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { MessageRates } from './MessageRates.tsx';
 import {
@@ -28,7 +28,7 @@ import {
   RATES_WORDS,
   type RatesStart,
   type World,
-  longDay,
+  ORG_ZONE,
   ratesStartOf,
   whatsAppRiseDay,
   worldOf,
@@ -46,7 +46,6 @@ import {
   riseLines,
   rowsOf,
   sampleOf,
-  shortDate,
 } from './planBillingA.ts';
 import { PlanChange } from './PlanChange.tsx';
 import type { PlanChangeStart } from './planChange.ts';
@@ -408,6 +407,8 @@ function PlanCard({
   const contract = sample.source === 'invoice';
   const trial = sample.trialEnds;
   const status = statusOf(sample, lang);
+  const [params] = useSearchParams();
+  const clock = moveClockOf(params.get('zone'), params.get('renewal'));
   const [talked, setTalked] = useState<Talk>({ lastAt: null, say: null });
   const talk = () => {
     if (trial == null) {
@@ -429,12 +430,12 @@ function PlanCard({
         ? null
         : w.notSold
       : trial != null
-        ? w.trialEnds(shortDate(trial, locale))
+        ? w.trialEnds(renewsOn(trial, locale, clock))
         : contract
-          ? w.contractUntil(shortDate(sample.renews, locale))
+          ? w.contractUntil(renewsOn(sample.renews, locale, clock))
           : (sample.period === 'year' ? w.yearly : w.monthly)(
               money(PRICE[sample.period], 'USD', locale),
-              shortDate(sample.renews, locale),
+              renewsOn(sample.renews, locale, clock),
             );
 
   return (
@@ -608,7 +609,7 @@ function RatesOnCard({
 
   return (
     <div className={day == null ? 'mr-on-card' : 'mr-on-card is-line'}>
-      {day != null && <p>{w.whatsAppRise(longDay(day, locale))}</p>}
+      {day != null && <p>{w.whatsAppRise(formatLongDate(day, locale, ORG_ZONE))}</p>}
       <button ref={buttonRef} type="button" className="desk-text" onClick={onOpen}>
         {w.open}
       </button>

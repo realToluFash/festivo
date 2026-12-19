@@ -80,13 +80,13 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 
-    expect(links).toHaveLength(162);
+    expect(links).toHaveLength(166);
     expect(links[0]?.getAttribute('href')).toBe(`${AT}?state=first`);
-    expect(links[7]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
+    expect(links[8]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
     expect(links.some((one) => one.getAttribute('href') === `${AT}?state=bell`)).toBe(false);
-    expect(links[56]?.getAttribute('href')).toBe(`${AT}?state=tellPlace`);
-    expect(links[58]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
-    expect(links[83]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
+    expect(links[57]?.getAttribute('href')).toBe(`${AT}?state=tellPlace`);
+    expect(links[59]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
+    expect(links[84]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
   });
 
   it('is the event’s own Messages entry, with the count under it', SLOW, async () => {
@@ -129,7 +129,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(within(list()).getByRole('heading', { name: 'Done' })).toBeDefined();
       expect(
         row(
-          /^Inês Duarte, On their page · Can we bring our son\? Our sitter cancelled for Thursday\., 08:12$/,
+          /^Inês Duarte, On the guest’s page · Can we bring our son\? Our sitter cancelled for Thursday\., 08:12$/,
         ),
       ).toBeDefined();
       expect(row(/^Parking at The Landmark, .*, Not reached · 11$/)).toBeDefined();
@@ -2062,12 +2062,46 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       await messages('invitedReached');
 
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 140 of 142' })).toBeDefined();
-      expect(
-        screen.getByText('140 now Invited · seen by 121 on their page · 2 no email or phone'),
-      ).toBeDefined();
+      expect(screen.getByText('2 no email or phone')).toBeDefined();
+      expect(screen.queryByText(/now Invited ·/u)).toBeNull();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
       expect(screen.getAllByRole('button', { name: 'Copy their link' })).toHaveLength(2);
       fireEvent.click(screen.getByRole('button', { name: 'Invitation' }));
       expect(await screen.findByRole('heading', { level: 2, name: 'Invitation' })).toBeDefined();
+    },
+  );
+
+  it(
+    'counts no one seen in a message still sending, only who it reached (sc-3978)',
+    SLOW,
+    async () => {
+      await messages('sentReached');
+
+      expect(await screen.findByText(/^\d+ in progress/u)).toBeDefined();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
+    },
+  );
+
+  it(
+    'counts no one seen once a scheduled message has gone, nobody left to tell (sc-3978)',
+    SLOW,
+    async () => {
+      await messages('editSent');
+      fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Reload' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 94 of 96' });
+
+      expect(screen.getByText('2 can’t be told')).toBeDefined();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
+      for (const name of ['Tomás Ferreira', 'Joaquín Ruiz'])
+        fireEvent.click(
+          within(screen.getByText(name).closest('li') as HTMLElement).getByRole('button', {
+            name: 'Mark as told in person',
+          }),
+        );
+      expect(screen.getByRole('heading', { level: 2, name: 'Reached 96 of 96' })).toBeDefined();
+      expect(screen.queryByText(/can’t be told|in progress/u)).toBeNull();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
     },
   );
 

@@ -24,6 +24,7 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
 import {
   type FieldKind,
   fieldText,
@@ -73,6 +74,7 @@ export function SeatingArrangePanel({
   colleagues,
   onMark,
   onDeletePlan,
+  layoutSection,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -83,6 +85,8 @@ export function SeatingArrangePanel({
   colleagues: Readonly<Record<string, readonly ColleagueRing[]>>;
   onMark: (row: ListRow, seat: number) => void;
   onDeletePlan: () => void;
+  layoutSection?:
+    ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
 }) {
   const { t } = useTranslation();
   const { shows } = arrange;
@@ -99,7 +103,15 @@ export function SeatingArrangePanel({
       />
     );
   if (shows.kind === 'sectionAdd' || shows.kind === 'sectionEdit')
-    return <SectionForm event={event} plan={plan} arrange={arrange} off={!editable} />;
+    return (
+      <SectionForm
+        event={event}
+        plan={plan}
+        arrange={arrange}
+        off={!editable}
+        layout={shows.kind === 'sectionAdd' ? layoutSection : undefined}
+      />
+    );
   const row = arrange.chosenRow;
   if (row != null && arrange.chair != null && row.item.kind === 'table')
     return (
@@ -1131,11 +1143,14 @@ function SectionForm({
   plan,
   arrange,
   off,
+  layout,
 }: {
   event: OrganisationEvent;
   plan: SeatingPlan;
   arrange: SeatingArrange;
   off: boolean;
+  layout:
+    ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
 }) {
   const { t } = useTranslation();
   const editing =
@@ -1205,8 +1220,8 @@ function SectionForm({
     );
   };
 
-  return (
-    <View style={styles.gap}>
+  const headAndName = (
+    <>
       {editing == null ? (
         <CloseHead title={t('seating.addASection')} onClose={back} />
       ) : (
@@ -1239,6 +1254,10 @@ function SectionForm({
           testID="seating.field.section"
         />
       </Field>
+    </>
+  );
+  const colourField = (
+    <>
       <Text size={15} weight="semibold">
         {t('seating.colour')}
       </Text>
@@ -1263,32 +1282,47 @@ function SectionForm({
               size={15}
               weight={colour === one ? 'semibold' : 'medium'}
               accessible={false}
+              numberOfLines={linesFor(t(`seating.colours.${one}`))}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
               style={[styles.grow, off && styles.offInk]}
             >
-              {t(`seating.colours.${one}`)}
+              {breakableName(t(`seating.colours.${one}`))}
             </Text>
           </Pressable>
         ))}
       </View>
+    </>
+  );
+  const buttons = (
+    <View style={styles.pair}>
+      <Pill
+        label={t('seating.cancel')}
+        kind="secondary"
+        full={false}
+        height={tokens.sizeHit}
+        onPress={back}
+        testID="seating.section.cancel"
+      />
+      <Pill
+        label={t('seating.addSection')}
+        kind={off ? 'off' : 'primary'}
+        full={false}
+        height={tokens.sizeHit}
+        onPress={addSection}
+        testID="seating.section.add"
+      />
+    </View>
+  );
+
+  if (layout != null) return layout(headAndName, colourField, buttons);
+
+  return (
+    <View style={styles.gap}>
+      {headAndName}
+      {colourField}
       {editing == null ? (
-        <View style={styles.pair}>
-          <Pill
-            label={t('seating.cancel')}
-            kind="secondary"
-            full={false}
-            height={tokens.sizeHit}
-            onPress={back}
-            testID="seating.section.cancel"
-          />
-          <Pill
-            label={t('seating.addSection')}
-            kind={off ? 'off' : 'primary'}
-            full={false}
-            height={tokens.sizeHit}
-            onPress={addSection}
-            testID="seating.section.add"
-          />
-        </View>
+        buttons
       ) : (
         <>
           <Text size={13} weight="medium" style={styles.secondary}>

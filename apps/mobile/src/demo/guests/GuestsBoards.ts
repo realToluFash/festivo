@@ -237,6 +237,22 @@ const GUESTS: Record<GuestsState, Board> = {
     'where a reply came from: WhatsApp',
     'sc-46343: Kwame Mensah from the WhatsApp button, his first tap starting his conversation; Sophie Laurent from the WhatsApp link',
   ],
+  replyFromReminderButton: [
+    'where a reply came from: the WhatsApp reminder button',
+    'sc-187551: Kwame Mensah, Not coming · replied Nov 3 · from the WhatsApp reminder button',
+  ],
+  replyFromReminderLink: [
+    'where a reply came from: the WhatsApp reminder link',
+    'sc-187551: Sophie Laurent, Coming sent after the reminder’s Yes link · from the WhatsApp reminder link',
+  ],
+  replyFromReminderButtonEs: [
+    'the WhatsApp reminder button, in Spanish',
+    'sc-187551: No viene · respondió el 3 nov · desde el botón del recordatorio de WhatsApp, as it wraps',
+  ],
+  replyFromReminderLinkEs: [
+    'the WhatsApp reminder link, in Spanish',
+    'sc-187551: Viene · respondió el 12 oct · desde el enlace del recordatorio de WhatsApp, as it wraps',
+  ],
   remindMaybe: [
     'no Send reminder: Not sure yet',
     'sc-155983: Chief Mrs Folasade Okonkwo-Williams replied, so her card has no Send reminder',
@@ -323,6 +339,18 @@ const GUESTS: Record<GuestsState, Board> = {
   otherTooLong: ['Edit, Other over 100', 'Shorten it to 100 characters or fewer.'],
   noteTooLong: ['Edit, Private note over 500', 'Shorten the note to 500 characters or fewer.'],
   companionNeeds: ['Edit, a companion’s needs', 'Rui Duarte’s Their needs: Allergy · Sesame'],
+  otherTick: [
+    'Edit, ticking Other',
+    'sc-190502: Needs and Rui Duarte’s Their needs open, no Other ticked; a tick of Other puts the cursor in its box',
+  ],
+  otherDrafts: [
+    'Edit, two Other drafts',
+    'sc-190502: Other allergy “Kiwi” ticked; Diet’s Other unticked, “No pork” kept for a retick',
+  ],
+  otherSaved: [
+    'Edit, an Other already saved',
+    'sc-190502: Other allergy “Kiwi” ticked as saved, the keys down until a tick or a tap',
+  ],
   editHousehold: [
     'Edit, a household',
     'sc-5223: no Invited as a household here; remove two and the third is refused',
@@ -360,12 +388,44 @@ const GUESTS: Record<GuestsState, Board> = {
   addNotAdded: ['Add guest failed', 'Everything typed is kept'],
   addOffline: ['Add guest offline', 'Nothing saved, the form kept'],
   addDiscard: ['Add guest, Cancel with a name typed', 'Discard your changes?'],
+  addChecking: [
+    'Add guest, checking after a lost answer',
+    'sc-190497: Bimpe Adeyemi and 2 companions held; Checking whether Bimpe Adeyemi was added',
+  ],
+  addUnconfirmed: [
+    'Add guest, not confirmed',
+    'sc-190497: Could not confirm; Check again, and Send again with the same details',
+  ],
+  addUnconfirmedNoResend: [
+    'Add guest, not confirmed, no safe resend',
+    'sc-190497: Could not confirm; Check again only',
+  ],
+  addCheckRefused: [
+    'Add guest, the check found it refused',
+    'sc-190497: Not added. Nothing was saved; the form back with both companions kept',
+  ],
+  addCheckRefusedSame: [
+    'Add guest refused, a name on the list',
+    'sc-190497: Marta Silva refused; the refusal shows, not Add anyway',
+  ],
+  addConfirmed: [
+    'Guests, the check found it added',
+    'sc-190497: Back on Guests; Bimpe Adeyemi added, listed once',
+  ],
+  addConfirmedSame: [
+    'Guests, added beside a same name',
+    'sc-190497: Back on Guests; a second Marta Silva, Full name only',
+  ],
   picker: ['From contacts, iOS', 'The system picker, many at once'],
   androidPick: ['From contacts, Android', 'Choose people, after the permission'],
   androidNone: ['Choose people, nobody ticked', 'Tick at least one person'],
   androidRefused: ['contacts refused', 'One person at a time, never asked again'],
   languageAdd: ['Add guest, a language', 'Lucas Moreau, Français'],
   addGroupNeeds: ['Add guest, Group and Needs', 'sc-5519: Work, Allergy · Peanuts, Vegan'],
+  addOtherTick: [
+    'Add guest, ticking Other',
+    'sc-190502: Needs and Kofi Owusu’s Their needs open, nothing ticked; a tick of Other puts the cursor in its box',
+  ],
   review: ['the review list', '3 to fix: a number, an email, no name; 1 already on the list'],
   reviewPressed: ['Add pressed with rows to fix', 'Fix or remove 3 rows to continue'],
   chooseNumber: ['several numbers', 'Choose a number; only that one kept'],

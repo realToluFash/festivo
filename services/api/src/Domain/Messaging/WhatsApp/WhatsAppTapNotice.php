@@ -127,6 +127,16 @@ final readonly class WhatsAppTapNotice implements NotificationTypeInterface, Pai
         return UsageLine::Guests;
     }
 
+    /**
+     * A confirmation of an invitation's tap may draw on Soirely's subsidy when the host's credits run out (sc-46367); a reminder's never does (sc-187551).
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function mayBeSubsidised(array $payload): bool
+    {
+        return true !== ($payload['reminder'] ?? false);
+    }
+
     /** @param array<string, mixed> $payload */
     public function markTapRead(array $payload): void
     {

@@ -1,14 +1,18 @@
 import type {
   ConversationRow,
   ConversationSender,
+  GuestMessageChannel,
   GuestMessageDelivery,
   HostsAnswer,
   TheirWords,
 } from '@soirely/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  answerNoticeAlternatives,
+  conversationContact,
   conversationInitials,
   conversationSenders,
+  conversationTriage,
   guestConversationSummary,
   matchEmailHint,
   moveSenderHint,
@@ -16,6 +20,92 @@ import {
   personRowWords,
   withDayLines,
 } from './guestConversations.ts';
+
+describe('answerNoticeAlternatives', () => {
+  const noReach = {
+    toldByEmail: 0,
+    toldByTexts: 0,
+    toldByWhatsApp: 0,
+    textsWaiting: 0,
+    textsHeld: 0,
+    whatsAppWaiting: 0,
+    whatsAppHeld: 0,
+  };
+
+  it.each([
+    {
+      name: 'offers SMS when WhatsApp is held for credits',
+      sms: { toldByTexts: 1 },
+      whatsapp: { toldByWhatsApp: 1, whatsAppHeld: 1 },
+      alternatives: ['sms'],
+    },
+    {
+      name: 'omits SMS during quiet hours',
+      sms: { toldByTexts: 1, textsWaiting: 1 },
+      whatsapp: { toldByWhatsApp: 1 },
+      alternatives: ['whatsapp'],
+    },
+    {
+      name: 'omits WhatsApp when its check reaches nobody',
+      sms: { toldByTexts: 1 },
+      whatsapp: {},
+      alternatives: ['sms'],
+    },
+    {
+      name: 'returns an empty list when neither remaining channel can send',
+      sms: { toldByTexts: 1, textsHeld: 1 },
+      whatsapp: { toldByWhatsApp: 1, whatsAppWaiting: 1 },
+      alternatives: [],
+    },
+  ])('$name', async ({ sms, whatsapp, alternatives }) => {
+    const reach = { email: { toldByEmail: 1 }, sms, whatsapp };
+    const check = vi.fn(async (channel: GuestMessageChannel) => ({
+      ...noReach,
+      ...reach[channel],
+    }));
+
+    await expect(answerNoticeAlternatives(['email'], check)).resolves.toEqual(alternatives);
+    expect(check.mock.calls).toEqual([['sms'], ['whatsapp']]);
+  });
+});
+
+describe('conversationContact', () => {
+  it('formats the phone number supplied when the guest has no email', () => {
+    expect(conversationContact('+525512345678')).toBe('+52 55 1234 5678');
+  });
+
+  it('preserves the email and leaves a redacted contact absent', () => {
+    expect(conversationContact('marta@example.test')).toBe('marta@example.test');
+    expect(conversationContact(undefined)).toBeNull();
+  });
+});
+
+describe('conversationTriage', () => {
+  const done = { by: 'Folake', at: '2026-11-04T00:15:00Z' };
+
+  it('hides both actions for an answered guest even with a stale list or a manual mark', () => {
+    expect(conversationTriage({ kind: 'guest', triage: null, done: null }, true)).toBeNull();
+    expect(conversationTriage({ kind: 'guest', triage: null, done }, false)).toBeNull();
+  });
+
+  it('uses the action from the detail when the list has yet to catch up', () => {
+    expect(conversationTriage({ kind: 'guest', triage: 'markDone', done }, false)).toBe('markDone');
+    expect(conversationTriage({ kind: 'guest', triage: 'markWaiting', done: null }, true)).toBe(
+      'markWaiting',
+    );
+  });
+
+  it('falls back to the manual mark for unmatched senders', () => {
+    expect(conversationTriage({ kind: 'sender', done: null }, false)).toBe('markDone');
+    expect(conversationTriage({ kind: 'sender', done }, true)).toBe('markWaiting');
+  });
+
+  it('uses list state for older guest detail without triage', () => {
+    expect(conversationTriage({ kind: 'guest', done: null }, false)).toBeNull();
+    expect(conversationTriage({ kind: 'guest', done: null }, true)).toBe('markDone');
+    expect(conversationTriage({ kind: 'guest', done }, false)).toBe('markWaiting');
+  });
+});
 
 const words: Record<string, string> = {
   'eventMessages.email': 'Email',

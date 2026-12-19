@@ -46,13 +46,13 @@ type RowState = (typeof ROW_STATES)[number];
 type OrganiserState = (typeof ORGANISER_STATES)[number];
 
 const DAY: EventDay = {
-  startDay: '2026-11-28',
+  startDay: '2026-11-07',
   timeZone: 'Europe/London',
   finished: false,
   calledOff: false,
 };
 
-const TONIGHT = new Date('2026-11-28T18:40:00Z');
+const TONIGHT = new Date('2026-11-07T18:40:00Z');
 
 const ORGANISER_DAY: EventDay = {
   startDay: '2026-11-05',
@@ -111,7 +111,7 @@ const ADA: Sample = {
   opens: 'picked-grill',
 };
 
-const DAY_BEFORE = new Date('2026-11-27T23:59:00Z');
+const DAY_BEFORE = new Date('2026-11-06T23:59:00Z');
 
 const FUNMI: Sample = {
   ...GBENGA,
@@ -136,12 +136,12 @@ const SAMPLES: Record<RowState, Sample> = {
     stationState: 'noCourse',
   },
   answering: { ...GBENGA, answering: true },
-  offline: { ...GBENGA, lastRead: new Date('2026-11-28T18:38:00Z') },
-  past_midnight: { ...GBENGA, now: new Date('2026-11-29T00:30:00Z') },
+  offline: { ...GBENGA, lastRead: new Date('2026-11-07T18:38:00Z') },
+  past_midnight: { ...GBENGA, now: new Date('2026-11-08T00:30:00Z') },
   last_pick: ADA,
   pick: { ...ADA, where: { ...ADA.where, lastPick: null }, opens: 'none' },
   day_before: { ...GBENGA, now: DAY_BEFORE },
-  finished: { ...GBENGA, now: new Date('2026-11-29T01:10:00Z'), finished: true },
+  finished: { ...GBENGA, now: new Date('2026-11-08T01:10:00Z'), finished: true },
   floor: { ...FUNMI, rostered: true },
   view: { ...ADA, role: 'Can view', who: 'Ngozi Obi' },
   floor_alone: FUNMI,

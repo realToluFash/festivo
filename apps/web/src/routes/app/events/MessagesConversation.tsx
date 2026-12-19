@@ -8,9 +8,12 @@ import {
   type PickableGuest,
 } from '@soirely/api-client';
 import {
+  answerNoticeAlternatives,
   answerNoticeRefusal,
+  conversationContact,
   type ConversationSenderChoice,
   conversationSenders,
+  conversationTriage,
   DELIVERY_STATE_KEY,
   dayLineWords,
   doneBeforeTap,
@@ -56,6 +59,8 @@ import {
 
 type Load =
   { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; conversation: Conversation };
+
+const INBOUND_GLYPH = { email: 'mail', sms: 'sms', whatsapp: 'whatsApp', page: 'page' } as const;
 
 export interface ConversationDesk {
   eventId: string;
@@ -147,8 +152,9 @@ export function ConversationPane({
     );
 
   const conversation = load.conversation;
+  const contactLine = conversationContact(conversation.address);
   const initials = initialsOf(conversation.name ?? null);
-  const done = conversation.done != null;
+  const triage = conversationTriage(conversation, waiting);
 
   const { choices: senders, latestId } = conversationSenders(
     conversation,
@@ -175,7 +181,7 @@ export function ConversationPane({
       </button>
     ) : null;
 
-  const action = !desk.manage ? null : done ? (
+  const action = !desk.manage ? null : triage === 'markWaiting' ? (
     <button
       type="button"
       className="desk-text"
@@ -185,7 +191,7 @@ export function ConversationPane({
     >
       {t('eventMessages.markAsWaiting')}
     </button>
-  ) : waiting ? (
+  ) : triage === 'markDone' ? (
     <button
       type="button"
       className="desk-text"
@@ -221,7 +227,7 @@ export function ConversationPane({
           </span>
         }
         title={name}
-        line={sender ? t('eventMessages.notMatched') : (movedLine ?? conversation.address ?? '')}
+        line={sender ? t('eventMessages.notMatched') : (movedLine ?? contactLine ?? '')}
       >
         {change}
         {action}
@@ -405,7 +411,7 @@ function Item({
       <>
         {line}
         <li className="mg-system" data-newest={item.id}>
-          <Glyph name="sms" size={15} weight={2.1} />
+          <Glyph name={item.kind === 'started' ? 'sms' : 'slash'} size={15} weight={2.1} />
           <p>
             {t(
               item.kind === 'started'
@@ -430,6 +436,7 @@ function Item({
           <p className="mg-bubble is-guest">{item.text}</p>
           <p className="mg-meta">
             <span className="mg-bit">
+              <Glyph name={INBOUND_GLYPH[item.channel]} size={14} weight={2} />
               {[channelWord(item.channel, t), time].filter(Boolean).join(' · ')}
             </span>
             {item.attachmentsDropped > 0 && (
@@ -481,9 +488,15 @@ function Item({
           <p>{item.text}</p>
         </div>
         <p className="mg-meta is-end">
-          <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+          <span className="mg-bit">{t('eventMessages.onGuestPage')}</span>
           <span aria-hidden="true">·</span>
           <span className="mg-bit">{`${item.sentBy} · ${time}`}</span>
+          {item.deliveries.length === 0 && pageLine != null && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="mg-bit">{pageLine}</span>
+            </>
+          )}
         </p>
         {item.deliveries.map((delivery) => (
           <p key={`${delivery.channel}${delivery.at ?? ''}`} className="mg-meta is-end">
@@ -500,7 +513,9 @@ function Item({
             </span>
           </p>
         ))}
-        {pageLine != null && <p className="mg-meta is-end">{pageLine}</p>}
+        {item.deliveries.length > 0 && pageLine != null && (
+          <p className="mg-meta is-end">{pageLine}</p>
+        )}
       </li>
     </>
   );
@@ -538,13 +553,6 @@ function deliveryWords(
 }
 
 type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'checked'; check: AnswerCheck };
-
-const NOTICE_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
-const TOLD_COUNT = {
-  email: 'toldByEmail',
-  sms: 'toldByTexts',
-  whatsapp: 'toldByWhatsApp',
-} as const;
 
 /** The answer box: the line that says how Soirely tells them, what the notice costs, why a channel can't carry it, and Send. */
 function AnswerBox({
@@ -584,6 +592,7 @@ function AnswerBox({
       (found) => {
         if (!current) return;
         setCheck({ kind: 'checked', check: found });
+        setAlternatives(null);
         if (
           found.textsHeld === 0 &&
           found.whatsAppHeld === 0 &&
@@ -591,23 +600,11 @@ function AnswerBox({
         )
           return;
 
-        const remaining = NOTICE_CHANNELS.filter((channel) => !found.channels.includes(channel));
-        if (remaining.length === 0) {
-          setAlternatives([]);
-          return;
-        }
-
-        api.answerCheck(eventId, guestId, remaining).then(
-          (other) => {
-            if (current)
-              setAlternatives(
-                remaining.filter(
-                  (channel) =>
-                    other[TOLD_COUNT[channel]] > 0 &&
-                    (channel !== 'sms' || other.textsWaiting + other.textsHeld === 0) &&
-                    (channel !== 'whatsapp' || other.whatsAppWaiting + other.whatsAppHeld === 0),
-                ),
-              );
+        answerNoticeAlternatives(found.channels, (channel) =>
+          api.answerCheck(eventId, guestId, [channel]),
+        ).then(
+          (available) => {
+            if (current) setAlternatives(available);
           },
           () => {},
         );
@@ -802,7 +799,7 @@ function AnswerBox({
         </p>
       )}
       {!off && held && checked != null && (
-        <>
+        <div className="mg-answer-wait">
           <p className="mg-answer-waits">
             <Glyph name="clock" size={15} weight={2.2} />
             {checked.whatsAppHeld > 0
@@ -817,7 +814,7 @@ function AnswerBox({
           />
           {alternatives != null && alternatives.length > 0 && (
             <div className="mg-answer-others">
-              <p>{t('eventMessages.tellNowBy')}</p>
+              <p>{t('eventMessages.orTellNowBy')}</p>
               {alternatives.map((channel) => (
                 <button
                   key={channel}
@@ -830,7 +827,7 @@ function AnswerBox({
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
       {failed != null && (
         <MessagesFailureAlert className="mg-answer-failed">{failed}</MessagesFailureAlert>

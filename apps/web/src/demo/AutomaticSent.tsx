@@ -20,20 +20,22 @@ import type { BeforeSentKey, Unreached } from './messages.ts';
 
 const byName = (a: Unreached, b: Unreached): number => a.name.localeCompare(b.name, 'en');
 
-/** A day's automatic send, opened (sc-3974, #108088): a sent record with no body and no composer, its reach and every guest's delivery by name (pm, 29 Nov, on #108146); `both` when it went by email and by SMS (sc-112821); `before` for a day's Before you come (sc-4329), listed with sc-3966's Filter and actions (sc-159881). */
+/** A day's automatic send, opened (sc-3974, #108088): a sent record with no body and no composer, its reach and every guest's delivery by name (pm, 29 Nov, on #108146); `both` when it went by email and by SMS (sc-112821), `whatsApp` by WhatsApp too (sc-181859); `before` for a day's Before you come (sc-4329), listed with sc-3966's Filter and actions (sc-159881). */
 export function AutomaticSent({
   loading = false,
   both = false,
+  whatsApp = false,
   before,
   state = null,
 }: {
   loading?: boolean;
   both?: boolean;
+  whatsApp?: boolean;
   before?: BeforeSentKey | undefined;
   state?: MessagesState | null;
 }) {
   const { inbox, to } = useInbox();
-  const sent = autoSendOf({ autoBoth: both, autoBefore: before });
+  const sent = autoSendOf({ autoBoth: both, autoWhatsApp: whatsApp, autoBefore: before });
   const who = before == null ? null : whoOf(inbox, 'before', 'auto', to.book.groups);
   const reach = who?.reach ?? sent.reach;
   const groups = [

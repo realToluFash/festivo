@@ -6,6 +6,7 @@ import {
   holds,
   holdSpecs,
   proxyConfig,
+  readsMode,
   startProxy,
   UsageError,
 } from './qa-slow-proxy.mjs';
@@ -114,6 +115,16 @@ describe('the modes a running proxy accepts', () => {
   });
 });
 
+describe('the rereads a running proxy fails', () => {
+  it('reads off, drop and status:<code>, and nothing else', () => {
+    expect(readsMode('off')).toBeNull();
+    expect(readsMode('drop')).toEqual({ drop: true });
+    expect(readsMode('status:503')).toEqual({ status: 503 });
+    expect(readsMode('status:600')).toBeUndefined();
+    expect(readsMode('delay:100')).toBeUndefined();
+  });
+});
+
 describe('the holds a running proxy queues', () => {
   it('reads <ms>, pre<ms> and drop, comma-separated, and nothing else', () => {
     expect(holdSpecs('')).toEqual([]);
@@ -123,6 +134,12 @@ describe('the holds a running proxy queues', () => {
       { drop: true },
     ]);
     expect(holdSpecs('0')).toEqual([{ answer: 0 }]);
+    expect(holdSpecs('held,drop,status:503')).toEqual([
+      { held: true },
+      { drop: true },
+      { status: 503 },
+    ]);
+    expect(holdSpecs('status:600')).toBeUndefined();
     expect(holdSpecs('soon')).toBeUndefined();
     expect(holdSpecs('pre')).toBeUndefined();
     expect(holdSpecs('30000,')).toBeUndefined();
@@ -314,6 +331,88 @@ describe('forwarding through the proxy', () => {
     expect(reached.length).toBe(before + 1);
   });
 
+  it('holds a held answer until released, while failing the rereads it was told to', async () => {
+    const reached = [];
+    const api = createServer((req, res) => {
+      reached.push(`${req.method} ${req.url}`);
+      res.writeHead(req.method === 'DELETE' ? 204 : 200);
+      res.end();
+    });
+    await new Promise((done) => api.listen(0, '127.0.0.1', done));
+    servers.push(api);
+    const countdown = /^\/api\/events\/[^/]+\/messages\/[^/]+\/countdown$/;
+    const proxy = await startProxy({
+      target: `http://127.0.0.1:${api.address().port}`,
+      delay: 0,
+      pattern: countdown,
+      method: 'DELETE',
+    });
+    servers.push(proxy);
+    const base = `http://127.0.0.1:${proxy.address().port}`;
+    expect((await fetch(`${base}/__qa/holds/held`)).status).toBe(200);
+    expect((await fetch(`${base}/__qa/reads/status:503`)).status).toBe(200);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(200);
+
+    let answered = false;
+    const cancel = fetch(`${base}/api/events/ev1/messages/m1/countdown`, {
+      method: 'DELETE',
+    }).then((answer) => {
+      answered = true;
+      return answer;
+    });
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(503);
+    expect((await fetch(`${base}/api/events/ev1/conversations/c1`)).status).toBe(503);
+    expect((await fetch(`${base}/api/events/ev1`)).status).toBe(200);
+    await fetch(`${base}/__qa/sleep/300`);
+    expect(reached).toContain('DELETE /api/events/ev1/messages/m1/countdown');
+    expect(answered).toBe(false);
+
+    expect((await fetch(`${base}/__qa/reads/off`)).status).toBe(200);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(200);
+    expect((await fetch(`${base}/__qa/release`)).status).toBe(200);
+    expect((await cancel).status).toBe(204);
+    expect((await fetch(`${base}/__qa/reads/later`)).status).toBe(400);
+  });
+
+  it('fails the rereads only while a dropped request is still open', async () => {
+    const base = await stack(0, 'GET');
+    await fetch(`${base}/__qa/holds/drop`);
+    await fetch(`${base}/__qa/reads/status:503`);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(201);
+    const dropped = new AbortController();
+    const cancel = fetch(`${base}/api/events/ev1/guests`, { signal: dropped.signal }).catch(
+      () => undefined,
+    );
+    await fetch(`${base}/__qa/sleep/100`);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(503);
+    dropped.abort();
+    await cancel;
+    await fetch(`${base}/__qa/sleep/100`);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(201);
+  });
+
+  it('answers a queued status itself, once, then forwards', async () => {
+    const base = await stack(0, 'GET');
+    await fetch(`${base}/__qa/holds/status:503`);
+    const refused = await fetch(`${base}/api/events/ev1/guests`);
+    expect(refused.status).toBe(503);
+    expect(refused.headers.get('x-api')).toBeNull();
+    expect((await fetch(`${base}/api/events/ev1/guests`)).status).toBe(201);
+  });
+
+  it('puts everything back on reset, releasing what it held', async () => {
+    const base = await stack(0, 'GET');
+    await fetch(`${base}/__qa/holds/held,status:500`);
+    await fetch(`${base}/__qa/mode/status:500`);
+    await fetch(`${base}/__qa/reads/drop`);
+    const held = fetch(`${base}/api/events/ev1/guests`);
+    await fetch(`${base}/__qa/sleep/200`);
+    expect((await fetch(`${base}/__qa/reset`)).status).toBe(200);
+    expect((await held).status).toBe(201);
+    expect((await fetch(`${base}/api/events/ev1/guests`)).status).toBe(201);
+    expect((await fetch(`${base}/api/events/ev1/messages`)).status).toBe(201);
+  });
+
   it('clears the queue on an empty list and refuses a hold it cannot read', async () => {
     const base = await stack(0, 'GET');
     await fetch(`${base}/__qa/holds/drop`);
@@ -336,5 +435,32 @@ describe('forwarding through the proxy', () => {
     servers.push(proxy);
     const answer = await fetch(`http://127.0.0.1:${proxy.address().port}/api/health`);
     expect(answer.status).toBe(502);
+  });
+});
+
+describe('the modes a check switches the whole API by', () => {
+  it('switches a running proxy by /__qa/mode and drops a request when offline', async () => {
+    const api = createServer((_, res) => res.end('api'));
+    await new Promise((ok) => api.listen(0, '127.0.0.1', ok));
+    const proxy = await startProxy({
+      target: `http://127.0.0.1:${api.address().port}`,
+      delay: 0,
+      pattern: /^\/api\//,
+      method: '*',
+    });
+    const base = `http://127.0.0.1:${proxy.address().port}`;
+    try {
+      expect(await (await fetch(`${base}/api/x`)).text()).toBe('api');
+      await fetch(`${base}/__qa/mode/status:500`);
+      expect((await fetch(`${base}/api/x`)).status).toBe(500);
+      await fetch(`${base}/__qa/mode/drop`);
+      await expect(fetch(`${base}/api/x`)).rejects.toThrow();
+      await fetch(`${base}/__qa/mode/off`);
+      expect(await (await fetch(`${base}/api/x`)).text()).toBe('api');
+      expect((await fetch(`${base}/__qa/mode/sideways`)).status).toBe(400);
+    } finally {
+      proxy.close();
+      api.close();
+    }
   });
 });

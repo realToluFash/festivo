@@ -1,5 +1,6 @@
 import type { BillingPlan, Membership, Plan } from '@soirely/api-client';
 import {
+  formatLongDate,
   askNotSentLine,
   askPress,
   ownerAskPress,
@@ -121,13 +122,14 @@ export function PlanWallAction({
 
     if (plan.plan === 'solo' && target === 'agency') {
       if (onBilling != null && plan.scheduled?.plan === 'free') {
-        const date = new Intl.DateTimeFormat(dateLocale(), {
-          dateStyle: 'long',
-          timeZone: plan.timeZone,
-        }).format(new Date(plan.periodEnd ?? plan.scheduled.at));
+        const date = formatLongDate(
+          plan.periodEnd ?? plan.scheduled.at,
+          dateLocale(),
+          plan.timeZone,
+        );
 
         return (
-          <div className="lr-plan">
+          <div className="lr-plan is-stacked">
             {planLine}
             <p className="desk-line">
               {t('planAndBilling.compare.moving', { plan: planName('free', t), date })}

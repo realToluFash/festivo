@@ -273,3 +273,69 @@ describe('what the automatic messages will take (sc-5937)', () => {
     expect(beforeView(t, { ...BEFORE, textsCredits: 0 }, 'en', true).texts?.credits).toBeNull();
   });
 });
+
+describe('Reminders to answer by WhatsApp, its own switch (sc-181859)', () => {
+  it('puts its own figure beside its own switch, apart from SMS’s', () => {
+    const view = rowView(t, { ...ROW, textsCredits: 256, whatsAppCredits: 12 }, 'en', true);
+    expect(view.whatsApp).toMatchObject({
+      name: 'Also by WhatsApp',
+      on: false,
+      credits: 'About 12 credits',
+      note: null,
+      canTurnOn: true,
+      hint: 'About 12 credits',
+    });
+    expect(view.texts?.credits).toBe('About 256 credits');
+  });
+
+  it('shows no figure at a calculated zero, and can still be turned on', () => {
+    expect(rowView(t, { ...ROW, whatsAppCredits: 0 }, 'en', true).whatsApp).toMatchObject({
+      credits: null,
+      note: null,
+      canTurnOn: true,
+    });
+  });
+
+  it('says the cost is being worked out, or unavailable, in the figure’s place, and then cannot be turned on', () => {
+    expect(
+      rowView(t, { ...ROW, whatsAppCredits: 12 }, 'en', true, true, true).whatsApp,
+    ).toMatchObject({ credits: null, note: 'Working out the cost…', canTurnOn: false });
+    expect(rowView(t, ROW, 'en', true).whatsApp).toMatchObject({
+      credits: null,
+      note: 'Credit estimate unavailable.',
+      canTurnOn: false,
+    });
+    expect(rowView(t, { ...ROW, whatsApp: true }, 'en', false).whatsApp?.hint).toBe(
+      'Only someone who can change Messages can turn these on or off. Credit estimate unavailable.',
+    );
+  });
+
+  it('stays with the reminders off while a saved ask is due, with a notice for each day, or while it is on', () => {
+    const saved = rowView(
+      t,
+      {
+        ...ROW,
+        on: false,
+        whatsAppCredits: 2,
+        savedAsks: [
+          { date: '2026-12-05', count: 1 },
+          { date: '2026-12-08', count: 2 },
+        ],
+      },
+      'en-GB',
+      true,
+    );
+    expect(saved.texts).toBeNull();
+    expect(saved.whatsApp?.name).toBe('Also by WhatsApp');
+    expect(saved.savedAsks).toEqual([
+      'The reminder requested by 1 guest is still scheduled for Saturday 5 Dec.',
+      'The reminder requested by 2 guests is still scheduled for Tuesday 8 Dec.',
+    ]);
+    expect(rowView(t, { ...ROW, on: false, whatsApp: true }, 'en', true).whatsApp?.on).toBe(true);
+    expect(rowView(t, { ...ROW, on: false }, 'en', true).whatsApp).toBeNull();
+    expect(rowView(t, ROW, 'en', true, false).whatsApp).toBeNull();
+    expect(
+      rowView(t, { ...ROW, savedAsks: [{ date: '2026-12-05', count: 1 }] }, 'en', true).savedAsks,
+    ).toEqual([]);
+  });
+});

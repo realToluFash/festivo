@@ -26,6 +26,7 @@ use Psl\Type;
 use Psl\Vec;
 use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** The three budget entitlements against a test plan that lacks them, since no real plan does (sc-97). */
 final class BudgetEntitlementsTest extends ApiTestCase
@@ -102,6 +103,8 @@ final class BudgetEntitlementsTest extends ApiTestCase
         $this->plan(Plan::Free);
         $this->refusedForThePlan('GET', $this->budget('/margin'), null, 'margin');
         self::assertSame('solo', $this->last()['availableOn'] ?? null);
+        $translator = self::service(TranslatorInterface::class);
+        self::assertStringContainsString(Plan::Solo->label($translator, 'en'), Type\string()->coerce($this->last()['detail'] ?? null));
         [, $after] = $this->shareLink();
 
         self::assertSame(['confirmed' => '5571.77', 'potential' => '5571.77'], $withMargin['total'] ?? null);
@@ -153,6 +156,25 @@ final class BudgetEntitlementsTest extends ApiTestCase
         $this->refusedForThePlan('DELETE', $this->budget('/payments/' . $payment . '/paid'), null, 'vendors');
         $this->refusedForThePlan('POST', $this->vendors(), ['name' => 'After Hours', 'category' => 'flowers'], 'vendors');
         $this->refusedForThePlan('PUT', $this->paymentReminders(), ['days' => 7], 'vendors');
+    }
+
+    /** sc-189541 */
+    #[Test]
+    public function aMarginRefusalNamesSoloInTheReadersLanguage(): void
+    {
+        $this->plan(Plan::Free);
+        $worded = ['en' => 'Available on Solo.', 'es' => 'Disponible con el plan Solo.', 'fr' => 'Disponible avec le forfait Solo.', 'pt' => 'Disponível no plano Solo.'];
+
+        foreach ($worded as $locale => $detail) {
+            $answer = $this->as('GET', $this->budget('/margin'), locale: $locale);
+
+            self::assertSame(403, $this->statusCode(), $locale);
+            self::assertSame(
+                [ErrorCode::PlanRequired->type(), 'margin', 'solo', $detail],
+                [$answer['type'] ?? null, $answer['feature'] ?? null, $answer['availableOn'] ?? null, $answer['detail'] ?? null],
+                $locale,
+            );
+        }
     }
 
     #[Test]
@@ -294,13 +316,13 @@ final class BudgetEntitlementsTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(string $method, string $path, ?array $body = null): array
+    private function as(string $method, string $path, ?array $body = null, string $locale = 'en'): array
     {
         $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
-            'HTTP_ACCEPT_LANGUAGE' => 'en',
+            'HTTP_ACCEPT_LANGUAGE' => $locale,
         ], content: null === $body ? null : Json\encode($body));
 
         return $this->last();

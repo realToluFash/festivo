@@ -51,9 +51,11 @@ import {
   VenueFields,
   useEditGap,
 } from './EventEdits.tsx';
-import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows, currencyWords } from './EventsSample.ts';
+import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from './EventsSample.ts';
+import { currencyShown, zoneCityOf } from './readableLabels.ts';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
+import { zonesAtStart } from './startOffsets.ts';
 import { W, say, t } from './EventsWords.ts';
 import {
   FILLED,
@@ -136,7 +138,15 @@ export function NewEventScreen({
   );
   const [picking, setPicking] = useState<Picking | null>(null);
   const [list, setList] = useState<ListOpen | null>(
-    start === 'newZone' || start === 'newZoneVenue' ? 'zone' : null,
+    start === 'newZone' ||
+      start === 'newZoneVenue' ||
+      start === 'newLagosZone' ||
+      start === 'newNewYorkZone' ||
+      start === 'newNoStartZone'
+      ? 'zone'
+      : start === 'newLagosCurrency'
+        ? 'currency'
+        : null,
   );
   const [leaving, setLeaving] = useState(start === 'newLeave');
   const [said, setSaid] = useState<string | null>(null);
@@ -284,10 +294,11 @@ export function NewEventScreen({
     setStatus('creating');
   };
 
+  const city = zoneCityOf(typed.timeZone);
   const pickStart = (mode: 'date' | 'time') =>
     pick(
       {
-        title: say.timesIn(typed.timeZone),
+        title: city == null ? W.starts : say.timesIn(city),
         mode,
         field: typed.start.date === '' ? { date: '2027-03-13', time: '18:00' } : typed.start,
         take: (next) => {
@@ -312,7 +323,7 @@ export function NewEventScreen({
   const pickEnd = (mode: 'date' | 'time') =>
     pick(
       {
-        title: say.timesIn(typed.timeZone),
+        title: city == null ? W.ends : say.timesIn(city),
         mode,
         field:
           typed.end.date === ''
@@ -329,6 +340,12 @@ export function NewEventScreen({
       },
       setPicking,
     );
+  const pickedFirst = useRef(false);
+  useEffect(() => {
+    if (start !== 'newAden' || pickedFirst.current) return;
+    pickedFirst.current = true;
+    pickStart('time');
+  });
 
   const cancel = () => {
     if (busy) return;
@@ -380,6 +397,7 @@ export function NewEventScreen({
                     <ZoneChoices
                       zones={ZONES}
                       value={typed.timeZone}
+                      list={zonesAtStart(ZONE_LISTS.en, typed.start)}
                       onPick={(timeZone) => {
                         assistant?.touch('timeZone');
                         change({ timeZone });
@@ -541,7 +559,7 @@ export function NewEventScreen({
               assistant?.touch('timeZone');
               change({ timeZone });
               setServer({});
-              setSaid(say.zoneSet(timeZone));
+              setSaid(say.zoneSet(zoneCityOf(timeZone) ?? timeZone));
             }}
             down={false}
             nameError={shown.venueName ?? null}
@@ -567,12 +585,16 @@ export function NewEventScreen({
           <EventField
             label={W.timeZone}
             error={shown.timeZone ?? null}
-            help={say.timesIn(typed.timeZone)}
+            help={city == null ? undefined : say.timesIn(city)}
           >
             <SelectBox
               ref={zoneRef}
               label={W.timeZone}
-              value={heldZoneName(typed.timeZone, ZONE_LISTS.en)}
+              value={
+                city == null
+                  ? null
+                  : heldZoneName(typed.timeZone, zonesAtStart(ZONE_LISTS.en, typed.start))
+              }
               wrong={shown.timeZone != null}
               onPress={() => !busy && setList('zone')}
               testID="events.new.zone"
@@ -587,7 +609,7 @@ export function NewEventScreen({
             <SelectBox
               ref={currencyRef}
               label={W.currency}
-              value={typed.currency === '' ? null : currencyWords(typed.currency)}
+              value={currencyShown(typed.currency)}
               placeholder={W.currencyBlank}
               wrong={shown.currency != null}
               onPress={() => !busy && setList('currency')}

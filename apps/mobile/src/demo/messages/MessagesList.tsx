@@ -38,6 +38,7 @@ import { MessageGlyph } from './MessageMarks.tsx';
 import {
   type Messages,
   type RowId,
+  answeredOf,
   draftLine,
   isAway,
   ownRowTime,
@@ -49,12 +50,21 @@ import {
   sameOpen,
   sectionsOf,
 } from './MessagesModel.ts';
-import { NOW, PARKING, READER, SAMPLE_EVENT_ID, DAYS, AUTO_SENT } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
+import {
+  NOW,
+  PARKING,
+  READER,
+  SAMPLE_EVENT_ID,
+  DAYS,
+  AUTO_SENT,
+  WROTE_AGAIN,
+} from './MessagesSample.ts';
+import { W, say } from './MessagesWords.ts';
 import { STW } from './SoirelyStop.ts';
 import { addressesHidden, caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
+import { answerPreview, guestWhereWord } from './AnswerBits.ts';
 import { AW } from './AutomaticModel.ts';
 import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
@@ -181,7 +191,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
             : draftTitle(own.draft, own.thread),
       titleLines: 1,
       line: own == null ? '' : draftLine(own.draft, own.thread, locale),
-      time: ownRowTime(m, id.id, draft, locale),
+      time: ownRowTime(m, id.id, draft, locale, own?.thread ?? null),
       lead: <GroupTile />,
       tag,
     };
@@ -192,7 +202,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         ...(m.autoBefore == null
           ? {
               title: AUTO_SENT_TITLE,
-              line: autoSentLine(m.autoBoth === true),
+              line: autoSentLine(m.autoBoth ?? false),
               time: AUTO_SENT.row,
             }
           : {
@@ -249,9 +259,10 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   const guest = guestOf(m, id.key);
   const later = caseFor(m, id.key)?.extras?.find((one) => one.kind === 'later');
   const answer = m.answers[id.key];
+  const again = m.wroteAgain?.[id.key] == null ? undefined : WROTE_AGAIN[id.key];
   const tap = tapRowOf(m, id.key);
   const done = m.done.includes(id.key) || id.key === 'marta';
-  const where = guest.asked.where === 'page' ? W.onTheirPage : CHANNEL_WORD[guest.asked.where];
+  const where = guestWhereWord(guest.asked.where);
   const asked =
     id.key === 'marta'
       ? `${guest.asked.text} · ${say.doneByShort(READER)}`
@@ -278,10 +289,13 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     title: name,
     line:
       answer != null
-        ? say.where(W.onTheirPage, say.you(answer.text))
-        : (tap?.line ?? say.where(where, asked)),
+        ? answerPreview(answer)
+        : again != null
+          ? say.where(where, again)
+          : (tap?.line ?? say.where(where, asked)),
     time:
       answer?.time ??
+      (again != null ? NOW : undefined) ??
       tap?.time ??
       (later?.kind === 'later'
         ? later.time
@@ -292,7 +306,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
       <Avatar
         initials={initials}
         side={40}
-        tone={done ? 4 : 0}
+        tone={done || answeredOf(m, id.key) ? 4 : 0}
         glyph={initials === '' ? 'person' : undefined}
       />
     ),

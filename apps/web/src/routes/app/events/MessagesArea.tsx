@@ -175,6 +175,8 @@ import {
   beforeOf,
   remindersOf,
   shownOn,
+  whatsAppCanTurnOn,
+  whatsAppFigure,
 } from './automaticMessages.ts';
 import {
   type Field,
@@ -243,6 +245,7 @@ import {
   InviteCard,
   InviteInset,
   inviteRemindersOffer,
+  inviteRemindersWhatsApp,
   NoteBox,
 } from './MessagesInvite.tsx';
 import { TellSheet, UntoldBanner } from './TellGuests.tsx';
@@ -296,6 +299,7 @@ type Draft = {
   follows: { id: string; count: number } | null;
   subject?: string;
   channels?: GuestMessageChannel[];
+  fromFollowUpRefusal?: true;
   /** Back in the box after Cancel in its ten seconds, with nothing sent. */
   cancelled?: boolean;
   failure?: string | null;
@@ -441,28 +445,6 @@ export function MessagesArea({
   const [keysSaid, setKeysSaid] = useState('');
   const [stream, setStream] = useState<ReadonlyMap<string, MessageRead>>(() => new Map());
   const latestStream = useRef(stream);
-  const heard = useCallback((read: MessageRead | undefined, generation?: number) => {
-    if (read == null) return;
-    const was = latestStream.current;
-    const previous = was.get(read.message.id);
-    if (previous != null && previous.at > read.at) return;
-    if (generation != null) {
-      setFollowUpReads((current) => {
-        const refusedFollowUps = clearRestoredFollowUp(
-          current.refusedFollowUps,
-          read.message,
-          generation,
-        );
-        return refusedFollowUps === current.refusedFollowUps
-          ? current
-          : { ...current, refusedFollowUps };
-      });
-    }
-    if (previous?.at === read.at) return;
-    const next = new Map(was).set(read.message.id, read);
-    latestStream.current = next;
-    setStream(next);
-  }, []);
   const [pane, setPane] = useState<Pane>(() => {
     const guest = new URLSearchParams(search).get('guest');
     if (guest) return { kind: 'conversation', key: `guest:${guest}` };
@@ -530,6 +512,7 @@ export function MessagesArea({
   const [card, setCard] = useState<CardLoad>({ kind: 'loading' });
   const [asking, setAsking] = useState<Asking | null>(null);
   const switching = useRef(false);
+  const [whatsAppWorking, setWhatsAppWorking] = useState(false);
   const sent = useRef<Sent | null>(null);
   const [lastFollowUp, setLastFollowUp] = useState<Sent | null>(null);
   const sentNew = useRef(new Map<string, Sent>());
@@ -731,16 +714,22 @@ export function MessagesArea({
     if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  function switchRow(key: Asking | 'remindersTexts' | 'beforeYouComeTexts', on: boolean): void {
+  function switchRow(
+    key: Asking | 'remindersTexts' | 'remindersWhatsApp' | 'beforeYouComeTexts',
+    on: boolean,
+  ): void {
     switching.current = true;
+    if (key === 'remindersWhatsApp') setWhatsAppWorking(true);
     const call =
       key === 'reminders'
         ? api.switchAnswerReminders(event.id, on)
         : key === 'remindersTexts'
           ? api.switchAnswerReminderTexts(event.id, on)
-          : key === 'beforeYouCome'
-            ? api.switchBeforeYouCome(event.id, on)
-            : api.switchBeforeYouComeTexts(event.id, on);
+          : key === 'remindersWhatsApp'
+            ? api.switchAnswerReminderWhatsApp(event.id, on)
+            : key === 'beforeYouCome'
+              ? api.switchBeforeYouCome(event.id, on)
+              : api.switchBeforeYouComeTexts(event.id, on);
     call
       .then(
         (shown) => {
@@ -752,9 +741,11 @@ export function MessagesArea({
               ? [t('eventMessages.automatic.reminders'), reminders != null && shownOn(reminders)]
               : key === 'remindersTexts'
                 ? [t('eventMessages.automatic.remindersTexts'), reminders?.texts === true]
-                : key === 'beforeYouCome'
-                  ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
-                  : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
+                : key === 'remindersWhatsApp'
+                  ? [t('eventMessages.automatic.remindersWhatsApp'), reminders?.whatsApp === true]
+                  : key === 'beforeYouCome'
+                    ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
+                    : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
           say(
             nowOn
               ? t('eventMessages.automatic.isOn', { name })
@@ -765,8 +756,15 @@ export function MessagesArea({
       )
       .finally(() => {
         switching.current = false;
+        setWhatsAppWorking(false);
         focus(`switch:${key}`);
       });
+  }
+
+  function pressWhatsApp(row: AutomaticMessageRow): void {
+    if (!manage || switching.current) return;
+    if (row.whatsApp !== true && !whatsAppCanTurnOn(whatsAppFigure(row, whatsAppWorking))) return;
+    switchRow('remindersWhatsApp', row.whatsApp !== true);
   }
 
   function pressRow(row: AutomaticMessageRow | BeforeYouComeRow): void {
@@ -802,6 +800,43 @@ export function MessagesArea({
   useLayoutEffect(() => {
     visible.current = automatic ? null : pane;
   }, [automatic, pane]);
+
+  const heard = useCallback(
+    (read: MessageRead | undefined, generation?: number) => {
+      if (read == null) return;
+      const was = latestStream.current;
+      const previous = was.get(read.message.id);
+      if (previous != null && previous.at > read.at) return;
+      if (generation != null) {
+        const active = document.activeElement;
+        const current = visible.current;
+        if (
+          current?.kind === 'compose' &&
+          current.follows?.id === read.message.id &&
+          active != null &&
+          active === root.current?.querySelector('[data-focus="follow-refused"]') &&
+          clearRestoredFollowUp(refusedFollowUps, read.message, generation) !== refusedFollowUps
+        )
+          focus('body', { stay: true });
+
+        setFollowUpReads((current) => {
+          const remaining = clearRestoredFollowUp(
+            current.refusedFollowUps,
+            read.message,
+            generation,
+          );
+          return remaining === current.refusedFollowUps
+            ? current
+            : { ...current, refusedFollowUps: remaining };
+        });
+      }
+      if (previous?.at === read.at) return;
+      const next = new Map(was).set(read.message.id, read);
+      latestStream.current = next;
+      setStream(next);
+    },
+    [focus, refusedFollowUps, root, visible],
+  );
 
   function retryFollowUp(failed: FailedFollowUp): void {
     if (retrying.current.has(failed.key)) return;
@@ -1211,6 +1246,8 @@ export function MessagesArea({
         }}
         onFollowRefused={(body, words, channels) => {
           if (follows == null) return;
+          const kept = { ...first, body, channels, fromFollowUpRefusal: true } as const;
+          restored.current.set(follows, kept);
           setFollowUpReads((was) => ({
             ask: was.ask + 1,
             refusedFollowUps: new Map(was.refusedFollowUps).set(follows, {
@@ -1220,7 +1257,7 @@ export function MessagesArea({
             }),
           }));
           if (isOpen()) {
-            setPane((was) => (was === first ? { ...first, body, channels } : was));
+            setPane((was) => (was === first ? kept : was));
             focus('follow-refused');
           }
         }}
@@ -1254,8 +1291,9 @@ export function MessagesArea({
           }
           say(t('eventMessages.sendingIn', { count: 10 }));
           heard(draft.known);
+          if (follows != null && (isOpen() || restored.current.get(follows) === first))
+            restored.current.delete(follows);
           if (isOpen()) {
-            if (follows != null) restored.current.delete(follows);
             setPane(
               follows == null
                 ? { kind: 'message', id: draft.id }
@@ -1275,8 +1313,9 @@ export function MessagesArea({
             }),
           );
           heard(known);
+          if (follows != null && (isOpen() || restored.current.get(follows) === first))
+            restored.current.delete(follows);
           if (isOpen()) {
-            if (follows != null) restored.current.delete(follows);
             setPane(
               follows == null
                 ? { kind: 'message', id }
@@ -1398,6 +1437,7 @@ export function MessagesArea({
             <Rows
               eventId={event.id}
               timeZone={event.timeZone}
+              focus={focus}
               conversations={conversations}
               people={personList}
               manyRows={manyRows}
@@ -1444,6 +1484,8 @@ export function MessagesArea({
               asking={asking}
               onPress={pressRow}
               onPressTexts={pressTexts}
+              onPressWhatsApp={pressWhatsApp}
+              whatsAppWorking={whatsAppWorking}
               onKeep={() => {
                 if (asking != null) focus(`switch:${asking}`);
                 setAsking(null);
@@ -2092,6 +2134,7 @@ type DraftRow = {
 function Rows({
   eventId,
   timeZone,
+  focus,
   conversations,
   people,
   manyRows,
@@ -2105,6 +2148,7 @@ function Rows({
 }: {
   eventId: string;
   timeZone: string;
+  focus: ReturnType<typeof useDeskFocus>['focus'];
   conversations: readonly Conversation[];
   people: readonly PersonRow[];
   manyRows: ReadonlyMap<string, MessageConversationRow>;
@@ -2118,6 +2162,21 @@ function Rows({
 }) {
   const { t } = useTranslation();
   const now = useServerNow();
+  const removedFocus = useRef<string | null>(null);
+  const trackRow = useCallback((button: HTMLButtonElement | null) => {
+    if (button == null) return;
+    return () => {
+      if (button === document.activeElement) removedFocus.current = button.dataset.focus ?? null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const key = removedFocus.current;
+    removedFocus.current = null;
+    if (key != null && document.activeElement === document.body)
+      focus(key, { stay: true, onlyIfBodyFocused: true });
+  });
+
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) =>
     conversationSection(one, manyRows.get(`message:${one.id}`));
@@ -2234,18 +2293,19 @@ function Rows({
     const inboxRow = manyRows.get(`message:${conversation.id}`);
     const missedChange =
       sectionOf(conversation) === 'needs' ? changeNotReached(conversation, inboxRow) : 0;
-    const reachTag =
-      missedChange > 0 ? t('eventMessages.who.notReached', { count: missedChange }) : null;
     const missed = inboxRow?.notReached ?? 0;
-    const tag =
-      ended?.tag ??
-      (missed > 0 && reachTag == null
-        ? ({ kind: 'notyet', word: t('eventMessages.notReachedTag', { count: missed }) } as const)
-        : null);
+    const reachTag =
+      missedChange > 0
+        ? t('eventMessages.who.notReached', { count: missedChange })
+        : ended?.tag == null && missed > 0
+          ? t('eventMessages.notReachedTag', { count: missed })
+          : null;
+    const tag = ended?.tag;
 
     return (
       <li key={conversation.id}>
         <button
+          ref={trackRow}
           type="button"
           className={on ? 'mg-row is-on' : 'mg-row'}
           aria-label={[title, line, when, tag?.word, reachTag]
@@ -2516,11 +2576,19 @@ function MiniComposer({
   );
 }
 
-function FollowLine({ count, nobodyId }: { count: number; nobodyId?: string | undefined }) {
+function FollowLine({
+  count,
+  id,
+  nobodyId,
+}: {
+  count: number;
+  id?: string | undefined;
+  nobodyId?: string | undefined;
+}) {
   const { t } = useTranslation();
 
   return (
-    <p className="mg-follow-line" id={nobodyId}>
+    <p className="mg-follow-line" id={nobodyId ?? id}>
       <Glyph name="group" size={15} weight={2.1} />
       {nobodyId == null
         ? t('eventMessages.followLine', { count })
@@ -2655,6 +2723,7 @@ function ComposePane({
   const chip = useRef<HTMLButtonElement>(null);
   const field = useRef<FieldHandle>(null);
   const ids = useId();
+  const followCountId = first.fromFollowUpRefusal === true ? `${ids}-follow-count` : undefined;
   const off = desk.whyOff != null;
   const now = useServerNow();
   const sending = step.kind === 'sending' || later?.busy === true;
@@ -3270,7 +3339,11 @@ function ComposePane({
           wire={message}
           editable={step.kind === 'write' && !off}
           invalid={wrong.message != null}
-          describedBy={wrong.message == null ? desk.whyOff : `${ids}-message`}
+          describedBy={
+            [wrong.message == null ? desk.whyOff : `${ids}-message`, followCountId]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
           onChange={(wire) => {
             setMessage(wire);
             if (!hasMessageWords('', wire)) setFailure(null);
@@ -3351,7 +3424,9 @@ function ComposePane({
             <span>{previewOff}</span>
           </p>
         )}
-        {first.follows != null && <FollowLine count={followCount ?? first.follows.count} />}
+        {first.follows != null && (
+          <FollowLine count={followCount ?? first.follows.count} id={followCountId} />
+        )}
       </form>
       {readOnly.dialog}
     </div>
@@ -3379,6 +3454,7 @@ function InviteCompose({
   const [pressed, setPressed] = useState(false);
   const [again, setAgain] = useState(false);
   const [remindersTicked, setRemindersTicked] = useState(false);
+  const [whatsAppTicked, setWhatsAppTicked] = useState(false);
   const [toOpen, setToOpen] = useState(first.openTo);
   const [choosing, setChoosing] = useState(false);
   const [whoWrong, setWhoWrong] = useState<string | null>(null);
@@ -3575,6 +3651,7 @@ function InviteCompose({
     setStopRefusals(0);
     setCancelled(false);
     setRemindersTicked(false);
+    setWhatsAppTicked(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
     count(channels, again, () => desk.focus('check'));
@@ -3595,6 +3672,9 @@ function InviteCompose({
       ...(check.rates == null ? {} : { rates: check.rates }),
       ...(remindersTicked && inviteRemindersOffer(check, channels) != null
         ? { remindersBySms: true }
+        : {}),
+      ...(whatsAppTicked && inviteRemindersWhatsApp(check, channels)?.on === false
+        ? { remindersByWhatsApp: true }
         : {}),
     };
     const request = requestKey(input);
@@ -3812,6 +3892,8 @@ function InviteCompose({
             untold={(one) => untoldWords(one, t)}
             ticked={remindersTicked}
             onTick={setRemindersTicked}
+            whatsAppTicked={whatsAppTicked}
+            onWhatsAppTick={setWhatsAppTicked}
             onAgain={(next) => {
               setAgain(next);
               count(channels, next);
@@ -6501,7 +6583,10 @@ function ReachedList({
                           )}
                           {pageSeen != null && (
                             <li>
+                              <DeliveryMark kind={seenAt == null ? 'none' : 'delivered'} />
                               <span>
+                                <strong>{t('guestList.conversationTheirPage')}</strong>
+                                {' · '}
                                 {seenAt == null
                                   ? t('eventMessages.pageNotSeen')
                                   : t('eventMessages.pageSeenAt', {

@@ -272,6 +272,8 @@ export interface GuestMessageCheck {
   reminders?: number | null;
   /** An invitation's Also send Reminders to answer by SMS while that is off (sc-163997): what ticking it would add, and how many of those guests have no email address; null for no checkbox. */
   remindersTexts?: { credits: number; noEmail: number } | null;
+  /** An invitation's Reminders to answer by WhatsApp (sc-181859), when it goes by WhatsApp to someone: what they would take, with this send's guests and those already due one; `noEmail` the guests who would miss them while it is off; `on` once it is on, when the figure shows alone. Null for neither. */
+  remindersWhatsApp?: { credits: number; noEmail: number; on: boolean } | null;
   /** The prices this check was worked out at, sealed (sc-148721): given back on Send, so no text is held above them. */
   rates?: string | null;
   /** An invitation's guests already invited, A to Z, each with how and when (sc-3971). */
@@ -407,6 +409,8 @@ export interface GuestMessageInput {
   note?: string | null;
   /** An invitation's Also send Reminders to answer by SMS, ticked: turns them on once it goes (sc-163997). */
   remindersBySms?: boolean;
+  /** An invitation's Also send Reminders to answer by WhatsApp, ticked: turns them on once it goes (sc-181859). */
+  remindersByWhatsApp?: boolean;
 }
 
 export interface GuestMessageSent {
@@ -467,6 +471,12 @@ export interface AutomaticMessageRow {
   texts: boolean;
   /** The figure beside Also by SMS: on, what its texts still to go take (sc-5937); off, what switching it on would add; null for none to show. */
   textsCredits?: number | null;
+  /** Its third switch, Also by WhatsApp (sc-181859). */
+  whatsApp?: boolean;
+  /** The figure beside Also by WhatsApp: on, what its messages still to go take; off, what switching it on would add; 0 for none to show. */
+  whatsAppCredits?: number;
+  /** With the main switch off, each day saved asks (sc-1363) are still due, Y-m-d in the event's time zone, with how many guests. */
+  savedAsks?: { date: string; count: number }[];
 }
 
 /** Before you come's row (sc-4329): `next` while the day's send waits, `sent` once it has gone; `texts` is its second switch, Also by SMS and WhatsApp. */

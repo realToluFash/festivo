@@ -35,6 +35,7 @@ import {
   AreaPage,
   AreaTitle,
   BellRow,
+  EventBehindAt,
   EventBellAt,
   EventFrame,
   type EventToast,
@@ -42,7 +43,13 @@ import {
 } from './EventFrame.tsx';
 import { useEventBell } from './EventBell.tsx';
 import { INVITATION_HREF, liveToastOf, makeLiveStateOf, reachOf, seededEvent } from './MakeLive.ts';
-import { offerMissedOf, offerRemindersOf } from './MakeLiveReminders.ts';
+import {
+  offerMissedOf,
+  offerRemindersOf,
+  offerLangOf,
+  offerWhatsAppMissedOf,
+  offerWhatsAppRemindersOf,
+} from './MakeLiveReminders.ts';
 import { MakeLiveAsk, useMakeLive } from './MakeLiveAsk.tsx';
 import { EventNeedsYou } from './EventNeedsYou.tsx';
 import { needsStateOf, readerOf } from './NeedsYouModel.ts';
@@ -69,6 +76,7 @@ import {
   editOf,
   hostsRow,
   instantOf,
+  readableSampleOf,
   manageOf,
   needsName,
   scheduleLocked,
@@ -77,14 +85,7 @@ import {
 import { seedFinalNumbers } from './FinalNumbers.ts';
 import { comingUpShows, seedRunOfShow, stepless } from './LiveOneDay.ts';
 import { ComingUpPart, KeepsHeight } from './LiveOneDayParts.tsx';
-import {
-  type AreaKey,
-  DINER,
-  type SampleEvent,
-  TYPE_WORDS,
-  currencyWords,
-  sampleEvent,
-} from './EventsSample.ts';
+import { type AreaKey, DINER, type SampleEvent, TYPE_WORDS, sampleEvent } from './EventsSample.ts';
 import { LIVE, W, say } from './EventsWords.ts';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { NOTE_WORDS, WIDE_NOTE } from './ArrivalNote.ts';
@@ -105,6 +106,8 @@ import { type SampleGuest, replyByOf } from '../guests/GuestsSample.ts';
 import { type WayBack, leavesTo, stillOpen, wayBackOf } from '../guests/SendReminder.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import type { FrameIn } from '../assistant/assistantModel.ts';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
 import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
 import { isTapPaused } from '../messages/TapStates.ts';
@@ -157,11 +160,14 @@ import {
   BACK_HREF,
   type Opened,
   type Opener,
+  backLanguageOf,
   backName,
   backScreenOf,
+  backWordsOf,
   bellOpens,
   openersFor,
   openerWords,
+  tabBackGoesTo,
   wayBack,
 } from './opener.ts';
 import { GUESTS as TALKS, type GuestKey } from '../messages/MessagesSample.ts';
@@ -184,6 +190,7 @@ import { editsIn, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 import { useDraftMessage } from '../assistant/DraftState.tsx';
 import { type Fields, composerFields, fillActions } from '../assistant/draftMessageModel.ts';
+import { currencyShown } from './readableLabels.ts';
 
 type Mute = 'ok' | 'notLoaded' | 'notSaved';
 
@@ -241,7 +248,7 @@ function startEvent(
   if (state === 'noteNoVenue') return { ...event, venue: null };
   if (state === 'noteWide') return { ...event, arrivalNote: WIDE_NOTE };
 
-  return state === 'photo' ? { ...event, photo: true } : event;
+  return state === 'photo' ? { ...event, photo: true } : readableSampleOf(event, state);
 }
 
 function deleteStart(state: EventDemoState | null): DeleteStart | null {
@@ -326,6 +333,7 @@ export function EventScreen({
   const shell = useShell();
   const run = useRun();
   const top = useBehind(openedOver);
+  const tabBack = useAssistant()?.tabBack ?? 'opener';
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const now = useMemo(
     () => clock ?? (guests == null ? clockOf(state) : guestsClock(guests)),
@@ -339,6 +347,14 @@ export function EventScreen({
   const reach = useMemo(() => reachOf(state, event), [state, event]);
   const reminders = useMemo(() => offerRemindersOf(state, event), [state, event]);
   const missed = useMemo(() => offerMissedOf(state, event), [state, event]);
+  const whatsAppReminders = useMemo(
+    () => ({
+      reminders: offerWhatsAppRemindersOf(state, event),
+      missed: offerWhatsAppMissedOf(state, event),
+      lang: offerLangOf(state),
+    }),
+    [state, event],
+  );
   const live = useMakeLive(state, reach, (host) =>
     setEvent((now) => ({ ...now, hosts: host == null ? now.hosts : [host], status: 'live' })),
   );
@@ -799,6 +815,7 @@ export function EventScreen({
       reach={reach}
       reminders={reminders}
       missed={missed}
+      whatsApp={whatsAppReminders}
       name={event.name}
       hosts={event.hosts}
       opener={opener}
@@ -853,9 +870,16 @@ export function EventScreen({
         };
 
   if (linked && at !== linkedAt && !leftLinked) setLeftLinked(true);
+  // sc-3983, Clarified 18 Dec: on a phone's tab root, ‹ Overview opens the same event's Overview, as the product has it until sc-190507.
+  const behind =
+    tabBackGoesTo(tabBack, shell.layout, at) === 'overview'
+      ? { ...top.overview, onPress: () => setAt('overview') }
+      : top.behind;
   // Every area's frame opens the page's bell, the areas drawn by their own screen included (sc-84453).
   const lend = (node: ReactNode) => (
-    <EventBellAt.Provider value={bell}>{node}</EventBellAt.Provider>
+    <EventBellAt.Provider value={bell}>
+      <EventBehindAt.Provider value={behind}>{node}</EventBehindAt.Provider>
+    </EventBellAt.Provider>
   );
 
   if (state === 'loading' || failed != null)
@@ -868,7 +892,7 @@ export function EventScreen({
         more={more}
         onMore={setMore}
         without={without}
-        behind={top.behind}
+        behind={behind}
         loading
       >
         {at === 'overview' ? <BellRow>{null}</BellRow> : <AreaTitle area={at} />}
@@ -952,7 +976,7 @@ export function EventScreen({
         badge={messagesHere && messagesSeen ? badgeFor(m) : null}
         filterFrom={guestsFrom}
         sinceFrom={sinceFrom}
-        behind={top.behind}
+        behind={behind}
         onWrite={writeToThem}
         onConversation={theirConversation}
         onRemind={remindThem}
@@ -1124,7 +1148,7 @@ export function EventScreen({
       onMore={setMore}
       badge={messagesHere && messagesSeen ? badgeFor(m) : null}
       without={without}
-      behind={top.behind}
+      behind={behind}
       besideBack={at === 'overview' ? top.besideBack : undefined}
       toast={liveToast ?? (told == null ? null : { words: told, onClose: () => setTold(null) })}
       overlay={
@@ -1228,7 +1252,12 @@ function useBehind(opened: Opened | undefined) {
   const shell = useShell();
   const { i18n } = useTranslation();
   const [spanish, setSpanish] = useState(opened?.spanish ?? false);
-  const words = useMemo(() => i18n.getFixedT(spanish ? 'es' : 'en'), [i18n, spanish]);
+  // A French or Portuguese frame names its opener in that language too (sc-3983, qa3's #192295).
+  const frameIn = useAssistant()?.titleIn ?? 'en';
+  const words = useMemo(
+    () => i18n.getFixedT(backLanguageOf(spanish, frameIn)),
+    [i18n, spanish, frameIn],
+  );
   const [over, setOver] = useState<Opener>(opened?.opener ?? 'events');
   const [refreshing, setRefreshing] = useState(opened?.refreshing ?? false);
   const [beside, setBeside] = useState(false);
@@ -1240,18 +1269,22 @@ function useBehind(opened: Opened | undefined) {
     else if (way === 'back' && router.canGoBack()) router.back();
     else router.dismissTo((way === 'back' ? BACK_HREF[screen] : way) as Href);
   };
+  const name = backName(screen, words);
   const node = refreshing ? (
     <RefreshingWords words={words('eventsScreen.refreshing')} testID="event.refreshing" />
   ) : null;
 
   return {
-    behind: upright
-      ? { name: backName(screen, words), short: words('frame.back'), onPress: leave }
-      : undefined,
+    overview: { ...backWordsOf(words('eventNav.overview'), words), screen: 'events' as const },
+    behind: {
+      ...backWordsOf(name, words),
+      screen,
+      onPress: leave,
+    },
     besideBack: upright && node != null ? { node, onPlaced: setBeside } : undefined,
     ownLine: upright && node != null && !beside ? <View style={styles.ownLine}>{node}</View> : null,
-    picker: upright ? (
-      <DemoOnly title="Demo only: what the event was opened over. ‹ reads that screen's name and goes back to it, whichever screen it is (Who's here, Settings); a screen with no title, or a name that will not sit whole on ‹'s row, reads Back and goes back to it the same way; a link from outside, a notification that started the app and the event after signing in have nothing behind them and read Events. Refreshing… sits beside ‹ while ‹ stays whole with it, else on its own line above the event's card. Spanish draws the top row in Spanish. On an iPad, another event's page from the bell reads Event and goes back to that event at its Guests, filtered to Coming; deleted meanwhile, that page reads This event is not available. The bell on this page opens over it: a notification for another event opens that event over this page (its Guest replies at Guests, Changed since you looked, where ‹ also reads Event and goes back to this page), one for this event opens here. Nothing is sent.">
+    picker: (
+      <DemoOnly title="Demo only: what the event was opened over. On every tab's root, Overview, Guests, Menu and the rest, and in landscape's sidebar, ‹ reads that screen's name and goes back to it in one tap, however many tabs were visited (sc-190507), whichever screen it is (Who's here, Settings); a screen with no title, or a name that will not sit whole on ‹'s row, reads Back and goes back to it the same way; a link from outside, a notification that started the app and the event after signing in have nothing behind them and read Events. Refreshing… sits beside ‹ while ‹ stays whole with it, else on its own line above the event's card. Spanish draws the top row in Spanish. On an iPad, another event's page from the bell reads Event and goes back to that event at its Guests, filtered to Coming; deleted meanwhile, that page reads This event is not available. The bell on this page opens over it: a notification for another event opens that event over this page (its Guest replies at Guests, Changed since you looked, where ‹ also reads Event and goes back to this page), one for this event opens here. Nothing is sent.">
         <Choices
           heading="Opened over"
           options={openersFor(shell.layout).map((key) => ({
@@ -1273,21 +1306,20 @@ function useBehind(opened: Opened | undefined) {
         />
         <Choices
           heading="Language"
-          options={LANGUAGES}
-          chosen={spanish ? 'es' : 'en'}
+          options={[{ key: frameIn, label: LANGUAGE_NAMES[frameIn] }, SPANISH]}
+          chosen={spanish ? 'es' : frameIn}
           onChoose={(key) => setSpanish(key === 'es')}
           id="language"
           prefix="event.behind"
         />
       </DemoOnly>
-    ) : null,
+    ),
   };
 }
 
-const LANGUAGES = [
-  { key: 'en', label: 'English' },
-  { key: 'es', label: 'Spanish' },
-] as const;
+/** The picker's first choice is the frame's own language, so a French frame shows French chosen (sc-3983, the lead's nit on #7743). */
+const LANGUAGE_NAMES: Record<FrameIn, string> = { en: 'English', fr: 'French', pt: 'Portuguese' };
+const SPANISH = { key: 'es', label: 'Spanish' } as const;
 
 const ON_OFF = [
   { key: 'off', label: 'Off' },
@@ -1361,7 +1393,7 @@ function Details({
         { part: 'type', title: TYPE_WORDS[shown.type], line: W.type, opens: edits },
         {
           part: 'currency',
-          title: currencyWords(shown.currency),
+          title: currencyShown(shown.currency) ?? W.currencyBlank,
           line: W.currency,
           opens: edits,
           after: last,

@@ -20,15 +20,22 @@ import {
   triedAgain,
 } from './leadsCheck.ts';
 import { HANDOVER_WORDS as W } from './MembersHandoverWords.ts';
+import { REACH_CHECK_MS } from '../bandHolds/bandHold.ts';
+import { useReach } from '../bandHolds/Reach.tsx';
 
 /** Leave's or Remove's check on its own row: the list comes in after a moment and `onIn` opens the Ask whole; going elsewhere first opens nothing. */
 export function useLeadsCheck(start: LeadsCheckStart, onIn: () => void) {
   const [check, setCheck] = useState<LeadsCheck>(() => checkFrom(start));
   const held = useRef(start === 'checking');
   const arrive = useRef(onIn);
+  // With the demo's connection on, the check is out long enough to cut Soirely off while it is in flight; unanswered, the band comes and the failed Ask opens (sc-188919).
+  const reach = useReach();
+  const reachNow = useRef(reach);
+  const reaching = reach != null;
 
   useEffect(() => {
     arrive.current = onIn;
+    reachNow.current = reach;
   });
 
   useEffect(() => {
@@ -36,15 +43,17 @@ export function useLeadsCheck(start: LeadsCheckStart, onIn: () => void) {
     const timer = setTimeout(
       () => {
         held.current = false;
-        const { check: next, opens } = answered('checking', true);
+        const cameIn = reachNow.current?.answersNow() ?? true;
+        if (!cameIn) reachNow.current?.lost();
+        const { check: next, opens } = answered('checking', cameIn);
         setCheck(next);
         if (opens) arrive.current();
       },
-      held.current ? CHECK_HELD_MS : CHECK_MS,
+      held.current ? CHECK_HELD_MS : reaching ? REACH_CHECK_MS : CHECK_MS,
     );
 
     return () => clearTimeout(timer);
-  }, [check]);
+  }, [check, reaching]);
 
   useFocusEffect(useCallback(() => () => setCheck(left), []));
 

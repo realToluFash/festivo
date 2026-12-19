@@ -1,4 +1,5 @@
 import type { BillingPlan, Membership, Plan, PlanComparison } from '@soirely/api-client';
+import { formatLongDate } from '@soirely/domain';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -20,7 +21,7 @@ import {
   keepPlanPayment,
   readPlanPayment,
 } from './planPayment.ts';
-import { isRenewalConflict, renewalCutoff, renewalCutoffText } from './renewal.ts';
+import { browserZone, isRenewalConflict, renewalCutoff, renewalCutoffText } from './renewal.ts';
 import { TalkToUs } from './TalkToUs.tsx';
 import './comparePlans.css';
 
@@ -267,12 +268,11 @@ export function PlanSteps({
   if (scheduled != null) {
     const movingToSolo = scheduled.plan === 'solo';
     const keepRefused = keepRefusedAt === scheduled.at;
+    const locale = dateLocale();
+    const timeZone = browserZone();
     const date = movingToSolo
-      ? new Intl.DateTimeFormat(dateLocale(), {
-          dateStyle: 'long',
-          timeZone: plan.timeZone,
-        }).format(new Date(scheduled.at))
-      : longDay(scheduled.at, dateLocale());
+      ? formatLongDate(scheduled.at, locale, timeZone)
+      : longDay(scheduled.at, locale);
     const current = planName(plan.plan, t);
     const target = planName(scheduled.plan, t);
     const keep = () => {
@@ -315,7 +315,7 @@ export function PlanSteps({
                 <p>
                   {t('planAndBilling.compare.keepUntil', {
                     plan: current,
-                    at: renewalCutoffText(scheduled.at, dateLocale()),
+                    at: renewalCutoffText(scheduled.at, locale, timeZone),
                   })}
                 </p>
               ))}

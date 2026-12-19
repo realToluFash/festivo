@@ -23,7 +23,9 @@ use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
+use App\Domain\Messaging\Interfaces\RendersForDeliveryInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
+use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventState;
 use App\Domain\Messaging\Model\EventVerdict;
@@ -34,6 +36,7 @@ use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
+use App\Domain\Messaging\WhatsApp\WhatsAppSubsidy;
 use App\Domain\Messaging\WhatsApp\WhatsAppTapNotice;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventStatus;
@@ -106,6 +109,7 @@ final class NotificationWorker implements StopsReleasedInterface
         private readonly GuestReach $guestReach,
         private readonly UsageMeter $usageMeter,
         private readonly WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private readonly WhatsAppSubsidy $whatsAppSubsidy,
         private readonly MessagesStop $messagesStop,
         private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger,
@@ -414,7 +418,7 @@ final class NotificationWorker implements StopsReleasedInterface
                     $row[1]->recipientId,
                     $row[0],
                     $row[1],
-                    NotificationChannel::Sms === $row[0] ? $closes[$row[1]->recipientId->toRfc4122()] ?? $sendBy : $sendBy,
+                    Iter\contains([NotificationChannel::Sms, NotificationChannel::WhatsApp], $row[0]) ? $closes[$row[1]->recipientId->toRfc4122()] ?? $sendBy : $sendBy,
                 ],
             );
         }
@@ -639,8 +643,8 @@ final class NotificationWorker implements StopsReleasedInterface
         $collapsed = null === $collapseKey ? [] : $this->claimCollapsible($row, $collapseKey, $now);
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
-        $rendered = $type instanceof GuestMessageNotice
-            ? $type->renderGuestMessage($channel, $recipient, $payloads, deliveryId: $id)
+        $rendered = $type instanceof RendersForDeliveryInterface
+            ? $type->renderForDelivery($channel, $recipient, $payloads, $id)
             : $type->render($channel, $recipient, $payloads);
         $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
 
@@ -671,8 +675,25 @@ final class NotificationWorker implements StopsReleasedInterface
             }
         }
 
+        if ($type instanceof WhatsAppTemplateAtHandOverInterface && null !== $rendered->whatsApp) {
+            $available = $type->whatsAppAvailableAtHandOver($rendered->whatsApp);
+
+            if (null === $available) {
+                $this->retryChangeApproval($id, $row, $now);
+
+                return;
+            }
+
+            if (!$available) {
+                $this->emailReminderInstead($id, $now);
+
+                return;
+            }
+        }
+
         $reservation = null;
         $use = null;
+        $subsidised = $type instanceof WhatsAppTapNotice && $this->whatsAppSubsidy->hasReservation($id);
 
         $guestChannel = match (true) {
             NotificationChannel::WhatsApp === $channel => GuestChannel::WhatsApp,
@@ -694,7 +715,7 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
+        if (!$subsidised && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
             if (NotificationHold::Credits->value === $row['held'] && $this->creditsWaitExpired($row, $now)) {
                 $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
 
@@ -738,15 +759,20 @@ final class NotificationWorker implements StopsReleasedInterface
             try {
                 $reservation = $this->usageMeter->reserve($organisation, $use);
             } catch (ReservationRefused) {
-                if ($type instanceof WhatsAppTapNotice) {
-                    $type->markTapRead(self::dict($row['payload']));
+                $subsidised = $type instanceof WhatsAppTapNotice && null !== $use->country && $type->mayBeSubsidised(self::dict($row['payload']))
+                    && $this->whatsAppSubsidy->reserve($id, $organisation, $use->country, $now);
+
+                if (!$subsidised) {
+                    if ($type instanceof WhatsAppTapNotice) {
+                        $type->markTapRead(self::dict($row['payload']));
+                    }
+
+                    $waits
+                        ? $this->waitForCredits($id, $row, $now)
+                        : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
+
+                    return;
                 }
-
-                $waits
-                    ? $this->waitForCredits($id, $row, $now)
-                    : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
-
-                return;
             } catch (Unpriced $unpriced) {
                 $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', notSent: $unpriced->gap->notSent());
 
@@ -771,6 +797,10 @@ final class NotificationWorker implements StopsReleasedInterface
         try {
             $providerId = $sender->send(Uuid::fromString($id), $recipient, $type->category(), $rendered, $collapseKey);
         } catch (Unreachable $unreachable) {
+            if ($subsidised) {
+                $this->whatsAppSubsidy->release($id);
+            }
+
             $this->giveBackCredits($reservation);
             $this->giveBackHeldBefore($id, $heldBefore);
 
@@ -789,6 +819,10 @@ final class NotificationWorker implements StopsReleasedInterface
 
             return;
         } catch (Throwable $failure) {
+            if ($subsidised) {
+                $this->whatsAppSubsidy->release($id);
+            }
+
             $this->giveBackCredits($reservation);
 
             if (null !== $heldBefore) {
@@ -857,6 +891,67 @@ final class NotificationWorker implements StopsReleasedInterface
                 'claimed' => $now,
             ],
             ['recheck' => Types::DATETIME_IMMUTABLE, 'claimed' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
+    /** A reminder's WhatsApp template lost its Utility approval while it waited (sc-181859): emailed instead, unless that day's email already went to them, or failed as an email with No email address, as the fan-out records it. */
+    private function emailReminderInstead(string $id, DateTimeImmutable $now): void
+    {
+        $changed = $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries d
+                SET channel = :email, address = g.email, claimed_until = NULL, held = NULL
+                FROM guests g
+                WHERE d.id = :id AND g.id = d.recipient_id AND d.channel = :whatsapp AND d.status = :pending AND d.claimed_at = :claimed
+                  AND g.email IS NOT NULL AND g.email <> ''
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notification_deliveries e
+                      WHERE e.type = d.type AND e.source_id = d.source_id AND e.recipient_id = d.recipient_id AND e.channel = :email
+                  )
+                SQL,
+            [
+                'email' => NotificationChannel::Email->value,
+                'id' => $id,
+                'whatsapp' => NotificationChannel::WhatsApp->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['claimed' => Types::DATETIME_IMMUTABLE],
+        );
+
+        if (0 < $changed) {
+            $this->guestMessagesChanged->afterDelivery($id);
+
+            return;
+        }
+
+        $noAddress = $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries d
+                SET channel = :email, address = NULL
+                FROM guests g
+                WHERE d.id = :id AND g.id = d.recipient_id AND d.channel = :whatsapp AND d.status = :pending AND d.claimed_at = :claimed
+                  AND (g.email IS NULL OR g.email = '')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notification_deliveries e
+                      WHERE e.type = d.type AND e.source_id = d.source_id AND e.recipient_id = d.recipient_id AND e.channel = :email
+                  )
+                SQL,
+            [
+                'email' => NotificationChannel::Email->value,
+                'id' => $id,
+                'whatsapp' => NotificationChannel::WhatsApp->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['claimed' => Types::DATETIME_IMMUTABLE],
+        );
+
+        $this->finishDelivery(
+            $id,
+            NotificationDeliveryStatus::Failed,
+            'the template is not approved as Utility in that language',
+            notSent: 0 < $noAddress ? DeliveryNotSentReason::NoAddress : DeliveryNotSentReason::WhatsAppNoticeUnavailable,
         );
     }
 

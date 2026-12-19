@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, View, type ViewInstance } from 'react-n
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { pairLayout } from '../layout/subscribePair.ts';
 import { noteSheetSucceeded } from '../openSheets.ts';
 import { rereadOrganisations } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -16,6 +17,7 @@ import { Pill } from './SettingsParts.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
+import { MeasuredWords } from './Title.tsx';
 
 const IN_FEED = ['inName', 'inTimes', 'inVenue', 'inMilestones', 'inConsultations'] as const;
 
@@ -171,7 +173,6 @@ function Said({ words, answer }: { words: string; answer: unknown }) {
   return null;
 }
 
-/** The reader's own private feed link, to copy, open in a calendar app or reset; stacked on the phone, side by side on an iPad. */
 export function SubscribePanel({
   organisationName,
   source,
@@ -334,28 +335,6 @@ export function SubscribePanel({
   }
 
   const link = load.kind === 'loaded' ? load.link : null;
-  const buttons =
-    link == null
-      ? []
-      : [
-          <Pill
-            key="copy"
-            label={copied ? t('calendarFeed.copied') : t('calendarFeed.copy')}
-            glyph={copied ? 'tick' : 'copy'}
-            height={tokens.sizeHitPhonePrimary}
-            onPress={() => copy(link.url)}
-            testID="calendarFeed.copy"
-          />,
-          <Pill
-            key="open"
-            label={t('calendarFeed.openInApp')}
-            kind="secondary"
-            glyph="link"
-            height={tokens.sizeHitPhonePrimary}
-            onPress={() => openInApp(link)}
-            testID="calendarFeed.openInApp"
-          />,
-        ];
 
   return framed(
     'calendarFeed.panel',
@@ -428,15 +407,12 @@ export function SubscribePanel({
               announce
             />
           )}
-          <View style={wide ? styles.pairWide : styles.stack}>
-            {wide
-              ? buttons.map((button) => (
-                  <View key={button.key} style={styles.grow}>
-                    {button}
-                  </View>
-                ))
-              : buttons}
-          </View>
+          <Actions
+            wide={wide}
+            copied={copied}
+            onCopy={() => copy(link.url)}
+            onOpen={() => openInApp(link)}
+          />
           <Line glyph="shield" words={t('calendarFeed.private')} />
         </>
       )}
@@ -485,6 +461,80 @@ export function SubscribePanel({
         </>
       )}
     </>,
+  );
+}
+
+function Actions({
+  wide,
+  copied,
+  onCopy,
+  onOpen,
+}: {
+  wide: boolean;
+  copied: boolean;
+  onCopy: () => void;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  const copyLabel = t('calendarFeed.copy');
+  const copiedLabel = t('calendarFeed.copied');
+  const openLabel = t('calendarFeed.openInApp');
+  const labels = [copyLabel, copiedLabel, openLabel];
+  const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
+  const [width, setWidth] = useState<number | null>(null);
+  const row =
+    wide &&
+    pairLayout(
+      labels.map((label) => widths[label]),
+      width,
+    ) === 'row';
+  const grows = wide && !row;
+  const buttons = [
+    <Pill
+      key="copy"
+      label={copied ? copiedLabel : copyLabel}
+      glyph={copied ? 'tick' : 'copy'}
+      height={tokens.sizeHitPhonePrimary}
+      grows={grows}
+      onPress={onCopy}
+      testID="calendarFeed.copy"
+    />,
+    <Pill
+      key="open"
+      label={openLabel}
+      kind="secondary"
+      glyph="link"
+      height={tokens.sizeHitPhonePrimary}
+      grows={grows}
+      onPress={onOpen}
+      testID="calendarFeed.openInApp"
+    />,
+  ];
+
+  return (
+    <View
+      style={row ? styles.pairWide : styles.stack}
+      onLayout={wide ? (event) => setWidth(event.nativeEvent.layout.width) : undefined}
+      testID={row ? 'calendarFeed.actionsRow' : 'calendarFeed.actionsStack'}
+    >
+      {wide && (
+        <MeasuredWords
+          words={labels}
+          size={16}
+          weight="semibold"
+          onWidth={(label, measured) =>
+            setWidths((now) => (now[label] === measured ? now : { ...now, [label]: measured }))
+          }
+        />
+      )}
+      {row
+        ? buttons.map((button) => (
+            <View key={button.key} style={styles.grow}>
+              {button}
+            </View>
+          ))
+        : buttons}
+    </View>
   );
 }
 

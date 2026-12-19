@@ -25,6 +25,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   servicesAfterMigrations,
   deliveredReport,
+  mailDeliveredReport,
+  outstandingEmailsSql,
   talkbackConsoleRotation,
   talkbackSaid,
   sendConsoleSteps,
@@ -54,6 +56,7 @@ import {
   apiStateOf,
   startServices,
   batchCheck,
+  hideKeysOnEmulator,
   bareScreenshots,
   refuseBareScreenshots,
   englishMatchers,
@@ -116,6 +119,7 @@ import {
   inviteAndAccept,
   secondOwner,
   REBUILD,
+  rebuildCommands,
   SCHEDULER_OFF,
   rerunHints,
   runId,
@@ -181,6 +185,9 @@ import {
   expoGoRunning,
   expoSdkMajor,
   flowUrls,
+  proxyArgs,
+  isProxy,
+  proxyEnv,
   forAndroid,
   openIntent,
   linkIntent,
@@ -239,6 +246,7 @@ import {
   defaultBrowserHost,
   savedBrowserHost,
   configFor,
+  composeProjectOverride,
   startupOptions,
   BROWSER_HOST_FILE,
   qrPng,
@@ -307,6 +315,9 @@ import {
   STACK_DATABASE_PASSWORD,
   withStackPassword,
 } from './qa-env.mjs';
+
+// Node may run a timer a millisecond before Date.now() says it is due.
+const TIMER_EARLY_MS = 1;
 
 // A port left at its development default is two stacks fighting over it, and a
 // missing project name is the QA reset dropping the developer's database.
@@ -2094,6 +2105,7 @@ describe("a flow's URLs", () => {
   it('name the API and the web client, for a second session in a runScript', () => {
     const { urls, ports } = qaConfig(1);
     expect(flowUrls(urls)).toEqual({
+      PROXY_URL: `http://127.0.0.1:${ports.API_PORT + 5411}`,
       METRO_URL: `exp://127.0.0.1:${ports.METRO_PORT}`,
       MAILPIT_URL: `http://127.0.0.1:${ports.MAILPIT_UI_PORT}`,
       SMOCKER_URL: `http://127.0.0.1:${ports.SMOCKER_UI_PORT}`,
@@ -2924,6 +2936,14 @@ describe('an account line', () => {
 describe('an ORIENT', () => {
   it('refuses a bare LANDSCAPE, which Maestro knows only when it turns the device', () => {
     expect(() => parseBatch(['tour', 'home', 'ORIENT=LANDSCAPE'])).toThrow(/LANDSCAPE_LEFT/);
+  });
+
+  it('refuses a KEYTO that is neither off nor on', () => {
+    expect(() => parseBatch(['tour', 'home', 'KEYTO=OFF'])).toThrow(
+      'KEYTO=OFF is neither off nor on',
+    );
+    for (const keyTo of ['off', 'on'])
+      expect(parseBatch(['tour', 'home', `KEYTO=${keyTo}`]).vars.KEYTO).toBe(keyTo);
   });
 
   it("takes Maestro's own four, a lowercase label and none at all", () => {
@@ -4298,6 +4318,47 @@ describe('the batch helper', () => {
     }
   });
 
+  it('routes /hide-keys on Android and refuses it on iOS', async () => {
+    const hideKeys = vi.fn(() => true);
+    const android = await helperFor('running', undefined, { onAndroid: true, hideKeys });
+    const ios = await helperFor('running', undefined, { onAndroid: false, hideKeys });
+    try {
+      expect(await android.ask('/hide-keys')).toEqual({ hidden: true });
+      expect(await ios.ask('/hide-keys')).toEqual({
+        error: '/hide-keys is for an Android emulator',
+      });
+      expect(hideKeys).toHaveBeenCalledTimes(1);
+    } finally {
+      android.server.close();
+      ios.server.close();
+    }
+  });
+
+  it('presses Back only when the dump says the keyboard is shown', () => {
+    const calls = [];
+    const on = (dump) => (args) => {
+      calls.push(args.join(' '));
+      return args.includes('dumpsys') ? dump : '';
+    };
+    expect(hideKeysOnEmulator({ adb: on('  mInputShown=false\n') })).toBe(false);
+    expect(calls.some((call) => call.includes('KEYCODE_BACK'))).toBe(false);
+    expect(hideKeysOnEmulator({ adb: on('  mInputShown=true\n') })).toBe(true);
+    expect(calls.at(-1)).toContain('KEYCODE_BACK');
+    expect(() => hideKeysOnEmulator({ adb: () => null })).toThrow('read the keyboard state');
+    expect(() => hideKeysOnEmulator({ adb: on('  mServedView=null\n') })).toThrow(
+      'names no mInputShown',
+    );
+  });
+
+  it('asks for the keyboard to be hidden before each check only when told to', () => {
+    const flow = 'appId: x\n---\n- tapOn: a\n';
+    const asked = (options) => batchCheck(flow, 'c', 'any', options);
+    expect(asked({ reset: true, hideKeys: true })).toMatch(
+      /reset\.yaml\n- runScript:[^]*\/hide-keys[^]*- tapOn: a/,
+    );
+    expect(asked({ reset: true })).not.toContain('/hide-keys');
+  });
+
   it('answers keys off only once iOS has had time to take the keyboard, and keys on at once', async () => {
     const ios = await helperFor('running', undefined, {
       onAndroid: false,
@@ -4308,7 +4369,7 @@ describe('the batch helper', () => {
     try {
       let started = Date.now();
       expect(await ios.ask('/keys?to=off')).toEqual({ keys: 'off' });
-      expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(300 - TIMER_EARLY_MS);
       started = Date.now();
       expect(await ios.ask('/keys?to=on')).toEqual({ keys: 'on' });
       expect(Date.now() - started).toBeLessThan(300);
@@ -4340,7 +4401,7 @@ describe('the batch helper', () => {
         ['SE', true],
         ['SE', 'shift+g', 'o', 'space', 'a', 'period', expect.any(Number)],
       ]);
-      expect(events[1].at(-1) - started).toBeGreaterThanOrEqual(20);
+      expect(events[1].at(-1) - started).toBeGreaterThanOrEqual(20 - TIMER_EARLY_MS);
     } finally {
       ios.server.close();
       android.server.close();
@@ -5384,10 +5445,10 @@ describe('the flows a batch runs', () => {
       expect(typed).not.toMatch(/pressKey: Remote Dpad/);
       expect(typed.match(/- eraseText: 120/g)).toHaveLength(4);
       expect(typed).toMatch(
-        /when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:signIn\.reveal\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:/,
+        /when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:steps\.showPassword\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:/,
       );
       expect(typed).toMatch(
-        /\$\{maestro\.copiedText == PASSWORD\}\s+[^\n]*\n\s+- runFlow:\s+when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:signIn\.conceal\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'/,
+        /\$\{maestro\.copiedText == PASSWORD\}\s+[^\n]*\n\s+- runFlow:\s+when:\s+visible:\s+id: 'signIn\.password\.reveal'\s+text: '\{\{t:any:steps\.hidePassword\}\}'\s+commands:\s+- tapOn:\s+id: 'signIn\.password\.reveal'/,
       );
       expect(typed.match(/tapOn:\s+id: 'signIn\.password\.reveal'/g)).toHaveLength(2);
       const landed = new RegExp(
@@ -5692,6 +5753,40 @@ describe('a check that runs a sibling check', () => {
     }
   });
 
+  it('hides the keys before a check only on Android with KEYTO=off', () => {
+    const source = mkdtempSync(join(tmpdir(), 'qa-source-'));
+    mkdirSync(join(source, 'checks'));
+    writeFileSync(join(source, 'checks', 'home.yaml'), 'appId: x\n---\n- tapOn: a\n');
+    const hides = (onAndroid, keyTo) => {
+      const target = mkdtempSync(join(tmpdir(), 'qa-batch-'));
+      try {
+        composeBatch(source, target, {
+          checks: ['home'],
+          languages: ['any'],
+          cold: false,
+          catalogues: {},
+          email: 'qa@soirely.test',
+          onAndroid,
+          keyTo,
+        });
+        const checks = join(target, '_checks');
+        return readdirSync(checks).some((file) =>
+          readFileSync(join(checks, file), 'utf8').includes('/hide-keys'),
+        );
+      } finally {
+        rmSync(target, { recursive: true, force: true });
+      }
+    };
+    try {
+      expect(hides(true, 'off')).toBe(true);
+      expect(hides(true, undefined)).toBe(false);
+      expect(hides(true, 'on')).toBe(false);
+      expect(hides(false, 'off')).toBe(false);
+    } finally {
+      rmSync(source, { recursive: true, force: true });
+    }
+  });
+
   it('names the cycle when two checks run each other', () => {
     const source = mkdtempSync(join(tmpdir(), 'qa-source-'));
     const target = mkdtempSync(join(tmpdir(), 'qa-batch-'));
@@ -5730,6 +5825,25 @@ describe('the harness in .qa/bin', () => {
 
   it('removes a worker the checked-out compose.yaml no longer names', () => {
     expect(REBUILD).toContain('--remove-orphans');
+  });
+
+  describe('the rebuild', () => {
+    const services = { postgres: {}, init: { restart: 'no' }, api: {}, mercure: {} };
+    const joined = (standing) => rebuildCommands(services, standing).map((args) => args.join(' '));
+
+    it('rebuilds and waits for everything when no run container stands in', () => {
+      expect(joined([])).toEqual([
+        'compose up -d --build --remove-orphans',
+        'compose up -d --wait --no-recreate postgres api mercure',
+      ]);
+    });
+
+    it('leaves a service a run container answers for, over the dead record up fails on', () => {
+      expect(joined(['mercure'])).toEqual([
+        'compose up -d --build --remove-orphans --no-deps postgres init api',
+        'compose up -d --wait --no-recreate --no-deps postgres api',
+      ]);
+    });
   });
 
   it('removes a scheduler an earlier story left running', () => {
@@ -7391,6 +7505,41 @@ describe('deliveredReport', () => {
   });
 });
 
+describe('mailDeliveredReport', () => {
+  it("is Postmark's Delivery report, naming the delivery the email carried (sc-184098)", () => {
+    expect(JSON.parse(mailDeliveredReport('d-1', 'guest@example.com'))).toEqual({
+      RecordType: 'Delivery',
+      Recipient: 'guest@example.com',
+      Metadata: { delivery: 'd-1' },
+    });
+  });
+
+  it('leaves the address out when the delivery kept none', () => {
+    expect(JSON.parse(mailDeliveredReport('d-1', ''))).toEqual({
+      RecordType: 'Delivery',
+      Metadata: { delivery: 'd-1' },
+    });
+  });
+});
+
+describe('outstandingEmailsSql', () => {
+  const id = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+
+  it('picks the sent emails no report has reached yet', () => {
+    expect(outstandingEmailsSql()).toMatch(
+      /channel = 'email' AND status = 'sent' AND provider_report IS NULL/,
+    );
+  });
+
+  it("narrows to one message's emails", () => {
+    expect(outstandingEmailsSql(id)).toContain(`source_id = '${id}'`);
+  });
+
+  it('refuses a message that is not an id, which goes into the statement', () => {
+    expect(() => outstandingEmailsSql("x' OR '1'='1")).toThrow(/is no id/);
+  });
+});
+
 describe('the lan stack push file', () => {
   const file = [
     '# the project',
@@ -8003,5 +8152,119 @@ describe('the machine’s shared services (sc-158892)', () => {
     const own = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
     const image = /\n {2}postgres:\n(?: +#.*\n)* +image: (\S+)/;
     expect(image.exec(shared)[1]).toBe(image.exec(own)[1]);
+  });
+});
+
+describe('qa-env proxy', () => {
+  it('sits on 13491 plus the stack offset and reaches that stack API', () => {
+    const { urls } = qaConfig(2);
+    expect(urls.proxy).toBe('http://127.0.0.1:33491');
+    expect(flowUrls(urls).PROXY_URL).toBe(urls.proxy);
+    const args = proxyArgs(urls, '/qa');
+    expect(args).toContain(urls.api);
+    expect(args[args.indexOf('--port') + 1]).toBe('33491');
+    expect(qaConfig(1).urls.proxy).not.toBe(urls.proxy);
+  });
+
+  it('has no proxy on the lan stack, whose offset passes the last port, and sends no PROXY_URL', () => {
+    const { urls } = qaConfig('lan', '192.168.1.5');
+    expect(urls.proxy).toBeNull();
+    expect(flowUrls(urls)).not.toHaveProperty('PROXY_URL');
+  });
+
+  it('keeps every stack it does serve under the last port', () => {
+    for (const tester of TESTERS) {
+      expect(Number(new URL(qaConfig(tester).urls.proxy).port)).toBeLessThanOrEqual(65535);
+    }
+  });
+
+  it('takes a pid for the proxy only while its command line says so', () => {
+    const proxy = () => 'node /qa/scripts/qa-slow-proxy.mjs --target http://x';
+    expect(isProxy(4242, proxy)).toBe(true);
+    expect(isProxy(4242, () => 'node metro.js')).toBe(false);
+    expect(isProxy(4242, () => '')).toBe(false);
+    expect(isProxy(Number.NaN, proxy)).toBe(false);
+  });
+
+  describe('proxyEnv', () => {
+    const urls = { proxy: 'http://127.0.0.1:13491' };
+    const stackWith = (pid) => {
+      const root = mkdtempSync(join(tmpdir(), 'qa-proxy-'));
+      mkdirSync(join(root, '.qa'));
+      if (pid !== null) writeFileSync(join(root, '.qa/proxy.pid'), String(pid));
+      return root;
+    };
+    const live = () => 'node /qa/scripts/qa-slow-proxy.mjs --target http://x';
+
+    it('points the app at the proxy while it runs', () => {
+      expect(proxyEnv(stackWith(4242), urls, live, {})).toEqual({ QA_API_URL: urls.proxy });
+    });
+
+    it('uses the selected fixture proxy for both Metro and Android port reversal', () => {
+      const QA_API_URL = 'http://127.0.0.1:18999';
+      const env = proxyEnv(stackWith(4242), urls, live, { QA_API_URL });
+
+      expect(bundlerEnv(env, { EXPO_PUBLIC_API_URL: 'http://api' }).EXPO_PUBLIC_API_URL).toBe(
+        QA_API_URL,
+      );
+      const ports = reversedPorts(QA_PORTS, env);
+      expect(ports).toContain(18999);
+      expect(ports).not.toContain(13491);
+    });
+
+    it('leaves the app alone for a stale pid, no pid file, or a stack without a proxy', () => {
+      expect(proxyEnv(stackWith(4242), urls, () => 'node metro.js', {})).toEqual({});
+      expect(proxyEnv(stackWith(null), urls, live, {})).toEqual({});
+      expect(proxyEnv(stackWith(4242), { proxy: null }, live, {})).toEqual({});
+    });
+  });
+});
+
+describe('a renamed compose project (sc-182591)', () => {
+  const named = (name) => ({ SOIRELY_QA_COMPOSE_PROJECT: name });
+
+  it('keeps the usual project, ports and worktree with no override', () => {
+    const config = configFor(
+      3,
+      '/nowhere',
+      () => {
+        throw Object.assign(new Error(), { code: 'ENOENT' });
+      },
+      { realPush: null },
+      {},
+    );
+    expect(config.project).toBe('soirely-qa3');
+    expect(config.worktree).toBe('soirely-qa3');
+    expect(config.overrides.COMPOSE_PROJECT_NAME).toBe('soirely-qa3');
+    expect(config.ports).toEqual(qaConfig(3).ports);
+  });
+
+  it('renames the project but not the ports or the worktree', () => {
+    const config = configFor(
+      3,
+      '/nowhere',
+      () => {
+        throw Object.assign(new Error(), { code: 'ENOENT' });
+      },
+      { realPush: null },
+      named('soirely-qa3b'),
+    );
+    expect(config.project).toBe('soirely-qa3b');
+    expect(config.worktree).toBe('soirely-qa3');
+    expect(config.overrides.COMPOSE_PROJECT_NAME).toBe('soirely-qa3b');
+    expect(config.ports).toEqual(qaConfig(3).ports);
+  });
+
+  it('refuses another stack’s project, a bad name, and the lan stack', () => {
+    expect(() => composeProjectOverride(3, named('soirely-qa2'))).toThrow(/not a compose project/);
+    expect(() => composeProjectOverride(3, named('Bad Name'))).toThrow(/not a compose project/);
+    for (const other of ['soirely-shared', 'soirely-dev2', 'soirely', '3b']) {
+      expect(() => composeProjectOverride(3, named(other))).toThrow(/not a compose project/);
+    }
+    expect(() => composeProjectOverride(1, named('soirely-qa3b'))).toThrow(/not a compose project/);
+    expect(composeProjectOverride(1, named('soirely-qab'))).toBe('soirely-qab');
+    expect(composeProjectOverride(3, named('soirely-qa3b'))).toBe('soirely-qa3b');
+    expect(() => composeProjectOverride('lan', named('x'))).toThrow(/lan/);
+    expect(composeProjectOverride(3, named('soirely-qa3'))).toBeNull();
   });
 });

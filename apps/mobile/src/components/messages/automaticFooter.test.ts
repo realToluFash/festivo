@@ -7,12 +7,12 @@ import en from '../../i18n/locales/en.json';
 
 const card = readFileSync(join('src', 'components', 'messages', 'AutomaticCard.tsx'), 'utf8');
 
-describe('the automatic messages footer (sc-112821)', () => {
-  it('reads the line that says each guest is reached as their invitation went', () => {
+describe('the automatic messages footer (sc-112821, sc-181859)', () => {
+  it('reads the line that says each message follows the invitation, its paid channels opted in', () => {
     expect(card).toContain("const KEY = 'eventMessages.automatic';");
     expect(card).toContain('t(`${KEY}.footerByInvitation`)');
     expect(en.eventMessages.automatic.footerByInvitation).toBe(
-      'Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.',
+      'Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.',
     );
   });
 

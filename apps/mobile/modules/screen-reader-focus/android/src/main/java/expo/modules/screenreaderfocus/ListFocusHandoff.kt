@@ -17,6 +17,7 @@ internal class ListFocusHandoff : UIManagerListener {
   private data class Handoff(
     val root: View,
     val sections: ListSections,
+    val sourceIndex: Int,
     val rowId: String,
     val precedingRowIds: List<String>,
   )
@@ -41,31 +42,31 @@ internal class ListFocusHandoff : UIManagerListener {
       } ?: return@firstNotNullOfOrNull null
       if (!root.hasWindowFocus() || !root.isShown) return@firstNotNullOfOrNull null
       if (!FocusKeeper.talkBackOn(root.context)) return@firstNotNullOfOrNull null
-      val sourceId = sections.ids.firstOrNull() ?: return@firstNotNullOfOrNull null
-      val source = ReactFindViewUtil.findView(root, sourceId) ?: return@firstNotNullOfOrNull null
-      val focused = FocusKeeper.focusedIn(source) ?: return@firstNotNullOfOrNull null
-      val rowId = rowId(focused, sections.rowPrefix) ?: return@firstNotNullOfOrNull null
-      val before = rowsIn(source, sections.rowPrefix).keys.takeWhile { it != rowId }
-      Handoff(root, sections, rowId, before)
+      sections.ids.withIndex().firstNotNullOfOrNull { (index, sectionId) ->
+        val source = ReactFindViewUtil.findView(root, sectionId) ?: return@firstNotNullOfOrNull null
+        val focused = FocusKeeper.focusedIn(source) ?: return@firstNotNullOfOrNull null
+        val rowId = rowId(focused, sections.rowPrefix) ?: return@firstNotNullOfOrNull null
+        val before = rowsIn(source, sections.rowPrefix).keys.takeWhile { it != rowId }
+        Handoff(root, sections, index, rowId, before)
+      }
     }
   }
 
   override fun didMountItems(uiManager: UIManager) {
-    val (root, sections, rowId, before) = pending ?: return
+    val (root, sections, sourceIndex, rowId, before) = pending ?: return
     pending = null
     if (!root.hasWindowFocus() || !root.isShown) return
     val rows = linkedMapOf<String, View>()
     for ((index, sectionId) in sections.ids.withIndex()) {
       val section = ReactFindViewUtil.findView(root, sectionId) ?: continue
       val sectionRows = rowsIn(section, sections.rowPrefix)
-      if (index == 0 && rowId in sectionRows) return
+      if (index == sourceIndex && rowId in sectionRows) return
       rows.putAll(sectionRows)
     }
-    val target = rows[rowId] ?: if (rows.isEmpty()) {
-      ReactFindViewUtil.findView(root, sections.titleId) ?: return
-    } else {
-      val place = before.count { it in rows }.coerceAtMost(rows.size - 1)
-      rows.values.elementAt(place)
+    val target = rows[rowId] ?: when {
+      sourceIndex != 0 -> return
+      rows.isEmpty() -> ReactFindViewUtil.findView(root, sections.titleId) ?: return
+      else -> rows.values.elementAt(before.count { it in rows }.coerceAtMost(rows.size - 1))
     }
     if (target.isShown && !target.createAccessibilityNodeInfo().isAccessibilityFocused) {
       val bounds = Rect()

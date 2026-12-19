@@ -560,6 +560,7 @@ function InviteCard({
   const alreadyId = useId();
   const choice = useId();
   const [ticked, setTicked] = useState(false);
+  const [whatsAppTicked, setWhatsAppTicked] = useState(false);
   const listing =
     invite.seeAll === 'already' && result.kind === 'check' && result.already > 0
       ? { head: iw.many('alreadyHave', result.already), people: result.alreadyAll }
@@ -695,6 +696,16 @@ function InviteCard({
           {result.reminders != null && <p className="mg-credits">{result.reminders}</p>}
           {result.tick != null && (
             <RemindersTickBox tick={result.tick} ticked={ticked} onTick={setTicked} />
+          )}
+          {result.whatsAppReminders != null && (
+            <p className="mg-credits">{result.whatsAppReminders}</p>
+          )}
+          {result.whatsAppTick != null && (
+            <RemindersTickBox
+              tick={result.whatsAppTick}
+              ticked={whatsAppTicked}
+              onTick={setWhatsAppTicked}
+            />
           )}
         </>
       )}

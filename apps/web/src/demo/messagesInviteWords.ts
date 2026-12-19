@@ -41,6 +41,18 @@ export const WA_INVITE_STATES = [
   { key: 'inviteCheckWhatsApp', name: 'The check, by WhatsApp at marketing' },
   { key: 'inviteCheckWhatsAppUtility', name: 'The check, by WhatsApp at utility' },
   { key: 'inviteCheckWhatsAppWaits', name: 'Too few credits: WhatsApp waits, email goes' },
+  {
+    key: 'inviteCheckWhatsAppOnly',
+    name: 'The check, WhatsApp and no SMS: Reminders to answer’s WhatsApp checkbox alone (sc-181859)',
+  },
+  {
+    key: 'inviteCheckRemindersWhatsApp',
+    name: 'The check, Reminders to answer already by WhatsApp: its line, and SMS’s checkbox',
+  },
+  {
+    key: 'inviteCheckRemindersBoth',
+    name: 'The check, Reminders to answer already by SMS and WhatsApp: two lines',
+  },
   { key: 'invitePreviewWhatsApp', name: 'The preview, by WhatsApp' },
   { key: 'invitePreviewWhatsAppNoDate', name: 'The preview, no reply-by date' },
   { key: 'invitePreviewWhatsAppPt', name: 'The preview, by WhatsApp in Portuguese' },

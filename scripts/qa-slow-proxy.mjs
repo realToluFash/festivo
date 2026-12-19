@@ -18,6 +18,7 @@ export function drops(method, url, pattern) {
 
 export function holdMode(text) {
   if (text === 'off') return { off: true };
+  if (text === 'drop') return { drop: true };
   const status = /^status:(\d{3})$/.exec(text);
   if (status && Number(status[1]) >= 100 && Number(status[1]) <= 599)
     return { status: Number(status[1]) };
@@ -32,11 +33,24 @@ export function holdSpecs(text) {
   if (text === '') return [];
   const specs = text.split(',').map((spec) => {
     if (spec === 'drop') return { drop: true };
+    if (spec === 'held') return { held: true };
+    const status = /^status:(\d{3})$/.exec(spec);
+    if (status && Number(status[1]) >= 100 && Number(status[1]) <= 599)
+      return { status: Number(status[1]) };
     if (/^\d+$/.test(spec)) return { answer: Number(spec) };
     const pre = /^pre(\d+)$/.exec(spec);
     return pre ? { pre: Number(pre[1]) } : undefined;
   });
   return specs.includes(undefined) ? undefined : specs;
+}
+
+export function readsMode(text) {
+  if (text === 'off') return null;
+  if (text === 'drop') return { drop: true };
+  const status = /^status:(\d{3})$/.exec(text);
+  if (status && Number(status[1]) >= 100 && Number(status[1]) <= 599)
+    return { status: Number(status[1]) };
+  return undefined;
 }
 
 export function startProxy({
@@ -48,12 +62,17 @@ export function startProxy({
   status,
   body,
   drop,
+  reads = /^\/api\/events\/[^/]+\/(?:messages|conversations)(?:\/|$)/,
   port = 0,
   host = '127.0.0.1',
 }) {
   const forwardRequest = forwarder(target, 'qa-slow-proxy');
   let mode;
   let queued = [];
+  let failing = null;
+  const waiting = [];
+  let open = new Set();
+  const releaseHeld = () => waiting.splice(0).forEach((release) => release());
 
   const server = createServer((req, res) => {
     const forward = (hold) => forwardRequest(req, res, hold);
@@ -71,7 +90,7 @@ export function startProxy({
       if (next === undefined) {
         res.writeHead(400);
         return res.end(
-          'qa-slow-proxy: mode is off, status:<code>, delay:<ms>, answer:<ms> or reset\n',
+          'qa-slow-proxy: mode is off, drop, status:<code>, delay:<ms>, answer:<ms> or reset\n',
         );
       }
       mode = next ?? undefined;
@@ -85,9 +104,42 @@ export function startProxy({
       const next = holdSpecs(decodeURIComponent(queue[1]));
       if (next === undefined) {
         res.writeHead(400);
-        return res.end('qa-slow-proxy: holds are <ms>, pre<ms> or drop, comma-separated\n');
+        return res.end(
+          'qa-slow-proxy: holds are <ms>, pre<ms>, held, status:<code> or drop, comma-separated\n',
+        );
       }
       queued = next;
+      res.writeHead(200);
+      return res.end('ok');
+    }
+
+    const readsControl = /^\/__qa\/reads\/(.*)$/.exec(req.url ?? '');
+    if (readsControl) {
+      req.resume();
+      const next = readsMode(decodeURIComponent(readsControl[1]));
+      if (next === undefined) {
+        res.writeHead(400);
+        return res.end('qa-slow-proxy: reads are off, drop or status:<code>\n');
+      }
+      failing = next;
+      res.writeHead(200);
+      return res.end('ok');
+    }
+
+    if (req.url === '/__qa/release') {
+      req.resume();
+      releaseHeld();
+      res.writeHead(200);
+      return res.end('ok');
+    }
+
+    if (req.url === '/__qa/reset') {
+      req.resume();
+      mode = undefined;
+      queued = [];
+      failing = null;
+      open = new Set();
+      releaseHeld();
       res.writeHead(200);
       return res.end('ok');
     }
@@ -101,11 +153,18 @@ export function startProxy({
 
     if (queued.length > 0 && holds(req.method, req.url, pattern, method, query)) {
       const spec = queued.shift();
+      if (spec.status === undefined) {
+        const holding = open;
+        holding.add(res);
+        res.on('close', () => holding.delete(res));
+      }
       if (spec.drop) {
         req.resume();
         return;
       }
       if (spec.answer !== undefined) return forward(spec.answer);
+      if (spec.status !== undefined) return answer(spec.status);
+      if (spec.held) return forward(new Promise((release) => waiting.push(release)));
       req.pause();
       const held = setTimeout(() => {
         req.resume();
@@ -114,7 +173,14 @@ export function startProxy({
       return res.on('close', () => clearTimeout(held));
     }
 
+    if (failing && open.size > 0 && holds(req.method, req.url, reads, 'GET')) {
+      if (failing.drop) return req.socket.destroy();
+      return answer(failing.status);
+    }
+
     if (drops(req.method, req.url, drop)) {
+      req.socket.destroy();
+    } else if (mode?.drop && holds(req.method, req.url, pattern, method, query)) {
       req.socket.destroy();
     } else if (mode?.answer !== undefined && holds(req.method, req.url, pattern, method, query)) {
       forward(mode.answer);
@@ -143,7 +209,7 @@ export function startProxy({
 }
 
 const usage =
-  'usage: node scripts/qa-slow-proxy.mjs --target <api url> [--delay ms] [--status code] [--body file.json] [--method GET|POST|…|*] [--path regex] [--query regex] [--drop "METHOD path-regex"] [--port n] [--host addr]';
+  'usage: node scripts/qa-slow-proxy.mjs --target <api url> [--delay ms] [--status code] [--body file.json] [--method GET|POST|…|*] [--path regex] [--query regex] [--drop "METHOD path-regex"] [--reads regex] [--port n] [--host addr]';
 
 export class UsageError extends Error {}
 
@@ -181,6 +247,7 @@ async function main() {
       path: { type: 'string', default: '^/api/events/[^/]+/guests$' },
       query: { type: 'string' },
       drop: { type: 'string' },
+      reads: { type: 'string' },
       port: { type: 'string', default: '0' },
       host: { type: 'string', default: '127.0.0.1' },
     },
@@ -203,6 +270,7 @@ async function main() {
     query: values.query === undefined ? undefined : new RegExp(values.query),
     method: values.method.toUpperCase(),
     drop: values.drop === undefined ? undefined : new RegExp(values.drop),
+    ...(values.reads === undefined ? {} : { reads: new RegExp(values.reads) }),
     port: Number(values.port),
     host: values.host,
   });
