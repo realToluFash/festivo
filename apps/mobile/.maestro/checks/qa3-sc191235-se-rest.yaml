@@ -1,4 +1,4 @@
-# sc-191235: scrolled up, the conversation stays put while the guest opens their page; then the draft, the Messages link at the top, and the back gesture with the header offscreen. Needs ${EV}, ${GUEST}, ${TOKEN}, ${MSG} (the newest entry's id), ${API}, ${SHOT}, ${WAITFOR}, ${WAITFOR2} (text on the landing once seen), ${METRO_URL}.
+# sc-191235: scrolled up, the conversation stays put while the guest opens their page; then the draft, the Messages link at the top, and the back gesture with the header offscreen. Needs ${EV}, ${GUEST}, ${TOKEN}, ${MSG} (the newest entry's id), ${API}, ${ORIGIN} (an origin the API allows, as sc97734-stop.js takes it), ${SHOT}, ${WAITFOR}, ${WAITFOR2} (text on the landing once seen), ${METRO_URL}.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=overview
@@ -22,6 +22,10 @@ appId: host.exp.Exponent
 - takeScreenshot: ${SHOT}-stay-before
 - runScript: ../_qa3-191235-seen.js
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${WAITFOR2}'
+    timeout: 6000
+    optional: true
 - extendedWaitUntil:
     visible: '.+'
     timeout: 5000
