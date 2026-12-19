@@ -1,0 +1,17 @@
+# sc-145612: the demo opened by a link over the product's Sign in sheet, as qa3's flows on sc-82164 did:
+# the demo's Welcome › Sign in with email › Forgot your password?, turned to ORIENT. Vars: METRO_URL, ORIENT, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: welcome-signed-out.yaml
+- tapOn: { id: 'welcome.email' }
+- extendedWaitUntil: { visible: { id: 'signIn.forgot' }, timeout: 30000 }
+- openLink: ${METRO_URL}/--/demo/welcome
+- extendedWaitUntil: { visible: { id: 'demo.create' }, timeout: 30000 }
+- tapOn: 'Sign in with email'
+- extendedWaitUntil: { visible: { id: 'demo.forgot' }, timeout: 30000 }
+- tapOn: { id: 'demo.forgot' }
+- extendedWaitUntil: { visible: { id: 'demo.sendLink' }, timeout: 15000 }
+- setOrientation: ${ORIENT}
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}

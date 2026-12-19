@@ -1,0 +1,44 @@
+# sc-4021: /demo/floor in each of its 13 states, for the side-by-side pairs. L names the layout; LAND=1 turns the tablet first.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/floor?state=yours
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: yours-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=asWell
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: asWell-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=noSection
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: noSection-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=manage
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: manage-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=moved
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: moved-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=offline
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: offline-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=notSent
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: notSent-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=table
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: table-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=nothingReady
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: nothingReady-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=sendBack
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: sendBack-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=undo
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: undo-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=notYours
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: notYours-${L}-demo
+- openLink: ${METRO_URL}/--/demo/floor?state=nobody
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- takeScreenshot: nobody-${L}-demo

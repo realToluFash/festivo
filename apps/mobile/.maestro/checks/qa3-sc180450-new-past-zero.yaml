@@ -1,0 +1,82 @@
+# sc-180450 (qa3; waits for the composer after New, as it renders after the tap): New's conversation keeps its subject as title and its To line from zero until the conversation's read lands, with every request delayed. Requests go through scripts/qa-slow-proxy.mjs on ${PROXY} (`--method '*' --path '.*'`), the bundler started with QA_API_URL pointing at it. DELAY ms is set from the check sheet on (0 for none); DROP=true answers every request after the countdown's zero with 503 (the read fails), then puts the proxy back. EV is a live event with guests; SUBJ is the Subject (empty for none); BODY the Message; ORIENT is PORTRAIT or LANDSCAPE_LEFT. CASE names the case and LAYOUT the device and orientation; together they prefix every screenshot, so each case and layout needs its own pair. The frames are taken by a screen recording outside Maestro; the screenshots are after the read lands.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+      - extendedWaitUntil:
+          visible:
+            id: messages.subject
+          timeout: 5000
+          optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${SUBJ != ''}
+    commands:
+      - tapOn:
+          id: messages.subject
+      - inputText: ${SUBJ}
+- tapOn:
+    id: messages.body
+- inputText: ${BODY}
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 30000
+- waitForAnimationToEnd
+- evalScript: ${http.get(PROXY + '/__qa/mode/delay%3A' + DELAY)}
+- tapOn:
+    id: messages.check.go
+    waitToSettleTimeoutMs: 300
+    retryTapIfNoChange: false
+- evalScript: ${var e = Date.now() + 10000; while (Date.now() < e) {}; true}
+- runFlow:
+    when:
+      true: ${DROP == 'true'}
+    commands:
+      - evalScript: ${http.get(PROXY + '/__qa/mode/status%3A503')}
+- evalScript: ${var e = Date.now() + 10000; while (Date.now() < e) {}; true}
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${CASE}-${LAYOUT}-after20s
+- evalScript: ${var e = Date.now() + 25000; while (Date.now() < e) {}; true}
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${CASE}-${LAYOUT}-after45s
+- runFlow:
+    when:
+      true: ${DROP == 'true'}
+    commands:
+      - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+      - evalScript: ${var e = Date.now() + 10000; while (Date.now() < e) {}; true}
+      - assertVisible:
+          id: 'messages\..*'
+      - takeScreenshot: ${CASE}-${LAYOUT}-after-retry
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}

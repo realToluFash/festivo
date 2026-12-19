@@ -1,0 +1,26 @@
+# sc-100169: on an open Make live refusal (sc100169-live-refusal-open), press Ask an owner and shoot at once, then wait for what the send ends in: sending (API paused), not sent (API stopped or 429), or sent. Needs ${OUTCOME} sending, notSent or sent.
+appId: host.exp.Exponent
+---
+- tapOn: { id: 'events.makeLive.limit.ask' }
+- takeScreenshot: pressed
+- runFlow:
+    when:
+      true: ${OUTCOME == 'sending'}
+    commands:
+      - assertVisible: { id: 'events.makeLive.limit.ask' }
+      - takeScreenshot: sending
+- runFlow:
+    when:
+      true: ${OUTCOME == 'notSent'}
+    commands:
+      - extendedWaitUntil: { visible: { id: 'events.makeLive.limit.ask.notSent' }, timeout: 40000 }
+      - assertVisible: { id: 'events.makeLive.limit.ask' }
+      - waitForAnimationToEnd
+      - takeScreenshot: notSent
+- runFlow:
+    when:
+      true: ${OUTCOME == 'sent'}
+    commands:
+      - extendedWaitUntil: { visible: { id: 'events.makeLive.limit.ask.sent' }, timeout: 40000 }
+      - waitForAnimationToEnd
+      - takeScreenshot: sent

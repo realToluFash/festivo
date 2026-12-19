@@ -1,0 +1,36 @@
+# sc-164526: Record a reply with only the holder ticked records 1 of 4, then the Chief case again records 3 of 4. Needs ${METRO_URL}, ${EV}, ${CHIEF}, ${CHIEF_NAME}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.search' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'guests.row.${CHIEF}' }, direction: DOWN, timeout: 30000, centerElement: true }
+- tapOn: { id: 'guests.row.${CHIEF}' }
+- extendedWaitUntil: { visible: { id: 'guest.${CHIEF}' }, timeout: 20000 }
+- runFlow: qa7-sc164526/record-coming.yaml
+- tapOn: { id: 'guest.record.holder' }
+- tapOn: { id: 'guest.record.companion.0' }
+- tapOn: { id: 'guest.record.companion.1' }
+- tapOn: { id: 'guest.record.companion.2' }
+- tapOn: { id: 'guest.record.save' }
+- extendedWaitUntil: { visible: { id: 'guest.answeredAsHousehold' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'guest.household' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.household' }
+- takeScreenshot: holder-only
+- runFlow: qa7-sc164526/record-coming.yaml
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.record.holder' }
+- takeScreenshot: reopened-holder-only
+- tapOn: { id: 'guest.record.holder' }
+- tapOn: { id: 'guest.record.companion.0' }
+- tapOn: { id: 'guest.record.companion.1' }
+- tapOn: { id: 'guest.record.companion.2' }
+- tapOn: { id: 'guest.record.save' }
+- extendedWaitUntil: { visible: { id: 'guest.answeredAsHousehold' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'guest.household' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.household' }
+- takeScreenshot: chief-case

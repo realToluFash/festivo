@@ -1,0 +1,29 @@
+# sc-164526: Record a reply on a household, offline: refused with sc-3785's words, the ticks kept. Needs ${METRO_URL}, ${EV}, ${CHIEF}, ${CHIEF_NAME}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.search' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'guests.row.${CHIEF}' }, direction: DOWN, timeout: 30000, centerElement: true }
+- tapOn: { id: 'guests.row.${CHIEF}' }
+- extendedWaitUntil: { visible: { id: 'guest.${CHIEF}' }, timeout: 20000 }
+- runFlow: qa7-sc164526/record-coming.yaml
+- tapOn: { id: 'guest.record.companion.1' }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn: { id: 'guest.record.save' }
+- extendedWaitUntil: { visible: { id: 'guest.record.offline' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.record.offline' }
+- takeScreenshot: offline
+- scrollUntilVisible:
+    { element: { id: 'guest.record.companion.1' }, direction: DOWN, timeout: 5000 }
+- assertVisible: { id: 'guest.record.companion.1' }
+- takeScreenshot: offline-ticks
