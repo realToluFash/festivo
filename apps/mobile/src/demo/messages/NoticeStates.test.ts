@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -15,8 +18,11 @@ import {
 } from './MessagesModel.ts';
 import { EVENT, HOSTS, READER } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
-import { answerBits } from './AnswerBits.ts';
+import { answerBits, answerPreview, guestWhereWord } from './AnswerBits.ts';
 import {
+  CROWDED_WIDTH,
+  LONGER_NAME,
+  MEDIUM_NAME,
   NOTICE_STATES,
   addressesHidden,
   caseFor,
@@ -54,6 +60,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'ines',
       'ines',
       'ines',
+      'kwame',
       'lucia',
       'lucia',
       'valentina',
@@ -67,6 +74,8 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'kwame',
       'kwame',
       'kwame',
+      'kwame',
+      'kwame',
       'ines',
       'marta',
       'marta',
@@ -75,6 +84,9 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'marta',
       'valentina',
       'kwame',
+      'marta',
+      'marta',
+      'marta',
     ]);
     expect(startOf('noticeNoConsent', false).typed.kwame).toBe(
       'Formal: suits and long dresses are welcome.',
@@ -156,6 +168,26 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
         ?.others,
     ).toEqual(['email']);
     expect(refusalOf('email', { sms: 'textedStop' }, ['sms'], 'English')).toBeNull();
+  });
+
+  it('offers SMS in noticeUnsubscribedSms, where the email is unsubscribed and the number never stopped', () => {
+    const m = startOf('noticeUnsubscribedSms', false);
+    const kase = caseFor(m, 'kwame');
+
+    expect(tellingBy(m, 'kwame')).toBe('email');
+    expect(guestOf(m, 'kwame').asked.where).toBe('email');
+    expect(refusalOf('email', kase?.blocks ?? {}, kase?.others ?? [], 'English')).toEqual({
+      block: 'unsubscribed',
+      reason: 'Unsubscribed',
+      mark: 'optout',
+      others: ['sms'],
+    });
+    expect(
+      noticeCostOf(reduce(m, { type: 'tellBy', key: 'kwame', channel: 'sms' }), 'kwame'),
+    ).toMatchObject({
+      channel: 'sms',
+      credits: 9,
+    });
   });
 
   it('turns Kwame to WhatsApp in noticeNoConsent, and a picked channel puts its cost back', () => {
@@ -263,7 +295,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(headLineOf(m, 'marta')).toBe('');
     expect(tellNowBy(m, 'marta')).toEqual([]);
     expect(noticeLineOf(nameOf(guestOf(m, 'marta')), caseFor(m, 'marta') ?? {}, 'WhatsApp')).toBe(
-      'Your answer goes on Marta Silva’s page. No channel can tell them. They see your answer when they next open their page.',
+      'Your answer goes on Marta Silva’s page.\nNo channel can tell them. They see your answer when they next open their page.',
     );
     expect(sent.answers.marta?.untold).toBe(true);
     expect(tellsOfAnswer(sent.answers.marta ?? {})).toBe(false);
@@ -296,10 +328,66 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     ]);
   });
 
+  it('names the guest’s page under a message from it, as the product does', () => {
+    const ines = guestOf(startOf(null, false), 'ines');
+
+    expect(ines.asked.where).toBe('page');
+    expect(guestWhereWord(ines.asked.where)).toBe('On the guest’s page');
+    expect(guestWhereWord('wa')).toBe('WhatsApp');
+  });
+
+  it('previews an answer in Done as the guest’s page and its first line, with no You: (18 Dec)', () => {
+    for (const state of ['noChannelNotSeen', 'noChannelSeen'] as const) {
+      const answer = startOf(state, true).answers.marta;
+
+      expect(answer).toBeDefined();
+      expect(answerPreview(answer!)).toBe(`On the guest’s page · ${answer!.text.split('\n')[0]}`);
+      expect(answerPreview(answer!)).not.toContain('You:');
+    }
+    expect(answerPreview({ text: 'Of course.\nSee you Thursday.' })).toBe(
+      'On the guest’s page · Of course.',
+    );
+  });
+
+  it('builds an answered guest’s row line from that preview alone, with no sender added (18 Dec)', () => {
+    const list = readFileSync(join('src', 'demo', 'messages', 'MessagesList.tsx'), 'utf8');
+
+    expect(list).toMatch(/line:\s*answer != null\s*\?\s*answerPreview\(answer\)\s*:/u);
+    expect(list).not.toMatch(/say\.you\b|You: /u);
+  });
+
   it('leaves an answer no channel told in Done with neither triage action', () => {
     expect(answeredOf(startOf('noChannelNotSeen', false), 'marta')).toBe(true);
     expect(answeredOf(startOf('noChannelSeen', true), 'marta')).toBe(true);
+    expect(answeredOf(startOf('noChannelLongName', false), 'marta')).toBe(true);
     expect(answeredOf(startOf('noChannel', false), 'marta')).toBe(false);
+  });
+
+  it('opens qa5’s long name on a guest no channel can tell, answered and seen, with no line under it (#191325)', () => {
+    const m = startOf('noChannelLongName', false);
+
+    expect(nameOf(guestOf(m, 'marta'))).toBe(LONGER_NAME);
+    expect([...LONGER_NAME].length).toBeGreaterThanOrEqual(60);
+    expect(headLineOf(m, 'marta')).toBe('');
+    expect(m.answers.marta).toMatchObject({ seen: '09:31', untold: true });
+  });
+
+  it('opens a name too wide to centre and narrow enough for the bar, answered, with no line under it (PR #7704)', () => {
+    const m = startOf('noChannelMediumName', false);
+
+    expect(nameOf(guestOf(m, 'marta'))).toBe(MEDIUM_NAME);
+    expect(headLineOf(m, 'marta')).toBe('');
+    expect(answeredOf(m, 'marta')).toBe(true);
+  });
+
+  it('opens the same long name before it is done, in a phone layout too narrow for the bar’s actions (sc-191337)', () => {
+    const m = startOf('noChannelLongNameCrowded', false);
+
+    expect(nameOf(guestOf(m, 'marta'))).toBe(LONGER_NAME);
+    expect(headLineOf(m, 'marta')).toBe('');
+    expect(answeredOf(m, 'marta')).toBe(false);
+    expect(m.notice?.narrow).toBe(CROWDED_WIDTH);
+    expect(startOf('noChannelLongName', false).notice?.narrow).toBeUndefined();
   });
 
   it('names a guest with no name Unnamed guest, and keeps their number', () => {
@@ -323,7 +411,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(headLineOf(m, 'marta')).toBe('');
     expect(tellNowBy(m, 'marta')).toEqual([]);
     expect(noticeLineOf(nameOf(guestOf(m, 'marta')), caseFor(m, 'marta') ?? {}, 'WhatsApp')).toBe(
-      'Your answer goes on their page. No channel can tell them. They see your answer when they next open their page.',
+      'Your answer goes on their page.\nNo channel can tell them. They see your answer when they next open their page.',
     );
     expect(sent.answers.marta?.untold).toBe(true);
     expect(tellsOfAnswer(sent.answers.marta ?? {})).toBe(false);
@@ -411,6 +499,36 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'Existing and future messages from this email address will move to Kwame Mensah in this event. The guest’s contact details stay the same.',
     );
     expect(JSON.stringify([feed, words])).not.toMatch(/@/u);
+  });
+
+  it('times neither the email nor the SMS sender, told apart by channel, without addresses', () => {
+    const m = startOf('severalSendersTimed', false);
+    const feed = matchFeedOf({ ...m, open: { kind: 'guest', key: 'kwame' } });
+    const words = matchWords(feed, 1, 'Kwame Mensah');
+
+    expect(addressesHidden(m)).toBe(true);
+    expect(feed.senders.map((one) => one.last)).toEqual(['08:52', '09:14']);
+    expect(words.senders.map((one) => [one.title, one.line])).toEqual([
+      ['Email address', 'Email · matched by hand'],
+      ['Phone number', 'SMS · shared by 2 guests'],
+    ]);
+    expect(words.hint).toBe(
+      'Existing and future messages from this phone number will move to Kwame Mensah in this event. The guest’s contact details stay the same.',
+    );
+    expect(JSON.stringify([feed, words])).not.toMatch(/@|\+44/u);
+  });
+
+  it('numbers alike SMS senders and times only the one with a last message, without addresses', () => {
+    const m = startOf('severalSendersAlikeUntimed', false);
+    const feed = matchFeedOf({ ...m, open: { kind: 'guest', key: 'kwame' } });
+    const words = matchWords(feed, 1, 'Kwame Mensah');
+
+    expect(addressesHidden(m)).toBe(true);
+    expect(words.senders.map((one) => [one.title, one.line])).toEqual([
+      ['Phone number 1', 'SMS · shared by 2 guests · last message at 09:14'],
+      ['Phone number 2', 'SMS · shared by 2 guests'],
+    ]);
+    expect(JSON.stringify([feed, words])).not.toMatch(/@|\+44/u);
   });
 
   it('matches the unknown sender without an address, without guests.manage', () => {

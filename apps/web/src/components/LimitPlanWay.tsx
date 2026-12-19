@@ -129,7 +129,7 @@ export function PlanWallAction({
         );
 
         return (
-          <div className="lr-plan">
+          <div className="lr-plan is-stacked">
             {planLine}
             <p className="desk-line">
               {t('planAndBilling.compare.moving', { plan: planName('free', t), date })}

@@ -302,7 +302,6 @@ export const say = {
     `Your message goes on their page. Soirely tells them it is there by ${channels}.`,
   tellNowAs: (channel: string) => `Tell them now by ${channel}`,
   seenAt: (time: string) => `Seen ${time}`,
-  you: (text: string) => `You: ${text}`,
   byAt: (name: string, time: string) => `${name} · ${time}`,
   toGroup: (group: string) => `To ${group}`,
   chip: (group: string, count: number) => `${group} · ${count}`,

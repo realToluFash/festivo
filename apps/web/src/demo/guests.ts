@@ -37,6 +37,7 @@ import {
 } from './guestsWords.ts';
 import { numberLine } from './rules.ts';
 import type { Elsewhere } from './erasedRecovery.ts';
+import type { Stale } from './staleRefresh.ts';
 import { NO_OPT_OUTS, type OptOuts } from './optOuts.ts';
 import { type HowAgreed, NO_CONSENT, type WhatsAppConsent, hostAgreed } from './whatsAppConsent.ts';
 import type { DemoLink } from './settings.ts';
@@ -1323,7 +1324,7 @@ export function erasedHouseholds(list: readonly Guest[]): Guest[] {
         ...one,
         companions: [
           { id: 'tariq-hassan-c1', name: 'Amira Hassan', reply: 'coming' },
-          { id: 'tariq-hassan-c2', name: '   ', reply: 'coming' },
+          { id: 'tariq-hassan-c2', name: '', reply: 'coming' },
           erased('tariq-hassan-c3'),
         ],
       };
@@ -1338,7 +1339,7 @@ export function erasedMidEdit(state: string): EditStart {
     { id: 'tariq-hassan-c1', name: amira, needs: NO_NEEDS },
     {
       id: 'tariq-hassan-c2',
-      name: state === 'erasedBothConflict' ? 'Yusuf Hassan' : '   ',
+      name: state === 'erasedBothConflict' ? 'Yusuf Hassan' : '',
       needs: NO_NEEDS,
     },
     { id: 'tariq-hassan-c3', name: bilal, needs: NO_NEEDS },
@@ -1378,6 +1379,53 @@ export function erasedMidEdit(state: string): EditStart {
   };
 }
 
+/** sc-191694's draft on Tariq Hassan: Full name changed and two companions renamed, while another session saves first. */
+export function staleMidEdit(state: string): EditStart {
+  const amira = 'tariq-hassan-c1';
+  const bilal = 'tariq-hassan-c3';
+  const erased: Elsewhere = { name: 'Tariq Al-Hassan', erase: [bilal] };
+  const ordinary: Elsewhere = {
+    name: 'Tariq Al-Hassan',
+    erase: [],
+    renames: { [amira]: 'Amira Hassan-Ali' },
+  };
+  const stale: Record<string, Stale> = {
+    staleErased: { elsewhere: erased },
+    staleRefreshing: { elsewhere: erased },
+    staleFailed: { elsewhere: erased, fails: 1 },
+    staleFailedOrdinary: { elsewhere: ordinary },
+    staleOrdinary: { elsewhere: ordinary },
+    staleKeepMine: { elsewhere: ordinary, then: { elsewhere: { erase: [bilal] } } },
+    staleAlready: {
+      elsewhere: {
+        name: 'Tariq A. Hassan',
+        erase: [],
+        renames: { [amira]: 'Amira N. Hassan', [bilal]: 'Bilal O. Hassan' },
+      },
+    },
+  };
+  const at: Partial<Record<string, EditStart['refreshAt']>> = {
+    staleRefreshing: 'loading',
+    staleFailed: 'failed',
+    staleFailedOrdinary: 'failed',
+  };
+  const refreshAt = at[state];
+  const pending = stale[state];
+
+  return {
+    values: {
+      name: 'Tariq A. Hassan',
+      companions: [
+        { id: amira, name: 'Amira N. Hassan', needs: NO_NEEDS },
+        { id: 'tariq-hassan-c2', name: '', needs: NO_NEEDS },
+        { id: bilal, name: 'Bilal O. Hassan', needs: NO_NEEDS },
+      ],
+    },
+    ...(pending == null ? {} : { stale: pending }),
+    ...(refreshAt == null ? {} : { refreshAt }),
+  };
+}
+
 /** sc-185659: Tariq Hassan before Bilal Hassan's erasure completes, asked for or not: two named and one blank, both names still there. */
 export function erasurePendingHousehold(list: readonly Guest[]): Guest[] {
   return list.map((one) =>
@@ -1386,7 +1434,7 @@ export function erasurePendingHousehold(list: readonly Guest[]): Guest[] {
           ...one,
           companions: [
             { id: 'tariq-hassan-c1', name: 'Amira Hassan', reply: 'coming' },
-            { id: 'tariq-hassan-c2', name: '   ', reply: 'coming' },
+            { id: 'tariq-hassan-c2', name: '', reply: 'coming' },
             { id: 'tariq-hassan-c3', name: 'Bilal Hassan', reply: 'coming' },
           ],
         }
@@ -1852,6 +1900,10 @@ export interface EditStart {
   erasedElsewhere?: Elsewhere;
   /** sc-188765: open already refused, recovered or with the latest guest not loaded. */
   refusedAt?: 'recovered' | 'failed';
+  /** sc-191694: another session saved first, so the next write is refused 412 and the latest guest loads. */
+  stale?: Stale;
+  /** sc-191694: open with that read under way, held there, or failed. */
+  refreshAt?: 'loading' | 'failed';
 }
 
 export interface RecordStart {
@@ -2413,6 +2465,34 @@ export const GUESTS_STATES = [
   {
     key: 'erasedAgain',
     name: 'Edit, recovered, then Amira Hassan erased before the next Save: recovered again (sc-188765)',
+  },
+  {
+    key: 'staleErased',
+    name: 'Edit, another session renamed Tariq and erased Bilal Hassan: Save is refused 412, the places hide while the latest guest loads, then the erasure recovery (sc-191694)',
+  },
+  {
+    key: 'staleRefreshing',
+    name: 'Edit, refused 412 and the latest guest still loading, held there: no places, Save off (sc-191694)',
+  },
+  {
+    key: 'staleFailed',
+    name: 'Edit, refused 412 and the latest guest did not load: Try again fails once more, then the erasure recovery (sc-191694)',
+  },
+  {
+    key: 'staleFailedOrdinary',
+    name: 'Edit, refused 412 and the latest guest did not load: Try again, then a colleague’s change with nobody erased (sc-191694)',
+  },
+  {
+    key: 'staleOrdinary',
+    name: 'Edit, another session renamed Tariq and Amira, nobody erased: Save is refused 412, then Theirs or Yours with the Companions row (sc-191694)',
+  },
+  {
+    key: 'staleKeepMine',
+    name: 'Edit, Keep mine refused 412 after Bilal Hassan is erased: the places hide again, then the erasure recovery (sc-191694)',
+  },
+  {
+    key: 'staleAlready',
+    name: 'Edit, refused 412 when the latest guest already has your changes: nothing to ask, Edit closes (sc-191694)',
   },
   { key: 'namedByGuest', name: 'Details: Named by the guest' },
   { key: 'needsDetails', name: 'Details: Dr Emeka Nwosu’s allergies, diet and note' },
@@ -3150,6 +3230,18 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'erasedAgain':
       return {
         ...edit('tariq-hassan', erasedMidEdit(state)),
+        choice: 'all',
+        list: erasurePendingHousehold(start.list),
+      };
+    case 'staleErased':
+    case 'staleRefreshing':
+    case 'staleFailed':
+    case 'staleFailedOrdinary':
+    case 'staleOrdinary':
+    case 'staleKeepMine':
+    case 'staleAlready':
+      return {
+        ...edit('tariq-hassan', staleMidEdit(state)),
         choice: 'all',
         list: erasurePendingHousehold(start.list),
       };

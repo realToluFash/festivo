@@ -58,7 +58,10 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(guest).toMatch(
       /startTitle=\{guestPhone\}\s+wrapTitle=\{guestPhone\}[\s\S]*?detailActions=\{[\s\S]*?\{phoneActions\}\s+\{writing\.more\}/u,
     );
-    expect(bar).toContain('const under = wrapTitle && titleUnderBar(sides, tokens.spaceXl)');
+    expect(bar).toContain(
+      'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null)',
+    );
+    expect(bar).toContain('actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null)');
     expect(bar).toMatch(
       /\{under && \(\s*<Text ref=\{headRef\} size=\{17\} weight="bold" wholeLines=\{1\.3\} accessibilityRole="header">\s*\{title\}\s*<\/Text>\s*\)\}\s*\{detail\}/u,
     );

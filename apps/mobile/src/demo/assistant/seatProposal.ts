@@ -1,3 +1,4 @@
+import fr from '../../i18n/locales/fr.json';
 import { ALLOWANCE, type Allowance } from '../enquiries/AssistantDraftModel.ts';
 import type { SeatingState } from '../seating/SeatingModel.ts';
 import type { Chair, Item, Party } from '../seating/SeatingSample.ts';
@@ -118,7 +119,7 @@ export interface ReceiptWords {
 }
 
 export const LEFT_OUT_FR = {
-  label: 'Hors proposition :',
+  label: fr.seatAssist.leftOutLine,
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
 } as const;
 
@@ -579,6 +580,8 @@ export interface SeatStart {
   then: readonly Then[];
   /** sc-3983 #187603: a control that shows Refreshing… beside Back for a while, then idles, to check Back stays put. */
   refreshes: boolean;
+  /** sc-3983, Clarified 18 Dec: ‹ reads Overview and opens the event's Overview, as the product does today. */
+  overviewBack: boolean;
 }
 
 export type Then =
@@ -603,6 +606,7 @@ const begin = (name: string, over: Partial<SeatStart> = {}): SeatStart => ({
   fr: false,
   then: [],
   refreshes: false,
+  overviewBack: false,
   ...over,
 });
 
@@ -690,6 +694,19 @@ const SEAT_STATES = {
       open: false,
       fr: true,
       refreshes: true,
+    }),
+  seatClosedOverview: () =>
+    carded('Closed, ‹ Overview as the product has it today, opening Overview', {
+      open: false,
+      refreshes: true,
+      overviewBack: true,
+    }),
+  seatClosedOverviewFr: () =>
+    carded('fr: closed, ‹ Aperçu as the product has it today, opening Aperçu', {
+      open: false,
+      fr: true,
+      refreshes: true,
+      overviewBack: true,
     }),
   seatAcceptedFr: () =>
     carded('fr: Table 8 accepted, the message in French beside Annuler', {

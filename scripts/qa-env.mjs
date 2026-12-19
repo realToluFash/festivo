@@ -1861,6 +1861,20 @@ export function composeServices(cwd) {
 export const SCHEDULER_OFF = ['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler'];
 export const REBUILD = ['compose', 'up', '-d', '--build', '--remove-orphans'];
 
+// A service a `compose run` stand-in answers for is left out, as startServices leaves it, with
+// --no-deps so nothing that needs it recreates it over the dead record Docker Desktop keeps.
+export function rebuildCommands(services, standing = []) {
+  const wait = servicesToWait(services);
+  if (standing.length === 0) {
+    return [REBUILD, ['compose', 'up', '-d', '--wait', '--no-recreate', ...wait]];
+  }
+  const rest = (names) => names.filter((name) => !standing.includes(name));
+  return [
+    [...REBUILD, '--no-deps', ...rest(Object.keys(services))],
+    ['compose', 'up', '-d', '--wait', '--no-recreate', '--no-deps', ...rest(wait)],
+  ];
+}
+
 export function testerOf(worktree) {
   const match = /^soirely-qa(\d*|-lan)$/.exec(basename(worktree));
   if (!match) return null;
@@ -2481,12 +2495,10 @@ function checkout(args) {
   // A scheduler left up by an earlier story stays up through a rebuild; each story turns it on itself.
   ensureShared(root);
   run('docker', SCHEDULER_OFF, { cwd: root });
-  run('docker', REBUILD, { cwd: root });
-  run(
-    'docker',
-    ['compose', 'up', '-d', '--wait', '--no-recreate', ...servicesToWait(composeServices(root))],
-    { cwd: root },
-  );
+  const built = composeServices(root);
+  for (const args of rebuildCommands(built, Object.keys(built).filter(runStandsIn))) {
+    run('docker', args, { cwd: root });
+  }
 
   proveApiMount(root);
 
@@ -3149,6 +3161,14 @@ export function bundlerEnv(env, app) {
   return { ...env, ...app, ...api, EXPO_PUBLIC_ENVIRONMENT: 'qa', CI: '1' };
 }
 
+function bundlerStartupEnv(env, app) {
+  const inheritedApiUrl = env.QA_API_URL;
+  if (inheritedApiUrl && ![app.EXPO_PUBLIC_API_URL, CONFIG.urls.proxy].includes(inheritedApiUrl)) {
+    step(`Metro is using QA_API_URL=${inheritedApiUrl}`);
+  }
+  return bundlerEnv(env, app);
+}
+
 // --clear: Metro's cache keeps the EXPO_PUBLIC_ values of the build before.
 // --go: with expo-dev-client installed, a bare start serves the development build, not Expo Go.
 export function bundlerArgs(port, args = []) {
@@ -3199,7 +3219,7 @@ async function startBundler(root, env = process.env, args = []) {
   const metro = spawn(
     command,
     bundler,
-    bundlerSpawnOptions(root, bundlerEnv(env, CONFIG.app), log),
+    bundlerSpawnOptions(root, bundlerStartupEnv(env, CONFIG.app), log),
   );
   // The whole group: npx dies on a signal and leaves the bundler it started holding the port.
   const stop = (signal) => {
@@ -3373,7 +3393,7 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const env = bundlerEnv(
+  const env = bundlerStartupEnv(
     { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
     CONFIG.app,
   );
@@ -3389,7 +3409,7 @@ async function serve() {
   // An Android phone trusts no CA the person installs: its own bundler gives the app plain http.
   if (CONFIG.android) {
     const android = CONFIG.android;
-    const androidEnv = bundlerEnv(
+    const androidEnv = bundlerStartupEnv(
       { PATH: process.env.PATH, HOME: homedir(), ...proxyEnv(root) },
       { ...CONFIG.app, ...android.app },
     );
@@ -3989,7 +4009,7 @@ export const ANDROID_START = [
     name: 'bundler started',
     run: async (s) => {
       step('The bundler');
-      s.metro = await startBundler(s.root, s.tools.env, s.args);
+      s.metro = await startBundler(s.root, { ...s.tools.env, ...proxyEnv(s.root) }, s.args);
     },
   },
   {
@@ -4775,30 +4795,33 @@ export function startServices(
   run(['up', '-d', '--wait', '--no-recreate', '--no-deps', ...names]);
 }
 
+function runStandsIn(name) {
+  return lines(
+    capture('docker', [
+      'ps',
+      '--filter',
+      `name=^${CONFIG.project}-${name}-run`,
+      '--format',
+      '{{.Names}}',
+    ]),
+  ).some((container) =>
+    lines(
+      capture('docker', [
+        'inspect',
+        '--format',
+        '{{range .NetworkSettings.Networks}}{{range .Aliases}}{{.}}{{"\\n"}}{{end}}{{end}}',
+        container,
+      ]),
+    ).includes(name),
+  );
+}
+
 function startAppServices(root) {
   ensureShared(root, { quiet: true });
   const services = composeServices(root);
   startServices(ownServices(APP_SERVICES, services), {
     needs: ownServices(['postgres', 'redis'], services),
-    served: (name) =>
-      lines(
-        capture('docker', [
-          'ps',
-          '--filter',
-          `name=^${CONFIG.project}-${name}-run`,
-          '--format',
-          '{{.Names}}',
-        ]),
-      ).some((container) =>
-        lines(
-          capture('docker', [
-            'inspect',
-            '--format',
-            '{{range .NetworkSettings.Networks}}{{range .Aliases}}{{.}}{{"\\n"}}{{end}}{{end}}',
-            container,
-          ]),
-        ).includes(name),
-      ),
+    served: runStandsIn,
     run: (args) => run('docker', ['compose', ...args], { cwd: root }),
     capture: (args) => capture('docker', ['compose', ...args], { cwd: root }),
   });
@@ -5083,7 +5106,7 @@ const helperStep = (ask, file) =>
 const prefixShots = (flow, id) =>
   flow.replace(/^(\s*-\s*takeScreenshot:\s*)(['"]?)([^'"\s]+)\2\s*$/gm, `$1${id}-$3`);
 
-export function batchCheck(flow, check, language, { reset, repeat = 1 }) {
+export function batchCheck(flow, check, language, { reset, repeat = 1, hideKeys = false }) {
   const at = flow.indexOf('\n---\n');
   if (at === -1) throw new Error(`${check}: no --- between its config and its commands`);
   const id = runId({ check, language, repeat });
@@ -5092,6 +5115,7 @@ export function batchCheck(flow, check, language, { reset, repeat = 1 }) {
     flow.slice(0, at + 5),
     helperStep(`/started?check=${encodeURIComponent(id)}`, '../batch/helper.js'),
     reset ? '- runFlow: ../batch/reset.yaml\n' : '',
+    hideKeys ? helperStep('/hide-keys', '../batch/helper.js') : '',
     `${commands}\n`,
     helperStep(`/passed?check=${encodeURIComponent(id)}`, '../batch/helper.js'),
   ].join('');
@@ -5243,7 +5267,7 @@ export function refuseEnglishMatchers(source, name, flow, catalogues) {
 export function composeBatch(
   source,
   target,
-  { checks, languages, cold, catalogues, email, onAndroid },
+  { checks, languages, cold, catalogues, email, onAndroid, keyTo },
 ) {
   const finish = (flow) => (onAndroid ? forAndroid(flow) : flow);
   aloneFlows(source, target, { catalogues, email, onAndroid, skipChecks: true });
@@ -5311,7 +5335,13 @@ export function composeBatch(
     );
     writeFileSync(
       join(target, '_checks', `${id}.yaml`),
-      finish(batchCheck(flow, check, language, { reset: !cold, repeat })),
+      finish(
+        batchCheck(flow, check, language, {
+          reset: !cold,
+          repeat,
+          hideKeys: onAndroid && keyTo === 'off',
+        }),
+      ),
     );
     if (cold) {
       writeFileSync(join(target, `_cold.${id}.yaml`), finish(batchFlow({ runs: [run], cold })));
@@ -5339,6 +5369,11 @@ export function checkOrientation({ ORIENT: orient }) {
   throw new Error(`ORIENT=${orient} is no Maestro orientation: use ${ORIENTATIONS.join(', ')}`);
 }
 
+export function checkKeyTo({ KEYTO: keyTo }) {
+  if (keyTo == null || keyTo === 'off' || keyTo === 'on') return;
+  throw new Error(`KEYTO=${keyTo} is neither off nor on`);
+}
+
 export function parseBatch(args) {
   const positional = [];
   let languages = ['any'];
@@ -5351,11 +5386,12 @@ export function parseBatch(args) {
   const [name, ...checks] = positional;
   if (!name || checks.length === 0 || languages.length === 0) {
     throw new Error(
-      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [SSO=true] [--lang en,es] [--cold]`',
+      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [SSO=true] [KEYTO=off] [--lang en,es] [--cold]`',
     );
   }
   const vars = parseVars(args);
   checkOrientation(vars);
+  checkKeyTo(vars);
   return { name, checks, languages, vars, cold: args.includes('--cold') };
 }
 
@@ -5457,6 +5493,49 @@ async function whatsappDelivered(args) {
   });
   if (!response.ok) throw new Error(`the webhook answered ${response.status}`);
   console.log(`Reported ${id} ${status}: its code stays on WhatsApp.`);
+}
+
+// No provider runs on a QA stack, so a sent email never hears it was delivered and its message
+// never reaches Done. This is Postmark's Delivery report for each email still waiting on one,
+// with the basic auth the mail webhook asks for (sc-184098).
+export function mailDeliveredReport(delivery, address) {
+  return JSON.stringify({
+    RecordType: 'Delivery',
+    ...(address ? { Recipient: address } : {}),
+    Metadata: { delivery },
+  });
+}
+
+export function outstandingEmailsSql(message) {
+  if (message !== undefined && !UUID.test(message)) throw new Error(`MESSAGE=${message} is no id`);
+  return `SELECT id, COALESCE(address, '') FROM notification_deliveries
+  WHERE channel = 'email' AND status = 'sent' AND provider_report IS NULL${
+    message ? ` AND source_id = '${message}'` : ''
+  } ORDER BY created_at`;
+}
+
+async function mailDelivered(args) {
+  const { MESSAGE: message } = parseVars(args);
+  const rows = lines(stackSql(qaWorktree(), outstandingEmailsSql(message)));
+  if (rows.length === 0) {
+    console.log(`No sent email is waiting on a report${message ? ` for ${message}` : ''}.`);
+    return;
+  }
+  const secret = process.env.MAIL_WEBHOOK_SECRET ?? 'postmark:development-webhook-secret';
+  for (const row of rows) {
+    const [delivery, address] = row.split('|');
+    const response = await fetch(`${CONFIG.urls.api}/api/webhooks/mail`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Basic ${Buffer.from(secret).toString('base64')}`,
+      },
+      body: mailDeliveredReport(delivery, address),
+    });
+    if (!response.ok)
+      throw new Error(`the mail webhook answered ${response.status} for ${delivery}`);
+  }
+  console.log(`Reported ${rows.length} email${rows.length === 1 ? '' : 's'} delivered.`);
 }
 
 async function signIn(email, password, secret) {
@@ -5808,6 +5887,22 @@ function pressEnterOnEmulator() {
 function pressEndOnEmulator() {
   if (adbOut(androidTools(), ['shell', 'input', 'keyevent', 'KEYCODE_MOVE_END']) === null)
     throw new Error('adb could not press End');
+}
+
+export function keyboardShown(dump) {
+  const shown = /\bmInputShown=(true|false)\b/.exec(dump ?? '');
+  if (!shown) throw new Error('dumpsys input_method names no mInputShown');
+  return shown[1] === 'true';
+}
+
+// Back closes a shown keyboard and keeps the screen; with none shown it goes back a screen (sc-186075).
+export function hideKeysOnEmulator({ adb = (args) => adbOut(androidTools(), args) } = {}) {
+  const dump = adb(['shell', 'dumpsys', 'input_method']);
+  if (dump === null) throw new Error('adb could not read the keyboard state');
+  if (!keyboardShown(dump)) return false;
+  if (adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK']) === null)
+    throw new Error('adb could not press Back');
+  return true;
 }
 
 // Maestro's setClipboard only fills its own memory and pasteText types the text again, over the
@@ -6260,6 +6355,7 @@ export function startHelper({
   paste = pasteOnEmulator,
   pressEnter = pressEnterOnEmulator,
   pressEnd = pressEndOnEmulator,
+  hideKeys = hideKeysOnEmulator,
   keyboard = connectHardwareKeyboard,
   typeKeys = typeHardwareKeys,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
@@ -6361,6 +6457,10 @@ export function startHelper({
         if (!onAndroid) throw new Error('/end is for an Android emulator');
         pressEnd();
         return reply(200, {});
+      }
+      if (url.pathname === '/hide-keys') {
+        if (!onAndroid) throw new Error('/hide-keys is for an Android emulator');
+        return reply(200, { hidden: hideKeys() });
       }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });
@@ -6628,6 +6728,7 @@ async function batch(args) {
     catalogues: catalogues(root),
     email,
     onAndroid,
+    keyTo: vars.KEYTO,
   });
 
   const apiState = composeApi(root, onAndroid);
@@ -7953,7 +8054,8 @@ function proxyPid(root, args = psArgs) {
 }
 
 // What the bundler and the reversed ports are told while this stack's proxy is running.
-export function proxyEnv(root, urls = CONFIG.urls, args = psArgs) {
+export function proxyEnv(root, urls = CONFIG.urls, args = psArgs, env = process.env) {
+  if (env.QA_API_URL) return { QA_API_URL: env.QA_API_URL };
   return urls.proxy && proxyPid(root, args) !== null ? { QA_API_URL: urls.proxy } : {};
 }
 
@@ -8033,6 +8135,7 @@ const COMMANDS = {
   account,
   code,
   'whatsapp-delivered': whatsappDelivered,
+  'mail-delivered': mailDelivered,
   chrome,
   paddle,
   'paddle-stub': paddleStub,

@@ -42,10 +42,11 @@ import {
   tellingBy,
   draftChip,
   followChip,
-  toChip,
+  followsUp,
 } from './MessagesModel.ts';
 import {
   type ResendTicks,
+  allFollowChip,
   followCountOf,
   inviteCardOf,
   inviteReceiptOf,
@@ -189,8 +190,12 @@ export interface Parts {
   titleLines?: number;
   line?: string | undefined;
   right?: ReactNode;
+  /** On a phone, right sits under the head line and the name keeps the bar, as PersonConversation's does (sc-3978). */
+  rightBelow?: boolean;
   lead?: ReactNode;
   head?: ReactNode;
+  /** A follow-up's head, To alone, stays under the bar with the keys up, as the product's does (sc-188197). */
+  headPinned?: boolean | undefined;
   under?: ReactNode;
   stream: ReactNode;
   align: 'end' | 'start';
@@ -257,6 +262,7 @@ function unknownParts(talk: Talk): Parts {
           {doneOrWaiting}
         </View>
       ),
+    rightBelow: true,
     lead: <Avatar initials={matched == null ? '?' : initialsOf(matched)} side={44} tone={0} />,
     stream: (
       <>
@@ -499,6 +505,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     title: name,
     line: headLine === '' ? undefined : headLine,
     right,
+    rightBelow: headLine !== '' || change !== false || doneOrWaiting != null,
     lead: (
       <Avatar
         initials={guest.initials}
@@ -795,6 +802,7 @@ function SentMessage({
 
 interface Own {
   head?: ReactNode;
+  headPinned?: boolean | undefined;
   line?: string | undefined;
   stream: ReactNode;
   bare?: boolean | undefined;
@@ -810,7 +818,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   const thread = m.thread;
   if (draft == null || thread == null)
     return { stream: null, align: 'end', foot: null, writing: false };
-  const locked = thread.base != null || thread.earlier.length > 0;
+  const locked = followsUp(thread);
   const toWord = say.toGroup(locked ? followChip(draft) : draftChip(draft));
   const earlier = [
     ...thread.earlier.map((one, index) => (
@@ -855,6 +863,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft.step === 'write')
     return {
       head,
+      headPinned: locked,
       stream: (
         <>
           {earlier}
@@ -897,6 +906,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft.step === 'check')
     return {
       head: talk.wide ? head : undefined,
+      headPinned: locked,
       line: talk.wide ? undefined : `${toWord} · ${toldBy(draft.channels, talk.locale)}`,
       stream: (
         <>
@@ -953,6 +963,7 @@ function ownParts(talk: Talk, followUp: string): Own {
         locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
         follow={composerFollowOf(draft)}
+        kept={draft.followLeft === 0 ? talk.m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(thread.base)}
       />
     ),
@@ -1186,6 +1197,7 @@ function draftParts(talk: Talk): Parts {
     line: own.line,
     lead: <GroupTile side={44} />,
     head: own.head,
+    headPinned: own.headPinned,
     bare: own.bare,
     stream:
       own.bare === true || (own.writing && !sent) ? (
@@ -1248,15 +1260,16 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   const { m } = talk;
   const own = m.thread?.base === key && m.draft != null ? ownParts(talk, W.writeAFollowUp) : null;
   const gone = key === 'change' ? changeFollowOf(m) : null;
+  const follow = gone == null ? followCountOf(m, key) : gone.follow;
   const followUp = (placeholder: string) =>
     own?.foot ?? (
       <MiniComposer
-        to={gone?.to ?? toChip('all')}
+        to={gone?.to ?? allFollowChip(follow)}
         toWord={gone?.toWord}
         placeholder={placeholder}
         locked
         reason={talk.closed}
-        follow={gone == null ? followCountOf(m, key) : gone.follow}
+        follow={follow}
         kept={key === 'parking' ? m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(key)}
       />
@@ -1284,6 +1297,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
+      headPinned: own?.headPinned,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1338,6 +1352,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
+      headPinned: own?.headPinned,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1382,6 +1397,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           : `${W.toAllGuests} · ${ALL} · ${channelsWords(SAMPLE_CHANNELS, talk.locale)}`,
       lead: <GroupTile side={44} />,
       head: own?.writing === true ? own.head : undefined,
+      headPinned: own?.headPinned,
       bare: own?.bare,
       stream:
         own?.bare === true ? (

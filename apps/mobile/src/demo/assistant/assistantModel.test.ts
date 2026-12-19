@@ -210,6 +210,8 @@ describe('the demo’s states', () => {
       'titleMessagesPt',
       'titleMessagesLinked',
       'closedFr',
+      'closedOverview',
+      'closedOverviewFr',
     ]);
   });
 
@@ -225,6 +227,20 @@ describe('the demo’s states', () => {
     expect(startOf('titleMessagesPt')).toMatchObject({ area: 'messages', titleIn: 'pt' });
     expect(startOf('titleMessagesLinked')).toMatchObject({ area: 'messages', titleIn: 'en' });
     expect(startOf('closedFr')).toMatchObject({ open: false, area: 'guests', titleIn: 'fr' });
+  });
+
+  it('draws the phone tab root’s ‹ Overview as the product has it, in English and French (Clarified 18 Dec)', () => {
+    expect(startOf('closed')).toMatchObject({ tabBack: 'opener' });
+    expect(startOf('closedOverview')).toMatchObject({
+      open: false,
+      titleIn: 'en',
+      tabBack: 'overview',
+    });
+    expect(startOf('closedOverviewFr')).toMatchObject({
+      open: false,
+      titleIn: 'fr',
+      tabBack: 'overview',
+    });
   });
 
   it('opens answered over Overview with an event name holding one word wider than the header (#178945)', () => {

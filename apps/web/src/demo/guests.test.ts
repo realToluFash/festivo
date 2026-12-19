@@ -288,7 +288,7 @@ describe('erased companions are places without names (sc-184191)', () => {
     };
     const values = valuesOf(kept);
 
-    expect(values.companions.map((one) => one.name)).toEqual(['Amira Hassan', '   ', '']);
+    expect(values.companions.map((one) => one.name)).toEqual(['Amira Hassan', '', '']);
     expect(namedIn(values.companions)).toBe(1);
     expect(namedIn(values.companions)).toBe(namedOf(kept));
   });

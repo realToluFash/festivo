@@ -9,7 +9,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { money } from './planAndBilling.ts';
 import { ChangeList } from './PlanAsk.tsx';
 import { planName } from './planChange.ts';
-import { isRenewalConflict } from './renewal.ts';
+import { browserZone, isRenewalConflict } from './renewal.ts';
 
 type QuoteState =
   | { kind: 'loading' | 'unavailable' | 'refused' | 'renewing' }
@@ -108,7 +108,8 @@ export function AgencyAsk({
   const quote = ready?.quote ?? null;
   const previous = ready?.previous;
   const amount = (minor: number, currency: string) => money(minor, currency, locale);
-  const date = (at: string) => formatLongDate(at, locale);
+  const timeZone = browserZone();
+  const date = (at: string) => formatLongDate(at, locale, timeZone);
 
   const confirm = () => {
     if (ready == null || sending) return;

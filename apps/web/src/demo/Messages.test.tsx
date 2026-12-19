@@ -80,7 +80,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 
-    expect(links).toHaveLength(163);
+    expect(links).toHaveLength(166);
     expect(links[0]?.getAttribute('href')).toBe(`${AT}?state=first`);
     expect(links[8]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
     expect(links.some((one) => one.getAttribute('href') === `${AT}?state=bell`)).toBe(false);
@@ -129,7 +129,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(within(list()).getByRole('heading', { name: 'Done' })).toBeDefined();
       expect(
         row(
-          /^Inês Duarte, On their page · Can we bring our son\? Our sitter cancelled for Thursday\., 08:12$/,
+          /^Inês Duarte, On the guest’s page · Can we bring our son\? Our sitter cancelled for Thursday\., 08:12$/,
         ),
       ).toBeDefined();
       expect(row(/^Parking at The Landmark, .*, Not reached · 11$/)).toBeDefined();

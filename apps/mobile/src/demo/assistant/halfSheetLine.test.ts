@@ -29,7 +29,7 @@ describe("the half sheet ends on the draft card's line (sc-3994)", () => {
     expect(parts).toContain(
       'const after = assistant.turns.length > 0 || assistant.pending != null;',
     );
-    expect(parts).toContain('y: Math.max(0, end + tokens.spaceLg - inSight.current),');
+    expect(parts).toContain('y: bottomScrollOffset(end, inSight.current),');
     expect(parts).toContain('settle(y + height);');
     expect(parts).toContain('if (halfSheet) (noticeWins ? onOffers : onLine)();');
     expect(parts).toContain('if (halfSheet && !noticeWins && onLine()) return;');

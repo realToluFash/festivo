@@ -106,6 +106,8 @@ import { type SampleGuest, replyByOf } from '../guests/GuestsSample.ts';
 import { type WayBack, leavesTo, stillOpen, wayBackOf } from '../guests/SendReminder.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import type { FrameIn } from '../assistant/assistantModel.ts';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
 import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
 import { isTapPaused } from '../messages/TapStates.ts';
@@ -158,11 +160,14 @@ import {
   BACK_HREF,
   type Opened,
   type Opener,
+  backLanguageOf,
   backName,
   backScreenOf,
+  backWordsOf,
   bellOpens,
   openersFor,
   openerWords,
+  tabBackGoesTo,
   wayBack,
 } from './opener.ts';
 import { GUESTS as TALKS, type GuestKey } from '../messages/MessagesSample.ts';
@@ -328,6 +333,7 @@ export function EventScreen({
   const shell = useShell();
   const run = useRun();
   const top = useBehind(openedOver);
+  const tabBack = useAssistant()?.tabBack ?? 'opener';
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const now = useMemo(
     () => clock ?? (guests == null ? clockOf(state) : guestsClock(guests)),
@@ -864,10 +870,15 @@ export function EventScreen({
         };
 
   if (linked && at !== linkedAt && !leftLinked) setLeftLinked(true);
+  // sc-3983, Clarified 18 Dec: on a phone's tab root, ‹ Overview opens the same event's Overview, as the product has it until sc-190507.
+  const behind =
+    tabBackGoesTo(tabBack, shell.layout, at) === 'overview'
+      ? { ...top.overview, onPress: () => setAt('overview') }
+      : top.behind;
   // Every area's frame opens the page's bell, the areas drawn by their own screen included (sc-84453).
   const lend = (node: ReactNode) => (
     <EventBellAt.Provider value={bell}>
-      <EventBehindAt.Provider value={top.behind}>{node}</EventBehindAt.Provider>
+      <EventBehindAt.Provider value={behind}>{node}</EventBehindAt.Provider>
     </EventBellAt.Provider>
   );
 
@@ -881,7 +892,7 @@ export function EventScreen({
         more={more}
         onMore={setMore}
         without={without}
-        behind={top.behind}
+        behind={behind}
         loading
       >
         {at === 'overview' ? <BellRow>{null}</BellRow> : <AreaTitle area={at} />}
@@ -965,7 +976,7 @@ export function EventScreen({
         badge={messagesHere && messagesSeen ? badgeFor(m) : null}
         filterFrom={guestsFrom}
         sinceFrom={sinceFrom}
-        behind={top.behind}
+        behind={behind}
         onWrite={writeToThem}
         onConversation={theirConversation}
         onRemind={remindThem}
@@ -1137,7 +1148,7 @@ export function EventScreen({
       onMore={setMore}
       badge={messagesHere && messagesSeen ? badgeFor(m) : null}
       without={without}
-      behind={top.behind}
+      behind={behind}
       besideBack={at === 'overview' ? top.besideBack : undefined}
       toast={liveToast ?? (told == null ? null : { words: told, onClose: () => setTold(null) })}
       overlay={
@@ -1241,7 +1252,12 @@ function useBehind(opened: Opened | undefined) {
   const shell = useShell();
   const { i18n } = useTranslation();
   const [spanish, setSpanish] = useState(opened?.spanish ?? false);
-  const words = useMemo(() => i18n.getFixedT(spanish ? 'es' : 'en'), [i18n, spanish]);
+  // A French or Portuguese frame names its opener in that language too (sc-3983, qa3's #192295).
+  const frameIn = useAssistant()?.titleIn ?? 'en';
+  const words = useMemo(
+    () => i18n.getFixedT(backLanguageOf(spanish, frameIn)),
+    [i18n, spanish, frameIn],
+  );
   const [over, setOver] = useState<Opener>(opened?.opener ?? 'events');
   const [refreshing, setRefreshing] = useState(opened?.refreshing ?? false);
   const [beside, setBeside] = useState(false);
@@ -1259,10 +1275,9 @@ function useBehind(opened: Opened | undefined) {
   ) : null;
 
   return {
+    overview: { ...backWordsOf(words('eventNav.overview'), words), screen: 'events' as const },
     behind: {
-      name,
-      short: words('frame.back'),
-      heard: name == null ? words('frame.back') : words('frame.backTo', { place: name }),
+      ...backWordsOf(name, words),
       screen,
       onPress: leave,
     },
@@ -1291,8 +1306,8 @@ function useBehind(opened: Opened | undefined) {
         />
         <Choices
           heading="Language"
-          options={LANGUAGES}
-          chosen={spanish ? 'es' : 'en'}
+          options={[{ key: frameIn, label: LANGUAGE_NAMES[frameIn] }, SPANISH]}
+          chosen={spanish ? 'es' : frameIn}
           onChoose={(key) => setSpanish(key === 'es')}
           id="language"
           prefix="event.behind"
@@ -1302,10 +1317,9 @@ function useBehind(opened: Opened | undefined) {
   };
 }
 
-const LANGUAGES = [
-  { key: 'en', label: 'English' },
-  { key: 'es', label: 'Spanish' },
-] as const;
+/** The picker's first choice is the frame's own language, so a French frame shows French chosen (sc-3983, the lead's nit on #7743). */
+const LANGUAGE_NAMES: Record<FrameIn, string> = { en: 'English', fr: 'French', pt: 'Portuguese' };
+const SPANISH = { key: 'es', label: 'Spanish' } as const;
 
 const ON_OFF = [
   { key: 'off', label: 'Off' },

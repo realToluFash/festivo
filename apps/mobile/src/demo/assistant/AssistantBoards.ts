@@ -22,6 +22,16 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
     'Invités · closed, in French',
     'Aperçu, Invités, Assistant and the tab bar in French; Assistant whole on its own row where the top is short',
   ),
+  at(
+    'closedOverview',
+    'Guests · closed, ‹ Overview',
+    'A phone’s ‹ as the product has it today: Overview at full size, opening the event’s Overview',
+  ),
+  at(
+    'closedOverviewFr',
+    'Invités · closed, ‹ Aperçu',
+    'The same in French: Aperçu at full size, else Retour, opening Aperçu',
+  ),
   at('empty', 'Empty', 'The AI line, Explains only, the input, Ask disabled'),
   at('answered', 'Answered', 'Looked at: 14 guests with no reply · invitation dates'),
   at('nothing', 'Answered, looked at nothing', 'Looked at: nothing from this event'),

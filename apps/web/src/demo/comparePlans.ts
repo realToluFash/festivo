@@ -1,6 +1,9 @@
 import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
-import { renewalCutoffText } from '../routes/app/settings/renewal.ts';
-import { type Currency, longDate, money } from './billing.ts';
+import { formatLongDate } from '@soirely/domain';
+
+import { shortDate } from '../routes/app/settings/planAndBilling.ts';
+import { browserZone, renewalCutoffText } from '../routes/app/settings/renewal.ts';
+import { type Currency, money } from './billing.ts';
 import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
@@ -272,12 +275,50 @@ export function moveDue(
   return { due: Math.round((difference * Math.min(days, length)) / length) / 100, days };
 }
 
-const RENEWS_AT = 'T09:14:00Z';
-/** The sample viewer's time zone. The product shows the viewer's own; the demo fixes one so every frame reads the same. */
-export const SAMPLE_ZONE = 'Europe/London';
+/** Whose clock a Solo or Agency move is dated by (sc-191451): the viewer's browser zone, UTC when the browser gives none, and the UTC time of day the period ends. */
+export interface MoveClock {
+  zone: string;
+  /** HH:MM in UTC. */
+  renewsAt: string;
+}
 
-export function cutoffText(renews: string, locale: string, timeZone: string = SAMPLE_ZONE): string {
-  return renewalCutoffText(`${renews}${RENEWS_AT}`, locale, timeZone);
+const SAMPLE_RENEWS_AT = '09:14';
+const RENEWS_AT_SHAPE = /^([01]\d|2[0-3]):[0-5]\d$/u;
+
+function knownZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `&zone=` stands in for the browser's zone (`none` for a browser that gives none), and `&renewal=HH:MM` moves the period's end within its day; with neither, the demo dates moves as the product does in this browser. */
+export function moveClockOf(zone: string | null, renewsAt: string | null): MoveClock {
+  return {
+    zone: zone === 'none' ? 'UTC' : zone != null && knownZone(zone) ? zone : browserZone(),
+    renewsAt: renewsAt != null && RENEWS_AT_SHAPE.test(renewsAt) ? renewsAt : SAMPLE_RENEWS_AT,
+  };
+}
+
+function renewalInstant(renews: string, clock: MoveClock): string {
+  return `${renews}T${clock.renewsAt}:00Z`;
+}
+
+/** The long date a Solo or Agency move lands, a next payment falls, in the viewer's zone. */
+export function moveDate(renews: string, locale: string, clock: MoveClock): string {
+  return formatLongDate(renewalInstant(renews, clock), locale, clock.zone);
+}
+
+/** Your plan's renewal date (sc-191502): the same instant as a move's, in the plan's short date and the viewer's zone. */
+export function renewsOn(renews: string, locale: string, clock: MoveClock): string {
+  return shortDate(renewalInstant(renews, clock), locale, clock.zone);
+}
+
+export function cutoffText(renews: string, locale: string, clock: MoveClock): string {
+  return renewalCutoffText(renewalInstant(renews, clock), locale, clock.zone);
 }
 
 /** A sample sales tax for the United States buyer, whose catalogue prices are before tax: Paddle's preview adds it by the billing address. */
@@ -331,9 +372,14 @@ export function termsChanged(seen: MoveTerms, fresh: MoveTerms): TermChange[] {
   return changes;
 }
 
-export function termText(change: TermChange, terms: MoveTerms, locale: string): string {
+export function termText(
+  change: TermChange,
+  terms: MoveTerms,
+  locale: string,
+  clock: MoveClock,
+): string {
   if (change === 'currency') return terms.currency;
-  if (change === 'next_date') return longDate(terms.nextDate, locale);
+  if (change === 'next_date') return moveDate(terms.nextDate, locale, clock);
   if (change === 'tax') return money(terms.tax, terms.currency, locale);
   if (change === 'next_price') return money(terms.nextPrice, terms.currency, locale);
 
@@ -913,9 +959,9 @@ export const COMPARE_WORDS = {
     updateMethod: 'Mettre à jour le moyen de paiement',
     moving: (plan: string, date: string) => `Passage à ${plan} le ${date}.`,
     keepUntil: (plan: string, at: string) =>
-      `Pour garder le forfait ${plan}, faites-en la demande avant ${at}.`,
+      `Pour garder le forfait ${plan}, faites-en la demande avant le ${at}.`,
     keepUntilAsk: (plan: string, at: string) =>
-      `Si vous changez d’avis, vous pouvez demander à garder le forfait ${plan} avant ${at}.`,
+      `Si vous changez d’avis, vous pouvez demander à garder le forfait ${plan} avant le ${at}.`,
     renewingGoesAhead: (plan: string, date: string) =>
       `Votre renouvellement est en cours. Le passage au forfait ${plan} aura lieu le ${date}.`,
     keepLate: (plan: string, target: string, date: string) =>

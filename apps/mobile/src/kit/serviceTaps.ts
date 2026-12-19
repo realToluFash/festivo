@@ -11,14 +11,16 @@ const stores = new Map<string, ServiceTapStore>();
 
 export const connectedNextTaps = new WeakSet<KeptServiceTap>();
 
-export function nextTrayOwner(refusal: ServiceTapRefused): string | null {
+export function givenTrayOwner(refusal: ServiceTapRefused): string | null {
   const line = refusal.lines[0];
 
-  return connectedNextTaps.has(refusal.tap) && line?.kind === 'trayNotYours' ? line.name : null;
+  return line?.kind === 'trayNotYours' ? line.name : null;
 }
 
 export function replayRefusals(refused: readonly ServiceTapRefused[]) {
-  return refused.flatMap((one) => (nextTrayOwner(one) == null ? one.lines : []));
+  return refused.flatMap((one) =>
+    connectedNextTaps.has(one.tap) && givenTrayOwner(one) != null ? [] : one.lines,
+  );
 }
 
 /** An event's service taps waiting to send, kept on the device so closing the app loses none (sc-4028). One store per event, shared by every view. */

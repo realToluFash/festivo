@@ -21,7 +21,7 @@ import {
   keepPlanPayment,
   readPlanPayment,
 } from './planPayment.ts';
-import { isRenewalConflict, renewalCutoff, renewalCutoffText } from './renewal.ts';
+import { browserZone, isRenewalConflict, renewalCutoff, renewalCutoffText } from './renewal.ts';
 import { TalkToUs } from './TalkToUs.tsx';
 import './comparePlans.css';
 
@@ -269,8 +269,9 @@ export function PlanSteps({
     const movingToSolo = scheduled.plan === 'solo';
     const keepRefused = keepRefusedAt === scheduled.at;
     const locale = dateLocale();
+    const timeZone = browserZone();
     const date = movingToSolo
-      ? formatLongDate(scheduled.at, locale, plan.timeZone)
+      ? formatLongDate(scheduled.at, locale, timeZone)
       : longDay(scheduled.at, locale);
     const current = planName(plan.plan, t);
     const target = planName(scheduled.plan, t);
@@ -314,7 +315,7 @@ export function PlanSteps({
                 <p>
                   {t('planAndBilling.compare.keepUntil', {
                     plan: current,
-                    at: renewalCutoffText(scheduled.at, locale),
+                    at: renewalCutoffText(scheduled.at, locale, timeZone),
                   })}
                 </p>
               ))}
@@ -480,7 +481,6 @@ export function PlanChangeLayers({
           target={asking.plan}
           cancels={asking.cancels}
           ends={plan.periodEnd}
-          timeZone={plan.timeZone}
           interval={plan.interval}
           onKeep={keep}
           onRenewing={() => change.afterRenewalRefusal(asking.plan)}

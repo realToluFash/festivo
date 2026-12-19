@@ -121,7 +121,12 @@ describe('the Terms line at founding (sc-150522)', () => {
     expect(step).toMatch(/<WaitingToJoin onWithdrawn=\{\(\) => setWithdrawn\(\{\}\)\} \/>/u);
     expect(step).toMatch(/setTimeout\(onWithdrawn, WAIT_MS\)/u);
     expect(step).toMatch(/<Heading title="Your organisation" answer=\{withdrawn\} \/>/u);
-    expect(step.match(/<DemoScreen\b/gu)).toHaveLength(3);
+    const swap = step.slice(
+      step.indexOf('function Ready('),
+      step.indexOf('function WaitingToJoin('),
+    );
+
+    expect(swap.match(/<DemoScreen\b/gu)).toHaveLength(1);
   });
 
   it('lays the fields out as the product does after a withdrawn request: labels over them, the line over Save and continue under Country, landing on Today', () => {

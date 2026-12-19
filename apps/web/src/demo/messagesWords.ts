@@ -38,7 +38,6 @@ export const MW = {
   changeToEach: 'To the guests affected by each change',
   changeToGone: 'To a guest no longer on the guest list',
   toldByChannels: 'told by {{channels}}',
-  you: 'You: {{text}}',
   doneBy: 'Done by {{name}} at {{time}}. It comes back to Needs you if they write again.',
   doneByShort: 'Done by {{name}}',
   doneByMany: 'Done by {{name}} at {{time}}.',

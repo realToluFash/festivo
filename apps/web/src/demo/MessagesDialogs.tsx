@@ -67,7 +67,7 @@ export function MatchPicker({
                   onChange={() => setSender(index)}
                 />
                 <span className="mg-pick-name">{senderTitle(one, senders)}</span>
-                <span className="mg-pick-line">{senderLine(one)}</span>
+                <span className="mg-pick-line">{senderLine(one, senders)}</span>
               </label>
             ))}
           </fieldset>
@@ -124,21 +124,29 @@ function senderTitle(sender: Sender, senders: readonly Sender[]): string {
   if (sender.address != null) return sender.address;
 
   const email = sender.channel === 'email';
-  const alike = senders.filter(
-    (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
-  );
+  const alike = alikeOf(sender, senders);
   if (alike.length < 2) return email ? NW.senderEmail : NW.senderNumber;
 
   return filled(email ? NW.senderEmailNth : NW.senderNumberNth, { n: alike.indexOf(sender) + 1 });
 }
 
-function senderLine(sender: Sender): string {
+function alikeOf(sender: Sender, senders: readonly Sender[]): readonly Sender[] {
+  return senders.filter(
+    (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
+  );
+}
+
+/** Only a numbered sender shows its last message time: the others already differ by channel or match reason (pm, sc-192410, 18 Dec). */
+function senderLine(sender: Sender, senders: readonly Sender[]): string {
   const line =
     sender.why === 'byHand'
       ? filled(NW.senderByHand, { channel: channelWord(sender.channel) })
       : filled(NW.senderShared, { channel: channelWord(sender.channel), count: sender.count });
+  const numbered = sender.address == null && alikeOf(sender, senders).length > 1;
 
-  return sender.last == null ? line : filled(NW.senderLast, { line, time: sender.last });
+  return numbered && sender.last != null
+    ? filled(NW.senderLast, { line, time: sender.last })
+    : line;
 }
 
 function moveHintOf(sender: Sender, name: string): string {

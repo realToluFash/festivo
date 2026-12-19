@@ -30,6 +30,7 @@ import {
 } from './BellStates.ts';
 import { BELL, EVENT, PARKING, PARKING_REACH } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { PushAsk } from './PushAsk.tsx';
 import type { RefObject } from 'react';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
@@ -249,7 +250,7 @@ export function BellPlace({
   const refreshing = offline === 'refreshing' && <Refreshing testID="messages.bell.refreshing" />;
   const body = (
     <BellBody
-      ask={asking ? { onAnswer: answered } : null}
+      ask={null}
       feed={feed}
       rows={items.map((item) => ({
         id: item.key,
@@ -377,6 +378,7 @@ export function BellPlace({
       band={band}
       testID={phone ? 'messages.bellScreen' : 'messages.bellPopover'}
     >
+      {asking && <PushAsk onAnswer={answered} testID="messages.bell" />}
       {body}
     </BellFrame>
   );

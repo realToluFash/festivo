@@ -81,6 +81,11 @@
   color: var(--colorInkSecondary);
 }
 
+.am-paid-note {
+  color: var(--colorInkSecondary);
+  font-weight: 400;
+}
+
 .am-sent-held {
   flex-wrap: wrap;
   justify-content: space-between;

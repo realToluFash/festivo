@@ -107,6 +107,7 @@ final class GuestConversationsTest extends ApiTestCase
             'byYou' => true,
         ], $stop);
         self::assertSame(403, $this->sendFromGuestPage($token));
+        self::assertSame('You cannot send messages from this guest page.', $this->last()['detail'] ?? null);
         $this->client->request('POST', '/api/guest-links/page', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token]));
         self::assertSame(200, $this->statusCode());
         self::assertFalse($this->last()['canWrite']);
@@ -121,6 +122,7 @@ final class GuestConversationsTest extends ApiTestCase
         self::assertNotSame($originalTag, $savedTag);
         self::assertSame(['stop' => null], $this->as($this->owner, 'PUT', $conversation . '/page-writing', ['stopped' => false]));
         self::assertSame(403, $this->sendFromGuestPage($token));
+        self::assertSame('You cannot send messages from this guest page.', $this->last()['detail'] ?? null);
         self::assertSame(0, $this->pageMessageCount());
 
         $event = $this->as($this->owner, 'PUT', $settings, ['enabled' => true])['event'];

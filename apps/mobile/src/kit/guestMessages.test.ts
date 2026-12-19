@@ -1200,8 +1200,31 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
           `${checkPrefix}${description} · 6 · ${email}`,
         );
       }
+
+      const [, [group, groupDescription]] = cases;
+      expect(
+        followAudience(words, { audience: 'conditions', conditions: [group] }, 0, locale).chip,
+      ).toBe(groupDescription);
     },
   );
+
+  it('drops the count and its separator once nobody is left, and shows it again when one is restored (sc-191106)', () => {
+    const group = {
+      audience: 'conditions' as const,
+      conditions: [
+        {
+          type: 'inGroup' as const,
+          groupId: 'family',
+          group: { name: 'Cousins', deleted: false },
+        },
+      ],
+    };
+
+    expect(followAudience(t, first, 0, 'en').chip).toBe('eventMessages.allGuests');
+    expect(followAudience(t, group, 0, 'en').chip).not.toContain('·');
+    expect(followAudience(t, group, 0, 'en').to).not.toContain('·');
+    expect(followAudience(t, group, 1, 'en').chip).toMatch(/ · 1$/);
+  });
 
   it('shows only the audience in the chip for a removed or erased guest', () => {
     const change = {

@@ -6,7 +6,15 @@ import {
   type Seating,
   type SeatingPlan,
 } from '@soirely/api-client';
-import { type ComponentType, type ReactNode, act, createElement, useEffect } from 'react';
+import {
+  type ComponentType,
+  type ReactNode,
+  type Ref,
+  act,
+  createElement,
+  useEffect,
+  useImperativeHandle,
+} from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +25,7 @@ type Props = Record<string, unknown> & { children?: ReactNode };
 const drawn = new Map<string, Props>();
 const seen = vi.hoisted(() => ({
   keysAway: vi.fn(),
+  scrollTo: vi.fn(),
   addTable: vi.fn(() => new Promise(() => undefined)),
   addRow: vi.fn(),
   addSection: vi.fn(() => new Promise(() => undefined)),
@@ -67,7 +76,12 @@ const labelled = host((props) => props.label);
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Pressable: host(),
-  ScrollView: host(),
+  ScrollView: (props: Props) => {
+    useImperativeHandle(props.ref as Ref<{ scrollTo: typeof seen.scrollTo }>, () => ({
+      scrollTo: seen.scrollTo,
+    }));
+    return host()(props);
+  },
   View: LaidOut,
   RefreshControl: () => null,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
@@ -442,6 +456,10 @@ describe('Add a section on a tablet (sc-184323)', () => {
     await open('tabletLandscape', plan);
     await call('seating.addSection', 'onPress');
     const name = shown('seating.field.section');
+    const sidePanel = 'seating.sidePanel';
+    expect(drawn.get(sidePanel)?.automaticallyAdjustKeyboardInsets).toBe(false);
+    await call(sidePanel, 'onLayout', { nativeEvent: { layout: { height: 430 } } });
+    await call(sidePanel, 'onContentSizeChange', 300, 620);
     const actions = ['seating.section.cancel', 'seating.section.add'];
     expect(name).not.toBeNull();
     expect(shown('seating.section.dock')).toBeNull();
@@ -454,7 +472,14 @@ describe('Add a section on a tablet (sc-184323)', () => {
     await render();
 
     expect(shown('seating.field.section')).toBe(name);
-    expect(shown('seating.sidePanel')?.contains(name)).toBe(true);
+    expect(shown(sidePanel)?.contains(name)).toBe(true);
+    await call(sidePanel, 'onLayout', { nativeEvent: { layout: { height: 220 } } });
+    await call(sidePanel, 'onContentSizeChange', 300, 190);
+    expect(seen.scrollTo).toHaveBeenLastCalledWith({ y: 0, animated: false });
+    expect(drawn.get(sidePanel)?.scrollEnabled).toBe(false);
+    await call(sidePanel, 'onContentSizeChange', 300, 250);
+    expect(seen.scrollTo).toHaveBeenLastCalledWith({ y: 30, animated: false });
+    expect(drawn.get(sidePanel)?.scrollEnabled).toBe(true);
     const colourScroll = shown('seating.section.colourScroll');
     for (const colour of SECTION_COLOURS) {
       expect(colourScroll?.contains(shown(`seating.colour.${colour}`))).toBe(true);
