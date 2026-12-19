@@ -96,33 +96,35 @@ describe('Compare plans at the billing country’s tier (sc-181855)', () => {
     expect(screen.getByText('Plans are not available in your country yet.')).toBeDefined();
   });
 
-  it('loads the prices for a country chosen on the picker, with no prices or Buy meanwhile', async () => {
-    const dialog = await compare('?state=compare_lookup&country=NG');
-    expect(within(dialog).getByRole('combobox', { name: 'Country' })).toHaveProperty(
-      'value',
-      'Brazil',
-    );
-    expect(within(dialog).getByRole('status')).toHaveProperty(
-      'textContent',
-      'Loading the prices for Brazil…',
-    );
-    expect(within(dialog).queryByText('$26.88 a month')).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: 'Buy Solo' })).toBeNull();
-  });
+  describe.each([
+    { country: 'BR', name: 'Brazil' },
+    { country: 'NL', name: 'Netherlands' },
+  ])('when looking up prices for $name', ({ country, name }) => {
+    it('shows the selected country while prices and Buy are hidden', async () => {
+      const dialog = within(await compare(`?state=compare_lookup&country=NG&shown=${country}`));
+      expect(dialog.getByRole('combobox', { name: 'Country' })).toHaveProperty('value', name);
+      expect(dialog.getByRole('status')).toHaveProperty('textContent', `Loading prices (${name})…`);
+      expect(dialog.queryByText('$26.88 a month')).toBeNull();
+      expect(dialog.queryByRole('button', { name: 'Buy Solo' })).toBeNull();
+    });
 
-  it('says the prices did not load, and Try again loads them', async () => {
-    const dialog = await compare('?state=compare_lookup_failed&country=NG');
-    expect(within(dialog).getByRole('alert').textContent).toContain(
-      'The prices for Brazil did not load. Try again, or choose another country.',
-    );
-    expect(within(dialog).queryByRole('button', { name: 'Buy Solo' })).toBeNull();
+    it('shows the failed lookup and loads the selected country on retry', async () => {
+      const dialog = within(
+        await compare(`?state=compare_lookup_failed&country=NG&shown=${country}`),
+      );
+      expect(dialog.getByRole('alert').textContent).toContain(
+        `Prices did not load (${name}). Try again or choose another country.`,
+      );
+      expect(dialog.queryByRole('button', { name: 'Buy Solo' })).toBeNull();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
-    expect(within(dialog).getByText('Loading the prices for Brazil…')).toBeDefined();
-    expect(
-      await within(dialog).findByRole('button', { name: 'Buy Solo' }, { timeout: 3000 }),
-    ).toBeDefined();
-    expect(within(dialog).queryByRole('alert')).toBeNull();
+      fireEvent.click(dialog.getByRole('button', { name: 'Try again' }));
+      expect(dialog.getByRole('status')).toHaveProperty('textContent', `Loading prices (${name})…`);
+      expect(
+        await dialog.findByRole('button', { name: 'Buy Solo' }, { timeout: 3000 }),
+      ).toBeDefined();
+      expect(dialog.getByRole('combobox', { name: 'Country' })).toHaveProperty('value', name);
+      expect(dialog.queryByRole('alert')).toBeNull();
+    });
   });
 
   it('shows the billing country’s prices at once when it is chosen again', async () => {
@@ -138,7 +140,7 @@ describe('Compare plans at the billing country’s tier (sc-181855)', () => {
     await pause(500);
     choose(dialog, 'Brazil');
     await pause(600);
-    expect(within(dialog).getByText('Loading the prices for Brazil…')).toBeDefined();
+    expect(within(dialog).getByRole('status').textContent).toContain('Brazil');
     expect(within(dialog).queryByText('$26.88 a month')).toBeNull();
 
     expect(
