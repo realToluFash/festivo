@@ -107,7 +107,26 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
    * Such a Back waits a moment before it is spent on the keys: one pressed before JS has read the tap
    * hid them ahead of the swap, and the swap that followed never gave it back (qa2 #194425).
    */
-  private val keysAfterTap = Runnable { if (keysField?.let(::inWindow) == true) hideKeys() }
+  private val keysAfterTap = Runnable {
+    hidePending = false
+    if (keysField?.let(::inWindow) == true) hideKeys()
+  }
+
+  private var hidePending = false
+
+  /**
+   * A key pressed while that wait runs spends the waiting Back on the keys at once, rather than
+   * dropping it: a second Back would otherwise be spent on the same keys, and the picker stays open.
+   */
+  private fun hideWaiting(): Boolean {
+    if (!hidePending) return false
+    val field = keysField
+    forgetTap()
+    if (field?.let(::inWindow) != true) return false
+    hideKeys()
+    keysAway.isEnabled = false
+    return true
+  }
 
   private fun inWindow(view: View): Boolean {
     val decor = dialog?.window?.decorView ?: return false
@@ -169,6 +188,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private fun forgetTap() {
     dialog?.window?.decorView?.removeCallbacks(keysAfterTap)
+    hidePending = false
     keysBackAfterTap = NEVER
     keysField?.removeOnAttachStateChangeListener(fieldGone)
     keysField = null
@@ -194,9 +214,11 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
       val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+      // The keys it hides are still in the insets until the next layout, and this Back is the next layer's.
+      val keysHidden = pressed && hideWaiting()
       if (pressed) forgetTap()
-      if (back && pressed) passingBack = passes() && !keysUp()
-      if (back && pressed) keysBack = keysUp()
+      if (back && pressed) passingBack = passes() && (keysHidden || !keysUp())
+      if (back && pressed) keysBack = !keysHidden && keysUp()
       if (back && pressed && keysBack && event.downTime - lastTap < LATE) holdField()
       if (back && keysBack) {
         if (event.action == KeyEvent.ACTION_UP) {
@@ -212,7 +234,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
             backAgain()
           } else if (held != null) {
             keysBackAfterTap = event.eventTime
-            dialog?.window?.decorView?.postDelayed(keysAfterTap, SETTLE)
+            hidePending = dialog?.window?.decorView?.postDelayed(keysAfterTap, SETTLE) == true
           } else {
             hideKeys()
           }
