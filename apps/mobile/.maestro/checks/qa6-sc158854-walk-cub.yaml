@@ -1,0 +1,27 @@
+# sc-158854: the product walk on step 2 with "cub" typed, left there for the clear-button check. Needs ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'QA Clear'
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 10000
+- tapOn:
+    id: 'createWalk.search'
+- inputText: 'cub'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.primary'
+    timeout: 10000
+- takeScreenshot: walk-${LAYOUT}-cub-product
+- tapOn: { point: '82%,34%' }
+- waitForAnimationToEnd
+- assertVisible: '{{t:createOrganisation.whereTitle}}'
+- takeScreenshot: walk-${LAYOUT}-cub-cleared-product

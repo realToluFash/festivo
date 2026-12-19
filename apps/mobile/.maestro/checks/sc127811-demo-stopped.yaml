@@ -1,0 +1,18 @@
+# sc-127811: the app demo's automaticSentBoth Who it reached, scrolled to Camille Dubois. ${ORIENT} the orientation, ${SHOT} the screenshot.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=automaticSentBoth
+- extendedWaitUntil:
+    visible:
+      text: 'Reached 59 of 64'
+    timeout: 15000
+- repeat:
+    times: 20
+    while:
+      notVisible: 'Camille Dubois.*SMS.*Not sent: stopped after 24 hours.*'
+    commands:
+      - scroll
+- waitForAnimationToEnd
+- assertVisible: 'Camille Dubois.*SMS.*Not sent: stopped after 24 hours.*'
+- takeScreenshot: ${SHOT}

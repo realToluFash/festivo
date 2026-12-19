@@ -1,0 +1,20 @@
+# sc-5034 qa6: ${DOC} as ${KIND} from Print on ${ORIENT}; waits for the system share sheet to show. Vars: METRO_URL, EV, ORIENT, DOC, KIND, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- tapOn: { id: 'seating\.print\.open' }
+- extendedWaitUntil: { visible: { id: 'seating\.paper\.usual' }, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'seating\.print\.${DOC}\.${KIND}' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'seating\.print\.${DOC}\.${KIND}' }
+- extendedWaitUntil:
+    {
+      visible: '.*(Save to Files|Copy|AirDrop|Messages|Mail|Print).*',
+      timeout: 3000,
+      optional: true,
+    }
+- extendedWaitUntil: { visible: '.*(Save to Files|Copy|AirDrop).*', timeout: 25000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}

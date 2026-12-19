@@ -1,0 +1,11 @@
+# sc-170868: Settings › Organisation › edit details, the organisation's name changed and not yet saved, for a TalkBack double-tap on Save. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.name' }, timeout: 10000 }
+- tapOn: { id: 'organisation.name' }
+- inputText: ' Events'
+- extendedWaitUntil: { visible: { id: 'organisation.details.save', enabled: true }, timeout: 5000 }
+- takeScreenshot: org-details-typed

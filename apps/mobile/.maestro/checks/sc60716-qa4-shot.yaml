@@ -1,0 +1,12 @@
+# sc-60716 (qa4): ${EV}'s Seating on a tablet, held open about 4 s, then a screenshot named SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: seating.view.plan }, timeout: 30000 }
+- tapOn: { id: seating.view.plan }
+- extendedWaitUntil: { visible: { id: seating.roomSurface }, timeout: 15000 }
+- swipe: { duration: 4000, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}

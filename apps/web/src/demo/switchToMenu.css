@@ -1,0 +1,28 @@
+/* sc-164563: Cost it from the menu instead, as BudgetSwitchToMenu.dc.html draws it. */
+.swm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.swm .desk-text {
+  min-height: 44px;
+  margin-inline: 0;
+  font-size: 15px;
+}
+
+.swm-add {
+  margin: 0 16px;
+}
+
+.swm-refused {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--colorBroken);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.swm-refused svg {
+  flex: none;
+}
