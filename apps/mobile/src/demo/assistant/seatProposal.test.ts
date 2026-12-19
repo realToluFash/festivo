@@ -37,6 +37,7 @@ import {
   proposedName,
   proposedWord,
   seatAsked,
+  seatRefreshPlace,
   seatStart,
   seatStateOf,
   seatedOn,
@@ -373,6 +374,18 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
       'seatClosedOverview',
       'seatClosedOverviewFr',
     ]);
+  });
+
+  it('steps Refresh Seating aside while the plan reloads under a stacked bar, and starts from its top edge (qa3 #194481)', () => {
+    expect(seatRefreshPlace(true, true)).toBe('aside');
+    expect(seatRefreshPlace(false, true)).toBe('shown');
+    expect(seatRefreshPlace(true, false)).toBe('shown');
+    const refresh = demo.slice(
+      demo.indexOf('export function useSeatRefresh('),
+      demo.indexOf('export function SeatBar('),
+    );
+    expect(refresh).toContain('testID="seat.demo.refreshBlock"');
+    expect(refresh).toContain('atAccessibilitySizes(fontScale)');
   });
 
   it('has the closed states with ‹ Overview as the product has it, in English and French (Clarified 18 Dec)', () => {

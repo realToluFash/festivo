@@ -796,6 +796,11 @@ export function seatStart(state: SeatStateName): SeatStart {
   return SEAT_STATES[state]();
 }
 
+/** Where the demo's Refresh Seating is while the plan reloads: in its place, or aside where the stacked bar leaves room only for the heading and Refreshing… (qa3's #194481). */
+export function seatRefreshPlace(refreshing: boolean, barStacked: boolean): 'shown' | 'aside' {
+  return refreshing && barStacked ? 'aside' : 'shown';
+}
+
 export function seatHref(state: SeatStateName): string {
   return `/demo/assistant-seating?state=${state}`;
 }

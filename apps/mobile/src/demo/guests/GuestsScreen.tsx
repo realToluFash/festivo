@@ -77,7 +77,7 @@ import {
   ENGLISH_SHEET,
   exportDay,
   exportStart,
-  exportWordsIn,
+  exportWordsFor,
   exportedName,
   fileName,
   narrowing,
@@ -198,6 +198,10 @@ export function GuestsScreen({
   const inFrench = useAssistant()?.titleIn === 'fr';
   const draftNotice = draftNoticeOf(state);
   const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
+  const exportWords = exportWordsFor(
+    draftNotice?.locale === 'fr' || inFrench ? 'fr' : inPortuguese ? 'pt' : 'en',
+    (lng) => i18n.getFixedT(lng),
+  );
   // sc-71821: on the phone Refreshing… keeps main's place beside Back where the pill stays whole, else it takes its own line under the heading.
   const [besideBack, setBesideBack] = useState(false);
   const refreshing = refreshingAt(state) ? (
@@ -513,7 +517,7 @@ export function GuestsScreen({
               ref={refFor('export')}
               layout={layout}
               offline={offline}
-              words={inPortuguese ? exportWordsIn(portuguese) : undefined}
+              words={exportWords}
               onPress={openExport}
             />
           ) : null
@@ -523,7 +527,7 @@ export function GuestsScreen({
             <ExportButton
               layout={layout}
               offline={offline}
-              words={inPortuguese ? exportWordsIn(portuguese) : undefined}
+              words={exportWords}
               onPress={openExport}
               measured
             />

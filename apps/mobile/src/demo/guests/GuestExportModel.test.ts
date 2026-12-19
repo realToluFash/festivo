@@ -12,6 +12,7 @@ import {
   columnsFor,
   exportDay,
   exportStart,
+  exportWordsFor,
   exportWordsIn,
   exportedName,
   fileName,
@@ -128,7 +129,23 @@ describe('the app’s guest export (sc-3784)', () => {
     expect(screen).toMatch(/inPortuguese = titleRow\.locale === 'pt'/);
     expect(screen).toMatch(/exportShown = [^;]*&& titleRow\.export;/);
     expect(screen).toMatch(/exportShown \? \(\s*<ExportButton/);
-    expect(button).toMatch(/words=\{inPortuguese \? exportWordsIn\(portuguese\) : undefined\}/);
+    expect(button).toMatch(/words=\{exportWords\}/);
+    expect(screen).toMatch(
+      /exportWords = exportWordsFor\(\s*draftNotice\?\.locale === 'fr' \|\| inFrench \? 'fr' : inPortuguese \? 'pt' : 'en',/,
+    );
+  });
+
+  it('words Export in the header’s language, Exporter where the header is French (sc-3983, qa3 #194481)', () => {
+    const locale = (lng: 'fr' | 'pt') =>
+      JSON.parse(
+        readFileSync(join(import.meta.dirname, `../../i18n/locales/${lng}.json`), 'utf8'),
+      ) as { guestExport: Record<string, string> };
+    const tIn = (lng: 'fr' | 'pt') => (key: string) =>
+      locale(lng).guestExport[key.split('.')[1] as string] as string;
+
+    expect(exportWordsFor('en', tIn)).toBeUndefined();
+    expect(exportWordsFor('fr', tIn)?.export).toBe('Exporter');
+    expect(exportWordsFor('pt', tIn)?.export).toBe('Exportar');
   });
 });
 
