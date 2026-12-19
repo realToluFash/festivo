@@ -1,0 +1,22 @@
+# The demo's bellPush card at the device's text size, top and actions (sc-192307). Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=bellPush
+- extendedWaitUntil: { visible: { id: messages.bell.pushAsk }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: b307-demo-top
+- swipe: { start: '50%,85%', end: '50%,35%', duration: 1200 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: b307-demo-mid
+- swipe: { start: '50%,85%', end: '50%,45%', duration: 1200 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: b307-demo-mid2
+- scrollUntilVisible:
+    element: { id: messages.bell.pushAsk.notNow }
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: b307-demo-actions
