@@ -183,15 +183,15 @@ describe('ConversationScroll', () => {
     ]);
   });
 
-  it('opens a long tap conversation at the reply and keeps up with late composer layout', () => {
+  it('opens a long tap conversation at the vertical reply offset through late layout', () => {
     openConversation(true, { openAtReply: true });
     native.transcript.onLayout?.(layout(100, 1000));
     finishFrame();
-    expect(native.scrollToEnd).not.toHaveBeenCalled();
+    expect(native.scrollTo).not.toHaveBeenCalled();
 
     native.scroll.onContentSizeChange?.(375, 1250);
     finishFrame();
-    expect(native.scrollToEnd).toHaveBeenCalledExactlyOnceWith({ animated: false });
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 750, animated: false });
     scrollToOffset(0, 1250);
     scrollToOffset(750, 1250);
 
@@ -205,8 +205,11 @@ describe('ConversationScroll', () => {
     native.scroll.onContentSizeChange?.(375, 1400);
     finishFrame();
 
-    expect(native.scrollToEnd.mock.calls).toEqual([[{ animated: false }], [{ animated: false }]]);
-    expect(native.scrollTo).not.toHaveBeenCalled();
+    expect(native.scrollTo.mock.calls).toEqual([
+      [{ y: 750, animated: false }],
+      [{ y: 820, animated: false }],
+    ]);
+    expect(native.scrollToEnd).not.toHaveBeenCalled();
   });
 
   it('keeps settling when a conversation without a reply clamps the landing offset', () => {

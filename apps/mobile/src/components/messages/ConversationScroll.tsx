@@ -95,8 +95,7 @@ export function ConversationScroll({
         : bottomScrollOffset(transcriptFoot.current ?? 0, viewport.current);
       if (landingOffset.current !== y) landed.current = false;
       landingOffset.current = y;
-      if (openAtReply) scroll.current.scrollToEnd({ animated: false });
-      else scroll.current.scrollTo({ y, animated: false });
+      scroll.current.scrollTo({ y, animated: false });
     });
   }, [openAtReply, whole]);
 
