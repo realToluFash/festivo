@@ -23,7 +23,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: '.+'
+      id: 'staff\.(row|briefing)\..+'
     timeout: 10000
 - takeScreenshot: r6-${TAG}-rows1
 - swipe:
@@ -33,7 +33,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: '.+'
+      id: 'staff\.(row|briefing)\..+'
     timeout: 10000
 - takeScreenshot: r6-${TAG}-rows2
 - swipe:
@@ -43,7 +43,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: '.+'
+      id: 'staff\.(row|briefing)\..+'
     timeout: 10000
 - takeScreenshot: r6-${TAG}-rows3
 - swipe:
@@ -53,7 +53,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: '.+'
+      id: 'staff\.(row|briefing)\..+'
     timeout: 10000
 - takeScreenshot: r6-${TAG}-rows4
 - swipe:
@@ -63,6 +63,6 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: '.+'
+      id: 'staff\.(row|briefing)\..+'
     timeout: 10000
 - takeScreenshot: r6-${TAG}-rows5
