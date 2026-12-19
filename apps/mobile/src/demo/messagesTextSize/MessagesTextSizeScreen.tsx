@@ -165,6 +165,7 @@ function MessagesList({
     row: (
       <ConversationListRow
         title={address}
+        titleMayBeAddress
         stacked={scrolls}
         weight="semibold"
         tag={{ kind: 'notyet', word: t('eventMessages.notMatched'), wraps: true }}
