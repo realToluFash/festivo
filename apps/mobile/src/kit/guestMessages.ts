@@ -763,6 +763,7 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKey {
   if (receiptGroupOf(delivery) === 'stopped') return 'notsent';
+  if (waitsForMorning(delivery)) return 'waiting';
   if (unconfirmed(delivery, now)) return 'unconfirmed';
   if (delivery.state === 'not_sent' && delivery.reason === 'no_address') return 'none';
   if (emailFailed(delivery) || smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';

@@ -259,6 +259,7 @@ function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey;
 /** A text waiting for the morning is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery): MarkKey {
   if (smsFailed(delivery)) return 'bounced';
+  if (delivery.state === 'queued' && delivery.waitsForMorning === true) return 'waiting';
 
   return delivery.state === 'not_sent'
     ? RECEIPT_MARK[receiptGroupOf(delivery)]

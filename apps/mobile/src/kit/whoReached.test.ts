@@ -405,7 +405,7 @@ describe('Who it reached: a text waiting out the night, and one not confirmed (s
     'reads a %s waiting for 09:00 as Waiting until 09:00, their time, with the clock mark',
     (channel, word) => {
       expect(linesOf({ channel, state: 'queued', waitsForMorning: true, at: null })).toEqual([
-        ['sending', word, 'eventMessages.waitingUntil 09:00'],
+        ['waiting', word, 'eventMessages.waitingUntil 09:00'],
       ]);
     },
   );
