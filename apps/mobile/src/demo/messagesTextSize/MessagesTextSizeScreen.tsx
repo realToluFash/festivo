@@ -29,6 +29,7 @@ import {
   composerScrolls,
   conversationHref,
   listedGuests,
+  rowShape,
   type ListArrangement,
   type ListLanguage,
   type ListSize,
@@ -123,6 +124,7 @@ function MessagesList({
     />
   );
 
+  const shape = rowShape(scrolls);
   const rows = (
     <RowList
       gutter={10}
@@ -132,14 +134,38 @@ function MessagesList({
         row: (
           <Row
             title={name}
-            titleLines={1}
+            titleLines={shape.nameLines}
             weight="semibold"
-            line={line}
+            line={shape.timeBelow ? undefined : line}
+            below={
+              shape.timeBelow ? (
+                <>
+                  <Text
+                    size={14}
+                    weight="medium"
+                    numberOfLines={shape.lineLines}
+                    accessible={false}
+                    style={styles.secondary}
+                  >
+                    {line}
+                  </Text>
+                  <Text
+                    size={15}
+                    weight="medium"
+                    accessible={false}
+                    style={[styles.secondary, styles.figures]}
+                  >
+                    {at}
+                  </Text>
+                </>
+              ) : undefined
+            }
             lead={<Avatar name={name} side={40} tone={guest} />}
-            value={at}
+            value={shape.timeBelow ? undefined : at}
             gutter={10}
             onPress={() => router.push(conversationHref(language, guest) as Href)}
             accessibilityRole="link"
+            accessibilityLabel={`${name}. ${line}. ${at}`}
             testID={`demo.messagesTextSize.row.${guest}`}
           />
         ),
@@ -240,6 +266,7 @@ const styles = StyleSheet.create({
   list: { gap: tokens.spaceLg, paddingHorizontal: tokens.spaceXxl },
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' },
   secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
   inScroll: { marginHorizontal: 14 - tokens.spaceXxl, paddingTop: tokens.spaceSm },
   pinned: { position: 'absolute', left: 14, right: 14 },
   controls: { gap: tokens.spaceSm, paddingTop: tokens.space3xl },
