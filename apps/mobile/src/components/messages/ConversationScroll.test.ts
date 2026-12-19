@@ -15,6 +15,8 @@ import { ConversationScroll } from './ConversationScroll.tsx';
 const native = vi.hoisted(() => ({
   scroll: {} as ScrollViewProps,
   transcript: {} as ViewProps,
+  composer: {} as ViewProps,
+  views: 0,
   scrollTo: vi.fn(),
   scrollToEnd: vi.fn(),
   pending: undefined as (() => void) | undefined,
@@ -30,7 +32,8 @@ vi.mock('react-native', () => ({
     return props.children;
   },
   View: (props: ViewProps) => {
-    native.transcript = props;
+    if (native.views++ === 0) native.transcript = props;
+    else native.composer = props;
     return props.children;
   },
 }));
@@ -64,9 +67,19 @@ function scrollToOffset(y: number, contentHeight = 1500) {
   } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
 }
 
-function openConversation(whole: boolean, openAtReply = false) {
+function openConversation(
+  whole: boolean,
+  options?: Pick<Parameters<typeof ConversationScroll>[0], 'openAtReply' | 'typing' | 'viewport'>,
+) {
+  native.views = 0;
   renderToStaticMarkup(
-    jsx(ConversationScroll, { whole, openAtReply, header: null, reply: null, children: null }),
+    jsx(ConversationScroll, {
+      whole,
+      header: null,
+      reply: null,
+      children: null,
+      ...options,
+    }),
   );
   native.scroll.onLayout?.(layout(0, 500));
 }
@@ -110,7 +123,7 @@ describe('ConversationScroll', () => {
   });
 
   it('opens a long tap conversation at the reply and keeps up with late composer layout', () => {
-    openConversation(true, true);
+    openConversation(true, { openAtReply: true });
     native.transcript.onLayout?.(layout(100, 1000));
     finishFrame();
     expect(native.scrollTo).not.toHaveBeenCalled();
@@ -188,6 +201,46 @@ describe('ConversationScroll', () => {
     finishFrame();
     scrollToOffset(300);
     native.transcript.onLayout?.(layout(160, 1050));
+    finishFrame();
+
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({
+      y: 600 + tokens.spaceLg,
+      animated: false,
+    });
+  });
+
+  it('brings the composer foot back above the keys each time it grows while typing (sc-193359)', () => {
+    const heard = vi.fn();
+    openConversation(true, { typing: true, viewport: heard });
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    native.composer.onLayout?.(layout(1100, 200));
+    finishFrame();
+
+    expect(heard).toHaveBeenCalledWith(500);
+    expect(native.scrollTo).toHaveBeenLastCalledWith({
+      y: 800 + tokens.spaceMd,
+      animated: false,
+    });
+
+    scrollToOffset(0);
+    native.composer.onLayout?.(layout(1100, 200));
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenCalledTimes(2);
+
+    native.composer.onLayout?.(layout(1100, 240));
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenLastCalledWith({
+      y: 840 + tokens.spaceMd,
+      animated: false,
+    });
+  });
+
+  it('leaves the scroll alone when the composer grows with the keys down', () => {
+    openConversation(true, { typing: false });
+    native.transcript.onLayout?.(layout(100, 1000));
+    finishFrame();
+    native.composer.onLayout?.(layout(1100, 400));
     finishFrame();
 
     expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({
