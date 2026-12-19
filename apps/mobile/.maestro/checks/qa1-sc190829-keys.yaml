@@ -1,0 +1,401 @@
+# sc-190829: Messages in ${EV} at ${ORIENT}, with the software keyboard up: L's SMS STOP refusal while typing, the keys put away and the draft back; K's page-only answer and its SMS Not sent line scrolled to with a draft kept; D's eligible SMS notice while typing; B's Change guest from a focused field; a row tapped with the keys up (iPad); T answered with SMS still selected.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:${L}'
+    timeout: 45000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${L}'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${KB == '50%,29%'}
+    commands:
+      - swipe:
+          start: 50%,62%
+          end: 50%,45%
+          duration: 1500
+      - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            id: 'messages.row.guest:${L}'
+          direction: UP
+          timeout: 10000
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.guest:${L}'
+- runFlow:
+    when:
+      notVisible:
+        id: 'messages.answer'
+      true: ${KB == '50%,29%'}
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'messages.row.guest:${L}'
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.answer'
+- inputText: 'Yes there is parking behind the hall'
+- extendedWaitUntil:
+    visible: '.*(Texted STOP|Envió STOP|A envoyé STOP|Enviou STOP).*START.*'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${LAYOUT}-stop-typing
+- scrollUntilVisible:
+    element: '.*(Texted STOP|Envió STOP|A envoyé STOP|Enviou STOP).*START.*'
+    direction: UP
+    timeout: 5000
+    optional: true
+- assertVisible: '.*(Texted STOP|Envió STOP|A envoyé STOP|Enviou STOP).*START.*'
+- takeScreenshot: ${LAYOUT}-stop-refusal-scrolled
+- runFlow:
+    when:
+      true: ${KB == 'hide'}
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      true: ${KB != 'hide'}
+    commands:
+      - tapOn:
+          point: ${KB}
+- waitForAnimationToEnd
+- assertVisible: 'Yes there is parking behind the hall'
+- takeScreenshot: ${LAYOUT}-stop-keys-down
+- tapOn:
+    id: 'messages.answer'
+- inputText: ' on the left'
+- extendedWaitUntil:
+    visible: '.*Yes there is parking.*on the left.*'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${LAYOUT}-stop-refocused
+- runFlow:
+    when:
+      visible:
+        id: 'shift'
+      true: ${KB != 'hide'}
+    commands:
+      - tapOn:
+          point: ${KB}
+- runFlow:
+    when:
+      visible:
+        id: 'shift'
+      true: ${KB == 'hide'}
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: 'messages.conversation.back'
+    optional: true
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${K}'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${KB == '50%,29%'}
+    commands:
+      - swipe:
+          start: 50%,62%
+          end: 50%,45%
+          duration: 1500
+      - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            id: 'messages.row.guest:${K}'
+          direction: UP
+          timeout: 10000
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.guest:${K}'
+- runFlow:
+    when:
+      notVisible:
+        id: 'messages.answer'
+      true: ${KB == '50%,29%'}
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'messages.row.guest:${K}'
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.answer'
+- inputText: 'A high chair is ready'
+- extendedWaitUntil:
+    visible: 'A high chair is ready'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${LAYOUT}-notsent-typing
+- scrollUntilVisible:
+    element: '.*SMS · (Not sent|No enviado|Non envoyé|Não enviado).*'
+    direction: UP
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible: '.*SMS · (Not sent|No enviado|Non envoyé|Não enviado).*'
+- takeScreenshot: ${LAYOUT}-notsent-scrolled
+- tapOn:
+    id: 'messages.answer'
+- inputText: ' at table four'
+- extendedWaitUntil:
+    visible: '.*A high chair is ready.*table four.*'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${LAYOUT}-notsent-draft-kept
+- runFlow:
+    when:
+      visible:
+        id: 'shift'
+      true: ${KB != 'hide'}
+    commands:
+      - tapOn:
+          point: ${KB}
+- runFlow:
+    when:
+      visible:
+        id: 'shift'
+      true: ${KB == 'hide'}
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: 'messages.conversation.back'
+    optional: true
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${D}'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${KB == '50%,29%'}
+    commands:
+      - swipe:
+          start: 50%,62%
+          end: 50%,45%
+          duration: 1500
+      - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            id: 'messages.row.guest:${D}'
+          direction: UP
+          timeout: 10000
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.guest:${D}'
+- runFlow:
+    when:
+      notVisible:
+        id: 'messages.answer'
+      true: ${KB == '50%,29%'}
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'messages.row.guest:${D}'
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.answer'
+- inputText: 'Please arrive at 13:15 for photos'
+- extendedWaitUntil:
+    visible: 'Please arrive at 13:15 for photos'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${LAYOUT}-eligible-typing
+- tapOn:
+    id: 'messages.row.guest:${R}'
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.answer'
+- takeScreenshot: ${LAYOUT}-row-tapped-keys-up
+- runFlow:
+    when:
+      visible:
+        id: 'shift'
+      true: ${KB != 'hide'}
+    commands:
+      - tapOn:
+          point: ${KB}
+- runFlow:
+    when:
+      visible:
+        id: 'shift'
+      true: ${KB == 'hide'}
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: 'messages.conversation.back'
+    optional: true
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${T}'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${KB == '50%,29%'}
+    commands:
+      - swipe:
+          start: 50%,62%
+          end: 50%,45%
+          duration: 1500
+      - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            id: 'messages.row.guest:${T}'
+          direction: UP
+          timeout: 10000
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.guest:${T}'
+- runFlow:
+    when:
+      notVisible:
+        id: 'messages.answer'
+      true: ${KB == '50%,29%'}
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'messages.row.guest:${T}'
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+- tapOn:
+    id: 'messages.answer'
+- inputText: 'Yes the ceremony is indoors'
+- extendedWaitUntil:
+    visible: 'Yes the ceremony is indoors'
+    timeout: 10000
+- tapOn:
+    id: 'messages.answer.send'
+- extendedWaitUntil:
+    visible: '.*SMS · (Not sent|No enviado|Non envoyé|Não enviado).*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${LAYOUT}-sent-notsent
+- runFlow:
+    when:
+      visible:
+        id: 'shift'
+      true: ${KB != 'hide'}
+    commands:
+      - tapOn:
+          point: ${KB}
+- runFlow:
+    when:
+      visible:
+        id: 'shift'
+      true: ${KB == 'hide'}
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: 'messages.conversation.back'
+    optional: true
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${B}'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${KB == '50%,29%'}
+    commands:
+      - swipe:
+          start: 50%,62%
+          end: 50%,45%
+          duration: 1500
+      - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            id: 'messages.row.guest:${B}'
+          direction: UP
+          timeout: 10000
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.guest:${B}'
+- runFlow:
+    when:
+      notVisible:
+        id: 'messages.answer'
+      true: ${KB == '50%,29%'}
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'messages.row.guest:${B}'
+          optional: true
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.changeGuest}}'
+    timeout: 20000
+- tapOn:
+    id: 'messages.answer'
+- inputText: 'Smart casual'
+- extendedWaitUntil:
+    visible: 'Smart casual'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${LAYOUT}-change-before
+- tapOn: '{{t:eventMessages.changeGuest}}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.search'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${LAYOUT}-change-picker
