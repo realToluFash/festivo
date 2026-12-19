@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -30,15 +30,16 @@ import { useModalOpen } from '../updateRequired.ts';
 import { FocusEdge, focusEdge, useFocusEdge, useHeld, useRefused } from './Field.tsx';
 import { controlTaken } from './focusedField.ts';
 import { useScreenReaderOn } from './screenReaderFocus.ts';
-import { LIFT } from './keyboardWatch.ts';
+import { LIFT, putKeysAway } from './keyboardWatch.ts';
 import { COUNTRY_FIELD } from './listPickerField.ts';
 import { usePickerFocusBack } from './pickerFocusBack.ts';
 import { SETTLED_MS, Screen, useFocusOnAnswer } from './Screen.tsx';
 import { SilentWindowName, WINDOW_ARRIVES_MS, useUnnamedWindow } from './Sheet.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
-import { backBeneath, pickerTookBack, useEarlyBack } from './earlyBack.ts';
+import { backBeneath, holdPickerBack } from './listPickerBack.ts';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
+import { usePickerBack } from './usePickerBack.ts';
 
 export interface Choice {
   code: string;
@@ -53,6 +54,7 @@ export function ListPicker({
   choices,
   value,
   onChange,
+  onBackAfterPicker,
   disabled = false,
   readOnly = false,
   shown: drawn,
@@ -67,6 +69,7 @@ export function ListPicker({
   choices: readonly Choice[];
   value: string;
   onChange: (code: string) => void;
+  onBackAfterPicker?: (() => void) | undefined;
   disabled?: boolean;
   /** Drawn and announced as a field that can't change, not as one that is only busy. */
   readOnly?: boolean;
@@ -82,11 +85,19 @@ export function ListPicker({
 }) {
   const { t } = useTranslation();
   const locale = currentLocale();
-  const [open, setOpen] = useState(false);
+  const { picker, show, keysBack } = usePickerBack<true>(null);
+  const open = picker != null;
+  const heldBack = useRef<ReturnType<typeof holdPickerBack> | null>(null);
   const pickerShown = useModalOpen(open);
   const reduced = useReducedMotion();
-  const { windowUp, rise, risen, inPlace } = usePickerRise(pickerShown, reduced);
+  const { windowUp, rise, risen } = usePickerRise(pickerShown, reduced);
   const windowShown = useModalOpen(open || windowUp);
+  useLayoutEffect(() => {
+    if (windowShown) return;
+    heldBack.current?.release();
+    heldBack.current = null;
+  }, [windowShown]);
+  useLayoutEffect(() => () => heldBack.current?.release(), []);
   const onScreen = windowUp && pickerShown;
   const unnamed = useUnnamedWindow(
     Platform.OS === 'android' && pickerShown,
@@ -122,12 +133,21 @@ export function ListPicker({
     0,
   );
 
-  const close = () => {
+  const closeWindow = () => {
     focusBack.closing();
-    setOpen(false);
+    show(null);
+  };
+  const close = () => {
+    heldBack.current?.release();
+    heldBack.current = null;
+    closeWindow();
   };
   useOpenSheet(open, close);
-  const takeBack = useEarlyBack(open, inPlace, close);
+  const back = keysBack(onBackAfterPicker ?? backBeneath);
+  const backFromWindow = () => {
+    if (Platform.OS === 'android') back.onWindowBack?.(close);
+    else close();
+  };
 
   const chosen = choices.find((choice) => choice.code === value)?.name ?? value;
   const blank = chosen === '';
@@ -171,8 +191,11 @@ export function ListPicker({
         onPress={() => {
           controlTaken();
           focusBack.opening(field);
-          takeBack();
-          setOpen(true);
+          show(true);
+          if (Platform.OS === 'android') {
+            heldBack.current?.release();
+            heldBack.current = holdPickerBack(close);
+          }
         }}
         {...fieldEdge.edging}
         disabled={disabled || readOnly}
@@ -197,94 +220,100 @@ export function ListPicker({
         visible={windowShown}
         animationType={SLIDES_INSIDE ? 'none' : 'slide'}
         supportedOrientations={TURNS_WITH_THE_APP}
-        onRequestClose={({ timeStamp }) => {
-          // Through the hold, which has to know of every Back.
-          if (pickerTookBack(timeStamp)) return;
-          if (open) close();
-          else if (Platform.OS === 'android') backBeneath(timeStamp);
-        }}
+        onRequestClose={backFromWindow}
         onShow={risen}
       >
         {Platform.OS === 'android' && <SilentWindowName />}
-        {/* The hold taken at the tap closes an open menu at a Back the screen hears. Under TalkBack the window keeps focus until it goes: focus handed back as it starts to leave, after a Back, went to the screen's first control or its field, not the picker (qa2 #126616). */}
-        <EscapeAsBack backBeneath leaving={!open && !readerOn} />
-        {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}
-        <SafeAreaProvider>
-          <Animated.View
-            style={[styles.fill, SLIDES_INSIDE && { transform: [{ translateY: slide }] }]}
-            collapsable={false}
-            importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
-            onAccessibilityEscape={close}
-          >
-            <Screen
-              style={styles.page}
-              contentStyle={beside ? { ...styles.sheet, ...styles.sheetBeside } : styles.sheet}
-              scroll={false}
+        {/* Keep listening while the picker slides away with the search field still mounted. */}
+        <EscapeAsBack
+          backBeneath
+          keysBack={onBackAfterPicker == null ? undefined : { ...back, asks: true }}
+          leaving={!open && !readerOn}
+        >
+          {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}
+          <SafeAreaProvider>
+            <Animated.View
+              style={[styles.fill, SLIDES_INSIDE && { transform: [{ translateY: slide }] }]}
+              collapsable={false}
+              importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
+              onAccessibilityEscape={close}
             >
-              <View style={styles.sheetHeading}>
-                <Text
-                  ref={heading}
-                  size={tokens.typeTitleDialog.size}
-                  weight="bold"
-                  accessibilityRole="header"
-                  style={beside ? styles.titleBeside : undefined}
-                  numberOfLines={beside ? 1 : undefined}
-                >
-                  {label}
-                </Text>
-                {beside && searchField}
-                <Pressable
-                  style={styles.close}
-                  onPress={close}
-                  accessibilityRole="button"
-                  testID={`${testID}.close`}
-                >
-                  <Text size={tokens.typeButton.size} weight="semibold" style={styles.accentText}>
-                    {t('countryPicker.close')}
-                  </Text>
-                </Pressable>
-              </View>
-              {!beside && searchField}
-              <FlatList
-                data={shown}
-                keyExtractor={(choice) => choice.code}
-                windowSize={listFilling ? 1 : undefined}
-                keyboardShouldPersistTaps="handled"
-                // The modal is its own window, so on iOS only the list's own inset lifts its last row above the keys.
-                automaticallyAdjustKeyboardInsets={LIFT.adjustScrollInsets}
-                renderItem={({ item }) => (
-                  <Pressable
-                    style={[styles.option, item.code === value && styles.optionChosen]}
-                    onPress={() => {
-                      onChange(item.code);
-                      setSearch('');
-                      close();
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: item.code === value }}
-                    testID={`${testID}.${item.code}`}
+              <Screen
+                style={styles.page}
+                contentStyle={beside ? { ...styles.sheet, ...styles.sheetBeside } : styles.sheet}
+                scroll={false}
+              >
+                <View style={styles.sheetHeading}>
+                  <Text
+                    ref={heading}
+                    size={tokens.typeTitleDialog.size}
+                    weight="bold"
+                    accessibilityRole="header"
+                    style={beside ? styles.titleBeside : undefined}
+                    numberOfLines={beside ? 1 : undefined}
                   >
-                    <Text size={CONTROL_TEXT_SIZE} style={styles.optionName}>
-                      {item.name}
+                    {label}
+                  </Text>
+                  {beside && searchField}
+                  <Pressable
+                    style={styles.close}
+                    onPress={close}
+                    accessibilityRole="button"
+                    testID={`${testID}.close`}
+                  >
+                    <Text size={tokens.typeButton.size} weight="semibold" style={styles.accentText}>
+                      {t('countryPicker.close')}
                     </Text>
-                    {item.code === value && (
-                      <Text
-                        size={tokens.typeButton.size}
-                        weight="semibold"
-                        style={styles.accentText}
-                        accessible={false}
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants"
-                      >
-                        ✓
-                      </Text>
-                    )}
                   </Pressable>
-                )}
-              />
-            </Screen>
-          </Animated.View>
-        </SafeAreaProvider>
+                </View>
+                {!beside && searchField}
+                <FlatList
+                  data={shown}
+                  keyExtractor={(choice) => choice.code}
+                  windowSize={listFilling ? 1 : undefined}
+                  keyboardShouldPersistTaps="handled"
+                  // The modal is its own window, so on iOS only the list's own inset lifts its last row above the keys.
+                  automaticallyAdjustKeyboardInsets={LIFT.adjustScrollInsets}
+                  renderItem={({ item }) => (
+                    <Pressable
+                      style={[styles.option, item.code === value && styles.optionChosen]}
+                      onPress={() => {
+                        onChange(item.code);
+                        setSearch('');
+                        if (Platform.OS === 'android') putKeysAway();
+                        if (Platform.OS === 'android' && onBackAfterPicker != null) {
+                          heldBack.current?.handOff(back.onBack);
+                          closeWindow();
+                        } else {
+                          close();
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: item.code === value }}
+                      testID={`${testID}.${item.code}`}
+                    >
+                      <Text size={CONTROL_TEXT_SIZE} style={styles.optionName}>
+                        {item.name}
+                      </Text>
+                      {item.code === value && (
+                        <Text
+                          size={tokens.typeButton.size}
+                          weight="semibold"
+                          style={styles.accentText}
+                          accessible={false}
+                          accessibilityElementsHidden
+                          importantForAccessibility="no-hide-descendants"
+                        >
+                          ✓
+                        </Text>
+                      )}
+                    </Pressable>
+                  )}
+                />
+              </Screen>
+            </Animated.View>
+          </SafeAreaProvider>
+        </EscapeAsBack>
       </Modal>
     </>
   );
@@ -301,8 +330,6 @@ function usePickerRise(shown: boolean, reduced: boolean) {
   const [windowUp, setWindowUp] = useState(false);
   const [rise] = useState(() => new Animated.Value(SLIDES_INSIDE ? 0 : 1));
   if (!SLIDES_INSIDE && !shown && windowUp) setWindowUp(false);
-  const [inPlace, setInPlace] = useState(false);
-  if (!shown && inPlace) setInPlace(false);
 
   useEffect(() => {
     if (!SLIDES_INSIDE || !windowUp) return;
@@ -313,9 +340,7 @@ function usePickerRise(shown: boolean, reduced: boolean) {
       easing: RISE_EASING,
       useNativeDriver: true,
     });
-    motion.start(({ finished }) => {
-      if (finished && shown) setInPlace(true);
-    });
+    motion.start();
     if (shown) return () => motion.stop();
     // Android can lose a native animation's end, so the window goes on a timer of its own.
     const gone = setTimeout(() => setWindowUp(false), duration);
@@ -329,7 +354,6 @@ function usePickerRise(shown: boolean, reduced: boolean) {
   return {
     windowUp,
     rise,
-    inPlace,
     // A Back taken before the window showed has closed the menu already (sc-43145).
     risen: () => {
       if (shown) setWindowUp(true);

@@ -315,6 +315,7 @@ export function EnquiryForm({
             atAccessibilitySizes={atAccessibilitySizes}
             picker={
               <CountryPicker
+                onBackAfterPicker={editing == null && !busy ? cancel : undefined}
                 label={t('verifyPhone.countryLabel')}
                 value={typed.country}
                 onChange={(country) => change({ country })}

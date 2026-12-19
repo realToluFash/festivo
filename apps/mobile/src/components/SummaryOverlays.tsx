@@ -73,7 +73,7 @@ import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { Glyph } from './Glyph.tsx';
 import { AskLayer, type AskProps } from './AskLayer.tsx';
-import { pickerTookBack } from './earlyBack.ts';
+import { pickerTookBack } from './listPickerBack.ts';
 import { TextAction } from './SummaryRows.tsx';
 import { menuFigure } from './menuFigure.ts';
 import { FocusNav, type FocusVerb } from './FocusNav.tsx';
@@ -173,8 +173,8 @@ function Window({
       supportedOrientations={TURNS_WITH_THE_APP}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={({ timeStamp }) => {
-        if (!pickerTookBack(timeStamp)) onBack();
+      onRequestClose={() => {
+        if (!pickerTookBack()) onBack();
       }}
       onShow={onShow}
       onDismiss={gone}
