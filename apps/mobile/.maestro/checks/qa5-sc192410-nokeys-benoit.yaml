@@ -1,0 +1,50 @@
+# sc-192410 (keyboard dismissed with the keyboard's own hide key, which keeps the sheet open): opens benoit's conversation in the change-guest fixture event, Change guest, picks Inês Élodie Núñez de Sá, selects each sender row and shoots the hint.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/19241004-0000-4000-8000-000000000001?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:19241005-0000-4000-8000-000000000002'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.guest:19241005-0000-4000-8000-000000000002'
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.changeGuest}}'
+    timeout: 15000
+- takeScreenshot: qa5-sc192410-nokeys-benoit-conversation
+- tapOn: '{{t:eventMessages.changeGuest}}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.search'
+    timeout: 10000
+- tapOn:
+    id: 'messages.match.search'
+- inputText: 'Inês'
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    point: "113,1687"
+- waitForAnimationToEnd
+- tapOn: 'Inês Élodie Núñez de Sá'
+- waitForAnimationToEnd
+- tapOn: '(Dirección de correo electrónico|Adresse e-mail|Endereço de e-mail|Email address).1, .*'
+- waitForAnimationToEnd
+- assertVisible: '(Dirección de correo electrónico|Adresse e-mail|Endereço de e-mail|Email address).1, .*'
+- takeScreenshot: qa5-sc192410-nokeys-benoit-row1
+- scrollUntilVisible:
+    element: '.*(Inês Élodie Núñez de Sá en este|Inês Élodie Núñez de Sá pour cet|Inês Élodie Núñez de Sá neste|Inês Élodie Núñez de Sá in this).*'
+    direction: DOWN
+- assertVisible: '.*(Inês Élodie Núñez de Sá en este|Inês Élodie Núñez de Sá pour cet|Inês Élodie Núñez de Sá neste|Inês Élodie Núñez de Sá in this).*'
+- takeScreenshot: qa5-sc192410-nokeys-benoit-row1-hint
+- scrollUntilVisible:
+    element: '(Dirección de correo electrónico|Adresse e-mail|Endereço de e-mail|Email address).2, .*'
+    direction: UP
+- tapOn: '(Dirección de correo electrónico|Adresse e-mail|Endereço de e-mail|Email address).2, .*'
+- waitForAnimationToEnd
+- assertVisible: '(Dirección de correo electrónico|Adresse e-mail|Endereço de e-mail|Email address).2, .*'
+- takeScreenshot: qa5-sc192410-nokeys-benoit-row2
+- scrollUntilVisible:
+    element: '.*(Inês Élodie Núñez de Sá en este|Inês Élodie Núñez de Sá pour cet|Inês Élodie Núñez de Sá neste|Inês Élodie Núñez de Sá in this).*'
+    direction: DOWN
+- assertVisible: '.*(Inês Élodie Núñez de Sá en este|Inês Élodie Núñez de Sá pour cet|Inês Élodie Núñez de Sá neste|Inês Élodie Núñez de Sá in this).*'
+- takeScreenshot: qa5-sc192410-nokeys-benoit-row2-hint

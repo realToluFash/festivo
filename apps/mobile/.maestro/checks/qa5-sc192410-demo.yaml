@@ -1,0 +1,192 @@
+# sc-192410: the app demo's Change guest picker in each state the story names, both sender rows shot, beside the product's.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=severalSendersNoAddresses
+- extendedWaitUntil:
+    visible:
+      id: 'messages.changeGuest'
+    timeout: 30000
+- tapOn:
+    id: 'messages.changeGuest'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.sender.*'
+    timeout: 10000
+- tapOn:
+    id: 'messages.match.Kwame Mensah'
+- waitForAnimationToEnd
+- tapOn:
+    point: "11%,96%"
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 0
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSendersNoAddresses-row1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 1
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSendersNoAddresses-row2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=severalSendersAlike
+- extendedWaitUntil:
+    visible:
+      id: 'messages.changeGuest'
+    timeout: 30000
+- tapOn:
+    id: 'messages.changeGuest'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.sender.*'
+    timeout: 10000
+- tapOn:
+    id: 'messages.match.Kwame Mensah'
+- waitForAnimationToEnd
+- tapOn:
+    point: "11%,96%"
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 0
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSendersAlike-row1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 1
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSendersAlike-row2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=severalSendersTimed
+- extendedWaitUntil:
+    visible:
+      id: 'messages.changeGuest'
+    timeout: 30000
+- tapOn:
+    id: 'messages.changeGuest'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.sender.*'
+    timeout: 10000
+- tapOn:
+    id: 'messages.match.Kwame Mensah'
+- waitForAnimationToEnd
+- tapOn:
+    point: "11%,96%"
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 0
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSendersTimed-row1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 1
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSendersTimed-row2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=severalSendersAlikeUntimed
+- extendedWaitUntil:
+    visible:
+      id: 'messages.changeGuest'
+    timeout: 30000
+- tapOn:
+    id: 'messages.changeGuest'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.sender.*'
+    timeout: 10000
+- tapOn:
+    id: 'messages.match.Kwame Mensah'
+- waitForAnimationToEnd
+- tapOn:
+    point: "11%,96%"
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 0
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSendersAlikeUntimed-row1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 1
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSendersAlikeUntimed-row2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=severalSenders
+- extendedWaitUntil:
+    visible:
+      id: 'messages.changeGuest'
+    timeout: 30000
+- tapOn:
+    id: 'messages.changeGuest'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.sender.*'
+    timeout: 10000
+- tapOn:
+    id: 'messages.match.Kwame Mensah'
+- waitForAnimationToEnd
+- tapOn:
+    point: "11%,96%"
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 0
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSenders-row1
+- tapOn:
+    id: 'messages.match.sender.*'
+    index: 1
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.sender.*'
+    index: 1
+- takeScreenshot: qa5-sc192410-demo-severalSenders-row2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=readOnly
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.*|messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.changeGuest'
+- takeScreenshot: qa5-sc192410-demo-readOnly
