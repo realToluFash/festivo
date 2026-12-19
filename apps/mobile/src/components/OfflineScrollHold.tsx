@@ -13,7 +13,6 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  Platform,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -67,84 +66,32 @@ const overlayStyles = StyleSheet.create({
 });
 
 const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
-export const OfflineSearchMessageLayout = createContext<
-  ((event: LayoutChangeEvent) => void) | null
->(null);
 
 export function useOfflineRowsAnchor(inset: number) {
-  const android = Platform.OS === 'android';
-  const offset = useRef(0);
-  const onlineOffset = useRef(0);
-  const [searchMessageHeight, setSearchMessageHeight] = useState<number>();
-  const [offlineOffset, setOfflineOffset] = useState<number>();
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
   const [previousInset, setPreviousInset] = useState(inset);
   const [heldHeight, setHeldHeight] = useState<number>();
-  const [contentOffset, setContentOffset] = useState<{ x: number; y: number }>();
-  const [restoring, setRestoring] = useState(false);
-  const releaseHold = useCallback(() => {
-    setHeldHeight(undefined);
-    setRestoring(false);
-  }, []);
+
   if (previousInset !== inset) {
     setPreviousInset(inset);
-    if (previousInset === 0) {
-      setSearchMessageHeight(undefined);
-      setOfflineOffset(undefined);
-    }
-    if (scrolled && previousInset > inset) {
-      // Android can clamp at the bottom before native anchoring applies the layout delta.
-      setHeldHeight(height);
-      if (android && inset === 0 && searchMessageHeight != null && offlineOffset != null) {
-        const y = Math.max(0, offlineOffset - previousInset - searchMessageHeight);
-        if (contentOffset?.y !== y) {
-          setContentOffset({ x: 0, y });
-          setRestoring(true);
-        }
-      }
-    }
+    // Android can clamp at the bottom before native anchoring applies the layout delta.
+    if (scrolled && previousInset > inset) setHeldHeight(height);
+    else setHeldHeight(undefined);
   }
 
   useLayoutEffect(() => {
-    if (!restoring || contentOffset == null) return;
-    offset.current = contentOffset.y;
-    onlineOffset.current = contentOffset.y;
-    // Rearm native anchoring even when Android skips the rows' layout event.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(releaseHold);
-    });
+    if (heldHeight == null) return;
+    const frame = requestAnimationFrame(() => setHeldHeight(undefined));
     return () => cancelAnimationFrame(frame);
-  }, [contentOffset, releaseHold, restoring]);
+  }, [heldHeight]);
 
   return {
-    maintainVisibleContentPosition: scrolled && !restoring ? OFFLINE_ROWS_ANCHOR : undefined,
-    contentOffset,
+    maintainVisibleContentPosition: scrolled ? OFFLINE_ROWS_ANCHOR : undefined,
     minHeight: heldHeight,
-    onContentSizeChange: (_width: number, nextHeight: number) => {
-      setHeight(nextHeight);
-    },
-    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      if (restoring) return;
-      const y = event.nativeEvent.contentOffset.y;
-      offset.current = y;
-      if (inset === 0) onlineOffset.current = y;
-      if (android && inset > 0 && searchMessageHeight != null) setOfflineOffset(y);
-      setScrolled(y > 0);
-    },
-    onMessageLayout: (event: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
-      if (!android) return;
-      const message = event.nativeEvent.layout.height;
-      if (searchMessageHeight == null && onlineOffset.current > 0) {
-        const y = offset.current;
-        const settled = y === onlineOffset.current ? y + inset + message : y;
-        // Seed the native prop after entry layout so repeated recovery to the same offset is sent.
-        setContentOffset({ x: 0, y: settled });
-        setOfflineOffset(settled);
-      }
-      setSearchMessageHeight(message);
-    },
-    onRowsLayout: heldHeight == null ? undefined : releaseHold,
+    onContentSizeChange: (_width: number, nextHeight: number) => setHeight(nextHeight),
+    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) =>
+      setScrolled(event.nativeEvent.contentOffset.y > 0),
   };
 }
 
