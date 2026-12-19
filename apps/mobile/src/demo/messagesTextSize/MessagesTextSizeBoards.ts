@@ -8,7 +8,7 @@ export interface MessagesTextSizeBoard {
 export const MESSAGES_TEXT_SIZE_BOARDS: readonly MessagesTextSizeBoard[] = [
   {
     title: 'English · one guest',
-    what: 'From 1.35× on a phone the To chip and Write to your guests follow the last row in the scroll; Chiamaka Obi’s row comes clear of them and of the tab bar, and opens their conversation',
+    what: 'Automatic messages above Needs you, as the product; from 1.35× on a phone the To chip, All guests · 142, and Write to your guests follow the last row in the scroll; Chiamaka Obi’s row comes clear of them and of the tab bar, and opens their conversation; Messages in the tab bar carries its badge, 1',
     href: '/demo/messages-text-size?lang=en&list=one',
   },
   {

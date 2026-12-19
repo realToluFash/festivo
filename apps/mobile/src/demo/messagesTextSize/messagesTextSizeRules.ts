@@ -1,3 +1,5 @@
+import type { AutomaticMessages, ConversationCounts } from '@soirely/api-client';
+
 import type { LayoutKind } from '../../layout/classify.ts';
 import {
   TALK_GUESTS,
@@ -97,4 +99,40 @@ export const UNMATCHED_SENDER: ListedSender = {
 /** Where the sender's row goes among the guests', newest first. */
 export function senderPlace(guests: readonly ListedGuest[], sender: ListedSender): number {
   return guests.filter((one) => one.at > sender.at).length;
+}
+
+/** Sample data: the guests To's All guests counts, the Messages demo's 142, so the chip reads All guests · 142 as the product's does. */
+export const ALL_GUESTS_COUNT = 142;
+
+/** Sample data: the event's Automatic messages, published, with Reminders to answer and Before you come both on, as the Messages demo's. */
+export const AUTOMATIC_CARD: AutomaticMessages = {
+  published: true,
+  rows: [
+    {
+      key: 'reminders',
+      on: true,
+      available: true,
+      unavailable: false,
+      noReplyBy: false,
+      time: '10:00',
+      next: null,
+      waiting: 0,
+      texts: false,
+    },
+    {
+      key: 'beforeYouCome',
+      on: true,
+      available: true,
+      texts: false,
+      time: '10:00',
+      next: null,
+      sent: null,
+      waiting: 0,
+    },
+  ],
+};
+
+/** What the Messages tab's badge counts, as the product's: each guest waiting in Needs you, and the unmatched sender when shown. */
+export function listCounts(guests: readonly ListedGuest[], sender: ListSender): ConversationCounts {
+  return { waiting: guests.length, notMatched: sender === 'shown' ? 1 : 0 };
 }

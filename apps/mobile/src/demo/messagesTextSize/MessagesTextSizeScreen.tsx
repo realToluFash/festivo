@@ -7,10 +7,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import type { GlyphName } from '../../components/Glyph.tsx';
+import { AutomaticTile } from '../../components/messages/AutomaticCard.tsx';
 import { MiniComposer } from '../../components/messages/Composer.tsx';
 import { ConversationListRow } from '../../components/messages/ConversationListRow.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
-import { RowList } from '../../components/SummaryRows.tsx';
+import { conversationBadge } from '../../components/messages/useConversationBadge.ts';
+import { Row, RowList } from '../../components/SummaryRows.tsx';
 import { Text, TitleCap } from '../../components/Text.tsx';
 import { Title, useTitleCap } from '../../components/Title.tsx';
 import {
@@ -20,12 +22,17 @@ import {
   tabBarFoot,
 } from '../../components/TodayCover.tsx';
 import { PAGE_TITLE, pageTitle } from '../../components/topTitle.ts';
+import { entryLine } from '../../kit/automaticMessages.ts';
+import { ALL_GUESTS, whoKey } from '../../kit/guestMessages.ts';
+import { chipWords } from '../../kit/whoWords.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { SAMPLE_EVENT_ID } from '../messages/MessagesSample.ts';
 import {
+  ALL_GUESTS_COUNT,
+  AUTOMATIC_CARD,
   LIST_ARRANGEMENTS,
   LIST_LANGUAGES,
   LIST_SENDERS,
@@ -33,6 +40,7 @@ import {
   UNMATCHED_SENDER,
   composerScrolls,
   conversationHref,
+  listCounts,
   listedGuests,
   senderPlace,
   type ListArrangement,
@@ -70,7 +78,7 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
   return (
     <I18nextProvider i18n={words}>
       <MessagesList language={language} size={size} arrangement={arrangement} sender={sender}>
-        <DemoOnly title="Stand in for the language, the list and where the composer sits. The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Each guest’s row opens their conversation, whose Messages comes back here; the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
+        <DemoOnly title="Stand in for the language, the list and where the composer sits. The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Automatic messages, To’s All guests · 142 and the Messages tab’s badge are drawn as the product draws them. Each guest’s row opens their conversation, whose Messages comes back here; Automatic messages opens its demo, and the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
           <Choices
             heading="Language"
             options={LIST_LANGUAGES}
@@ -136,7 +144,7 @@ function MessagesList({
 
   const composer = (
     <MiniComposer
-      to={t('eventMessages.allGuests')}
+      to={chipWords(ALL_GUESTS, { [whoKey(ALL_GUESTS)]: ALL_GUESTS_COUNT }, [], t, language)}
       reason={null}
       onOpen={() =>
         router.push(`/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=write` as Href)
@@ -191,6 +199,31 @@ function MessagesList({
       ? [...guestItems.slice(0, place), senderItem, ...guestItems.slice(place)]
       : guestItems;
   const rows = <RowList gutter={10} items={items} />;
+  const autoLine = entryLine(t, AUTOMATIC_CARD);
+  const automatic = (
+    <RowList
+      gutter={10}
+      items={[
+        {
+          key: 'automatic',
+          inset: 52,
+          row: (
+            <Row
+              title={t('eventMessages.automatic.heading')}
+              line={autoLine}
+              lead={<AutomaticTile eventId={SAMPLE_EVENT_ID} />}
+              gutter={10}
+              onPress={() => router.push('/demo/automatic-messages' as Href)}
+              accessibilityRole="link"
+              accessibilityLabel={`${t('eventMessages.automatic.heading')}, ${autoLine}`}
+              testID="demo.messagesTextSize.row.automatic"
+            />
+          ),
+        },
+      ]}
+    />
+  );
+  const badge = conversationBadge(listCounts(guests, sender), t);
 
   const body =
     area === 'messages' ? (
@@ -203,6 +236,7 @@ function MessagesList({
         >
           {t('eventNav.messages')}
         </Title>
+        {automatic}
         <View
           style={styles.sectionHead}
           accessible
@@ -286,6 +320,7 @@ function MessagesList({
         say={(tab) => t(`eventNav.${tab}`)}
         onTab={setArea}
         stepsBelowDefault
+        badge={badge && { tab: 'messages', count: badge.count, name: badge.name }}
       />
     </View>
   );
