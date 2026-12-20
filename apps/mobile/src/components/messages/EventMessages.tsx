@@ -93,6 +93,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api.ts';
 import { ConversationListRow } from './ConversationListRow.tsx';
 import { conversationScrollsWhole } from './conversationScrollRules.ts';
+import { useKeptEnd } from './keptEnd.ts';
 import { listEndRoom } from './listEndRoom.ts';
 import { PersonConversation } from './PersonConversation.tsx';
 import {
@@ -647,6 +648,8 @@ export function EventMessages({
   const insets = useSafeAreaInsets();
   const underTabs = useUnderTabs();
   const [pinnedHeight, setPinnedHeight] = useState(0);
+  const listScroll = useRef<ScrollViewInstance>(null);
+  const keptEnd = useKeptEnd(listScroll);
   const inFront = useContext(ReadsAloud);
   const conversationGuard = useOfflineBandGuard(offline != null, {
     enabled: inFront && phone && open?.kind === 'message',
@@ -4358,6 +4361,8 @@ export function EventMessages({
                 styles.phoneList,
                 { paddingBottom: listEndRoom(underTabs, pinsComposer ? pinnedHeight : null) },
               ]}
+              ref={listScroll}
+              {...keptEnd}
             >
               {listColumn}
               {composerInList && !followToFolded && (
