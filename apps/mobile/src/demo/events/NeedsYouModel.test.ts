@@ -3,18 +3,13 @@ import { init } from 'i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import { needsSummary } from '../../kit/eventNeeds.ts';
+import { demoT } from '../today/needsYou.ts';
 
 import { cardStep, datesOf, shownEvent } from './EventsModel.ts';
 import { CLOCKS, sampleEvent } from './EventsSample.ts';
 import { seedFinalNumbers } from './FinalNumbers.ts';
-import {
-  type NeedsState,
-  headingLabel,
-  needRows,
-  needsStateOf,
-  readerOf,
-  rowLabel,
-} from './NeedsYouModel.ts';
+import { type NeedsState, needRows, needsStateOf, readerOf } from './NeedsYouModel.ts';
 
 const LOCALE = 'en-US';
 const LONDON = 'Europe/London';
@@ -160,17 +155,17 @@ describe('a device in another zone than the event', () => {
 
 describe('what a screen reader says', () => {
   it('reads the heading with its count, and no count with no rows', () => {
-    expect(headingLabel(0)).toBe('Needs you');
-    expect(headingLabel(1)).toBe('Needs you, 1 thing');
-    expect(headingLabel(4)).toBe('Needs you, 4 things');
+    expect(needsSummary(0, 'loaded', null, demoT).heading).toBe('Needs you');
+    expect(needsSummary(1, 'loaded', null, demoT).heading).toBe('Needs you, 1 thing');
+    expect(needsSummary(4, 'loaded', null, demoT).heading).toBe('Needs you, 4 things');
   });
 
   it('reads a row as its title and due words, with no event and no button', () => {
     const [row] = rowsOn('evt-wed-4', 'needsYou');
 
-    expect(row == null ? '' : rowLabel(row)).toBe(
-      'Give final numbers to the kitchen, 2 days overdue',
-    );
+    expect(
+      row == null ? '' : demoT('todayScreen.needRowHere', { title: row.title, due: row.due }),
+    ).toBe('Give final numbers to the kitchen, 2 days overdue');
   });
 
   it('takes only its own states from the page', () => {
