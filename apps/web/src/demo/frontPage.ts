@@ -1,44 +1,24 @@
 import i18next from 'i18next';
 
+import type { FrontPageWords } from '../routes/public/FrontPageContent.tsx';
+import { frontPageWords } from '../routes/public/frontPageWords.ts';
 import { OFFER, type PricingLang } from './pricing.ts';
 import type { DemoLink } from './settings.ts';
 
-export interface FrontSupport {
-  heading: string;
-  proof: string;
-}
-
-export interface FrontWords {
-  headline: string;
-  line: string;
-  supports: readonly [FrontSupport, FrontSupport, FrontSupport];
-  getStarted: string;
-  pricing: string;
+export interface FrontWords extends FrontPageWords {
   founding: (date: string) => string;
-  secondHeading: string;
-  secondOrder: readonly [string, string, string];
   signIn: string;
   status: string;
   language: string;
   automatic: string;
 }
 
-/** The production catalogue's words, the same keys the front page (/) reads in Home.tsx, so the demo shows l10n's es, fr and pt as they land. */
+/** The front page's words as / maps them (frontPageWords), plus the header and founding line the demo draws around them. */
 export function frontWords(lang: PricingLang): FrontWords {
   const t = i18next.getFixedT(lang);
   return {
-    headline: t('frontPage.headline'),
-    line: t('frontPage.line'),
-    supports: [
-      { heading: t('frontPage.answersHeading'), proof: t('frontPage.answersProof') },
-      { heading: t('frontPage.seatingHeading'), proof: t('frontPage.seatingProof') },
-      { heading: t('frontPage.doorHeading'), proof: t('frontPage.doorProof') },
-    ],
-    getStarted: t('public.getStarted'),
-    pricing: t('public.pricing'),
+    ...frontPageWords(t),
     founding: (date) => t('frontPage.founding', { date }),
-    secondHeading: t('frontPage.secondHeading'),
-    secondOrder: [t('frontPage.budget'), t('frontPage.returningClient'), t('frontPage.languages')],
     signIn: t('public.signIn'),
     status: t('status.title'),
     language: t('language.label'),
