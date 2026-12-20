@@ -203,7 +203,7 @@ export const FRONT_STATES: readonly FrontState[] = [
   },
   {
     key: 'after-offer',
-    name: 'From 1 Apr 2027 (UTC): the founding line gone, nothing in its place, the ask unchanged',
+    name: 'From 16 Apr 2027 (UTC): the founding line gone, nothing in its place, the ask unchanged',
     browser: 'en-GB',
     today: OFFER.endsBefore,
   },
