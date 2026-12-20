@@ -9,6 +9,7 @@ internal fun movesVertically(deltaXPx: Float, deltaYPx: Float, slopPx: Float): B
   abs(deltaYPx) > slopPx && abs(deltaYPx) > abs(deltaXPx)
 
 private const val RELEASE_WINDOW_MS = 100L
+private const val POINTER_STOPPED_MS = 40L
 
 internal class SheetDragGesture(val x: Float, val y: Float, time: Long) {
   private data class Sample(val y: Float, val time: Long)
@@ -16,17 +17,25 @@ internal class SheetDragGesture(val x: Float, val y: Float, time: Long) {
   private val samples = ArrayDeque<Sample>().apply { add(Sample(y, time)) }
 
   fun record(y: Float, time: Long) {
+    if (samples.last().time > time) return
     if (samples.last().time == time) samples.removeLast()
     samples.addLast(Sample(y, time))
-    while (samples.size > 2 && samples[1].time <= time - RELEASE_WINDOW_MS) samples.removeFirst()
+    val oldestNeeded = time - RELEASE_WINDOW_MS - POINTER_STOPPED_MS
+    while (samples.size > 2 && samples[1].time <= oldestNeeded) samples.removeFirst()
   }
 
-  fun speed(): Float {
-    if (samples.size < 2) return 0f
-    val first = samples.first()
-    val last = samples.last()
-    val startTime = maxOf(first.time, last.time - RELEASE_WINDOW_MS)
-    val next = samples[1]
+  fun releaseSpeed(y: Float, time: Long): Float {
+    record(y, time)
+    // Android can repeat the last position at lift. Use its 40 ms stopped-pointer interval.
+    val lastY = samples.last().y
+    val lastMovement = samples.indexOfLast { it.y != lastY } + 1
+    if (lastMovement == 0 || time - samples[lastMovement].time >= POINTER_STOPPED_MS) return 0f
+
+    val last = samples[lastMovement]
+    val startTime = maxOf(samples.first().time, last.time - RELEASE_WINDOW_MS)
+    val firstIndex = samples.indexOfLast { it.time <= startTime }
+    val first = samples[firstIndex]
+    val next = samples[firstIndex + 1]
     val fraction = (startTime - first.time).toFloat() / (next.time - first.time)
     val startY = first.y + (next.y - first.y) * fraction
     return (last.y - startY) / (last.time - startTime)

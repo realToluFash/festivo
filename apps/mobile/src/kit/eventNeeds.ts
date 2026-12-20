@@ -1,6 +1,8 @@
+import type { ConversationCounts } from '@soirely/api-client';
 import { type EventState, type Milestone, isNeed } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { conversationBadge } from './conversationBadge.ts';
 import { dueWords } from './todayNeeds.ts';
 
 export interface EventNeed {
@@ -37,4 +39,37 @@ export function eventNeeds(
         late,
       };
     });
+}
+
+export type DatesLoad = 'loading' | 'failed' | 'loaded';
+
+export interface ConversationCountsRead {
+  counts: ConversationCounts | null;
+  failed: boolean;
+}
+
+export function needsSummary(
+  rows: number,
+  dates: DatesLoad,
+  messages: ConversationCountsRead | null,
+  t: TFunction,
+) {
+  const counts = messages?.counts ?? null;
+  const entry = counts == null ? null : conversationBadge(counts, t);
+  const total =
+    dates === 'loaded' && (messages == null || counts != null) ? rows + (entry?.count ?? 0) : null;
+
+  return {
+    entry,
+    total,
+    allClear: total === 0,
+    heading:
+      total != null && total > 0
+        ? t('todayScreen.needsHead', { count: total })
+        : t('todayScreen.needsYou'),
+    messagesLoading: messages != null && counts == null && !messages.failed,
+    messagesError: messages?.failed
+      ? t(counts == null ? 'eventMessages.overviewFailed' : 'eventMessages.overviewRefreshFailed')
+      : null,
+  };
 }

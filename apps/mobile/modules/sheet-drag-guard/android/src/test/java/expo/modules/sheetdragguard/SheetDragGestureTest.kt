@@ -36,8 +36,9 @@ class SheetDragGestureTest {
       }
       val (startTime, startY) = samples.first()
       val drag = SheetDragGesture(0f, startY, startTime)
-      for ((time, y) in samples.drop(1)) drag.record(y, time)
-      assertEquals(columns[0], columns[1].toFloat(), drag.speed(), 0.001f)
+      for ((time, y) in samples.drop(1).dropLast(1)) drag.record(y, time)
+      val (liftTime, liftY) = samples.last()
+      assertEquals(columns[0], columns[1].toFloat(), drag.releaseSpeed(liftY, liftTime), 0.001f)
     }
   }
 }

@@ -217,7 +217,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
   });
 
-  it('holds a Back that beats the picker selection until the picker commits its close (qa5 #196507)', () => {
+  it('holds a picker Back even if Android cancels its release before the picker closes (qa5 #196716)', () => {
     expect(module()).toMatch(
       /private fun screenAsks\(at: Long\) = asksAfterTap\(asksOnKeys, at, lastTap\)/,
     );
@@ -225,7 +225,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /if \(back && pressed\) keysToScreen = keysBack && screenAsks\(event\.downTime\)/,
     );
     expect(module()).toMatch(
-      /if \(keysToScreen && \(!event\.isCanceled \|\| !asksOnKeys\)\) \{\s*askScreen\(event\.eventTime\)\s*\}/,
+      /if \(keysToScreen\) \{\s*askScreen\(event\.eventTime\)\s*\} else if \(leaving\) \{\s*passBack\(\)\s*\} else if \(event\.isCanceled\) \{\s*forgetTap\(\)/,
     );
     expect(module()).toMatch(
       /if \(keysUp\(\)\) \{\s*val now = SystemClock\.uptimeMillis\(\)\s*if \(screenAsks\(now\)\) askScreen\(now\) else hideKeys\(\)/,

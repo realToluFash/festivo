@@ -1,11 +1,9 @@
 import { createInstance } from 'i18next';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
-import en from '../../i18n/locales/en.json';
-import { conversationBadge } from './useConversationBadge.ts';
+import en from '../i18n/locales/en.json';
 
-vi.mock('../../api.ts', () => ({ api: {} }));
-vi.mock('../../followTopic.ts', () => ({ followReadingAgain: vi.fn() }));
+import { conversationBadge } from './conversationBadge.ts';
 
 const i18n = createInstance();
 

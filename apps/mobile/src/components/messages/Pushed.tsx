@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native'
 
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { PushFinished } from './pushFinished.ts';
 
 /** A page pushed over the list, which stays where it was left under it: the platform's push, or a cross-fade with Reduce Motion. */
 export function Pushed({
@@ -16,6 +17,7 @@ export function Pushed({
   const { width } = useWindowDimensions();
   const [shift] = useState(() => new Animated.Value(reduced ? 0 : width));
   const [shown] = useState(() => new Animated.Value(reduced ? 0 : 1));
+  const [finished, setFinished] = useState(false);
 
   useEffect(() => {
     const run = reduced
@@ -26,7 +28,9 @@ export function Pushed({
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         });
-    run.start();
+    run.start(({ finished: completed }) => {
+      if (completed) setFinished(true);
+    });
 
     return () => run.stop();
   }, [reduced, shift, shown]);
@@ -41,7 +45,7 @@ export function Pushed({
         },
       ]}
     >
-      {children}
+      <PushFinished.Provider value={finished}>{children}</PushFinished.Provider>
     </Animated.View>
   );
 }

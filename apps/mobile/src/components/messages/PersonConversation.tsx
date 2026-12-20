@@ -22,7 +22,15 @@ import {
   whatsAppTapReceipt,
   whatsAppStoppedLine,
 } from '@soirely/domain';
-import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Dimensions,
@@ -106,6 +114,8 @@ export function PersonConversation({
   const [picking, setPicking] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const pickerOpener = useRef<ViewInstance>(null);
+  const tapLineRef = useRef<TextHandle>(null);
+  const focusedOnOpen = useRef(false);
   const { id: eventId, timeZone } = event;
 
   useEffect(() => {
@@ -132,6 +142,9 @@ export function PersonConversation({
     setHeld(fullSize);
   }
   const whole = conversationScrollsWhole(phone && conversation != null, fontScale, held);
+  const latestItem = conversation?.items.at(-1);
+  const openAtReply = latestItem?.type === 'whatsappTap';
+  const focusAtReply = guestPhone && whole && openAtReply;
   const titleWraps = guestPhone || (sender && whole);
   const uprightPhoneKeysUp = guestPhone && keysUp && !phoneOnItsSide({ phone, width, height });
   const [answering, setAnswering] = useState(false);
@@ -142,11 +155,19 @@ export function PersonConversation({
     ? answerCap(true, typing, viewport, tokens.sizeHit)
     : pinnedAnswerCap(typing, field === 0 ? 0 : viewport + field, Platform.OS, fontScale);
 
+  const focusOnOpen = useCallback((target: TextHandle | null) => {
+    if (focusedOnOpen.current || target == null) return;
+    focusedOnOpen.current = true;
+    moveScreenReaderFocus(target);
+  }, []);
+
+  const focusTapLine = useCallback(() => focusOnOpen(tapLineRef.current), [focusOnOpen]);
+
   useEffect(() => {
-    if (!guestPhone) return undefined;
-    const later = setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+    if (!guestPhone || focusAtReply) return undefined;
+    const later = setTimeout(() => focusOnOpen(headRef.current), SETTLED_MS);
     return () => clearTimeout(later);
-  }, [guestPhone, headRef]);
+  }, [focusAtReply, focusOnOpen, guestPhone, headRef]);
 
   const name = sender
     ? (conversation.address ?? t('eventMessages.unknownSender'))
@@ -330,6 +351,7 @@ export function PersonConversation({
           {item.type === 'whatsappTap' ? (
             <Tap
               item={item}
+              lineRef={focusAtReply && item === latestItem ? tapLineRef : undefined}
               name={name}
               timeZone={timeZone}
               locale={locale}
@@ -486,7 +508,8 @@ export function PersonConversation({
         whole={whole}
         typing={typing}
         viewport={setViewport}
-        openAtReply={conversation.items.at(-1)?.type === 'whatsappTap'}
+        openAtReply={openAtReply}
+        onReplyVisible={focusAtReply ? focusTapLine : undefined}
         header={header}
         reply={reply}
         replyLines={replyLines}
@@ -564,12 +587,14 @@ export function PersonConversation({
 
 function Tap({
   item,
+  lineRef,
   name,
   timeZone,
   locale,
   stoppedAt,
 }: {
   item: WhatsAppTapItem;
+  lineRef?: RefObject<TextHandle | null> | undefined;
   stoppedAt: string | null;
   name: string;
   timeZone: string;
@@ -588,7 +613,7 @@ function Tap({
       {stoppedAt != null && (
         <WhatsAppTapLine line={t('eventMessages.stoppedWhatsAppLine', { name })} />
       )}
-      <WhatsAppTapLine line={`${whatsAppTapLine(item, name, t)} · ${at}`} />
+      <WhatsAppTapLine ref={lineRef} line={`${whatsAppTapLine(item, name, t)} · ${at}`} />
       <WhatsAppTapMessage
         lines={receipt.sent ? item.text.split(/\n\n/u) : []}
         language={item.language ?? undefined}

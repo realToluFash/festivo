@@ -31,6 +31,8 @@ import {
   PartsSection,
   type RefFor,
 } from '../../components/EventOverview.tsx';
+import { EventNeedsCard } from '../../components/EventNeeds.tsx';
+import type { DatesLoad } from '../../kit/eventNeeds.ts';
 import {
   AreaPage,
   AreaTitle,
@@ -51,9 +53,13 @@ import {
   offerWhatsAppRemindersOf,
 } from './MakeLiveReminders.ts';
 import { MakeLiveAsk, useMakeLive } from './MakeLiveAsk.tsx';
-import { EventNeedsYou } from './EventNeedsYou.tsx';
-import { canActOnMessages, countsOf, messagesLoadOf, seedNeedsMessages } from './NeedsMessages.ts';
-import { needsStateOf, readerOf } from './NeedsYouModel.ts';
+import {
+  canActOnMessages,
+  messagesReadOf,
+  messagesLoadOf,
+  seedNeedsMessages,
+} from './NeedsMessages.ts';
+import { needRows, needsStateOf, readerOf } from './NeedsYouModel.ts';
 import {
   type DeleteStart,
   DeleteScreen,
@@ -336,6 +342,7 @@ export function EventScreen({
   reader?: boolean;
 }) {
   const shell = useShell();
+  const { t } = useTranslation();
   const run = useRun();
   const top = useBehind(openedOver);
   const tabBack = useAssistant()?.tabBack ?? 'opener';
@@ -437,6 +444,9 @@ export function EventScreen({
   if (at === 'messages' && !messagesSeen) setMessagesSeen(true);
   const messagesHere = event.id === SAMPLE_EVENT_ID;
   const [messagesLoad, setMessagesLoad] = useState(() => messagesLoadOf(needsStateOf(state)));
+  const [needsDates, setNeedsDates] = useState<DatesLoad>(
+    state === 'needsYouLoading' ? 'loading' : state === 'needsYouFailed' ? 'failed' : 'loaded',
+  );
   const [toldEvent, setToldEvent] = useState(() => {
     const sample = sampleEvent(id) ?? event;
 
@@ -668,20 +678,20 @@ export function EventScreen({
   );
   const needsReader = readerOf(reads ? 'needsYouReadOnly' : needsStateOf(state));
   const needsYou = (
-    <EventNeedsYou
-      timeline={datesOf(shown, now)}
-      permissions={needsReader}
-      state={needsStateOf(state)}
-      now={now}
-      timeZone={event.timeZone}
-      locale={locale}
-      messages={{
-        load: messagesLoad,
-        counts: countsOf(m, messagesHere),
-        acts: canActOnMessages(needsReader, m),
-        onRetry: () => setMessagesLoad('loaded'),
-        onOpen: () => setAt('messages'),
-      }}
+    <EventNeedsCard
+      dates={needsDates}
+      rows={
+        needsDates === 'loaded'
+          ? needRows(datesOf(shown, now), needsReader, now, event.timeZone, dateLocale(), t)
+          : []
+      }
+      messages={
+        canActOnMessages(needsReader, m) ? messagesReadOf(m, messagesHere, messagesLoad) : null
+      }
+      onRetryDates={() => setNeedsDates('loaded')}
+      onRetryMessages={() => setMessagesLoad('loaded')}
+      onOpenMessages={() => setAt('messages')}
+      t={t}
     />
   );
   const thankYou = shown.phase === 'finished' && !shown.calledOff && cardShown(thanks) && (

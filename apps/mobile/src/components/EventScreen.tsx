@@ -26,6 +26,7 @@ import { NOT_OFFLINE, type ScreenOffline, type Stale, useOffline } from '../offl
 import { type RemindedFrom, returnsTo, stillFrom } from '../kit/guestReminder.ts';
 import { failedReadKeepsPage } from '../leaveHeld.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
+import { conversationBadge } from '../kit/conversationBadge.ts';
 import { forgetFigures } from '../kit/budgetStore.ts';
 import { offersDelete } from '../kit/eventDelete.ts';
 import { offersEdit } from '../kit/eventEdit.ts';
@@ -94,7 +95,7 @@ import { type BudgetBack, EventBudget } from './budget/EventBudget.tsx';
 import { ReportsCosts } from './reports/ReportsCosts.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { EventSeating } from './seating/EventSeating.tsx';
-import { useConversationBadge } from './messages/useConversationBadge.ts';
+import { useConversationCounts } from './messages/useConversationCounts.ts';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
@@ -283,9 +284,16 @@ export function EventScreen({
   const top = eventTop(kind, area, opened.kind);
   const { cardNamed, areaTitled } = top;
   const event = opened.kind === 'loaded' ? opened.event : null;
-  const messageBadge = useConversationBadge(
-    event?.permissions.includes('messages.read') ? event.id : null,
-  );
+  const managesMessages = event?.permissions.includes('messages.manage') === true;
+  const { result: conversationCounts, retry: readConversationCounts } = useConversationCounts({
+    eventId: event?.permissions.includes('messages.read') ? event.id : null,
+    readerId: account?.id ?? null,
+    manages: managesMessages,
+    overview: area === 'overview',
+    refresh,
+  });
+  const messageBadge =
+    conversationCounts.counts == null ? null : conversationBadge(conversationCounts.counts, t);
   const told = useTellGuests({
     event: outside == null ? event : null,
     phone,
@@ -472,6 +480,11 @@ export function EventScreen({
             event={event}
             onGuests={toGuests}
             onPeople={() => chooseArea('people')}
+            messageCounts={managesMessages ? conversationCounts : null}
+            onRetryMessageCounts={readConversationCounts}
+            onOpenMessages={() =>
+              navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: undefined })
+            }
             nameRef={cardNamed ? cardName : undefined}
             manages={manages}
             takes={(action) => takesCardStep(event, action)}
@@ -708,6 +721,7 @@ export function EventScreen({
               outside: outside == null ? undefined : { id: outside.id, role: outside.role },
               hidden: hiddenAreas.length === 0 ? undefined : hiddenAreas,
               bare,
+              underTabs: phone && messages,
             }
           : undefined
       }

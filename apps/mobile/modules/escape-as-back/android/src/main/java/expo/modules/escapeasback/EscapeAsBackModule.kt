@@ -296,8 +296,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
         if (event.action == KeyEvent.ACTION_UP) {
           keysBack = false
           val held = keysField
-          // Leaving takes the window's focus, so a Back held across it is released here cancelled.
-          if (keysToScreen && (!event.isCanceled || !asksOnKeys)) {
+          // Pre-IME can take a canceled release before the picker commits its close (qa5 #196716).
+          if (keysToScreen) {
             askScreen(event.eventTime)
           } else if (leaving) {
             passBack()

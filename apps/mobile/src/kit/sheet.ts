@@ -160,6 +160,7 @@ export function sheetWindows(): SheetWindows {
 export const SHEET_DRAG_STRIP = 44;
 export const SHEET_DRAG_SLOP = 8;
 const RELEASE_WINDOW_MS = 100;
+const POINTER_STOPPED_MS = 40;
 
 /** Whether a finger that landed `from` below the sheet's top landed in its strip. */
 export function sheetStripHas(from: number): boolean {
@@ -197,24 +198,33 @@ export function sheetDragRises({ dx, dy }: { dx: number; dy: number }): boolean 
   return dy < -SHEET_DRAG_SLOP && -dy > Math.abs(dx);
 }
 
-/** How fast the finger was moving down as it let go, in pt per ms, over its last tenth of a second. */
 export function sheetDragSpeed(
   moves: readonly { y: number; t: number }[],
   letGo: { y: number; t: number },
 ): number {
-  const windowStart = letGo.t - RELEASE_WINDOW_MS;
-  let later = letGo;
-  for (let index = moves.length - 1; index >= 0; index--) {
+  let lastMovement = letGo;
+  let index = moves.length - 1;
+  for (; index >= 0; index--) {
+    const earlier = moves[index];
+    if (earlier == null || earlier.t >= lastMovement.t) continue;
+    if (earlier.y !== lastMovement.y) break;
+    lastMovement = earlier;
+  }
+  if (index < 0 || letGo.t - lastMovement.t >= POINTER_STOPPED_MS) return 0;
+
+  const windowStart = lastMovement.t - RELEASE_WINDOW_MS;
+  let later = lastMovement;
+  for (; index >= 0; index--) {
     const earlier = moves[index];
     if (earlier == null || earlier.t >= later.t) continue;
     if (earlier.t <= windowStart) {
       const fraction = (windowStart - earlier.t) / (later.t - earlier.t);
       const startY = earlier.y + (later.y - earlier.y) * fraction;
-      return (letGo.y - startY) / RELEASE_WINDOW_MS;
+      return (lastMovement.y - startY) / RELEASE_WINDOW_MS;
     }
     later = earlier;
   }
-  return later.t === letGo.t ? 0 : (letGo.y - later.y) / (letGo.t - later.t);
+  return (lastMovement.y - later.y) / (lastMovement.t - later.t);
 }
 
 /** Let go at half the height the keys leave showing, or still moving down at 1,000 pt a second (vy is pt per ms), it closes; a held sheet never does (sc-25667). */
