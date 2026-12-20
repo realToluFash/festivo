@@ -1,8 +1,23 @@
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { routes } from '../index.tsx';
+
+const pricing = {
+  currency: 'GBP',
+  sold: true,
+  plans: [{ plan: 'enterprise', sales: 'contract' }],
+  offer: null,
+};
+
+beforeEach(() => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(pricing));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function open() {
   return render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
@@ -72,5 +87,55 @@ describe('The front page in the settled look (sc-23146)', () => {
     open();
 
     expect(screen.getByRole('main').textContent).not.toContain('—');
+  });
+});
+
+describe('The guest-list front page (sc-166422)', () => {
+  it('shows the approved headings and links directly to Pricing beside Get started', () => {
+    open();
+
+    const main = within(screen.getByRole('main'));
+    expect(
+      main.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent),
+    ).toEqual(['The guest list that keeps up']);
+    expect(
+      main.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      'The answers come to you',
+      'The seating plan and the kitchen sheet keep up',
+      'The night runs from the same list',
+      'Around the guest list',
+    ]);
+    expect(main.getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe('/pricing');
+    expect(document.title).toBe('Soirely');
+  });
+
+  it('uses the last start date returned by Pricing and shows it in plain text', async () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ ...pricing, offer: { lastStart: '2027-04-15' } }),
+    );
+    open();
+
+    const line = await screen.findByText(
+      'Founding offer for planners whose contract starts on or before 15 April 2027.',
+    );
+    expect(line.tagName).toBe('P');
+    expect(line.closest('a')).toBeNull();
+    const [url, options] = vi.mocked(fetch).mock.calls[0]!;
+    expect(String(url)).toMatch(/\/api\/pricing\?country=GB$/u);
+    expect(new Headers(options?.headers).has('Authorization')).toBe(false);
+  });
+
+  it('keeps both links when Pricing returns no offer', async () => {
+    open();
+    const response = await vi.mocked(fetch).mock.results[0]?.value;
+    expect(response?.ok).toBe(true);
+
+    const main = within(screen.getByRole('main'));
+    expect(main.queryByText(/Founding offer/u)).toBeNull();
+    expect(main.getByRole('link', { name: 'Get started' })).toBeTruthy();
+    expect(main.getByRole('link', { name: 'Pricing' })).toBeTruthy();
   });
 });

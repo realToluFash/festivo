@@ -27,7 +27,8 @@ import {
   countryName,
   lastStartWords,
   offerShowsIn,
-  startCountry,
+  browserPricingCountry,
+  offerForPlan,
   talkHref,
 } from './pricing.ts';
 import './pricing.css';
@@ -42,9 +43,7 @@ type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ok'; pricing: Pu
 /** /pricing (sc-131639): the two plans in the visitor's country's currency, for somebody with no account. */
 export function Pricing() {
   const { t } = useTranslation();
-  const [country, setCountry] = useState(() =>
-    startCountry(navigator.languages.length > 0 ? navigator.languages : [navigator.language]),
-  );
+  const [country, setCountry] = useState(browserPricingCountry);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [features, setFeatures] = useState<readonly string[]>(PLAN_FEATURE_ORDER);
   const [today] = useState(() => Date.now());
@@ -216,7 +215,7 @@ function Plan({ plan, pricing }: { plan: PricedPlan; pricing: PublicPricing }) {
   const id = useId();
   const locale = dateLocale();
   const contract = plan.sales === 'contract';
-  const offer = plan.plan === 'enterprise' && contract ? pricing.offer : null;
+  const offer = offerForPlan(pricing, plan);
   const country = countryName(pricing.country, currentLocale());
   const price = plan.price;
   const taxLine = pricing.tax.shown === 'included' && price != null && price.month !== 0;

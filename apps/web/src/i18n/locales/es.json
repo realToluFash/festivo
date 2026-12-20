@@ -604,6 +604,21 @@
     "current": "Idioma: {{language}}",
     "follows": "Su idioma se mantiene en todos sus dispositivos."
   },
+  "frontPage": {
+    "headline": "The guest list that keeps up",
+    "line": "Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don't retype their replies.",
+    "answersHeading": "The answers come to you",
+    "answersProof": "Bring in the spreadsheet you already have, and fix problem rows before anything is created. One press opens your own WhatsApp on the guest's chat, with the invitation already written. Guests answer on their own page, with no account, and can change their mind. You save places, and the guest names who fills them.",
+    "seatingHeading": "The seating plan and the kitchen sheet keep up",
+    "seatingProof": "Auto-seat by group and accept it table by table, checked against two of the access needs guests give: a seat near an exit, and space for a wheelchair. Allergies that guests or you enter go to the top of the kitchen sheet, and the sheet holds what was entered. Soirely reminds you when final numbers are due, keeps the copy you gave the kitchen, and lists every change since.",
+    "doorHeading": "The night runs from the same list",
+    "doorProof": "Scan a guest's code at the door. Print door lists and table cards. The person on the microphone sees only their own cues, and a waiter knows what to do next.",
+    "founding": "Founding offer for planners whose contract starts on or before {{date}}.",
+    "secondHeading": "Around the guest list",
+    "budget": "The budget shows the margin left after what the vendors actually cost.",
+    "returningClient": "A returning client's enquiry opens with what they said last time.",
+    "languages": "Soirely is in English, Spanish, French and Portuguese, for you and for each guest."
+  },
   "public": {
     "tagline": "Organice el evento. Dirija el día.",
     "body": "Soirely es donde un evento se planifica en un escritorio y se dirige desde el teléfono. Invitados, distribución de mesas, menús y el programa, en un solo lugar y en su idioma.",

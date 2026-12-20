@@ -25,12 +25,12 @@ export interface FrontWords {
 export const FRONT_WORDS: Readonly<Record<PricingLang, FrontWords>> = {
   en: {
     headline: 'The guest list that keeps up',
-    line: 'Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don’t retype their replies.',
+    line: "Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don't retype their replies.",
     supports: [
       {
         heading: 'The answers come to you',
         proof:
-          'Bring in the spreadsheet you already have, and fix problem rows before anything is created. One press opens your own WhatsApp on the guest’s chat, with the invitation already written. Guests answer on their own page, with no account, and can change their mind. You save places, and the guest names who fills them.',
+          "Bring in the spreadsheet you already have, and fix problem rows before anything is created. One press opens your own WhatsApp on the guest's chat, with the invitation already written. Guests answer on their own page, with no account, and can change their mind. You save places, and the guest names who fills them.",
       },
       {
         heading: 'The seating plan and the kitchen sheet keep up',
@@ -40,7 +40,7 @@ export const FRONT_WORDS: Readonly<Record<PricingLang, FrontWords>> = {
       {
         heading: 'The night runs from the same list',
         proof:
-          'Scan a guest’s code at the door. Print door lists and table cards. The person on the microphone sees only their own cues, and a waiter knows what to do next.',
+          "Scan a guest's code at the door. Print door lists and table cards. The person on the microphone sees only their own cues, and a waiter knows what to do next.",
       },
     ],
     getStarted: 'Get started',
@@ -49,7 +49,7 @@ export const FRONT_WORDS: Readonly<Record<PricingLang, FrontWords>> = {
     secondHeading: 'Around the guest list',
     secondOrder: [
       'The budget shows the margin left after what the vendors actually cost.',
-      'A returning client’s enquiry opens with what they said last time.',
+      "A returning client's enquiry opens with what they said last time.",
       'Soirely is in English, Spanish, French and Portuguese, for you and for each guest.',
     ],
     signIn: 'Sign in',
