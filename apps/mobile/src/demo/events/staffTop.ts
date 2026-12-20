@@ -1,9 +1,14 @@
 import { type Start, startOf } from '../assistant/assistantModel.ts';
+import type { RosterState } from '../staffLink/StaffRosterModel.ts';
 import type { AreaKey } from './EventsSample.ts';
 
-/** sc-198028: Staff heads with sc-3983's controls, Assistant closed and ‹ Overview on a phone, in French with ?lang=fr; only the controls stay fixed while the title and roster scroll. Null for every other area this route does not lend an assistant. */
-export function staffTopStart(area: AreaKey | null, lang: string | undefined): Start | null {
-  if (area !== 'staff') return null;
+/** sc-198028: Staff heads with sc-3983's controls, Assistant closed and ‹ Overview on a phone, in French with ?lang=fr; only the controls stay fixed while the title and roster scroll. Null for every area but Staff, and for Staff without staff.read, which opens the event page instead (sc-77903). */
+export function staffTopStart(
+  area: AreaKey | null,
+  staff: RosterState | null,
+  lang: string | undefined,
+): Start | null {
+  if (area !== 'staff' || staff === 'noRead') return null;
 
   return { ...startOf(lang === 'fr' ? 'closedOverviewFr' : 'closedOverview'), area: 'staff' };
 }

@@ -1,18 +1,24 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { startOf } from '../assistant/assistantModel.ts';
 import { STAFF_TOP_BOARDS, staffTopStart } from './staffTop.ts';
+
+const route = readFileSync(join(import.meta.dirname, 'Route.tsx'), 'utf8');
 
 describe('the phone Staff top (sc-198028)', () => {
   it('heads Staff with Assistant closed and ‹ Overview, asked in Staff', () => {
-    expect(staffTopStart('staff', undefined)).toEqual({
-      ...startOf('closedOverview'),
+    expect(staffTopStart('staff', 'populated', undefined)).toMatchObject({
+      open: false,
+      titleIn: 'en',
+      tabBack: 'overview',
       area: 'staff',
     });
   });
 
   it('puts the controls in French with ?lang=fr', () => {
-    expect(staffTopStart('staff', 'fr')).toMatchObject({
+    expect(staffTopStart('staff', 'populated', 'fr')).toMatchObject({
       open: false,
       titleIn: 'fr',
       tabBack: 'overview',
@@ -21,7 +27,18 @@ describe('the phone Staff top (sc-198028)', () => {
   });
 
   it.each(['guests', 'seating', 'overview', null] as const)('lends no assistant to %s', (area) => {
-    expect(staffTopStart(area, undefined)).toBeNull();
+    expect(staffTopStart(area, null, undefined)).toBeNull();
+  });
+
+  it('lends none to Staff without staff.read, which opens the event page instead', () => {
+    expect(staffTopStart('staff', 'noRead', undefined)).toBeNull();
+  });
+
+  it('is what the event route wraps the page in, from its area and roster', () => {
+    expect(route).toMatch(/const staffTop = staffTopStart\(area, staff, params\.lang\);/u);
+    expect(route).toMatch(
+      /staffTop == null \? page : <AssistantProvider start=\{staffTop\}>\{page\}<\/AssistantProvider>/u,
+    );
   });
 
   it('links the populated roster at both control layouts, then empty and failed', () => {

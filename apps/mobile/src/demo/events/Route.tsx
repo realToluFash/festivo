@@ -305,7 +305,7 @@ export function EventRoute() {
     </EventsShell>
   );
 
-  const staffTop = staffTopStart(noStaff ? null : area, params.lang);
+  const staffTop = staffTopStart(area, staff, params.lang);
   // Messages heads with Assistant beside its bell, closed, as the app's event top bar has it since sc-3983 (sc-182578, #185139).
   if (area === 'messages')
     return (
