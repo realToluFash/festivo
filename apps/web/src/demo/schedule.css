@@ -917,3 +917,12 @@
     justify-content: center;
   }
 }
+
+.ro-demo-clock {
+  margin: var(--spaceSm) 0 0;
+  padding: var(--spaceSm) var(--spaceMd);
+  border: var(--borderProposed);
+  border-radius: var(--radiusRow);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}

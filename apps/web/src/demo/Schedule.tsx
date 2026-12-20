@@ -64,6 +64,7 @@ import {
   MAIN,
   MOST_ITEMS,
   RW,
+  demoClock,
   SCHEDULE_EVENT,
   TITLE_MAX,
   blankForm,
@@ -85,6 +86,7 @@ import {
   itemsOn,
   lastsCell,
   lastsHelp,
+  minutesAt,
   moveWindow,
   placeHelp,
   placeHeadingId,
@@ -358,6 +360,7 @@ function ScheduleView({
   const [undoOffline, setUndoOffline] = useState(first.undoOffline);
   const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
   const [marks, setMarks] = useState(first.marks);
+  const clock = first.clock;
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
   const presses = useRef(0);
@@ -425,6 +428,7 @@ function ScheduleView({
                 moving.place,
                 fitsOn(dayOf(movingItem.starts)),
                 moving.stale,
+                moving.read == null ? Number.NEGATIVE_INFINITY : minutesAt(moving.read),
               ),
               moving.offline === true,
             );
@@ -450,7 +454,7 @@ function ScheduleView({
   }
 
   function openMove(one: Item, place: Place | null) {
-    setMoving({ id: one.id, place, stale: false });
+    setMoving({ id: one.id, place, stale: false, read: clock });
     setNotUndone(null);
     setDragging(null);
     setDropAt(null);
@@ -474,7 +478,7 @@ function ScheduleView({
     const still = placesFor(trackOf(nextItems, movingItem, nextMarks), moving.id).some((one) =>
       samePlace(one, place),
     );
-    setMoving({ id: moving.id, place: still ? place : null, stale: true });
+    setMoving({ id: moving.id, place: still ? place : null, stale: true, read: clock });
   }
 
   function applyMove() {
@@ -725,6 +729,7 @@ function ScheduleView({
               {`${RW.title} · ${dayWord}`}
             </h1>
             {line != null && <p className="mn-sub">{line}</p>}
+            {clock != null && <p className="ro-demo-clock">{demoClock(timeOf(clock, reader))}</p>}
           </div>
           {items.length > 0 && (
             <Link className="gs-pill is-secondary ro-run" to={runViewAt(undefined, !manage)}>
@@ -1010,7 +1015,7 @@ function ScheduleView({
             time={time}
             window={moveWindow(reader)}
             leave={MW.cancel}
-            onPlace={(place) => setMoving({ id: moving.id, place, stale: false })}
+            onPlace={(place) => setMoving({ id: moving.id, place, stale: false, read: clock })}
             onMove={applyMove}
             onCancel={cancelMove}
           />
