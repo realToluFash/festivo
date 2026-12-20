@@ -3,17 +3,13 @@ import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Choices, Field } from '../components/SettingsParts.tsx';
-import { money } from './billing.ts';
-import { CATALOGUE } from './comparePlans.ts';
+import type { Currency } from './billing.ts';
 import {
-  BLANK_FORM,
   CONTRACT_WORDS as W,
   type ContractForm,
-  FILLED_FORM,
   type FailedLang,
   type FormErrors,
   type FormField,
-  INVALID_FORM,
   PAYMENT_TERMS,
   type StaffState,
   TERMS_NAMES,
@@ -24,19 +20,17 @@ import {
   poCounter,
   staffStateOf,
 } from './contract.ts';
+import {
+  CURRENCY_NAMES,
+  FOUNDING_WORDS as F,
+  type Founding,
+  STAFF_SAMPLES,
+  type StaffSample,
+  foundingFor,
+  foundingRefusal,
+} from './foundingOffer.ts';
 import './billing.css';
 import './contract.css';
-
-const CURRENCY = 'USD';
-
-const FORMS: Record<StaffState, ContractForm> = {
-  blank: BLANK_FORM,
-  filled: FILLED_FORM,
-  invalid: INVALID_FORM,
-  refused: FILLED_FORM,
-  failed: FILLED_FORM,
-  cancelled: FILLED_FORM,
-};
 
 const ORGANISATION = 'Ire Events';
 
@@ -49,19 +43,44 @@ export function StaffContract() {
   return <StaffForm key={`${state}:${lang}`} state={state} lang={lang} />;
 }
 
+function foundingOf(form: ContractForm, sample: StaffSample): Founding {
+  return foundingFor({
+    start: form.start,
+    end: form.end,
+    currency: sample.currency,
+    hadContract: sample.hadContract,
+    lastStart: sample.lastStart,
+  });
+}
+
+/** sc-613's checks, then sc-197107's: a founding discount the offer does not give, on a contract it does not cover or at a percentage other than 40, is refused on its reason. */
+function checkStaff(form: ContractForm, sample: StaffSample): FormErrors {
+  const errors = checkContract(form);
+  const refusal = foundingRefusal(form, foundingOf(form, sample), ORGANISATION, sample.lastStart);
+  if (refusal != null && errors.discount == null && errors.discountReason == null) {
+    errors.discountReason = refusal;
+  }
+
+  return errors;
+}
+
 type Sent = 'none' | 'asking' | 'refused' | 'failed' | 'cancelled' | 'saved';
 
 function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
-  const [form, setForm] = useState<ContractForm>(FORMS[state]);
-  const [pressed, setPressed] = useState(state === 'invalid');
+  const sample = STAFF_SAMPLES[state];
+  const { currency } = sample;
+  const [form, setForm] = useState<ContractForm>(sample.form);
+  const shownChecked =
+    state === 'invalid' || state === 'founding_refused' || state === 'founding_not_forty';
+  const [pressed, setPressed] = useState(shownChecked);
   const [errors, setErrors] = useState<FormErrors>(() =>
-    state === 'invalid' ? checkContract(INVALID_FORM) : {},
+    shownChecked ? checkStaff(sample.form, sample) : {},
   );
   const [focusFirst, setFocusFirst] = useState(0);
   const [sent, setSent] = useState<Sent>(
     state === 'refused' || state === 'failed' || state === 'cancelled' ? state : 'none',
   );
-  const listPrice = money(CATALOGUE.enterprise.prices[CURRENCY].month * 12, CURRENCY, 'en-GB');
+  const founding = foundingOf(form, sample);
 
   useEffect(() => {
     if (focusFirst === 0) return;
@@ -72,7 +91,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
     setForm(next);
     setSent((now) => (now === 'saved' ? now : 'none'));
     if (!pressed) return;
-    const now = checkContract(next);
+    const now = checkStaff(next, sample);
     setErrors((shown) => {
       const kept: FormErrors = {};
       for (const key of Object.keys(now) as FormField[]) {
@@ -88,7 +107,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
     change({ ...form, [field]: value });
 
   const save = () => {
-    const found = checkContract(form);
+    const found = checkStaff(form, sample);
     setPressed(true);
     setErrors(found);
     if (Object.keys(found).length > 0) {
@@ -113,7 +132,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
           <div className="ct-fact">
             <dt>Billing account</dt>
             <dd>
-              {ORGANISATION} · US dollars ({CURRENCY})
+              {ORGANISATION} · {CURRENCY_NAMES[currency]} ({currency})
             </dd>
           </div>
           <div className="ct-fact">
@@ -175,12 +194,13 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
               error={errors.end ?? null}
             />
           </div>
+          <FoundingBox founding={founding} currency={currency} lastStart={sample.lastStart} />
           <Field
-            label={`Price for the term, in ${CURRENCY}`}
+            label={`Price for the term, in ${currency}`}
             value={form.price}
             onChange={set('price')}
             inputMode="numeric"
-            help={`List price: ${listPrice} a year.`}
+            help="The whole-term price before invoice tax."
             error={errors.price ?? null}
           />
           <div className="ct-pair">
@@ -284,6 +304,48 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
         )}
       </main>
     </div>
+  );
+}
+
+/** sc-197107: read-only, beside the dates it judges, and polite so a changed date is read out once. */
+function FoundingBox({
+  founding,
+  currency,
+  lastStart,
+}: {
+  founding: Founding;
+  currency: Currency;
+  lastStart: string | null;
+}) {
+  return (
+    <section className="ct-offer" aria-label={F.title} aria-live="polite">
+      {founding.kind === 'no_dates' ? (
+        <p className="ct-offer-line">{F.noDates}</p>
+      ) : (
+        <>
+          <p className={founding.kind === 'applies' ? 'ct-offer-mark is-yes' : 'ct-offer-mark'}>
+            <Glyph name={founding.kind === 'applies' ? 'tick' : 'minus'} size={16} weight={2.6} />
+            {founding.kind === 'applies' ? F.applies : F.not}
+          </p>
+          {founding.kind === 'applies' ? (
+            <>
+              {lastStart != null && <p className="ct-offer-line">{F.rule(lastStart)}</p>}
+              <p className="ct-offer-line">{F.record}</p>
+            </>
+          ) : (
+            founding.reasons.map((reason) => (
+              <p key={reason} className="ct-offer-line">
+                {F.reasons[reason](ORGANISATION, lastStart)}
+              </p>
+            ))
+          )}
+          <dl className="ct-offer-facts">
+            <dt>{F.catalogueLabel}</dt>
+            <dd>{F.catalogue(founding.catalogue, currency)}</dd>
+          </dl>
+        </>
+      )}
+    </section>
   );
 }
 
