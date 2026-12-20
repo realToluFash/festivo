@@ -9,6 +9,12 @@ export interface Slot {
   fixed: boolean;
   /** Done, running or skipped. */
   started: boolean;
+  /** A running item's actual start: sc-1404 counts it through the clock once it passes its length. */
+  since?: number;
+  /** A done item's actual end. */
+  ended?: number;
+  /** Skipped takes no time. */
+  skipped?: boolean;
 }
 
 export type Place =
@@ -260,9 +266,9 @@ export function undone(changes: readonly Change[]): Change[] {
   return changes.map((change) => ({ ...change, from: change.to, to: change.from }));
 }
 
-/** sc-1404's flag on the planned times: a fixed-time item the item before it is expected to still be running at. */
-export function collisionsOf(track: readonly Slot[]): Collision[] {
-  return overrunsOf(track).map(flagOf);
+/** sc-1404's flag at the clock reading `now`, the planned times alone when there is none: a fixed-time item the item before it is expected to still be running at. */
+export function collisionsOf(track: readonly Slot[], now = Number.NEGATIVE_INFINITY): Collision[] {
+  return overrunsOf(track, now).map(flagOf);
 }
 
 interface Overrun {
@@ -271,24 +277,42 @@ interface Overrun {
   overrun: number;
 }
 
-/** sc-1404's expected times: a fixed-time item keeps its start, any other waits for the one before it to end. */
-function expectedEnds(track: readonly Slot[]): number[] {
+/** sc-1404's expected times at the clock reading `now`: a running item runs through `now` once past its length, a done one ended when it did, a skipped one takes no time, a fixed-time item keeps its start, and any other waits for the one before it and for `now`. An item an out-of-order start passed over moves nothing after it. */
+function expectedEnds(track: readonly Slot[], now: number): number[] {
+  const last = track.reduce(
+    (was, slot, at) => (slot.started && slot.skipped !== true ? at : was),
+    -1,
+  );
   let end = Number.NEGATIVE_INFINITY;
 
-  return track.map((slot) => {
-    end = endOf(slot, slot.fixed ? slot.start : Math.max(slot.start, end));
-    return end;
+  return track.map((slot, at) => {
+    if (slot.skipped === true) return end;
+    if (slot.since != null) {
+      end = Math.max(slot.since + (slot.length ?? 0), now);
+      return end;
+    }
+    if (slot.started) {
+      end = slot.ended ?? endOf(slot);
+      return end;
+    }
+    const own = endOf(slot, slot.fixed ? slot.start : Math.max(slot.start, end, now));
+    if (at > last) end = own;
+
+    return own;
   });
 }
 
-function overrunsOf(track: readonly Slot[]): Overrun[] {
-  const ends = expectedEnds(track);
+/** sc-1404's collision: a fixed-time item not yet started that the item before it, waiting or running, is expected to still be running at. */
+function overrunsOf(track: readonly Slot[], now: number): Overrun[] {
+  const ends = expectedEnds(track, now);
 
   return track.flatMap((slot, at) => {
     const before = track[at - 1];
-    const overrun = before == null ? 0 : (ends[at - 1] as number) - slot.start;
+    if (!slot.fixed || slot.started || before == null) return [];
+    if (before.started && before.since == null) return [];
+    const overrun = (ends[at - 1] as number) - slot.start;
 
-    return slot.fixed && before != null && overrun > 0 ? [{ before, fixed: slot, overrun }] : [];
+    return overrun > 0 ? [{ before, fixed: slot, overrun }] : [];
   });
 }
 
@@ -298,27 +322,32 @@ const flagOf = ({ before, fixed }: Overrun): Collision => ({
   at: fixed.start,
 });
 
-/** pm, 20 Dec: only a fixed-time item whose overrun the move brings or makes longer, whichever item now precedes it; the rest is left to the run view. */
-export function addedCollisions(track: readonly Slot[], moved: readonly Slot[]): Collision[] {
+/** pm, 20 Dec: only a fixed-time item whose overrun the move brings or makes longer, whichever item now precedes it, both versions judged at the one clock reading `now`; the rest is left to the run view. */
+export function addedCollisions(
+  track: readonly Slot[],
+  moved: readonly Slot[],
+  now = Number.NEGATIVE_INFINITY,
+): Collision[] {
   const already = new Map(
-    overrunsOf([...track].sort((a, b) => a.start - b.start)).map((was) => [
-      was.fixed.id,
-      was.overrun,
-    ]),
+    overrunsOf(
+      [...track].sort((a, b) => a.start - b.start),
+      now,
+    ).map((was) => [was.fixed.id, was.overrun]),
   );
 
-  return overrunsOf(moved)
+  return overrunsOf(moved, now)
     .filter((one) => one.overrun > (already.get(one.fixed.id) ?? 0))
     .map(flagOf);
 }
 
-/** What choosing a place shows: the list of changes, or, when a start would fall where `fits` refuses it, the refusal naming each item. */
+/** What choosing a place shows: the list of changes, or, when a start would fall where `fits` refuses it, the refusal naming each item. `now` is the clock as the place was chosen (pm, 20 Dec, #198385); none judges the plan alone, as before the event. */
 export function choose(
   track: readonly Slot[],
   id: string,
   place: Place,
   fits: (start: number) => boolean,
   stale = false,
+  now = Number.NEGATIVE_INFINITY,
 ): MoveStep {
   const changes = changesFor(track, id, place);
   const outside = changes.filter((change) => !fits(change.to));
@@ -332,6 +361,7 @@ export function choose(
     collisions: addedCollisions(
       track,
       reorder(applied(track, changes), id, place, track).sort((a, b) => a.start - b.start),
+      now,
     ),
     stale,
   };

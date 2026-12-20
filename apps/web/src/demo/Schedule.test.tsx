@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -563,6 +563,27 @@ describe('Move on a row (sc-3894)', () => {
     const move = screen.getByRole('dialog', { name: 'Move Speeches' });
     expect(within(move).queryByText(/^First dance,/)).toBeNull();
     expect(within(move).getByText('Dancing would run into First dance at 20:00')).toBeTruthy();
+  });
+
+  it('judges the move at the clock read as the place was chosen (#198385)', SLOW, async () => {
+    await open('moveClock');
+    expect(screen.getByText(/the sample clock reads 19:40/)).toBeTruthy();
+    const at1940 = screen.getByRole('dialog', { name: 'Move Cake' });
+    expect(within(at1940).getByText('Moves 2 items:')).toBeTruthy();
+    expect(at1940.querySelector('.mv-collision')).toBeNull();
+    cleanup();
+
+    await open('moveClockHeld');
+    expect(screen.getByText(/the sample clock reads 19:50/)).toBeTruthy();
+    expect(
+      screen.getByRole('dialog', { name: 'Move Cake' }).querySelector('.mv-collision'),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel · Esc' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Cake' }));
+    fireEvent.click(screen.getByRole('button', { name: 'After Dinner' }));
+    const again = screen.getByRole('dialog', { name: 'Move Cake' });
+    expect(within(again).getByText('Speeches would run into First dance at 20:00')).toBeTruthy();
+    expect(within(again).getByRole('button', { name: 'Move' })).toBeTruthy();
   });
 
   it(

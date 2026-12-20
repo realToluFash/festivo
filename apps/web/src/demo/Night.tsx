@@ -227,7 +227,14 @@ function NightBody({
         : moving.place == null
           ? { kind: 'places', changed: moving.stale }
           : withOffline(
-              choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale),
+              choose(
+                slots,
+                chosen,
+                moving.place,
+                fitsDay(track.day),
+                moving.stale,
+                moving.read ?? night.clock,
+              ),
               moving.offline === true,
             );
 
@@ -291,7 +298,7 @@ function NightBody({
       setNight({ ...night, tracks: tracksNow });
       setStaleNext(false);
       setGoneNext(null);
-      setMoving({ place: still ? place : null, stale: true });
+      setMoving({ place: still ? place : null, stale: true, read: night.clock });
       return;
     }
     setMoved({
@@ -482,7 +489,7 @@ function NightBody({
                     step: moveStep,
                     time: (minutes) => timeIn(locale, minutes),
                     onOpen: () => setMoving({ place: null, stale: false }),
-                    onPlace: (place) => setMoving({ place, stale: false }),
+                    onPlace: (place) => setMoving({ place, stale: false, read: night.clock }),
                     onMove: applyMove,
                     onLeave: leaveMove,
                   }}
@@ -542,6 +549,13 @@ function NightBody({
               Lose the connection
             </button>
           )}
+          <button
+            type="button"
+            className="rv-act"
+            onClick={() => setNight({ ...night, clock: night.clock + 10 })}
+          >
+            {NW.tenLater}
+          </button>
         </div>
       </div>
     </div>

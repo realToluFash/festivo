@@ -79,6 +79,10 @@ export const FIELD_ORDER: readonly Field[] = [
 
 export type Errors = Partial<Record<Field, string>>;
 
+/** sc-3894: the line that says what the sample clock reads, on a state that sets one. */
+export const demoClock = (time: string): string =>
+  `Demo only: the sample clock reads ${time}. Move reads it as a place is chosen, and holds that reading while the list is open.`;
+
 export const RW = {
   title: 'Schedule',
   failed: 'The schedule did not load.',
@@ -348,6 +352,8 @@ export function trackOf(
       length: other.lasts,
       fixed: other.fixed,
       started: marks[other.id] != null,
+      ...(marks[other.id] === 'running' ? { since: minutesAt(other.starts) } : {}),
+      ...(marks[other.id] === 'skipped' ? { skipped: true } : {}),
     }));
 }
 
@@ -794,6 +800,8 @@ export interface ScheduleStart {
   changedSince: { title: string; deleted: boolean } | null;
   undoOffline: boolean;
   marks: Readonly<Record<string, Mark>>;
+  /** The sample clock, `YYYY-MM-DDTHH:mm`, which Move reads as a place is chosen (pm, 20 Dec). None: before the event, so Move judges the plan alone. */
+  clock: string | null;
 }
 
 /** sc-3894: an open Move. `gone` once the moved item itself was deleted under it (#154583). */
@@ -801,6 +809,8 @@ export interface MoveOpen {
   id: string;
   place: Place | null;
   stale: boolean;
+  /** The clock as the place was chosen, or as a 412 or live update refreshed the list: the flag holds to it. */
+  read?: string | null;
   offline?: boolean;
   gone?: { title: string; back: string };
 }
@@ -860,6 +870,7 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     changedSince: null,
     undoOffline: false,
     marks: {},
+    clock: null,
     ...over,
   };
 }
@@ -950,6 +961,18 @@ const DANCE_RUNNING: Readonly<Record<string, Mark>> = {
   speeches: 'done',
   dance: 'running',
 };
+
+/** sc-3894's clock case (pm, 20 Dec): Dinner 19:00 for 30 minutes, started on time and still running, First dance fixed at 20:00. */
+function dinnerLate(): Item[] {
+  return [
+    item('dinner', 'Dinner', '2026-11-06T19:00', 30, 'Ballroom', 'Amara Eze', 'Kitchen'),
+    item('speeches', 'Speeches', '2026-11-06T19:30', 10, 'Ballroom', 'Ngozi Obi', 'Aunt'),
+    item('dance', 'First dance', '2026-11-06T20:00', 15, 'Ballroom', null, null, { fixed: true }),
+    item('cake', 'Cake', '2026-11-06T20:15', 10, 'Ballroom', 'Ebele Nwosu', 'Venue'),
+  ];
+}
+
+const DINNER_RUNNING: Readonly<Record<string, Mark>> = { dinner: 'running' };
 
 /** sc-3894's refusal: a Saturday in the Garden where a long lunch moved earlier pushes the Farewell toast past the event's end. */
 function lateLunch(): Item[] {
@@ -1265,6 +1288,45 @@ const STATES = {
       name: 'Speeches After Dancing: First dance keeps its fixed time, and the collision flag',
       moving: { id: 'speeches', place: after('dancing', 'Dancing'), stale: false },
     }),
+  moveClock: () =>
+    start({
+      name: 'At 19:40, Dinner running over: Cake After Dinner, no flag',
+      items: dinnerLate(),
+      marks: DINNER_RUNNING,
+      clock: '2026-11-06T19:40',
+      moving: {
+        id: 'cake',
+        place: after('dinner', 'Dinner'),
+        stale: false,
+        read: '2026-11-06T19:40',
+      },
+    }),
+  moveClockHeld: () =>
+    start({
+      name: 'The same list still open at 19:50: no flag, as the clock was read at 19:40',
+      items: dinnerLate(),
+      marks: DINNER_RUNNING,
+      clock: '2026-11-06T19:50',
+      moving: {
+        id: 'cake',
+        place: after('dinner', 'Dinner'),
+        stale: false,
+        read: '2026-11-06T19:40',
+      },
+    }),
+  moveClockAgain: () =>
+    start({
+      name: 'At 19:50, Cake After Dinner chosen again: Speeches would run into First dance',
+      items: dinnerLate(),
+      marks: DINNER_RUNNING,
+      clock: '2026-11-06T19:50',
+      moving: {
+        id: 'cake',
+        place: after('dinner', 'Dinner'),
+        stale: false,
+        read: '2026-11-06T19:50',
+      },
+    }),
   moveStaleNext: () =>
     start({
       name: 'Dinner After Speeches, someone changes Speeches first: press Move for the 412',
@@ -1494,6 +1556,9 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
           'movePlaces',
           'moveChanges',
           'moveCollision',
+          'moveClock',
+          'moveClockHeld',
+          'moveClockAgain',
           'moveStaleNext',
           'moveStale',
           'moveGoneNext',
