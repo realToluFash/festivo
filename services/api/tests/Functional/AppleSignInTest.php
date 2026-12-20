@@ -112,6 +112,13 @@ final class AppleSignInTest extends ApiTestCase
     #[Test]
     public function theWebsCodeIsRedeemedByTheApiWithTheNameApplePosted(): void
     {
+        $state = Str\repeat('a', 43);
+        $this->client->request('POST', '/api/auth/oauth/apple/registration-source', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
+            'state' => $state,
+            'source' => 'email-co',
+        ]));
+        self::assertSame(204, $this->statusCode());
+
         self::service(TestCodeRedeemer::class)->issue('apple-code', 'verifier', $this->token(['sub' => 'a-web']));
 
         $this->client->request('POST', '/api/auth/oauth/apple', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
@@ -119,10 +126,14 @@ final class AppleSignInTest extends ApiTestCase
             'codeVerifier' => 'verifier',
             'redirectUri' => 'http://localhost:8080/api/auth/oauth/apple/return',
             'name' => 'Ada Lovelace',
+            'state' => $state,
         ]));
 
         self::assertSame(200, $this->statusCode());
-        self::assertSame('Ada Lovelace', $this->account($this->last())['name']);
+        $account = $this->account($this->last());
+        self::assertSame('Ada Lovelace', $account['name']);
+        self::assertStringNotContainsString('email-co', Json\encode($this->last()));
+        self::assertSame('email-co', self::em()->getConnection()->fetchOne('SELECT registration_source FROM users WHERE id = ?', [$account['id']]));
     }
 
     /** Apple's form_post goes on to our own web origin only, carrying what Apple sent. */

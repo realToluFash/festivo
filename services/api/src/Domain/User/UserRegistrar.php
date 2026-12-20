@@ -18,6 +18,7 @@ use App\Entity\User;
 use App\Enum\AccountOrigin;
 use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
+use App\Enum\RegistrationSource;
 use App\Http\Exception\ApiException;
 use App\Repository\EmailAddressRepository;
 use Closure;
@@ -77,7 +78,7 @@ final readonly class UserRegistrar
     }
 
     /** No password and no code: the provider vouched for the address, and the name is theirs if they gave one. */
-    public function registerFromProvider(string $email, ?string $name, ?Request $request = null, ?IdentityProvider $provider = null): RegistrationResult
+    public function registerFromProvider(string $email, ?string $name, ?Request $request = null, ?IdentityProvider $provider = null, ?RegistrationSource $source = null): RegistrationResult
     {
         $normalised = EmailAddressNormaliser::normalise($email);
 
@@ -87,7 +88,7 @@ final readonly class UserRegistrar
             ]);
         }
 
-        $user = new User(Str\trim($name ?? ''), null, AccountOrigin::SelfRegistered);
+        $user = new User(Str\trim($name ?? ''), null, AccountOrigin::SelfRegistered, $source);
         $address = new EmailAddress($user, Type\non_empty_string()->assert($normalised), isPrimary: true);
         $address->setVerifiedAt(new DateTimeImmutable());
 
@@ -120,9 +121,9 @@ final readonly class UserRegistrar
     /**
      * The account a sign-up's code just proved: its address verified, its password the one typed then.
      */
-    public function registerConfirmed(string $email, string $name, string $passwordHash, ?Request $request = null, ?string $locale = null): RegistrationResult
+    public function registerConfirmed(string $email, string $name, string $passwordHash, ?Request $request = null, ?string $locale = null, ?RegistrationSource $source = null): RegistrationResult
     {
-        $user = new User(Str\trim($name), $passwordHash, AccountOrigin::SelfRegistered);
+        $user = new User(Str\trim($name), $passwordHash, AccountOrigin::SelfRegistered, $source);
         // The language the sign-up was started in, which the code may well be entered from another device.
         $user->setLocale(null === $locale ? null : AccountLanguage::fromRequest($locale));
         $address = new EmailAddress($user, Type\non_empty_string()->assert($email), isPrimary: true);

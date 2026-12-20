@@ -33,6 +33,7 @@ import {
 } from './pricing.ts';
 import { EnterpriseOfferBlock } from './EnterpriseOfferBlock.tsx';
 import { useActiveOffer } from './useActiveOffer.ts';
+import { useRegistrationSource, withRegistrationSource } from '../../registrationSource.ts';
 import './pricing.css';
 import './pricingCountry.css';
 
@@ -46,6 +47,7 @@ type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ok'; pricing: Pu
 /** /pricing (sc-131639): the two plans in the visitor's country's currency, for somebody with no account. */
 export function Pricing() {
   const { t } = useTranslation();
+  const source = useRegistrationSource();
   const [country, setCountry] = useState(browserPricingCountry);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [features, setFeatures] = useState<readonly string[]>(PLAN_FEATURE_ORDER);
@@ -93,7 +95,7 @@ export function Pricing() {
       bare
       wide
       end={
-        <Link className="button" to="/sign-in">
+        <Link className="button" to={withRegistrationSource('/sign-in', source)}>
           {t('public.signIn')}
         </Link>
       }
@@ -138,7 +140,13 @@ export function Pricing() {
         {load.kind === 'ok' && (
           <div className="pr-plans pr-four-plans">
             {load.pricing.plans.map((plan) => (
-              <Plan key={plan.plan} plan={plan} pricing={load.pricing} offer={offer} />
+              <Plan
+                key={plan.plan}
+                plan={plan}
+                pricing={load.pricing}
+                offer={offer}
+                source={source}
+              />
             ))}
           </div>
         )}
@@ -283,10 +291,12 @@ function EnterpriseOffer({
 }
 
 function Plan({
+  source,
   plan,
   pricing,
   offer: activeOffer,
 }: {
+  source: string | undefined;
   plan: PricedPlan;
   pricing: PublicPricing;
   offer: FoundingOffer | null;
@@ -345,7 +355,10 @@ function Plan({
               <p className="pr-support">{SUPPORT}</p>
             </div>
           ) : (
-            <Link className="button button-primary pr-go" to="/register">
+            <Link
+              className="button button-primary pr-go"
+              to={withRegistrationSource('/register', source)}
+            >
               {t('public.getStarted')}
             </Link>
           )}

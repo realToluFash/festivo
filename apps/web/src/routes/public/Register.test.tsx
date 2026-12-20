@@ -113,6 +113,32 @@ describe('the way back from Create your account (sc-23277)', () => {
 });
 
 describe('creating an account', () => {
+  it('carries only the allowed source to Sign in and the registration request', async () => {
+    const sent = answering({
+      'POST /api/auth/register': () =>
+        json({ registration: 'held', email: 'folake@ire.events' }, 202),
+    });
+    at('/register?utm_source=EMAIL-CO&fbclid=abc&utm_campaign=x');
+
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
+      '/sign-in?utm_source=email-co',
+    );
+    fillIn();
+    await waitFor(() => expect(sessionStorage.getItem('soirely.registration')).toContain('held'));
+
+    const request = sent.find(({ path }) => path === '/api/auth/register');
+    expect(JSON.parse(request?.body ?? '{}')).toEqual({
+      email: 'folake@ire.events',
+      name: 'Folake Adeyemi',
+      password: 'lagos-evening-air',
+      source: 'email-co',
+    });
+    expect(JSON.parse(sessionStorage.getItem('soirely.registration') ?? '{}')).toEqual({
+      registration: 'held',
+      email: 'folake@ire.events',
+    });
+  });
+
   it('asks for a name, an email and a password, and states the rule before submit', () => {
     at('/register');
 

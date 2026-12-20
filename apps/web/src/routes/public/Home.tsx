@@ -2,6 +2,7 @@ import type { FoundingOffer } from '@soirely/api-client';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { useRegistrationSource, withRegistrationSource } from '../../registrationSource.ts';
 
 import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
@@ -20,6 +21,7 @@ import { useActiveOffer } from './useActiveOffer.ts';
 
 export function Home() {
   const { t } = useTranslation();
+  const source = useRegistrationSource();
 
   const language = useShownLanguage();
   const [offer, setOffer] = useState<FoundingOffer | null>(null);
@@ -50,17 +52,17 @@ export function Home() {
       <header className="front-header">
         <Brand />
         <LanguagePicker pill />
-        <Link className="link-button" to="/pricing">
+        <Link className="link-button" to={withRegistrationSource('/pricing', source)}>
           {t('public.pricing')}
         </Link>
-        <Link className="button" to="/sign-in">
+        <Link className="button" to={withRegistrationSource('/sign-in', source)}>
           {t('public.signIn')}
         </Link>
       </header>
       <FrontPageContent
         language={language}
-        registerPath="/register"
-        pricingPath="/pricing"
+        registerPath={withRegistrationSource('/register', source)}
+        pricingPath={withRegistrationSource('/pricing', source)}
         founding={
           activeOffer == null
             ? null

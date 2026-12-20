@@ -80,6 +80,7 @@ function redirectUri(provider: Provider): string {
 export async function startProviderSignIn(
   provider: Provider,
   purpose?: ReturnPurpose,
+  source?: string,
 ): Promise<void> {
   const endpoints = config()[provider];
   if (endpoints == null) throw new ProviderFailed('not configured');
@@ -91,6 +92,14 @@ export async function startProviderSignIn(
     ...(purpose == null ? {} : { purpose }),
   };
   sessionStorage.setItem(attemptKey(provider), JSON.stringify(attempt));
+
+  if (source != null) {
+    try {
+      await api.holdProviderRegistrationSource(provider, attempt.state, source);
+    } catch {
+      // An attribution request must never stop sign-in.
+    }
+  }
 
   browser.leaveFor(
     authorizationUrl(endpoints, {
@@ -123,6 +132,7 @@ export async function finishProviderSignIn(
 
   const outcome = await api.signInWithProviderCode(provider, {
     code: codeFromCallback(callbackUrl, attempt.state),
+    state: attempt.state,
     codeVerifier: attempt.codeVerifier,
     redirectUri: redirectUri(provider),
     nonce: attempt.nonce,

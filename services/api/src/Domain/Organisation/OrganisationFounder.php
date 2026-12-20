@@ -66,6 +66,7 @@ final readonly class OrganisationFounder
             $fields['timezone'],
             $fields['contactAddress'],
             $fields['locale'],
+            $owner->takeRegistrationSource(),
         );
         $this->entityManager->persist($organisation);
 

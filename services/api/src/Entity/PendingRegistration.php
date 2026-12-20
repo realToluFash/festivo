@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Doctrine\Traits\Timestampable;
+use App\Enum\RegistrationSource;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -62,6 +63,9 @@ class PendingRegistration
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $expiresAt;
 
+    #[ORM\Column(type: Types::STRING, length: 8, nullable: true, enumType: RegistrationSource::class)]
+    private readonly ?RegistrationSource $registrationSource;
+
     public function __construct(
         string $handleHash,
         string $email,
@@ -71,8 +75,10 @@ class PendingRegistration
         ?string $locale,
         bool $forTakenAddress,
         DateTimeImmutable $now,
+        ?RegistrationSource $registrationSource = null,
     ) {
         $this->id = Uuid::v7();
+        $this->registrationSource = $registrationSource;
         $this->handleHash = $handleHash;
         $this->email = $email;
         $this->name = $name;
@@ -92,6 +98,11 @@ class PendingRegistration
         $this->codeExpiresAt = $now->modify('+' . VerificationChallenge::LIFETIME_MINUTES . ' minutes');
         $this->attempts = 0;
         $this->codeSentAt = $now;
+    }
+
+    public function getRegistrationSource(): ?RegistrationSource
+    {
+        return $this->registrationSource;
     }
 
     public function getId(): Uuid
