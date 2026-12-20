@@ -44,6 +44,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   var leaving = false
     set(value) {
       field = value
+      if (backBeneath && tracesBack()) traceBack("leaving=$value heldBackAt=$pickerKeysBackAt")
       keysAway.isEnabled = keysUp()
       passing.isEnabled = passes()
       passThrough()
@@ -233,6 +234,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   override fun onDetachedFromWindow() {
+    if (backBeneath && tracesBack()) traceBack("detached heldBackAt=$pickerKeysBackAt keysBack=$keysBack passingBack=$passingBack")
     dialog?.window?.decorView?.viewTreeObserver?.removeOnGlobalLayoutListener(keysWatch)
     pickerKeysBackAt = NEVER
     forgetTap()
@@ -271,12 +273,18 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun passBack() {
+    if (tracesBack()) traceBack("pass Back to activity")
     // Not the activity's dispatcher: React Native adds its callback there only on Android 16, so on
     // Android 15 and below the dispatcher's fallback sent the app to the background (sc-104924).
     @Suppress("DEPRECATION") (appContext.currentActivity as? ComponentActivity)?.onBackPressed()
   }
 
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+      if (backBeneath && tracesBack()) traceBack("window focus=$hasFocus leaving=$leaving heldBackAt=$pickerKeysBackAt")
+      inner.onWindowFocusChanged(hasFocus)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
       if (back && tracesBack()) traceKey("window", event)
@@ -345,7 +353,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private fun tracesBack() = Log.isLoggable(TRACE_TAG, Log.DEBUG)
 
   private fun traceKey(source: String, event: KeyEvent) {
-    traceBack("$source action=${event.action} down=${event.downTime} at=${event.eventTime} canceled=${event.isCanceled} keysUp=${keysUp()} asksOnKeys=$asksOnKeys leaving=$leaving lastTap=$lastTap")
+    traceBack("$source action=${event.action} down=${event.downTime} at=${event.eventTime} canceled=${event.isCanceled} keysUp=${keysUp()} asksOnKeys=$asksOnKeys leaving=$leaving lastTap=$lastTap keysBack=$keysBack keysToScreen=$keysToScreen passingBack=$passingBack")
   }
 
   private fun traceBack(message: String) {
