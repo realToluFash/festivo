@@ -11963,13 +11963,16 @@
     "country": "País",
     "countries": "Países",
     "noCountry": "Ningún país coincide con «{{typed}}».",
-    "offerTitle": "Oferta fundacional: {{off}} de descuento",
-    "offerTerm": "Para un contrato de hasta {{months}} meses que empiece el {{date}} o antes.",
+    "offerTitle": "Oferta de lanzamiento",
+    "offerTitleOff": "Oferta de lanzamiento: {{off}} de descuento",
+    "offerTerm": "Para el primer contrato Enterprise de una organización, de hasta {{months}} meses, que empiece el {{date}} o antes.",
+    "offerAfter": "Después del {{date}}, los contratos nuevos cuestan {{prices}}.",
+    "perYear": "{{price}} al año",
     "notSold": "Los planes de Soirely no se venden en {{country}}.",
     "failed": "Los planes no se cargaron. Vuelva a cargar la página para intentarlo de nuevo.",
     "loading": "Cargando los planes…",
     "subject": "Soirely Enterprise, {{country}}",
-    "subjectOffer": "Soirely Enterprise, oferta fundacional, {{country}}"
+    "subjectOffer": "Soirely Enterprise, oferta de lanzamiento, {{country}}"
   },
   "shareLinks": {
     "title": "Compartir",

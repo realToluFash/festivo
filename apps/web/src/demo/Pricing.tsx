@@ -44,7 +44,7 @@ import {
 } from './pricing.ts';
 import '../routes/public/pricing.css';
 import '../routes/public/pricingCountry.css';
-import './pricingOffer.css';
+import { EnterpriseOfferBlock } from '../routes/public/EnterpriseOfferBlock.tsx';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '\u2063';
@@ -320,25 +320,23 @@ function Plan({
       {row.sold ? (
         <>
           {view != null && view.offer !== 'none' && (
-            <div className="pr-offer pr-offer-lead">
-              <p className="pr-offer-title">
-                {view.offer === 'percent' ? w.offerTitleOff(percentOff(locale)) : w.offerTitle}
-              </p>
-              {anyAmount && <div className="pr-price">{amounts}</div>}
-              <p>
-                <Written text={w.offerTerm(AMOUNT)} amount={date} />
-              </p>
-              {afterPrices !== '' && (
-                <p className="pr-offer-after">
+            <EnterpriseOfferBlock
+              heading={
+                view.offer === 'percent' ? w.offerTitleOff(percentOff(locale)) : w.offerTitle
+              }
+              price={anyAmount ? amounts : null}
+              terms={<Written text={w.offerTerm(AMOUNT)} amount={date} />}
+              after={
+                afterPrices === '' ? null : (
                   <WrittenAll
                     text={w.offerAfter(AMOUNT, afterPrices)}
                     amounts={[date, afterMonth?.amount, afterYear?.amount].filter(
                       (one): one is string => one != null,
                     )}
                   />
-                </p>
-              )}
-            </div>
+                )
+              }
+            />
           )}
           <div className="pr-price">
             {(view == null || view.offer === 'none') && amounts}
@@ -515,22 +513,18 @@ function LoadingPlan({
         <Bar text={NAMED_PLANS[plan] ?? t(`plan.name.${plan}`)} />
       </p>
       {offer && (
-        <div className="pr-offer pr-offer-lead">
-          <p className="pr-offer-title">
-            <Bar text={w.offerTitleOff(percentOff(numberTag(lang)))} />
-          </p>
-          <div className="pr-price">{priceBars}</div>
-          <p>
-            <Bar text={w.offerTerm(lastStartDate(dateLocale))} />
-          </p>
-          <p className="pr-offer-after">
+        <EnterpriseOfferBlock
+          heading={<Bar text={w.offerTitleOff(percentOff(numberTag(lang)))} />}
+          price={priceBars}
+          terms={<Bar text={w.offerTerm(lastStartDate(dateLocale))} />}
+          after={
             <Bar
               text={w
                 .offerAfter(lastStartDate(dateLocale), `${month} ${year}`)
                 .replaceAll(AMOUNT, FIGURES)}
             />
-          </p>
-        </div>
+          }
+        />
       )}
       <div className="pr-price">
         {!offer && priceBars}

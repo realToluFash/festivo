@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
+use App\Domain\Billing\Pricing\FoundingOffer;
 use App\Domain\Billing\Pricing\PublicPrices;
 use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Billing\Tax\PricesWithTax;
@@ -18,6 +19,8 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Math;
 use Psl\Str;
@@ -42,6 +45,9 @@ final class PublicPricingTest extends ApiTestCase
     private bool $paddleFails = false;
 
     private bool $paddleHangs = false;
+
+    /** @var list<int> */
+    private array $missingTotals = [];
 
     /** @var list<mixed> the seconds each preview was given */
     private array $budgets = [];
@@ -74,7 +80,13 @@ final class PublicPricingTest extends ApiTestCase
             // 20% tax on each price, as one line each.
             return new MockResponse(Json\encode(['data' => ['details' => ['line_items' => Vec\map(
                 $body['items'],
-                static fn (array $item): array => ['totals' => ['total' => (string) Math\div((int) $item['price']['unit_price']['amount'] * 120, 100)]],
+                function (array $item): array {
+                    $amount = (int) $item['price']['unit_price']['amount'];
+
+                    return Iter\contains($this->missingTotals, $amount)
+                        ? ['totals' => []]
+                        : ['totals' => ['total' => (string) Math\div($amount * 120, 100)]];
+                },
             )]]]));
         });
         self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(PaddleInvoices::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
@@ -100,7 +112,7 @@ final class PublicPricingTest extends ApiTestCase
         $gb = $this->pricing('GB');
 
         self::assertSame(['GB', true, 'GBP', ['name' => 'vat', 'shown' => 'included']], [$gb['country'], $gb['sold'], $gb['currency'], $gb['tax']]);
-        self::assertSame(['discountBasisPoints' => 4000, 'months' => 12, 'lastStart' => '2027-03-31'], $gb['offer']);
+        self::assertSame(['discountBasisPoints' => 4000, 'months' => 12, 'lastStart' => '2027-05-16'], $gb['offer']);
         self::assertSame(['free', 'solo', 'agency', 'enterprise'], Vec\map($gb['plans'], static fn (array $plan): mixed => $plan['plan']));
         self::assertSame(['month' => 0, 'year' => 0], $gb['plans'][0]['price']);
         self::assertNull($gb['plans'][0]['foundingPrice']);
@@ -168,8 +180,9 @@ final class PublicPricingTest extends ApiTestCase
         $gb = $this->pricing('GB');
 
         self::assertSame(['name' => 'vat', 'shown' => 'plus'], $gb['tax']);
-        self::assertSame(['month' => 19900, 'year' => 199000], $gb['plans'][3]['price']);
-        self::assertSame(['month' => 11940, 'year' => 119400], $gb['plans'][3]['foundingPrice']);
+        self::assertSame(['month' => 3900, 'year' => 39000], $gb['plans'][1]['price']);
+        self::assertNull($gb['plans'][3]['price']);
+        self::assertNull($gb['plans'][3]['foundingPrice']);
     }
 
     #[Test]
@@ -179,21 +192,29 @@ final class PublicPricingTest extends ApiTestCase
         $gb = $this->pricing('GB');
 
         self::assertSame(['name' => 'vat', 'shown' => 'plus'], $gb['tax']);
-        self::assertSame(['month' => 19900, 'year' => 199000], $gb['plans'][3]['price']);
+        self::assertNull($gb['plans'][3]['price']);
         self::assertSame([3.0], $this->budgets);
+    }
+
+    #[Test]
+    #[TestWith([19900, ['month' => null, 'year' => 238800], ['month' => 14328, 'year' => 143280]])]
+    #[TestWith([119400, ['month' => 23880, 'year' => 238800], ['month' => 14328, 'year' => null]])]
+    public function anUnavailableTotalDropsOnlyThatPrice(int $missing, array $standard, array $introductory): void
+    {
+        $this->missingTotals = [$missing];
+        $gb = $this->pricing('GB');
+
+        self::assertSame(['name' => 'vat', 'shown' => 'included'], $gb['tax']);
+        self::assertSame(['month' => 4680, 'year' => 46800], $gb['plans'][1]['price']);
+        self::assertSame($standard, $gb['plans'][3]['price']);
+        self::assertSame($introductory, $gb['plans'][3]['foundingPrice']);
     }
 
     #[Test]
     public function aFailedPreviewIsAskedAgainAfterAMinuteNotByEveryVisitor(): void
     {
         $clock = self::service(ClockInterface::class);
-        self::getContainer()->set(PublicPrices::class, new PublicPrices(
-            self::service(Catalogue::class),
-            self::service(CountryTable::class),
-            self::service(PricesWithTax::class),
-            new ArrayAdapter(3600, false, clock: $clock),
-            $clock,
-        ));
+        $this->useOffer(new FoundingOffer('2027-05-16'), new ArrayAdapter(3600, false, clock: $clock));
 
         $this->paddleFails = true;
         $this->pricing('GB');
@@ -208,13 +229,20 @@ final class PublicPricingTest extends ApiTestCase
     }
 
     #[Test]
-    public function aSpentBudgetIsPausedBeforeTheProviderIsAsked(): void
+    public function aSpentPricingBudgetBlocksPreviewsAndLeavesTheOfferAvailable(): void
     {
         self::getContainer()->set('limiter.pricing', new RefusingRateLimiterFactory(new DateTimeImmutable('2099-10-26 14:34:10 UTC')));
         $this->client->request('GET', '/api/pricing?country=GB');
 
         self::assertResponseStatusCodeSame(429);
         self::assertGreaterThan(0, (int) $this->client->getResponse()->headers->get('Retry-After'));
+
+        $this->client->request('GET', '/api/pricing/offer?country=GB');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame([
+            'offer' => ['discountBasisPoints' => 4000, 'months' => 12, 'lastStart' => '2027-05-16'],
+        ], Json\decode((string) $this->client->getResponse()->getContent()));
         self::assertSame([], $this->previewed);
     }
 
@@ -258,16 +286,49 @@ final class PublicPricingTest extends ApiTestCase
     }
 
     #[Test]
-    public function fromTheFirstOfAprilTheOfferShowsForNoCountry(): void
+    #[TestWith(['2027-05-16', '2027-05-17'])]
+    #[TestWith(['2027-04-15', '2027-04-16'])]
+    public function theOfferExpiresAtMidnightUtcAfterTheCutoff(string $cutoff, string $nextDay): void
     {
-        self::mockTime(new DateTimeImmutable('2027-03-31T23:59:59Z'));
-        self::assertNotNull($this->pricing('GB')['offer']);
+        if ('2027-04-15' === $cutoff) {
+            $this->useOffer(new FoundingOffer($cutoff));
+        }
 
-        self::mockTime(new DateTimeImmutable('2027-04-01T00:00:00Z'));
+        self::mockTime(new DateTimeImmutable($cutoff . 'T23:59:59Z'));
+        $gb = $this->pricing('GB');
+        $this->client->request('GET', '/api/pricing/offer?country=GB');
+        self::assertResponseIsSuccessful();
+        self::assertSame(['offer' => $gb['offer']], Json\decode((string) $this->client->getResponse()->getContent()));
+        self::assertSame(['discountBasisPoints' => 4000, 'months' => 12, 'lastStart' => $cutoff], $gb['offer']);
+
+        self::mockTime(new DateTimeImmutable($nextDay . 'T00:00:00Z'));
         $gb = $this->pricing('GB');
 
         self::assertSame([null, null], [$gb['offer'], $gb['plans'][3]['foundingPrice']]);
+        self::assertSame(['month' => 23880, 'year' => 238800], $gb['plans'][3]['price']);
         self::assertNull($this->pricing('US')['offer']);
+    }
+
+    #[Test]
+    public function withoutAConfiguredCutoffOnlyTheStandardPriceIsPublished(): void
+    {
+        $this->useOffer(new FoundingOffer(''));
+        $gb = $this->pricing('GB');
+
+        self::assertNull($gb['offer']);
+        self::assertSame(['month' => 23880, 'year' => 238800], $gb['plans'][3]['price']);
+    }
+
+    private function useOffer(FoundingOffer $offer, ?ArrayAdapter $cache = null): void
+    {
+        self::getContainer()->set(PublicPrices::class, new PublicPrices(
+            self::service(Catalogue::class),
+            self::service(CountryTable::class),
+            self::service(PricesWithTax::class),
+            $cache ?? new ArrayAdapter(),
+            self::service(ClockInterface::class),
+            $offer,
+        ));
     }
 
     #[Test]

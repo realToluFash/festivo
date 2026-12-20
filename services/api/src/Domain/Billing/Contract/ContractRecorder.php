@@ -48,6 +48,7 @@ final readonly class ContractRecorder
         private Catalogue $catalogue,
         private InvoiceProviderInterface $invoiceProvider,
         private ContractTerms $contractTerms,
+        private ContractOffer $contractOffer,
         private CardCancels $cardCancels,
         private ContractCardCancelRepository $contractCardCancelRepository,
         private EnterpriseTrials $enterpriseTrials,
@@ -65,6 +66,12 @@ final readonly class ContractRecorder
      */
     public function record(Organisation $organisation, User $staff, ContractDetails $details, IdempotencyKey $sent): Contract
     {
+        if (ContractOffer::REASON === $details->discountReason
+            && null !== $this->contractOffer->ineligibleReason($organisation, $details->startsOn, $details->endsOn)
+        ) {
+            throw ContractRules::foundingIneligible();
+        }
+
         $account = $this->subscriptionRepository->findCurrentOf($organisation->getId())->getBillingAccount();
         $version = $this->entityManager->find(CatalogueVersion::class, $this->catalogue->inForce()->versionId)
             ?? throw new LogicException('The plans version in force is not stored.');

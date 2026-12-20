@@ -523,6 +523,13 @@ export function asBillingContract(raw: unknown): BillingContract {
   };
 }
 
+export interface StaffContractQuote {
+  lastStart: string | null;
+  standardPrice: number | null;
+  discountBasisPoints: number | null;
+  ineligibleReason: string | null;
+}
+
 /** What the staff contract form opens with (sc-613): the list price is the plans catalogue's yearly one, null when it has none in the currency. */
 export interface StaffContractForm {
   organisation: { id: string; name: string };
@@ -530,6 +537,7 @@ export interface StaffContractForm {
   catalogueVersion: string;
   listPrice: number | null;
   staff: string;
+  quote: StaffContractQuote | null;
 }
 
 export function asStaffContractForm(raw: unknown): StaffContractForm {
@@ -538,12 +546,23 @@ export function asStaffContractForm(raw: unknown): StaffContractForm {
   if (typeof organisation.id !== 'string' || typeof body.currency !== 'string')
     throw shapeError('/api/support/organisations/{id}/contract', 'StaffContractController');
 
+  const quote = record(body.quote);
+
   return {
     organisation: { id: organisation.id, name: textOrNull(organisation.name) ?? '' },
     currency: body.currency,
     catalogueVersion: textOrNull(body.catalogueVersion) ?? '',
     listPrice: wholeOrNull(body.listPrice),
     staff: textOrNull(body.staff) ?? '',
+    quote:
+      body.quote == null
+        ? null
+        : {
+            lastStart: textOrNull(quote.lastStart),
+            standardPrice: wholeOrNull(quote.standardPrice),
+            discountBasisPoints: wholeOrNull(quote.discountBasisPoints),
+            ineligibleReason: textOrNull(quote.ineligibleReason),
+          },
   };
 }
 

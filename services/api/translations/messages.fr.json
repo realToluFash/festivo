@@ -765,6 +765,7 @@
     "validation.contract_price_blank": "Saisissez le prix pour toute la durée.",
     "validation.contract_price_above": "Saisissez un prix supérieur à 0.",
     "validation.contract_discount_range": "Saisissez une remise supérieure à 0 et inférieure à 100, ou laissez le champ vide.",
+    "validation.contract_founding_discount": "La remise de lancement est de 40 %.",
     "validation.contract_discount_reason": "Saisissez le motif de la remise.",
     "validation.contract_purchase_order_long": "Raccourcissez le numéro du bon de commande à 100 caractères au maximum.",
     "validation.contract_contact_none": "Saisissez au moins un contact de facturation.",

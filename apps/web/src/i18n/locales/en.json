@@ -11185,13 +11185,16 @@
     "country": "Country",
     "countries": "Countries",
     "noCountry": "No country matches “{{typed}}”.",
-    "offerTitle": "Founding offer: {{off}} off",
-    "offerTerm": "For a contract of up to {{months}} months that starts on or before {{date}}.",
+    "offerTitle": "Introductory offer",
+    "offerTitleOff": "Introductory offer: {{off}} off",
+    "offerTerm": "For an organisation’s first Enterprise contract, of up to {{months}} months, that starts on or before {{date}}.",
+    "offerAfter": "After {{date}}, new contracts are {{prices}}.",
+    "perYear": "{{price}} a year",
     "notSold": "Soirely’s plans are not sold in {{country}}.",
     "failed": "The plans did not load. Reload the page to try again.",
     "loading": "Loading the plans…",
     "subject": "Soirely Enterprise, {{country}}",
-    "subjectOffer": "Soirely Enterprise, founding offer, {{country}}"
+    "subjectOffer": "Soirely Enterprise, introductory offer, {{country}}"
   },
   "shareLinks": {
     "title": "Share",

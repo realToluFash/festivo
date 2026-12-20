@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Contract\Controller;
 
 use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Contract\ContractOffer;
 use App\Domain\Billing\Contract\ContractRecorder;
 use App\Domain\Billing\Contract\ContractRules;
 use App\Domain\Billing\Contract\ContractSaves;
@@ -24,6 +25,7 @@ use App\Repository\SubscriptionRepository;
 use App\Repository\SupportGrantRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
+use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -41,6 +43,7 @@ final readonly class StaffContractController
         private Catalogue $catalogue,
         private ContractRecorder $contractRecorder,
         private ContractSaves $contractSaves,
+        private ContractOffer $contractOffer,
         private Security $security,
     ) {
     }
@@ -58,18 +61,30 @@ final readonly class StaffContractController
 
     #[Route('/api/support/organisations/{organisationId}/contract', name: 'support_contract_form', methods: ['GET'])]
     #[SupportStaff(SupportPermission::Billing)]
-    public function form(string $organisationId): JsonResponse
+    public function form(Request $request, string $organisationId): JsonResponse
     {
         $organisation = $this->organisation($organisationId);
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $currency = $subscription->getBillingAccount()->getCurrency();
         $catalogue = $this->catalogue->inForce();
+        $price = $catalogue->plan(Plan::Enterprise)->price($currency);
+        $input = Input::query($request, Type\shape([
+            'startsOn' => Type\optional(Type\string()),
+            'endsOn' => Type\optional(Type\string()),
+        ]));
+        $quote = null;
+
+        if (isset($input['startsOn']) || isset($input['endsOn'])) {
+            [$startsOn, $endsOn] = ContractRules::quoteTerm($input['startsOn'] ?? '', $input['endsOn'] ?? '');
+            $quote = $this->contractOffer->quote($organisation, $startsOn, $endsOn, $price);
+        }
 
         return new JsonResponse([
             'organisation' => ['id' => $organisation->getId()->toRfc4122(), 'name' => $organisation->getName()],
             'currency' => $currency,
             'catalogueVersion' => $catalogue->name,
-            'listPrice' => $catalogue->plan(Plan::Enterprise)->price($currency)?->yearly,
+            'listPrice' => $price?->yearly,
+            'quote' => $quote,
             'staff' => $this->staff()->getName(),
         ]);
     }
@@ -82,7 +97,7 @@ final readonly class StaffContractController
         $sent = $this->contractSaves->sent($request);
         $staff = $this->staff();
 
-        return $this->contractSaves->once($staff, $sent, function () use ($request, $organisation, $staff, $sent): Contract {
+        return $this->contractSaves->once($organisation, $staff, $sent, function () use ($request, $organisation, $staff, $sent): Contract {
             $details = ContractRules::check(Input::body($request, ContractRules::shape()));
 
             try {

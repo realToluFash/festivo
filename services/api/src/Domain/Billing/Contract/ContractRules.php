@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Contract;
 
 use App\Domain\Billing\Contract\Model\ContractDetails;
+use App\Domain\Billing\Pricing\FoundingOffer;
 use App\Enum\ErrorCode;
 use App\Enum\PaymentTerms;
 use App\Http\Exception\ApiException;
@@ -30,19 +31,7 @@ final class ContractRules
      */
     public static function check(array $body): ContractDetails
     {
-        $violations = [];
-        $startsOn = self::day($body['startsOn']);
-        $endsOn = self::day($body['endsOn']);
-
-        if (null === $startsOn) {
-            $violations[] = self::violation('startsOn', 'validation.contract_start_blank');
-        }
-
-        if (null === $endsOn) {
-            $violations[] = self::violation('endsOn', 'validation.contract_end_blank');
-        } elseif (null !== $startsOn && $endsOn <= $startsOn) {
-            $violations[] = self::violation('endsOn', 'validation.contract_end_order');
-        }
+        [$startsOn, $endsOn, $violations] = self::term($body['startsOn'], $body['endsOn']);
 
         $priceTyped = Str\replace(Str\trim($body['price']), ',', '');
         $price = self::minor($priceTyped);
@@ -57,9 +46,15 @@ final class ContractRules
         $discount = '' === $discountTyped ? null : self::minor($discountTyped);
         $discountReason = self::optional($body['discountReason']);
 
+        if (null !== $discountReason && Str\lowercase($discountReason) === Str\lowercase(ContractOffer::REASON)) {
+            $discountReason = ContractOffer::REASON;
+        }
+
         if ('' !== $discountTyped) {
             if (null === $discount || $discount <= 0 || $discount >= 10_000) {
                 $violations[] = self::violation('discount', 'validation.contract_discount_range');
+            } elseif (ContractOffer::REASON === $discountReason && FoundingOffer::DISCOUNT_BASIS_POINTS !== $discount) {
+                $violations[] = self::violation('discount', 'validation.contract_founding_discount');
             } elseif (null === $discountReason) {
                 $violations[] = self::violation('discountReason', 'validation.contract_discount_reason');
             }
@@ -121,6 +116,43 @@ final class ContractRules
             'billingContacts' => Type\vec(Type\string()),
             'reason' => Type\string(),
         ]);
+    }
+
+    /** @return array{DateTimeImmutable, DateTimeImmutable} */
+    public static function quoteTerm(string $starts, string $ends): array
+    {
+        [$startsOn, $endsOn, $violations] = self::term($starts, $ends);
+
+        if ([] !== $violations || null === $startsOn || null === $endsOn) {
+            throw ApiException::validation($violations);
+        }
+
+        return [$startsOn, $endsOn];
+    }
+
+    public static function foundingIneligible(): ApiException
+    {
+        return ApiException::validation([self::violation('discount', 'validation.contract_founding_ineligible')]);
+    }
+
+    /** @return array{?DateTimeImmutable, ?DateTimeImmutable, list<array{propertyPath: string, message: string, code: string, parameters: array<string, int|string>}>} */
+    private static function term(string $starts, string $ends): array
+    {
+        $violations = [];
+        $startsOn = self::day($starts);
+        $endsOn = self::day($ends);
+
+        if (null === $startsOn) {
+            $violations[] = self::violation('startsOn', 'validation.contract_start_blank');
+        }
+
+        if (null === $endsOn) {
+            $violations[] = self::violation('endsOn', 'validation.contract_end_blank');
+        } elseif (null !== $startsOn && $endsOn <= $startsOn) {
+            $violations[] = self::violation('endsOn', 'validation.contract_end_order');
+        }
+
+        return [$startsOn, $endsOn, $violations];
     }
 
     private static function day(string $typed): ?DateTimeImmutable
