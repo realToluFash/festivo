@@ -429,6 +429,15 @@ export const STAFF_STATES = [
   'refused',
   'failed',
   'cancelled',
+  'founding',
+  'founding_last_day',
+  'founding_after',
+  'founding_month_gb',
+  'founding_year_gb',
+  'founding_partial',
+  'founding_13',
+  'founding_repeat',
+  'founding_none',
 ] as const;
 
 export type StaffState = (typeof STAFF_STATES)[number];
@@ -476,6 +485,15 @@ const STAFF_NAMES: Record<StaffState, string> = {
   refused: 'Paddle refused it',
   failed: 'Saving failed in Soirely (a 500, or no answer)',
   cancelled: 'Saving failed in Soirely after Paddle issued the invoice, now cancelled',
+  founding: 'Founding offer: a first contract of 12 months from 14 April, 40% recorded',
+  founding_last_day: 'Founding offer: starts on the last start date, 15 April',
+  founding_after: 'No founding offer: starts on 16 April, the day after',
+  founding_month_gb: 'Founding offer in pounds: 1 month, £199 catalogue, 40% recorded',
+  founding_year_gb: 'Founding offer in pounds: 12 months, £1,990 catalogue, 40% recorded',
+  founding_partial: 'Founding offer: a partial month, no catalogue price',
+  founding_13: 'No founding offer: 13 months from 15 April',
+  founding_repeat: 'No founding offer: a repeat contract from 15 April',
+  founding_none: 'No founding offer: no last start date set (a test environment)',
 };
 
 const FAILED_LANG_NAMES: Record<Exclude<FailedLang, 'en'>, string> = {
