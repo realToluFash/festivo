@@ -2,6 +2,7 @@ import {
   ApiError,
   type BriefingTextScope,
   type StaffEntry,
+  type StaffShift,
   type StaffTextCheck as TextCheck,
   type StaffTextResult,
   realtimeTopic,
@@ -26,6 +27,7 @@ import {
   noticeLines,
   roleHolds,
   sendsAgain,
+  staffTimes,
 } from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
 import { owedCount, resultLines, rowLinkWord } from '../../kit/staffText.ts';
@@ -70,11 +72,14 @@ const BACK_FOCUS_MS = 350;
 type Seen =
   | { kind: 'loading' }
   | { kind: 'failed' }
-  | { kind: 'shown'; staff: StaffEntry[]; rules: string | null };
+  | { kind: 'shown'; staff: StaffEntry[]; shifts: StaffShift[]; rules: string | null };
+
+type EventHours = { startsAt: string; endsAt: string; timeZone: string };
 
 /** The roster, with the house rules the briefing shows. */
-function readRoster(eventId: string) {
-  return api.staffPlan(eventId).then((plan) => ({ staff: plan.staff, rules: plan.rules }));
+async function readRoster(eventId: string) {
+  const { staff, shifts, rules } = await api.staffPlan(eventId);
+  return { staff, shifts, rules };
 }
 
 /** The event's Staff in the app (sc-77903, sc-77904), as /demo/events/evt-wed-4?area=staff draws it: the briefing and the reminder above the roster on every layout (sc-138190), the roster to read, in the API's roster order, each person opening their own link, and Text links to {n} at its head. */
@@ -89,7 +94,7 @@ export function StaffRosterList({
 }: {
   eventId: string;
   /** The event's own days and zone, which every time on a notice line is read in. */
-  when: { startsAt: string; endsAt: string; timeZone: string };
+  when: EventHours;
   manages: boolean;
   eventFinished: boolean;
   reloadEvent: () => void;
@@ -108,6 +113,8 @@ export function StaffRosterList({
   const rulesOpener = useRef<ViewInstance | null>(null);
   const previewOpener = useRef<ViewInstance | null>(null);
   const [seen, setSeen] = useState<Seen>({ kind: 'loading' });
+  const rosterClock =
+    phone && seen.kind === 'shown' ? staffTimes(when, seen.shifts, locale) : locale;
   const staff = seen.kind === 'shown' ? seen.staff : null;
   const reminder = useStaffReminder(eventId, staff);
   const [openedFinished] = useState(eventFinished);
@@ -151,10 +158,10 @@ export function StaffRosterList({
   const read = useCallback(() => {
     const mine = ++ticket.current;
     readRoster(eventId).then(
-      ({ staff, rules }) => {
+      ({ staff, shifts, rules }) => {
         if (mine !== ticket.current) return;
         held.current = staff;
-        setSeen({ kind: 'shown', staff, rules });
+        setSeen({ kind: 'shown', staff, shifts, rules });
       },
       () => {
         if (mine !== ticket.current || held.current != null) return;
@@ -450,7 +457,7 @@ export function StaffRosterList({
               locale,
               phone ? note?.kind : undefined,
             );
-            const line = rowLine(t, entry, locale);
+            const line = rowLine(t, entry, rosterClock);
             const changed = entry.briefing === 'changed';
             const unreachable = cannotBeReached(entry);
             const cants = rosterLines(t, entry.job?.name ?? null, entry.shifts, locale);

@@ -36,11 +36,13 @@ describe('the event page’s timeline (sc-3780, #53308)', () => {
 describe("the Overview's dates under the band (sc-98386)", () => {
   it('reads them again on the band’s Try again and keeps them when the read never reaches Soirely, so Next up, Coming up and Needs you keep with the event', () => {
     const screen = readFileSync(join('src', 'components', 'EventScreen.tsx'), 'utf8');
+    const opened = readFileSync(join('src', 'components', 'useOpened.ts'), 'utf8');
     const page = readFileSync(join('src', 'components', 'EventPage.tsx'), 'utf8');
 
+    expect(screen).toMatch(/const opened = useOpened\(/u);
     expect(screen).toMatch(/const \{ reload, freshen, change, refresh \} = opened;/u);
     expect(screen).toMatch(/<EventPage[\s\S]*?watched=\{\{ refresh, underBand: eventStale \}\}/u);
-    expect(screen).toMatch(/refresh: attempt,/u);
+    expect(opened).toMatch(/refresh: attempt,/u);
     expect(page).toMatch(/const timeline = useTimeline\(event\.id, now, event, watched\);/u);
     expect(timeline).toMatch(/afterFailedLoad\(was, error, FAILED, unreached\)/u);
     expect(timeline).toMatch(/const shown = shownBeside\(load, kept, underBand, FAILED\);/u);
