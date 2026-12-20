@@ -90,6 +90,21 @@
   font: 500 14px/1.45 var(--fontFamily);
 }
 
+.mg-tell .mg-tell-wait {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBodyStrong);
+  line-height: 1.45;
+}
+
+.mg-tell .mg-tell-wait.is-held {
+  color: var(--colorAttentionText);
+}
+
+.mg-tell .mg-tell-wait > svg {
+  color: inherit;
+}
+
 .mg-tell-cost {
   display: flex;
   flex-direction: column;

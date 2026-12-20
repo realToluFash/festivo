@@ -22,8 +22,9 @@ describe("the phone's Staff area (sc-138190)", () => {
   it('shows the Briefing card, then the reminder, above the roster, whatever the layout', () => {
     const page = roster.slice(lastMatch(roster, /return \(\s*<View style=\{styles\.page\}>/g));
     expect(roster).toContain("if (seen.kind !== 'shown')");
-    expect(page.indexOf('{card}')).toBeLessThan(page.indexOf('{reminder}'));
-    expect(page.indexOf('{reminder}')).toBeLessThan(page.indexOf('{roster}'));
+    const order = ['{card}', '{reminderCard}', '{roster}'].map((part) => page.indexOf(part));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
   it("draws each row's briefing state, change-notice lines and the footnote on a phone too", () => {
