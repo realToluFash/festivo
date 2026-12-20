@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Marketing;
 
 use App\Http\LinkHead;
-use Psl\Html;
 use Psl\Str;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -24,20 +23,15 @@ final readonly class FrontPageCard
     {
         $tags = [
             LinkHead::NOTHING,
-            self::meta('og:title', $this->translator->trans('front_page_card.title', [], 'messages', $language)),
-            self::meta('og:description', $this->translator->trans('front_page_card.description', [], 'messages', $language)),
-            self::meta('og:image', Str\trim_right($this->webOrigin, '/') . self::IMAGE),
-            self::meta('og:image:type', 'image/png'),
-            self::meta('og:image:width', '1200'),
-            self::meta('og:image:height', '630'),
+            LinkHead::meta('og:title', $this->translator->trans('front_page_card.title', [], 'messages', $language)),
+            LinkHead::meta('og:description', $this->translator->trans('front_page_card.description', [], 'messages', $language)),
+            LinkHead::meta('og:image', Str\trim_right($this->webOrigin, '/') . self::IMAGE),
+            LinkHead::meta('og:image:type', 'image/png'),
+            LinkHead::meta('og:image:width', '1200'),
+            LinkHead::meta('og:image:height', '630'),
             '<meta name="twitter:card" content="summary_large_image">',
         ];
 
         return Str\join($tags, '');
-    }
-
-    private static function meta(string $property, string $content): string
-    {
-        return Str\format('<meta property="%s" content="%s">', $property, Html\encode_special_characters($content));
     }
 }
