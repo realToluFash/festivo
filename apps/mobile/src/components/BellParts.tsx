@@ -80,6 +80,7 @@ export function BellFrame({
   refreshing,
   markAllRead,
   band,
+  bandGuard,
   children,
   testID,
 }: {
@@ -88,6 +89,7 @@ export function BellFrame({
   refreshing: ReactNode;
   markAllRead: { off: boolean; onPress: () => void; testID: string };
   band: ReactNode;
+  bandGuard?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
@@ -105,6 +107,7 @@ export function BellFrame({
             {band}
           </View>
         }
+        over={bandGuard}
         testID={testID}
       >
         <View style={styles.popover}>{children}</View>
@@ -119,6 +122,7 @@ export function BellFrame({
       refreshing={refreshing}
       markAllRead={markAllRead}
       band={band}
+      bandGuard={bandGuard}
       testID={testID}
     >
       {children}
@@ -133,6 +137,7 @@ function BellScreen({
   refreshing,
   markAllRead,
   band,
+  bandGuard,
   children,
   testID,
 }: {
@@ -141,6 +146,7 @@ function BellScreen({
   refreshing: ReactNode;
   markAllRead: { off: boolean; onPress: () => void; testID: string };
   band: ReactNode;
+  bandGuard?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
@@ -197,6 +203,7 @@ function BellScreen({
         {children}
       </ScrollView>
       {where.over}
+      {bandGuard}
     </View>
   );
 }

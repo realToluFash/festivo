@@ -167,6 +167,7 @@ import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
+import { OfflineBandBounds, useOfflineBandGuard } from './OfflineBandGuard.tsx';
 import {
   BandTopControls,
   OfflineBandMeasure,
@@ -687,6 +688,10 @@ export function AppFrame({
   const scrollInset = useOfflineScrollInset(anchorOfflineRows && offlineBand.drawn);
   const inset = anchorOfflineRows ? scrollInset.inset : undefined;
   const bandDrawn = inset == null ? offlineBand.drawn : inset > 0;
+  const bandGuard = useOfflineBandGuard(bandDrawn, { enabled: inFront });
+  const band = (
+    <OfflineBandBounds onBounds={bandGuard.onBounds}>{offlineBand.band}</OfflineBandBounds>
+  );
   const bandLayout = useMemo(
     () => ({
       measure: bandMeasure,
@@ -835,7 +840,7 @@ export function AppFrame({
                         )
                       }
                     >
-                      {offlineBand.band}
+                      {band}
                     </View>
                   )}
                   {inEvent != null &&
@@ -857,7 +862,7 @@ export function AppFrame({
                     onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                   >
                     {anchorOfflineRows && (
-                      <OfflineBandOverlay {...scrollInset}>{offlineBand.band}</OfflineBandOverlay>
+                      <OfflineBandOverlay {...scrollInset}>{band}</OfflineBandOverlay>
                     )}
                     <SafeAreaInsetsContext.Provider
                       value={bandOnTop ? { ...insets, top: 0 } : insets}
@@ -932,6 +937,7 @@ export function AppFrame({
                   {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
                   <FrameOverlayHost store={float} />
                   {inEvent != null && <AssistantBar />}
+                  {bandGuard.layer}
                 </View>
                 {sideCard && <AssistantBeside />}
               </View>
