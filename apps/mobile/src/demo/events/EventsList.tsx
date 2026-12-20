@@ -105,7 +105,7 @@ import {
   useOfflineRowsAnchor,
   useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
-import { useReach } from '../bandHolds/Reach.tsx';
+import { BandBounds, useReach } from '../bandHolds/Reach.tsx';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -581,7 +581,9 @@ export function ListFrame({
     [bandExpected, bandDrawn],
   );
   const band = reaching ? (
-    <OfflineBandOverlay {...scrollInset}>{offlineBand.band}</OfflineBandOverlay>
+    <OfflineBandOverlay {...scrollInset}>
+      <BandBounds>{offlineBand.band}</BandBounds>
+    </OfflineBandOverlay>
   ) : (
     offlineBand.band
   );
