@@ -182,15 +182,26 @@ export function movedTrack(
   return moveTrack(withChanges([...rest.slice(0, to), moved, ...rest.slice(to)], changes), id);
 }
 
+/** The fixed-time collisions the move brings or makes longer; one the track already has, no longer after the move, is left to the run view. */
 export function moveCollisions(
   schedule: Schedule,
   id: string,
   place: MovePlace,
   changes: readonly MoveChange[],
 ): RunCollision<ScheduleItem & { planned: string }>[] {
-  const track = movedTrack(schedule.items, id, place, changes).map(runItemOf);
+  const collisionsOf = (track: readonly ScheduleItem[]) =>
+    runTrack(track.map(runItemOf), schedule.earliest, schedule.timeZone).collisions;
+  const already = collisionsOf(moveTrack(schedule.items, id));
 
-  return runTrack(track, schedule.earliest, schedule.timeZone).collisions;
+  return collisionsOf(movedTrack(schedule.items, id, place, changes)).filter(
+    (one) =>
+      !already.some(
+        (was) =>
+          was.before.id === one.before.id &&
+          was.fixed.id === one.fixed.id &&
+          was.overrun >= one.overrun,
+      ),
+  );
 }
 
 export function moveRequest(

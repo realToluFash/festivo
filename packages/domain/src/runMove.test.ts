@@ -12,6 +12,7 @@ import {
   movedOutside,
   offeredPlace,
   placeAmongTies,
+  type MovePlace,
 } from './runMove.ts';
 
 function item(
@@ -236,6 +237,83 @@ describe('Move on the run of show (sc-3894)', () => {
         ? step.collisions.map((one) => `${one.before.id} → ${one.fixed.id}`)
         : step,
     ).toEqual(['Cake → First dance']);
+  });
+
+  describe('with Dinner running late and Speeches already running into First dance', () => {
+    const late = (extra: ScheduleItem[]): Schedule => ({
+      timeZone: 'Africa/Lagos',
+      earliest: '2027-03-06T04:00:00+01:00',
+      latest: '2027-03-07T05:00:00+01:00',
+      itemsMaximum: 200,
+      items: [
+        ...evening({
+          Dinner: { startedAt: '2027-03-06T19:20:00+01:00' },
+          'First dance': { fixedTime: true },
+        }),
+        ...extra,
+      ],
+    });
+    const flagged = (schedule: Schedule, id: string, place: MovePlace): string[] | null => {
+      const step = moveStepOf(schedule, moveOpened(schedule.items, id, place));
+
+      return step?.kind === 'changes'
+        ? step.collisions.map((one) => `${one.before.id} → ${one.fixed.id}`)
+        : null;
+    };
+
+    it('does not repeat that overrun beside a move that changes only the order', () => {
+      const schedule = late([item('Sparklers', '20:45', null)]);
+      const step = moveStepOf(
+        schedule,
+        moveOpened(schedule.items, 'Sparklers', {
+          kind: 'after',
+          id: 'First dance',
+          title: 'First dance',
+        }),
+      );
+
+      expect(step).toMatchObject({ kind: 'changes', changes: [], collisions: [] });
+    });
+
+    it('does not repeat it for a move that leaves it as long as it was', () => {
+      expect(
+        flagged(late([item('Toast', '21:00', 0), item('Bouquet toss', '21:00', 10)]), 'Cake', {
+          kind: 'after',
+          id: 'Toast',
+          title: 'Toast',
+        }),
+      ).toEqual([]);
+    });
+
+    it('flags the moved item that now runs into First dance in its place', () => {
+      expect(
+        flagged(late([]), 'Cake', { kind: 'after', id: 'Speeches', title: 'Speeches' }),
+      ).toEqual(['Cake → First dance']);
+    });
+
+    it('flags the overrun again when the move makes it longer', () => {
+      expect(
+        flagged(late([item('Bouquet toss', '21:00', 10)]), 'Bouquet toss', {
+          kind: 'after',
+          id: 'Dinner',
+          title: 'Dinner',
+        }),
+      ).toEqual(['Speeches → First dance']);
+    });
+
+    it('does not flag it when the move makes it shorter', () => {
+      const schedule: Schedule = {
+        ...late([]),
+        items: [
+          item('Dinner', '19:00', 60, { startedAt: '2027-03-06T19:20:00+01:00' }),
+          item('Toast', '20:00', 10),
+          item('Speeches', '20:10', 30),
+          item('First dance', '20:40', 15, { fixedTime: true }),
+        ],
+      };
+
+      expect(flagged(schedule, 'Toast', { kind: 'end' })).toEqual([]);
+    });
   });
 
   describe('an open Move when the schedule changes under it', () => {

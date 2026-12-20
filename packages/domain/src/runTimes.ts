@@ -29,6 +29,8 @@ export interface RunRow<I extends RunTimesItem> {
 export interface RunCollision<I extends RunTimesItem> {
   before: I;
   fixed: I;
+  /** Minutes `before` is expected to run past the fixed item's start. */
+  overrun: number;
 }
 
 export interface RunTrack<I extends RunTimesItem> {
@@ -147,7 +149,9 @@ export function runTrack<I extends RunTimesItem>(
     if (!item.fixedTime || phaseOf(item) !== 'waiting' || before == null) return [];
     if (phaseOf(before) === 'done' || phaseOf(before) === 'skipped') return [];
 
-    return (ends.get(before.id) ?? 0) > minutesOf(item.planned) ? [{ before, fixed: item }] : [];
+    const overrun = (ends.get(before.id) ?? 0) - minutesOf(item.planned);
+
+    return overrun > 0 ? [{ before, fixed: item, overrun }] : [];
   });
 
   return { rows, figure: figureOf(ordered, next), collisions, next };
