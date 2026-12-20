@@ -2442,13 +2442,58 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Needs you · not loaded yet',
-        what: 'No row, no count, no tick',
+        what: 'sc-196652: the Messages entry stays, no date row, no count, no tick',
         href: '/demo/events/evt-wed-4?state=needsYouLoading',
       },
       {
         title: 'Needs you · the read failed',
-        what: 'No row, no count, no tick',
+        what: 'sc-196652: the Messages entry stays, no date row, no count, no tick',
         href: '/demo/events/evt-wed-4?state=needsYouFailed',
+      },
+      {
+        title: 'Needs you · dates and messages',
+        what: 'sc-196652: 8, four dates and Messages, 3 waiting · 1 not matched, which opens Messages',
+        href: '/demo/events/evt-wed-4?state=needsYouMessages',
+      },
+      {
+        title: 'Needs you · messages, no dates',
+        what: 'sc-196652: 4, the Messages entry alone. Reply or match, then back on Overview',
+        href: '/demo/events/evt-wed-4?state=needsYouMessagesOnly',
+      },
+      {
+        title: 'Needs you · only waiting',
+        what: 'sc-196652: Messages, 3 waiting, the sender in Done',
+        href: '/demo/events/evt-wed-4?state=needsYouWaitingOnly',
+      },
+      {
+        title: 'Needs you · only not matched',
+        what: 'sc-196652: Messages, 1 not matched, the guests in Done',
+        href: '/demo/events/evt-wed-4?state=needsYouNotMatchedOnly',
+      },
+      {
+        title: 'Needs you · nothing',
+        what: 'sc-196652: every conversation in Done, no date, the all-clear',
+        href: '/demo/events/evt-wed-4?state=needsYouNothing',
+      },
+      {
+        title: 'Needs you · messages loading',
+        what: 'sc-196652: the dates shown, the messages loading, no count, no all-clear',
+        href: '/demo/events/evt-wed-4?state=needsYouMessagesLoading',
+      },
+      {
+        title: 'Needs you · messages failed',
+        what: 'sc-196652: the dates shown, Try again brings the entry and the count',
+        href: '/demo/events/evt-wed-4?state=needsYouMessagesFailed',
+      },
+      {
+        title: 'Needs you · a refresh failed',
+        what: 'sc-196652: the last counts kept, with Try again',
+        href: '/demo/events/evt-wed-4?state=needsYouRefreshFailed',
+      },
+      {
+        title: 'Needs you · cannot reply or match',
+        what: 'sc-196652: changes the menu only, its one date and no Messages entry',
+        href: '/demo/events/evt-wed-4?state=needsYouNoMessages',
       },
       { title: 'An event · live', what: 'The wedding, in 2 days', href: '/demo/events/evt-wed-4' },
       {

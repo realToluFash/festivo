@@ -26,4 +26,9 @@ export const BAND_HOLDS_BOARDS: readonly BandHoldsBoard[] = [
     what: 'Soirely silent, pull to refresh for the band; Try again keeps the band and its time; Soirely answers, Try again clears it and moves focus to Events',
     href: '/demo/events?reach=on',
   },
+  {
+    title: 'Events › Drafts · reopened during an outage',
+    what: 'Open Drafts and let it load, then Today, and Soirely silent there; Events, then Drafts: the drafts stay, and once the reload goes unanswered the band comes as of the first load, with Search needs a connection. Soirely answers: the list loads again by itself and the band and message go, the rows held',
+    href: '/demo/events?reach=reopen',
+  },
 ];

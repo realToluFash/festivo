@@ -7976,7 +7976,7 @@
     "whoPaused": "Les personnes prévenues de la pause.",
     "whoTables": "Les invités qui viennent et ont une table.",
     "whoMenu": "Les invités qui doivent refaire un choix.",
-    "emailAddsAddress": "The email adds the new address, with Open in maps.",
+    "emailAddsAddress": "L’e-mail indique la nouvelle adresse avec le lien « Voir sur une carte ».",
     "ownTable": "Sous le message, chaque invité voit sa table.",
     "sentBy": "Canaux d’envoi",
     "balanceAfter_one": "Solde après envoi : {{count, number}} crédit.",

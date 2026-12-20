@@ -13,6 +13,7 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  PixelRatio,
   Platform,
   type ScrollViewInstance,
   StyleSheet,
@@ -67,37 +68,64 @@ const overlayStyles = StyleSheet.create({
 });
 
 const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
+const ANDROID_ANCHOR_FRAMES = 3;
+
+type ScrollLimit = { rowsTop: number; maxOffset: number };
 
 export function useOfflineRowsAnchor(inset: number, bandExpected: boolean) {
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
   const [previousInset, setPreviousInset] = useState(inset);
-  const [heldHeight, setHeldHeight] = useState<number>();
-  const [canClamp, setCanClamp] = useState(false);
-  const position = useRef({ onlineRowsTop: 0, rowsTop: 0, remaining: Infinity });
+  const [recovery, setRecovery] = useState<{ height: number; limit: ScrollLimit | undefined }>();
+  const [clampRisk, setClampRisk] = useState<ScrollLimit>();
+  const position = useRef({ onlineRowsTop: 0, rowsTop: 0, remaining: Infinity, offset: 0 });
   const android = Platform.OS === 'android';
 
   const updateClamp = () => {
-    const { onlineRowsTop, rowsTop, remaining } = position.current;
-    setCanClamp(remaining < Math.max(inset, rowsTop - onlineRowsTop));
+    const { onlineRowsTop, rowsTop, remaining, offset } = position.current;
+    const maxOffset = offset + remaining;
+    setClampRisk((previous) => {
+      if (remaining >= Math.max(inset, rowsTop - onlineRowsTop)) return undefined;
+      if (previous?.rowsTop === rowsTop && previous.maxOffset === maxOffset) return previous;
+      return { rowsTop, maxOffset };
+    });
   };
 
   if (previousInset !== inset) {
     setPreviousInset(inset);
     // Android clamps a shrinking scroll range before applying the native anchor delta.
-    if (scrolled && previousInset > inset && (!android || canClamp)) setHeldHeight(height);
-    else setHeldHeight(undefined);
+    if (scrolled && previousInset > inset && (!android || clampRisk != null)) {
+      setRecovery({ height, limit: clampRisk });
+    } else setRecovery(undefined);
   }
 
   useLayoutEffect(() => {
-    if (heldHeight == null) return;
-    const frame = requestAnimationFrame(() => setHeldHeight(undefined));
+    if (recovery == null) return;
+    // The header can stay visible and leave Android without an eligible row to anchor.
+    let framesLeft = android ? ANDROID_ANCHOR_FRAMES : 1;
+    let frame = requestAnimationFrame(function release() {
+      framesLeft -= 1;
+      if (framesLeft === 0) setRecovery(undefined);
+      else frame = requestAnimationFrame(release);
+    });
     return () => cancelAnimationFrame(frame);
-  }, [heldHeight]);
+  }, [android, recovery]);
+
+  const releaseIfWithinRange = () => {
+    const limit = recovery?.limit;
+    if (limit == null) return;
+    const { rowsTop, offset } = position.current;
+    const removed = limit.rowsTop - rowsTop;
+    // A JS frame can elapse before Fabric applies the native offset for this layout.
+    const maxOffset = Math.max(0, limit.maxOffset - removed);
+    if (removed > 0 && offset <= maxOffset + 0.5 / PixelRatio.get()) {
+      setRecovery(undefined);
+    }
+  };
 
   return {
     maintainVisibleContentPosition: scrolled ? OFFLINE_ROWS_ANCHOR : undefined,
-    minHeight: heldHeight,
+    minHeight: recovery?.height,
     onContentSizeChange: (_width: number, nextHeight: number) => setHeight(nextHeight),
     onRowsLayout: android
       ? ({ nativeEvent }: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
@@ -105,15 +133,18 @@ export function useOfflineRowsAnchor(inset: number, bandExpected: boolean) {
           position.current.rowsTop = y;
           if (!bandExpected) position.current.onlineRowsTop = y;
           updateClamp();
+          releaseIfWithinRange();
         }
       : undefined,
     onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
       setScrolled(contentOffset.y > 0);
       if (android) {
+        position.current.offset = contentOffset.y;
         position.current.remaining =
           contentSize.height - layoutMeasurement.height - contentOffset.y;
         updateClamp();
+        releaseIfWithinRange();
       }
     },
   };

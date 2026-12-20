@@ -38,7 +38,7 @@ export function useOffline({
   loaded: boolean;
   reload: () => void;
   focusTitle: () => void;
-  /** The minute of what the screen shows, where a load that answers does not replace it: Edit details. */
+  /** The time of the result on screen when it can differ from the watch's last answer. */
   since?: Date | null;
 }): {
   watch: <T>(load: Promise<T>) => Promise<T>;
@@ -71,10 +71,11 @@ export function useOffline({
     };
   }, [offline]);
 
-  const { at, unanswered } = state;
+  const { unanswered } = state;
+  const at = since ?? state.at;
   const stale = useMemo(
-    () => (state.stale && loaded && at != null ? { at: since ?? at, retry, unanswered } : null),
-    [state.stale, loaded, at, since, retry, unanswered],
+    () => (state.stale && loaded && at != null ? { at, retry, unanswered } : null),
+    [state.stale, loaded, at, retry, unanswered],
   );
 
   return {
