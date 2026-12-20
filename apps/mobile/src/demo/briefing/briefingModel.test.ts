@@ -20,6 +20,7 @@ import {
   noteOf,
   people,
   resultLines,
+  sendsAgain,
   sendTo,
   stoppedFor,
   tallyOf,
@@ -40,6 +41,16 @@ describe('the briefing’s counts (sc-3917)', () => {
     );
     expect(dueAll(held).map((p) => p.id)).toEqual(['tolu', 'emeka']);
     expect(dueChanged(held).map((p) => p.id)).toEqual(['sade']);
+  });
+
+  it('offers Send again to nobody whose last shift was taken off, as the product does (sc-138190)', () => {
+    const offShift = { ...one('sade'), shift: null };
+    expect(sendsAgain(one('sade'))).toBe(true);
+    expect(sendsAgain(offShift)).toBe(false);
+    expect(dueChanged([offShift])).toHaveLength(0);
+    expect(stoppedFor([{ ...offShift, stopped: true }], 'changed')).toBe(0);
+    expect(noMobileFor([{ ...one('sade'), mobile: null }], 'changed')).toBe(1);
+    expect(noMobileFor([{ ...offShift, mobile: null }], 'changed')).toBe(0);
   });
 
   it('says why a person gets nothing', () => {
