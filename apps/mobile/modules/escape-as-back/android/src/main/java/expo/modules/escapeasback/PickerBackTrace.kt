@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 
 internal enum class PickerBackEvent {
+  ATTACHED,
   TOUCH_UP,
   PRE_IME,
   WINDOW,
@@ -29,6 +30,7 @@ internal object PickerBackTrace {
     var kind = PickerBackEvent.TOUCH_UP
     var at = 0L
     var viewId = 0
+    var backBeneath = false
     var keyAction = -1
     var keyDownAt = NEVER
     var keyAt = NEVER
@@ -43,7 +45,7 @@ internal object PickerBackTrace {
     var passingBack = false
 
     fun format(): String = buildString {
-      append("view=$viewId now=$at $kind")
+      append("view=$viewId backBeneath=$backBeneath now=$at $kind")
       if (keyAction >= 0) append(" action=$keyAction down=$keyDownAt at=$keyAt canceled=$canceled")
       when (kind) {
         PickerBackEvent.PRE_IME -> append(" taken=$detail")
