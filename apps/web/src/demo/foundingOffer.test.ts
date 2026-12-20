@@ -5,6 +5,7 @@ import {
   LAST_START,
   STAFF_SAMPLES,
   addMonths,
+  afterDiscount,
   catalogueFor,
   foundingFor,
   termEnd,
@@ -94,5 +95,23 @@ describe('the founding offer in the staff form (sc-197107)', () => {
     expect(kind('founding_none')).toBe('not');
     expect(kind('filled')).toBe('not');
     expect(kind('blank')).toBe('no_dates');
+  });
+
+  it('works the discount through the whole-term base, to the cent', () => {
+    expect(afterDiscount('199', '40')).toBe(119.4);
+    expect(afterDiscount('1,990', '40')).toBe(1194);
+    expect(afterDiscount('2490', '')).toBe(2490);
+    expect(afterDiscount('', '40')).toBeNull();
+    expect(afterDiscount('199', '100')).toBeNull();
+    expect(FOUNDING_WORDS.invoiced(119.4, 'GBP')).toBe(
+      'Invoiced for the term: £119.40, before invoice tax.',
+    );
+  });
+
+  it('leaves the partial term’s base to enter, with the one founding discount already recorded', () => {
+    const { form } = STAFF_SAMPLES.founding_partial;
+    expect(form.price).toBe('');
+    expect(form.discount).toBe('40');
+    expect(form.discountReason).toBe('Founding customer');
   });
 });

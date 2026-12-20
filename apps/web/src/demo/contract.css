@@ -256,3 +256,10 @@
 .ct-offer-facts dd {
   margin: 0;
 }
+
+/* sc-197107: the price and discount worked through, so 40% off £199 reads £119.40 without arithmetic. */
+.ct-invoiced {
+  margin: 0;
+  font: var(--typeBody);
+  color: var(--colorInkSecondary);
+}

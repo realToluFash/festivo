@@ -25,6 +25,7 @@ import {
   FOUNDING_WORDS as F,
   type Founding,
   STAFF_SAMPLES,
+  afterDiscount,
   foundingFor,
 } from './foundingOffer.ts';
 import './billing.css';
@@ -62,6 +63,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
     hadContract: sample.hadContract,
     lastStart: sample.lastStart,
   });
+  const invoiced = afterDiscount(form.price, form.discount);
 
   useEffect(() => {
     if (focusFirst === 0) return;
@@ -203,6 +205,11 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
               error={errors.discountReason ?? null}
             />
           </div>
+          {invoiced != null && (
+            <p className="ct-invoiced" aria-live="polite">
+              {F.invoiced(invoiced, currency)}
+            </p>
+          )}
           <Choices
             legend={W.paymentTerms}
             choices={PAYMENT_TERMS.map((terms) => ({ id: terms, name: TERMS_NAMES[terms] }))}

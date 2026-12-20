@@ -7,6 +7,7 @@ import {
   INVALID_FORM,
   type StaffState,
   addDays,
+  amountOf,
 } from './contract.ts';
 import { OFFER } from './pricing.ts';
 
@@ -77,6 +78,15 @@ export function foundingFor({
     : { kind: 'not', reasons, catalogue };
 }
 
+/** The whole-term amount once the discount comes off, to the cent, before invoice tax; null until both are valid. */
+export function afterDiscount(price: string, discount: string): number | null {
+  const base = amountOf(price);
+  const off = discount.trim() === '' ? 0 : amountOf(discount);
+  if (base == null || base <= 0 || off == null || off < 0 || off >= 100) return null;
+
+  return Math.round(base * (100 - off)) / 100;
+}
+
 export function dayWords(iso: string): string {
   return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(
     new Date(`${iso}T00:00:00Z`),
@@ -99,6 +109,8 @@ export const FOUNDING_WORDS = {
     no_cutoff: () => 'No last start date is set for the founding offer here.',
   } satisfies Record<FoundingNo, (organisation: string, lastStart: string | null) => string>,
   catalogueLabel: 'Standard catalogue price',
+  invoiced: (amount: number, currency: Currency) =>
+    `Invoiced for the term: ${money(amount, currency, 'en-GB')}, before invoice tax.`,
   catalogue: (catalogue: Catalogue, currency: Currency) =>
     catalogue == null
       ? 'None for this term. Enter the approved whole-term standard price.'
@@ -144,7 +156,7 @@ export const STAFF_SAMPLES: Record<StaffState, StaffSample> = {
   founding_after: sample({ ...FIRST, start: '2027-04-16', end: '2028-04-15' }),
   founding_month_gb: sample({ ...FOUNDING, end: '2027-05-14', price: '199' }, { currency: 'GBP' }),
   founding_year_gb: sample({ ...FOUNDING, price: '1990' }, { currency: 'GBP' }),
-  founding_partial: sample({ ...FIRST, end: '2027-05-31', price: '' }),
+  founding_partial: sample({ ...FOUNDING, end: '2027-05-31', price: '' }),
   founding_13: sample({ ...FIRST, end: '2028-05-14', price: '' }),
   founding_repeat: sample(FIRST, RENEWAL),
   founding_none: sample(FIRST, { lastStart: null }),
