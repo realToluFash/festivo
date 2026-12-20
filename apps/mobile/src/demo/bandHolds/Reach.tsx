@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OfflineBand } from '../../components/OfflineBand.tsx';
@@ -19,9 +19,16 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
   type Band,
+  type Bounds,
+  CLEARED_GUARD_MS,
+  type ClearedGuard,
   type Reach,
   answers,
   callTakes,
+  guardOnClear,
+  guardWords,
+  lastBounds,
+  placedIn,
   type Reload,
   type ReachMode,
   type ReachSession,
@@ -45,6 +52,8 @@ interface ReachValue {
   /** Told when a Try again is answered, so the page can move focus to its title (sc-22586). */
   onAnswered: (then: (() => void) | null) => void;
   tryAgain: () => void;
+  /** Where the band was laid out in the window, kept so its area can be guarded once it goes (sc-197443). */
+  onBandBounds: (x: number, y: number, width: number, height: number) => void;
 }
 
 const ReachContext = createContext<ReachValue | null>(null);
@@ -81,6 +90,18 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
   const now = useRef(reach);
   const answered = useRef<(() => void) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const layer = useRef<ViewInstance>(null);
+  const [bounds, setBounds] = useState<Bounds | null>(null);
+  const [guard, setGuard] = useState<ClearedGuard | null>(null);
+  const showing = band != null;
+  const [wasShowing, setWasShowing] = useState(showing);
+  // The guard comes in the same commit as the band goes, so no frame takes a tap there unguarded (sc-197443).
+  if (wasShowing !== showing) {
+    setWasShowing(showing);
+    setGuard(guardOnClear(wasShowing, showing, bounds));
+    if (!showing) setBounds(null);
+  }
+  const guarding = guard != null && !guard.open;
 
   useEffect(() => {
     now.current = reach;
@@ -107,6 +128,24 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
     },
     [session],
   );
+
+  useEffect(() => {
+    if (!guarding) return undefined;
+    const timer = setTimeout(
+      () => setGuard((was) => (was == null ? null : { ...was, open: true })),
+      CLEARED_GUARD_MS,
+    );
+
+    return () => clearTimeout(timer);
+  }, [guarding]);
+
+  const onBandBounds = useCallback((x: number, y: number, width: number, height: number) => {
+    layer.current?.measureInWindow((layerX, layerY) =>
+      setBounds((was) =>
+        lastBounds(was, placedIn({ x, y, width, height }, { x: layerX, y: layerY })),
+      ),
+    );
+  }, []);
 
   const lost = useCallback(() => setBand((was) => unanswered(was, loadedAt.current)), []);
 
@@ -149,8 +188,9 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
         reload('pressed', (cameIn) => {
           if (cameIn) answered.current?.();
         }),
+      onBandBounds,
     }),
-    [band, lost, refreshing, reload],
+    [band, lost, refreshing, reload, onBandBounds],
   );
 
   const setDevice = (device: boolean) => {
@@ -171,8 +211,20 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
 
   return (
     <ReachContext.Provider value={value}>
+      <View ref={layer} style={styles.layer} collapsable={false} pointerEvents="none" />
       {children}
-      <ReachDock reach={reach} onDevice={setDevice} onSoirely={setSoirely} />
+      {guard != null && !guard.open && (
+        <GuardedArea
+          at={guard.at}
+          onHeld={() => setGuard((was) => (was == null ? null : { ...was, held: was.held + 1 }))}
+        />
+      )}
+      <ReachDock
+        reach={reach}
+        guard={guard == null ? null : guardWords(guard)}
+        onDevice={setDevice}
+        onSoirely={setSoirely}
+      />
     </ReachContext.Provider>
   );
 }
@@ -194,6 +246,7 @@ export function CarriedReachDock() {
   return (
     <ReachDock
       reach={reach}
+      guard={null}
       onDevice={(device) => setReach({ ...reach, device })}
       onSoirely={(soirely) => setReach({ ...reach, soirely })}
     />
@@ -206,9 +259,41 @@ export function ReachBand() {
   if (reach?.band == null) return null;
 
   return (
-    <OfflineBand
-      stale={{ at: reach.band.at, unanswered: reach.band.unanswered, retry: reach.tryAgain }}
-      inFront
+    <BandBounds>
+      <OfflineBand
+        stale={{ at: reach.band.at, unanswered: reach.band.unanswered, retry: reach.tryAgain }}
+        inFront
+      />
+    </BandBounds>
+  );
+}
+
+/** Tells the demo's connection where the band is laid out, wrapped lines included, so the area it leaves can be guarded. */
+export function BandBounds({ children }: { children: ReactNode }) {
+  const reach = useReach();
+  const box = useRef<ViewInstance>(null);
+  const onBandBounds = reach?.onBandBounds;
+
+  if (onBandBounds == null) return children;
+
+  return (
+    <View ref={box} collapsable={false} onLayout={() => box.current?.measureInWindow(onBandBounds)}>
+      {children}
+    </View>
+  );
+}
+
+/** sc-197443: over the band's last area for CLEARED_GUARD_MS after it goes, unseen, a touch that starts here is held to its end and does nothing; it is never passed on. */
+function GuardedArea({ at, onHeld }: { at: Bounds; onHeld: () => void }) {
+  return (
+    <View
+      style={[styles.guard, { left: at.x, top: at.y, width: at.width, height: at.height }]}
+      onStartShouldSetResponder={() => true}
+      onResponderGrant={onHeld}
+      onResponderTerminationRequest={() => false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID="demo.reach.guard"
     />
   );
 }
@@ -222,10 +307,12 @@ const DOCK_WORDS = {
 /** The demo's dashed dock: the device's connection and whether Soirely answers, each a switch with its word, over the page's foot and right of its controls. */
 function ReachDock({
   reach,
+  guard,
   onDevice,
   onSoirely,
 }: {
   reach: Reach;
+  guard: string | null;
   onDevice: (on: boolean) => void;
   onSoirely: (on: boolean) => void;
 }) {
@@ -255,6 +342,11 @@ function ReachDock({
           onPress={() => onSoirely(!reach.soirely)}
           testID="demo.reach.soirely"
         />
+        {guard != null && (
+          <Text size={12} weight="semibold" style={styles.title} testID="demo.reach.guarded">
+            {guard}
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -289,6 +381,8 @@ function DockSwitch({
 }
 
 const styles = StyleSheet.create({
+  layer: { position: 'absolute', top: 0, left: 0, width: 0, height: 0 },
+  guard: { position: 'absolute', zIndex: 2 },
   dock: { position: 'absolute', right: tokens.spaceLg, alignItems: 'flex-end' },
   box: {
     gap: tokens.spaceXxs,
