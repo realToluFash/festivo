@@ -5131,6 +5131,10 @@
     "askLimited": "Not sent. Try again at {{time}}.",
     "askNotSent": "Not sent. Try again in a moment."
   },
+  "jobs": {
+    "range": "{{start}} to {{end}}",
+    "moment": "{{day}}, {{time}}"
+  },
   "staffRoster": {
     "roster": "Roster",
     "people_one": "{{count, number}} person",

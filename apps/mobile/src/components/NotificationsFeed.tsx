@@ -36,6 +36,7 @@ import { bellRowContext } from './bellRowContext.ts';
 import { useEventMute } from './MuteEventCard.tsx';
 import { Notice } from './Notice.tsx';
 import { OfflineBand } from './OfflineBand.tsx';
+import { OfflineBandBounds, useOfflineBandGuard } from './OfflineBandGuard.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Refreshing } from './Refreshing.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -87,6 +88,9 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
     loaded: feed.status === 'loaded',
     reload: () => refetch.current(),
     focusTitle: () => moveScreenReaderFocus(heading.current),
+  });
+  const bandGuard = useOfflineBandGuard(stale != null, {
+    enabled: where.kind !== 'framed' && opened,
   });
 
   useLayoutEffect(() => {
@@ -389,7 +393,12 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
         onPress: () => void readAll(),
         testID: 'notifications.markAllRead',
       }}
-      band={<OfflineBand stale={stale} inFront={opened} />}
+      band={
+        <OfflineBandBounds onBounds={bandGuard.onBounds}>
+          <OfflineBand stale={stale} inFront={opened} />
+        </OfflineBandBounds>
+      }
+      bandGuard={bandGuard.layer}
       testID={where.kind === 'screen' ? 'notifications.screen' : 'notifications.popover'}
     >
       {body}

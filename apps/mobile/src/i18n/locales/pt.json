@@ -5430,6 +5430,10 @@
     "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos."
   },
+  "jobs": {
+    "range": "{{start}} a {{end}}",
+    "moment": "{{day}}, {{time}}"
+  },
   "staffRoster": {
     "roster": "Lista da equipa",
     "people_one": "{{count, number}} pessoa",
