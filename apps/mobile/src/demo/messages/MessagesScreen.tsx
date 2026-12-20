@@ -122,7 +122,7 @@ import {
   settled,
   stoppingOf,
 } from './StopWriting.ts';
-import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
+import { guestOf, matchFeedOf, nameOf, readsOnly, stillSeeded } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
 import { HoldTop, useHeldStream } from './HoldTop.tsx';
@@ -232,7 +232,8 @@ export function MessagesScreen({
   const wide = !phone;
   const sheetSettled = useSheetSettles(phone);
   const [matchSeeded, setMatchSeeded] = useState(m.matching);
-  if (matchSeeded && !m.matching) setMatchSeeded(false);
+  const seededNow = stillSeeded(matchSeeded, m.matching);
+  if (seededNow !== matchSeeded) setMatchSeeded(seededNow);
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const toHeadRef = useRef<(() => void) | null>(null);
