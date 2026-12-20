@@ -301,6 +301,12 @@ describe('Move on the run of show (sc-3894)', () => {
       ).toEqual(['Speeches → First dance']);
     });
 
+    it('does not flag it under Speeches when a no-length item directly ahead of First dance moves away', () => {
+      const schedule = late([item('Sparklers', '20:20', null)]);
+
+      expect(flagged(schedule, 'Sparklers', { kind: 'end' })).toEqual([]);
+    });
+
     it('does not flag it when the move makes it shorter', () => {
       const schedule: Schedule = {
         ...late([]),

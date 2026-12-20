@@ -182,7 +182,7 @@ export function movedTrack(
   return moveTrack(withChanges([...rest.slice(0, to), moved, ...rest.slice(to)], changes), id);
 }
 
-/** The fixed-time collisions the move brings or makes longer; one the track already has, no longer after the move, is left to the run view. */
+/** The fixed-time collisions the move brings or makes longer, by fixed item and overrun: one no longer than the track already has is left to the run view, whichever item now runs into it. */
 export function moveCollisions(
   schedule: Schedule,
   id: string,
@@ -194,13 +194,7 @@ export function moveCollisions(
   const already = collisionsOf(moveTrack(schedule.items, id));
 
   return collisionsOf(movedTrack(schedule.items, id, place, changes)).filter(
-    (one) =>
-      !already.some(
-        (was) =>
-          was.before.id === one.before.id &&
-          was.fixed.id === one.fixed.id &&
-          was.overrun >= one.overrun,
-      ),
+    (one) => !already.some((was) => was.fixed.id === one.fixed.id && was.overrun >= one.overrun),
   );
 }
 
