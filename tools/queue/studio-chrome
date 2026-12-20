@@ -111,10 +111,10 @@ def start(port):
     with log.open("w") as out:
         process = subprocess.Popen(
             [SANDBOX_EXEC, "-p", confinement(data, temp, bundle),
-             str(bundle / "Contents" / "MacOS" / "Google Chrome"), "--headless", "--no-sandbox", f"--remote-debugging-port={port}",
-             "--remote-debugging-address=127.0.0.1", f"--user-data-dir={data}",
-             "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio",
-             "about:blank"],
+             str(bundle / "Contents" / "MacOS" / "Google Chrome"), "--headless", "--no-sandbox",
+             f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",
+             f"--user-data-dir={data}", "--no-first-run", "--use-mock-keychain",
+             "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", "about:blank"],
             stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True,
             env=chrome_environment(temp))
     (folder / "pid").write_text(f"{process.pid}\n")

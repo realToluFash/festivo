@@ -100,6 +100,7 @@ class Start(unittest.TestCase):
         self.assertEqual(argv[2], studio_chrome.confinement(data, TEMP, BUNDLE))
         self.assertEqual(argv[3], f"{BUNDLE}/Contents/MacOS/Google Chrome")
         self.assertIn("--remote-debugging-address=127.0.0.1", argv)
+        self.assertIn("--use-mock-keychain", argv)
         self.assertIn("--remote-debugging-port=18791", argv)
         self.assertIn(f"--user-data-dir={data}", argv)
         self.assertEqual(argv[-1], "about:blank")
