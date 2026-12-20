@@ -20,6 +20,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { api } from './api.ts';
 import { registerAppPush } from './appPush.ts';
+import { forgetEventsRead } from './eventsRead.ts';
 import { dropHeldScreen, dropUncheckedScreen } from './heldScreen.ts';
 import { currentLocale } from './i18n/index.ts';
 import { forgetConversations } from './kit/assistantStore.ts';
@@ -62,6 +63,9 @@ let ended = false;
 const listeners = new Set<() => void>();
 
 function set(next: SignedIn): void {
+  if (state.account?.id !== next.account?.id || state.organisation?.id !== next.organisation?.id) {
+    forgetEventsRead();
+  }
   state = next;
   for (const listener of listeners) listener();
 }

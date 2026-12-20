@@ -55,9 +55,9 @@ describe("Events' two tiles (sc-23284)", () => {
     );
   });
 
-  it('forget the chosen tile on Switch organisation', () => {
+  it('keeps the chosen tile inside the organisation-scoped screen', () => {
     expect(screen).toMatch(
-      /const tile = chosenTile\.in === organisationId \? chosenTile : \{ in: organisationId, tile: null \};/u,
+      /<EventsForOrganisation\s+key=\{read\.key\}[\s\S]*?function EventsForOrganisation[\s\S]*?const \[tile, setTile\] = useState<GuestTile \| null>\(null\);/u,
     );
   });
 

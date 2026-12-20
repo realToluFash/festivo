@@ -23,6 +23,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../i18n/index.ts';
+import type { HomeLoad } from '../eventsRead.ts';
 import { summaryWords } from '../kit/eventsHome.ts';
 import {
   type CardStep,
@@ -56,14 +57,6 @@ import {
 import { EventsResults } from './EventsSearch.tsx';
 import { Notice } from './Notice.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
-
-export interface HomeLoad {
-  unfinished: ListedEvent[];
-  past: ListedEvent[];
-  pastTotal: number;
-  pastPages: number;
-  at: Date;
-}
 
 /** Each tab's events as Events draws them: Upcoming holds what is happening now first (sc-22103). */
 function useEventsHome(load: HomeLoad) {
