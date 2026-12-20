@@ -5152,6 +5152,7 @@
     "shift": "{{start}} to {{end}}",
     "more": "{{shift}} +{{count, number}} more",
     "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "rowBriefingStatuses": "Link: {{link}}. Briefing: {{briefing}}",
     "cantMakeIt": "Can’t make it",
     "cantMakeItName": "{{name}}, Can’t make it",
     "cantMakeItLine": "Can’t make their {{job}} shift, {{start}} to {{end}}."
