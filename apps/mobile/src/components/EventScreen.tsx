@@ -708,6 +708,7 @@ export function EventScreen({
               outside: outside == null ? undefined : { id: outside.id, role: outside.role },
               hidden: hiddenAreas.length === 0 ? undefined : hiddenAreas,
               bare,
+              underTabs: phone && messages,
             }
           : undefined
       }

@@ -93,6 +93,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api.ts';
 import { ConversationListRow } from './ConversationListRow.tsx';
 import { conversationScrollsWhole } from './conversationScrollRules.ts';
+import { listEndRoom } from './listEndRoom.ts';
 import { PersonConversation } from './PersonConversation.tsx';
 import {
   MessagesStopNotice,
@@ -253,6 +254,7 @@ import { actionsUnder } from '../../layout/titleFit.ts';
 import { titleSize as drawnSize } from '../../layout/textSize.ts';
 import { useEdgeSwipeBack } from '../useEdgeSwipeBack.ts';
 import { useSystemBack } from '../useSystemBack.ts';
+import { useUnderTabs } from '../underTabs.ts';
 import {
   type FieldWords,
   MiniComposer,
@@ -642,6 +644,8 @@ export function EventMessages({
   const [navBottom, setNavBottom] = useState<number | null>(null);
   const bodyTop = useContext(BodyTop);
   const insets = useSafeAreaInsets();
+  const underTabs = useUnderTabs();
+  const [pinnedHeight, setPinnedHeight] = useState(0);
   const inFront = useContext(ReadsAloud);
   const [failedId, setFailedId] = useState<string | null>(null);
   const [sent, setSent] = useState<SentDraft | null>(null);
@@ -930,6 +934,7 @@ export function EventMessages({
     open?.kind === 'message' && draft?.follows?.id === openId && followRecipients !== 0;
   const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
   const followToFolded = phone && followCheck != null;
+  const pinsComposer = !composerInList && !followToFolded;
   const followIds =
     open?.kind === 'message'
       ? (openConversation?.messages.slice(1) ?? []).map((one) => one.id).join(' ')
@@ -3219,7 +3224,12 @@ export function EventMessages({
 
   if (!reads || list.kind === 'forbidden')
     return (
-      <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+      <Screen
+        edges={bodyEdges(kind)}
+        scroll={false}
+        contentStyle={styles.bare}
+        style={{ paddingBottom: underTabs > 0 ? underTabs + tokens.spaceMd : 0 }}
+      >
         <View style={styles.bellRow}>
           <BellRow />
         </View>
@@ -4328,20 +4338,34 @@ export function EventMessages({
         {insertMenu}
         {whenItGoes}
         {page != null && !pushedOpen ? (
-          page
+          <View style={[styles.fill, { paddingBottom: underTabs + tokens.spaceMd }]}>{page}</View>
         ) : (
           <View
             style={styles.fill}
             accessibilityElementsHidden={pushedOpen}
             importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}
           >
-            <ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.phoneList,
+                { paddingBottom: listEndRoom(underTabs, pinsComposer ? pinnedHeight : null) },
+              ]}
+            >
               {listColumn}
               {composerInList && !followToFolded && (
                 <View style={styles.composerInList}>{mini}</View>
               )}
             </ScrollView>
-            {!composerInList && !followToFolded && <View style={styles.phoneFoot}>{mini}</View>}
+            {pinsComposer && (
+              <View
+                style={[styles.phoneFoot, { bottom: underTabs + tokens.spaceXl }]}
+                onLayout={(event) => setPinnedHeight(event.nativeEvent.layout.height)}
+                testID="messages.composer.pinned"
+              >
+                {mini}
+              </View>
+            )}
           </View>
         )}
         {pushedOpen ? (
@@ -5230,8 +5254,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
   },
   refusalBody: { textAlign: 'center', maxWidth: 420 },
-  phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14, paddingBottom: tokens.space3xl },
-  phoneFoot: { paddingHorizontal: 14 },
+  phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
+  phoneFoot: { position: 'absolute', left: 14, right: 14 },
   composerInList: {
     marginHorizontal: 14 - tokens.spaceXxl,
     marginTop: tokens.spaceLg,

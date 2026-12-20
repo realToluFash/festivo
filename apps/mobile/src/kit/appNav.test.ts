@@ -249,7 +249,7 @@ describe('A screen whose top scrolls places it, and the band is gone (sc-39471)'
 
   it('leaves the body its foot room while a paused or overdue screen stands in for the list', () => {
     expect(source(join(SRC, 'components', 'AppFrame.tsx'))).toMatch(
-      /const underTabs =\s*floatingTabs && listUnderTabs && standIn == null \?/u,
+      /const underTabs =\s*\(\(floatingTabs && listUnderTabs\) \|\| \(eventTabs && inEvent\?\.underTabs === true\)\) &&\s*standIn == null\s*\?/u,
     );
   });
 
