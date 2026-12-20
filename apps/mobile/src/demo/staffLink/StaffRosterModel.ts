@@ -7,7 +7,7 @@ export interface OnRoster {
   station: string | null;
   /** Their first shift's times; the product sorts on sc-3908's full start. */
   shift: string | null;
-  /** sc-3908: their other shifts, each with its weekday, read as "+{n} more" after the first. */
+  /** sc-3908: their other shifts, read as "+{n} more" after the first. */
   more?: readonly string[];
   mobile: string | null;
   status: LinkStatus;
@@ -123,10 +123,19 @@ export function sampleRoster(): OnRoster[] {
 
 const DAY_TURNS = 6 * 60;
 
-/** Minutes from 06:00, so a start after midnight sorts last. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Minutes from 06:00, so a start after midnight sorts last; a start that names its day ("Sat 17 Oct, 16:00", sc-197123) sorts by it, as the web Roster's. */
 function startOf(person: OnRoster): number | null {
   const clock = person.shift?.split(' to ')[0];
   if (clock == null) return null;
+  const dated = /^\S+ (\d{1,2}) (\S+), (\d{2}):(\d{2})$/u.exec(clock);
+  if (dated != null)
+    return (
+      Date.UTC(2026, MONTHS.indexOf(dated[2] ?? ''), Number(dated[1])) / 60_000 +
+      Number(dated[3]) * 60 +
+      Number(dated[4])
+    );
   const [h = 0, m = 0] = clock.split(':').map(Number);
 
   return (h * 60 + m - DAY_TURNS + 24 * 60) % (24 * 60);

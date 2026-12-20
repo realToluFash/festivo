@@ -35,6 +35,16 @@ describe('the event’s Staff in the app (sc-77903)', () => {
     expect(names.at(-1)).toBe('Chinedu Eze');
   });
 
+  it('sorts a start that names its day by that day, an overnight start after the evening (sc-197123)', () => {
+    const at = (id: string, shift: string) => ({ ...sampleRoster()[0]!, id, name: id, shift });
+    const ids = rosterOrder([
+      at('sun', 'Sun 18 Oct, 12:00 to 18:00'),
+      at('late', 'Sat 17 Oct, 22:00 to Sun 18 Oct, 02:00'),
+      at('early', 'Sat 17 Oct, 15:00 to 23:00'),
+    ]).map((one) => one.id);
+    expect(ids).toEqual(['early', 'late', 'sun']);
+  });
+
   it('reads a person with no number as Add a mobile number, and everyone after the erasure as removed', () => {
     const ada = sampleRoster().find((one) => one.id === 'ada');
     const kunle = sampleRoster().find((one) => one.id === 'kunle');

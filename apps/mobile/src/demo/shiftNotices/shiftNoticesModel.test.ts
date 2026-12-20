@@ -79,8 +79,25 @@ describe('the roster’s Briefing lines', () => {
       return rowLine(found);
     };
 
-    expect(row('dayo')).toBe('Floor lead · Floor · Saturday 15:00 to 23:00 +1 more');
+    expect(row('dayo')).toBe('Floor lead · Floor · Sat 17 Oct, 15:00 to 23:00 +1 more');
     expect(row('yusuf')).toMatch(/Not on a shift yet$/);
+  });
+
+  it('names each day over 24 hours, and the end’s only across midnight (sc-197123)', () => {
+    const line = (state: Parameters<typeof shiftStart>[0], id: string) =>
+      shiftStart(state).people.find((one) => one.id === id)?.shift;
+
+    expect(line('several_shifts', 'tope')).toBe('Sat 17 Oct, 17:00 to 23:00');
+    expect(line('several_shifts', 'kelechi')).toBe('Sat 17 Oct, 18:00 to Sun 18 Oct, 01:00');
+    expect(line('short_span', 'kelechi')).toBe('22:00 to 02:00');
+    expect(line('span_grows', 'kelechi')).toBe('22:00 to 02:00');
+    expect(shiftStart('span_grows').later?.people.find((one) => one.id === 'kelechi')?.shift).toBe(
+      'Sat 17 Oct, 22:00 to Sun 18 Oct, 02:00',
+    );
+    expect(line('span_shrinks', 'tope')).toBe('Sat 17 Oct, 17:00 to 23:00');
+    expect(shiftStart('span_shrinks').later?.people.find((one) => one.id === 'tope')?.shift).toBe(
+      '17:00 to 23:00',
+    );
   });
 
   it('reminds nobody left with no shift', () => {

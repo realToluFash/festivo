@@ -131,6 +131,20 @@ export function StaffRoster({
     reread();
   }, [reread]);
 
+  const [later] = useState(() => (shift == null ? null : shiftStart(shift).later));
+  const [moved, setMoved] = useState(false);
+
+  useEffect(() => {
+    if (later == null || moved || phase !== 'ready') return undefined;
+    const timer = setTimeout(() => setMoved(true), LIVE_MS);
+    return () => clearTimeout(timer);
+  }, [later, moved, phase]);
+
+  const timesOf = (person: OnRoster): OnRoster => {
+    const now = moved ? later?.people.find((one) => one.id === person.id) : undefined;
+    return now == null ? person : { ...person, shift: now.shift, more: now.more ?? [] };
+  };
+
   useEffect(() => {
     if (state !== 'live' || phase !== 'ready') return undefined;
     const timer = setTimeout(webChange, LIVE_MS);
@@ -260,7 +274,7 @@ export function StaffRoster({
                           ? TW.stopped
                           : null;
             const word = note == null ? SHOWN_WORDS[shown] : `${SHOWN_WORDS[shown]} · ${note}`;
-            const line = rowLine(person);
+            const line = rowLine(timesOf(person));
             const briefed = brief?.row(person) ?? null;
             const named = briefed?.cant === true ? CM.chipName(person.name) : person.name;
 
@@ -373,6 +387,13 @@ export function StaffRoster({
           onPress={webChange}
           testID="staff.demo.web"
         />
+        {later != null && (
+          <SecondaryButton
+            label={later.change}
+            onPress={() => setMoved(true)}
+            testID="staff.demo.span"
+          />
+        )}
         <SecondaryButton
           label="The roster fails to load"
           onPress={() => setPhase('failed')}
@@ -407,6 +428,7 @@ export function StaffRoster({
             setPeople(state === 'empty' ? [] : rosterOrder(people));
             brief?.restart();
             notices?.restart();
+            setMoved(false);
             setLeft(again?.credits ?? BALANCE);
             setCredits(again?.credits ?? BALANCE);
             setChecking(again?.checking ?? false);
