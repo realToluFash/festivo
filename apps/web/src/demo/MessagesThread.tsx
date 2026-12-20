@@ -203,8 +203,8 @@ export function MiniComposer({
   thread: ConvoId;
   world?: World;
   follows?: number | undefined;
-  /** A sent change's audience and count, beside To and not a control (pm on #198276). */
-  locked?: string | undefined;
+  /** A sent change's audience and count, beside To and not a control (pm on #198276), and those among them it could not tell. */
+  locked?: { words: string; cannot: number } | undefined;
 }) {
   const { act, focus, inbox, whyOff: closed, to: event } = useInbox();
   const nobody = follows === 0;
@@ -222,8 +222,10 @@ export function MiniComposer({
         seed: (inbox.draft?.seed ?? 0) + 1,
         openTo: toPick,
         follows,
-        ...(locked == null ? {} : { followTo: locked }),
-        ...(locked != null && follows != null ? { listed: follows } : {}),
+        ...(locked == null ? {} : { followTo: locked.words }),
+        ...(locked != null && follows != null
+          ? { listed: follows, followCannot: Math.min(follows, locked.cannot) }
+          : {}),
         ...(thread === 'parking' && inbox.parkingGone != null
           ? { listed: parkingLeft(inbox) }
           : {}),
@@ -245,7 +247,7 @@ export function MiniComposer({
           {MW.noFollowUpRecipients}
         </p>
       )}
-      {locked != null && <LockedTo words={locked} />}
+      {locked != null && <LockedTo words={locked.words} />}
       {follows == null && (
         <div className="mg-mini-to">
           <span>{MW.to}</span>
@@ -1102,7 +1104,14 @@ function ManyThread({
           thread={id}
           world={world}
           follows={follows}
-          locked={change == null ? undefined : changeFollowChip(change, follows ?? 0)}
+          locked={
+            change == null
+              ? undefined
+              : {
+                  words: changeFollowChip(change, follows ?? 0),
+                  cannot: change.count - change.reached,
+                }
+          }
         />
       )}
     </div>

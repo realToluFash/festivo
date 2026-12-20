@@ -29,7 +29,7 @@ import {
   MW,
   blank,
   channelWord,
-  checkOf,
+  followCheckOf,
   countOf,
   dayWords,
   notSentWords,
@@ -772,8 +772,7 @@ export function CheckCard({
   onGo?: () => void;
 }) {
   const { inbox, act, focus, to } = useInbox();
-  const all = checkOf(draft.to, draft.ticks, to.book.groups, draft.hour);
-  const counted = draft.listed == null ? all : { ...all, count: draft.listed };
+  const counted = followCheckOf(draft, to.book.groups);
   const check = inbox.balance === 0 ? waitsCheckOf(counted, draft.to, draft.ticks) : counted;
   const waits = inbox.balance === 0 ? waitsOf(check, draft.ticks) : null;
   const sentenceId = useId();
