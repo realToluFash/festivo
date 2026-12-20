@@ -70,6 +70,13 @@ describe('Tell guests? in the app (sc-4330)', () => {
     );
   });
 
+  it('puts the planned email address hint after the language hint', () => {
+    expect(sheet).toContain('emailAddsAddress={shown?.emailAddsAddress === true}');
+    expect(message).toMatch(
+      /quiet\(t\('tellGuests\.eachLanguage'\)\)\}\s*\{emailAddsAddress === true && quiet\(t\('tellGuests\.emailAddsAddress'\)\)\}/u,
+    );
+  });
+
   it('draws the uses and balance in separate text elements and omits a held balance', () => {
     expect(sheet).toContain('<TellCost figures={shown} />');
     expect(cost).toContain('tellCreditLines(figures, channels)');

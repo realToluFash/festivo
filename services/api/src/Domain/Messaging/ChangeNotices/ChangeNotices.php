@@ -44,7 +44,16 @@ final readonly class ChangeNotices
     /** @return array{items: list<array{kind: string, guests: int, line: string, name?: string}>, guests: int, name: ?string} */
     public function untold(Event $event, string $locale, ?string $kind = null, ?string $guestId = null, ?string $noticeId = null): array
     {
-        $byGuest = $this->untoldChanges->byGuest($event, $kind, $guestId, $noticeId);
+        return $this->preview($event, $locale, $this->untoldChanges->byGuest($event, $kind, $guestId, $noticeId));
+    }
+
+    /**
+     * @param array<string, list<ChangeLine>> $byGuest
+     *
+     * @return array{items: list<array{kind: string, guests: int, line: string, name?: string}>, guests: int, name: ?string}
+     */
+    private function preview(Event $event, string $locale, array $byGuest): array
+    {
         $first = [];
 
         foreach ($byGuest as $lines) {
@@ -60,12 +69,30 @@ final readonly class ChangeNotices
         ];
     }
 
-    /** @return ?GuestMessagePlan null when every change has been told */
-    public function check(Event $event, ?string $kind = null, ?string $guestId = null, ?string $noticeId = null): ?GuestMessagePlan
+    /** @return ?array{plan: GuestMessagePlan, preview: array{items: list<array{kind: string, guests: int, line: string, name?: string}>, guests: int, name: ?string}, emailAddsAddress: bool} */
+    public function check(Event $event, string $locale, ?string $kind = null, ?string $guestId = null, ?string $noticeId = null): ?array
     {
         $byGuest = $this->untoldChanges->byGuest($event, $kind, $guestId, $noticeId);
 
-        return [] === $byGuest ? null : $this->guestMessageSender->check($event, GuestMessage::CHOSEN, Vec\keys($byGuest), channels: self::CHANNELS, kind: GuestMessageKind::Change, atOnce: ChangeLine::atOnce($byGuest, $event, $this->clock->now()), changeLines: $byGuest);
+        if ([] === $byGuest) {
+            return null;
+        }
+
+        $plan = $this->guestMessageSender->check($event, GuestMessage::CHOSEN, Vec\keys($byGuest), channels: self::CHANNELS, kind: GuestMessageKind::Change, atOnce: ChangeLine::atOnce($byGuest, $event, $this->clock->now()), changeLines: $byGuest);
+        $emailAddsAddress = false;
+
+        foreach ($plan->emails() as $email) {
+            if ($email->isQueued() && null !== $this->changeNoticeWording->newAddress($byGuest[$email->recipientId->toRfc4122()] ?? [])) {
+                $emailAddsAddress = true;
+                break;
+            }
+        }
+
+        return [
+            'plan' => $plan,
+            'preview' => $this->preview($event, $locale, $byGuest),
+            'emailAddsAddress' => $emailAddsAddress,
+        ];
     }
 
     /**

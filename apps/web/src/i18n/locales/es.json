@@ -13037,6 +13037,7 @@
     "whoPaused": "Quienes recibieron el aviso de pausa.",
     "whoTables": "Invitados que asistirán y tienen mesa asignada.",
     "whoMenu": "Invitados que deben volver a elegir.",
+    "emailAddsAddress": "The email adds the new address, with Open in maps.",
     "ownTable": "Debajo del mensaje, cada invitado verá su mesa.",
     "sentBy": "Canales de envío",
     "chipEmail": "Correo · {{count, number}}",

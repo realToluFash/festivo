@@ -339,7 +339,7 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
-function TellMessage({ figures }: { figures: Pick<UntoldChanges, 'items' | 'guests'> | null }) {
+function TellMessage({ figures }: { figures: Figures | null }) {
   const { t } = useTranslation();
 
   return (
@@ -351,6 +351,9 @@ function TellMessage({ figures }: { figures: Pick<UntoldChanges, 'items' | 'gues
         <ChangeMessageLines figures={figures} />
       )}
       <p className="mg-tell-hint">{t('tellGuests.eachLanguage')}</p>
+      {figures?.emailAddsAddress === true && (
+        <p className="mg-tell-hint">{t('tellGuests.emailAddsAddress')}</p>
+      )}
       {figures?.items.some(({ kind }) => kind === 'tables') === true && (
         <p className="mg-tell-hint">{t('tellGuests.ownTable')}</p>
       )}
