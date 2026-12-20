@@ -36,8 +36,10 @@ WAIT_SLICE_SECONDS = 0.25
 
 
 def shortcut_host(url):
-    host = urllib.parse.urlsplit(url).hostname or ""
-    return host == "shortcut.com" or host.endswith(".shortcut.com")
+    """Whether the token may go to `url`: Shortcut's own host, over https only."""
+    parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
+    return parts.scheme == "https" and (host == "shortcut.com" or host.endswith(".shortcut.com"))
 
 
 class TokenStaysWithShortcut(urllib.request.HTTPRedirectHandler):
@@ -210,8 +212,7 @@ class Shortcut:
         """A story file's bytes. Its url answers only with the token, which goes to no host
         but Shortcut's."""
         if not shortcut_host(url):
-            raise ShortcutError(f"a story file is served by Shortcut, not "
-                                f"{urllib.parse.urlsplit(url).hostname or url}")
+            raise ShortcutError(f"a story file is served by Shortcut over https, not {url}")
         request = urllib.request.Request(url, headers={"Shortcut-Token": self.token})
         try:
             with FILES.open(request, timeout=self.time_left("download")) as answer:
