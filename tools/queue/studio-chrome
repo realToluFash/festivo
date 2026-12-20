@@ -1,4 +1,4 @@
-#!/usr/bin/env -S python3 -I
+#!/usr/bin/python3 -I
 """The headless Chrome the studio captures and renders with, listening on 127.0.0.1 for a
 script to drive over the DevTools protocol (Playwright's `connectOverCDP`).
 
@@ -6,7 +6,7 @@ Codex's macOS sandbox stops Chrome from starting, so this one command is granted
 (ask #197377 on sc-4992). It takes no Chrome flag, path or environment variable, since a Chrome
 flag such as --renderer-cmd-prefix runs any program. Whoever drives Chrome over the protocol
 drives it fully, so Chrome runs in a sandbox of the launcher's own that refuses every write
-but its profile's and the temporary folders': a download or a saved file cannot land in the
+but its profile's and the user's temporary folder's: a download or a saved file cannot land in the
 home folder. Chrome's own sandbox cannot start inside another, hence --no-sandbox. Install it
 where no worker writes: `install -m 755 tools/queue/studio-chrome ~/.local/bin/`."""
 
@@ -30,7 +30,7 @@ PROFILES = pathlib.Path("~/Library/Caches/soirely-studio-chrome").expanduser()
 DEFAULT_PORT = 18790
 START_SECONDS = 20
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
-KEPT = ("HOME", "USER", "LOGNAME", "TMPDIR", "LANG")
+KEPT = ("HOME", "USER", "LOGNAME", "LANG")
 
 
 def port_number(text):
@@ -61,21 +61,31 @@ def profile(port):
     return PROFILES / str(port)
 
 
-def confinement(data):
+def user_temp():
+    """The user's temporary folder as the system names it, never the caller's TMPDIR."""
+    named = subprocess.run(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True,
+                           text=True).stdout.strip()
+    if not named:
+        raise SystemExit("studio-chrome: the system names no temporary folder for this user")
+    return pathlib.Path(named).resolve()
+
+
+def confinement(data, temp):
     """The sandbox profile Chrome runs in: it reads and connects as it likes, and writes only
-    its profile, the per-user temporary folders and devices."""
-    if any(mark in str(data) for mark in '"\\'):
-        raise SystemExit(f"studio-chrome: a profile path with a quote or a backslash: {data}")
+    its profile, the user's temporary folder and devices."""
+    for path in (data, temp):
+        if any(mark in str(path) for mark in '"\\'):
+            raise SystemExit(f"studio-chrome: a path with a quote or a backslash: {path}")
     return ("(version 1)(allow default)(deny file-write*)"
-            f'(allow file-write* (subpath "{data}") (subpath "/private/var/folders")'
+            f'(allow file-write* (subpath "{data}") (subpath "{temp}")'
             ' (regex #"^/dev/"))')
 
 
-def chrome_environment():
+def chrome_environment(temp):
     """What Chrome inherits: none of the caller's variables but these, so no DYLD_ or other
     variable set by the caller reaches a process outside Codex's sandbox."""
     kept = {key: os.environ[key] for key in KEPT if key in os.environ}
-    return {**kept, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
+    return {**kept, "TMPDIR": f"{temp}/", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
 
 
 def start(port):
@@ -95,16 +105,17 @@ def start(port):
     folder = profile(port)
     data = (folder / "data").resolve()
     data.mkdir(parents=True, exist_ok=True)
+    temp = user_temp()
     log = folder / "chrome.log"
     with log.open("w") as out:
         process = subprocess.Popen(
-            [SANDBOX_EXEC, "-p", confinement(data),
+            [SANDBOX_EXEC, "-p", confinement(data, temp),
              chrome, "--headless", "--no-sandbox", f"--remote-debugging-port={port}",
              "--remote-debugging-address=127.0.0.1", f"--user-data-dir={data}",
              "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio",
              "about:blank"],
             stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True,
-            env=chrome_environment())
+            env=chrome_environment(temp))
     (folder / "pid").write_text(f"{process.pid}\n")
     deadline = time.monotonic() + START_SECONDS
     while time.monotonic() < deadline:
