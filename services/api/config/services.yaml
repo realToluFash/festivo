@@ -416,6 +416,7 @@ when@dev:
         App\Domain\Organisation\FixtureMembershipDirectory:
             autowire: true
             arguments:
+                $real: '@App\Domain\Organisation\MembershipDirectory'
                 $added:
                     19241004-0000-4000-8000-000000000001:
                         19241001-0000-4000-8000-000000000001: [messages.manage]
