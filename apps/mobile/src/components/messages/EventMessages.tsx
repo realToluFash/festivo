@@ -93,7 +93,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api.ts';
 import { ConversationListRow } from './ConversationListRow.tsx';
 import { conversationScrollsWhole } from './conversationScrollRules.ts';
-import { useKeptEnd } from './keptEnd.ts';
 import { listEndRoom } from './listEndRoom.ts';
 import { PersonConversation } from './PersonConversation.tsx';
 import {
@@ -227,6 +226,7 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { OfflineBandBounds, useOfflineBandGuard } from '../OfflineBandGuard.tsx';
+import { HeldAbove, HoldsAbove, useBandHold } from '../OfflineScrollHold.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
@@ -649,7 +649,7 @@ export function EventMessages({
   const underTabs = useUnderTabs();
   const [pinnedHeight, setPinnedHeight] = useState(0);
   const listScroll = useRef<ScrollViewInstance>(null);
-  const keptEnd = useKeptEnd(listScroll);
+  const listHold = useBandHold(listScroll);
   const inFront = useContext(ReadsAloud);
   const conversationGuard = useOfflineBandGuard(offline != null, {
     enabled: inFront && phone && open?.kind === 'message',
@@ -3080,9 +3080,13 @@ export function EventMessages({
       ) : (
         titleRow
       )}
-      {phone && creditsBanners}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
-      {phone && notice}
+      {phone && (
+        <HeldAbove style={styles.heldAbove}>
+          {credits.shown.length > 0 && <View style={styles.aboveRows}>{creditsBanners}</View>}
+          {notice != null && <View style={styles.aboveRows}>{notice}</View>}
+        </HeldAbove>
+      )}
       {untold}
       <View style={styles.bleed}>
         <RowList
@@ -4362,9 +4366,10 @@ export function EventMessages({
                 { paddingBottom: listEndRoom(underTabs, pinsComposer ? pinnedHeight : null) },
               ]}
               ref={listScroll}
-              {...keptEnd}
+              onScroll={listHold.onScroll}
+              scrollEventThrottle={16}
             >
-              {listColumn}
+              <HoldsAbove value={listHold.onAbove}>{listColumn}</HoldsAbove>
               {composerInList && !followToFolded && (
                 <View style={styles.composerInList}>{mini}</View>
               )}
@@ -5229,6 +5234,8 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },
   bare: { padding: 0, gap: 0 },
+  heldAbove: { marginTop: -tokens.spaceLg },
+  aboveRows: { marginTop: tokens.spaceLg },
   list: { gap: tokens.spaceLg },
   titleRow: {
     minHeight: tokens.sizeHit,
