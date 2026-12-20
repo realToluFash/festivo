@@ -205,10 +205,7 @@ final class ContractTest extends ApiTestCase
         ?int $discount,
         ?string $ineligible,
     ): void {
-        if ('2027-05-16' !== $cutoff) {
-            self::getContainer()->set(FoundingOffer::class, new FoundingOffer($cutoff));
-        }
-
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer($cutoff));
         $answer = $this->as($this->staff, 'GET', $this->contractFormPath() . '?startsOn=' . $starts . '&endsOn=' . $ends);
         self::assertSame(200, $this->statusCode(), Json\encode($answer));
         self::assertSame([
@@ -224,6 +221,7 @@ final class ContractTest extends ApiTestCase
     #[TestWith(['2028-05-15', 199000, 119400])]
     public function staffCanRecordAFirstGbContractAtTheQuotedFoundingPrice(string $ends, int $base, int $introductory): void
     {
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer('2027-05-16'));
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'London Events', 'GB', 'Europe/London');
         $sent = $this->paddle(...self::issued('txn_1', (string) $introductory, 'GBP'));
 

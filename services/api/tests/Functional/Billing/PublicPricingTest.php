@@ -58,6 +58,7 @@ final class PublicPricingTest extends ApiTestCase
 
         self::mockTime(new DateTimeImmutable('2027-01-31T09:00:00Z'));
         $this->client->disableReboot();
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer('2027-05-16'));
         Type\instance_of(CacheItemPoolInterface::class)->coerce(self::getContainer()->get('cache.tax_previews'))->clear();
         $http = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
             self::assertSame('POST /transactions/preview', $method . ' ' . Str\strip_prefix($url, 'https://paddle.test'));
