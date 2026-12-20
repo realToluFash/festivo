@@ -25,13 +25,14 @@ import {
   PRICES_WAIT_MS,
   SUPPORT,
   TAX_ADDED_IN,
+  browserPricingCountry,
   countryName,
+  isEnterpriseContract,
   lastStartWords,
-  offerEndsAt,
-  startCountry,
   talkHref,
 } from './pricing.ts';
 import { EnterpriseOfferBlock } from './EnterpriseOfferBlock.tsx';
+import { useActiveOffer } from './useActiveOffer.ts';
 import './pricing.css';
 import './pricingCountry.css';
 
@@ -45,9 +46,7 @@ type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ok'; pricing: Pu
 /** /pricing (sc-131639): the two plans in the visitor's country's currency, for somebody with no account. */
 export function Pricing() {
   const { t } = useTranslation();
-  const [country, setCountry] = useState(() =>
-    startCountry(navigator.languages.length > 0 ? navigator.languages : [navigator.language]),
-  );
+  const [country, setCountry] = useState(browserPricingCountry);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [features, setFeatures] = useState<readonly string[]>(PLAN_FEATURE_ORDER);
   const [loadingOffer, setLoadingOffer] = useState<FoundingOffer | null>(null);
@@ -146,32 +145,6 @@ export function Pricing() {
       </div>
     </AuthPage>
   );
-}
-
-function useActiveOffer(offer: FoundingOffer | null): FoundingOffer | null {
-  const [expired, setExpired] = useState<string>();
-  useEffect(() => {
-    if (offer == null) return;
-    let timer: number;
-    const check = () => {
-      window.clearTimeout(timer);
-      const remaining = offerEndsAt(offer) - Date.now();
-      if (remaining <= 0) {
-        setExpired(offer.lastStart);
-      } else {
-        timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
-      }
-    };
-
-    check();
-    document.addEventListener('visibilitychange', check);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', check);
-    };
-  }, [offer]);
-
-  return offer != null && offer.lastStart !== expired ? offer : null;
 }
 
 function Written({
@@ -322,7 +295,7 @@ function Plan({
   const id = useId();
   const locale = dateLocale();
   const contract = plan.sales === 'contract';
-  const enterprise = plan.plan === 'enterprise' && contract;
+  const enterprise = isEnterpriseContract(plan);
   const offer = enterprise ? activeOffer : null;
   const country = countryName(pricing.country, currentLocale());
   const price = plan.price;

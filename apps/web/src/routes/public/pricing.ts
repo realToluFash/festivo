@@ -1,4 +1,4 @@
-import type { FoundingOffer, TaxName } from '@soirely/api-client';
+import type { FoundingOffer, PricedPlan, TaxName } from '@soirely/api-client';
 import { COUNTRY_CODES, countryChoices } from '@soirely/domain';
 
 export const SUPPORT = 'support@soirely.com';
@@ -25,6 +25,14 @@ export function startCountry(languages: readonly string[]): string {
   }
 
   return region != null && COUNTRY_CODES.includes(region) ? region : 'US';
+}
+
+export function browserPricingCountry(): string {
+  return startCountry(navigator.languages.length > 0 ? navigator.languages : [navigator.language]);
+}
+
+export function isEnterpriseContract(plan: PricedPlan): boolean {
+  return plan.plan === 'enterprise' && plan.sales === 'contract';
 }
 
 export function countryName(country: string, locale: string): string {

@@ -986,7 +986,11 @@ describe('The front page (sc-131639)', () => {
   it('has a Pricing link beside Sign in that opens /pricing', () => {
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
 
-    expect(screen.getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe('/pricing');
+    expect(
+      within(screen.getByRole('banner'))
+        .getByRole('link', { name: 'Pricing' })
+        .getAttribute('href'),
+    ).toBe('/pricing');
   });
 });
 
