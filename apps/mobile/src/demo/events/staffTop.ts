@@ -19,8 +19,8 @@ export const STAFF_TOP_BOARDS: readonly { title: string; what: string; href: str
     href: POPULATED,
   },
   {
-    title: 'Staff top · Assistant on its own row',
-    what: 'At 320 dp, or the largest text: Back and the bell, Assistant under them, both rows fixed. The full-size Staff title scrolls away with the roster',
+    title: 'Staff top · in French, Assistant on its own row',
+    what: 'At 320 dp with a large text size: ‹ Aperçu, or ‹ Retour where it does not fit, and the bell, Assistant under them, both rows fixed. The title reads Équipe in full and scrolls away with the roster; the sample event and roster stay in English',
     href: `${POPULATED}&lang=fr`,
   },
   {
