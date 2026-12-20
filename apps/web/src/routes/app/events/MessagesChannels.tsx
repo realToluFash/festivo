@@ -253,10 +253,12 @@ export function SmsWait({
   check,
   sms,
   whatsApp,
+  notice = false,
 }: {
   check: Pick<GuestMessageCheck, 'textsWaiting' | 'whatsAppWaiting' | 'peopleWaiting'>;
   sms: boolean;
   whatsApp: boolean;
+  notice?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -272,7 +274,7 @@ export function SmsWait({
   const time = morningTime();
 
   return (
-    <p className="mg-sms-wait">
+    <p className={notice ? 'mg-sms-wait mg-tell-wait' : 'mg-sms-wait'}>
       <Glyph name="clock" size={15} weight={2.2} />
       {t(`eventMessages.${key}`, { count, time })}
     </p>

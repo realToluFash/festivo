@@ -315,6 +315,21 @@ describe('Tell guests while Soirely has stopped the organisation’s messages (s
 });
 
 describe('Tell guests by SMS when credits run out', () => {
+  it('shows the held-text notice before quiet hours, with a decorative clock on both', async () => {
+    sheet(false, undefined, () =>
+      json({ ...FIGURES, toldByTexts: 3, textsHeld: 2, textsWaiting: 1, peopleWaiting: 1 }),
+    );
+
+    const held = await screen.findByText(
+      '2 texts will wait until you top up. Every email still goes.',
+    );
+    const quiet = screen.getByText('The text to 1 person waits until 09:00, their time.');
+
+    expect(held.nextElementSibling).toBe(quiet);
+    expect(held.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(quiet.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
+
   it.each([
     [1, 1, '1 text will wait until you top up. Every email still goes.'],
     [1, 10, '10 texts will wait until you top up. Every email still goes.'],
