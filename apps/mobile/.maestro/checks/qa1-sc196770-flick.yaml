@@ -18,9 +18,10 @@ appId: com.soirely.app
     start: 300, 190
     end: 300, 590
     duration: 100
-- assertVisible:
-    id: 'messages.match.search'
-    optional: true
+- extendedWaitUntil:
+    visible:
+      id: '(messages\.match\.search|messages\.conversation\.back)'
+    timeout: 5000
 - takeScreenshot: at-release
 - extendedWaitUntil:
     notVisible:

@@ -551,6 +551,14 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
   `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.
   `sc4235/_q1-out` is the Sign out they share.
+- **The `qa1-sc196770-*` flows are sc-196770's qa1 Change guest checks**, a hand run on the
+  Android release build (`com.soirely.app`), one at a time with
+  `node scripts/qa-env.mjs maestro <name> --android`, not a batch: `open` and `reader` launch
+  the app and sign in themselves. Run `open` (`EMAIL`, `PASSWORD`, `CHANGE`, the account
+  language's Change guest) first; it leaves Who is this? open on Alba's conversation. Then
+  `pick` (`QUERY`), or `close` (none), or `drag` and `flick` (`CHANGE`, `QUERY`), each from the
+  state `open` leaves, so run `open` again before the next. `reader` (`EMAIL`, `PASSWORD` of a
+  reader account) stands alone.
 - **`checks/sc4029-how-service-went` opens How service went from Overview's row.** `EVENT` is an
   event whose service has ended: End service on it, or its close has passed while service was on.
 - **On iOS, set a large text size only after the batch has signed in.** With
