@@ -1220,7 +1220,7 @@ export function ScrollColumn<Item>({
   const band = useContext(OfflineBandMeasure);
   const bandInset = band?.inset ?? 0;
   const anchorsRows = offlineAnchoredRows !== undefined;
-  const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0, band?.expected ?? false);
+  const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0);
   const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
   const restore = () => {
