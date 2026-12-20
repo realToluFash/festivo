@@ -4375,7 +4375,6 @@ const CHANGE_AUDIENCES: Partial<Record<TellKind, { to: string; chip: string }>> 
 
 const INVITED_AUDIENCE = { to: MW.changeToInvited, chip: MW.chipInvited };
 
-/** One guest by name, each kind its own, a send for different guests says so. */
 export function changeAudienceOf(changes: readonly Told[]): { to: string; chip: string } {
   const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
   const names = [...new Set(changes.map((told) => told.name))];
