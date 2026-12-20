@@ -321,4 +321,41 @@ describe('the collisions a move previews (pm, 20 Dec)', () => {
       collisions: [{ before: 'Speeches', fixed: 'First dance', at: h(20, 30) }],
     });
   });
+
+  it('leaves out an overrun as long as before when another item now precedes the fixed one', () => {
+    const track = (): Slot[] => [
+      slot('Dinner', h(19), 60),
+      slot('Speeches', h(20), 45),
+      slot('Toast', h(20, 30), null),
+      slot('First dance', h(20, 30), 15, { fixed: true }),
+      slot('Cake', h(20, 45), 15),
+    ];
+
+    expect(collisionsOf(track())).toEqual([
+      { before: 'Toast', fixed: 'First dance', at: h(20, 30) },
+    ]);
+    expect(choose(track(), 'Toast', { kind: 'end' }, () => true)).toMatchObject({
+      kind: 'changes',
+      collisions: [],
+    });
+  });
+
+  it('names the item that now precedes the fixed one when the move creates its overrun', () => {
+    const step = choose(
+      [
+        slot('Dinner', h(19), 60),
+        slot('Speeches', h(20), 20),
+        slot('First dance', h(20, 30), 15, { fixed: true }),
+        slot('Cake', h(20, 45), 15),
+      ],
+      'Cake',
+      { kind: 'after', id: 'Speeches', title: 'Speeches' },
+      () => true,
+    );
+
+    expect(step).toMatchObject({
+      kind: 'changes',
+      collisions: [{ before: 'Cake', fixed: 'First dance', at: h(20, 30) }],
+    });
+  });
 });
