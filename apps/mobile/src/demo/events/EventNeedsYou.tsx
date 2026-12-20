@@ -90,13 +90,15 @@ function Failed({
   words,
   onRetry,
   testID,
+  ruled = false,
 }: {
   words: string;
   onRetry: () => void;
   testID: string;
+  ruled?: boolean;
 }) {
   return (
-    <View style={styles.line}>
+    <View style={[styles.line, ruled && styles.ruled]}>
       <Text size={15} weight="medium">
         {words}
       </Text>
@@ -142,6 +144,7 @@ export function EventNeedsYou({
     counts: messages.counts,
     acts: messages.acts,
   });
+  const datesBelow = rows.length > 0 || load !== 'loaded' || allClear;
 
   return (
     <View testID="event.needsYou">
@@ -162,7 +165,7 @@ export function EventNeedsYou({
           <Text
             size={15}
             weight="medium"
-            style={[styles.secondary, styles.line, rows.length > 0 && styles.ruled]}
+            style={[styles.secondary, styles.line, datesBelow && styles.ruled]}
             testID="event.needsYou.messagesLoading"
           >
             {MW.loading}
@@ -173,12 +176,13 @@ export function EventNeedsYou({
             words={MW.failed}
             onRetry={messages.onRetry}
             testID="event.needsYou.messagesRetry"
+            ruled={datesBelow}
           />
         )}
         {entry != null && (
           <MessagesRow
             entry={entry}
-            last={rows.length === 0 && load === 'loaded'}
+            last={!datesBelow && messagesLine !== 'refreshFailed'}
             onOpen={messages.onOpen}
           />
         )}
@@ -187,6 +191,7 @@ export function EventNeedsYou({
             words={MW.refreshFailed}
             onRetry={messages.onRetry}
             testID="event.needsYou.messagesRetry"
+            ruled={datesBelow}
           />
         )}
         {load === 'loading' && (

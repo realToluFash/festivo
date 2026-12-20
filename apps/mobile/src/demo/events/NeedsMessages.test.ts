@@ -153,6 +153,12 @@ describe('the counts follow the Messages list', () => {
     expect(countsOf(m, false)).toEqual({ waiting: 0, notMatched: 0 });
   });
 
+  it('loses one waiting when the host replies to a waiting guest', () => {
+    const m = reduce(startOf(null, false), { type: 'answer', key: 'ines', text: 'See you there' });
+
+    expect(countsOf(m, true)).toEqual({ waiting: 2, notMatched: 1 });
+  });
+
   it('loses one waiting when a conversation goes to Done', () => {
     const m = reduce(startOf(null, false), { type: 'markDone', key: 'ines' });
 
