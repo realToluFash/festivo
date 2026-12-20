@@ -260,15 +260,56 @@ export function undone(changes: readonly Change[]): Change[] {
   return changes.map((change) => ({ ...change, from: change.to, to: change.from }));
 }
 
-/** sc-1404's flag on the planned times: a fixed-time item the item before it would still be running at. */
+/** sc-1404's flag on the planned times: a fixed-time item the item before it is expected to still be running at. */
 export function collisionsOf(track: readonly Slot[]): Collision[] {
+  return overrunsOf(track).map(flagOf);
+}
+
+interface Overrun {
+  before: Slot;
+  fixed: Slot;
+  overrun: number;
+}
+
+/** sc-1404's expected times: a fixed-time item keeps its start, any other waits for the one before it to end. */
+function expectedEnds(track: readonly Slot[]): number[] {
+  let end = Number.NEGATIVE_INFINITY;
+
+  return track.map((slot) => {
+    end = endOf(slot, slot.fixed ? slot.start : Math.max(slot.start, end));
+    return end;
+  });
+}
+
+function overrunsOf(track: readonly Slot[]): Overrun[] {
+  const ends = expectedEnds(track);
+
   return track.flatMap((slot, at) => {
     const before = track[at - 1];
+    const overrun = before == null ? 0 : (ends[at - 1] as number) - slot.start;
 
-    return slot.fixed && before != null && endOf(before) > slot.start
-      ? [{ before: before.title, fixed: slot.title, at: slot.start }]
-      : [];
+    return slot.fixed && before != null && overrun > 0 ? [{ before, fixed: slot, overrun }] : [];
   });
+}
+
+const flagOf = ({ before, fixed }: Overrun): Collision => ({
+  before: before.title,
+  fixed: fixed.title,
+  at: fixed.start,
+});
+
+/** pm, 20 Dec: only a fixed-time item whose overrun the move brings or makes longer, whichever item now precedes it; the rest is left to the run view. */
+export function addedCollisions(track: readonly Slot[], moved: readonly Slot[]): Collision[] {
+  const already = new Map(
+    overrunsOf([...track].sort((a, b) => a.start - b.start)).map((was) => [
+      was.fixed.id,
+      was.overrun,
+    ]),
+  );
+
+  return overrunsOf(moved)
+    .filter((one) => one.overrun > (already.get(one.fixed.id) ?? 0))
+    .map(flagOf);
 }
 
 /** What choosing a place shows: the list of changes, or, when a start would fall where `fits` refuses it, the refusal naming each item. */
@@ -288,7 +329,10 @@ export function choose(
     kind: 'changes',
     place,
     changes,
-    collisions: collisionsOf(applied(track, changes)),
+    collisions: addedCollisions(
+      track,
+      reorder(applied(track, changes), id, place, track).sort((a, b) => a.start - b.start),
+    ),
     stale,
   };
 }

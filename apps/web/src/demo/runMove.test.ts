@@ -290,3 +290,109 @@ describe('what an Undo after a move counts as changed since (sc-3894)', () => {
     expect(moveKey(first)).not.toBe(moveKey({ ...first, id: 'sparklers' }));
   });
 });
+
+describe('the collisions a move previews (pm, 20 Dec)', () => {
+  /** Speeches already runs 15 minutes into First dance's fixed 20:30. */
+  const late = (): Slot[] => [
+    slot('Dinner', h(19), 60),
+    slot('Speeches', h(20), 45),
+    slot('First dance', h(20, 30), 15, { fixed: true }),
+    slot('Toasts', h(20, 45), 10),
+    slot('Cake', h(20, 55), 15),
+  ];
+
+  it('leaves out a collision the track already has and the move does not lengthen', () => {
+    const step = choose(
+      late(),
+      'Cake',
+      { kind: 'after', id: 'First dance', title: 'First dance' },
+      () => true,
+    );
+
+    expect(collisionsOf(late())).toHaveLength(1);
+    expect(step).toMatchObject({ kind: 'changes', collisions: [] });
+  });
+
+  it('lists a collision the move makes longer', () => {
+    const step = choose(late(), 'Cake', { kind: 'start' }, () => true);
+
+    expect(step).toMatchObject({
+      kind: 'changes',
+      collisions: [{ before: 'Speeches', fixed: 'First dance', at: h(20, 30) }],
+    });
+  });
+
+  it('leaves out an overrun as long as before when another item now precedes the fixed one', () => {
+    const track = (): Slot[] => [
+      slot('Dinner', h(19), 60),
+      slot('Speeches', h(20), 45),
+      slot('Toast', h(20, 30), null),
+      slot('First dance', h(20, 30), 15, { fixed: true }),
+      slot('Cake', h(20, 45), 15),
+    ];
+
+    expect(collisionsOf(track())).toEqual([
+      { before: 'Toast', fixed: 'First dance', at: h(20, 30) },
+    ]);
+    expect(choose(track(), 'Toast', { kind: 'end' }, () => true)).toMatchObject({
+      kind: 'changes',
+      collisions: [],
+    });
+  });
+
+  it('names the item that now precedes the fixed one when the move creates its overrun', () => {
+    const step = choose(
+      [
+        slot('Dinner', h(19), 60),
+        slot('Speeches', h(20), 20),
+        slot('First dance', h(20, 30), 15, { fixed: true }),
+        slot('Cake', h(20, 45), 15),
+      ],
+      'Cake',
+      { kind: 'after', id: 'Speeches', title: 'Speeches' },
+      () => true,
+    );
+
+    expect(step).toMatchObject({
+      kind: 'changes',
+      collisions: [{ before: 'Cake', fixed: 'First dance', at: h(20, 30) }],
+    });
+  });
+
+  it('names Cake and First dance when Cake after Speeches lands on First dance’s fixed start', () => {
+    const step = choose(
+      [
+        slot('Dinner', h(19), 60),
+        slot('Speeches', h(20), 30),
+        slot('First dance', h(20, 30), 15, { fixed: true }),
+        slot('Cake', h(20, 45), 15),
+      ],
+      'Cake',
+      { kind: 'after', id: 'Speeches', title: 'Speeches' },
+      () => true,
+    );
+
+    expect(step).toMatchObject({
+      kind: 'changes',
+      collisions: [{ before: 'Cake', fixed: 'First dance', at: h(20, 30) }],
+    });
+  });
+
+  it('names Dancing, not Speeches, when Speeches after Dancing lands past First dance’s fixed start', () => {
+    const step = choose(
+      [
+        slot('Speeches', h(19, 15), 30),
+        slot('First dance', h(20), 15, { fixed: true }),
+        slot('Dancing', h(20, 15), 210),
+      ],
+      'Speeches',
+      { kind: 'after', id: 'Dancing', title: 'Dancing' },
+      () => true,
+    );
+
+    expect(step).toMatchObject({
+      kind: 'changes',
+      collisions: [{ before: 'Dancing', fixed: 'First dance', at: h(20) }],
+    });
+  });
+});
