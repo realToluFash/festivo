@@ -93,7 +93,8 @@ describe('Text links to {n} on the Staff list', () => {
       /const word = rowLinkWord\(\s*t,\s*linkWord\(t, entry\.link\),\s*entry,\s*locale,\s*phone \? note\?\.kind : undefined,/,
     );
     expect(roster).toContain('{note.line}');
-    expect(roster).toMatch(/status: \[\s*word,/);
+    expect(roster).toMatch(/rowBriefingStatuses', \{ link: word,/u);
+    expect(roster).toContain(": [word, briefingWord].join('. ')");
     expect(roster).toContain('...(note == null ? [] : [note.line]),');
   });
 });

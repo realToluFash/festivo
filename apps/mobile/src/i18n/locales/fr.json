@@ -5452,6 +5452,7 @@
     "shift": "{{start}} à {{end}}",
     "more": "{{shift}} et {{count, number}} de plus",
     "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "rowBriefingStatuses": "Link: {{link}}. Briefing: {{briefing}}",
     "cantMakeIt": "Ne pourra pas venir",
     "cantMakeItName": "{{name}}, ne pourra pas venir",
     "cantMakeItLine": "Ne pourra pas assurer son service ({{job}}, {{start}} à {{end}})."

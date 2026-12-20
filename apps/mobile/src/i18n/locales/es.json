@@ -5452,6 +5452,7 @@
     "shift": "{{start}} a {{end}}",
     "more": "{{shift}} +{{count, number}} más",
     "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "rowBriefingStatuses": "Link: {{link}}. Briefing: {{briefing}}",
     "cantMakeIt": "No puede venir",
     "cantMakeItName": "{{name}}, no puede venir",
     "cantMakeItLine": "No puede venir a su turno ({{job}}, {{start}} a {{end}})."

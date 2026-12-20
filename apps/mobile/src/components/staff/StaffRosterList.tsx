@@ -460,6 +460,12 @@ export function StaffRosterList({
             const line = rowLine(t, entry, rosterClock);
             const changed = entry.briefing === 'changed';
             const unreachable = cannotBeReached(entry);
+            const briefingWord = unreachable
+              ? t('notices.unreachable')
+              : t(BRIEFING_WORDS[entry.briefing]);
+            const statuses = phone
+              ? t('staffRoster.rowBriefingStatuses', { link: word, briefing: briefingWord })
+              : [word, briefingWord].join('. ');
             const cants = rosterLines(t, entry.job?.name ?? null, entry.shifts, locale);
             const lines = [
               ...cants.map((words) => ({ mark: 'cant' as const, words })),
@@ -532,8 +538,7 @@ export function StaffRosterList({
                           : entry.fullName,
                       line,
                       status: [
-                        word,
-                        unreachable ? t('notices.unreachable') : t(BRIEFING_WORDS[entry.briefing]),
+                        statuses,
                         ...(note == null ? [] : [note.line]),
                         ...lines.map((one) => one.words),
                       ].join('. '),
