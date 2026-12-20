@@ -1,6 +1,6 @@
 import { answerChannelWord } from '@soirely/domain';
 import { router } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import {
   Dimensions,
@@ -8,6 +8,7 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
+  type TextInputInstance,
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -104,6 +105,13 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
   const measured = useKeysCover(screenRef, useWindowOrigin(), { on: Platform.OS === 'android' });
   const cover = Platform.OS === 'android' ? measured.cover : windowCover;
   const typing = focused && cover > 0;
+  const answerRef = useRef<TextInputInstance>(null);
+  // On iOS the focus must follow useKeysUp and useWindowKeysCover subscribing, so it is not
+  // autoFocus. On Android autoFocus stays: TextField holds it and raises the keys once the
+  // field is bound, which a bare focus() at mount skips.
+  useEffect(() => {
+    if (start.focus && Platform.OS === 'ios') answerRef.current?.focus();
+  }, [start.focus]);
   const [viewport, setViewport] = useState(0);
   const [screenHeight, setScreenHeight] = useState(0);
   const [headHeight, setHeadHeight] = useState(0);
@@ -222,8 +230,9 @@ function Conversation({ start }: { start: ConversationTextSizeStart }) {
           onChangeText={setDraft}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
+          ref={answerRef}
           multiline
-          autoFocus={start.focus}
+          autoFocus={Platform.OS === 'android' && start.focus}
           scrollEnabled={cap != null}
           style={[styles.input, cap != null && { maxHeight: cap }, focused && styles.active]}
           testID="demo.conversationTextSize.answer"
