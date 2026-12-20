@@ -58,7 +58,7 @@ import { type Currencies, freshWalk } from '../kit/createWalk.ts';
 import { phonePillAlone } from '../kit/frameBand.ts';
 import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
-import type { ConversationBadge } from './messages/useConversationBadge.ts';
+import type { ConversationBadge } from '../kit/conversationBadge.ts';
 import { type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
 import { AssistantBeside } from './assistant/AssistantFrame.tsx';
 import { AssistantButton, AssistantUnavailableLine } from './assistant/AssistantParts.tsx';

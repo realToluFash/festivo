@@ -17,7 +17,7 @@ import { AutomaticTile } from '../../components/messages/AutomaticCard.tsx';
 import { MiniComposer } from '../../components/messages/Composer.tsx';
 import { ConversationListRow } from '../../components/messages/ConversationListRow.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
-import { conversationBadge } from '../../components/messages/useConversationBadge.ts';
+import { conversationBadge } from '../../kit/conversationBadge.ts';
 import { Row, RowList } from '../../components/SummaryRows.tsx';
 import { Text, TitleCap } from '../../components/Text.tsx';
 import { Title, useTitleCap } from '../../components/Title.tsx';
