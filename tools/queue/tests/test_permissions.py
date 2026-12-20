@@ -49,10 +49,11 @@ class Permissions(unittest.TestCase):
                 permissions.parse(json.dumps({"rules": [
                     {"rule": rule, "roles": ["dev"], "ask": 1, "codex": True}]}), "here")
 
-    def test_the_repositorys_grants_parse_and_give_codex_the_simulator(self):
+    def test_the_repositorys_grants_parse_and_give_codex_the_simulator_and_studio_s_chrome(self):
         text = (pathlib.Path(__file__).parents[1] / "permissions.json").read_text()
         self.assertEqual(permissions.for_codex(permissions.parse(text, "permissions.json")),
-                         [["xcrun", "simctl", verb] for verb in ("install", "list", "boot")])
+                         [["xcrun", "simctl", verb] for verb in ("install", "list", "boot")]
+                         + [["studio-chrome"]])
 
     def test_anything_but_yes_applies_nothing(self):
         self.assertEqual(self.apply("y"), 1)

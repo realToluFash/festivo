@@ -90,6 +90,72 @@ class History(unittest.TestCase):
         ])
 
 
+class Attachments(unittest.TestCase):
+    FILES = [
+        {"id": 11, "name": "post-6.zip", "size": 2048, "created_at": "2026-12-20T13:08:00Z",
+         "url": "https://media.app.shortcut.com/f/11"},
+        {"id": 12, "name": "review.md", "size": 300, "created_at": "2026-12-20T13:17:00Z",
+         "url": "https://media.app.shortcut.com/f/12"},
+        {"id": 13, "name": "../review.md", "size": 5, "created_at": "2026-12-20T13:31:00Z",
+         "url": "https://media.app.shortcut.com/f/13"},
+    ]
+
+    def run_command(self, **args):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch("soirely_queue.cli.Shortcut") as shortcut:
+            shortcut.return_value.story.return_value = {"files": self.FILES}
+            shortcut.return_value.download.side_effect = lambda url: url.encode()
+            cli.cmd_attachments(mock.Mock(), mock.Mock(**{"story": "sc-197128", "get": None,
+                                                          "to": None, **args}))
+        return out.getvalue().splitlines(), shortcut.return_value.download
+
+    def test_the_list_is_one_line_per_file_and_downloads_nothing(self):
+        lines, download = self.run_command()
+        self.assertEqual(lines, ["11 post-6.zip · 2048 bytes · 2026-12-20 13:08",
+                                 "12 review.md · 300 bytes · 2026-12-20 13:17",
+                                 "13 ../review.md · 5 bytes · 2026-12-20 13:31"])
+        download.assert_not_called()
+
+    def test_get_saves_by_id_or_name_inside_the_folder_and_keeps_two_names_apart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lines, _ = self.run_command(get=["11", "review.md", "13"], to=folder)
+            saved = sorted(path.name for path in pathlib.Path(folder).iterdir())
+            self.assertEqual(saved, ["12-review.md", "13-review.md", "post-6.zip"])
+            self.assertEqual(pathlib.Path(folder, "post-6.zip").read_bytes(),
+                             b"https://media.app.shortcut.com/f/11")
+            self.assertFalse(pathlib.Path(folder).parent.joinpath("review.md").exists())
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(all(line.startswith(f"saved {folder}/") for line in lines))
+
+    def test_a_name_the_story_lacks_is_refused_before_anything_is_saved(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as parent:
+            folder = pathlib.Path(parent, "files")
+            with redirect_stdout(out), mock.patch("soirely_queue.cli.Shortcut") as shortcut, \
+                    self.assertRaisesRegex(cli.actions.Refused, "no file missing.png"):
+                shortcut.return_value.story.return_value = {"files": self.FILES}
+                cli.cmd_attachments(mock.Mock(), mock.Mock(
+                    story="sc-197128", get=["11", "missing.png"], to=str(folder)))
+            self.assertFalse(folder.exists())
+        shortcut.return_value.download.assert_not_called()
+
+    def test_a_name_of_dots_is_saved_under_its_id_inside_the_folder(self):
+        self.FILES = [{"id": 14, "name": "..", "size": 1, "created_at": "", "url": "u"},
+                      {"id": 15, "name": ".env", "size": 1, "created_at": "", "url": "u"}]
+        with tempfile.TemporaryDirectory() as folder:
+            self.run_command(get=["all"], to=folder)
+            self.assertEqual(sorted(p.name for p in pathlib.Path(folder).iterdir()),
+                             ["14", "env"])
+
+    def test_without_a_folder_it_saves_in_the_run_s_scratch(self):
+        with tempfile.TemporaryDirectory() as run, \
+                mock.patch.dict("os.environ", {"SQ_RUN_DIR": run}):
+            self.run_command(get=["all"])
+            self.assertEqual(
+                sorted(p.name for p in pathlib.Path(run, "attachments", "sc-197128").iterdir()),
+                ["12-review.md", "13-review.md", "post-6.zip"])
+
+
 class HelpTopic(unittest.TestCase):
     def test_help_names_one_command(self):
         out = io.StringIO()
