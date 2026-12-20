@@ -567,6 +567,11 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   `qa3-sc3894/elsewhere.js`, and puts the API back up when it ends. `readonly` (`EV`, `ITEM`)
   runs signed in as a can_view member. `demo` and `demo-undo` shoot the `move_` states of
   `/demo/night` and need no account.
+- **The `qa2-sc197123-*` flows are sc-197123's qa2 phone Staff roster checks**, run one at a time.
+  `roster` (`EVENT`, a seeded event, and a screenshot prefix `N`) shoots four screens of its
+  roster from the Roster heading down. `pair` (`ROUTE`, an event's or the demo's path after
+  `/--/`, `END`, the text of the row to end on, and `P` and `K` for the shots' names) shoots the
+  heading and that row.
 - **`checks/sc4029-how-service-went` opens How service went from Overview's row.** `EVENT` is an
   event whose service has ended: End service on it, or its close has passed while service was on.
 - **On iOS, set a large text size only after the batch has signed in.** With
