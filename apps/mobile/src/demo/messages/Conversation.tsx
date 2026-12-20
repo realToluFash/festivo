@@ -1423,7 +1423,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           </>
         ),
       align: own?.align ?? 'end',
-      foot: readsOnly(m) ? <NoManageCard /> : followUp(W.writeToThem),
+      foot: readsOnly(m) ? <NoManageCard /> : followUp(W.writeAFollowUp),
     };
   }
   if (key === 'invite') {

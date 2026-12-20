@@ -129,17 +129,20 @@ export function changeCardOf(m: Pick<Messages, 'changeRow'>): {
   };
 }
 
-/** The opened change's follow-up: To beside the audience alone, off once nobody it reached is left (sc-179346, pm on #182573). */
+/** The opened change's follow-up: To beside the audience alone and its count, the same guests said under it, off once nobody it reached is left (sc-179346, pm on #182573; ux on qa's #198210). */
 export function changeFollowOf(m: Pick<Messages, 'changeRow'>): {
   to: string;
   toWord: string;
   follow: number | undefined;
 } | null {
   const row = m.changeRow;
+  if (row == null) return null;
+  const toWord = row.toWord ?? W.to;
+  const chip = row.chip ?? row.to;
 
-  return row?.gone === true
-    ? { to: row.chip ?? row.to, toWord: row.toWord ?? W.to, follow: 0 }
-    : null;
+  return row.gone === true
+    ? { to: chip, toWord, follow: 0 }
+    : { to: say.chip(chip, row.of), toWord, follow: row.of };
 }
 
 /** The opened change's header line: the guests it went to and how, without the count once the one guest has gone (#7337). */

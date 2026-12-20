@@ -9,7 +9,14 @@ import pt from '../../i18n/locales/pt.json';
 
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
-import { changeToOf, channelsWords, reduce, sectionsOf, startOf } from './MessagesModel.ts';
+import {
+  changeToOf,
+  channelsWords,
+  followChip,
+  reduce,
+  sectionsOf,
+  startOf,
+} from './MessagesModel.ts';
 import { EVENT } from './MessagesSample.ts';
 import { receiptWordsOf } from './Reach.ts';
 import { W, say } from './MessagesWords.ts';
@@ -144,7 +151,31 @@ describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)
       toWord: 'Para',
       follow: 0,
     });
-    expect(changeFollowOf(startOf('changeSentLink', false))).toBeNull();
+    expect(changeFollowOf(startOf('changeSentLink', false))?.follow).toBe(1);
+  });
+});
+
+describe('the opened change’s follow-up names its own guests (qa’s #198210)', () => {
+  it('puts the change’s audience and count in the chip, To beside it, and says the same guests under it', () => {
+    expect(changeFollowOf(startOf('changeSent', false))).toEqual({
+      to: 'Invited guests, except those not coming · 130',
+      toWord: 'To',
+      follow: 130,
+    });
+    expect(changeFollowOf(startOf('changeDone', false))).toEqual({
+      to: 'Guests who need to choose again · 6',
+      toWord: 'To',
+      follow: 6,
+    });
+    expect(changeFollowOf(startOf('changeSentCallOff', false))?.to).toMatch(/^All guests · /);
+  });
+
+  it('keeps that chip once Write a follow-up opens the composer, never All guests', () => {
+    const opened = reduce(startOf('changeSent', false), { type: 'followUp', base: 'change' });
+
+    expect(opened.draft == null ? null : followChip(opened.draft)).toBe(
+      'Invited guests, except those not coming · 130',
+    );
   });
 
   it('leaves the count out of the header once the one guest has gone, and keeps it otherwise (#7337)', () => {
