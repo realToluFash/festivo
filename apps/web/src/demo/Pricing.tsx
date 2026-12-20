@@ -162,11 +162,26 @@ function Plans({
   const load = state.load ?? 'loaded';
 
   if (load === 'failed') {
+    const offer =
+      state.offer === 'loaded' &&
+      offerShows(
+        country,
+        state.today ?? SAMPLE_TODAY,
+        state.unreleased === true ? null : OFFER.release,
+      );
+
     return (
-      <div className="pr-failed" role="alert">
-        <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
-        <p>{w.failed}</p>
-      </div>
+      <>
+        <div className="pr-failed" role="alert">
+          <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
+          <p>{w.failed}</p>
+        </div>
+        {offer && (
+          <div className="pr-plans pr-four-plans">
+            <OfferWithoutPrices lang={lang} dateLocale={dateLocale} country={country} />
+          </div>
+        )}
+      </>
     );
   }
 
@@ -346,12 +361,7 @@ function Plan({
             )}
           </div>
           {enterprise ? (
-            <div className="pr-talk">
-              <a className="button pr-go" href={talkHref(offer, lang, country)}>
-                {t(`${COMPARE}.talk`)}
-              </a>
-              <p className="pr-support">{SUPPORT}</p>
-            </div>
+            <TalkToUs offer={offer} lang={lang} country={country} />
           ) : (
             <Link className="button button-primary pr-go" to="/demo/create-account">
               {t('public.getStarted')}
@@ -381,6 +391,64 @@ function Plan({
         ))}
       </dl>
     </section>
+  );
+}
+
+/** Enterprise when the prices failed and the offer's own request did not (lead #197752): only what the offer answers, its terms and Talk to us. */
+function OfferWithoutPrices({
+  lang,
+  dateLocale,
+  country,
+}: {
+  lang: PricingLang;
+  dateLocale: string;
+  country: string;
+}) {
+  const t = i18next.getFixedT(lang);
+  const w = PRICING_WORDS[lang];
+  const id = useId();
+
+  return (
+    <section className="pr-plan pr-plan-enterprise" aria-labelledby={id}>
+      <h2 id={id} className="pr-plan-name">
+        {NAMED_PLANS.enterprise ?? t('plan.name.enterprise')}
+      </h2>
+      <EnterpriseOfferBlock
+        heading={w.offerTitle}
+        price={null}
+        terms={<Written text={w.offerTerm(AMOUNT)} amount={lastStartDate(dateLocale)} />}
+        after={null}
+      />
+      <TalkToUs offer lang={lang} country={country} />
+    </section>
+  );
+}
+
+/** Enterprise's Talk to us and the support address, in every card that has them; pending draws both as bars. */
+function TalkToUs({
+  offer,
+  lang,
+  country,
+  pending = false,
+}: {
+  offer: boolean;
+  lang: PricingLang;
+  country: string;
+  pending?: boolean;
+}) {
+  const t = i18next.getFixedT(lang);
+
+  return (
+    <div className="pr-talk">
+      {pending ? (
+        <span className="pr-bar pr-bar-go" />
+      ) : (
+        <a className="button pr-go" href={talkHref(offer, lang, country)}>
+          {t(`${COMPARE}.talk`)}
+        </a>
+      )}
+      <p className="pr-support">{pending ? <Bar text={SUPPORT} /> : SUPPORT}</p>
+    </div>
   );
 }
 
@@ -540,12 +608,7 @@ function LoadingPlan({
         )}
       </div>
       {enterprise ? (
-        <div className="pr-talk">
-          <span className="pr-bar pr-bar-go" />
-          <p className="pr-support">
-            <Bar text={SUPPORT} />
-          </p>
-        </div>
+        <TalkToUs offer={offer} lang={lang} country={country} pending />
       ) : (
         <span className="pr-bar pr-bar-go" />
       )}
