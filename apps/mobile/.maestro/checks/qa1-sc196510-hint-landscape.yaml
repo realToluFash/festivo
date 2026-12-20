@@ -1,0 +1,43 @@
+# sc-196510 (landscape): Tell guests shows the email-address hint below the language hint for a renamed venue (EV), and not for a same-name address move (NEG).
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.untold\.tell'
+    timeout: 40000
+- tapOn:
+    id: 'messages\.untold\.tell'
+- extendedWaitUntil:
+    visible: '{{t:tellGuests.eachLanguage}}'
+    timeout: 15000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '{{t:tellGuests.emailAddsAddress}}'
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- assertVisible: '{{t:tellGuests.eachLanguage}}'
+- assertVisible: '{{t:tellGuests.emailAddsAddress}}'
+- takeScreenshot: sc196510-land-hint-shown
+- openLink: ${METRO_URL}/--/events/${NEG}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.untold\.tell'
+    timeout: 40000
+- tapOn:
+    id: 'messages\.untold\.tell'
+- extendedWaitUntil:
+    visible: '{{t:tellGuests.eachLanguage}}'
+    timeout: 15000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '{{t:tellGuests.eachLanguage}}'
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- assertNotVisible: '{{t:tellGuests.emailAddsAddress}}'
+- takeScreenshot: sc196510-land-hint-absent
+- setOrientation: PORTRAIT
