@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedCallback
@@ -94,6 +95,15 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
     if (event.keyCode == KeyEvent.KEYCODE_BACK && beforeKeys(event)) return backKey?.dispatchKeyEvent(event) ?: false
     return super.dispatchKeyEventPreIme(event)
+  }
+
+  override fun requestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {
+    // TalkBack can activate a row directly without sending this window a touch (qa2 #197781).
+    if (asksOnKeys && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+      startPress()
+      lastTap = SystemClock.uptimeMillis()
+    }
+    return super.requestSendAccessibilityEvent(child, event)
   }
 
   private fun beforeKeys(event: KeyEvent) =
@@ -255,6 +265,12 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     keysField = null
   }
 
+  private fun startPress() {
+    forgetTap()
+    keysAsked = false
+    pickerKeysBackAt = NEVER
+  }
+
   private fun backAgain() {
     forgetTap()
     if (passes()) passBack() else dialog?.onBackPressedDispatcher?.onBackPressed()
@@ -324,11 +340,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
       if (event.actionMasked == MotionEvent.ACTION_UP) lastTap = event.eventTime
-      if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-        forgetTap()
-        keysAsked = false
-        pickerKeysBackAt = NEVER
-      }
+      if (event.actionMasked == MotionEvent.ACTION_DOWN) startPress()
       return inner.dispatchTouchEvent(event)
     }
   }
