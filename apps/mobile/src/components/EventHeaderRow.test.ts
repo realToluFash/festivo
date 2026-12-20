@@ -82,6 +82,7 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => insets,
 }));
 vi.mock('./screenReaderFocus.ts', () => ({}));
+vi.mock('../../modules/offline-band-guard/index.ts', () => ({ OfflineBandGuardView: null }));
 vi.mock('react-native-svg', () => ({}));
 vi.mock('../api.ts', () => ({}));
 vi.mock('../termsInForce.ts', () => ({ useTermsInForce: () => null }));

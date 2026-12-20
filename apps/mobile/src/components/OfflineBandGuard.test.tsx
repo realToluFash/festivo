@@ -20,8 +20,22 @@ interface NativeView {
 
 const native = vi.hoisted(() => ({
   bandHeight: 57,
+  hasGuard: false,
   onLayout: undefined as NativeView['onLayout'],
   guard: undefined as NativeView | undefined,
+  nativeGuard: undefined as
+    { durationMillis: number; countTaps: boolean; onTouchHeld?: () => void } | undefined,
+}));
+
+vi.mock('../../modules/offline-band-guard/index.ts', () => ({
+  get OfflineBandGuardView() {
+    return native.hasGuard
+      ? function NativeGuard(props: NonNullable<typeof native.nativeGuard>) {
+          native.nativeGuard = props;
+          return <div data-testid="offline.guard" />;
+        }
+      : null;
+  },
 }));
 
 vi.mock('react-native', () => ({
@@ -62,8 +76,10 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   native.bandHeight = 57;
+  native.hasGuard = false;
   native.onLayout = undefined;
   native.guard = undefined;
+  native.nativeGuard = undefined;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -126,5 +142,21 @@ it('leaves the page tappable if no band was drawn', () => {
   native.bandHeight = 0;
   render(true);
   render(false);
+  expect(guard()).toBeNull();
+});
+
+it('hands the 500 ms window to native hit testing on the clear commit without a JS timer', () => {
+  native.hasGuard = true;
+  render(true);
+  expect(guard()).toBeNull();
+
+  render(false);
+  expect(guard()).not.toBeNull();
+  expect(native.nativeGuard?.durationMillis).toBe(500);
+  expect(native.nativeGuard?.countTaps).toBe(false);
+  expect(native.guard).toBeUndefined();
+  expect(vi.getTimerCount()).toBe(0);
+
+  render(true);
   expect(guard()).toBeNull();
 });
