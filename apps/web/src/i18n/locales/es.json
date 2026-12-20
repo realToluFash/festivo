@@ -605,19 +605,19 @@
     "follows": "Su idioma se mantiene en todos sus dispositivos."
   },
   "frontPage": {
-    "headline": "The guest list that keeps up",
-    "line": "Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don't retype their replies.",
-    "answersHeading": "The answers come to you",
-    "answersProof": "Bring in the spreadsheet you already have, and fix problem rows before anything is created. One press opens your own WhatsApp on the guest's chat, with the invitation already written. Guests answer on their own page, with no account, and can change their mind. You save places, and the guest names who fills them.",
-    "seatingHeading": "The seating plan and the kitchen sheet keep up",
-    "seatingProof": "Auto-seat by group and accept it table by table, checked against two of the access needs guests give: a seat near an exit, and space for a wheelchair. Allergies that guests or you enter go to the top of the kitchen sheet, and the sheet holds what was entered. Soirely reminds you when final numbers are due, keeps the copy you gave the kitchen, and lists every change since.",
-    "doorHeading": "The night runs from the same list",
-    "doorProof": "Scan a guest's code at the door. Print door lists and table cards. The person on the microphone sees only their own cues, and a waiter knows what to do next.",
-    "founding": "Founding offer for planners whose contract starts on or before {{date}}.",
-    "secondHeading": "Around the guest list",
-    "budget": "The budget shows the margin left after what the vendors actually cost.",
-    "returningClient": "A returning client's enquiry opens with what they said last time.",
-    "languages": "Soirely is in English, Spanish, French and Portuguese, for you and for each guest."
+    "headline": "Su lista de invitados, al día",
+    "line": "Hasta el día del evento, los cambios se reflejan en su lista de invitados, en el plano de mesas, en la hoja de cocina y en el registro de llegada. Los invitados responden en su propia página y usted se ahorra volver a escribir sus respuestas.",
+    "answersHeading": "Las respuestas le llegan directamente",
+    "answersProof": "Importe su hoja de cálculo y corrija las filas con problemas antes de crear ningún registro. Con un toque se abre en su WhatsApp el chat del invitado, con la invitación ya redactada. Los invitados responden en su propia página, sin necesidad de una cuenta, y pueden cambiar de opinión. Usted reserva las plazas y cada invitado indica quién las ocupa.",
+    "seatingHeading": "El plano de mesas y la hoja de cocina, al día",
+    "seatingProof": "Soirely propone automáticamente los asientos por grupos y usted acepta la propuesta mesa por mesa. Al colocar a los invitados, Soirely comprueba dos de las necesidades de accesibilidad que indican: un asiento cerca de una salida y espacio para una silla de ruedas. Las alergias que anoten los invitados o usted aparecen al principio de la hoja de cocina, tal como se anotaron. Soirely le recuerda cuándo debe entregar las cifras definitivas a cocina, guarda la copia que entregó y enumera todos los cambios desde entonces.",
+    "doorHeading": "La misma lista el día del evento",
+    "doorProof": "Escanee el código del invitado en la puerta. Imprima las listas de entrada y las tarjetas de mesa. Quien tenga el micrófono solo ve las indicaciones que le corresponden, y el personal de sala sabe qué hacer a continuación.",
+    "founding": "Oferta de lanzamiento para organizadores cuyo contrato empiece el {{date}} o antes.",
+    "secondHeading": "Más allá de la lista de invitados",
+    "budget": "El presupuesto muestra el margen que queda tras descontar el coste real de los proveedores.",
+    "returningClient": "Al abrir la consulta de un cliente que vuelve, verá lo que le contó la última vez.",
+    "languages": "Soirely está disponible en inglés, español, francés y portugués, para usted y para cada invitado."
   },
   "public": {
     "tagline": "Organice el evento. Dirija el día.",
