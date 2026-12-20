@@ -18,7 +18,7 @@ appId: host.exp.Exponent
           duration: 500
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.* Long.*'
+    visible: { id: 'messages.row.${ROW1}' }
     timeout: 10000
 - takeScreenshot: last-rows-end
 - tapOn:
