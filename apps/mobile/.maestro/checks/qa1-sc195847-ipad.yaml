@@ -1,0 +1,19 @@
+# sc-195847 regression on a tablet: ${EV}'s Overview and Messages in ${ORIENT}, the Messages navigation still showing ${WAITING} and ${UNMATCHED} as separate counts in words (shots ipad-${ORIENT}-overview, ipad-${ORIENT}-messages). Needs ${EV}, ${ORIENT}, ${WAITING}, ${UNMATCHED}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- extendedWaitUntil:
+    visible: '.*${WAITING}.*'
+    timeout: 30000
+- assertVisible: '.*${UNMATCHED}.*'
+- waitForAnimationToEnd
+- takeScreenshot: ipad-${ORIENT}-overview
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: {id: 'messages.row.automatic'}
+    timeout: 30000
+- assertVisible: '.*${WAITING}.*'
+- assertVisible: '.*${UNMATCHED}.*'
+- waitForAnimationToEnd
+- takeScreenshot: ipad-${ORIENT}-messages

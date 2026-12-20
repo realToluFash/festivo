@@ -1,0 +1,16 @@
+# sc-195847: the Messages text-size demo's bar for count ${COUNT} in ${DLANG}: opens on its Messages (shot demo-${COUNT}-${DLANG}-messages), then taps its Overview tab (shot demo-${COUNT}-${DLANG}-overview). Needs ${COUNT}, ${DLANG}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/messages-text-size?count=${COUNT}&lang=${DLANG}
+- extendedWaitUntil:
+    visible: {id: 'tab-messages'}
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${COUNT}-${DLANG}-messages
+- tapOn:
+    id: 'tab-overview'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: {id: 'tab-overview', selected: true}
+    timeout: 10000
+- takeScreenshot: demo-${COUNT}-${DLANG}-overview

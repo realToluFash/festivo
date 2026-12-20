@@ -1,0 +1,18 @@
+# sc-195847: the event's floating bar with the Messages badge. Opens ${EV}'s Overview, waits until the Messages tab's accessible name is ${NAME} (shot bar-${CASE}-overview), then taps Messages once (shot bar-${CASE}-messages) and waits for its Automatic messages row. Needs ${EV}, ${CASE}, ${NAME}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- extendedWaitUntil:
+    visible: {id: 'event.nav.messages', text: '${NAME}'}
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: bar-${CASE}-overview
+- tapOn:
+    id: 'event.nav.messages'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: {id: 'messages.row.automatic'}
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: {id: 'event.nav.messages', text: '${NAME}'}
+- takeScreenshot: bar-${CASE}-messages
