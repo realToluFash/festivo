@@ -1,0 +1,293 @@
+// @vitest-environment jsdom
+import { __freshConnection, connection } from '@soirely/domain';
+import { act, createElement, type ReactNode, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Platform } from 'react-native';
+import { expect, it, vi } from 'vitest';
+
+import { type Stale, useOffline } from '../offline.ts';
+import { SearchRow } from './EventsSearch.tsx';
+import { useOfflineBand } from './OfflineBand.tsx';
+import {
+  OfflineBandMeasure,
+  useOfflineRowsAnchor,
+  useOfflineScrollInset,
+} from './OfflineScrollHold.tsx';
+
+const SEARCH_OFF = 'Search needs a connection.';
+const search = { field: null, filter: null, offline: true };
+
+const layout = vi.hoisted(() => ({
+  band: undefined as ((event: { nativeEvent: { layout: { width: number } } }) => void) | undefined,
+  words: new Map<string, () => void>(),
+  inset: undefined as ((height: number) => void) | undefined,
+}));
+
+vi.mock('react-native', () => ({
+  AppState: { addEventListener: () => ({ remove: () => undefined }) },
+  PixelRatio: { get: () => 3 },
+  Platform: { OS: 'ios' },
+  Pressable: ({ children }: { children: ReactNode }) => createElement('button', null, children),
+  StyleSheet: { create: (styles: unknown) => styles },
+  View: ({
+    children,
+    onLayout,
+    testID,
+  }: {
+    children: ReactNode;
+    onLayout?: typeof layout.band;
+    testID?: string;
+  }) => {
+    if (onLayout != null) layout.band = onLayout;
+    return createElement('div', { 'data-testid': testID }, children);
+  },
+  useWindowDimensions: () => ({ fontScale: 1 }),
+}));
+vi.mock('../signedIn.ts', () => ({ rereadOrganisations: vi.fn() }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => (key === 'eventsSearch.searchOff' ? SEARCH_OFF : 'Try again'),
+  }),
+}));
+vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
+vi.mock('../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'phone' }) }));
+vi.mock('./Field.tsx', () => ({}));
+vi.mock('./MomentPick.tsx', () => ({}));
+vi.mock('./Summary.tsx', () => ({}));
+vi.mock('./screenReaderFocus.ts', () => ({}));
+vi.mock('./ReadOut.tsx', () => ({ readOut: () => undefined }));
+vi.mock('./Text.tsx', () => ({ Text: ({ children }: { children: ReactNode }) => children }));
+vi.mock('./Title.tsx', () => ({
+  MeasuredWords: ({
+    words,
+    onWidth,
+  }: {
+    words: string[];
+    onWidth: (word: string, width: number) => void;
+  }) => {
+    for (const word of words) layout.words.set(word, () => onWidth(word, 50));
+    return null;
+  },
+}));
+vi.mock('./useOfflineAsOf.ts', () => ({
+  useOfflineAsOf: (at: Date | null) => (at == null ? null : 'Offline · as of 09:32'),
+}));
+
+function Frame({ stale }: { stale: Stale | null }) {
+  const { band, drawn } = useOfflineBand(stale, true);
+  const { inset, onLayout } = useOfflineScrollInset(drawn);
+  useEffect(() => {
+    layout.inset = (height) =>
+      onLayout({ nativeEvent: { layout: { width: 402, height, x: 0, y: 0 } } });
+  }, [onLayout]);
+  return createElement(
+    OfflineBandMeasure.Provider,
+    { value: { expected: stale != null, drawn: inset > 0, inset } },
+    createElement('div', { hidden: inset === 0, 'data-testid': 'offline.frame' }, band),
+    createElement(SearchRow, { ...search, withBand: true }),
+  );
+}
+
+it('commits the Events Search message with the band inset and clears both together', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const stale = { at: new Date(), retry: vi.fn(), unanswered: 0 };
+  const band = () => host.querySelector('[data-testid="offline.band"]');
+  const frame = () => host.querySelector<HTMLElement>('[data-testid="offline.frame"]');
+
+  try {
+    await act(() => root.render(createElement(Frame, { stale })));
+    expect(band()).toBeNull();
+    expect(host.textContent).not.toContain(SEARCH_OFF);
+
+    await act(() => layout.band?.({ nativeEvent: { layout: { width: 402 } } }));
+    expect(band()).toBeNull();
+    expect(host.textContent).not.toContain(SEARCH_OFF);
+
+    await act(() => layout.words.forEach((measure) => measure()));
+    expect(frame()?.hidden).toBe(true);
+    expect(host.textContent).not.toContain(SEARCH_OFF);
+
+    await act(() => layout.inset?.(83));
+    expect(frame()?.hidden).toBe(false);
+    expect(host.textContent).toContain(SEARCH_OFF);
+
+    await act(() => root.render(createElement(Frame, { stale: null })));
+    expect(band()).toBeNull();
+    expect(host.textContent).not.toContain(SEARCH_OFF);
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it('shows the Enquiries Search message without a band', () => {
+  expect(renderToStaticMarkup(createElement(SearchRow, search))).toContain(SEARCH_OFF);
+});
+
+it('dates reopened Events from its retained list and clears the band on automatic reload', async () => {
+  __freshConnection();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const at = new Date('2026-12-20T09:32:00Z');
+  const root = createRoot(document.createElement('div'));
+  const capture = vi.fn<(offline: ReturnType<typeof useOffline>) => void>();
+  let finishReload: (() => void) | undefined;
+  const reload = vi.fn(() => {
+    void capture.mock.lastCall![0].watch(new Promise<void>((resolve) => (finishReload = resolve)));
+  });
+
+  function ReopenedEvents({ since }: { since: Date | null }) {
+    const offline = useOffline({ loaded: since != null, since, reload, focusTitle: vi.fn() });
+    useEffect(() => capture(offline), [offline]);
+    return null;
+  }
+
+  try {
+    await act(() => root.render(createElement(ReopenedEvents, { since: at })));
+    expect(capture.mock.lastCall![0].stale).toBeNull();
+
+    await act(() => connection.deviceOffline());
+    expect(capture.mock.lastCall![0].stale?.at).toBe(at);
+
+    await act(() => connection.deviceOnline());
+    expect(reload).toHaveBeenCalledOnce();
+    expect(capture.mock.lastCall![0].stale?.at).toBe(at);
+
+    await act(() => finishReload?.());
+    expect(capture.mock.lastCall![0].stale).toBeNull();
+
+    await act(() => root.render(createElement(ReopenedEvents, { since: null })));
+    await act(() => connection.deviceOffline());
+    await act(() => connection.deviceOnline());
+    expect(capture.mock.lastCall![0].stale).toBeNull();
+    expect(reload).toHaveBeenCalledOnce();
+  } finally {
+    await act(() => root.unmount());
+    __freshConnection();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', async (os) => {
+  const previousOS = Platform.OS;
+  Platform.OS = os;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++nextFrame, callback);
+    return nextFrame;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+  const root = createRoot(document.createElement('div'));
+  const capture = vi.fn<(anchor: ReturnType<typeof useOfflineRowsAnchor>) => void>();
+
+  function Rows({ inset, expected }: { inset: number; expected: boolean }) {
+    const anchor = useOfflineRowsAnchor(inset, expected);
+    useEffect(() => {
+      capture(anchor);
+    }, [anchor]);
+    return null;
+  }
+
+  const anchor = () => capture.mock.lastCall![0];
+  const render = (inset: number, expected = inset > 0) =>
+    act(() => root.render(createElement(Rows, { inset, expected })));
+  const scroll = (y: number, height: number) =>
+    act(() => {
+      const event = {
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          contentSize: { width: 402, height },
+          layoutMeasurement: { width: 402, height: 600 },
+        },
+      };
+      anchor().onScroll(event as Parameters<ReturnType<typeof anchor>['onScroll']>[0]);
+    });
+  const rowsAt = (y: number) =>
+    act(() =>
+      anchor().onRowsLayout?.({ nativeEvent: { layout: { x: 0, y, width: 402, height: 700 } } }),
+    );
+  const runFrame = () =>
+    act(() => {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach((callback) => callback(0));
+    });
+
+  try {
+    await render(0);
+    expect(anchor().maintainVisibleContentPosition).toBeUndefined();
+    await rowsAt(200);
+    await scroll(150, 1117);
+
+    for (const [inset, search, remaining, holdsFloor] of [
+      [57, 26, 150, false],
+      [57, 26, 0, true],
+      [57, 26, 70, true],
+      [191, 52, 220, true],
+      [57, 26, 150, false],
+    ] as const) {
+      const added = inset + search;
+      const height = 1117 + added;
+      await render(0, true);
+      await rowsAt(200 + search);
+      await render(inset);
+      await rowsAt(200 + added);
+      await scroll(height - 600 - remaining, height);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor().minHeight).toBeUndefined();
+      expect(anchor()).not.toHaveProperty('contentOffset');
+      await act(() => anchor().onContentSizeChange(402, height));
+
+      await render(0);
+      expect(anchor().minHeight).toBe(os === 'ios' || holdsFloor ? height : undefined);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor()).not.toHaveProperty('contentOffset');
+      const offlineOffset = height - 600 - remaining;
+      const anchorScrollsFirst = os === 'android' && remaining === 70;
+      if (anchorScrollsFirst) {
+        await scroll(offlineOffset - added, height);
+        expect(anchor().minHeight).toBe(height);
+      }
+      if (!anchorScrollsFirst) await rowsAt(200);
+      await runFrame();
+      if (os === 'android' && holdsFloor) {
+        expect(anchor().minHeight).toBe(height);
+        if (anchorScrollsFirst) await rowsAt(200);
+        else {
+          await scroll(offlineOffset, height);
+          expect(anchor().minHeight).toBe(height);
+          await scroll(offlineOffset - added, height);
+        }
+      }
+      expect(anchor().minHeight).toBeUndefined();
+    }
+
+    if (os === 'android') {
+      await render(57);
+      await rowsAt(283);
+      await scroll(120, 730);
+      await act(() => anchor().onContentSizeChange(402, 730));
+      await render(0);
+      await rowsAt(200);
+      await runFrame();
+      await runFrame();
+      expect(anchor().minHeight).toBe(730);
+      await runFrame();
+      expect(anchor().minHeight).toBeUndefined();
+    }
+
+    await scroll(0, 1117);
+    await render(57);
+    await render(0);
+    expect(anchor().maintainVisibleContentPosition).toBeUndefined();
+    expect(anchor().minHeight).toBeUndefined();
+  } finally {
+    await act(() => root.unmount());
+    Platform.OS = previousOS;
+    vi.unstubAllGlobals();
+  }
+});

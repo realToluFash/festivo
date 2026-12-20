@@ -1,0 +1,23 @@
+# sc-107455: on the release build, Save provider on the form already open, and the result.
+appId: com.soirely.app
+---
+- scrollUntilVisible:
+    element:
+      id: 'sso.save'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'sso.save'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.(card|failedChecks)'
+    timeout: 30000
+- takeScreenshot: after-save
+- scrollUntilVisible:
+    element:
+      text: '.*(metadata|Okta).*'
+    direction: UP
+    timeout: 10000
+- assertVisible: '.*(metadata|Okta).*'
+- takeScreenshot: after-save-up

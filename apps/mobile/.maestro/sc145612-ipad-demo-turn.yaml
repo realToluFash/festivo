@@ -1,0 +1,6 @@
+# sc-145612: turn the iPad, settle, screenshot. Vars: ORIENT, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3500, optional: true }
+- takeScreenshot: ${SHOT}
