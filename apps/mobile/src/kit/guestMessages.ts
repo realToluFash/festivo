@@ -41,7 +41,7 @@ import {
   smsFailureLine,
   tellItemKey,
   changeAudienceWords,
-  changeFollowUpAudience,
+  changeFollowUpChip,
   conditionKey,
   untoldKeys,
   type Who,
@@ -942,9 +942,7 @@ export function followAudience(
   const counted = (words: string) =>
     people === 0 ? words : `${words} · ${numberFormat(locale).format(people)}`;
   if (first.kind === 'change') {
-    const audience = changeFollowUpAudience(first.changeAudience, t);
-    const chip =
-      first.changeAudience?.gone === true || audience === '' ? audience : counted(audience);
+    const chip = changeFollowUpChip(first.changeAudience, people, locale, t);
     return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
   }
 

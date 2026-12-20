@@ -462,6 +462,105 @@ describe.each([
   );
 });
 
+describe.each(['en', 'es', 'fr', 'pt'])('locked change follow-ups in %s', (locale) => {
+  it.each([
+    ['startTime', 'tellGuests.chipInvited', 1, false, null, false],
+    ['calledOff', 'eventMessages.allGuests', 2, false, null, false],
+    ['resumed', 'tellGuests.chipPaused', 2, false, null, false],
+    ['tables', 'tellGuests.chipTables', 2, false, null, false],
+    ['menu', 'tellGuests.chipMenu', 2, false, null, false],
+    ['startTime', 'tellGuests.chipEach', 3, true, null, false],
+    ['link', null, 1, false, 'Dr Ada Obi', false],
+    ['startTime', 'tellGuests.chipInvited', 0, false, null, false],
+    ['link', 'tellGuests.goneAudience', 0, false, null, true],
+  ] as const)(
+    'keeps the %s audience %s with %i original recipients left',
+    async (kind, key, remaining, mixed, name, gone) => {
+      await act(() => i18next.changeLanguage(locale));
+
+      try {
+        const changes = mixed ? [kind, 'menu'] : [kind];
+        const change = {
+          ...SENT,
+          kind: 'change',
+          state: 'sent',
+          changes,
+          changeAudience: { kind, mixed, name, gone },
+          people: kind === 'link' ? 1 : 4,
+          followUpRecipients: remaining,
+          noRecipientsLeft: remaining === 0,
+        };
+        const requests = onMessages({
+          'GET /api/events/ev_1/messages': () =>
+            json({ messages: [{ ...change, deliveries: SENT.deliveries.length }] }),
+          'GET /api/events/ev_1/messages/m_1': () => json({ message: change }),
+          'POST /api/events/ev_1/messages/check': () =>
+            json({ people: remaining, toldByEmail: remaining, cantBeTold: [] }),
+        });
+        const title = mixed
+          ? i18next.t('tellGuests.changeMany', { count: changes.length })
+          : i18next.t('tellGuests.changeOne', { what: i18next.t(`tellGuests.item.${kind}`) });
+        const audience = key == null ? name : i18next.t(key);
+        const words = remaining === 0 ? audience : `${audience} · ${remaining}`;
+        const send = i18next.t('eventMessages.send');
+        const locked = () => {
+          const chips = document.querySelectorAll('.mg-to-chip.is-locked');
+          expect(chips).toHaveLength(1);
+          expect(chips[0]?.tagName).toBe('SPAN');
+          expect(chips[0]?.textContent).toBe(words);
+          const row = chips[0]?.parentElement;
+          expect(Array.from(row?.children ?? [], (child) => child.textContent)).toEqual([
+            i18next.t('eventMessages.to'),
+            words,
+          ]);
+        };
+
+        fireEvent.click(
+          await screen.findByRole('button', { name: (label) => label.includes(title) }),
+        );
+        const field = await screen.findByRole('textbox', {
+          name: i18next.t('eventMessages.writeFollowUp'),
+        });
+        locked();
+
+        if (remaining === 0) {
+          const description = i18next.t('eventMessages.noRecipientsLeft');
+          expect(field.hasAttribute('disabled')).toBe(true);
+          expect(
+            screen.getByRole('button', { name: send, description }).getAttribute('aria-disabled'),
+          ).toBe('true');
+          return;
+        }
+
+        const draft = 'Gates open at six';
+        fireEvent.change(field, { target: { value: draft } });
+        const message = await screen.findByRole('textbox', {
+          name: i18next.t('eventMessages.message'),
+        });
+        locked();
+        fireEvent.click(screen.getByRole('button', { name: send }));
+        const check = await screen.findByRole('alertdialog');
+        expect(
+          within(check).getByRole('button', {
+            name: i18next.t('eventMessages.sendTo', { count: remaining }),
+          }),
+        ).toBeTruthy();
+        locked();
+        fireEvent.click(
+          within(check).getByRole('button', { name: i18next.t('eventMessages.changeIt') }),
+        );
+        expect(message.textContent).toBe(draft);
+        locked();
+        expect(
+          requests.find(({ line }) => line === 'POST /api/events/ev_1/messages/check')?.body,
+        ).toMatchObject({ follows: change.id });
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
+});
+
 it('keeps an unreached change in Needs you and opens the prepared notice above the hosts’ note', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2030-11-10T23:05:00Z'));

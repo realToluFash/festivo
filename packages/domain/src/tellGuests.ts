@@ -6,6 +6,8 @@ import {
   type UntoldChange,
 } from '@soirely/api-client';
 
+import { numberFormat } from './locales.ts';
+
 const WHO: Record<ChangeKind, keyof typeof AUDIENCE | null> = {
   date: 'whoChange',
   startTime: 'whoChange',
@@ -78,7 +80,7 @@ const FOLLOW_UP_AUDIENCE = {
   whoMenu: 'tellGuests.chipMenu',
 } satisfies Record<keyof typeof AUDIENCE, string>;
 
-export function changeFollowUpAudience(
+function changeFollowUpAudience(
   audience: ChangeMessageAudience | undefined,
   t: (key: string) => string,
 ): string {
@@ -87,6 +89,17 @@ export function changeFollowUpAudience(
   if (audience?.mixed === true) return t('tellGuests.chipEach');
   const group = audience?.kind == null ? null : WHO[audience.kind];
   return group == null ? '' : t(FOLLOW_UP_AUDIENCE[group]);
+}
+
+export function changeFollowUpChip(
+  audience: ChangeMessageAudience | undefined,
+  remaining: number,
+  locale: string,
+  t: (key: string) => string,
+): string {
+  const label = changeFollowUpAudience(audience, t);
+  if (label === '' || audience?.gone === true || remaining === 0) return label;
+  return `${label} · ${numberFormat(locale).format(remaining)}`;
 }
 
 const LIFECYCLE_CHANGES: Partial<Record<EventStatus, readonly ChangeKind[]>> = {
