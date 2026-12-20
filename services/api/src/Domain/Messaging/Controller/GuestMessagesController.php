@@ -494,9 +494,14 @@ final readonly class GuestMessagesController
         $noticeId = $body['noticeId'] ?? null;
 
         if (true !== ($body['confirm'] ?? false)) {
-            $plan = $this->changeNotices->check($event, $kind, $guestId, $noticeId);
+            $check = $this->changeNotices->check($event, $request->getLocale(), $kind, $guestId, $noticeId);
 
-            return new JsonResponse(null === $plan ? ['allTold' => true] : [...$this->guestMessageCheckSerialiser->of($event, $plan, GuestMessageKind::Change), ...$this->changeNotices->untold($event, $request->getLocale(), $kind, $guestId, $noticeId), 'allTold' => false]);
+            return new JsonResponse(null === $check ? ['allTold' => true] : [
+                ...$this->guestMessageCheckSerialiser->of($event, $check['plan'], GuestMessageKind::Change),
+                ...$check['preview'],
+                'emailAddsAddress' => $check['emailAddsAddress'],
+                'allTold' => false,
+            ]);
         }
 
         $key = $request->headers->get('Idempotency-Key');

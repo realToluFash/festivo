@@ -12169,6 +12169,7 @@
     "whoPaused": "Everyone who was told it was paused.",
     "whoTables": "Coming guests who have a table.",
     "whoMenu": "Guests who need to choose again.",
+    "emailAddsAddress": "The email adds the new address, with Open in maps.",
     "ownTable": "Each guest’s own table is added under your message.",
     "sentBy": "Sent by",
     "chipEmail": "Email · {{count, number}}",

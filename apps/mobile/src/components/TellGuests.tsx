@@ -523,7 +523,7 @@ function TellSheet({
           </View>
         )
       )}
-      <TellMessage figures={shown} />
+      <TellMessage figures={shown} emailAddsAddress={shown?.emailAddsAddress === true} />
       <EventField label={t('tellGuests.noteForGuests')} optional help={t('tellGuests.noteHint')}>
         <TextField
           value={note}
@@ -640,9 +640,11 @@ function TellSheet({
 
 export function TellMessage({
   figures,
+  emailAddsAddress,
   receipt,
 }: {
   figures: Parameters<typeof tellSheetParts>[0] | null;
+  emailAddsAddress?: boolean;
   receipt?: Parameters<typeof tellSheetParts>[1];
 }) {
   const { t } = useTranslation();
@@ -673,6 +675,7 @@ export function TellMessage({
         sheet.parts.length > 0 && <ChangeMessagePanel lines={sheet.parts.map(({ line }) => line)} />
       )}
       {quiet(t('tellGuests.eachLanguage'))}
+      {emailAddsAddress === true && quiet(t('tellGuests.emailAddsAddress'))}
       {figures?.items.some(({ kind }) => kind === 'tables') === true &&
         quiet(t('tellGuests.ownTable'))}
     </View>

@@ -1255,6 +1255,7 @@ final class ChangeNoticesTest extends ApiTestCase
     {
         $this->invited('Ada', 'ada@example.test', '+447700900123');
         $this->edit(['venue' => ['name' => null, 'address' => '1 Marina, Lagos']]);
+        self::assertFalse($this->check()['emailAddsAddress'] ?? null);
         $this->tell(null);
         self::assertSame(202, $this->statusCode());
         $this->work();
@@ -1264,6 +1265,7 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertStringNotContainsString('Open in maps', $added);
 
         $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => '2 Broad Street, Lagos']]);
+        self::assertTrue($this->check()['emailAddsAddress'] ?? null);
         $this->tell(null);
         self::assertSame(202, $this->statusCode());
         $this->work();
@@ -1274,6 +1276,7 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertStringNotContainsString('2 Broad Street', $this->textsTo('+447700900123')[1] ?? '');
 
         $this->edit(['venue' => null]);
+        self::assertFalse($this->check()['emailAddsAddress'] ?? null);
         $this->tell(null);
         self::assertSame(202, $this->statusCode());
         $this->work();
@@ -1282,6 +1285,24 @@ final class ChangeNoticesTest extends ApiTestCase
         $removed = self::to(Vec\drop($this->emails(), 2), 'ada@example.test')->body;
         self::assertStringContainsString('The venue is to be confirmed (was Eko Hall).', $removed);
         self::assertStringContainsString('The venue is to be confirmed (was Eko Hall).', $this->textsTo('+447700900123')[2] ?? '');
+    }
+
+    #[Test]
+    public function theAddressHintRequiresEmailToAGuestAffectedByTheVenueChange(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => '2 Broad Street, Lagos']]);
+        $this->invited('Bisi', 'bisi@example.test');
+        $this->edit(['startsAt' => '2026-12-12T18:00']);
+
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        $guest->setEmail(null);
+        self::em()->flush();
+
+        $check = $this->check();
+        self::assertSame(1, $check['toldByEmail'] ?? null);
+        self::assertSame(1, $check['toldByTexts'] ?? null);
+        self::assertFalse($check['emailAddsAddress'] ?? null);
     }
 
     #[Test]

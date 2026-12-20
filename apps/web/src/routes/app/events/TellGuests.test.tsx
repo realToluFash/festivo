@@ -135,21 +135,33 @@ it('names the Replace link recipient beside the prepared line in a mixed sheet',
   expect(recipient.previousElementSibling?.textContent).toBe('Your old link no longer works.');
 });
 
-it('shows the start time and venue on separate lines in one panel for a shared audience', async () => {
-  const start = FIGURES.items[0]!.line;
-  const venue = 'The venue is now Eko Hall.';
+it.each([true, false, undefined])(
+  'shows the merged preview and respects the email address flag %s',
+  async (emailAddsAddress) => {
+    const start = FIGURES.items[0]!.line;
+    const venue = 'The venue is now Eko Hall.';
 
-  sheet(false, undefined, () =>
-    json({
-      ...FIGURES,
-      items: [...FIGURES.items, { kind: 'venue', guests: 2, line: venue }],
-    }),
-  );
+    sheet(false, undefined, () =>
+      json({
+        ...FIGURES,
+        emailAddsAddress,
+        items: [...FIGURES.items, { kind: 'venue', guests: 2, line: venue }],
+      }),
+    );
 
-  const panel = await screen.findByText(`${start}${venue}`, { selector: '.mg-tell-box' });
-  expect([...panel.childNodes].map((node) => node.textContent)).toEqual([start, '', venue]);
-  expect(panel.querySelector('br')).toBeTruthy();
-});
+    const panel = await screen.findByText(`${start}${venue}`, { selector: '.mg-tell-box' });
+    expect([...panel.childNodes].map((node) => node.textContent)).toEqual([start, '', venue]);
+    expect(panel.querySelector('br')).toBeTruthy();
+    const hint = screen.queryByText('The email adds the new address, with Open in maps.');
+    if (emailAddsAddress === true) {
+      expect(hint?.previousElementSibling?.textContent).toBe(
+        'Each guest gets this in their own language.',
+      );
+    } else {
+      expect(hint).toBeNull();
+    }
+  },
+);
 
 it.each([1, 2])(
   'reads each change with its own audience when the date goes to %s',
