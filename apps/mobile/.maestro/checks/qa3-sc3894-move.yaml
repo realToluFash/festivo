@@ -1,7 +1,10 @@
 # sc-3894 (qa3): on EV's night at ORIENT, choose ITEM in Later, open Move (P-places), choose PLACE (start, end or after.<id>) and wait for LIST (an id) (P-list). Then, by var: DO (edit, start, skip, delete) to TARGET by a colleague through qa3-sc3894/elsewhere.js, or OFF=1 stops the API through the harness (batch/helper.js /api); LIVE (an id) waits for the live update the change brings, before any press (P-live); CONFIRM=1 presses Move and waits for AFTER (an id, or 'toast' for the Undo toast) (P-after); UNDO=1 has the colleague do UDO to UTARGET (or UOFF=1 stops the API), presses Undo and waits for UAFTER (P-undo). The API is put back up when the check ends.
 appId: host.exp.Exponent
 onFlowComplete:
-  - runScript: { file: ../batch/helper.js, env: { ASK: /api?to=up } }
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}/night
