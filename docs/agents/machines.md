@@ -274,6 +274,17 @@ A role whose `runtime` is `codex` runs on the Codex CLI in place of Claude Code:
   sandbox** with no review. The file is one per Codex home, so a marked grant reaches every
   Codex role on that home, whatever roles it names. Mark only a command's first words
   (`Bash(xcrun simctl install:*)`), and only what is safe unsandboxed.
+- The sandbox also refuses Chrome on macOS, so the studio starts it with `studio-chrome start`
+  (`status`, `stop`; `--port`, 18790 by default) and drives it over the DevTools protocol at
+  `http://127.0.0.1:<port>`. The command is a marked grant and runs outside the sandbox, so
+  it is installed where no worker writes, and once per Mac, after the grant is applied:
+  `install -m 755 tools/queue/studio-chrome ~/.local/bin/`. It runs only Google Chrome from
+  `/Applications`, its signature checked at each start, never a browser from a folder a worker
+  writes such as Playwright's cache. It takes no Chrome flag, and runs Chrome in a sandbox of its
+  own that lets it write only its profile, under `~/Library/Caches/soirely-studio-chrome/`, and
+  the user's temporary folder, run no program outside Chrome's bundle, and send no Apple Event. A marked grant
+  matches only a line that runs the command as it stands: one that also sets `PATH`, inline,
+  with `export` or through `env`, runs in the sandbox (shown on Codex 0.173.0, #7904).
 - On `sq web`, a role's Settings has **Runs on** and **Codex home** beside its model, and a
   Save that would leave the role refused writes nothing. Logins lists each Codex home with
   its roles, its plan and the limits its last session heard; **Log in** on a home's row

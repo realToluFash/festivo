@@ -5430,6 +5430,10 @@
     "askLimited": "Envoi impossible. Réessayez à {{time}}.",
     "askNotSent": "Envoi impossible. Réessayez dans un instant."
   },
+  "jobs": {
+    "range": "{{start}} à {{end}}",
+    "moment": "{{day}}, {{time}}"
+  },
   "staffRoster": {
     "roster": "Liste du personnel",
     "people_one": "{{count, number}} personne",

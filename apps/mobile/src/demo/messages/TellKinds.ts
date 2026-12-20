@@ -30,6 +30,7 @@ export const TELL_KINDS = [
   'tellHeldTexts',
   'tellHeldTextsNoEmail',
   'tellQuiet',
+  'tellHeldQuiet',
   'tellMerged',
   'tellMixed',
   'tellMixedOne',
@@ -222,6 +223,7 @@ const STARTS_LATER: readonly string[] = [
   'tellHeldTexts',
   'tellHeldTextsNoEmail',
   'tellQuiet',
+  'tellHeldQuiet',
   'untoldEvent',
   'changeSending',
   'changeRow',
@@ -327,6 +329,8 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
       return { ...field, figures: FIGURES.heldTextsNoEmail, held: 1 };
     case 'tellQuiet':
       return { ...field, quiet: { count: 3, time: '09:00' } };
+    case 'tellHeldQuiet':
+      return { ...field, figures: FIGURES.held, held: 14, quiet: { count: 3, time: '09:00' } };
     case 'tellMixed':
     case 'tellMixedOne': {
       const [dates = '', venue = ''] = field.lines;
@@ -484,6 +488,19 @@ export function quietWords(change: TellChange): string | null {
     change.quiet.count,
     change.quiet.time,
   );
+}
+
+export type TellWait = { words: string; ink: 'attention' | 'secondary' };
+
+/** The held line above the quiet-hours line, each with its own ink (#197263). */
+export function waitLinesOf(change: TellChange, t: Translate): TellWait[] {
+  const held = heldWords(change, t);
+  const quiet = quietWords(change);
+
+  return [
+    ...(held == null ? [] : [{ words: held, ink: 'attention' as const }]),
+    ...(quiet == null ? [] : [{ words: quiet, ink: 'secondary' as const }]),
+  ];
 }
 
 export function changeTitle(what: readonly string[]): string {

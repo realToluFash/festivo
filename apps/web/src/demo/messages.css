@@ -1978,6 +1978,23 @@
   font: 500 14px/1.45 var(--fontFamily);
 }
 
+.mg-tell-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-tell-wait.is-held {
+  color: var(--colorAttentionText);
+}
+
+.mg-tell-wait > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .mg-tell-cost {
   display: flex;
   flex-direction: column;

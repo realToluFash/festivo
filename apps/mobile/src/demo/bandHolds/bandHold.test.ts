@@ -7,6 +7,7 @@ import {
   REACHED,
   answers,
   callTakes,
+  guardWords,
   reachModeOf,
   reachOn,
   recoversByItself,
@@ -131,5 +132,21 @@ describe('a load of the page coming back', () => {
 
   it('leaves the band as it was when its own reload goes unanswered', () => {
     expect(reloaded(band, false, 'itself', later)).toBe(band);
+  });
+});
+
+describe('the tap count in the dock (sc-197443)', () => {
+  const band = { x: 0, y: 59, width: 402, height: 57 };
+
+  it('says in the dock how many taps it ignored and when it takes taps again', () => {
+    expect(guardWords({ at: band, held: 0, open: false })).toBe(
+      'Where the band was: 0 taps ignored',
+    );
+    expect(guardWords({ at: band, held: 1, open: false })).toBe(
+      'Where the band was: 1 tap ignored',
+    );
+    expect(guardWords({ at: band, held: 2, open: true })).toBe(
+      'Where the band was: open again, 2 taps ignored',
+    );
   });
 });

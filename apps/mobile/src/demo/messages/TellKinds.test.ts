@@ -33,6 +33,7 @@ import {
   sendingWords,
   sheetOf,
   tellTitle,
+  waitLinesOf,
 } from './TellKinds.ts';
 
 beforeAll(() =>
@@ -344,6 +345,19 @@ describe('sc-4330: tell guests about a change', () => {
       'Texts and WhatsApp messages to 3 people wait until 09:00, their time.',
     );
     expect(quietWords(sheet('tellLink'))).toBeNull();
+  });
+
+  it('too few credits in quiet hours draws the held line above the quiet-hours line (#197263)', () => {
+    expect(waitLinesOf(sheet('tellHeldQuiet'), t)).toEqual([
+      { words: heldWords(sheet('tellHeld'), t), ink: 'attention' },
+      { words: quietWords(sheet('tellQuiet')), ink: 'secondary' },
+    ]);
+    expect(waitLinesOf(sheet('tellQuiet'), t).map((line) => line.ink)).toEqual(['secondary']);
+    expect(waitLinesOf(sheet('tellHeld'), t).map((line) => line.ink)).toEqual(['attention']);
+
+    const overlay = readFileSync(join(import.meta.dirname, 'MessagesOverlays.tsx'), 'utf8');
+    expect(overlay.match(/<WaitLine\b/gu)).toHaveLength(1);
+    expect(overlay).toMatch(/waitLinesOf\(change, t\)\.map\(\(line\) => \(\s*<WaitLine\b/u);
   });
 
   it('Send says who it is sending to', () => {

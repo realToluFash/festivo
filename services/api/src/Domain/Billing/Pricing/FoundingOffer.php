@@ -4,27 +4,50 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Pricing;
 
-use App\Domain\Billing\Catalogue\Model\Price;
+use App\Domain\Billing\Contract\ContractPrice;
 use DateTimeImmutable;
+use DateTimeZone;
+use InvalidArgumentException;
 use Psl\Math;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/** The owner's founding offer (sc-127912, #131616): Enterprise at 40% off, on a contract of up to 12 months starting on or before 31 Mar 2027, in every country sold (sc-158854). Staff record it on the contract; nothing here discounts anything. */
 final readonly class FoundingOffer
 {
     public const int DISCOUNT_BASIS_POINTS = 4000;
     public const int MONTHS = 12;
-    public const string LAST_START = '2027-03-31';
 
-    public static function shows(DateTimeImmutable $now): bool
-    {
-        return $now < new DateTimeImmutable(self::LAST_START . 'T00:00:00Z')->modify('+1 day');
+    public ?DateTimeImmutable $lastStart;
+
+    public function __construct(
+        #[Autowire('%env(ENTERPRISE_OFFER_LAST_START)%')]
+        string $lastStart,
+    ) {
+        $day = DateTimeImmutable::createFromFormat('!Y-m-d', $lastStart, new DateTimeZone('UTC'));
+
+        if ('' !== $lastStart && (false === $day || $day->format('Y-m-d') !== $lastStart)) {
+            throw new InvalidArgumentException('ENTERPRISE_OFFER_LAST_START must be empty or a date in YYYY-MM-DD form.');
+        }
+
+        $this->lastStart = false === $day ? null : $day;
     }
 
-    /** The price less the discount, to the minor unit, in the same form as the price it is worked from. */
-    public static function priceFrom(Price $price): Price
+    /** @return ?array{discountBasisPoints: int, months: int, lastStart: string} */
+    public function visibleIn(bool $sold, DateTimeImmutable $now): ?array
     {
-        $kept = static fn (int $amount): int => Math\maxva(0, (int) Math\round($amount * (10000 - self::DISCOUNT_BASIS_POINTS) / 10000));
+        if (!$sold || null === $this->lastStart || $now >= $this->lastStart->modify('+1 day')) {
+            return null;
+        }
 
-        return new Price($kept($price->monthly), $kept($price->yearly));
+        return [
+            'discountBasisPoints' => self::DISCOUNT_BASIS_POINTS,
+            'months' => self::MONTHS,
+            'lastStart' => $this->lastStart->format('Y-m-d'),
+        ];
+    }
+
+    /** @return non-negative-int */
+    public static function introductoryPrice(int $standard): int
+    {
+        return Math\maxva(0, ContractPrice::charged($standard, self::DISCOUNT_BASIS_POINTS));
     }
 }

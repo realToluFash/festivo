@@ -98,6 +98,18 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
     expect(preflight('', 'BACKUP_ENDPOINT=\n').join('\n')).not.toContain('holds only a comment');
   });
 
+  it.each(['MERCURE_PUBLISHER_KEY', 'MERCURE_SUBSCRIBER_KEY'])(
+    'refuses %s under the 32 bytes lcobucci/jwt signs with',
+    (key) => {
+      expect(preflight(`${key}=${'a'.repeat(31)}\n`)).toContain(
+        `FAIL  ${key} is 31 bytes, under the 32 a signing key needs`,
+      );
+      expect(preflight(`${key}=${'a'.repeat(32)}\n`)).toContain(
+        `ok    ${key} is at least 32 bytes`,
+      );
+    },
+  );
+
   it('fails a required key left empty', () => {
     expect(preflight('APP_HOST=\n')).toContain('FAIL  APP_HOST is not empty');
   });

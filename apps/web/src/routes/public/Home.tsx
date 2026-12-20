@@ -1,3 +1,4 @@
+import type { FoundingOffer } from '@soirely/api-client';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -9,13 +10,20 @@ import { dateLocale, useShownLanguage } from '../../i18n/index.ts';
 import { usePageTitle } from '../../pageTitle.ts';
 
 import { FrontPageContent } from './FrontPageContent.tsx';
-import { browserPricingCountry, offerForPlan, lastStartWords, PRICES_WAIT_MS } from './pricing.ts';
+import {
+  PRICES_WAIT_MS,
+  browserPricingCountry,
+  isEnterpriseContract,
+  lastStartWords,
+} from './pricing.ts';
+import { useActiveOffer } from './useActiveOffer.ts';
 
 export function Home() {
   const { t } = useTranslation();
 
   const language = useShownLanguage();
-  const [lastStart, setLastStart] = useState<string | null>(null);
+  const [offer, setOffer] = useState<FoundingOffer | null>(null);
+  const activeOffer = useActiveOffer(offer);
   usePageTitle(t('app.name'));
 
   useEffect(() => {
@@ -26,8 +34,7 @@ export function Home() {
       .publicPricing(browserPricingCountry(), controller.signal)
       .then((pricing) => {
         if (controller.signal.aborted) return;
-        const plan = pricing.plans.find((one) => one.plan === 'enterprise');
-        if (plan != null) setLastStart(offerForPlan(pricing, plan)?.lastStart ?? null);
+        if (pricing.sold && pricing.plans.some(isEnterpriseContract)) setOffer(pricing.offer);
       })
       .catch(() => {})
       .finally(() => window.clearTimeout(timer));
@@ -55,9 +62,9 @@ export function Home() {
         registerPath="/register"
         pricingPath="/pricing"
         founding={
-          lastStart == null
+          activeOffer == null
             ? null
-            : t('frontPage.founding', { date: lastStartWords(lastStart, dateLocale()) })
+            : t('frontPage.founding', { date: lastStartWords(activeOffer.lastStart, dateLocale()) })
         }
         words={{
           headline: t('frontPage.headline'),

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -16,6 +16,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -110,7 +111,8 @@ describe('The guest-list front page (sc-166422)', () => {
     expect(document.title).toBe('Soirely');
   });
 
-  it('uses the last start date returned by Pricing and shows it in plain text', async () => {
+  it('shows the Pricing cutoff in plain text through the last day and removes it at UTC midnight', async () => {
+    vi.setSystemTime(new Date('2027-04-15T23:59:59Z'));
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
     vi.mocked(fetch).mockResolvedValueOnce(
@@ -126,6 +128,14 @@ describe('The guest-list front page (sc-166422)', () => {
     const [url, options] = vi.mocked(fetch).mock.calls[0]!;
     expect(String(url)).toMatch(/\/api\/pricing\?country=GB$/u);
     expect(new Headers(options?.headers).has('Authorization')).toBe(false);
+
+    act(() => {
+      vi.setSystemTime(new Date('2027-04-16T00:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(screen.queryByText(/Founding offer/u)).toBeNull();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Pricing' })).toBeTruthy();
   });
 
   it('keeps both links when Pricing returns no offer', async () => {

@@ -919,8 +919,11 @@ export function physicalSize(wmSize) {
   return found ? { width: Number(found[1]), height: Number(found[2]) } : null;
 }
 
+// An API 37 tablet lists inactive viewports, all at orientation 0, before the display's own (sc-164665).
 export function surfaceOrientation(dumpsysInput) {
   const found =
+    /Viewport INTERNAL:[^\n]*\borientation=([0-3])[^\n]*isActive=\[1\]/.exec(dumpsysInput ?? '') ??
+    /Viewport INTERNAL: displayId=0,[^\n]*\borientation=([0-3])/.exec(dumpsysInput ?? '') ??
     /Viewport INTERNAL:[^\n]*\borientation=([0-3])/.exec(dumpsysInput ?? '') ??
     /SurfaceOrientation: ([0-3])/.exec(dumpsysInput ?? '');
   return found ? Number(found[1]) : 0;
@@ -4276,6 +4279,8 @@ function link(args) {
 // released at once does not touch-explore, so `touch` holds (sc-18590).
 export const TALKBACK_HOLD_MS = 700;
 const TALKBACK_TAP_GAP_MS = 80;
+const TALKBACK_NUDGE_PX = 2;
+const TALKBACK_NUDGE_MS = 100;
 const TALKBACK_SWIPE_STEPS = 6;
 
 const fingerAt = (x, y, down) => ({
@@ -4289,10 +4294,11 @@ const PORTRAIT_TABLET_MIN_WIDTH = 1200;
 export function talkbackConsoleRotation(wmSize, rotation) {
   const size = physicalSize(wmSize);
   if (!size) return 0;
-  // A portrait-native tablet turned to rotation 1 also takes native-frame points, measured on a
-  // 1600x2560 tablet (sc-179395). A phone and rotation 3 are not measured, so they stay upright.
+  // A portrait-native tablet turned to rotation 1 or 3 also takes native-frame points, measured
+  // on a 1600x2560 tablet (sc-179395, sc-164665). A phone stays upright.
   if (size.width <= size.height) {
-    return rotation === 1 && size.width >= PORTRAIT_TABLET_MIN_WIDTH ? 1 : 0;
+    const turned = rotation === 1 || rotation === 3;
+    return turned && size.width >= PORTRAIT_TABLET_MIN_WIDTH ? rotation : 0;
   }
   return rotation === 1 || rotation === 3 ? rotation : 0;
 }
@@ -4317,11 +4323,22 @@ export function talkbackSteps(
     return [finger(from, row, true), ...moves, finger(to, row, false)];
   };
   switch (command) {
-    case 'touch':
+    case 'touch': {
       if (!Number.isInteger(x) || !Number.isInteger(y)) {
         throw new Error('where? `talkback touch <x> <y>`, in screen pixels');
       }
-      return [finger(x, y, true), { wait: TALKBACK_HOLD_MS }, finger(x, y, false)];
+      // TalkBack 17 explores a finger that moves, not one held still (sc-164665).
+      const nudged = x >= TALKBACK_NUDGE_PX ? x - TALKBACK_NUDGE_PX : x + TALKBACK_NUDGE_PX;
+      return [
+        finger(x, y, true),
+        { wait: TALKBACK_NUDGE_MS },
+        finger(nudged, y, true),
+        { wait: TALKBACK_NUDGE_MS },
+        finger(x, y, true),
+        { wait: TALKBACK_HOLD_MS },
+        finger(x, y, false),
+      ];
+    }
     case 'double-tap':
       return [
         finger(...middle, true),
@@ -4339,11 +4356,28 @@ export function talkbackSteps(
   }
 }
 
-// TalkBack logs what it hands the speech engine as `Speaking fragment text=… key=value …`.
+// TalkBack logs what it hands the speech engine as `Speaking fragment text=… key=value …`, and
+// TalkBack 17 as `Speaking fragment text="…", key=value, …` (sc-164665).
 export function talkbackSaid(logcat) {
-  return [...logcat.matchAll(/Speaking fragment text=(.*?)(?= \w+=|$)/gm)]
-    .map((m) => m[1].trim())
+  return [...logcat.matchAll(/Speaking fragment text=(?:"(.*?)",|(.*?)(?= \w+=|$))/gm)]
+    .map((m) => (m[1] ?? m[2]).trim())
     .filter(Boolean);
+}
+
+// The console events for a command, from the panel's size and the display's rotation as the
+// device reports them, with x,y in the screenshot's own coordinates.
+export function talkbackPlan(command, [x, y] = [], { wmSize, dumpsysInput }) {
+  const size = physicalSize(wmSize);
+  const rotation = surfaceOrientation(dumpsysInput);
+  const turned = rotation % 2 === 1;
+  return talkbackSteps(command, {
+    x: x === undefined ? undefined : Number(x),
+    y: y === undefined ? undefined : Number(y),
+    consoleRotation: talkbackConsoleRotation(wmSize, rotation),
+    ...(size
+      ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
+      : {}),
+  });
 }
 
 function talkback(args) {
@@ -4357,18 +4391,9 @@ function talkback(args) {
     console.log(lines.length ? lines.join('\n') : '(nothing spoken since the last command)');
     return;
   }
-  const wmSize = adbOut(tools, ['shell', 'wm', 'size']);
-  const size = physicalSize(wmSize);
-  const rotation = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input']));
-  const turned = rotation % 2 === 1;
-  const consoleRotation = talkbackConsoleRotation(wmSize, rotation);
-  const steps = talkbackSteps(command, {
-    x: rest[0] === undefined ? undefined : Number(rest[0]),
-    y: rest[1] === undefined ? undefined : Number(rest[1]),
-    consoleRotation,
-    ...(size
-      ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
-      : {}),
+  const steps = talkbackPlan(command, rest, {
+    wmSize: adbOut(tools, ['shell', 'wm', 'size']),
+    dumpsysInput: adbOut(tools, ['shell', 'dumpsys', 'input']),
   });
   adbOut(tools, ['logcat', '-c']);
   const token = readFileSync(join(homedir(), '.emulator_console_auth_token'), 'utf8').trim();

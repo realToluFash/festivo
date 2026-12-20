@@ -10796,7 +10796,25 @@
       "starts": "Début de la durée",
       "ends": "Fin de la durée",
       "price": "Prix pour toute la durée, en {{currency}}",
-      "priceHelp": "Prix catalogue : {{price}} par an.",
+      "priceHelp": "The whole-term price before invoice tax.",
+      "founding": {
+        "title": "Founding offer",
+        "noDates": "Enter when the term starts and ends to see the catalogue price and the founding offer.",
+        "applies": "Founding offer applies",
+        "not": "No founding offer",
+        "rule": "A first Enterprise contract of 12 months or less, starting on or before {{date}}.",
+        "record": "Record 40% in Discount, with the reason Founding customer. It comes off the whole-term standard price, once.",
+        "reasons": {
+          "had_contract": "{{organisation}} has had an Enterprise contract.",
+          "too_long": "The term is longer than 12 months.",
+          "after_cutoff": "It starts after {{date}}, the last start date for the founding offer.",
+          "no_cutoff": "No last start date is set for the founding offer here."
+        },
+        "catalogueLabel": "Standard catalogue price",
+        "noCatalogue": "None for this term. Enter the approved whole-term standard price.",
+        "catalogueMonth": "{{price}} for 1 month, before invoice tax.",
+        "catalogueYear": "{{price}} for 12 months, before invoice tax."
+      },
       "discount": "Remise, %",
       "discountHelp": "Supérieure à 0 et inférieure à 100. Laissez vide s’il n’y a pas de remise.",
       "discountReason": "Motif de la remise",
@@ -11978,13 +11996,16 @@
     "country": "Pays",
     "countries": "Pays",
     "noCountry": "Aucun pays ne correspond à « {{typed}} ».",
-    "offerTitle": "Offre fondateurs : {{off}} de réduction",
-    "offerTerm": "Pour un contrat de {{months}} mois maximum qui commence au plus tard le {{date}}.",
+    "offerTitle": "Offre de lancement",
+    "offerTitleOff": "Offre de lancement : {{off}} de réduction",
+    "offerTerm": "Pour le premier contrat Enterprise d’une organisation, de {{months}} mois maximum, qui commence au plus tard le {{date}}.",
+    "offerAfter": "Après le {{date}}, les nouveaux contrats coûtent {{prices}}.",
+    "perYear": "{{price}} par an",
     "notSold": "Les forfaits Soirely ne sont pas vendus dans ce pays : {{country}}.",
     "failed": "Les forfaits n’ont pas pu être chargés. Rechargez la page pour réessayer.",
     "loading": "Chargement des forfaits…",
     "subject": "Soirely Enterprise, {{country}}",
-    "subjectOffer": "Soirely Enterprise, offre fondateurs, {{country}}"
+    "subjectOffer": "Soirely Enterprise, offre de lancement, {{country}}"
   },
   "shareLinks": {
     "title": "Partager",

@@ -105,7 +105,7 @@ import {
   useOfflineRowsAnchor,
   useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
-import { useReach } from '../bandHolds/Reach.tsx';
+import { BandBounds, useReach } from '../bandHolds/Reach.tsx';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -574,14 +574,16 @@ export function ListFrame({
   const offlineBand = useOfflineBand(stale, true);
   const scrollInset = useOfflineScrollInset(reaching && offlineBand.drawn);
   const bandExpected = stale != null;
-  const anchor = useOfflineRowsAnchor(scrollInset.inset, bandExpected);
+  const anchor = useOfflineRowsAnchor(scrollInset.inset);
   const bandDrawn = reaching ? scrollInset.inset > 0 : offlineBand.drawn;
   const bandLayout = useMemo(
     () => ({ expected: bandExpected, drawn: bandDrawn }),
     [bandExpected, bandDrawn],
   );
   const band = reaching ? (
-    <OfflineBandOverlay {...scrollInset}>{offlineBand.band}</OfflineBandOverlay>
+    <OfflineBandOverlay {...scrollInset}>
+      <BandBounds>{offlineBand.band}</BandBounds>
+    </OfflineBandOverlay>
   ) : (
     offlineBand.band
   );
@@ -604,6 +606,7 @@ export function ListFrame({
   const scroll = {
     maintainVisibleContentPosition: reaching ? anchor.maintainVisibleContentPosition : undefined,
     onContentSizeChange: reaching ? anchor.onContentSizeChange : undefined,
+    onScrollBeginDrag: reaching ? anchor.onScrollBeginDrag : undefined,
     onScroll: reaching ? anchor.onScroll : undefined,
     scrollEventThrottle: 16,
     refreshControl: reaching ? (

@@ -1,4 +1,5 @@
 import type { StaffEntry } from '@soirely/api-client';
+import { staffTimes } from '@soirely/domain';
 import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -90,6 +91,29 @@ describe('the Staff list’s rows (sc-77903)', () => {
         'en-GB',
       ),
     ).toBe('Waiter · Section A · 17:00 to 00:00 +1 more');
+  });
+
+  it('adds the day at exactly 24 event-clock hours when an unassigned shift extends the plan', () => {
+    const event = {
+      startsAt: '2030-11-14T14:00:00+01:00',
+      endsAt: '2030-11-15T01:00:00+01:00',
+      timeZone: 'Africa/Lagos',
+    };
+    const person = entry();
+    const first = person.shifts[0]!;
+    const another = { ...first, id: 'sh_2', startsAt: '2030-11-14T16:30:00Z' };
+    person.shifts = [another, first];
+    const unassigned = { startsAt: '2030-11-15T12:00:00+01:00' };
+    const times = (endsAt: string) =>
+      staffTimes(event, [...person.shifts, { ...unassigned, endsAt }], 'en-GB');
+    const short = times('2030-11-15T13:59:00+01:00');
+    const long = times('2030-11-15T14:00:00+01:00');
+
+    expect(rowLine(t, person, short)).toBe('Waiter · Section A · 17:00 to 00:00 +1 more');
+    expect(rowLine(t, person, long)).toBe(
+      'Waiter · Section A · Thu 14 Nov, 17:00 to Fri 15 Nov, 00:00 +1 more',
+    );
+    expect(rowLine(t, entry({ shifts: [] }), long)).toBe('Waiter · Section A · Not on a shift yet');
   });
 
   it('says what is missing in its own words', () => {

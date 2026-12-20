@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Contract;
 
 use App\Entity\Contract;
+use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
@@ -40,7 +41,7 @@ final readonly class ContractSaves
      *
      * @param Closure(): Contract $save
      */
-    public function once(User $staff, IdempotencyKey $sent, Closure $save): JsonResponse
+    public function once(Organisation $organisation, User $staff, IdempotencyKey $sent, Closure $save): JsonResponse
     {
         $hold = 'contract-save:' . $staff->getId()->toRfc4122() . ':' . $sent->key;
 
@@ -55,7 +56,24 @@ final readonly class ContractSaves
                 throw new ApiException(ErrorCode::IdempotencyKeyReused, 'contract.idempotency_key_reused');
             }
 
-            return self::answer($earlier ?? $save());
+            if (null !== $earlier) {
+                return self::answer($earlier);
+            }
+
+            return $this->forOrganisation($organisation, $save);
+        } finally {
+            $this->connection->executeStatement('SELECT pg_advisory_unlock(hashtextextended(:hold, 0))', ['hold' => $hold]);
+        }
+    }
+
+    /** @param Closure(): Contract $save */
+    private function forOrganisation(Organisation $organisation, Closure $save): JsonResponse
+    {
+        $hold = 'contract-organisation:' . $organisation->getId()->toRfc4122();
+        $this->connection->executeQuery('SELECT pg_advisory_lock(hashtextextended(:hold, 0))', ['hold' => $hold]);
+
+        try {
+            return self::answer($save());
         } finally {
             $this->connection->executeStatement('SELECT pg_advisory_unlock(hashtextextended(:hold, 0))', ['hold' => $hold]);
         }

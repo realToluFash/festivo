@@ -1,3 +1,5 @@
+import { type ClearedGuard } from '../../components/offlineBandBounds.ts';
+
 /** Whether the device has a connection, and whether Soirely answers over it: the demo's stand-in for airplane mode and for an API that never answers (sc-188919). */
 export interface Reach {
   device: boolean;
@@ -88,4 +90,13 @@ export function sessionOf(held: ReachSession | null, mode: ReachMode, now: Date)
 /** Soirely answering again is the recovery signal only on the journey through Today: on the `on` board the API comes back with its live connection still up, so Try again has a band to clear, even after a trip through Today. */
 export function recoversByItself(board: ReachBoard): boolean {
   return board === 'reopen';
+}
+
+/** The dock's line once the band has gone: how many taps where it was were ignored, and whether that area takes taps again. */
+export function guardWords(guard: ClearedGuard): string {
+  const taps = guard.held === 1 ? '1 tap' : `${guard.held} taps`;
+
+  return guard.open
+    ? `Where the band was: open again, ${taps} ignored`
+    : `Where the band was: ${taps} ignored`;
 }

@@ -13,6 +13,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OfflineBand } from '../../components/OfflineBand.tsx';
+import { OfflineBandBounds, useOfflineBandGuard } from '../../components/OfflineBandGuard.tsx';
 import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -22,6 +23,7 @@ import {
   type Reach,
   answers,
   callTakes,
+  guardWords,
   type Reload,
   type ReachMode,
   type ReachSession,
@@ -45,6 +47,7 @@ interface ReachValue {
   /** Told when a Try again is answered, so the page can move focus to its title (sc-22586). */
   onAnswered: (then: (() => void) | null) => void;
   tryAgain: () => void;
+  onBandBounds: ReturnType<typeof useOfflineBandGuard>['onBounds'];
 }
 
 const ReachContext = createContext<ReachValue | null>(null);
@@ -81,6 +84,13 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
   const now = useRef(reach);
   const answered = useRef<(() => void) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const {
+    layer,
+    status,
+    onBounds: onBandBounds,
+  } = useOfflineBandGuard(band != null, {
+    countTaps: true,
+  });
 
   useEffect(() => {
     now.current = reach;
@@ -149,8 +159,9 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
         reload('pressed', (cameIn) => {
           if (cameIn) answered.current?.();
         }),
+      onBandBounds,
     }),
-    [band, lost, refreshing, reload],
+    [band, lost, refreshing, reload, onBandBounds],
   );
 
   const setDevice = (device: boolean) => {
@@ -172,7 +183,13 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
   return (
     <ReachContext.Provider value={value}>
       {children}
-      <ReachDock reach={reach} onDevice={setDevice} onSoirely={setSoirely} />
+      {layer}
+      <ReachDock
+        reach={reach}
+        guard={status == null ? null : guardWords(status)}
+        onDevice={setDevice}
+        onSoirely={setSoirely}
+      />
     </ReachContext.Provider>
   );
 }
@@ -194,6 +211,7 @@ export function CarriedReachDock() {
   return (
     <ReachDock
       reach={reach}
+      guard={null}
       onDevice={(device) => setReach({ ...reach, device })}
       onSoirely={(soirely) => setReach({ ...reach, soirely })}
     />
@@ -206,11 +224,20 @@ export function ReachBand() {
   if (reach?.band == null) return null;
 
   return (
-    <OfflineBand
-      stale={{ at: reach.band.at, unanswered: reach.band.unanswered, retry: reach.tryAgain }}
-      inFront
-    />
+    <BandBounds>
+      <OfflineBand
+        stale={{ at: reach.band.at, unanswered: reach.band.unanswered, retry: reach.tryAgain }}
+        inFront
+      />
+    </BandBounds>
   );
+}
+
+export function BandBounds({ children }: { children: ReactNode }) {
+  const onBounds = useReach()?.onBandBounds;
+  if (onBounds == null) return children;
+
+  return <OfflineBandBounds onBounds={onBounds}>{children}</OfflineBandBounds>;
 }
 
 const DOCK_WORDS = {
@@ -222,10 +249,12 @@ const DOCK_WORDS = {
 /** The demo's dashed dock: the device's connection and whether Soirely answers, each a switch with its word, over the page's foot and right of its controls. */
 function ReachDock({
   reach,
+  guard,
   onDevice,
   onSoirely,
 }: {
   reach: Reach;
+  guard: string | null;
   onDevice: (on: boolean) => void;
   onSoirely: (on: boolean) => void;
 }) {
@@ -255,6 +284,11 @@ function ReachDock({
           onPress={() => onSoirely(!reach.soirely)}
           testID="demo.reach.soirely"
         />
+        {guard != null && (
+          <Text size={12} weight="semibold" style={styles.title} testID="demo.reach.guarded">
+            {guard}
+          </Text>
+        )}
       </View>
     </View>
   );

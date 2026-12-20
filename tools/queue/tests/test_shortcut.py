@@ -5,8 +5,10 @@ import io
 import time
 import unittest
 import urllib.error
+import urllib.request
 from unittest import mock
 
+from soirely_queue import shortcut
 from soirely_queue.shortcut import OutOfTime, Shortcut, ShortcutError
 
 from .slow_server import slow_server
@@ -78,6 +80,38 @@ class Retries(unittest.TestCase):
         said, calls = self.call("GET", [TimeoutError("The read operation timed out")] * 3)
         self.assertEqual(str(said), "Shortcut timed out on GET /api/v3/stories/1")
         self.assertEqual(calls, 3)
+
+
+class Download(unittest.TestCase):
+    def test_a_file_comes_back_as_its_bytes_with_the_token_sent(self):
+        with mock.patch.object(shortcut.FILES, "open", return_value=Ok()) as opened:
+            data = Shortcut("t").download("https://media.app.shortcut.com/api/files/1")
+        self.assertEqual(data, b'{"id": 1}')
+        self.assertEqual(opened.call_args.args[0].get_header("Shortcut-token"), "t")
+
+    def test_the_token_never_goes_to_a_host_other_than_shortcut_s(self):
+        for url in ("https://example.com/f/1", "https://shortcut.com.example.com/f/1",
+                    "http://media.app.shortcut.com/f/1"):
+            with mock.patch.object(shortcut.FILES, "open") as opened, \
+                    self.assertRaisesRegex(ShortcutError, "served by Shortcut"):
+                Shortcut("t").download(url)
+            opened.assert_not_called()
+
+    def test_a_redirect_away_from_shortcut_drops_the_token_and_one_within_keeps_it(self):
+        def follow(newurl):
+            request = urllib.request.Request("https://media.app.shortcut.com/api/files/1",
+                                             headers={"Shortcut-Token": "t"})
+            return shortcut.TokenStaysWithShortcut().redirect_request(
+                request, None, 302, "Found", {}, newurl)
+        self.assertIsNone(follow("https://bucket.s3.amazonaws.com/f/1").get_header("Shortcut-token"))
+        self.assertEqual(follow("https://app.shortcut.com/f/1").get_header("Shortcut-token"), "t")
+        self.assertIsNone(follow("http://app.shortcut.com/f/1").get_header("Shortcut-token"))
+
+    def test_a_refused_download_names_the_code(self):
+        with mock.patch.object(shortcut.FILES, "open", side_effect=refusal(404)), \
+                self.assertRaisesRegex(ShortcutError, "404"):
+            Shortcut("t").download("https://media.app.shortcut.com/api/files/1")
+
 
 class Clock:
     def __init__(self):
