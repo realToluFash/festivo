@@ -55,6 +55,23 @@ describe('the web entrypoint', () => {
     expect(conf).toMatch(/~\^\/b\/\s+"noindex, nofollow";/);
   });
 
+  it("answers the front page's card in the fetch's language alone, with today's title if it fails (sc-182343)", () => {
+    const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+    const page = conf.slice(
+      conf.indexOf('location = / {'),
+      conf.indexOf('location = /_front-card'),
+    );
+    const card = conf.slice(conf.indexOf('location = /_front-card'));
+
+    expect(page).toMatch(/add_header Vary Accept-Language always;/);
+    expect(page).toMatch(/include virtual="\/_front-card" stub="soirely_title"/);
+    expect(card).toMatch(/proxy_pass_request_headers off;/);
+    expect(card).toMatch(/proxy_set_header Accept-Language \$http_accept_language;/);
+    expect(card).toMatch(
+      /proxy_intercept_errors on;\s+error_page 400 403 404 429 500 502 503 504 = @no_link_card;/,
+    );
+  });
+
   it('writes a quote or backslash in a value into config.json as it was given', () => {
     const root = run({ SOIRELY_SCHEME: 'a"b\\c', SOIRELY_GOOGLE_CLIENT_ID: 'x"y' });
 

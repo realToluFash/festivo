@@ -853,5 +853,7 @@
     "billing.trial_not_free": "Only an organisation on Free can start a trial.",
     "billing.trial_extended_once": "This trial has been extended once already.",
     "billing.trial_none": "This organisation is not on a trial.",
-    "validation.trial_reason_blank": "Enter a reason."
+    "validation.trial_reason_blank": "Enter a reason.",
+    "front_page_card.title": "The guest list that keeps up",
+    "front_page_card.description": "Guests answer on their own page, so you don't retype their replies."
 }
