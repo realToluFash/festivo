@@ -7,9 +7,9 @@ import {
   seatPlanLine,
   shownSeatRows,
 } from '@soirely/domain';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, type Ref, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { seatReceiptWords } from '../../kit/seatCardActs.ts';
@@ -221,11 +221,13 @@ function Outs({
 }
 
 export function SeatCardView({
+  ref,
   card,
   plan,
   off,
   acts,
 }: {
+  ref?: Ref<ViewInstance> | undefined;
   card: HeldSeatCard;
   plan: SeatingPlan | null;
   off: boolean;
@@ -255,6 +257,8 @@ export function SeatCardView({
   return (
     <View style={styles.answer}>
       <View
+        ref={ref}
+        collapsable={false}
         style={styles.card}
         onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)}
         testID="seat.card"

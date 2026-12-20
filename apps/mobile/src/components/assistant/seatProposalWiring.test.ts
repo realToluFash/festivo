@@ -55,12 +55,22 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     expect(seating).toMatch(/\{!barInPage && \(\s*<SeatBar\s+bottom=/u);
   });
 
-  it('opens the sheet on Review and clears the request only after scrolling', () => {
+  it('opens the sheet at the latest proposal’s card foot and clears Review after one attempt', () => {
     expect(state).toMatch(/review: \(\) => \{\s*setToCard\(true\);\s*setOpen\(true\);/u);
     const body = block(parts, 'AssistantBody');
-    expect(body).toMatch(
-      /const scrollToProposal = useEffectEvent\(\(\) => \{\s*scroll\.current\?\.scrollToEnd\(\{ animated: false \}\);\s*atCard\(\);\s*\}\);/u,
+    expect(body).toContain('const reviewedCard = toCard ? latestSeatCard(turns) : null;');
+    expect(body).toContain('proposalRef={turn.seats === reviewedCard ? proposal : undefined}');
+    expect(block(parts, 'TurnView')).toMatch(/<SeatCardView\s+ref=\{proposalRef\}/u);
+    expect(block(card, 'SeatCardView')).toMatch(
+      /<View\s+ref=\{ref\}\s+collapsable=\{false\}\s+style=\{styles\.card\}[\s\S]*?testID="seat\.card"/u,
     );
+    expect(body).toMatch(
+      /if \(scroller == null \|\| content == null \|\| card == null \|\| inSight\.current === 0\) \{\s*atCard\(\);\s*return;/u,
+    );
+    expect(body).toMatch(
+      /card\.measureLayout\(\s*content,\s*\(_x, y, _width, height\) => \{\s*if \(scroll\.current === scroller && proposal\.current === card\) \{\s*scroller\.scrollTo\(\{\s*y: bottomScrollOffset\(y \+ height, inSight\.current\),\s*animated: false,?\s*\}\);\s*\}\s*atCard\(\);\s*\},\s*atCard,/u,
+    );
+    expect(body).not.toContain('scrollToEnd({ animated: false })');
     expect(body).toMatch(
       /if \(!toCard\) return undefined;\s*const later = setTimeout\(\(\) => scrollToProposal\(\), FOCUS_AFTER_MS\);\s*return \(\) => clearTimeout\(later\);\s*\}, \[toCard\]\);/u,
     );
