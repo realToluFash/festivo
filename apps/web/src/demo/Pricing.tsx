@@ -114,7 +114,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
       <header className="demo-page-header">
         <Brand lockup />
         <div className="demo-page-new">
-          <Link className="button demo-dense" to="/demo/sign-in">
+          <Link className="button" to="/demo/sign-in">
             {t('public.signIn')}
           </Link>
         </div>

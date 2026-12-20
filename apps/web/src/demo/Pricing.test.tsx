@@ -410,6 +410,15 @@ describe('Pricing (sc-131639)', () => {
   });
 });
 
+describe('The Pricing header (sc-197107, qa4 #198258)', () => {
+  it('keeps Sign in at the 44 px button height, as the product does', async () => {
+    await open('/demo/pricing?state=gb');
+
+    const signIn = within(screen.getByRole('banner')).getByRole('link', { name: 'Sign in' });
+    expect(signIn.className).toBe('button');
+  });
+});
+
 describe('The front page’s header with Pricing (sc-131639)', () => {
   it('puts Pricing beside Sign in, and changes nothing else', async () => {
     render(
