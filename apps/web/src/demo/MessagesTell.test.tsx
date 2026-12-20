@@ -347,6 +347,24 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     },
   );
 
+  it.each([
+    ['changeSentLink', 'Send to 1 person', 'Sending to 1 person cannot be undone.'],
+    ['changeSent', 'Send to 130 people', 'Sending to 130 people cannot be undone.'],
+  ] as const)(
+    'counts %s’s follow-up check as its chip, not every guest (lead on #7940)',
+    SLOW,
+    async (state, send, undo) => {
+      open(state);
+      const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
+      fireEvent.change(field, { target: { value: 'One more thing' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      expect(await screen.findByRole('button', { name: send }, WAIT)).toBeDefined();
+      expect(screen.getByText(undo)).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Send to 142 people' })).toBeNull();
+    },
+  );
+
   it('keeps the audience and drops the count once nobody it reached is left', SLOW, async () => {
     open('changeSentGone');
     const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);

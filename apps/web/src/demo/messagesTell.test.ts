@@ -7,7 +7,7 @@ import {
   NEW_PLACE,
   STARTS_LATER,
   type Told,
-  changeToOf,
+  changeAudienceOf,
   changed,
   keepInbox,
   toldOf,
@@ -341,7 +341,7 @@ describe('a mixed notice counts the guests each change is for (sc-183315)', () =
     expect(
       changeFor([STARTS_LATER, NEW_PLACE], STANDARD, '', 'change').change?.audiences,
     ).toBeUndefined();
-    expect(changeToOf([...mixed])).toBe('To the guests affected by each change');
+    expect(changeAudienceOf([...mixed]).to).toBe('To the guests affected by each change');
   });
 
   it('seeds the opened receipts, one with a count missing', () => {
@@ -357,7 +357,7 @@ describe('a mixed notice counts the guests each change is for (sc-183315)', () =
 
 describe('the change row names who it went to, by kind (sc-4330, pm on #178572)', () => {
   it('says each kind’s audience, one guest by name, and a mixed send as each change’s', () => {
-    const to = (...changes: Told[]) => changeToOf(changes);
+    const to = (...changes: Told[]) => changeAudienceOf(changes).to;
 
     expect(to(STARTS_LATER, NEW_PLACE)).toBe('To invited guests, except those not coming');
     expect(to(toldOfKind('pause'))).toBe('To invited guests, except those not coming');

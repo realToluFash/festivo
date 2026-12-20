@@ -223,6 +223,7 @@ export function MiniComposer({
         openTo: toPick,
         follows,
         ...(locked == null ? {} : { followTo: locked }),
+        ...(locked != null && follows != null ? { listed: follows } : {}),
         ...(thread === 'parking' && inbox.parkingGone != null
           ? { listed: parkingLeft(inbox) }
           : {}),

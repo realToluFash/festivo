@@ -4316,55 +4316,29 @@ const SMS_REACH = { count: 2, reached: 2, channels: ['sms'], note: CHANGE_NOTE }
 /** An older notice whose recorded send cannot establish its channels. */
 const NO_CHANNEL_REACH = { count: 130, reached: 128, channels: [], note: CHANGE_NOTE } as const;
 
-/** The change row's audience, by kind: one guest by name, a send for different guests says so (sc-4330, pm on #178572). */
-export function changeToOf(changes: readonly Told[]): string {
+/** A change's audience by kind: the row's To line, and the follow-up's locked chip, the same guests without the To (sc-4330, pm on #178572 and #198276). */
+const CHANGE_AUDIENCES: Partial<Record<TellKind, { to: string; chip: string }>> = {
+  callOff: { to: MW.toAll, chip: MW.allGuests },
+  resume: { to: MW.changeToPaused, chip: MW.chipPaused },
+  tables: { to: MW.changeToTables, chip: MW.chipTables },
+  menu: { to: MW.changeToMenu, chip: MW.chipMenu },
+};
+
+const INVITED_AUDIENCE = { to: MW.changeToInvited, chip: MW.chipInvited };
+
+/** One guest by name, each kind its own, a send for different guests says so. */
+export function changeAudienceOf(changes: readonly Told[]): { to: string; chip: string } {
   const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
   const names = [...new Set(changes.map((told) => told.name))];
   const groups = new Set(changes.map((told) => told.guests?.join('|')));
   const [kind] = kinds;
   const [name] = names;
 
-  if (kinds.length > 1 || names.length > 1 || groups.size > 1) return MW.changeToEach;
-  if (name != null) return filled(MW.changeToGuest, { name });
+  if (kinds.length > 1 || names.length > 1 || groups.size > 1)
+    return { to: MW.changeToEach, chip: MW.chipEach };
+  if (name != null) return { to: filled(MW.changeToGuest, { name }), chip: name };
 
-  switch (kind) {
-    case 'callOff':
-      return MW.toAll;
-    case 'resume':
-      return MW.changeToPaused;
-    case 'tables':
-      return MW.changeToTables;
-    case 'menu':
-      return MW.changeToMenu;
-    default:
-      return MW.changeToInvited;
-  }
-}
-
-/** The change's audience without its To, for its follow-up's locked chip (pm on #198276). */
-export function changeChipOf(changes: readonly Told[], gone = false): string {
-  if (gone) return MW.chipGone;
-  const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
-  const names = [...new Set(changes.map((told) => told.name))];
-  const groups = new Set(changes.map((told) => told.guests?.join('|')));
-  const [kind] = kinds;
-  const [name] = names;
-
-  if (kinds.length > 1 || names.length > 1 || groups.size > 1) return MW.chipEach;
-  if (name != null) return name;
-
-  switch (kind) {
-    case 'callOff':
-      return MW.allGuests;
-    case 'resume':
-      return MW.chipPaused;
-    case 'tables':
-      return MW.chipTables;
-    case 'menu':
-      return MW.chipMenu;
-    default:
-      return MW.chipInvited;
-  }
+  return (kind == null ? undefined : CHANGE_AUDIENCES[kind]) ?? INVITED_AUDIENCE;
 }
 
 /** The locked chip under a sent change: its audience and the count still on the list, the audience alone at zero (pm on #198276). */
@@ -4420,8 +4394,7 @@ export function changeOutOf(
     }),
     change: {
       items: changes.map((told) => told.item),
-      to: gone ? MW.changeToGone : changeToOf(changes),
-      chip: changeChipOf(changes, gone),
+      ...(gone ? { to: MW.changeToGone, chip: MW.chipGone } : changeAudienceOf(changes)),
       subject: changeSubjectOf(changes),
       ...(gone ? { gone } : {}),
       lines: changes.map((told) => told.line),
