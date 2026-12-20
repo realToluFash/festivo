@@ -1247,6 +1247,7 @@ export function ScrollColumn<Item>({
     },
     onScrollBeginDrag: () => {
       left.current = null;
+      if (anchorsRows) rowAnchor.onScrollBeginDrag();
     },
     style,
     refreshControl,

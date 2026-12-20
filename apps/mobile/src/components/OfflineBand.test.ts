@@ -206,9 +206,9 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       };
       anchor().onScroll(event as Parameters<ReturnType<typeof anchor>['onScroll']>[0]);
     });
-  const rowsAt = (y: number) =>
+  const rowsAt = (y: number, height = 700) =>
     act(() =>
-      anchor().onRowsLayout?.({ nativeEvent: { layout: { x: 0, y, width: 402, height: 700 } } }),
+      anchor().onRowsLayout?.({ nativeEvent: { layout: { x: 0, y, width: 402, height } } }),
     );
   const runFrame = () =>
     act(() => {
@@ -275,8 +275,17 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       await rowsAt(200);
       await runFrame();
       await runFrame();
-      expect(anchor().minHeight).toBe(730);
       await runFrame();
+      expect(anchor().minHeight).toBe(730);
+      await rowsAt(200, 400);
+      expect(anchor().minHeight).toBeUndefined();
+
+      await render(57);
+      await rowsAt(283, 400);
+      await scroll(120, 730);
+      await render(0);
+      expect(anchor().minHeight).toBe(730);
+      await act(() => anchor().onScrollBeginDrag());
       expect(anchor().minHeight).toBeUndefined();
     }
 
