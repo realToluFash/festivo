@@ -1,9 +1,9 @@
 import { type Milestone, isYours } from '@soirely/domain';
+import type { TFunction } from 'i18next';
 
 import { sayIn } from '../today.ts';
 import type { EventNeed } from '../../kit/eventNeeds.ts';
 import { dueWords } from '../../kit/todayNeeds.ts';
-import { demoT } from '../today/needsYou.ts';
 import type { EventDemoState } from './EventsModel.ts';
 
 export type NeedsState = Extract<EventDemoState, `needsYou${string}`>;
@@ -19,6 +19,7 @@ export function needRows(
   now: Date,
   timeZone: string,
   locale: string,
+  t: TFunction,
 ): EventNeed[] {
   const byTitle = new Intl.Collator(locale);
   const { day } = sayIn(locale);
@@ -27,7 +28,7 @@ export function needRows(
     .filter((one) => isYours(one, permissions))
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || byTitle.compare(a.title, b.title))
     .map((one) => {
-      const { words, late } = dueWords(one.at, timeZone, now, day, demoT);
+      const { words, late } = dueWords(one.at, timeZone, now, day, t);
 
       return { key: `${one.area}|${one.at}|${one.title}`, title: one.title, due: words, late };
     });
