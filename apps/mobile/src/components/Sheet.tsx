@@ -30,7 +30,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SheetDragGuardView } from '../../modules/sheet-drag-guard/index.ts';
+import { SheetDragGuardView, type SheetDragEvent } from '../../modules/sheet-drag-guard/index.ts';
 import {
   DIALOG_WIDTH,
   DOCKED_SHEET_WIDTH,
@@ -307,7 +307,7 @@ function SheetFrame({
             importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
             onAccessibilityEscape={close}
             onLayout={drag.onLayout}
-            {...(drags ? drag.handlers : {})}
+            {...(drags && Guard == null ? drag.handlers : {})}
             testID={testID}
           >
             <Drags.Provider value={drags}>
@@ -318,8 +318,11 @@ function SheetFrame({
                   ) : (
                     <Guard
                       style={styles.dragGuard}
-                      stripHeight={keysUp && !scrolledAway ? SHEET_DRAG_STRIP : 0}
+                      stripHeight={open && !scrolledAway ? SHEET_DRAG_STRIP : 0}
                       touchSlop={SHEET_DRAG_SLOP}
+                      onSheetDrag={({ nativeEvent }) => {
+                        if (open) drag.nativeDrag(nativeEvent);
+                      }}
                     >
                       {content}
                     </Guard>
@@ -455,6 +458,16 @@ function sheetDrag(first: SheetDragNow) {
       glide(fade, 1, tokens.motionBase / 2).start();
     });
   };
+  const move = (dy: number) => now.shift.setValue(Math.max(0, dy));
+  const release = (dy: number, vy: number) => {
+    if (
+      sheetDragCloses({ dy, vy, height: frame.height, keysCover: now.keysCover, held: now.held })
+    ) {
+      now.onClose();
+    } else {
+      back();
+    }
+  };
   let rose = false;
   const rises = ({ pageX, pageY }: { pageX: number; pageY: number }) =>
     touch != null &&
@@ -505,7 +518,7 @@ function sheetDrag(first: SheetDragNow) {
         touch.dragging = dragsDown(nativeEvent);
         if (!touch.dragging) return;
         touch.samples = [...touch.samples, { y: pageY, t: timestamp }];
-        now.shift.setValue(Math.max(0, dy));
+        move(dy);
       },
       onTouchEnd: ({ nativeEvent }: GestureResponderEvent) => {
         const ended = touch;
@@ -513,15 +526,10 @@ function sheetDrag(first: SheetDragNow) {
         touch = null;
         now.holdStrip(false);
         if (ended == null || !dragged) return;
-        const closes = sheetDragCloses({
-          dy: nativeEvent.pageY - ended.y0,
-          vy: sheetDragSpeed(ended.samples, { y: nativeEvent.pageY, t: nativeEvent.timestamp }),
-          height: frame.height,
-          keysCover: now.keysCover,
-          held: now.held,
-        });
-        if (closes) now.onClose();
-        else back();
+        release(
+          nativeEvent.pageY - ended.y0,
+          sheetDragSpeed(ended.samples, { y: nativeEvent.pageY, t: nativeEvent.timestamp }),
+        );
       },
       onTouchCancel: () => {
         const cancelled = touch;
@@ -529,6 +537,18 @@ function sheetDrag(first: SheetDragNow) {
         now.holdStrip(false);
         if (cancelled?.dragging) back();
       },
+    },
+    nativeDrag: (event: SheetDragEvent) => {
+      switch (event.phase) {
+        case 'move':
+          move(event.dy);
+          break;
+        case 'end':
+          release(event.dy, event.vy);
+          break;
+        case 'cancel':
+          back();
+      }
     },
     onLayout: (event: LayoutChangeEvent) => {
       const { y, height } = event.nativeEvent.layout;
@@ -636,7 +656,8 @@ const StripHeld = createContext(false);
 
 const ScrolledAway = createContext<(scrolled: boolean) => void>(() => undefined);
 
-/** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
+/** The JS drag path pauses scrolling through StripHeld. Native Android uses SheetDragGuardView to intercept the strip gesture (sc-195433).
+ * With `holdsHeading`, the fixed grabber strip scrolls the content back to its top before it can drag the sheet (sc-95217). */
 export function SheetScrollView({
   holdsHeading = false,
   reveal = null,

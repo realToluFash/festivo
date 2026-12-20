@@ -1,33 +1,43 @@
 package expo.modules.sheetdragguard
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SheetDragGestureTest {
   @Test
-  fun `includes the bottom edge of the strip after applying the offset and density`() {
+  fun `includes both edges of the strip after applying the offset and density`() {
     assertTrue(startsInDragStrip(60f, 28, 44f, 2f))
     assertFalse(startsInDragStrip(61f, 28, 44f, 2f))
-  }
-
-  @Test
-  fun `a zero height disables the strip`() {
+    assertTrue(startsInDragStrip(0f, 0, 44f, 2f))
+    assertFalse(startsInDragStrip(-1f, 0, 44f, 2f))
     assertFalse(startsInDragStrip(0f, 0, 0f, 2f))
   }
 
   @Test
-  fun `releases on an upward move beyond the scaled touch slop`() {
-    assertFalse(releasesOnRise(0f, -15f, 8f, 2f))
-    assertFalse(releasesOnRise(0f, -16f, 8f, 2f))
-    assertTrue(releasesOnRise(0f, -17f, 8f, 2f))
+  fun `requires a dominant vertical move beyond the scaled touch slop`() {
+    assertFalse(movesVertically(0f, -16f, 16f))
+    assertFalse(movesVertically(0f, 15f, 16f))
+    assertFalse(movesVertically(24f, 24f, 16f))
+    assertFalse(movesVertically(25f, -24f, 16f))
+    assertTrue(movesVertically(0f, 17f, 16f))
+    assertTrue(movesVertically(-23f, -24f, 16f))
   }
 
   @Test
-  fun `holds on a downward or predominantly horizontal move`() {
-    assertFalse(releasesOnRise(0f, 24f, 8f, 2f))
-    assertFalse(releasesOnRise(25f, -24f, 8f, 2f))
-    assertFalse(releasesOnRise(-24f, -24f, 8f, 2f))
-    assertTrue(releasesOnRise(-23f, -24f, 8f, 2f))
+  fun `matches JavaScript release speeds for the same samples`() {
+    val fixture = requireNotNull(javaClass.getResourceAsStream("/sheet-drag-speed.csv"))
+    for (line in fixture.bufferedReader().use { it.readLines() }.drop(1)) {
+      val columns = line.split(',')
+      val samples = columns.drop(2).map { position ->
+        val (time, y) = position.split(':')
+        time.toLong() to y.toFloat()
+      }
+      val (startTime, startY) = samples.first()
+      val drag = SheetDragGesture(0f, startY, startTime)
+      for ((time, y) in samples.drop(1)) drag.record(y, time)
+      assertEquals(columns[0], columns[1].toFloat(), drag.speed(), 0.001f)
+    }
   }
 }

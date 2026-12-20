@@ -159,6 +159,7 @@ export function sheetWindows(): SheetWindows {
 /** The top of a phone sheet a drag that moves it starts in, Apple's minimum hit target (sc-27948). */
 export const SHEET_DRAG_STRIP = 44;
 export const SHEET_DRAG_SLOP = 8;
+const RELEASE_WINDOW_MS = 100;
 
 /** Whether a finger that landed `from` below the sheet's top landed in its strip. */
 export function sheetStripHas(from: number): boolean {
@@ -201,10 +202,19 @@ export function sheetDragSpeed(
   moves: readonly { y: number; t: number }[],
   letGo: { y: number; t: number },
 ): number {
-  const first = [...moves, letGo].find((sample) => letGo.t - sample.t <= 100) ?? letGo;
-  if (letGo.t === first.t) return 0;
-
-  return (letGo.y - first.y) / (letGo.t - first.t);
+  const windowStart = letGo.t - RELEASE_WINDOW_MS;
+  let later = letGo;
+  for (let index = moves.length - 1; index >= 0; index--) {
+    const earlier = moves[index];
+    if (earlier == null || earlier.t >= later.t) continue;
+    if (earlier.t <= windowStart) {
+      const fraction = (windowStart - earlier.t) / (later.t - earlier.t);
+      const startY = earlier.y + (later.y - earlier.y) * fraction;
+      return (letGo.y - startY) / RELEASE_WINDOW_MS;
+    }
+    later = earlier;
+  }
+  return later.t === letGo.t ? 0 : (letGo.y - later.y) / (letGo.t - later.t);
 }
 
 /** Let go at half the height the keys leave showing, or still moving down at 1,000 pt a second (vy is pt per ms), it closes; a held sheet never does (sc-25667). */

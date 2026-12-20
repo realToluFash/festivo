@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { tokens } from '../theme/tokens.ts';
@@ -18,6 +19,24 @@ import {
 const notched = { top: 59, bottom: 34, left: 0, right: 0 };
 const sideways = { top: 0, bottom: 21, left: 59, right: 59 };
 const keys = { keysUp: true, windowHeight: 800, keysTop: 509 };
+const dragSpeedCases = readFileSync(
+  new URL(
+    '../../modules/sheet-drag-guard/android/src/test/resources/sheet-drag-speed.csv',
+    import.meta.url,
+  ),
+  'utf8',
+)
+  .trim()
+  .split(/\r?\n/u)
+  .slice(1)
+  .map((line) => {
+    const [name, speed, ...positions] = line.split(',');
+    const samples = positions.map((position) => {
+      const [time, y] = position.split(':');
+      return { t: Number(time), y: Number(y) };
+    });
+    return { name, speed: Number(speed), samples };
+  });
 
 describe('a sheet and the keys', () => {
   it('pads a phone sheet by as much of its window as the keys cover, an iPhone with no avoiding view to replay its layout animation (sc-138190)', () => {
@@ -237,6 +256,16 @@ describe('dragging a sheet down', () => {
     ];
     expect(sheetDragSpeed(held, { y: 60, t: 1050 })).toBe(0);
     expect(sheetDragSpeed([], { y: 5, t: 0 })).toBe(0);
+  });
+
+  it.each(dragSpeedCases)('$name', ({ speed, samples }) => {
+    const lift = samples.at(-1);
+    if (!lift) throw new Error('A drag speed case needs a lift sample.');
+    const vy = sheetDragSpeed(samples.slice(0, -1), lift);
+    expect(vy).toBeCloseTo(speed, 3);
+    expect(sheetDragCloses({ dy: 0, vy, height: 400, keysCover: null, held: false })).toBe(
+      speed >= 1,
+    );
   });
 
   it('closes at half the height or on a 1,000 pt/s flick, and springs back short of both', () => {
