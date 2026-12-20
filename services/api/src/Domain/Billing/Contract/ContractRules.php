@@ -143,7 +143,7 @@ final class ContractRules
         }
 
         if (FoundingOffer::DISCOUNT_BASIS_POINTS !== $discount) {
-            throw ApiException::validation([self::violation('discount', 'validation.contract_founding_discount')]);
+            throw ApiException::validation([self::violation('discountReason', 'validation.contract_founding_discount')]);
         }
     }
 

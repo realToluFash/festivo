@@ -60,6 +60,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** sc-613: staff put an organisation on an Enterprise contract, Paddle invoices it, its webhooks follow the payment, 30 days overdue is read-only that never stops a live event, and the term ends in a renewal or in Free with nothing deleted. */
 final class ContractTest extends ApiTestCase
@@ -290,8 +291,11 @@ final class ContractTest extends ApiTestCase
         ]));
 
         self::assertSame(422, $this->statusCode(), Json\encode($body));
-        self::assertSame(['discount' => 'The founding discount is 40%.'], $this->violations($body));
+        self::assertSame([
+            'discountReason' => self::service(TranslatorInterface::class)->trans('validation.contract_founding_discount', locale: 'en'),
+        ], $this->violations($body));
         self::assertSame([], $sent->value);
+        $this->assertNothingSaved();
     }
 
     #[Test]
