@@ -29,6 +29,7 @@ import {
   outstandingEmailsSql,
   talkbackConsoleRotation,
   talkbackSaid,
+  talkbackPlan,
   sendConsoleSteps,
   talkbackSteps,
   TALKBACK_HOLD_MS,
@@ -1516,6 +1517,11 @@ describe('a release build', () => {
         '  Viewport INTERNAL: displayId=0, uniqueId=local:1, orientation=3, logicalFrame=[0, 0, 1600, 2560]\n',
       ),
     ).toBe(3);
+    const apiThirtySeven = [
+      '      Viewport INTERNAL: displayId=-1, uniqueId=, port=<none>, orientation=0, deviceSize=[0, 0], isActive=[0]',
+      '      Viewport INTERNAL: displayId=0, uniqueId=local:1, port=0, orientation=1, deviceSize=[2560, 1600], isActive=[1]',
+    ].join('\n');
+    expect(surfaceOrientation(apiThirtySeven)).toBe(1);
     expect(surfaceOrientation('error: no devices')).toBe(0);
     expect(surfaceOrientation(null)).toBe(0);
   });
@@ -7293,24 +7299,76 @@ describe('talkback', () => {
     emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
   });
 
-  it('holds a touch so TalkBack explores it', () => {
+  const downAt = (steps) => steps[0].emu.slice(2, 4).map(Number);
+
+  it('holds a touch, nudged and back, so TalkBack 17 explores it', () => {
     expect(talkbackSteps('touch', { x: 100, y: 200 })).toEqual([
+      emu(100, 200, true),
+      { wait: 100 },
+      emu(98, 200, true),
+      { wait: 100 },
       emu(100, 200, true),
       { wait: TALKBACK_HOLD_MS },
       emu(100, 200, false),
     ]);
+    expect(talkbackSteps('touch', { x: 0, y: 5 })[2]).toEqual(emu(2, 5, true));
   });
 
   it('sends an upright tablet touch in the console landscape frame (sc-141232)', () => {
     expect(
-      talkbackSteps('touch', { x: 100, y: 200, width: 1600, height: 2560, consoleRotation: 1 }),
-    ).toEqual([emu(2360, 100, true), { wait: TALKBACK_HOLD_MS }, emu(2360, 100, false)]);
+      downAt(
+        talkbackSteps('touch', { x: 100, y: 200, width: 1600, height: 2560, consoleRotation: 1 }),
+      ),
+    ).toEqual([2360, 100]);
   });
 
   it('sends the touch the other way round when the tablet is upright at rotation 3', () => {
     expect(
-      talkbackSteps('touch', { x: 100, y: 200, width: 1600, height: 2560, consoleRotation: 3 }),
-    ).toEqual([emu(200, 1500, true), { wait: TALKBACK_HOLD_MS }, emu(200, 1500, false)]);
+      downAt(
+        talkbackSteps('touch', { x: 100, y: 200, width: 1600, height: 2560, consoleRotation: 3 }),
+      ),
+    ).toEqual([200, 1500]);
+  });
+
+  describe('the console point for a screenshot point, as the device reports itself', () => {
+    const device = (panel, rotation) => ({
+      wmSize: `Physical size: ${panel}`,
+      dumpsysInput: [
+        '      Viewport INTERNAL: displayId=-1, uniqueId=, orientation=0, isActive=[0]',
+        `      Viewport INTERNAL: displayId=0, uniqueId=local:1, orientation=${rotation}, isActive=[1]`,
+      ].join('\n'),
+    });
+    const sent = (panel, rotation, x, y) =>
+      downAt(talkbackPlan('touch', [String(x), String(y)], device(panel, rotation)));
+
+    // Measured on Soirely_QA_Tablet (1600x2560) on tolu-mac, each focusing the button drawn there.
+    it.each([
+      [1, 188, 338, 1262, 188],
+      [1, 2370, 338, 1262, 2370],
+      [1, 1280, 920, 680, 1280],
+      [1, 188, 1500, 100, 188],
+      [1, 2370, 1500, 100, 2370],
+      [3, 188, 338, 338, 2372],
+      [3, 2370, 338, 338, 190],
+      [3, 1280, 920, 920, 1280],
+      [3, 188, 1500, 1500, 2372],
+      [3, 2370, 1500, 1500, 190],
+      [0, 188, 338, 188, 338],
+      [0, 1410, 2460, 1410, 2460],
+    ])('a portrait-native tablet at rotation %i sends %i,%i as %i,%i', (rotation, x, y, cx, cy) => {
+      expect(sent('1600x2560', rotation, x, y)).toEqual([cx, cy]);
+    });
+
+    it('turns a landscape-native tablet held upright, either way, and not when it lies flat', () => {
+      expect(sent('2560x1600', 1, 100, 200)).toEqual([2360, 100]);
+      expect(sent('2560x1600', 3, 100, 200)).toEqual([200, 1500]);
+      expect(sent('2560x1600', 0, 100, 200)).toEqual([100, 200]);
+    });
+
+    it('leaves a phone on its side unmapped (sc-154964)', () => {
+      expect(sent('1080x2400', 1, 100, 200)).toEqual([100, 200]);
+      expect(sent('1080x2400', 0, 100, 200)).toEqual([100, 200]);
+    });
   });
 
   it('decides the console rotation from the panel and the surface rotation', () => {
@@ -7460,6 +7518,9 @@ describe('talkback', () => {
       '12-03 10:00:00.3 123 123 I FeedbackItem: Speaking fragment text=Button',
     ].join('\n');
     expect(talkbackSaid(log)).toEqual(['Time zone, Europe/London', 'Button']);
+    const seventeen =
+      '12-20 17:18:26.761 9870 9870 V talkback: SpeechControllerImpl: Speaking fragment text="Bottom left. Button", utteranceId=talkback_66, TtsSpan=null';
+    expect(talkbackSaid(seventeen)).toEqual(['Bottom left. Button']);
     expect(talkbackSaid('nothing here')).toEqual([]);
   });
 });

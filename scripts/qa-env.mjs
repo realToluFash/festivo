@@ -4357,10 +4357,11 @@ export function talkbackSteps(
   }
 }
 
-// TalkBack logs what it hands the speech engine as `Speaking fragment text=… key=value …`.
+// TalkBack logs what it hands the speech engine as `Speaking fragment text=… key=value …`, and
+// TalkBack 17 as `Speaking fragment text="…", key=value, …` (sc-164665).
 export function talkbackSaid(logcat) {
-  return [...logcat.matchAll(/Speaking fragment text=(.*?)(?= \w+=|$)/gm)]
-    .map((m) => m[1].trim())
+  return [...logcat.matchAll(/Speaking fragment text=(?:"(.*?)",|(.*?)(?= \w+=|$))/gm)]
+    .map((m) => (m[1] ?? m[2]).trim())
     .filter(Boolean);
 }
 

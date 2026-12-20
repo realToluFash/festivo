@@ -38,7 +38,8 @@ node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the
 `talkback touch` takes the point as the screen shows it, and turns it itself on a tablet on its
 side such as Soirely_QA2_Tablet.
 
-`said` prints nothing until TalkBack logs its speech, which it does not at its default level.
+`said` reads TalkBack's speech from logcat, on a phone and on a tablet alike, in TalkBack 17's
+quoted `Speaking fragment text="…",` as well as the older unquoted form. It prints nothing until TalkBack logs its speech, which it does not at its default level.
 Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
 level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` does it.
 
