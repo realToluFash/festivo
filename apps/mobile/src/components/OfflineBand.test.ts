@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
+import { __freshConnection, connection } from '@soirely/domain';
 import { act, createElement, type ReactNode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Platform } from 'react-native';
 import { expect, it, vi } from 'vitest';
 
-import { type Stale } from '../offline.ts';
+import { type Stale, useOffline } from '../offline.ts';
 import { SearchRow } from './EventsSearch.tsx';
 import { useOfflineBand } from './OfflineBand.tsx';
 import {
@@ -24,6 +25,7 @@ const layout = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => ({
+  AppState: { addEventListener: () => ({ remove: () => undefined }) },
   PixelRatio: { get: () => 3 },
   Platform: { OS: 'ios' },
   Pressable: ({ children }: { children: ReactNode }) => createElement('button', null, children),
@@ -42,6 +44,7 @@ vi.mock('react-native', () => ({
   },
   useWindowDimensions: () => ({ fontScale: 1 }),
 }));
+vi.mock('../signedIn.ts', () => ({ rereadOrganisations: vi.fn() }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => (key === 'eventsSearch.searchOff' ? SEARCH_OFF : 'Try again'),
@@ -124,6 +127,49 @@ it('shows the Enquiries Search message without a band', () => {
   expect(renderToStaticMarkup(createElement(SearchRow, search))).toContain(SEARCH_OFF);
 });
 
+it('dates reopened Events from its retained list and clears the band on automatic reload', async () => {
+  __freshConnection();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const at = new Date('2026-12-20T09:32:00Z');
+  const root = createRoot(document.createElement('div'));
+  const capture = vi.fn<(offline: ReturnType<typeof useOffline>) => void>();
+  let finishReload: (() => void) | undefined;
+  const reload = vi.fn(() => {
+    void capture.mock.lastCall![0].watch(new Promise<void>((resolve) => (finishReload = resolve)));
+  });
+
+  function ReopenedEvents({ since }: { since: Date | null }) {
+    const offline = useOffline({ loaded: since != null, since, reload, focusTitle: vi.fn() });
+    useEffect(() => capture(offline), [offline]);
+    return null;
+  }
+
+  try {
+    await act(() => root.render(createElement(ReopenedEvents, { since: at })));
+    expect(capture.mock.lastCall![0].stale).toBeNull();
+
+    await act(() => connection.deviceOffline());
+    expect(capture.mock.lastCall![0].stale?.at).toBe(at);
+
+    await act(() => connection.deviceOnline());
+    expect(reload).toHaveBeenCalledOnce();
+    expect(capture.mock.lastCall![0].stale?.at).toBe(at);
+
+    await act(() => finishReload?.());
+    expect(capture.mock.lastCall![0].stale).toBeNull();
+
+    await act(() => root.render(createElement(ReopenedEvents, { since: null })));
+    await act(() => connection.deviceOffline());
+    await act(() => connection.deviceOnline());
+    expect(capture.mock.lastCall![0].stale).toBeNull();
+    expect(reload).toHaveBeenCalledOnce();
+  } finally {
+    await act(() => root.unmount());
+    __freshConnection();
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', async (os) => {
   const previousOS = Platform.OS;
   Platform.OS = os;
@@ -200,7 +246,36 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       expect(anchor().minHeight).toBe(os === 'ios' || holdsFloor ? height : undefined);
       expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
       expect(anchor()).not.toHaveProperty('contentOffset');
+      const offlineOffset = height - 600 - remaining;
+      const anchorScrollsFirst = os === 'android' && remaining === 70;
+      if (anchorScrollsFirst) {
+        await scroll(offlineOffset - added, height);
+        expect(anchor().minHeight).toBe(height);
+      }
+      if (!anchorScrollsFirst) await rowsAt(200);
+      await runFrame();
+      if (os === 'android' && holdsFloor) {
+        expect(anchor().minHeight).toBe(height);
+        if (anchorScrollsFirst) await rowsAt(200);
+        else {
+          await scroll(offlineOffset, height);
+          expect(anchor().minHeight).toBe(height);
+          await scroll(offlineOffset - added, height);
+        }
+      }
+      expect(anchor().minHeight).toBeUndefined();
+    }
+
+    if (os === 'android') {
+      await render(57);
+      await rowsAt(283);
+      await scroll(120, 730);
+      await act(() => anchor().onContentSizeChange(402, 730));
+      await render(0);
       await rowsAt(200);
+      await runFrame();
+      await runFrame();
+      expect(anchor().minHeight).toBe(730);
       await runFrame();
       expect(anchor().minHeight).toBeUndefined();
     }

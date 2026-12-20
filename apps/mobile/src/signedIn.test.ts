@@ -2,6 +2,8 @@ import { ApiError, type InvitationPreview } from '@soirely/api-client';
 import { rememberedEntry } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventsRead } from './eventsRead.ts';
+
 const api = vi.hoisted(() => ({
   me: vi.fn(),
   organisationsWithPaused: vi.fn(),
@@ -111,6 +113,32 @@ describe('"Sign out" on the Settings list and the "This device" row', () => {
     await settle();
 
     expect(api.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an empty Events read within one organisation and signed-in session', async () => {
+    const other = { ...organisation, id: 'org_2' };
+    api.organisationsWithPaused.mockResolvedValue({
+      organisations: [organisation, other],
+      paused: [],
+    });
+    await reloadSignedIn();
+
+    const read = eventsRead();
+    const empty = { unfinished: [], past: [], pastTotal: 0, pastPages: 1, at: new Date() };
+    read.load = empty;
+    await rereadOrganisations();
+    expect(eventsRead().load).toBe(empty);
+
+    expect(switchOrganisation(other.id)).toBe(true);
+    expect(eventsRead().load).toBeNull();
+    read.load = empty;
+    expect(eventsRead().load).toBeNull();
+
+    eventsRead().load = empty;
+    signOutHere();
+    await settle();
+    await reloadSignedIn();
+    expect(eventsRead().load).toBeNull();
   });
 
   it('takes down every run-of-show card on this device (sc-66580)', async () => {

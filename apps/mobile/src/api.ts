@@ -20,6 +20,7 @@ import { appAgent } from './appAgent.ts';
 import { heardFrom, readsMe } from './colourScheme.ts';
 import { config } from './config.ts';
 import { dateLocale } from './i18n/index.ts';
+import { forgetEventsRead } from './eventsRead.ts';
 import { installId } from './installId.ts';
 import {
   acceptsSession,
@@ -51,11 +52,13 @@ export const api = new ApiClient({
   // Stated rather than defaulted: the web client states the opposite deliberately.
   refreshTokenIn: 'body',
   onSignedOut: (why) => {
+    forgetEventsRead();
     sessionRefused();
     hold.onSignedOut(why);
   },
   // Held for getting back to a code with no session (sc-512); a session on this device means they went another way.
   onSignedIn: () => {
+    forgetEventsRead();
     hold.onSignedIn();
     dropUncheckedScreen();
     return dropRegistration();
