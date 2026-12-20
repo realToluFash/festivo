@@ -39,7 +39,7 @@ describe('Move on the night (sc-3894)', () => {
       /refusal\.kind === 'gone'\)\s*void api\.schedule\(eventId\)\.then\(stale,/u,
     );
     expect(view).toMatch(
-      /night\.took\(now\);\s*settle\(\{\s*\.\.\.seenAgain\(now\.items, was\),\s*stale: true,/u,
+      /night\.took\(now\);\s*settle\(\{\s*\.\.\.seenAgain\(now\.items, was, clockOn\(now\)\),\s*stale: true,/u,
     );
     expect(sheet).toMatch(/\{step\.stale && \([\s\S]*t\('night\.moveStale'\)/u);
     expect(sheet).toMatch(/step\.changed \?[\s\S]*t\('night\.movePlacesChanged'\)/u);
@@ -47,7 +47,7 @@ describe('Move on the night (sc-3894)', () => {
 
   it('marks what shows stale when a live update changes its track, before anything closes it', () => {
     expect(view).toMatch(
-      /: moveUpdated\(moveShown, moving\);\s*if \(moveUpdate !== moving\) setMoving\(moveUpdate\);/u,
+      /: moveUpdated\(moveShown, moving, clockOn\(moveShown\)\);\s*if \(moveUpdate !== moving\) setMoving\(moveUpdate\);/u,
     );
     expect(view).toMatch(/: moveStepOf\(moveShown, moveUpdate\);/u);
     expect(view).not.toMatch(/moveStep != null && moving\.seen/u);
@@ -86,7 +86,7 @@ describe('Move on the night (sc-3894)', () => {
     expect(view).toMatch(
       /const moveShown = movePressed != null && movePressed\.moving === moving \? movePressed\.on : shown;/u,
     );
-    expect(view).toMatch(/moveUpdated\(moveShown, moving\)/u);
+    expect(view).toMatch(/moveUpdated\(moveShown, moving, clockOn\(moveShown\)\)/u);
     expect(view).toMatch(/moveStepOf\(moveShown, moveUpdate\)/u);
     expect(view).toMatch(
       /setMovePressed\(\{ moving: was, on: shown \}\);\s*void api\.moveScheduleItem/u,

@@ -338,6 +338,11 @@ export function NightView({
   );
 }
 
+/** The clock reading an open Move is judged at, in the schedule's zone (sc-3894). */
+function clockOn(schedule: Schedule): string {
+  return zonedAt(serverClock.now(), schedule.timeZone);
+}
+
 function Shown({
   eventId,
   night,
@@ -405,7 +410,7 @@ function Shown({
   const moveUpdate =
     moveShown == null || moving == null || moving.id !== chosen
       ? moving
-      : moveUpdated(moveShown, moving);
+      : moveUpdated(moveShown, moving, clockOn(moveShown));
 
   if (moveUpdate !== moving) setMoving(moveUpdate);
   const moveStep =
@@ -519,7 +524,7 @@ function Shown({
         const stale = (now: Schedule) => {
           night.took(now);
           settle({
-            ...seenAgain(now.items, was),
+            ...seenAgain(now.items, was, clockOn(now)),
             stale: true,
             refused: null,
             offline: false,
@@ -575,10 +580,12 @@ function Shown({
     step: moveStep,
     busy: moveBusy,
     onOpen: () => {
-      if (chosen != null && shown != null) setMoving(moveOpened(shown.items, chosen, null));
+      if (chosen != null && shown != null)
+        setMoving(moveOpened(shown.items, chosen, null, clockOn(shown)));
     },
     onPlace: (place) => {
-      if (chosen != null && shown != null) setMoving(moveOpened(shown.items, chosen, place));
+      if (chosen != null && shown != null)
+        setMoving(moveOpened(shown.items, chosen, place, clockOn(shown)));
     },
     onMove: applyMove,
     onLeave: () => (inLater ? setMoving(null) : close()),
