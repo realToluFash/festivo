@@ -52,6 +52,7 @@ import {
 } from './MakeLiveReminders.ts';
 import { MakeLiveAsk, useMakeLive } from './MakeLiveAsk.tsx';
 import { EventNeedsYou } from './EventNeedsYou.tsx';
+import { canActOnMessages, countsOf, messagesLoadOf, seedNeedsMessages } from './NeedsMessages.ts';
 import { needsStateOf, readerOf } from './NeedsYouModel.ts';
 import {
   type DeleteStart,
@@ -400,7 +401,7 @@ export function EventScreen({
 
       return { ...begun, change: sheetOf(messages, lines) };
     }
-    if (state !== 'datesReplyBySaved') return begun;
+    if (state !== 'datesReplyBySaved') return seedNeedsMessages(begun, needsStateOf(state));
     const change = tellChange(sampleEvent(id) ?? event, event, locale);
 
     return reduceReach(begun, { type: 'offerTell', change });
@@ -435,6 +436,7 @@ export function EventScreen({
   const [messagesSeen, setMessagesSeen] = useState(messages != null || at === 'messages');
   if (at === 'messages' && !messagesSeen) setMessagesSeen(true);
   const messagesHere = event.id === SAMPLE_EVENT_ID;
+  const [messagesLoad, setMessagesLoad] = useState(() => messagesLoadOf(needsStateOf(state)));
   const [toldEvent, setToldEvent] = useState(() => {
     const sample = sampleEvent(id) ?? event;
 
@@ -664,14 +666,22 @@ export function EventScreen({
       }
     />
   );
+  const needsReader = readerOf(reads ? 'needsYouReadOnly' : needsStateOf(state));
   const needsYou = (
     <EventNeedsYou
       timeline={datesOf(shown, now)}
-      permissions={readerOf(reads ? 'needsYouReadOnly' : needsStateOf(state))}
+      permissions={needsReader}
       state={needsStateOf(state)}
       now={now}
       timeZone={event.timeZone}
       locale={locale}
+      messages={{
+        load: messagesLoad,
+        counts: countsOf(m, messagesHere),
+        acts: canActOnMessages(needsReader, m),
+        onRetry: () => setMessagesLoad('loaded'),
+        onOpen: () => setAt('messages'),
+      }}
     />
   );
   const thankYou = shown.phase === 'finished' && !shown.calledOff && cardShown(thanks) && (
