@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tokens } from '../../theme/tokens.ts';
 import { ConversationScroll } from './ConversationScroll.tsx';
+import { PushFinished } from './pushFinished.ts';
 
 const native = vi.hoisted(() => ({
   scroll: {} as ScrollViewProps,
@@ -72,7 +73,10 @@ function scrollToOffset(y: number, contentHeight = 1500) {
 function openConversation(
   whole: boolean,
   options?: Partial<
-    Pick<Parameters<typeof ConversationScroll>[0], 'openAtReply' | 'reply' | 'typing' | 'viewport'>
+    Pick<
+      Parameters<typeof ConversationScroll>[0],
+      'openAtReply' | 'onReplyVisible' | 'reply' | 'typing' | 'viewport'
+    >
   >,
 ) {
   native.views = 0;
@@ -240,6 +244,64 @@ describe('ConversationScroll', () => {
       [{ y: 1000, animated: false }],
       [{ y: 1000, animated: false }],
     ]);
+  });
+
+  it('opens at the reply after the push and after the scroll content includes the composer', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const root = createRoot(document.createElement('div'));
+    const onReplyVisible = vi.fn();
+    const render = (finished: boolean) =>
+      act(() => {
+        native.views = 0;
+        root.render(
+          jsx(PushFinished.Provider, {
+            value: finished,
+            children: jsx(ConversationScroll, {
+              whole: true,
+              openAtReply: true,
+              onReplyVisible,
+              header: null,
+              reply: 'Write your answer',
+              children: 'WhatsApp · Read',
+            }),
+          }),
+        );
+      });
+
+    try {
+      render(false);
+      native.scroll.onLayout?.(layout(0, 500));
+      native.scroll.onContentSizeChange?.(375, 1300);
+      native.composer.onLayout?.(layout(1300, 200));
+      finishFrame();
+      expect(native.scrollTo).not.toHaveBeenCalled();
+      expect(onReplyVisible).not.toHaveBeenCalled();
+
+      render(true);
+      finishFrame();
+      expect(native.scrollTo).not.toHaveBeenCalled();
+      expect(onReplyVisible).not.toHaveBeenCalled();
+
+      native.scroll.onContentSizeChange?.(375, 1500);
+      finishFrame();
+      expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 1000, animated: false });
+      scrollToOffset(800, 1300);
+      expect(onReplyVisible).not.toHaveBeenCalled();
+      scrollToOffset(1000);
+      expect(onReplyVisible).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('hands off focus when the whole reply fits without a scroll event', () => {
+    const onReplyVisible = vi.fn();
+    openConversation(true, { openAtReply: true, onReplyVisible });
+    native.scroll.onContentSizeChange?.(375, 400);
+    expect(onReplyVisible).not.toHaveBeenCalled();
+    finishFrame();
+    expect(onReplyVisible).toHaveBeenCalledTimes(1);
   });
 
   it('cancels a pending opening retry when the host starts scrolling back', () => {
