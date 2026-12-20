@@ -111,16 +111,32 @@ function folded(text: string): string {
     .toLowerCase();
 }
 
-/** The owner's founding offer (sc-127912, #131616): 40% off Enterprise, a contract of up to 12 months starting on or before 31 Mar 2027 (UTC), in every country plans are sold in (sc-158800). */
+const DAY = 86_400_000;
+
+/** QA's fixture for the public release date R (sc-197107): the owner records the real one on sc-127742. */
+export const RELEASE_FIXTURE = Date.UTC(2027, 0, 15);
+
+/** The last day an introductory contract may start: R plus 90 calendar days, inclusive, in UTC (sc-127912, #197094). */
+export function lastStartFrom(release: number): number {
+  return release + 90 * DAY;
+}
+
+/** The introductory offer: 40% off an organisation's first Enterprise contract of up to 12 months, in every country plans are sold in (sc-158800). */
 export const OFFER = {
   off: 0.4,
   months: 12,
-  lastStart: Date.UTC(2027, 2, 31),
-  endsBefore: Date.UTC(2027, 3, 1),
+  release: RELEASE_FIXTURE,
+  lastStart: lastStartFrom(RELEASE_FIXTURE),
+  endsBefore: lastStartFrom(RELEASE_FIXTURE) + DAY,
 };
 
-export function offerShows(country: string, now: number): boolean {
-  return rowOf(country).sold && now < OFFER.endsBefore;
+/** No offer until R is recorded; then through the last start date in UTC, gone at 00:00 UTC the day after. */
+export function offerShows(
+  country: string,
+  now: number,
+  release: number | null = OFFER.release,
+): boolean {
+  return release != null && rowOf(country).sold && now < lastStartFrom(release) + DAY;
 }
 
 /** The front page's founding-offer line (sc-166422), which names no country: until the offer ends, then gone with nothing in its place. */
@@ -227,6 +243,52 @@ export function foundingPrice(price: PlanPrice): PlanPrice {
   return { month: founding(price.month), year: founding(price.year) };
 }
 
+export type Period = 'month' | 'year';
+
+export const PERIODS: readonly Period[] = ['month', 'year'];
+
+/** Where Enterprise shows only totals with tax (sc-197107): a period the provider gives no total for shows no Enterprise amount. */
+const TOTALS_ONLY: readonly string[] = ['GB'];
+
+/** What the Enterprise card shows (sc-197107). `now` is the price block: introductory amounts during the offer, else standard. `after` is the standard price new contracts pay after the offer, for the same periods. The percentage shows only when every period has both. */
+export interface EnterpriseView {
+  offer: 'none' | 'percent' | 'standalone';
+  now: Partial<Record<Period, Shown>>;
+  after: Partial<Record<Period, Shown>>;
+}
+
+function only(price: PlanPrice | null, periods: readonly Period[]): Partial<Record<Period, Shown>> {
+  return price == null ? {} : Object.fromEntries(periods.map((period) => [period, price[period]]));
+}
+
+export function enterpriseView({
+  country,
+  rate,
+  published,
+  missing = [],
+  offer,
+}: {
+  country: string;
+  rate: number | null;
+  published: boolean;
+  missing?: readonly Period[];
+  offer: boolean;
+}): EnterpriseView {
+  const price = planPrice('enterprise', rowOf(country), rate, published, country);
+  const totalsOnly = TOTALS_ONLY.includes(country);
+  const periods = PERIODS.filter(
+    (period) => price != null && !(totalsOnly && (rate == null || missing.includes(period))),
+  );
+
+  if (!offer) return { offer: 'none', now: only(price, periods), after: {} };
+
+  return {
+    offer: periods.length === PERIODS.length ? 'percent' : 'standalone',
+    now: only(price == null ? null : foundingPrice(price), periods),
+    after: only(price, periods),
+  };
+}
+
 export function taxLineShows(price: PlanPrice | null, row: CountryRow): boolean {
   return row.sold && price != null && price.month.plus == null && price.month.value !== 0;
 }
@@ -249,14 +311,17 @@ export const PRICING_WORDS = {
   en: {
     title: 'Pricing',
     subject: 'Soirely Enterprise',
-    subjectOffer: 'founding offer',
+    subjectOffer: 'introductory offer',
     country: 'Country',
     billingLine: 'Prices depend on the country of your billing address.',
     countries: 'Countries',
     noCountry: (typed: string) => `No country matches “${typed}”.`,
-    offerTitle: (off: string) => `Founding offer: ${off} off`,
+    offerTitle: 'Introductory offer',
+    offerTitleOff: (off: string) => `Introductory offer: ${off} off`,
     offerTerm: (date: string) =>
-      `For a contract of up to 12 months that starts on or before ${date}.`,
+      `For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before ${date}.`,
+    aYear: (price: string) => `${price} a year`,
+    offerAfter: (date: string, prices: string) => `After ${date}, new contracts are ${prices}.`,
     notSold: (country: string) => `Soirely’s plans are not sold in ${country}.`,
     failed: 'The plans did not load. Reload the page to try again.',
     loading: 'Loading the plans…',
@@ -265,14 +330,18 @@ export const PRICING_WORDS = {
   es: {
     title: 'Precios',
     subject: 'Soirely Enterprise',
-    subjectOffer: 'oferta fundacional',
+    subjectOffer: 'oferta de lanzamiento',
     country: 'País',
     billingLine: 'Los precios dependen del país de su dirección de facturación.',
     countries: 'Países',
     noCountry: (typed: string) => `Ningún país coincide con «${typed}».`,
-    offerTitle: (off: string) => `Oferta fundacional: ${off} de descuento`,
+    offerTitle: 'Oferta de lanzamiento',
+    offerTitleOff: (off: string) => `Oferta de lanzamiento: ${off} de descuento`,
     offerTerm: (date: string) =>
-      `Para un contrato de hasta 12 meses que empiece el ${date} o antes.`,
+      `Para el primer contrato Enterprise de una organización, de hasta 12 meses, que empiece el ${date} o antes.`,
+    aYear: (price: string) => `${price} al año`,
+    offerAfter: (date: string, prices: string) =>
+      `Después del ${date}, los contratos nuevos cuestan ${prices}.`,
     notSold: (country: string) => `Los planes de Soirely no se venden en ${country}.`,
     failed: 'Los planes no se cargaron. Vuelva a cargar la página para intentarlo de nuevo.',
     loading: 'Cargando los planes…',
@@ -281,14 +350,18 @@ export const PRICING_WORDS = {
   fr: {
     title: 'Tarifs',
     subject: 'Soirely Enterprise',
-    subjectOffer: 'offre fondateurs',
+    subjectOffer: 'offre de lancement',
     country: 'Pays',
     billingLine: 'Les prix dépendent du pays de votre adresse de facturation.',
     countries: 'Pays',
     noCountry: (typed: string) => `Aucun pays ne correspond à « ${typed} ».`,
-    offerTitle: (off: string) => `Offre fondateurs : ${off} de réduction`,
+    offerTitle: 'Offre de lancement',
+    offerTitleOff: (off: string) => `Offre de lancement : ${off} de réduction`,
     offerTerm: (date: string) =>
-      `Pour un contrat de 12 mois maximum qui commence au plus tard le ${date}.`,
+      `Pour le premier contrat Enterprise d’une organisation, de 12 mois maximum, qui commence au plus tard le ${date}.`,
+    aYear: (price: string) => `${price} par an`,
+    offerAfter: (date: string, prices: string) =>
+      `Après le ${date}, les nouveaux contrats coûtent ${prices}.`,
     notSold: (country: string) =>
       `Les forfaits Soirely ne sont pas vendus dans ce pays : ${country}.`,
     failed: 'Les forfaits n’ont pas pu être chargés. Rechargez la page pour réessayer.',
@@ -298,14 +371,18 @@ export const PRICING_WORDS = {
   pt: {
     title: 'Preços',
     subject: 'Soirely Enterprise',
-    subjectOffer: 'oferta de fundador',
+    subjectOffer: 'oferta de lançamento',
     country: 'País',
     billingLine: 'Os preços dependem do país do seu endereço de faturação.',
     countries: 'Países',
     noCountry: (typed: string) => `Nenhum país corresponde a «${typed}».`,
-    offerTitle: (off: string) => `Oferta de fundador: ${off} de desconto`,
+    offerTitle: 'Oferta de lançamento',
+    offerTitleOff: (off: string) => `Oferta de lançamento: ${off} de desconto`,
     offerTerm: (date: string) =>
-      `Para um contrato de até 12 meses que comece até ${date}, inclusive.`,
+      `Para o primeiro contrato Enterprise de uma organização, de até 12 meses, que comece até ${date}, inclusive.`,
+    aYear: (price: string) => `${price} por ano`,
+    offerAfter: (date: string, prices: string) =>
+      `Depois de ${date}, os novos contratos custam ${prices}.`,
     notSold: (country: string) => `Os planos da Soirely não são vendidos neste país: ${country}.`,
     failed: 'Não foi possível carregar os planos. Recarregue a página para tentar de novo.',
     loading: 'A carregar os planos…',
@@ -325,27 +402,33 @@ export interface PricingState {
   today?: number;
   published?: boolean;
   providerSays?: boolean;
+  missing?: readonly Period[];
+  unreleased?: boolean;
   picker?: boolean;
 }
 
 export const PRICING_STATES: readonly PricingState[] = [
   {
     key: 'gb',
-    name: 'en-GB: United Kingdom, £238.80 with VAT, the founding offer',
+    name: 'en-GB: United Kingdom, the introductory offer: £143.28 a month or £1,432.80 a year with VAT, then £238.80 or £2,388',
     browser: 'en-GB',
   },
   {
     key: 'ng',
-    name: 'en-NG: Nigeria, $ with VAT as the provider charges it (7.5% as sample), the founding offer',
+    name: 'en-NG: Nigeria, $ with VAT as the provider charges it (7.5% as sample), the introductory offer',
     browser: 'en-NG',
   },
   {
     key: 'us',
-    name: 'en, no region: United States, $249 plus sales tax, no tax line, the founding offer',
+    name: 'en, no region: United States, plus sales tax, no tax line, the introductory offer',
     browser: 'en',
   },
   { key: 'es-419', name: 'es-419: United States in Spanish', browser: 'es-419' },
-  { key: 'fr', name: 'fr-FR: France in French, € with TVA, the founding offer', browser: 'fr-FR' },
+  {
+    key: 'fr',
+    name: 'fr-FR: France in French, € with TVA, the introductory offer',
+    browser: 'fr-FR',
+  },
   { key: 'es', name: 'es-ES: Spain in Spanish, € with IVA', browser: 'es-ES' },
   {
     key: 'pt',
@@ -369,22 +452,47 @@ export const PRICING_STATES: readonly PricingState[] = [
     browser: 'en-IQ',
   },
   {
-    key: 'after-offer',
-    name: 'en-GB on 1 Apr 2027: no offer, nothing in its place',
+    key: 'last-day',
+    name: 'en-GB on 15 Apr 2027 at 23:59 UTC: the offer’s last day, R fixed at 15 Jan 2027',
     browser: 'en-GB',
-    today: Date.UTC(2027, 3, 1),
+    today: Date.UTC(2027, 3, 15, 23, 59),
+  },
+  {
+    key: 'after-offer',
+    name: 'en-GB on 16 Apr 2027 at 00:00 UTC: the standard Enterprise card, nothing in the offer’s place',
+    browser: 'en-GB',
+    today: Date.UTC(2027, 3, 16),
+  },
+  {
+    key: 'unreleased',
+    name: 'en-GB, no release date recorded yet: the standard Enterprise card and Talk to us subject',
+    browser: 'en-GB',
+    unreleased: true,
   },
   {
     key: 'unpublished',
-    name: 'en-GB, no published list price: the offer’s title and term, no amounts, no tax line',
+    name: 'en-GB, no published list price: Introductory offer and its terms, no percentage, no amounts',
     browser: 'en-GB',
     published: false,
   },
   {
     key: 'no-rate',
-    name: 'en-GB, the provider cannot say the tax: before tax, plus VAT, no tax line',
+    name: 'en-GB, no total with VAT for either period: Introductory offer and its terms, no Enterprise amounts',
     browser: 'en-GB',
     providerSays: false,
+  },
+  {
+    key: 'no-rate-year',
+    name: 'en-GB, no annual total with VAT: Introductory offer, the monthly amounts only',
+    browser: 'en-GB',
+    missing: ['year'],
+  },
+  {
+    key: 'no-rate-after',
+    name: 'en-GB on 16 Apr 2027, no total with VAT: the standard card with no Enterprise amounts',
+    browser: 'en-GB',
+    providerSays: false,
+    today: Date.UTC(2027, 3, 16),
   },
   { key: 'loading', name: 'Loading, the Country picker usable', browser: 'en-GB', load: 'loading' },
   { key: 'failed', name: 'The plans did not load', browser: 'en-GB', load: 'failed' },

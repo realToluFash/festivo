@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  type EnterpriseView,
   OFFER,
+  PERIODS,
   type PlanPrice,
+  RELEASE_FIXTURE,
   amountText,
   countryOptions,
+  enterpriseView,
   foundingPrice,
+  lastStartFrom,
   lastStartDate,
   offerShows,
   pageLangOf,
@@ -103,20 +108,30 @@ describe('The country’s row decides the currency, never the language', () => {
   });
 });
 
-describe('The founding offer (sc-127912)', () => {
+describe('The introductory offer (sc-127912, sc-197107)', () => {
   it('shows in every country plans are sold in, and in none they are not (sc-158800)', () => {
     const now = Date.UTC(2026, 11, 6);
     for (const sold of ['GB', 'IE', 'NG', 'US', 'KE']) expect(offerShows(sold, now)).toBe(true);
     expect(offerShows('CU', now)).toBe(false);
   });
 
-  it('shows through 31 Mar 2027 (UTC) and from 1 Apr for no country', () => {
-    expect(offerShows('GB', Date.UTC(2027, 2, 31, 23, 59, 59))).toBe(true);
-    expect(offerShows('GB', Date.UTC(2027, 3, 1))).toBe(false);
+  it('ends 90 calendar days after the release date, inclusive: 15 Apr 2027 for QA’s fixture', () => {
+    expect(lastStartFrom(RELEASE_FIXTURE)).toBe(Date.UTC(2027, 3, 15));
+    expect(OFFER.lastStart).toBe(Date.UTC(2027, 3, 15));
+  });
+
+  it('shows through 15 Apr 2027 (UTC) and from 00:00 UTC on 16 Apr for no country', () => {
+    expect(offerShows('GB', Date.UTC(2027, 3, 14, 12))).toBe(true);
+    expect(offerShows('GB', Date.UTC(2027, 3, 15, 23, 59, 59, 999))).toBe(true);
+    expect(offerShows('GB', Date.UTC(2027, 3, 16))).toBe(false);
     expect(offerShows('NG', OFFER.endsBefore)).toBe(false);
   });
 
-  it('is 60% of the price shown above it, to the cent, in the same form', () => {
+  it('shows nowhere until the release date is recorded', () => {
+    expect(offerShows('GB', Date.UTC(2026, 11, 6), null)).toBe(false);
+  });
+
+  it('is 60% of the standard price, to the cent, in the same form', () => {
     expect(written(foundingPrice(enterprise('GB')), 'GB')).toEqual({
       month: '£143.28',
       year: '£1,432.80',
@@ -135,8 +150,52 @@ describe('The founding offer (sc-127912)', () => {
   });
 
   it('writes its last start date in the page’s pattern', () => {
-    expect(lastStartDate('en-GB')).toBe('31 March 2027');
-    expect(lastStartDate('fr')).toBe('31 mars 2027');
+    expect(lastStartDate('en-GB')).toBe('15 April 2027');
+    expect(lastStartDate('fr')).toBe('15 avril 2027');
+  });
+});
+
+describe('The Enterprise card (sc-197107)', () => {
+  const gb = { country: 'GB', rate: 2000, published: true, offer: true };
+  const value = (view: EnterpriseView, side: 'now' | 'after') =>
+    PERIODS.map((period) => view[side][period]?.value ?? null);
+
+  it('shows the introductory totals with VAT and the standard totals after the offer, with the percentage', () => {
+    const view = enterpriseView(gb);
+    expect(view.offer).toBe('percent');
+    expect(value(view, 'now')).toEqual([143.28, 1432.8]);
+    expect(value(view, 'after')).toEqual([238.8, 2388]);
+  });
+
+  it('drops a period with no total with VAT in GB, and the percentage with it', () => {
+    const view = enterpriseView({ ...gb, missing: ['year'] });
+    expect(view.offer).toBe('standalone');
+    expect(value(view, 'now')).toEqual([143.28, null]);
+    expect(value(view, 'after')).toEqual([238.8, null]);
+    expect(enterpriseView({ ...gb, rate: null })).toEqual({
+      offer: 'standalone',
+      now: {},
+      after: {},
+    });
+  });
+
+  it('shows no amounts and no percentage when the list price is withheld', () => {
+    expect(enterpriseView({ ...gb, published: false })).toEqual({
+      offer: 'standalone',
+      now: {},
+      after: {},
+    });
+  });
+
+  it('shows the standard totals alone once the offer is over, still only with VAT in GB', () => {
+    expect(value(enterpriseView({ ...gb, offer: false }), 'now')).toEqual([238.8, 2388]);
+    expect(enterpriseView({ ...gb, offer: false, rate: null }).now).toEqual({});
+  });
+
+  it('keeps a price before tax outside GB where the provider cannot say the tax', () => {
+    const view = enterpriseView({ country: 'FR', rate: null, published: true, offer: true });
+    expect(view.offer).toBe('percent');
+    expect(view.now.month?.plus).toBe('vat');
   });
 });
 
@@ -146,10 +205,10 @@ describe('Talk to us is an email (pm, 6 Dec)', () => {
       'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20United%20States',
     );
     expect(decodeURIComponent(talkHref(true, 'en', 'GB').split('subject=')[1]!)).toBe(
-      'Soirely Enterprise, founding offer, United Kingdom',
+      'Soirely Enterprise, introductory offer, United Kingdom',
     );
     expect(decodeURIComponent(talkHref(true, 'fr', 'GB').split('subject=')[1]!)).toBe(
-      'Soirely Enterprise, offre fondateurs, Royaume-Uni',
+      'Soirely Enterprise, offre de lancement, Royaume-Uni',
     );
   });
 });
