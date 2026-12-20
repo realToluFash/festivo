@@ -29,8 +29,39 @@ describe("the EU source report's member states", () => {
   ].map(([, country]) => country);
   const billing = parse(read('services/api/config/billing/countries.yaml')).countries;
 
-  it('are 27 countries Soirely bills in', () => {
-    expect(new Set(states).size).toBe(27);
+  it('are the 27 EU member states', () => {
+    expect([...states].sort()).toEqual([
+      'AT',
+      'BE',
+      'BG',
+      'CY',
+      'CZ',
+      'DE',
+      'DK',
+      'EE',
+      'ES',
+      'FI',
+      'FR',
+      'GR',
+      'HR',
+      'HU',
+      'IE',
+      'IT',
+      'LT',
+      'LU',
+      'LV',
+      'MT',
+      'NL',
+      'PL',
+      'PT',
+      'RO',
+      'SE',
+      'SI',
+      'SK',
+    ]);
+  });
+
+  it('are all countries Soirely bills in', () => {
     expect(states.filter((country) => !billing[country])).toEqual([]);
   });
 });
