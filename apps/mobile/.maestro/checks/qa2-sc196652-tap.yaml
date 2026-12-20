@@ -1,0 +1,5 @@
+# sc-196652 (qa2): tap the Messages entry in Needs you.
+appId: host.exp.Exponent
+---
+- tapOn: { id: 'event.needsYou.messages' }
+- waitForAnimationToEnd

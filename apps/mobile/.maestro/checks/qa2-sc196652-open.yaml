@@ -1,0 +1,14 @@
+# sc-196652 (qa2): open event EV's Overview in Expo Go and centre Needs you.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'event.nav.messages' }, timeout: 45000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'event.needsYou.heading' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 20000,
+    }
+- waitForAnimationToEnd
