@@ -135,6 +135,34 @@ it('names the Replace link recipient beside the prepared line in a mixed sheet',
   expect(recipient.previousElementSibling?.textContent).toBe('Your old link no longer works.');
 });
 
+it.each([true, false, undefined])(
+  'shows the merged preview and respects the email address flag %s',
+  async (emailAddsAddress) => {
+    const start = FIGURES.items[0]!.line;
+    const venue = 'The venue is now Eko Hall.';
+
+    sheet(false, undefined, () =>
+      json({
+        ...FIGURES,
+        emailAddsAddress,
+        items: [...FIGURES.items, { kind: 'venue', guests: 2, line: venue }],
+      }),
+    );
+
+    const panel = await screen.findByText(`${start}${venue}`, { selector: '.mg-tell-box' });
+    expect([...panel.childNodes].map((node) => node.textContent)).toEqual([start, '', venue]);
+    expect(panel.querySelector('br')).toBeTruthy();
+    const hint = screen.queryByText('The email adds the new address, with Open in maps.');
+    if (emailAddsAddress === true) {
+      expect(hint?.previousElementSibling?.textContent).toBe(
+        'Each guest gets this in their own language.',
+      );
+    } else {
+      expect(hint).toBeNull();
+    }
+  },
+);
+
 it.each([1, 2])(
   'reads each change with its own audience when the date goes to %s',
   async (count) => {
@@ -287,6 +315,21 @@ describe('Tell guests while Soirely has stopped the organisation’s messages (s
 });
 
 describe('Tell guests by SMS when credits run out', () => {
+  it('shows the held-text notice before quiet hours, with a decorative clock on both', async () => {
+    sheet(false, undefined, () =>
+      json({ ...FIGURES, toldByTexts: 3, textsHeld: 2, textsWaiting: 1, peopleWaiting: 1 }),
+    );
+
+    const held = await screen.findByText(
+      '2 texts will wait until you top up. Every email still goes.',
+    );
+    const quiet = screen.getByText('The text to 1 person waits until 09:00, their time.');
+
+    expect(held.nextElementSibling).toBe(quiet);
+    expect(held.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(quiet.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
+
   it.each([
     [1, 1, '1 text will wait until you top up. Every email still goes.'],
     [1, 10, '10 texts will wait until you top up. Every email still goes.'],

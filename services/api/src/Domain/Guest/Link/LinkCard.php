@@ -48,8 +48,8 @@ final readonly class LinkCard
     private function of(Guest $guest): string
     {
         $event = $guest->getEvent();
-        $name = self::escaped($event->getName());
-        $tags = ['<title>' . $name . '</title>', self::meta('og:title', $name)];
+        $name = $event->getName();
+        $tags = ['<title>' . Html\encode_special_characters($name) . '</title>', LinkHead::meta('og:title', $name)];
 
         if (!Iter\contains([GuestPagePhase::Live, GuestPagePhase::Paused], $this->guestAnswers->phase($guest))) {
             return Str\join($tags, '');
@@ -58,21 +58,21 @@ final readonly class LinkCard
         if ([] !== $event->getHosts()) {
             $language = GuestLanguage::forMessage($guest);
             $hosts = $this->guestReplyWording->names(Vec\values($event->getHosts()), $language);
-            $tags[] = self::meta('og:description', self::escaped($this->translator->trans('guest_link_card.line', ['hosts' => $hosts], 'messages', $language)));
+            $tags[] = LinkHead::meta('og:description', $this->translator->trans('guest_link_card.line', ['hosts' => $hosts], 'messages', $language));
         }
 
         $cover = $this->eventCoverRepository->findOneForEvent($event);
         $image = null === $cover
             ? Str\format('%s/link-cards/%s.jpg', Str\trim_right($this->webOrigin, '/'), self::meshFor($event->getId()->toRfc4122()))
             : $this->eventCoverEditor->cardUrl($cover);
-        $tags[] = self::meta('og:image', self::escaped($image));
-        $tags[] = self::meta('og:image:type', 'image/jpeg');
-        $tags[] = self::meta('og:image:width', (string) CoverPhotoProcessor::CARD_WIDTH);
-        $tags[] = self::meta('og:image:height', (string) CoverPhotoProcessor::CARD_HEIGHT);
+        $tags[] = LinkHead::meta('og:image', $image);
+        $tags[] = LinkHead::meta('og:image:type', 'image/jpeg');
+        $tags[] = LinkHead::meta('og:image:width', (string) CoverPhotoProcessor::CARD_WIDTH);
+        $tags[] = LinkHead::meta('og:image:height', (string) CoverPhotoProcessor::CARD_HEIGHT);
 
         $description = $cover?->getDescription();
         if (null !== $description) {
-            $tags[] = self::meta('og:image:alt', self::escaped($description));
+            $tags[] = LinkHead::meta('og:image:alt', $description);
         }
 
         return Str\join($tags, '');
@@ -87,15 +87,5 @@ final readonly class LinkCard
         }
 
         return self::MESHES[$sum % 4];
-    }
-
-    private static function meta(string $property, string $escapedContent): string
-    {
-        return Str\format('<meta property="%s" content="%s">', $property, $escapedContent);
-    }
-
-    private static function escaped(string $text): string
-    {
-        return Html\encode_special_characters($text);
     }
 }

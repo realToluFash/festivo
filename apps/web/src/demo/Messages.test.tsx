@@ -629,12 +629,12 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     );
 
     await seconds(3);
-    expect(said()).toContain('Reached 94 of 96');
-    expect(screen.getByText('Reached 94 of 96 · seen by 3 on their page')).toBeDefined();
+    expect(said()).toContain('Reached 38 of 96');
+    expect(screen.getByText('Reached 38 of 96 · seen by 3 on their page')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96 so far' }),
+      await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96' }),
     ).toBeDefined();
     expect(screen.getByRole('heading', { level: 3, name: 'Everyone · 96' })).toBeDefined();
   });
@@ -2094,6 +2094,40 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(await screen.findByText('Sending… · Reached 38 of 96 so far', {}, WAIT)).toBeDefined();
       expect(row(/Reached 38 of 96 so far/u)).toBeDefined();
       expect(screen.queryByText(/Reached 94 of 96/u)).toBeNull();
+    },
+  );
+
+  it(
+    'keeps sentReached mid-send: its row and heading hold one count, so far (qa #195698)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('sentReached');
+      await seconds(5);
+
+      expect(row(/Reached 38 of 96 so far/u)).toBeDefined();
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Reached 38 of 96 so far' }),
+      ).toBeDefined();
+      expect(screen.queryByText(/Reached 94 of 96/u)).toBeNull();
+    },
+  );
+
+  it(
+    'drops so far from the heading and the row together once a send hands off, the count kept (pm 19 Dec, qa #195698)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('sending');
+      fireEvent.click(await screen.findByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96 so far' });
+      await seconds(5);
+
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96' }, WAIT),
+      ).toBeDefined();
+      expect(row(/Reached 38 of 96(?! so far)/u)).toBeDefined();
+      expect(screen.queryByText(/so far|Reached 94/u)).toBeNull();
     },
   );
 

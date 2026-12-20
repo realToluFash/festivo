@@ -101,9 +101,14 @@ describe('The Messages guest reply with the keyboard open', () => {
 
   it('chooses the arrangement from the window held before the keys came up (sc-193359)', () => {
     expect(conversation).toContain(
-      'if (!keysUp && (held.width !== width || held.height !== height)) setHeld({ width, height });',
+      "const fullSize = fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));",
     );
-    expect(conversation).toContain('conversationScrollsWhole(guestPhone, fontScale, held)');
+    expect(conversation).toMatch(
+      /if \(!keysUp && \(held\.width !== fullSize\.width \|\| held\.height !== fullSize\.height\)\) \{\s+setHeld\(fullSize\);/u,
+    );
+    expect(conversation).toContain(
+      'conversationScrollsWhole(phone && conversation != null, fontScale, held)',
+    );
   });
 
   it('caps the pinned answer to the room it shares with the transcript (sc-193359)', () => {

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import { holdReturn } from '../heldReturn.ts';
 import { offButton } from '../offButton.ts';
 import { startProviderSignIn } from '../providerSignIn.ts';
+import { useRegistrationSource } from '../registrationSource.ts';
 import { OrLine } from './OrLine.tsx';
 
 type Provider = 'google' | 'apple';
@@ -17,6 +18,7 @@ export function ProviderSignIn({
 }: { only?: readonly string[]; pair?: boolean; returnTo?: string } = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const source = useRegistrationSource();
   const [leaving, setLeaving] = useState(false);
   const shown = (['google', 'apple'] as const).filter(
     (provider: Provider) => only == null || only.length === 0 || only.includes(provider),
@@ -32,7 +34,7 @@ export function ProviderSignIn({
       holdReturn(returnTo);
       setLeaving(true);
     }
-    void startProviderSignIn(provider).catch(() => {
+    void startProviderSignIn(provider, undefined, source).catch(() => {
       setLeaving(false);
       void navigate(`/sign-in?provider-failed=${name}`);
     });

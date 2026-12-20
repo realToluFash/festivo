@@ -51,7 +51,7 @@ import { Pill } from './SettingsParts.tsx';
 import { Sheet } from './Sheet.tsx';
 import { FocusedScreen, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
-import { ChangeSheetItem } from './messages/ChangeSheetItem.tsx';
+import { ChangeMessagePanel, ChangeSheetItem } from './messages/ChangeSheetItem.tsx';
 import { MessageSheetHead } from './messages/MessageSheetHead.tsx';
 
 type Figures = Extract<ChangeNoticeCheck, { allTold: false }>;
@@ -168,23 +168,24 @@ export function useTellGuests({
     [heading, toTitle],
   );
 
-  const banner = (
-    <UntoldBanner
-      untold={untold}
-      tellRef={opener}
-      onTell={() => tell(true)}
-      onDismiss={() =>
-        void api.dismissChanges(eventId).then(
-          () => {
-            setUntold(NO_CHANGES);
-            say(t('tellGuests.dismissed'));
-            moveScreenReaderFocus(heading.current);
-          },
-          () => undefined,
-        )
-      }
-    />
-  );
+  const banner =
+    untold != null && untold.items.length > 0 ? (
+      <UntoldBanner
+        untold={untold}
+        tellRef={opener}
+        onTell={() => tell(true)}
+        onDismiss={() =>
+          void api.dismissChanges(eventId).then(
+            () => {
+              setUntold(NO_CHANGES);
+              say(t('tellGuests.dismissed'));
+              moveScreenReaderFocus(heading.current);
+            },
+            () => undefined,
+          )
+        }
+      />
+    ) : null;
 
   const sheet = telling != null && event != null && (
     <TellSheet
@@ -523,7 +524,7 @@ function TellSheet({
           </View>
         )
       )}
-      <TellMessage figures={shown} />
+      <TellMessage figures={shown} emailAddsAddress={shown?.emailAddsAddress === true} />
       <EventField label={t('tellGuests.noteForGuests')} optional help={t('tellGuests.noteHint')}>
         <TextField
           value={note}
@@ -640,9 +641,11 @@ function TellSheet({
 
 export function TellMessage({
   figures,
+  emailAddsAddress,
   receipt,
 }: {
   figures: Parameters<typeof tellSheetParts>[0] | null;
+  emailAddsAddress?: boolean;
   receipt?: Parameters<typeof tellSheetParts>[1];
 }) {
   const { t } = useTranslation();
@@ -654,31 +657,26 @@ export function TellMessage({
         {t('tellGuests.message')}
       </Text>
       {sheet == null ? (
-        <View
-          style={[styles.prepared, styles.preparedShape]}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
+        <ChangeMessagePanel lines={null} />
+      ) : sheet.mixed ? (
+        sheet.parts.map((part) => (
+          <ChangeSheetItem
+            key={part.item}
+            heading={t(part.item)}
+            audience={
+              part.who == null
+                ? changeAudienceCountWords(part.count ?? null, t)
+                : t(part.who, { name: part.name })
+            }
+          >
+            <ChangeMessagePanel lines={[part.line]} />
+          </ChangeSheetItem>
+        ))
       ) : (
-        sheet.parts.map((part) =>
-          sheet.mixed ? (
-            <ChangeSheetItem
-              key={part.item}
-              heading={t(part.item)}
-              audience={
-                part.who == null
-                  ? changeAudienceCountWords(part.count ?? null, t)
-                  : t(part.who, { name: part.name })
-              }
-            >
-              {prepared(part.line)}
-            </ChangeSheetItem>
-          ) : (
-            <View key={part.item}>{prepared(part.line)}</View>
-          ),
-        )
+        sheet.parts.length > 0 && <ChangeMessagePanel lines={sheet.parts.map(({ line }) => line)} />
       )}
       {quiet(t('tellGuests.eachLanguage'))}
+      {emailAddsAddress === true && quiet(t('tellGuests.emailAddsAddress'))}
       {figures?.items.some(({ kind }) => kind === 'tables') === true &&
         quiet(t('tellGuests.ownTable'))}
     </View>
@@ -692,16 +690,6 @@ function quiet(words: string) {
     </Text>
   );
 }
-function prepared(words: string) {
-  return (
-    <View style={styles.prepared}>
-      <Text size={16} weight="medium" style={styles.line16}>
-        {words}
-      </Text>
-    </View>
-  );
-}
-
 function TellCost({ figures }: { figures: Figures }) {
   const { t } = useTranslation();
   const channels = [
@@ -781,13 +769,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   info: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
-  prepared: {
-    paddingVertical: 14,
-    paddingHorizontal: tokens.spaceXl,
-    borderRadius: 14,
-    backgroundColor: tokens.colorInset,
-  },
-  preparedShape: { height: 52 },
   note: { minHeight: 52, maxHeight: 120 },
   cost: { gap: tokens.spaceXs },
   status: {
@@ -817,7 +798,6 @@ const styles = StyleSheet.create({
   line14: { lineHeight: 14 * 1.45 },
   line135: { lineHeight: 13.5 * 1.45 },
   line15: { lineHeight: 15 * 1.45 },
-  line16: { lineHeight: 16 * 1.5 },
   untold: {
     gap: tokens.spaceHair,
     paddingTop: tokens.spaceLg,

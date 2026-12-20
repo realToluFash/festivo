@@ -27,7 +27,11 @@ import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
 import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeNoteMarksBoards.ts';
 import { CONVERSATION_TEXT_SIZE_BOARDS } from '../../src/demo/conversationTextSize/ConversationTextSizeBoards.ts';
-import { MESSAGES_TEXT_SIZE_BOARDS } from '../../src/demo/messagesTextSize/MessagesTextSizeBoards.ts';
+import {
+  MESSAGES_BADGE_SIZE_BOARDS,
+  MESSAGES_LAST_ROWS_BOARDS,
+  MESSAGES_TEXT_SIZE_BOARDS,
+} from '../../src/demo/messagesTextSize/MessagesTextSizeBoards.ts';
 import { GROWING_FIELD_BOARDS } from '../../src/demo/growingField/GrowingFieldBoards.ts';
 import { ORGANISATION_BAR_BOARDS } from '../../src/demo/organisationBar/OrganisationBarBoards.ts';
 import { REPEATING_LIST_BOARDS } from '../../src/demo/repeatingList/RepeatingListBoards.ts';
@@ -87,7 +91,10 @@ import {
   PHONE_BELL_TOP_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
-import { BAND_HOLDS_BOARDS } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
+import {
+  BAND_CLEARED_BOARDS,
+  BAND_HOLDS_BOARDS,
+} from '../../src/demo/bandHolds/BandHoldsBoards.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -396,6 +403,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Offline band · what you were using stays in place as the band comes and goes (sc-188919)',
     boards: BAND_HOLDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Offline band · a tap meant for Try again opens nothing the band uncovered as it goes (sc-197443)',
+    boards: BAND_CLEARED_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -2438,13 +2453,58 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Needs you · not loaded yet',
-        what: 'No row, no count, no tick',
+        what: 'sc-196652: the Messages entry stays, no date row, no count, no tick',
         href: '/demo/events/evt-wed-4?state=needsYouLoading',
       },
       {
         title: 'Needs you · the read failed',
-        what: 'No row, no count, no tick',
+        what: 'sc-196652: the Messages entry stays, no date row, no count, no tick',
         href: '/demo/events/evt-wed-4?state=needsYouFailed',
+      },
+      {
+        title: 'Needs you · dates and messages',
+        what: 'sc-196652: 8, four dates and Messages, 3 waiting · 1 not matched, which opens Messages',
+        href: '/demo/events/evt-wed-4?state=needsYouMessages',
+      },
+      {
+        title: 'Needs you · messages, no dates',
+        what: 'sc-196652: 4, the Messages entry alone. Reply or match, then back on Overview',
+        href: '/demo/events/evt-wed-4?state=needsYouMessagesOnly',
+      },
+      {
+        title: 'Needs you · only waiting',
+        what: 'sc-196652: Messages, 3 waiting, the sender in Done',
+        href: '/demo/events/evt-wed-4?state=needsYouWaitingOnly',
+      },
+      {
+        title: 'Needs you · only not matched',
+        what: 'sc-196652: Messages, 1 not matched, the guests in Done',
+        href: '/demo/events/evt-wed-4?state=needsYouNotMatchedOnly',
+      },
+      {
+        title: 'Needs you · nothing',
+        what: 'sc-196652: every conversation in Done, no date, the all-clear',
+        href: '/demo/events/evt-wed-4?state=needsYouNothing',
+      },
+      {
+        title: 'Needs you · messages loading',
+        what: 'sc-196652: the dates shown, the messages loading, no count, no all-clear',
+        href: '/demo/events/evt-wed-4?state=needsYouMessagesLoading',
+      },
+      {
+        title: 'Needs you · messages failed',
+        what: 'sc-196652: the dates shown, Try again brings the entry and the count',
+        href: '/demo/events/evt-wed-4?state=needsYouMessagesFailed',
+      },
+      {
+        title: 'Needs you · a refresh failed',
+        what: 'sc-196652: the last counts kept, with Try again',
+        href: '/demo/events/evt-wed-4?state=needsYouRefreshFailed',
+      },
+      {
+        title: 'Needs you · cannot reply or match',
+        what: 'sc-196652: changes the menu only, its one date and no Messages entry',
+        href: '/demo/events/evt-wed-4?state=needsYouNoMessages',
       },
       { title: 'An event · live', what: 'The wedding, in 2 days', href: '/demo/events/evt-wed-4' },
       {
@@ -3473,6 +3533,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Messages at the largest text sizes: every guest’s row in reach (sc-193351)',
     boards: MESSAGES_TEXT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The last Messages rows clear of the composer and the tab bar (sc-196444)',
+    boards: MESSAGES_LAST_ROWS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The Messages tab’s count at the largest text size (sc-195847)',
+    boards: MESSAGES_BADGE_SIZE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

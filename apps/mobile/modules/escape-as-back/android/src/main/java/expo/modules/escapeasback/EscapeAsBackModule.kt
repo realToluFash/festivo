@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedCallback
@@ -50,12 +51,13 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       forgetTap()
     }
 
-  /**
-   * Set while the screen is told of a Back that put the keys away hard after a tap: the tap may have left
-   * the page they were up on, and only the screen, which reads the tap first, knows whether that Back was
-   * the next page's (qa2 #194674). Each guess made here at when the page goes lost that Back.
-   */
+  private var pickerKeysBackAt = NEVER
+
   var asksOnKeys = false
+    set(value) {
+      field = value
+      if (!value) finishPickerKeysBack()
+    }
 
   private val onKeysBack by EventDispatcher()
 
@@ -67,10 +69,18 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private fun screenAsks(at: Long) = asksAfterTap(asksOnKeys, at, lastTap)
 
-  private fun askScreen() {
+  private fun askScreen(at: Long) {
     hideKeys()
     keysAsked = true
-    onKeysBack(mapOf())
+    pickerKeysBackAt = at
+    if (!asksOnKeys) finishPickerKeysBack()
+  }
+
+  private fun finishPickerKeysBack() {
+    val at = pickerKeysBackAt
+    pickerKeysBackAt = NEVER
+    // The native prop is updated after JS commits the choice. The key event can beat the tap to JS.
+    if (heldBackDue(at, SystemClock.uptimeMillis())) onKeysBack(mapOf())
   }
 
   private fun passes() = backBeneath || leaving
@@ -85,6 +95,15 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
     if (event.keyCode == KeyEvent.KEYCODE_BACK && beforeKeys(event)) return backKey?.dispatchKeyEvent(event) ?: false
     return super.dispatchKeyEventPreIme(event)
+  }
+
+  override fun requestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {
+    // TalkBack can activate a row directly without sending this window a touch (qa2 #197781).
+    if (asksOnKeys && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+      startPress()
+      lastTap = SystemClock.uptimeMillis()
+    }
+    return super.requestSendAccessibilityEvent(child, event)
   }
 
   private fun beforeKeys(event: KeyEvent) =
@@ -106,8 +125,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private val keysAway =
       object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+          pickerKeysBackAt = NEVER
           if (keysUp()) {
-            if (screenAsks(SystemClock.uptimeMillis())) askScreen() else hideKeys()
+            val now = SystemClock.uptimeMillis()
+            if (screenAsks(now)) askScreen(now) else hideKeys()
             return
           }
           // The keys went without a layout to say so: this Back is the next layer's.
@@ -218,6 +239,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   override fun onDetachedFromWindow() {
     dialog?.window?.decorView?.viewTreeObserver?.removeOnGlobalLayoutListener(keysWatch)
+    pickerKeysBackAt = NEVER
     forgetTap()
     super.onDetachedFromWindow()
   }
@@ -241,6 +263,12 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     keysBackAfterTap = NEVER
     keysField?.removeOnAttachStateChangeListener(fieldGone)
     keysField = null
+  }
+
+  private fun startPress() {
+    forgetTap()
+    keysAsked = false
+    pickerKeysBackAt = NEVER
   }
 
   private fun backAgain() {
@@ -268,20 +296,23 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       if (pressed) forgetTap()
       if (back && pressed) passingBack = passes() && (keysHidden || !keysUp())
       if (back && pressed) keysBack = !keysHidden && keysUp()
-      if (pressed) keysAsked = false
+      if (pressed) {
+        keysAsked = false
+        pickerKeysBackAt = NEVER
+      }
       if (back && pressed) keysToScreen = keysBack && screenAsks(event.downTime)
       if (back && pressed && keysBack && !keysToScreen && event.downTime - lastTap < LATE) holdField()
       if (back && keysBack) {
         if (event.action == KeyEvent.ACTION_UP) {
           keysBack = false
           val held = keysField
-          // Leaving takes the window's focus, so a Back held across it is released here cancelled.
-          if (leaving) {
+          // Pre-IME can take a canceled release before the picker commits its close (qa5 #196716).
+          if (keysToScreen) {
+            askScreen(event.eventTime)
+          } else if (leaving) {
             passBack()
           } else if (event.isCanceled) {
             forgetTap()
-          } else if (keysToScreen) {
-            askScreen()
           } else if (held != null && !held.isAttachedToWindow) {
             // The tap swapped the page while the Back was held: the keys are going with their field.
             backAgain()
@@ -309,16 +340,12 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
       if (event.actionMasked == MotionEvent.ACTION_UP) lastTap = event.eventTime
-      if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-        forgetTap()
-        keysAsked = false
-      }
+      if (event.actionMasked == MotionEvent.ACTION_DOWN) startPress()
       return inner.dispatchTouchEvent(event)
     }
   }
 
   private companion object {
-    const val NEVER = Long.MIN_VALUE / 2
     const val SETTLE = 200L
   }
 }

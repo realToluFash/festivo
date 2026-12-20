@@ -52,13 +52,30 @@ const drag = sheet.slice(dragStart, sheet.indexOf('\n}\n', dragStart));
 describe('A drag that lands in the strip and rises, with the keys up (sc-138190)', () => {
   it('is claimed by the sheet, so the held scroll never reads its lift as a tap', () => {
     expect(drag).toMatch(
-      /onMoveShouldSetPanResponderCapture: \(\{ nativeEvent \}\) =>\s+touch\?\.dragging === true \|\| rose \|\| rises\(nativeEvent\)/u,
+      /onMoveShouldSetPanResponderCapture: \(\{ nativeEvent \}\) =>\s+dragsDown\(nativeEvent\) \|\| rose \|\| rises\(nativeEvent\)/u,
     );
     expect(drag).toMatch(/if \(rises\(nativeEvent\)\) \{\s+rose = true;/u);
     expect(drag).toMatch(/rose = false;\s+const from = pageY - frame\.top;/u);
   });
+});
 
-  it('leaves the native scroll free on Android unless the sheet itself is moving', () => {
-    expect(drag).toMatch(/onShouldBlockNativeResponder: \(\) => touch\?\.dragging === true/u);
+describe('A downward drag from the strip with the keys up (sc-195433)', () => {
+  it('blocks the native scroll from the first qualifying move', () => {
+    expect(drag).toMatch(
+      /onShouldBlockNativeResponder: \(\{ nativeEvent \}\) => dragsDown\(nativeEvent\)/u,
+    );
+    expect(drag).toMatch(/touch\.dragging \|\|\s+sheetDragStarts\(/u);
+  });
+
+  it('uses the release to classify the drag when no qualifying move reached the sheet', () => {
+    expect(drag).toMatch(
+      /onTouchEnd: \(\{ nativeEvent \}: GestureResponderEvent\) => \{\s+const ended = touch;\s+const dragged = dragsDown\(nativeEvent\);/u,
+    );
+  });
+
+  it('dismisses the Android keyboard before closing the sheet', () => {
+    expect(frame).toMatch(
+      /const drag = useSheetDrag\(\{[^}]*onClose: \(\) => \{\s+if \(Platform\.OS === 'android' && keysUp\) putKeysAway\(\);\s+onClose\(\);\s+\}/u,
+    );
   });
 });

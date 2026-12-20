@@ -48,6 +48,7 @@ import {
   SectionHead,
 } from '../../components/Summary.tsx';
 import { useLeaveAsk } from '../../components/useLeaveAsk.ts';
+import { usePickerBack } from '../../components/usePickerBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ZoneSearchList } from '../zoneRow/ZoneLists.tsx';
 import { NotAvailableLine } from '../countryNotAvailable/NotAvailableLine.tsx';
@@ -98,9 +99,11 @@ export function ZoneDetailsScreen({
     timezone: saved.timezone,
     locale: saved.locale,
   });
-  const [picking, setPicking] = useState<Picked | null>(
-    zone == null ? opening.picking : 'timezone',
-  );
+  const {
+    picker: picking,
+    show: setPicking,
+    keysBack: pickerKeysBack,
+  } = usePickerBack<Picked>(zone == null ? opening.picking : 'timezone');
   const [zoneTyped, setZoneTyped] = useState(zone?.typed ?? '');
   const refusalOf = (country: string) =>
     refusedChange(saved.countryCode, country) ? t('forms.countryNotReleased') : null;
@@ -233,6 +236,7 @@ export function ZoneDetailsScreen({
     );
   }
 
+  const keysBack = pickerKeysBack(leaves.leave);
   const ask: AskProps | null = discarding
     ? {
         title: t('orgGeneral.discardTitle', { count: changes }),
@@ -264,6 +268,7 @@ export function ZoneDetailsScreen({
         onCancel={() => backFrom(picking)}
         cancelTestID={`${pickers[picking].testID}.back`}
         opener={opener}
+        keysBack={keysBack}
         fills
       >
         {picking === 'timezone' ? (
@@ -345,6 +350,7 @@ export function ZoneDetailsScreen({
       cancelTestID="organisation.details.cancel"
       opener={opener}
       ask={ask}
+      keysBack={keysBack}
       testID="organisation.details"
     >
       {failed != null && <FailureLine words={failed} testID="organisation.details.failed" />}

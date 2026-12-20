@@ -13,21 +13,29 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OfflineBand } from '../../components/OfflineBand.tsx';
+import { OfflineBandBounds, useOfflineBandGuard } from '../../components/OfflineBandGuard.tsx';
 import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
   type Band,
-  REACHED,
   type Reach,
   answers,
   callTakes,
+  guardWords,
   type Reload,
-  reachOn,
+  type ReachMode,
+  type ReachSession,
+  reachModeOf,
+  recoversByItself,
   reloaded,
+  sessionOf,
   unanswered,
 } from './bandHold.ts';
+
+/** The demo's signed-in session: one at a time, kept while Today replaces Events. */
+let held: ReachSession | null = null;
 
 interface ReachValue {
   band: Band | null;
@@ -39,6 +47,7 @@ interface ReachValue {
   /** Told when a Try again is answered, so the page can move focus to its title (sc-22586). */
   onAnswered: (then: (() => void) | null) => void;
   tryAgain: () => void;
+  onBandBounds: ReturnType<typeof useOfflineBandGuard>['onBounds'];
 }
 
 const ReachContext = createContext<ReachValue | null>(null);
@@ -49,21 +58,39 @@ export function useReach(): ReachValue | null {
 
 /** sc-188919: with `?reach=on`, the page's calls go through a stand-in connection that the dock cuts, and the product's band comes and goes over the page. */
 export function ReachProvider({ children }: { children: ReactNode }) {
-  const { reach } = useLocalSearchParams<{ reach?: string }>();
+  const mode = reachModeOf(useLocalSearchParams<{ reach?: string }>().reach);
 
-  if (!reachOn(reach)) return children;
+  if (mode == null) return children;
 
-  return <Reaching>{children}</Reaching>;
+  return <Reaching mode={mode}>{children}</Reaching>;
 }
 
-function Reaching({ children }: { children: ReactNode }) {
-  const [loadedAt] = useState(() => new Date());
-  const [reach, setReach] = useState<Reach>(REACHED);
+/** Where Today goes back to the page with the session carried on, or nowhere new when there is none. */
+export function reachBack(given: string | undefined): string {
+  return reachModeOf(given) == null ? '' : '?reach=back';
+}
+
+function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) {
+  const [session] = useState(() => {
+    const carried = mode === 'back' && held != null;
+    held = sessionOf(held, mode, new Date());
+
+    return { carried, start: held };
+  });
+  const loadedAt = useRef(session.start.loadedAt);
+  const [reach, setReachNow] = useState<Reach>(session.start.reach);
   const [band, setBand] = useState<Band | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const now = useRef(reach);
   const answered = useRef<(() => void) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const {
+    layer,
+    status,
+    onBounds: onBandBounds,
+  } = useOfflineBandGuard(band != null, {
+    countTaps: true,
+  });
 
   useEffect(() => {
     now.current = reach;
@@ -83,18 +110,37 @@ function Reaching({ children }: { children: ReactNode }) {
     timers.current.add(timer);
   }, []);
 
-  const lost = useCallback(() => setBand((was) => unanswered(was, loadedAt)), [loadedAt]);
+  const setReach = useCallback(
+    (next: Reach) => {
+      held = { board: session.start.board, reach: next, loadedAt: loadedAt.current };
+      setReachNow(next);
+    },
+    [session],
+  );
+
+  const lost = useCallback(() => setBand((was) => unanswered(was, loadedAt.current)), []);
 
   const reload = useCallback(
     (how: Reload, done: (cameIn: boolean) => void, reach: Reach = now.current) => {
       later(() => {
         const cameIn = answers(now.current);
-        setBand((was) => reloaded(was, cameIn, how, loadedAt));
+        // The band's time is always the last load Soirely answered (sc-188919, 20 Dec).
+        if (cameIn) {
+          loadedAt.current = new Date();
+          held = { board: session.start.board, reach: now.current, loadedAt: loadedAt.current };
+        }
+        const since = loadedAt.current;
+        setBand((was) => reloaded(was, cameIn, how, since));
         done(cameIn);
       }, callTakes(reach));
     },
-    [later, loadedAt],
+    [later, session],
   );
+
+  // Back from Today, the page loads again with the last list kept on screen: unanswered, the band comes as of that list.
+  useEffect(() => {
+    if (session.carried) reload('reopened', () => undefined, session.start.reach);
+  }, [session, reload]);
 
   const value = useMemo<ReachValue>(
     () => ({
@@ -113,8 +159,9 @@ function Reaching({ children }: { children: ReactNode }) {
         reload('pressed', (cameIn) => {
           if (cameIn) answered.current?.();
         }),
+      onBandBounds,
     }),
-    [band, lost, refreshing, reload],
+    [band, lost, refreshing, reload, onBandBounds],
   );
 
   const setDevice = (device: boolean) => {
@@ -125,15 +172,49 @@ function Reaching({ children }: { children: ReactNode }) {
     else if (band != null) reload('itself', () => undefined, next);
   };
 
+  const setSoirely = (soirely: boolean) => {
+    const next = { ...reach, soirely };
+    setReach(next);
+    // On the journey through Today, Soirely and its live connection come back together, and the page loads again by itself.
+    if (soirely && band != null && recoversByItself(session.start.board))
+      reload('itself', () => undefined, next);
+  };
+
   return (
     <ReachContext.Provider value={value}>
       {children}
+      {layer}
       <ReachDock
         reach={reach}
+        guard={status == null ? null : guardWords(status)}
         onDevice={setDevice}
-        onSoirely={(soirely) => setReach((was) => ({ ...was, soirely }))}
+        onSoirely={setSoirely}
       />
     </ReachContext.Provider>
+  );
+}
+
+/** Today's dock on the journey through it: the same switches, kept for the page Today goes back to. */
+export function CarriedReachDock() {
+  const { reach: given } = useLocalSearchParams<{ reach?: string }>();
+  const [reach, setReachNow] = useState<Reach | null>(() =>
+    reachModeOf(given) === 'back' ? (held?.reach ?? null) : null,
+  );
+
+  if (reach == null) return null;
+
+  const setReach = (next: Reach) => {
+    if (held != null) held = { ...held, reach: next };
+    setReachNow(next);
+  };
+
+  return (
+    <ReachDock
+      reach={reach}
+      guard={null}
+      onDevice={(device) => setReach({ ...reach, device })}
+      onSoirely={(soirely) => setReach({ ...reach, soirely })}
+    />
   );
 }
 
@@ -143,11 +224,20 @@ export function ReachBand() {
   if (reach?.band == null) return null;
 
   return (
-    <OfflineBand
-      stale={{ at: reach.band.at, unanswered: reach.band.unanswered, retry: reach.tryAgain }}
-      inFront
-    />
+    <BandBounds>
+      <OfflineBand
+        stale={{ at: reach.band.at, unanswered: reach.band.unanswered, retry: reach.tryAgain }}
+        inFront
+      />
+    </BandBounds>
   );
+}
+
+export function BandBounds({ children }: { children: ReactNode }) {
+  const onBounds = useReach()?.onBandBounds;
+  if (onBounds == null) return children;
+
+  return <OfflineBandBounds onBounds={onBounds}>{children}</OfflineBandBounds>;
 }
 
 const DOCK_WORDS = {
@@ -159,10 +249,12 @@ const DOCK_WORDS = {
 /** The demo's dashed dock: the device's connection and whether Soirely answers, each a switch with its word, over the page's foot and right of its controls. */
 function ReachDock({
   reach,
+  guard,
   onDevice,
   onSoirely,
 }: {
   reach: Reach;
+  guard: string | null;
   onDevice: (on: boolean) => void;
   onSoirely: (on: boolean) => void;
 }) {
@@ -192,6 +284,11 @@ function ReachDock({
           onPress={() => onSoirely(!reach.soirely)}
           testID="demo.reach.soirely"
         />
+        {guard != null && (
+          <Text size={12} weight="semibold" style={styles.title} testID="demo.reach.guarded">
+            {guard}
+          </Text>
+        )}
       </View>
     </View>
   );

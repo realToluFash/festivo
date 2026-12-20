@@ -523,6 +523,17 @@ const SEEDS: Partial<Record<TellState, TellSeed>> = {
     changes: [START],
     figures: { ...STANDARD, quiet: { count: 3, time: '09:00' } },
   },
+  tellHeldQuiet: {
+    page: 'moved',
+    changes: [START],
+    figures: {
+      ...STANDARD,
+      balance: 20,
+      credits: 20,
+      held: 14,
+      quiet: { count: 3, time: '09:00' },
+    },
+  },
   tellMerged: { page: 'merged', changes: [PLACE, START], untold: [START, PLACE] },
   tellMixed: {
     page: 'mixed',

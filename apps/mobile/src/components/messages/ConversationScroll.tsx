@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { scrollAsked } from '../../kit/focusBack.ts';
@@ -6,6 +6,7 @@ import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
 import { composerInView } from './conversationScrollRules.ts';
+import { PushFinished } from './pushFinished.ts';
 
 export const CONVERSATION_SIDE = tokens.spaceXxl;
 
@@ -19,6 +20,7 @@ export function ConversationScroll({
   replyLines,
   children,
   viewport: heardViewport,
+  onReplyVisible,
   testID,
 }: {
   whole: boolean;
@@ -30,6 +32,7 @@ export function ConversationScroll({
   children: ReactNode;
   /** Hears the scroll's visible height, which caps Write your answer while typing. */
   viewport?: (height: number) => void;
+  onReplyVisible?: (() => void) | undefined;
   testID?: string;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
@@ -42,12 +45,15 @@ export function ConversationScroll({
   const landed = useRef(false);
   const initialPositionKept = useRef(false);
   const cancelLanding = useRef<(() => void) | null>(null);
+  const cancelLandingRetry = useRef<(() => void) | null>(null);
   const cancelKeep = useRef<(() => void) | null>(null);
   const typingNow = useRef(typing);
+  const pushFinished = useContext(PushFinished);
 
   useEffect(
     () => () => {
       cancelLanding.current?.();
+      cancelLandingRetry.current?.();
       cancelKeep.current?.();
     },
     [],
@@ -75,30 +81,52 @@ export function ConversationScroll({
     landingOffset.current = null;
     cancelLanding.current?.();
     cancelLanding.current = null;
+    cancelLandingRetry.current?.();
+    cancelLandingRetry.current = null;
   };
 
+  const wholeReply = whole && openAtReply;
+  const waitForComposer = wholeReply && reply != null;
   const land = useCallback(() => {
-    if (initialPositionKept.current || cancelLanding.current != null || viewport.current === 0)
+    const box = composer.current;
+    if (
+      initialPositionKept.current ||
+      cancelLanding.current != null ||
+      viewport.current === 0 ||
+      (wholeReply &&
+        (!pushFinished ||
+          (waitForComposer && (box == null || contentHeight.current < box.y + box.height))))
+    )
       return;
-    if (whole && (openAtReply ? contentHeight.current === 0 : transcriptFoot.current == null))
-      return;
+    const landAtEnd = !whole || openAtReply;
+    if (landAtEnd ? contentHeight.current === 0 : transcriptFoot.current == null) return;
+    cancelLandingRetry.current?.();
+    cancelLandingRetry.current = null;
     cancelLanding.current = afterMount(() => {
       cancelLanding.current = null;
       if (initialPositionKept.current || scroll.current == null) return;
-      if (!whole) {
-        scroll.current.scrollToEnd({ animated: false });
-        return;
-      }
 
-      const y = openAtReply
+      const y = landAtEnd
         ? Math.max(0, contentHeight.current - viewport.current)
         : bottomScrollOffset(transcriptFoot.current ?? 0, viewport.current);
-      if (landingOffset.current !== y) landed.current = false;
-      landingOffset.current = y;
-      if (openAtReply) scroll.current.scrollToEnd({ animated: false });
-      else scroll.current.scrollTo({ y, animated: false });
+      if (whole) {
+        if (landingOffset.current !== y) landed.current = false;
+        landingOffset.current = y;
+      }
+      scroll.current.scrollTo({ y, animated: false });
+      if (wholeReply && scrollAsked(y, shown.current)) onReplyVisible?.();
+      if (wholeReply && y > 0 && !landed.current) {
+        cancelLandingRetry.current = afterMount(() => {
+          cancelLandingRetry.current = null;
+          if (!landed.current) scroll.current?.scrollTo({ y, animated: false });
+        });
+      }
     });
-  }, [openAtReply, whole]);
+  }, [onReplyVisible, openAtReply, pushFinished, waitForComposer, whole, wholeReply]);
+
+  useLayoutEffect(() => {
+    if (wholeReply && pushFinished) land();
+  }, [land, pushFinished, wholeReply]);
 
   const linesInTranscript = replyLines != null;
   useLayoutEffect(() => {
@@ -142,8 +170,12 @@ export function ConversationScroll({
                   return;
                 const maxOffset = Math.max(0, contentSize.height - layoutMeasurement.height);
                 const target = openAtReply ? maxOffset : Math.min(landingOffset.current, maxOffset);
-                if (scrollAsked(target, contentOffset.y)) landed.current = true;
-                else if (!openAtReply || landed.current) keepPosition();
+                if (scrollAsked(target, contentOffset.y)) {
+                  landed.current = true;
+                  cancelLandingRetry.current?.();
+                  cancelLandingRetry.current = null;
+                  if (openAtReply) onReplyVisible?.();
+                } else if (!openAtReply || landed.current) keepPosition();
               }
             : undefined
         }
@@ -172,6 +204,7 @@ export function ConversationScroll({
               const { y, height } = event.nativeEvent.layout;
               const resized = composer.current?.height !== height;
               composer.current = { y, height };
+              if (openAtReply && !typingNow.current) land();
               if (resized) keep();
             }}
           >

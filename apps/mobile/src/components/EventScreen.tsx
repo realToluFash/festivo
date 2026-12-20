@@ -1,4 +1,4 @@
-import type { Membership, OrganisationEvent } from '@soirely/api-client';
+import type { OrganisationEvent } from '@soirely/api-client';
 import {
   type Choice,
   type EventArea,
@@ -22,10 +22,10 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
-import { NOT_OFFLINE, type ScreenOffline, type Stale, useOffline } from '../offline.ts';
+import { NOT_OFFLINE, type ScreenOffline } from '../offline.ts';
 import { type RemindedFrom, returnsTo, stillFrom } from '../kit/guestReminder.ts';
-import { failedReadKeepsPage } from '../leaveHeld.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
+import { conversationBadge } from '../kit/conversationBadge.ts';
 import { forgetFigures } from '../kit/budgetStore.ts';
 import { offersDelete } from '../kit/eventDelete.ts';
 import { offersEdit } from '../kit/eventEdit.ts';
@@ -56,14 +56,6 @@ import {
   readsOverview,
   wayBack,
 } from '../kit/outsideEvent.ts';
-import {
-  type LinkFrom,
-  linkFromIn,
-  type Opened,
-  openedOf,
-  openedOrMoved,
-  openedWithoutAsking,
-} from '../kit/eventsOpen.ts';
 import { ASKS_END, SHOWN_EVENT } from '../kit/upToEvent.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { backRow } from '../layout/backRow.ts';
@@ -94,7 +86,7 @@ import { type BudgetBack, EventBudget } from './budget/EventBudget.tsx';
 import { ReportsCosts } from './reports/ReportsCosts.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { EventSeating } from './seating/EventSeating.tsx';
-import { useConversationBadge } from './messages/useConversationBadge.ts';
+import { useConversationCounts } from './messages/useConversationCounts.ts';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
@@ -117,6 +109,7 @@ import { toastOverPage } from '../kit/savedRowFocus.ts';
 import { LIST_EDGES } from './listFrame.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
 import { useLeaveEvent } from './useLeaveEvent.ts';
+import { useOpened } from './useOpened.ts';
 import { useSystemBack } from './useSystemBack.ts';
 
 interface Editing {
@@ -276,6 +269,7 @@ export function EventScreen({
       });
     },
     signedIn.organisations,
+    phone && area === 'staff',
   );
   if (moved != null && (area !== moved.area || moved.into !== organisationId)) setMoved(null);
   const switched = moved == null ? null : <SwitchedNotice said={moved} />;
@@ -283,9 +277,16 @@ export function EventScreen({
   const top = eventTop(kind, area, opened.kind);
   const { cardNamed, areaTitled } = top;
   const event = opened.kind === 'loaded' ? opened.event : null;
-  const messageBadge = useConversationBadge(
-    event?.permissions.includes('messages.read') ? event.id : null,
-  );
+  const managesMessages = event?.permissions.includes('messages.manage') === true;
+  const { result: conversationCounts, retry: readConversationCounts } = useConversationCounts({
+    eventId: event?.permissions.includes('messages.read') ? event.id : null,
+    readerId: account?.id ?? null,
+    manages: managesMessages,
+    overview: area === 'overview',
+    refresh,
+  });
+  const messageBadge =
+    conversationCounts.counts == null ? null : conversationBadge(conversationCounts.counts, t);
   const told = useTellGuests({
     event: outside == null ? event : null,
     phone,
@@ -472,6 +473,11 @@ export function EventScreen({
             event={event}
             onGuests={toGuests}
             onPeople={() => chooseArea('people')}
+            messageCounts={managesMessages ? conversationCounts : null}
+            onRetryMessageCounts={readConversationCounts}
+            onOpenMessages={() =>
+              navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: undefined })
+            }
             nameRef={cardNamed ? cardName : undefined}
             manages={manages}
             takes={(action) => takesCardStep(event, action)}
@@ -533,7 +539,8 @@ export function EventScreen({
             eventId={event.id}
             when={event}
             manages={event.permissions.includes('staff.manage')}
-            finished={(phase ?? event.phase) === 'finished'}
+            eventFinished={(phase ?? event.phase) === 'finished'}
+            reloadEvent={reload}
             entries={<HoursEntry event={event} />}
             tell={(words) => setToast(words == null ? null : { eventId, area, words })}
           />
@@ -708,6 +715,7 @@ export function EventScreen({
               outside: outside == null ? undefined : { id: outside.id, role: outside.role },
               hidden: hiddenAreas.length === 0 ? undefined : hiddenAreas,
               bare,
+              underTabs: phone && messages,
             }
           : undefined
       }
@@ -1059,117 +1067,6 @@ function HoursEntry({ event }: { event: OrganisationEvent }) {
       />
     </View>
   );
-}
-
-/** The event is read on its own, so a link, a push and Calendar open it as Events does. */
-function useOpened(
-  eventId: string,
-  accountLoaded: boolean,
-  organisation: Membership | null,
-  outside: boolean,
-  focusTitle: () => void,
-  moveInto: (organisationId: string, landed: () => void) => void,
-  memberships: readonly Membership[],
-): Opened & {
-  retry: () => void;
-  reload: () => void;
-  freshen: () => void;
-  change: (event: OrganisationEvent) => void;
-  stale: Stale | null;
-  refreshing: boolean;
-  /** Counts the reloads, the band's Try again among them, for the dates the page reads beside the event (sc-98386). */
-  refresh: number;
-} {
-  const organisationId = organisation?.id;
-  const settled = openedWithoutAsking(accountLoaded, organisation, outside);
-  const asks = settled == null;
-  const [held, setHeld] = useState<{ for: string | null; opened: Opened }>({
-    for: null,
-    opened: { kind: 'loading' },
-  });
-  const [attempt, setAttempt] = useState(0);
-  const key = `${organisationId ?? ''}/${eventId}`;
-  const [link, setLink] = useState<LinkFrom>({ eventId, from: organisationId });
-  const linkNow = linkFromIn(link, eventId, organisationId);
-  if (linkNow !== link) setLink(linkNow);
-  const moves = useRef({ moveInto, memberships, from: linkNow.from });
-  useEffect(() => {
-    moves.current = { moveInto, memberships, from: linkNow.from };
-  });
-  const retry = useCallback(() => {
-    setHeld({ for: null, opened: { kind: 'loading' } });
-    setAttempt((n) => n + 1);
-  }, []);
-  // A reload keeps the page in place until the new read lands.
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  const change = useCallback(
-    (event: OrganisationEvent) => setHeld({ for: key, opened: { kind: 'loaded', event } }),
-    [key],
-  );
-
-  const { watch, freshen, stale, refreshing } = useOffline({
-    loaded: held.for === key && held.opened.kind === 'loaded',
-    reload,
-    focusTitle,
-  });
-
-  useEffect(() => {
-    if (eventId === '' || (organisationId == null && !outside) || !asks) return;
-    let live = true;
-    const holder = outside ? null : (organisationId ?? null);
-
-    watch(api.event(eventId)).then(
-      (event) => {
-        if (!live) return;
-        const { memberships: all, moveInto: move, from } = moves.current;
-        const next = openedOrMoved(event, holder, all, from);
-
-        if ('opened' in next) {
-          setHeld({ for: key, opened: next.opened });
-          return;
-        }
-        // Until the move lands the page stays in this organisation, so Stay on an unsaved-changes ask leaves it as it would be here.
-        setHeld({ for: key, opened: openedOf({ event }, holder) });
-        move(next.moves, () =>
-          setHeld({ for: `${next.moves}/${eventId}`, opened: { kind: 'loaded', event } }),
-        );
-      },
-      (error: unknown) =>
-        live &&
-        setHeld((before) =>
-          before.for === key && before.opened.kind === 'loaded' && failedReadKeepsPage(error)
-            ? before
-            : { for: key, opened: openedOf({ error }, holder) },
-        ),
-    );
-
-    return () => {
-      live = false;
-    };
-  }, [eventId, organisationId, outside, asks, key, attempt, watch]);
-
-  if (settled != null)
-    return {
-      ...settled,
-      retry,
-      reload,
-      freshen,
-      change,
-      stale: null,
-      refreshing: false,
-      refresh: attempt,
-    };
-
-  return {
-    ...(held.for === key ? held.opened : { kind: 'loading' }),
-    retry,
-    reload,
-    freshen,
-    change,
-    stale,
-    refreshing,
-    refresh: attempt,
-  };
 }
 
 /** People's blocks start 16 under the event's name at every size, as its demo draws them; the frame's own foot counts towards it. */

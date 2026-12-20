@@ -765,6 +765,11 @@
     "validation.contract_price_blank": "Introduzca el precio de toda la vigencia.",
     "validation.contract_price_above": "Introduzca un precio mayor que 0.",
     "validation.contract_discount_range": "Introduzca un descuento mayor que 0 y menor que 100, o déjelo vacío.",
+    "validation.contract_founding_discount": "El descuento de lanzamiento es del 40 %.",
+    "validation.contract_founding_unconfigured": "The founding offer does not apply, so Founding customer cannot be the reason. No last start date is set for the founding offer here.",
+    "validation.contract_founding_starts_after_cutoff": "The founding offer does not apply, so Founding customer cannot be the reason. It starts after %date%, the last start date for the founding offer.",
+    "validation.contract_founding_term_too_long": "The founding offer does not apply, so Founding customer cannot be the reason. The term is longer than 12 months.",
+    "validation.contract_founding_repeat_contract": "The founding offer does not apply, so Founding customer cannot be the reason. %organisation% has had an Enterprise contract.",
     "validation.contract_discount_reason": "Introduzca el motivo del descuento.",
     "validation.contract_purchase_order_long": "Acorte el número de orden de compra a 100 caracteres o menos.",
     "validation.contract_contact_none": "Introduzca al menos un contacto de facturación.",
@@ -853,5 +858,7 @@
     "billing.trial_not_free": "Solo una organización con el plan Gratuito puede iniciar una prueba.",
     "billing.trial_extended_once": "Esta prueba ya se ha prorrogado una vez.",
     "billing.trial_none": "Esta organización no tiene una prueba en curso.",
-    "validation.trial_reason_blank": "Indique un motivo."
+    "validation.trial_reason_blank": "Indique un motivo.",
+    "front_page_card.title": "Su lista de invitados, al día",
+    "front_page_card.description": "Los invitados responden en su propia página y usted se ahorra volver a escribir sus respuestas."
 }

@@ -76,7 +76,6 @@ import {
   HoldsAbove,
   HoldsTopControls,
   OfflineBandMeasure,
-  OfflineSearchMessageLayout,
   useBandHold,
   useOfflineRowsAnchor,
 } from './OfflineScrollHold.tsx';
@@ -1218,7 +1217,8 @@ export function ScrollColumn<Item>({
     topControls,
   } = useScreenScrollView(0, holdsBand, holdsBand && rows == null);
   const docked = useContext(Dock)?.docked ?? false;
-  const bandInset = useContext(OfflineBandMeasure)?.inset ?? 0;
+  const band = useContext(OfflineBandMeasure);
+  const bandInset = band?.inset ?? 0;
   const anchorsRows = offlineAnchoredRows !== undefined;
   const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0);
   const underTabs = useUnderTabs();
@@ -1247,6 +1247,7 @@ export function ScrollColumn<Item>({
     },
     onScrollBeginDrag: () => {
       left.current = null;
+      if (anchorsRows) rowAnchor.onScrollBeginDrag();
     },
     style,
     refreshControl,
@@ -1306,7 +1307,6 @@ export function ScrollColumn<Item>({
           ref={held}
           scrollEventThrottle={16}
           maintainVisibleContentPosition={rowAnchor.maintainVisibleContentPosition}
-          contentOffset={rowAnchor.contentOffset}
           onContentSizeChange={(width, height) => {
             contentSized(height);
             rowAnchor.onContentSizeChange(width, height);
@@ -1318,9 +1318,7 @@ export function ScrollColumn<Item>({
           ]}
         >
           <View collapsable={false} style={{ gap, rowGap }}>
-            <OfflineSearchMessageLayout.Provider value={rowAnchor.onMessageLayout}>
-              {children}
-            </OfflineSearchMessageLayout.Provider>
+            {children}
           </View>
           <View collapsable={false} onLayout={rowAnchor.onRowsLayout}>
             {offlineAnchoredRows}

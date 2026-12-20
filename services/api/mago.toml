@@ -187,6 +187,7 @@ domain_budget = [
 budget_margin = ["App\\Domain\\Budget\\Http\\MarginSerialiser"]
 domain_billing = ["App\\Domain\\Billing\\**"]
 domain_enquiry = ["App\\Domain\\Enquiry\\**"]
+domain_marketing = ["App\\Domain\\Marketing\\**"]
 
 # Capabilities. Each is its own layer so an edge between two of them has to be
 # declared below rather than appearing by accident.
@@ -375,6 +376,11 @@ permit = [
     "@layer:locale",
     "@layer:ai",
 ]
+
+# The public pages: what they tell a chat app, in the asked language (sc-182343).
+[[guard.perimeter.rules]]
+namespace = "App\\Domain\\Marketing\\"
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:locale", "@layer:domain_marketing"]
 
 # Plans & billing (sc-3927): the subscription, who pays for it, and the one
 # entitlement answer. The organisation scope founds a subscription and asks for

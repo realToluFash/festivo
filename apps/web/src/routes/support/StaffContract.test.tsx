@@ -40,7 +40,6 @@ const FORM = {
   organisation: { id: 'org_9', name: 'Ire Events' },
   currency: 'USD',
   catalogueVersion: '2026-10',
-  listPrice: 2_988_000,
   staff: 'Ana Lima',
 };
 
@@ -90,7 +89,7 @@ describe('The staff contract form (sc-613)', () => {
     open();
 
     expect(await screen.findByText('Put Ire Events on Enterprise')).toBeTruthy();
-    expect(screen.getByText('List price: $29,880 a year.')).toBeTruthy();
+    expect(screen.getByText('The whole-term price before invoice tax.')).toBeTruthy();
     fill('Term starts', '2027-10-01');
     fill('Term ends', '2028-09-30');
     fill('Price for the term, in USD', '24,900');
@@ -115,6 +114,45 @@ describe('The staff contract form (sc-613)', () => {
       billingContacts: ['finance@ire.events'],
       reason: 'Renewal signed on 25 August 2027.',
     });
+  });
+
+  it('updates the founding guidance from the configured cutoff and local catalogue as the dates change', async () => {
+    signedIn();
+    answering(
+      () => json({}, 201),
+      () =>
+        json({
+          ...FORM,
+          currency: 'GBP',
+          foundingOffer: {
+            lastStart: '2027-05-16',
+            hadContract: false,
+            monthlyPrice: 19_900,
+            annualPrice: 199_000,
+          },
+        }),
+    );
+    open();
+
+    const offer = await screen.findByRole('region', { name: 'Founding offer' });
+    expect(offer.getAttribute('aria-live')).toBe('polite');
+    expect(offer.textContent).toContain('Enter when the term starts and ends');
+    fill('Term starts', '2027-05-16');
+    fill('Term ends', '2027-06-15');
+    expect(offer.textContent).toContain('Founding offer applies');
+    expect(offer.textContent).toContain('£199 for 1 month, before invoice tax.');
+    const price = screen.getByLabelText<HTMLInputElement>('Price for the term, in GBP');
+    expect(price.value).toBe('');
+    fill('Price for the term, in GBP', '2000');
+
+    fill('Term ends', '2028-05-15');
+    expect(offer.textContent).toContain('£1,990 for 12 months, before invoice tax.');
+    fill('Term starts', '2027-05-17');
+    expect(offer.textContent).toContain('No founding offer');
+    expect(offer.textContent).toContain(
+      'None for this term. Enter the approved whole-term standard price.',
+    );
+    expect(price.value).toBe('2000');
   });
 
   it('marks each field the API refused, and says Paddle’s reason when it refuses the invoice', async () => {

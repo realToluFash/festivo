@@ -66,6 +66,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Messages status on the event Overview** (sc-196717). Use “Loading the messages…” while the first counts load and “The messages did not load.” if that load fails. Use “The messages did not refresh.” when the last counts are still visible. Both errors appear with the shared **Try again** action.
+
 - **Pending staff link texts** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). Use “Staff link texts are pending.” for texts that are waiting, held or sending. The individual delivery line gives the reason and timing.
 
 - **19 Dec 2026. Country price lookup in Compare plans** (sc-184897,

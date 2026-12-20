@@ -5430,6 +5430,10 @@
     "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos."
   },
+  "jobs": {
+    "range": "{{start}} a {{end}}",
+    "moment": "{{day}}, {{time}}"
+  },
   "staffRoster": {
     "roster": "Lista da equipa",
     "people_one": "{{count, number}} pessoa",
@@ -5448,6 +5452,7 @@
     "shift": "{{start}} a {{end}}",
     "more": "{{shift}} +{{count, number}} mais",
     "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "rowBriefingStatuses": "Link: {{link}}. Briefing: {{briefing}}",
     "cantMakeIt": "Não pode vir",
     "cantMakeItName": "{{name}}, não pode vir",
     "cantMakeItLine": "Não pode fazer o turno ({{job}}, {{start}} a {{end}})."
@@ -5835,6 +5840,9 @@
     "followLine_one": "Uma mensagem de seguimento vai para o mesmo convidado ({{count, number}}), por baixo da primeira mensagem na página do convidado.",
     "followLine_other": "Uma mensagem de seguimento vai para os mesmos {{count, number}} convidados, por baixo da primeira mensagem na página de cada um.",
     "followLine_many": "Uma mensagem de seguimento vai para os mesmos {{count, number}} de convidados, por baixo da primeira mensagem na página de cada um.",
+    "overviewLoading": "A carregar as mensagens…",
+    "overviewFailed": "As mensagens não carregaram.",
+    "overviewRefreshFailed": "As mensagens não foram atualizadas.",
     "loading": "A carregar as mensagens…",
     "loadFailed": "As mensagens não carregaram.",
     "tryAgain": "Tentar novamente",
@@ -7209,6 +7217,7 @@
       "other": "Outro"
     },
     "form": {
+      "leaveBody": "O que escreveu para este pedido vai perder-se.",
       "editEnquiry": "Editar pedido",
       "saveEnquiry": "Guardar pedido",
       "saveChanges": "Guardar alterações",
@@ -7975,6 +7984,7 @@
     "whoPaused": "Quem recebeu o aviso de pausa.",
     "whoTables": "Convidados que vão e têm mesa atribuída.",
     "whoMenu": "Convidados que precisam de escolher novamente.",
+    "emailAddsAddress": "O e-mail inclui a nova morada e a ligação «Ver no mapa».",
     "ownTable": "Cada convidado vê a sua mesa abaixo da mensagem.",
     "sentBy": "Canais de envio",
     "balanceAfter_one": "Saldo após o envio: {{count, number}} crédito.",

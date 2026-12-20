@@ -102,11 +102,10 @@ import { openEvent } from './openEvent.ts';
 import {
   OfflineBandMeasure,
   OfflineBandOverlay,
-  OfflineSearchMessageLayout,
   useOfflineRowsAnchor,
   useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
-import { useReach } from '../bandHolds/Reach.tsx';
+import { BandBounds, useReach } from '../bandHolds/Reach.tsx';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -574,15 +573,17 @@ export function ListFrame({
         : null;
   const offlineBand = useOfflineBand(stale, true);
   const scrollInset = useOfflineScrollInset(reaching && offlineBand.drawn);
-  const anchor = useOfflineRowsAnchor(scrollInset.inset);
   const bandExpected = stale != null;
+  const anchor = useOfflineRowsAnchor(scrollInset.inset);
   const bandDrawn = reaching ? scrollInset.inset > 0 : offlineBand.drawn;
   const bandLayout = useMemo(
     () => ({ expected: bandExpected, drawn: bandDrawn }),
     [bandExpected, bandDrawn],
   );
   const band = reaching ? (
-    <OfflineBandOverlay {...scrollInset}>{offlineBand.band}</OfflineBandOverlay>
+    <OfflineBandOverlay {...scrollInset}>
+      <BandBounds>{offlineBand.band}</BandBounds>
+    </OfflineBandOverlay>
   ) : (
     offlineBand.band
   );
@@ -593,11 +594,9 @@ export function ListFrame({
       ) : (
         <>
           <View collapsable={false} style={styles.blocks}>
-            <OfflineSearchMessageLayout.Provider value={anchor.onMessageLayout}>
-              {children}
-            </OfflineSearchMessageLayout.Provider>
+            {children}
           </View>
-          <View collapsable={false} onLayout={anchor.onRowsLayout}>
+          <View collapsable={false} onLayout={reaching ? anchor.onRowsLayout : undefined}>
             {rows}
           </View>
         </>
@@ -606,8 +605,8 @@ export function ListFrame({
   );
   const scroll = {
     maintainVisibleContentPosition: reaching ? anchor.maintainVisibleContentPosition : undefined,
-    contentOffset: reaching ? anchor.contentOffset : undefined,
     onContentSizeChange: reaching ? anchor.onContentSizeChange : undefined,
+    onScrollBeginDrag: reaching ? anchor.onScrollBeginDrag : undefined,
     onScroll: reaching ? anchor.onScroll : undefined,
     scrollEventThrottle: 16,
     refreshControl: reaching ? (

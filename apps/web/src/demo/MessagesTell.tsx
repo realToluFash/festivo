@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { ChangeSheetItem } from '../routes/app/events/ChangeNoticeItems.tsx';
+import { ChangeMessagePanel, ChangeSheetItem } from '../routes/app/events/ChangeNoticeItems.tsx';
 import { type Told, MW, changeId, channelWord, many } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
@@ -179,7 +179,7 @@ export function TellDialog({
         <div className="mg-tell-part">
           <p className="mg-tell-label">{MW.message}</p>
           {sheet.parts == null ? (
-            <TellBox lines={sheet.lines} />
+            <ChangeMessagePanel lines={sheet.lines} />
           ) : (
             sheet.parts.map((part) => (
               <ChangeSheetItem
@@ -187,7 +187,7 @@ export function TellDialog({
                 heading={part.heading}
                 audience={guestsAffected(part.guests)}
               >
-                <TellBox lines={part.lines} />
+                <ChangeMessagePanel lines={part.lines} />
               </ChangeSheetItem>
             ))
           )}
@@ -230,8 +230,18 @@ export function TellDialog({
               </p>
             )
           )}
-          {shown && held != null && <p className="mg-tell-hint">{held}</p>}
-          {shown && waits != null && <p className="mg-tell-hint">{waits}</p>}
+          {shown && held != null && (
+            <p className="mg-tell-wait is-held">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {held}
+            </p>
+          )}
+          {shown && waits != null && (
+            <p className="mg-tell-wait">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {waits}
+            </p>
+          )}
           {flow.line === 'early' && (
             <p key={flow.presses} className="mg-tell-hint" role="status">
               {lineWords(flow.line)}
@@ -318,18 +328,5 @@ export function UntoldBanner() {
         />
       )}
     </>
-  );
-}
-
-function TellBox({ lines }: { lines: readonly string[] }) {
-  return (
-    <p className="mg-tell-box">
-      {lines.map((line, index) => (
-        <span key={line}>
-          {index > 0 && <br />}
-          {line}
-        </span>
-      ))}
-    </p>
   );
 }

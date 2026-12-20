@@ -1,8 +1,11 @@
 package expo.modules.escapeasback
 
 internal const val LATE = 1000L
+internal const val NEVER = Long.MIN_VALUE / 2
 
 internal fun asksAfterTap(asks: Boolean, at: Long, lastTap: Long) = asks && at - lastTap < LATE
+
+internal fun heldBackDue(at: Long, now: Long) = at != NEVER && now - at < LATE
 
 /**
  * Whether this view hears a Back before the field's keys spend it: one pressed hard after a tap while the

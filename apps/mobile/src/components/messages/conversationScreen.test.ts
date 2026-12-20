@@ -56,8 +56,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
       'utf8',
     );
     expect(guest).toMatch(
-      /startTitle=\{guestPhone\}\s+wrapTitle=\{guestPhone\}[\s\S]*?detailActions=\{[\s\S]*?\{phoneActions\}\s+\{writing\.more\}/u,
+      /startTitle=\{titleWraps\}\s+wrapTitle=\{titleWraps\}[\s\S]*?detailActions=\{[\s\S]*?\{phoneActions\}\s+\{writing\.more\}/u,
     );
+    expect(guest).toContain('const titleWraps = guestPhone || (sender && whole);');
     expect(bar).toContain(
       'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null)',
     );
@@ -69,8 +70,32 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(bar).toContain("justifyContent: 'flex-end'");
     expect(messages).toContain("guestPhone ? '' : backKey");
     expect(guest).toMatch(
-      /if \(!guestPhone\) return undefined;\s*const later = setTimeout\(\(\) => moveScreenReaderFocus\(headRef\.current\), SETTLED_MS\)/u,
+      /if \(!guestPhone \|\| focusAtReply\) return undefined;\s*const later = setTimeout\(\(\) => focusOnOpen\(headRef\.current\), SETTLED_MS\)/u,
     );
+  });
+
+  it('focuses only the latest WhatsApp tap once its reply is visible (sc-46343)', () => {
+    const guest = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(guest).toMatch(
+      /<Tap\s+item=\{item\}\s+lineRef=\{focusAtReply && item === latestItem \? tapLineRef : undefined\}/u,
+    );
+    expect(guest).toMatch(
+      /<ConversationScroll\b[^>]*onReplyVisible=\{focusAtReply \? focusTapLine : undefined\}/u,
+    );
+    expect(guest).toContain(
+      'const focusTapLine = useCallback(() => focusOnOpen(tapLineRef.current)',
+    );
+  });
+
+  it('gives an unmatched sender the one scroll and a Choose the guest that wraps (sc-195818)', () => {
+    const guest = readFileSync(
+      join('src', 'components', 'messages', 'PersonConversation.tsx'),
+      'utf8',
+    );
+    expect(guest).toMatch(/label=\{t\('eventMessages\.chooseGuest'\)\}\s+grows\s+onPress=/u);
   });
 
   it('keeps a lone More actions beside the title when there is no contact line', () => {

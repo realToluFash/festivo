@@ -281,45 +281,49 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     await waitFor(() => expect(sent).toContain('POST checkout'));
   });
 
-  it('keeps the comparison visible when a country lookup fails and retries that country', async () => {
-    signedIn();
-    const solo = {
-      ...COMPARISON.plans[0],
-      plan: 'solo',
-      step: 'buy',
-      basePrice: { month: 3400, year: 34000 },
-      price: { month: 3400, year: 34000 },
-    };
-    const billing = { ...COMPARISON, plans: [...COMPARISON.plans, solo] };
-    const lookup = vi
-      .fn()
-      .mockImplementationOnce(() => new Response(null, { status: 503 }))
-      .mockImplementationOnce(() => json({ ...billing, country: 'BR' }));
-    answering(FREE, {
-      'GET plans': (url) => (url.searchParams.get('country') === 'BR' ? lookup() : json(billing)),
-    });
-    open('?plans=compare');
+  it.each([
+    { country: 'BR', name: 'Brazil' },
+    { country: 'NL', name: 'Netherlands' },
+  ])(
+    'keeps the comparison visible when a lookup for $name fails and retries it',
+    async ({ country, name }) => {
+      signedIn();
+      const solo = {
+        ...COMPARISON.plans[0],
+        plan: 'solo',
+        step: 'buy',
+        basePrice: { month: 3400, year: 34000 },
+        price: { month: 3400, year: 34000 },
+      };
+      const billing = { ...COMPARISON, plans: [...COMPARISON.plans, solo] };
+      const lookup = vi
+        .fn()
+        .mockImplementationOnce(() => new Response(null, { status: 503 }))
+        .mockImplementationOnce(() => json({ ...billing, country }));
+      answering(FREE, {
+        'GET plans': (url) =>
+          url.searchParams.get('country') === country ? lookup() : json(billing),
+      });
+      open('?plans=compare');
 
-    const picker = await screen.findByRole('combobox', { name: 'Country' });
-    expect(button('Buy Solo')).not.toBeNull();
-    fireEvent.change(picker, { target: { value: 'Brazil' } });
-    fireEvent.click(await screen.findByRole('option', { name: 'Brazil' }));
+      const picker = await screen.findByRole('combobox', { name: 'Country' });
+      expect(button('Buy Solo')).not.toBeNull();
+      fireEvent.change(picker, { target: { value: name } });
+      fireEvent.click(await screen.findByRole('option', { name }));
 
-    expect(screen.getByText('Loading the prices for Brazil…')).toBeTruthy();
-    expect(
-      await screen.findByText(
-        'The prices for Brazil did not load. Try again, or choose another country.',
-      ),
-    ).toBeTruthy();
-    expect(screen.getByRole('table')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /^What changes/u })).toBeTruthy();
-    expect(button('Buy Solo')).toBeNull();
-    const dialog = screen.getByRole('dialog', { name: 'Compare plans' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Compare plans' }));
+      expect(picker).toHaveProperty('value', name);
+      expect(dialog.getByRole('status').textContent).toContain(name);
+      expect((await dialog.findByRole('alert')).textContent).toContain(name);
+      expect(screen.getByRole('table')).toBeTruthy();
+      expect(screen.getByRole('heading', { name: /^What changes/u })).toBeTruthy();
+      expect(button('Buy Solo')).toBeNull();
+      fireEvent.click(dialog.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByRole('button', { name: 'Buy Solo' })).toBeTruthy();
-    expect(lookup).toHaveBeenCalledTimes(2);
-  });
+      expect(await screen.findByRole('button', { name: 'Buy Solo' })).toBeTruthy();
+      expect(lookup).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('hides Buy when the billing country has no price for the plan', async () => {
     signedIn();

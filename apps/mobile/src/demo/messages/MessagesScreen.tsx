@@ -13,8 +13,10 @@ import {
 } from 'react';
 import {
   Animated,
+  Dimensions,
   Easing,
   Keyboard,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -30,7 +32,10 @@ import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
-import { conversationScrollsWhole } from '../../components/messages/conversationScrollRules.ts';
+import {
+  conversationScrollsWhole,
+  fullWindow,
+} from '../../components/messages/conversationScrollRules.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
@@ -117,7 +122,7 @@ import {
   settled,
   stoppingOf,
 } from './StopWriting.ts';
-import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
+import { guestOf, matchFeedOf, nameOf, readsOnly, stillSeeded } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
 import { HoldTop, useHeldStream } from './HoldTop.tsx';
@@ -226,6 +231,9 @@ export function MessagesScreen({
   const phone = shell.layout === 'phone';
   const wide = !phone;
   const sheetSettled = useSheetSettles(phone);
+  const [matchSeeded, setMatchSeeded] = useState(m.matching);
+  const seededNow = stillSeeded(matchSeeded, m.matching);
+  if (seededNow !== matchSeeded) setMatchSeeded(seededNow);
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const toHeadRef = useRef<(() => void) | null>(null);
@@ -1030,6 +1038,7 @@ export function MessagesScreen({
         open={m.matching}
         phone={phone}
         feed={matchFeedOf(m)}
+        seeded={matchSeeded}
         opener={openerRef}
         onClose={() => dispatch({ type: 'matching', open: false })}
         onMatch={(name) => {
@@ -1439,9 +1448,10 @@ function PhoneConversation({
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
   // A guest's conversation is the product's one scroll from 1.35, or on a phone under 660 tall: the bar, transcript,
   // notice and Write your answer scroll together, chosen from the window before the keys came up (sc-191235, #195740).
-  const [heldWindow, setHeldWindow] = useState({ width, height });
-  if (!keysUp && (heldWindow.width !== width || heldWindow.height !== height))
-    setHeldWindow({ width, height });
+  const fullSize = fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));
+  const [heldWindow, setHeldWindow] = useState(fullSize);
+  if (!keysUp && (heldWindow.width !== fullSize.width || heldWindow.height !== fullSize.height))
+    setHeldWindow(fullSize);
   const whole = open.kind === 'guest' && conversationScrollsWhole(true, fontScale, heldWindow);
   const onePage = sideways || whole;
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,

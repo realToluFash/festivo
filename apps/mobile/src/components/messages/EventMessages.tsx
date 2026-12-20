@@ -93,6 +93,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api.ts';
 import { ConversationListRow } from './ConversationListRow.tsx';
 import { conversationScrollsWhole } from './conversationScrollRules.ts';
+import { listEndRoom } from './listEndRoom.ts';
 import { PersonConversation } from './PersonConversation.tsx';
 import {
   MessagesStopNotice,
@@ -224,6 +225,8 @@ import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
+import { OfflineBandBounds, useOfflineBandGuard } from '../OfflineBandGuard.tsx';
+import { HeldAbove, HoldsAbove, useBandHold } from '../OfflineScrollHold.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
@@ -253,6 +256,7 @@ import { actionsUnder } from '../../layout/titleFit.ts';
 import { titleSize as drawnSize } from '../../layout/textSize.ts';
 import { useEdgeSwipeBack } from '../useEdgeSwipeBack.ts';
 import { useSystemBack } from '../useSystemBack.ts';
+import { useUnderTabs } from '../underTabs.ts';
 import {
   type FieldWords,
   MiniComposer,
@@ -642,7 +646,14 @@ export function EventMessages({
   const [navBottom, setNavBottom] = useState<number | null>(null);
   const bodyTop = useContext(BodyTop);
   const insets = useSafeAreaInsets();
+  const underTabs = useUnderTabs();
+  const [pinnedHeight, setPinnedHeight] = useState(0);
+  const listScroll = useRef<ScrollViewInstance>(null);
+  const listHold = useBandHold(listScroll);
   const inFront = useContext(ReadsAloud);
+  const conversationGuard = useOfflineBandGuard(offline != null, {
+    enabled: inFront && phone && open?.kind === 'message',
+  });
   const [failedId, setFailedId] = useState<string | null>(null);
   const [sent, setSent] = useState<SentDraft | null>(null);
   const waitingForOutcome = useRef(new Set<string>());
@@ -930,6 +941,7 @@ export function EventMessages({
     open?.kind === 'message' && draft?.follows?.id === openId && followRecipients !== 0;
   const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
   const followToFolded = phone && followCheck != null;
+  const pinsComposer = !composerInList && !followToFolded;
   const followIds =
     open?.kind === 'message'
       ? (openConversation?.messages.slice(1) ?? []).map((one) => one.id).join(' ')
@@ -3068,10 +3080,15 @@ export function EventMessages({
       ) : (
         titleRow
       )}
-      {phone && creditsBanners}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
-      {phone && notice}
-      {untold}
+      {phone && (
+        <HeldAbove style={styles.heldAbove}>
+          {credits.shown.length > 0 && <View style={styles.aboveRows}>{creditsBanners}</View>}
+          {notice != null && <View style={styles.aboveRows}>{notice}</View>}
+          {untold != null && <View style={styles.aboveRows}>{untold}</View>}
+        </HeldAbove>
+      )}
+      {!phone && untold}
       <View style={styles.bleed}>
         <RowList
           gutter={10}
@@ -3219,7 +3236,12 @@ export function EventMessages({
 
   if (!reads || list.kind === 'forbidden')
     return (
-      <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+      <Screen
+        edges={bodyEdges(kind)}
+        scroll={false}
+        contentStyle={styles.bare}
+        style={{ paddingBottom: underTabs > 0 ? underTabs + tokens.spaceMd : 0 }}
+      >
         <View style={styles.bellRow}>
           <BellRow />
         </View>
@@ -4213,7 +4235,9 @@ export function EventMessages({
             action={bulkAction}
             below={
               <>
-                <OfflineBand stale={offline} inFront={inFront} />
+                <OfflineBandBounds onBounds={conversationGuard.onBounds}>
+                  <OfflineBand stale={offline} inFront={inFront} />
+                </OfflineBandBounds>
                 {followCheck != null && (
                   <CheckToBand
                     to={audience?.to ?? t('eventMessages.toAudience', { audience: followTo })}
@@ -4234,6 +4258,7 @@ export function EventMessages({
             }
           />
           {page}
+          {conversationGuard.layer}
         </View>
       );
     else if (open.kind === 'message')
@@ -4328,20 +4353,37 @@ export function EventMessages({
         {insertMenu}
         {whenItGoes}
         {page != null && !pushedOpen ? (
-          page
+          <View style={[styles.fill, { paddingBottom: underTabs + tokens.spaceMd }]}>{page}</View>
         ) : (
           <View
             style={styles.fill}
             accessibilityElementsHidden={pushedOpen}
             importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}
           >
-            <ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>
-              {listColumn}
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.phoneList,
+                { paddingBottom: listEndRoom(underTabs, pinsComposer ? pinnedHeight : null) },
+              ]}
+              ref={listScroll}
+              onScroll={listHold.onScroll}
+              scrollEventThrottle={16}
+            >
+              <HoldsAbove value={listHold.onAbove}>{listColumn}</HoldsAbove>
               {composerInList && !followToFolded && (
                 <View style={styles.composerInList}>{mini}</View>
               )}
             </ScrollView>
-            {!composerInList && !followToFolded && <View style={styles.phoneFoot}>{mini}</View>}
+            {pinsComposer && (
+              <View
+                style={[styles.phoneFoot, { bottom: underTabs + tokens.spaceXl }]}
+                onLayout={(event) => setPinnedHeight(event.nativeEvent.layout.height)}
+                testID="messages.composer.pinned"
+              >
+                {mini}
+              </View>
+            )}
           </View>
         )}
         {pushedOpen ? (
@@ -4772,6 +4814,7 @@ function NewPage({
   const stop = useMessagesStop();
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
+  const composeGuard = useOfflineBandGuard(offline != null, { enabled: inFront && phone });
   const { width, height: windowHeight } = useWindowDimensions();
   // The keys leave a phone on its side less than the composer's height, so there the whole page scrolls, To over the
   // composer. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556).
@@ -4963,7 +5006,9 @@ function NewPage({
         style={[styles.fill, { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom }]}
       >
         {bar}
-        <OfflineBand stale={offline} inFront={inFront} />
+        <OfflineBandBounds onBounds={composeGuard.onBounds}>
+          <OfflineBand stale={offline} inFront={inFront} />
+        </OfflineBandBounds>
         {preview == null && toFolded && (
           <CheckToBand
             to={t('eventMessages.toAudience', { audience: miniTo })}
@@ -4971,6 +5016,7 @@ function NewPage({
           />
         )}
         {page}
+        {composeGuard.layer}
       </View>
     ) : (
       page
@@ -5189,6 +5235,8 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },
   bare: { padding: 0, gap: 0 },
+  heldAbove: { marginTop: -tokens.spaceLg },
+  aboveRows: { marginTop: tokens.spaceLg },
   list: { gap: tokens.spaceLg },
   titleRow: {
     minHeight: tokens.sizeHit,
@@ -5230,8 +5278,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
   },
   refusalBody: { textAlign: 'center', maxWidth: 420 },
-  phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14, paddingBottom: tokens.space3xl },
-  phoneFoot: { paddingHorizontal: 14 },
+  phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
+  phoneFoot: { position: 'absolute', left: 14, right: 14 },
   composerInList: {
     marginHorizontal: 14 - tokens.spaceXxl,
     marginTop: tokens.spaceLg,

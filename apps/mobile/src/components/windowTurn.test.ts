@@ -219,19 +219,20 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
 
     it('hands TalkBack back to the picker however the menu closes, on Android only (sc-43908)', () => {
       expect(picker).toMatch(
-        /const close = \(\) => \{\s*focusBack\.closing\(\);\s*setOpen\(false\);\s*\};/,
+        /const closeWindow = \(\) => \{\s*focusBack\.closing\(\);[^}]*show\(null\);/,
       );
-      expect(picker.match(/setOpen\(false\)/g)).toHaveLength(1);
-      expect(picker).toMatch(
-        /onRequestClose=\{\(\{ timeStamp \}\) => \{[^}]*if \(pickerTookBack\(timeStamp\)\) return;\s*if \(open\) close\(\);/,
-      );
+      expect(picker.match(/show\(null\)/g)).toHaveLength(1);
+      expect(picker).toContain('onRequestClose={backFromWindow}');
+      expect(picker).toContain("if (Platform.OS === 'android') back.onWindowBack?.(close);");
       expect(picker).toContain('onAccessibilityEscape={close}');
       expect(picker).toMatch(/onPress=\{close\}[^>]*testID=\{`\$\{testID\}\.close`\}/);
-      expect(picker).toMatch(/onChange\(item\.code\);[^}]*\bclose\(\);/);
-      expect(picker).toContain('const takeBack = useEarlyBack(open, inPlace, close);');
+      expect(picker).toMatch(/const close = \(\) => \{[^}]*closeWindow\(\);/);
+      expect(picker).toMatch(
+        /onChange\(item\.code\);[\s\S]*?closeWindow\(\);\s*\} else \{\s*close\(\);/,
+      );
       expect(picker).toContain('const focusBack = usePickerFocusBack(!windowShown, false, true);');
       expect(picker).toMatch(
-        /onPress=\{\(\) => \{\s*controlTaken\(\);\s*focusBack\.opening\(field\);\s*takeBack\(\);\s*setOpen\(true\);/,
+        /onPress=\{\(\) => \{\s*controlTaken\(\);\s*focusBack\.opening\(field\);\s*show\(true\);/,
       );
     });
 

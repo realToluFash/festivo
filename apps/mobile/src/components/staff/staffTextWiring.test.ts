@@ -65,7 +65,6 @@ describe('Text the link on the link screen (sc-77904)', () => {
 
 describe('Text links to {n} on the Staff list', () => {
   it('shows the bulk button or the texting summary in the roster head for staff.manage', () => {
-    expect(roster).toContain('const acts = manages && !finished');
     expect(roster).toMatch(/acts && owed > 0 && \(/);
     expect(roster).toContain('acts && staff != null && owed === 0 ? staffLinkTextSummary(staff)');
     expect(roster).toContain(
@@ -94,7 +93,8 @@ describe('Text links to {n} on the Staff list', () => {
       /const word = rowLinkWord\(\s*t,\s*linkWord\(t, entry\.link\),\s*entry,\s*locale,\s*phone \? note\?\.kind : undefined,/,
     );
     expect(roster).toContain('{note.line}');
-    expect(roster).toMatch(/status: \[\s*word,/);
+    expect(roster).toMatch(/rowBriefingStatuses', \{ link: word,/u);
+    expect(roster).toContain(": [word, briefingWord].join('. ')");
     expect(roster).toContain('...(note == null ? [] : [note.line]),');
   });
 });
@@ -133,7 +133,7 @@ describe('the briefing’s check on the tablet (sc-95657)', () => {
       roster.indexOf('async function sendBrief('),
     );
     const caught = asked.slice(asked.indexOf('} catch'), asked.indexOf('} finally'));
-    expect(roster).toContain('open={brief != null}');
+    expect(roster).toContain('open={acts && brief != null}');
     expect(roster).toContain("working: t('briefing.working')");
     expect(caught).toContain('setCostFailed(true)');
     expect(caught.slice(caught.lastIndexOf('return;'))).not.toContain('setBrief(null)');

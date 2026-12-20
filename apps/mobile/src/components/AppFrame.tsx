@@ -58,7 +58,7 @@ import { type Currencies, freshWalk } from '../kit/createWalk.ts';
 import { phonePillAlone } from '../kit/frameBand.ts';
 import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
-import type { ConversationBadge } from './messages/useConversationBadge.ts';
+import type { ConversationBadge } from '../kit/conversationBadge.ts';
 import { type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
 import { AssistantBeside } from './assistant/AssistantFrame.tsx';
 import { AssistantButton, AssistantUnavailableLine } from './assistant/AssistantParts.tsx';
@@ -167,6 +167,7 @@ import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
+import { OfflineBandBounds, useOfflineBandGuard } from './OfflineBandGuard.tsx';
 import {
   BandTopControls,
   OfflineBandMeasure,
@@ -268,6 +269,8 @@ export interface InsideEvent {
   hidden?: readonly EventPlace[] | undefined;
   /** Nothing above the body: held from outside at a reading level, Overview's card heads the page, as the demo's `more-in` draws it (sc-71). */
   bare?: boolean | undefined;
+  /** On a phone the area's list runs under the floating bar and ends its own scroll clear of it, as the Messages demo does (sc-196444). */
+  underTabs?: boolean | undefined;
 }
 
 interface NavEntry {
@@ -685,6 +688,10 @@ export function AppFrame({
   const scrollInset = useOfflineScrollInset(anchorOfflineRows && offlineBand.drawn);
   const inset = anchorOfflineRows ? scrollInset.inset : undefined;
   const bandDrawn = inset == null ? offlineBand.drawn : inset > 0;
+  const bandGuard = useOfflineBandGuard(bandDrawn, { enabled: inFront });
+  const band = (
+    <OfflineBandBounds onBounds={bandGuard.onBounds}>{offlineBand.band}</OfflineBandBounds>
+  );
   const bandLayout = useMemo(
     () => ({
       measure: bandMeasure,
@@ -695,7 +702,10 @@ export function AppFrame({
     [bandMeasure, bandExpected, bandDrawn, inset],
   );
   const underTabs =
-    floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
+    ((floatingTabs && listUnderTabs) || (eventTabs && inEvent?.underTabs === true)) &&
+    standIn == null
+      ? phoneTabBarClearance(insets.bottom)
+      : 0;
   // A top that stays sits outside any Screen, so it and the body under it clear the side bars here, as a Screen does for Events (sc-52423).
   const sides = ownTop && top === 'stays' ? sideInsets(kind, insets) : null;
   // A phone's header sits outside the body's Screen, so its back, pill and bell clear the side bars here, where Events' do (sc-54891).
@@ -830,7 +840,7 @@ export function AppFrame({
                         )
                       }
                     >
-                      {offlineBand.band}
+                      {band}
                     </View>
                   )}
                   {inEvent != null &&
@@ -844,14 +854,15 @@ export function AppFrame({
                     style={[
                       styles.body,
                       sides,
-                      (eventTabs || (floatingTabs && underTabs === 0)) && {
-                        paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
-                      },
+                      (eventTabs || floatingTabs) &&
+                        underTabs === 0 && {
+                          paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
+                        },
                     ]}
                     onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                   >
                     {anchorOfflineRows && (
-                      <OfflineBandOverlay {...scrollInset}>{offlineBand.band}</OfflineBandOverlay>
+                      <OfflineBandOverlay {...scrollInset}>{band}</OfflineBandOverlay>
                     )}
                     <SafeAreaInsetsContext.Provider
                       value={bandOnTop ? { ...insets, top: 0 } : insets}
@@ -926,6 +937,7 @@ export function AppFrame({
                   {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
                   <FrameOverlayHost store={float} />
                   {inEvent != null && <AssistantBar />}
+                  {bandGuard.layer}
                 </View>
                 {sideCard && <AssistantBeside />}
               </View>

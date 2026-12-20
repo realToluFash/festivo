@@ -34,7 +34,7 @@ import {
   bandStart,
   bandTitle,
 } from '../layout/bandTitle.ts';
-import { TAB_LABEL, eventBarLabelSize, tabLabelStart } from '../layout/tabLabel.ts';
+import { BADGE_FIGURE, TAB_LABEL, eventBarLabelSize, tabLabelStart } from '../layout/tabLabel.ts';
 import {
   atAccessibilitySizes,
   capUnderTitle,
@@ -1397,8 +1397,10 @@ export function TabBar<T extends string>({
                 importantForAccessibility="no-hide-descendants"
               >
                 <Text
-                  size={12}
+                  size={BADGE_FIGURE}
                   weight="bold"
+                  allowFontScaling={false}
+                  numberOfLines={1}
                   accessible={false}
                   style={[styles.white, styles.figures]}
                 >

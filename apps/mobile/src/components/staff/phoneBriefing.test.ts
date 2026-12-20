@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
+
+import en from '../../i18n/locales/en.json';
 
 const read = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
 
@@ -22,8 +25,9 @@ describe("the phone's Staff area (sc-138190)", () => {
   it('shows the Briefing card, then the reminder, above the roster, whatever the layout', () => {
     const page = roster.slice(lastMatch(roster, /return \(\s*<View style=\{styles\.page\}>/g));
     expect(roster).toContain("if (seen.kind !== 'shown')");
-    expect(page.indexOf('{card}')).toBeLessThan(page.indexOf('{reminder}'));
-    expect(page.indexOf('{reminder}')).toBeLessThan(page.indexOf('{roster}'));
+    const order = ['{card}', '{reminderCard}', '{roster}'].map((part) => page.indexOf(part));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
   it("draws each row's briefing state, change-notice lines and the footnote on a phone too", () => {
@@ -31,6 +35,26 @@ describe("the phone's Staff area (sc-138190)", () => {
     expect(roster).toContain('...noticeLines(entry, finished, clock, t),');
     expect(roster).toContain('<NoticeLines person={entry.id} lines={lines} />');
     expect(roster).toMatch(/\{!finished && \(\s*<Text[^>]*testID="staff\.footnote"/);
+  });
+
+  it('names both statuses in the phone roster row announcement', () => {
+    const label = roster.slice(
+      roster.indexOf("accessibilityLabel={t('staffRoster.rowLabel'"),
+      roster.indexOf('testID={`staff.row.'),
+    );
+    expect(roster).toMatch(
+      /const statuses = phone\s*\? t\('staffRoster\.rowBriefingStatuses', \{ link: word, briefing: briefingWord \}\)/u,
+    );
+    expect(label).toMatch(/status: \[\s*statuses,/u);
+    expect(label).toContain('...lines.map((one) => one.words)');
+  });
+
+  it('speaks the Link and Briefing prefixes from the English catalog', async () => {
+    const t = await createInstance().init({ lng: 'en', resources: { en: { translation: en } } });
+
+    expect(t('staffRoster.rowBriefingStatuses', { link: 'Link opened', briefing: 'Read' })).toBe(
+      'Link: Link opened. Briefing: Read',
+    );
   });
 
   it("sends the briefing from the phone through the tablet's own calls", () => {

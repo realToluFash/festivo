@@ -604,6 +604,21 @@
     "current": "Idioma: {{language}}",
     "follows": "O seu idioma mantém-se em todos os seus dispositivos."
   },
+  "frontPage": {
+    "headline": "A sua lista de convidados em dia",
+    "line": "Até ao dia do evento, as alterações aparecem na sua lista de convidados, no plano de mesas, na folha da cozinha e no registo de entradas à porta. Os convidados respondem na sua própria página, sem que tenha de voltar a escrever as respostas.",
+    "answersHeading": "As respostas chegam diretamente a si",
+    "answersProof": "Importe a folha de cálculo que já tem e corrija as linhas com problemas antes de criar qualquer registo. Um toque abre a conversa do convidado no seu WhatsApp, com o convite já escrito. Os convidados respondem na sua própria página, sem precisar de conta, e podem mudar de ideias. Pode reservar os lugares e cada convidado indica quem os ocupa.",
+    "seatingHeading": "O plano de mesas e a folha da cozinha em dia",
+    "seatingProof": "A Soirely propõe automaticamente lugares por grupos. Pode aceitar a proposta mesa a mesa. Ao distribuir os lugares, a Soirely verifica duas das necessidades de acessibilidade indicadas pelos convidados: um lugar perto de uma saída e espaço para uma cadeira de rodas. As alergias que indicar ou que os convidados indicarem aparecem no topo da folha da cozinha, tal como foram registadas. A Soirely recorda-lhe quando deve entregar os números finais à cozinha, guarda a cópia que entregou e enumera todas as alterações desde então.",
+    "doorHeading": "A mesma lista no dia do evento",
+    "doorProof": "Para registar a chegada, leia o código do convidado à porta. Imprima as listas de entrada e os cartões de mesa. Quem está ao microfone só vê as indicações que lhe dizem respeito e o pessoal de sala sabe o que fazer a seguir.",
+    "founding": "Oferta de lançamento para organizadores cujo contrato comece até {{date}}, inclusive.",
+    "secondHeading": "Para lá da lista de convidados",
+    "budget": "O orçamento mostra a margem que resta depois de descontar o custo real dos fornecedores.",
+    "returningClient": "Ao abrir o pedido de um cliente que regressa, pode consultar o que o cliente lhe contou da última vez.",
+    "languages": "A Soirely está disponível em inglês, espanhol, francês e português, para si e para cada convidado."
+  },
   "public": {
     "tagline": "Planeie o evento. Conduza o dia.",
     "body": "A Soirely é onde um evento se planeia à secretária e se conduz a partir do telemóvel. Convidados, disposição das mesas, ementas e programa, num só lugar e no seu idioma.",
@@ -10781,7 +10796,25 @@
       "starts": "Início do contrato",
       "ends": "Fim do contrato",
       "price": "Preço pela duração total, em {{currency}}",
-      "priceHelp": "Preço de tabela: {{price}} por ano.",
+      "priceHelp": "The whole-term price before invoice tax.",
+      "founding": {
+        "title": "Founding offer",
+        "noDates": "Enter when the term starts and ends to see the catalogue price and the founding offer.",
+        "applies": "Founding offer applies",
+        "not": "No founding offer",
+        "rule": "A first Enterprise contract of 12 months or less, starting on or before {{date}}.",
+        "record": "Record 40% in Discount, with the reason Founding customer. It comes off the whole-term standard price, once.",
+        "reasons": {
+          "had_contract": "{{organisation}} has had an Enterprise contract.",
+          "too_long": "The term is longer than 12 months.",
+          "after_cutoff": "It starts after {{date}}, the last start date for the founding offer.",
+          "no_cutoff": "No last start date is set for the founding offer here."
+        },
+        "catalogueLabel": "Standard catalogue price",
+        "noCatalogue": "None for this term. Enter the approved whole-term standard price.",
+        "catalogueMonth": "{{price}} for 1 month, before invoice tax.",
+        "catalogueYear": "{{price}} for 12 months, before invoice tax."
+      },
       "discount": "Desconto, %",
       "discountHelp": "Superior a 0 e inferior a 100. Deixe vazio se não houver desconto.",
       "discountReason": "Motivo do desconto",
@@ -11963,13 +11996,16 @@
     "country": "País",
     "countries": "Países",
     "noCountry": "Nenhum país corresponde a «{{typed}}».",
-    "offerTitle": "Oferta de fundador: {{off}} de desconto",
-    "offerTerm": "Para um contrato de até {{months}} meses que comece até {{date}}, inclusive.",
+    "offerTitle": "Oferta de lançamento",
+    "offerTitleOff": "Oferta de lançamento: {{off}} de desconto",
+    "offerTerm": "Para o primeiro contrato Enterprise de uma organização, de até {{months}} meses, que comece até {{date}}, inclusive.",
+    "offerAfter": "Depois de {{date}}, os novos contratos custam {{prices}}.",
+    "perYear": "{{price}} por ano",
     "notSold": "Os planos da Soirely não são vendidos neste país: {{country}}.",
     "failed": "Não foi possível carregar os planos. Recarregue a página para tentar de novo.",
     "loading": "A carregar os planos…",
     "subject": "Soirely Enterprise, {{country}}",
-    "subjectOffer": "Soirely Enterprise, oferta de fundador, {{country}}"
+    "subjectOffer": "Soirely Enterprise, oferta de lançamento, {{country}}"
   },
   "shareLinks": {
     "title": "Partilhar",
@@ -13037,6 +13073,7 @@
     "whoPaused": "Quem recebeu o aviso de pausa.",
     "whoTables": "Convidados que vão e têm mesa atribuída.",
     "whoMenu": "Convidados que precisam de escolher novamente.",
+    "emailAddsAddress": "O e-mail inclui a nova morada e a ligação «Ver no mapa».",
     "ownTable": "Cada convidado vê a sua mesa abaixo da mensagem.",
     "sentBy": "Canais de envio",
     "chipEmail": "E-mail · {{count, number}}",

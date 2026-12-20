@@ -38,7 +38,8 @@ node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the
 `talkback touch` takes the point as the screen shows it, and turns it itself on a tablet on its
 side such as Soirely_QA2_Tablet.
 
-`said` prints nothing until TalkBack logs its speech, which it does not at its default level.
+`said` reads TalkBack's speech from logcat, on a phone and on a tablet alike, in TalkBack 17's
+quoted `Speaking fragment text="…",` as well as the older unquoted form. It prints nothing until TalkBack logs its speech, which it does not at its default level.
 Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
 level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` does it.
 
@@ -551,6 +552,21 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
   `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.
   `sc4235/_q1-out` is the Sign out they share.
+- **The `qa1-sc196770-*` flows are sc-196770's qa1 Change guest checks**, a hand run on the
+  Android release build (`com.soirely.app`), one at a time with
+  `node scripts/qa-env.mjs maestro <name> --android`, not a batch: `open` and `reader` launch
+  the app and sign in themselves. Run `open` (`EMAIL`, `PASSWORD`, `CHANGE`, the account
+  language's Change guest) first; it leaves Who is this? open on Alba's conversation. Then
+  `pick` (`QUERY`), or `close` (none), or `drag` and `flick` (`CHANGE`, `QUERY`), each from the
+  state `open` leaves, so run `open` again before the next. `reader` (`EMAIL`, `PASSWORD` of a
+  reader account) stands alone.
+- **The `qa3-sc3894-*` flows are sc-3894's qa3 Move checks**, run one at a time on iPhone and
+  iPad with `ORIENT` and a screenshot prefix `P`. `move` (`EV`, `ITEM`, `PLACE`, `LIST`, and the
+  optional `DO`/`TARGET`, `OFF`, `LIVE`, `CONFIRM`/`AFTER`, `UNDO`/`UDO`/`UTARGET`/`UOFF`/`UAFTER`
+  its header lists) needs `EMAIL`, `PASSWORD` and `API_URL` for the colleague in
+  `qa3-sc3894/elsewhere.js`, and puts the API back up when it ends. `readonly` (`EV`, `ITEM`)
+  runs signed in as a can_view member. `demo` and `demo-undo` shoot the `move_` states of
+  `/demo/night` and need no account.
 - **`checks/sc4029-how-service-went` opens How service went from Overview's row.** `EVENT` is an
   event whose service has ended: End service on it, or its close has passed while service was on.
 - **On iOS, set a large text size only after the batch has signed in.** With

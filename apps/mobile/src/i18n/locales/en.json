@@ -5131,6 +5131,10 @@
     "askLimited": "Not sent. Try again at {{time}}.",
     "askNotSent": "Not sent. Try again in a moment."
   },
+  "jobs": {
+    "range": "{{start}} to {{end}}",
+    "moment": "{{day}}, {{time}}"
+  },
   "staffRoster": {
     "roster": "Roster",
     "people_one": "{{count, number}} person",
@@ -5148,6 +5152,7 @@
     "shift": "{{start}} to {{end}}",
     "more": "{{shift}} +{{count, number}} more",
     "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "rowBriefingStatuses": "Link: {{link}}. Briefing: {{briefing}}",
     "cantMakeIt": "Can’t make it",
     "cantMakeItName": "{{name}}, Can’t make it",
     "cantMakeItLine": "Can’t make their {{job}} shift, {{start}} to {{end}}."
@@ -5491,6 +5496,9 @@
     "writeFollowUp": "Write a follow-up",
     "followLine_one": "A follow-up goes to the same {{count, number}} guest, under the first message on their page.",
     "followLine_other": "A follow-up goes to the same {{count, number}} guests, under the first message on their page.",
+    "overviewLoading": "Loading the messages…",
+    "overviewFailed": "The messages did not load.",
+    "overviewRefreshFailed": "The messages did not refresh.",
     "loading": "Loading messages…",
     "loadFailed": "The messages did not load.",
     "tryAgain": "Try again",
@@ -6761,6 +6769,7 @@
       "other": "Other"
     },
     "form": {
+      "leaveBody": "What you typed for this enquiry will be lost.",
       "editEnquiry": "Edit enquiry",
       "saveEnquiry": "Save enquiry",
       "saveChanges": "Save changes",
@@ -7455,6 +7464,7 @@
     "whoPaused": "Everyone who was told it was paused.",
     "whoTables": "Coming guests who have a table.",
     "whoMenu": "Guests who need to choose again.",
+    "emailAddsAddress": "The email adds the new address, with Open in maps.",
     "ownTable": "Each guest’s own table is added under your message.",
     "sentBy": "Sent by",
     "balanceAfter_one": "Balance after sending: {{count, number}} credit.",

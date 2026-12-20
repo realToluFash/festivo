@@ -575,6 +575,21 @@
     "current": "Language: {{language}}",
     "follows": "Your language follows you to every device."
   },
+  "frontPage": {
+    "headline": "The guest list that keeps up",
+    "line": "Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don't retype their replies.",
+    "answersHeading": "The answers come to you",
+    "answersProof": "Bring in the spreadsheet you already have, and fix problem rows before anything is created. One press opens your own WhatsApp on the guest's chat, with the invitation already written. Guests answer on their own page, with no account, and can change their mind. You save places, and the guest names who fills them.",
+    "seatingHeading": "The seating plan and the kitchen sheet keep up",
+    "seatingProof": "Auto-seat by group and accept it table by table, checked against two of the access needs guests give: a seat near an exit, and space for a wheelchair. Allergies that guests or you enter go to the top of the kitchen sheet, and the sheet holds what was entered. Soirely reminds you when final numbers are due, keeps the copy you gave the kitchen, and lists every change since.",
+    "doorHeading": "The night runs from the same list",
+    "doorProof": "Scan a guest's code at the door. Print door lists and table cards. The person on the microphone sees only their own cues, and a waiter knows what to do next.",
+    "founding": "Founding offer for planners whose contract starts on or before {{date}}.",
+    "secondHeading": "Around the guest list",
+    "budget": "The budget shows the margin left after what the vendors actually cost.",
+    "returningClient": "A returning client's enquiry opens with what they said last time.",
+    "languages": "Soirely is in English, Spanish, French and Portuguese, for you and for each guest."
+  },
   "public": {
     "tagline": "Plan the event. Run the day.",
     "body": "Soirely is where an event is planned at a desk and run from a phone. Guests, seating, menus and the running order, in one place and in your language.",
@@ -10092,7 +10107,25 @@
       "starts": "Term starts",
       "ends": "Term ends",
       "price": "Price for the term, in {{currency}}",
-      "priceHelp": "List price: {{price}} a year.",
+      "priceHelp": "The whole-term price before invoice tax.",
+      "founding": {
+        "title": "Founding offer",
+        "noDates": "Enter when the term starts and ends to see the catalogue price and the founding offer.",
+        "applies": "Founding offer applies",
+        "not": "No founding offer",
+        "rule": "A first Enterprise contract of 12 months or less, starting on or before {{date}}.",
+        "record": "Record 40% in Discount, with the reason Founding customer. It comes off the whole-term standard price, once.",
+        "reasons": {
+          "had_contract": "{{organisation}} has had an Enterprise contract.",
+          "too_long": "The term is longer than 12 months.",
+          "after_cutoff": "It starts after {{date}}, the last start date for the founding offer.",
+          "no_cutoff": "No last start date is set for the founding offer here."
+        },
+        "catalogueLabel": "Standard catalogue price",
+        "noCatalogue": "None for this term. Enter the approved whole-term standard price.",
+        "catalogueMonth": "{{price}} for 1 month, before invoice tax.",
+        "catalogueYear": "{{price}} for 12 months, before invoice tax."
+      },
       "discount": "Discount, %",
       "discountHelp": "Above 0 and below 100. Leave it empty for no discount.",
       "discountReason": "Reason for the discount",
@@ -11185,13 +11218,16 @@
     "country": "Country",
     "countries": "Countries",
     "noCountry": "No country matches “{{typed}}”.",
-    "offerTitle": "Founding offer: {{off}} off",
-    "offerTerm": "For a contract of up to {{months}} months that starts on or before {{date}}.",
+    "offerTitle": "Introductory offer",
+    "offerTitleOff": "Introductory offer: {{off}} off",
+    "offerTerm": "For an organisation’s first Enterprise contract, of up to {{months}} months, that starts on or before {{date}}.",
+    "offerAfter": "After {{date}}, new contracts are {{prices}}.",
+    "perYear": "{{price}} a year",
     "notSold": "Soirely’s plans are not sold in {{country}}.",
     "failed": "The plans did not load. Reload the page to try again.",
     "loading": "Loading the plans…",
     "subject": "Soirely Enterprise, {{country}}",
-    "subjectOffer": "Soirely Enterprise, founding offer, {{country}}"
+    "subjectOffer": "Soirely Enterprise, introductory offer, {{country}}"
   },
   "shareLinks": {
     "title": "Share",
@@ -12169,6 +12205,7 @@
     "whoPaused": "Everyone who was told it was paused.",
     "whoTables": "Coming guests who have a table.",
     "whoMenu": "Guests who need to choose again.",
+    "emailAddsAddress": "The email adds the new address, with Open in maps.",
     "ownTable": "Each guest’s own table is added under your message.",
     "sentBy": "Sent by",
     "chipEmail": "Email · {{count, number}}",

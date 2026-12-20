@@ -1,16 +1,24 @@
 import { PHONE_EVENT_TABS } from '@soirely/domain';
 import { router, type Href } from 'expo-router';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import type { GlyphName } from '../../components/Glyph.tsx';
+import { AutomaticTile } from '../../components/messages/AutomaticCard.tsx';
 import { MiniComposer } from '../../components/messages/Composer.tsx';
 import { ConversationListRow } from '../../components/messages/ConversationListRow.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
-import { RowList } from '../../components/SummaryRows.tsx';
+import { conversationBadge } from '../../kit/conversationBadge.ts';
+import { Row, RowList } from '../../components/SummaryRows.tsx';
 import { Text, TitleCap } from '../../components/Text.tsx';
 import { Title, useTitleCap } from '../../components/Title.tsx';
 import {
@@ -20,22 +28,32 @@ import {
   tabBarFoot,
 } from '../../components/TodayCover.tsx';
 import { PAGE_TITLE, pageTitle } from '../../components/topTitle.ts';
+import { entryLine } from '../../kit/automaticMessages.ts';
+import { ALL_GUESTS, whoKey } from '../../kit/guestMessages.ts';
+import { chipWords } from '../../kit/whoWords.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { SAMPLE_EVENT_ID } from '../messages/MessagesSample.ts';
 import {
+  ALL_GUESTS_COUNT,
+  AUTOMATIC_CARD,
   LIST_ARRANGEMENTS,
+  LIST_ATS,
+  LIST_COUNTS,
   LIST_LANGUAGES,
   LIST_SENDERS,
   LIST_SIZES,
-  UNMATCHED_SENDER,
   composerScrolls,
   conversationHref,
-  listedGuests,
-  senderPlace,
+  listCounts,
+  newestFirst,
+  shownList,
+  type ListedRow,
   type ListArrangement,
+  type ListAt,
+  type ListCount,
   type ListLanguage,
   type ListSender,
   type ListSize,
@@ -46,6 +64,8 @@ export interface MessagesTextSizeStart {
   size: ListSize;
   arrangement: ListArrangement;
   sender: ListSender;
+  count: ListCount;
+  at: ListAt;
 }
 
 type EventTab = (typeof PHONE_EVENT_TABS)[number] | 'more';
@@ -62,6 +82,8 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
   const [size, setSize] = useState(start.size);
   const [arrangement, setArrangement] = useState(start.arrangement);
   const [sender, setSender] = useState(start.sender);
+  const [count, setCount] = useState(start.count);
+  const [opening, setOpening] = useState({ at: start.at, taken: 0 });
   const words = useMemo(
     () => i18n.cloneInstance({ lng: language, initAsync: false }),
     [i18n, language],
@@ -69,8 +91,16 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
 
   return (
     <I18nextProvider i18n={words}>
-      <MessagesList language={language} size={size} arrangement={arrangement} sender={sender}>
-        <DemoOnly title="Stand in for the language, the list and where the composer sits. The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Each guest’s row opens their conversation, whose Messages comes back here; the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
+      <MessagesList
+        language={language}
+        size={size}
+        arrangement={arrangement}
+        sender={sender}
+        count={count}
+        at={opening.at}
+        taken={opening.taken}
+      >
+        <DemoOnly title="Stand in for the language, the list and where the composer sits. These choices sit above the title so the list ends where the product’s ends: the last row, then the composer when it is in the scroll, then the room the pinned composer and the tab bar take (sc-196444). The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Automatic messages, To’s All guests · 142 and the Messages tab’s badge are drawn as the product draws them, the badge counting the rows above. Messages tab count, when set, sets the rows too, over List and Unmatched sender, and with nothing waiting Needs you is left out, as the product leaves it. Opens at The end of the list scrolls to the last row and the composer, as `?at=end` opens the board. Each guest’s row opens their conversation, whose Messages comes back here; Automatic messages opens its demo, and the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
           <Choices
             heading="Language"
             options={LIST_LANGUAGES}
@@ -96,11 +126,27 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
             prefix="demo.messagesTextSize"
           />
           <Choices
+            heading="Messages tab count"
+            options={LIST_COUNTS}
+            chosen={count}
+            onChoose={setCount}
+            id="count"
+            prefix="demo.messagesTextSize"
+          />
+          <Choices
             heading="Composer"
             options={LIST_ARRANGEMENTS}
             chosen={arrangement}
             onChoose={setArrangement}
             id="arrangement"
+            prefix="demo.messagesTextSize"
+          />
+          <Choices
+            heading="Opens at"
+            options={LIST_ATS}
+            chosen={opening.at}
+            onChoose={(at) => setOpening(({ taken }) => ({ at, taken: taken + 1 }))}
+            id="at"
             prefix="demo.messagesTextSize"
           />
         </DemoOnly>
@@ -114,12 +160,18 @@ function MessagesList({
   size,
   arrangement,
   sender,
+  count,
+  at,
+  taken,
   children,
 }: {
   language: ListLanguage;
   size: ListSize;
   arrangement: ListArrangement;
   sender: ListSender;
+  count: ListCount;
+  at: ListAt;
+  taken: number;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -131,12 +183,21 @@ function MessagesList({
   const [composerHeight, setComposerHeight] = useState(116);
   const scrolls = composerScrolls(arrangement, fontScale, kind);
   const titleCap = useTitleCap(`${kind}|${area}`, titleSize);
-  const guests = listedGuests(language, size);
+  const shown = shownList(count, language, size, sender);
   const clearance = phoneTabBarClearance(insets.bottom) + tokens.spaceXl;
+  const scroll = useRef<ScrollViewInstance>(null);
+  const toEnd = useRef(at === 'end');
+
+  useEffect(() => {
+    if (taken === 0) return;
+    toEnd.current = at === 'end';
+    if (at === 'end') scroll.current?.scrollToEnd({ animated: true });
+    else scroll.current?.scrollTo({ y: 0, animated: true });
+  }, [at, taken]);
 
   const composer = (
     <MiniComposer
-      to={t('eventMessages.allGuests')}
+      to={chipWords(ALL_GUESTS, { [whoKey(ALL_GUESTS)]: ALL_GUESTS_COUNT }, [], t, language)}
       reason={null}
       onOpen={() =>
         router.push(`/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=write` as Href)
@@ -144,53 +205,84 @@ function MessagesList({
     />
   );
 
-  const guestItems = guests.map(({ guest, name, line, at }) => ({
-    key: String(guest),
-    inset: 52,
-    row: (
-      <ConversationListRow
-        title={name}
-        stacked={scrolls}
-        weight="semibold"
-        line={line}
-        time={at}
-        lead={<Avatar name={name} side={40} tone={0} />}
-        gutter={10}
-        onPress={() => router.push(conversationHref(language, guest) as Href)}
-        accessibilityRole="link"
-        testID={`demo.messagesTextSize.row.${guest}`}
-      />
-    ),
-  }));
-  const { address, said, at: senderAt } = UNMATCHED_SENDER;
-  const senderItem = {
-    key: 'sender',
-    inset: 52,
-    row: (
-      <ConversationListRow
-        title={address}
-        titleMayBeAddress
-        stacked={scrolls}
-        weight="semibold"
-        tag={{ kind: 'notyet', word: t('eventMessages.notMatched'), wraps: true }}
-        line={`${t('eventMessages.email')} · ${said}`}
-        time={senderAt}
-        lead={<Avatar initials="?" side={40} tone={0} />}
-        gutter={10}
-        onPress={() =>
-          router.push(`/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=notMatched` as Href)
-        }
-        accessibilityRole="link"
-        testID="demo.messagesTextSize.row.sender"
-      />
-    ),
+  const itemOf = (row: ListedRow, index: number) => {
+    if (row.kind === 'guest') {
+      const { guest, name, line, at } = row.guest;
+
+      return {
+        key: String(guest),
+        inset: 52,
+        row: (
+          <ConversationListRow
+            title={name}
+            stacked={scrolls}
+            weight="semibold"
+            line={line}
+            time={at}
+            lead={<Avatar name={name} side={40} tone={0} />}
+            gutter={10}
+            onPress={() => router.push(conversationHref(language, guest) as Href)}
+            accessibilityRole="link"
+            testID={`demo.messagesTextSize.row.${guest}`}
+          />
+        ),
+      };
+    }
+
+    const { address, said, at } = row.sender;
+
+    return {
+      key: `sender.${address}`,
+      inset: 52,
+      row: (
+        <ConversationListRow
+          title={address}
+          titleMayBeAddress
+          stacked={scrolls}
+          weight="semibold"
+          tag={{ kind: 'notyet', word: t('eventMessages.notMatched'), wraps: true }}
+          line={`${t('eventMessages.email')} · ${said}`}
+          time={at}
+          lead={<Avatar initials="?" side={40} tone={0} />}
+          gutter={10}
+          onPress={() =>
+            router.push(`/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=notMatched` as Href)
+          }
+          accessibilityRole="link"
+          testID={`demo.messagesTextSize.row.sender${index === 0 ? '' : `.${index}`}`}
+        />
+      ),
+    };
   };
-  const place = senderPlace(guests, UNMATCHED_SENDER);
-  const items =
-    sender === 'shown'
-      ? [...guestItems.slice(0, place), senderItem, ...guestItems.slice(place)]
-      : guestItems;
+  const items = newestFirst(shown).map((row) =>
+    itemOf(row, row.kind === 'sender' ? shown.senders.indexOf(row.sender) : 0),
+  );
   const rows = <RowList gutter={10} items={items} />;
+  const autoLine = entryLine(t, AUTOMATIC_CARD);
+  const automatic = (
+    <RowList
+      gutter={10}
+      items={[
+        {
+          key: 'automatic',
+          inset: 52,
+          row: (
+            <Row
+              title={t('eventMessages.automatic.heading')}
+              line={autoLine}
+              lead={<AutomaticTile eventId={SAMPLE_EVENT_ID} />}
+              gutter={10}
+              onPress={() => router.push('/demo/automatic-messages' as Href)}
+              accessibilityRole="link"
+              accessibilityLabel={`${t('eventMessages.automatic.heading')}, ${autoLine}`}
+              testID="demo.messagesTextSize.row.automatic"
+            />
+          ),
+        },
+      ]}
+    />
+  );
+  const badge = conversationBadge(listCounts(shown), t);
 
   const body =
     area === 'messages' ? (
@@ -203,20 +295,25 @@ function MessagesList({
         >
           {t('eventNav.messages')}
         </Title>
-        <View
-          style={styles.sectionHead}
-          accessible
-          accessibilityRole="header"
-          accessibilityLabel={`${t('eventMessages.needsYou')} · ${items.length}`}
-        >
-          <Text size={15} weight="bold" accessible={false}>
-            {t('eventMessages.needsYou')}
-          </Text>
-          <Text size={15} weight="semibold" accessible={false} style={styles.secondary}>
-            {` · ${items.length}`}
-          </Text>
-        </View>
-        {rows}
+        {automatic}
+        {items.length > 0 && (
+          <>
+            <View
+              style={styles.sectionHead}
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={`${t('eventMessages.needsYou')} · ${items.length}`}
+            >
+              <Text size={15} weight="bold" accessible={false}>
+                {t('eventMessages.needsYou')}
+              </Text>
+              <Text size={15} weight="semibold" accessible={false} style={styles.secondary}>
+                {` · ${items.length}`}
+              </Text>
+            </View>
+            {rows}
+          </>
+        )}
         {scrolls && (
           <View style={styles.inScroll} testID="demo.messagesTextSize.composer.inScroll">
             {composer}
@@ -256,9 +353,15 @@ function MessagesList({
               paddingBottom: clearance + (pinned ? composerHeight + tokens.spaceXl : 0),
             },
           ]}
+          ref={scroll}
+          onContentSizeChange={() => {
+            if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          }}
+          onScrollBeginDrag={() => {
+            toEnd.current = false;
+          }}
           testID="demo.messagesTextSize.scroll"
         >
-          {body}
           <View style={styles.controls}>
             {children}
             <Text size={tokens.typeSmall.size} testID="demo.messagesTextSize.arrangement">
@@ -267,6 +370,7 @@ function MessagesList({
               }`}
             </Text>
           </View>
+          {body}
         </ScrollView>
         {pinned && (
           <View
@@ -286,6 +390,7 @@ function MessagesList({
         say={(tab) => t(`eventNav.${tab}`)}
         onTab={setArea}
         stepsBelowDefault
+        badge={badge && { tab: 'messages', count: badge.count, name: badge.name }}
       />
     </View>
   );
@@ -299,5 +404,5 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   inScroll: { marginHorizontal: 14 - tokens.spaceXxl, paddingTop: tokens.spaceSm },
   pinned: { position: 'absolute', left: 14, right: 14 },
-  controls: { gap: tokens.spaceSm, paddingTop: tokens.space3xl },
+  controls: { gap: tokens.spaceSm, paddingBottom: tokens.spaceXl },
 });

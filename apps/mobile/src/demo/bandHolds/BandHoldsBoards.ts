@@ -26,4 +26,28 @@ export const BAND_HOLDS_BOARDS: readonly BandHoldsBoard[] = [
     what: 'Soirely silent, pull to refresh for the band; Try again keeps the band and its time; Soirely answers, Try again clears it and moves focus to Events',
     href: '/demo/events?reach=on',
   },
+  {
+    title: 'Events › Drafts · reopened during an outage',
+    what: 'Open Drafts and let it load, then Today, and Soirely silent there; Events, then Drafts: the drafts stay, and once the reload goes unanswered the band comes as of the first load, with Search needs a connection. Soirely answers: the list loads again by itself and the band and message go, the rows held',
+    href: '/demo/events?reach=reopen',
+  },
+];
+
+/** sc-197443: for 500 ms after the band goes, a tap that starts where it last showed opens nothing; the dashed dock counts the taps it ignored and says when that area takes taps again. */
+export const BAND_CLEARED_BOARDS: readonly BandHoldsBoard[] = [
+  {
+    title: 'Settings › Members › Priya · cleared by itself',
+    what: 'Phone upright. Soirely silent, tap Remove from Ire Events…, and once the check fails dismiss the Ask with the band still showing. Soirely answers: the band goes by itself about a second later. Tap the bell, where Try again was, at once: Notifications stays closed and the dock counts the tap. Once the dock says open again, tap the bell: Notifications opens',
+    href: '/demo/settings/members?state=priya&reach=reopen',
+  },
+  {
+    title: 'Settings › Members › Priya · cleared by Try again',
+    what: 'The same, with Soirely answers and then Try again: the band goes about a second later. Tap the bell at once: nothing opens. Hold a finger on Try again until the band goes and lift it: nothing opens. Remove, outside the band’s area, works from the first clear frame',
+    href: '/demo/settings/members?state=priya&reach=on',
+  },
+  {
+    title: 'Events · inside and outside',
+    what: 'At the top of the list, Airplane mode for the band, then Connection on: the band goes by itself about a second later. Inside: the control now where Try again was (the bell on a phone, on its side as upright; New event on a tablet upright; the bell at the title row’s end on a tablet on its side) opens nothing until the dock says open again. Outside: the first event’s card opens it from the first clear frame',
+    href: '/demo/events?reach=on',
+  },
 ];

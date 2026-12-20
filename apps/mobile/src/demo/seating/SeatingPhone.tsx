@@ -45,7 +45,7 @@ import {
   withoutCount,
 } from './SeatingModel.ts';
 import { Tray } from './SeatingPanel.tsx';
-import { MessageBar, SeatIcon, Segments, SUNK } from './SeatingParts.tsx';
+import { MessageBar, SeatIcon, Segments, SUNK, useSeatingFrameWords } from './SeatingParts.tsx';
 import { RoomCard } from './SeatingRoom.tsx';
 import { seatRow } from './SeatingGuest.tsx';
 import { COMING, EVENT_NAME, type Item, KWAME, OFFLINE_AT } from './SeatingSample.ts';
@@ -241,6 +241,7 @@ function OfflineBand({ changes }: { changes: boolean }) {
 
 function Body({ m, go }: { m: Seating; go: Go }) {
   const { fontScale } = useWindowDimensions();
+  const words = useSeatingFrameWords();
   if (m.load === 'loading')
     return (
       <View style={styles.page} accessible accessibilityLabel={W.loading}>
@@ -274,10 +275,10 @@ function Body({ m, go }: { m: Seating; go: Go }) {
       {m.offline && <OfflineBand changes />}
       <View style={styles.summary}>
         <Text size={15} weight="semibold" style={[styles.grow, styles.figures]}>
-          {summaryLine(m, nobodyComing(m) ? 0 : COMING)}
+          {summaryLine(m, nobodyComing(m) ? 0 : COMING, words.summary)}
         </Text>
         <TextAction
-          label={W.print}
+          label={words.print}
           onPress={() => go({ type: 'sheet', sheet: { kind: 'print' } })}
           testID="seating.print.open"
         />

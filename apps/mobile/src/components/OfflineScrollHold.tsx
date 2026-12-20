@@ -13,6 +13,7 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  PixelRatio,
   Platform,
   type ScrollViewInstance,
   StyleSheet,
@@ -67,84 +68,75 @@ const overlayStyles = StyleSheet.create({
 });
 
 const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
-export const OfflineSearchMessageLayout = createContext<
-  ((event: LayoutChangeEvent) => void) | null
->(null);
+
+type ScrollLayout = { offset: number; viewport: number };
 
 export function useOfflineRowsAnchor(inset: number) {
-  const android = Platform.OS === 'android';
-  const offset = useRef(0);
-  const onlineOffset = useRef(0);
-  const [searchMessageHeight, setSearchMessageHeight] = useState<number>();
-  const [offlineOffset, setOfflineOffset] = useState<number>();
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
+  const [rowsTop, setRowsTop] = useState<number>();
   const [previousInset, setPreviousInset] = useState(inset);
-  const [heldHeight, setHeldHeight] = useState<number>();
-  const [contentOffset, setContentOffset] = useState<{ x: number; y: number }>();
-  const [restoring, setRestoring] = useState(false);
-  const releaseHold = useCallback(() => {
-    setHeldHeight(undefined);
-    setRestoring(false);
-  }, []);
+  const [recovery, setRecovery] = useState<{ height: number; rowsTop: number | undefined }>();
+  const rowsLayout = useRef<{ top: number; height: number }>(undefined);
+  const scrollLayout = useRef<ScrollLayout>(undefined);
+  const scrollBeforeRecovery = useRef<ScrollLayout>(undefined);
+  const android = Platform.OS === 'android';
+
   if (previousInset !== inset) {
     setPreviousInset(inset);
-    if (previousInset === 0) {
-      setSearchMessageHeight(undefined);
-      setOfflineOffset(undefined);
-    }
-    if (scrolled && previousInset > inset) {
-      // Android can clamp at the bottom before native anchoring applies the layout delta.
-      setHeldHeight(height);
-      if (android && inset === 0 && searchMessageHeight != null && offlineOffset != null) {
-        const y = Math.max(0, offlineOffset - previousInset - searchMessageHeight);
-        if (contentOffset?.y !== y) {
-          setContentOffset({ x: 0, y });
-          setRestoring(true);
-        }
-      }
-    }
+    // A scroll event from before the native anchor moved can overstate the remaining range.
+    setRecovery(scrolled && previousInset > inset ? { height, rowsTop } : undefined);
   }
 
   useLayoutEffect(() => {
-    if (!restoring || contentOffset == null) return;
-    offset.current = contentOffset.y;
-    onlineOffset.current = contentOffset.y;
-    // Rearm native anchoring even when Android skips the rows' layout event.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(releaseHold);
-    });
+    if (recovery == null) return;
+    if (android) {
+      scrollBeforeRecovery.current = scrollLayout.current;
+      return;
+    }
+    const frame = requestAnimationFrame(() => setRecovery(undefined));
     return () => cancelAnimationFrame(frame);
-  }, [contentOffset, releaseHold, restoring]);
+  }, [android, recovery]);
+
+  const releaseIfWithinRange = () => {
+    const rows = rowsLayout.current;
+    const scroll = scrollLayout.current;
+    if (recovery?.rowsTop == null || rows == null || scroll == null) return;
+    // Fabric can report the new row layout before the scroll view applies the anchor.
+    if (scroll === scrollBeforeRecovery.current) return;
+    const removed = recovery.rowsTop - rows.top;
+    const maxOffset = Math.max(0, recovery.height - scroll.viewport - removed);
+    const { offset } = scroll;
+    if (removed > 0 && offset <= maxOffset + 0.5 / PixelRatio.get()) {
+      setRecovery(undefined);
+    }
+  };
 
   return {
-    maintainVisibleContentPosition: scrolled && !restoring ? OFFLINE_ROWS_ANCHOR : undefined,
-    contentOffset,
-    minHeight: heldHeight,
-    onContentSizeChange: (_width: number, nextHeight: number) => {
-      setHeight(nextHeight);
-    },
-    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      if (restoring) return;
-      const y = event.nativeEvent.contentOffset.y;
-      offset.current = y;
-      if (inset === 0) onlineOffset.current = y;
-      if (android && inset > 0 && searchMessageHeight != null) setOfflineOffset(y);
-      setScrolled(y > 0);
-    },
-    onMessageLayout: (event: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
-      if (!android) return;
-      const message = event.nativeEvent.layout.height;
-      if (searchMessageHeight == null && onlineOffset.current > 0) {
-        const y = offset.current;
-        const settled = y === onlineOffset.current ? y + inset + message : y;
-        // Seed the native prop after entry layout so repeated recovery to the same offset is sent.
-        setContentOffset({ x: 0, y: settled });
-        setOfflineOffset(settled);
+    maintainVisibleContentPosition: scrolled ? OFFLINE_ROWS_ANCHOR : undefined,
+    minHeight: recovery?.height,
+    onScrollBeginDrag: () => setRecovery(undefined),
+    onContentSizeChange: (_width: number, nextHeight: number) => setHeight(nextHeight),
+    onRowsLayout: android
+      ? ({ nativeEvent }: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
+          const { y, height: nextHeight } = nativeEvent.layout;
+          const previous = rowsLayout.current;
+          rowsLayout.current = { top: y, height: nextHeight };
+          setRowsTop(y);
+          const rowsResized = previous != null && previous.height !== nextHeight;
+          if (rowsResized) setRecovery(undefined);
+          else releaseIfWithinRange();
+        }
+      : undefined,
+    onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+      setScrolled(contentOffset.y > 0);
+      if (android) {
+        scrollLayout.current = { offset: contentOffset.y, viewport: layoutMeasurement.height };
+        if (inset > 0) setHeight((measured) => Math.max(measured, contentSize.height));
+        releaseIfWithinRange();
       }
-      setSearchMessageHeight(message);
     },
-    onRowsLayout: heldHeight == null ? undefined : releaseHold,
   };
 }
 
@@ -235,6 +227,11 @@ export function useBandHold(
     updateFloor();
     return measure.subscribe(onBandHeight);
   }, [measure, onBandHeight, updateFloor]);
+
+  useLayoutEffect(() => {
+    // The iOS viewport can draw at its new origin before the empty slot emits onLayout.
+    if (Platform.OS === 'ios' && bandVisible === false) onBandHeight(0);
+  }, [bandVisible, onBandHeight]);
 
   const onBand = useCallback(
     (event: LayoutChangeEvent) => onBandHeight(event.nativeEvent.layout.height),

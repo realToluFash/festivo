@@ -1,11 +1,27 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { routes } from '../index.tsx';
 
-function open() {
-  return render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
+const pricing = {
+  currency: 'GBP',
+  sold: true,
+  plans: [{ plan: 'enterprise', sales: 'contract' }],
+  offer: null,
+};
+
+beforeEach(() => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(pricing));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+function open(path = '/') {
+  return render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
 }
 
 describe('The front page signed out (sc-23145)', () => {
@@ -21,6 +37,25 @@ describe('The front page signed out (sc-23145)', () => {
     expect(
       language.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it.each([
+    ['?utm_source=META-B&utm_source=email&fbclid=abc&utm_campaign=x', '?utm_source=meta-b'],
+    ['?utm_source=facebook&utm_source=meta', ''],
+    ['?utm_source=&utm_source=email', ''],
+  ])('keeps only the first allowed source from %s', (search, expected) => {
+    open(`/${search}`);
+
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe(
+      `/pricing${expected}`,
+    );
+    expect(within(header).getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
+      `/sign-in${expected}`,
+    );
+    expect(screen.getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
+      `/register${expected}`,
+    );
   });
 
   it('keeps Get started as its only primary button', () => {
@@ -72,5 +107,64 @@ describe('The front page in the settled look (sc-23146)', () => {
     open();
 
     expect(screen.getByRole('main').textContent).not.toContain('—');
+  });
+});
+
+describe('The guest-list front page (sc-166422)', () => {
+  it('shows the approved headings and links directly to Pricing beside Get started', () => {
+    open();
+
+    const main = within(screen.getByRole('main'));
+    expect(
+      main.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent),
+    ).toEqual(['The guest list that keeps up']);
+    expect(
+      main.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      'The answers come to you',
+      'The seating plan and the kitchen sheet keep up',
+      'The night runs from the same list',
+      'Around the guest list',
+    ]);
+    expect(main.getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe('/pricing');
+    expect(document.title).toBe('Soirely');
+  });
+
+  it('shows the Pricing cutoff in plain text through the last day and removes it at UTC midnight', async () => {
+    vi.setSystemTime(new Date('2027-04-15T23:59:59Z'));
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ ...pricing, offer: { lastStart: '2027-04-15' } }),
+    );
+    open();
+
+    const line = await screen.findByText(
+      'Founding offer for planners whose contract starts on or before 15 April 2027.',
+    );
+    expect(line.tagName).toBe('P');
+    expect(line.closest('a')).toBeNull();
+    const [url, options] = vi.mocked(fetch).mock.calls[0]!;
+    expect(String(url)).toMatch(/\/api\/pricing\?country=GB$/u);
+    expect(new Headers(options?.headers).has('Authorization')).toBe(false);
+
+    act(() => {
+      vi.setSystemTime(new Date('2027-04-16T00:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(screen.queryByText(/Founding offer/u)).toBeNull();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Pricing' })).toBeTruthy();
+  });
+
+  it('keeps both links when Pricing returns no offer', async () => {
+    open();
+    const response = await vi.mocked(fetch).mock.results[0]?.value;
+    expect(response?.ok).toBe(true);
+
+    const main = within(screen.getByRole('main'));
+    expect(main.queryByText(/Founding offer/u)).toBeNull();
+    expect(main.getByRole('link', { name: 'Get started' })).toBeTruthy();
+    expect(main.getByRole('link', { name: 'Pricing' })).toBeTruthy();
   });
 });

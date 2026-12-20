@@ -31,6 +31,8 @@ import {
   PartsSection,
   type RefFor,
 } from '../../components/EventOverview.tsx';
+import { EventNeedsCard } from '../../components/EventNeeds.tsx';
+import type { DatesLoad } from '../../kit/eventNeeds.ts';
 import {
   AreaPage,
   AreaTitle,
@@ -51,8 +53,13 @@ import {
   offerWhatsAppRemindersOf,
 } from './MakeLiveReminders.ts';
 import { MakeLiveAsk, useMakeLive } from './MakeLiveAsk.tsx';
-import { EventNeedsYou } from './EventNeedsYou.tsx';
-import { needsStateOf, readerOf } from './NeedsYouModel.ts';
+import {
+  canActOnMessages,
+  messagesReadOf,
+  messagesLoadOf,
+  seedNeedsMessages,
+} from './NeedsMessages.ts';
+import { needRows, needsStateOf, readerOf } from './NeedsYouModel.ts';
 import {
   type DeleteStart,
   DeleteScreen,
@@ -335,6 +342,7 @@ export function EventScreen({
   reader?: boolean;
 }) {
   const shell = useShell();
+  const { t } = useTranslation();
   const run = useRun();
   const top = useBehind(openedOver);
   const tabBack = useAssistant()?.tabBack ?? 'opener';
@@ -400,7 +408,7 @@ export function EventScreen({
 
       return { ...begun, change: sheetOf(messages, lines) };
     }
-    if (state !== 'datesReplyBySaved') return begun;
+    if (state !== 'datesReplyBySaved') return seedNeedsMessages(begun, needsStateOf(state));
     const change = tellChange(sampleEvent(id) ?? event, event, locale);
 
     return reduceReach(begun, { type: 'offerTell', change });
@@ -435,6 +443,10 @@ export function EventScreen({
   const [messagesSeen, setMessagesSeen] = useState(messages != null || at === 'messages');
   if (at === 'messages' && !messagesSeen) setMessagesSeen(true);
   const messagesHere = event.id === SAMPLE_EVENT_ID;
+  const [messagesLoad, setMessagesLoad] = useState(() => messagesLoadOf(needsStateOf(state)));
+  const [needsDates, setNeedsDates] = useState<DatesLoad>(
+    state === 'needsYouLoading' ? 'loading' : state === 'needsYouFailed' ? 'failed' : 'loaded',
+  );
   const [toldEvent, setToldEvent] = useState(() => {
     const sample = sampleEvent(id) ?? event;
 
@@ -664,14 +676,22 @@ export function EventScreen({
       }
     />
   );
+  const needsReader = readerOf(reads ? 'needsYouReadOnly' : needsStateOf(state));
   const needsYou = (
-    <EventNeedsYou
-      timeline={datesOf(shown, now)}
-      permissions={readerOf(reads ? 'needsYouReadOnly' : needsStateOf(state))}
-      state={needsStateOf(state)}
-      now={now}
-      timeZone={event.timeZone}
-      locale={locale}
+    <EventNeedsCard
+      dates={needsDates}
+      rows={
+        needsDates === 'loaded'
+          ? needRows(datesOf(shown, now), needsReader, now, event.timeZone, dateLocale(), t)
+          : []
+      }
+      messages={
+        canActOnMessages(needsReader, m) ? messagesReadOf(m, messagesHere, messagesLoad) : null
+      }
+      onRetryDates={() => setNeedsDates('loaded')}
+      onRetryMessages={() => setMessagesLoad('loaded')}
+      onOpenMessages={() => setAt('messages')}
+      t={t}
     />
   );
   const thankYou = shown.phase === 'finished' && !shown.calledOff && cardShown(thanks) && (

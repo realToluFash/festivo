@@ -79,8 +79,25 @@ describe('the roster’s Briefing lines', () => {
       return rowLine(found);
     };
 
-    expect(row('dayo')).toBe('Floor lead · Floor · Saturday 15:00 to 23:00 +1 more');
+    expect(row('dayo')).toBe('Floor lead · Floor · Sat 17 Oct, 15:00 to 23:00 +1 more');
     expect(row('yusuf')).toMatch(/Not on a shift yet$/);
+  });
+
+  it('names each day over 24 hours, and the end’s only across midnight (sc-197123)', () => {
+    const line = (state: Parameters<typeof shiftStart>[0], id: string) =>
+      shiftStart(state).people.find((one) => one.id === id)?.shift;
+
+    expect(line('several_shifts', 'tope')).toBe('Sat 17 Oct, 17:00 to 23:00');
+    expect(line('several_shifts', 'kelechi')).toBe('Sat 17 Oct, 18:00 to Sun 18 Oct, 01:00');
+    expect(line('short_span', 'kelechi')).toBe('22:00 to 02:00');
+    expect(line('span_grows', 'kelechi')).toBe('22:00 to 02:00');
+    expect(shiftStart('span_grows').later?.people.find((one) => one.id === 'kelechi')?.shift).toBe(
+      'Sat 17 Oct, 22:00 to Sun 18 Oct, 02:00',
+    );
+    expect(line('span_shrinks', 'tope')).toBe('Sat 17 Oct, 17:00 to 23:00');
+    expect(shiftStart('span_shrinks').later?.people.find((one) => one.id === 'tope')?.shift).toBe(
+      '17:00 to 23:00',
+    );
   });
 
   it('reminds nobody left with no shift', () => {
@@ -355,6 +372,16 @@ describe('the end-of-shift reminder on the card (sc-12923)', () => {
     expect(ceilingOf(late, 23 * 60 + 14)).toBe(2);
     expect(ceilingOf(late, 23 * 60 + 15)).toBe(1);
     expect(ceilingOf(late, 24 * 60 + 20)).toBe(0);
+  });
+
+  it('reads a dated row’s reminders from its moments, not its words (sc-197123)', () => {
+    const dayo = shiftStart('several_shifts').people.find((one) => one.id === 'dayo')!;
+    const sms = { ...dayo, reach: 'sms' as const, mobile: '+447700900001', stopped: false };
+
+    expect(sms.shift).toBe('Sat 17 Oct, 15:00 to 23:00');
+    expect(ceilingOf([sms], 23 * 60 + 14)).toBe(2);
+    expect(ceilingOf([sms], 23 * 60 + 15)).toBe(1);
+    expect(ceilingOf([sms], 24 * 60 + 18 * 60 + 15)).toBe(0);
   });
 
   it('checks each later shift against its own reminder time, as the web does', () => {

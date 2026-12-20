@@ -38,7 +38,7 @@ function valueOf(name: HTMLElement): string {
 const SUBJECT = 'mailto:support@soirely.com?subject=';
 
 describe('Pricing (sc-131639)', () => {
-  it('opens on the United Kingdom for en-GB: £ with VAT, and the founding offer under Enterprise', async () => {
+  it('opens on the United Kingdom for en-GB: £ with VAT, and the introductory offer leading Enterprise (sc-197107)', async () => {
     await open('/demo/pricing?state=gb');
 
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Country' }).value).toBe(
@@ -55,63 +55,99 @@ describe('Pricing (sc-131639)', () => {
       expect(plan(name).getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
         '/demo/create-account',
       );
-      expect(plan(name).queryByText(/Founding offer/u)).toBeNull();
+      expect(plan(name).queryByText(/Introductory offer/u)).toBeNull();
     }
     expect(lines('Enterprise')).toEqual([
-      '£238.80 a month',
-      'or £2,388 a year',
-      'Sold by contract',
-      'Prices include VAT.',
-      'Founding offer: 40% off',
+      'Introductory offer: 40% off',
       '£143.28 a month',
       'or £1,432.80 a year',
-      'For a contract of up to 12 months that starts on or before 31 March 2027.',
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 15 April 2027.',
+      'After 15 April 2027, new contracts are £238.80 a month or £2,388 a year.',
+      'Sold by contract',
+      'Prices include VAT.',
       'support@soirely.com',
     ]);
+    expect(plan('Enterprise').getByText('£143.28').className).toBe('pr-amount');
+    expect(plan('Enterprise').getByText('£238.80').className).toBe('pr-whole');
+    expect(document.querySelector('.pr-plan-enterprise s, .pr-plan-enterprise del')).toBeNull();
     expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
-      `${SUBJECT}Soirely%20Enterprise%2C%20founding%20offer%2C%20United%20Kingdom`,
+      `${SUBJECT}Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20Kingdom`,
     );
   });
 
-  it('shows the United States before sales tax, with no tax line, and the founding offer (sc-158800)', async () => {
+  it('shows the United States before sales tax, with no tax line, and the introductory offer (sc-158800)', async () => {
     await open('/demo/pricing?state=us');
 
     expect(lines('Enterprise').slice(0, 6)).toEqual([
-      '$249 plus sales tax a month',
-      'or $2,490 plus sales tax a year',
-      'Sold by contract',
-      'Founding offer: 40% off',
+      'Introductory offer: 40% off',
       '$149.40 plus sales tax a month',
       'or $1,494 plus sales tax a year',
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 15 April 2027.',
+      'After 15 April 2027, new contracts are $249 plus sales tax a month or $2,490 plus sales tax a year.',
+      'Sold by contract',
     ]);
-    expect(plan('Enterprise').getByText('$249').className).toBe('pr-amount');
+    expect(plan('Enterprise').getByText('$149.40').className).toBe('pr-amount');
   });
 
-  it('shows a price before tax, plus VAT and no tax line, where the provider cannot say the tax', async () => {
+  it('shows no Enterprise amount, no percentage and no tax line in GB with no total with VAT (sc-197107)', async () => {
     await open('/demo/pricing?state=no-rate');
 
-    expect(lines('Enterprise').slice(0, 6)).toEqual([
-      '£199 plus VAT a month',
-      'or £1,990 plus VAT a year',
+    expect(lines('Enterprise')).toEqual([
+      'Introductory offer',
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 15 April 2027.',
       'Sold by contract',
-      'Founding offer: 40% off',
-      '£119.40 plus VAT a month',
-      'or £1,194 plus VAT a year',
+      'support@soirely.com',
     ]);
+    expect(lines('Solo').slice(0, 2)).toEqual(['£39 plus VAT a month', 'or £390 plus VAT a year']);
     expect(screen.queryByText(/Prices include/)).toBeNull();
+    expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' })).toBeDefined();
   });
 
-  it('shows the offer with no amounts and no tax line where the list price is not published', async () => {
+  it('keeps the month’s amounts and wording when only the annual total with VAT is missing (sc-197107)', async () => {
+    await open('/demo/pricing?state=no-rate-year');
+
+    expect(lines('Enterprise')).toEqual([
+      'Introductory offer',
+      '£143.28 a month',
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 15 April 2027.',
+      'After 15 April 2027, new contracts are £238.80 a month.',
+      'Sold by contract',
+      'Prices include VAT.',
+      'support@soirely.com',
+    ]);
+  });
+
+  it('keeps the year’s amounts, with no “or”, when only the monthly total with VAT is missing (sc-197107)', async () => {
+    await open('/demo/pricing?state=no-rate-month');
+
+    expect(lines('Enterprise')).toEqual([
+      'Introductory offer',
+      '£1,432.80 a year',
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 15 April 2027.',
+      'After 15 April 2027, new contracts are £2,388 a year.',
+      'Sold by contract',
+      'Prices include VAT.',
+      'support@soirely.com',
+    ]);
+  });
+
+  it('shows the standard card with no Enterprise amount after the offer in GB with no total with VAT', async () => {
+    await open('/demo/pricing?state=no-rate-after');
+
+    expect(lines('Enterprise')).toEqual(['Sold by contract', 'support@soirely.com']);
+  });
+
+  it('shows the offer with no percentage, no amounts and no tax line where the list price is not published', async () => {
     await open('/demo/pricing?state=unpublished');
 
     expect(lines('Enterprise')).toEqual([
+      'Introductory offer',
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 15 April 2027.',
       'Sold by contract',
-      'Founding offer: 40% off',
-      'For a contract of up to 12 months that starts on or before 31 March 2027.',
       'support@soirely.com',
     ]);
     expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
-      `${SUBJECT}Soirely%20Enterprise%2C%20founding%20offer%2C%20United%20Kingdom`,
+      `${SUBJECT}Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20Kingdom`,
     );
   });
 
@@ -151,18 +187,18 @@ describe('Pricing (sc-131639)', () => {
       'Estados Unidos',
     );
     expect(screen.queryByText(/incluyen/)).toBeNull();
-    expect(screen.getByText(/Oferta fundacional/)).toBeDefined();
+    expect(screen.getByText(/Oferta de lanzamiento/)).toBeDefined();
     expect(
       lines('Enterprise')
-        .slice(0, 2)
+        .slice(1, 3)
         .map((one) => one.replace(/\s/g, ' ')),
     ).toEqual([
-      '249 US$ más impuesto sobre las ventas al mes',
-      'o 2490 US$ más impuesto sobre las ventas al año',
+      '149,40 US$ más impuesto sobre las ventas al mes',
+      'o 1494 US$ más impuesto sobre las ventas al año',
     ]);
     expect(
       plan('Enterprise').getByRole('link', { name: 'Hablar con nosotros' }).getAttribute('href'),
-    ).toBe(`${SUBJECT}Soirely%20Enterprise%2C%20oferta%20fundacional%2C%20Estados%20Unidos`);
+    ).toBe(`${SUBJECT}Soirely%20Enterprise%2C%20oferta%20de%20lanzamiento%2C%20Estados%20Unidos`);
   });
 
   it('says a country is not sold to in place of both plans’ prices and buttons, and keeps the rows', async () => {
@@ -178,17 +214,40 @@ describe('Pricing (sc-131639)', () => {
   it('resolves an en-IQ browser to Iraq, on Paddle’s list, and shows it neither prices nor the offer', async () => {
     await open('/demo/pricing?state=not-sold-iq');
 
-    expect(screen.queryByText(/Founding offer/)).toBeNull();
+    expect(screen.queryByText(/Introductory offer/)).toBeNull();
     for (const name of ['Free', 'Enterprise']) {
       expect(plan(name).getByText('Soirely’s plans are not sold in Iraq.')).toBeDefined();
       expect(plan(name).queryByRole('link')).toBeNull();
     }
   });
 
-  it('drops the offer from 1 Apr 2027, with nothing in its place', async () => {
+  it('shows the offer through its last day in UTC', async () => {
+    await open('/demo/pricing?state=last-day');
+
+    expect(lines('Enterprise')[0]).toBe('Introductory offer: 40% off');
+  });
+
+  it('shows the standard card and subject until the release date is recorded', async () => {
+    await open('/demo/pricing?state=unreleased');
+
+    expect(screen.queryByText(/Introductory offer/)).toBeNull();
+    expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      `${SUBJECT}Soirely%20Enterprise%2C%20United%20Kingdom`,
+    );
+  });
+
+  it('drops the offer at 00:00 UTC on 16 Apr 2027, with nothing in its place', async () => {
     await open('/demo/pricing?state=after-offer');
 
-    expect(screen.queryByText(/Founding offer/)).toBeNull();
+    expect(lines('Enterprise')).toEqual([
+      '£238.80 a month',
+      'or £2,388 a year',
+      'Sold by contract',
+      'Prices include VAT.',
+      'support@soirely.com',
+    ]);
+
+    expect(screen.queryByText(/Introductory offer/)).toBeNull();
     expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
       `${SUBJECT}Soirely%20Enterprise%2C%20United%20Kingdom`,
     );
@@ -205,27 +264,26 @@ describe('Pricing (sc-131639)', () => {
     fireEvent.click(options[1]!);
 
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(lines('Enterprise').slice(0, 7)).toEqual([
-      '$267.68 a month',
-      'or $2,676.75 a year',
-      'Sold by contract',
-      'Prices include VAT.',
-      'Founding offer: 40% off',
+    expect(lines('Enterprise').slice(0, 3)).toEqual([
+      'Introductory offer: 40% off',
       '$160.61 a month',
       'or $1,606.05 a year',
     ]);
+    expect(lines('Enterprise')[4]).toBe(
+      'After 15 April 2027, new contracts are $267.68 a month or $2,676.75 a year.',
+    );
 
     fireEvent.click(field);
     fireEvent.change(field, { target: { value: 'France' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(plan('Enterprise').getByText('€274.80')).toBeDefined();
-    expect(screen.getByText(/Founding offer/)).toBeDefined();
+    expect(screen.getByText(/Introductory offer/)).toBeDefined();
 
     fireEvent.click(field);
     fireEvent.change(field, { target: { value: 'Cuba' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(plan('Enterprise').getByText('Soirely’s plans are not sold in Cuba.')).toBeDefined();
-    expect(screen.queryByText(/Founding offer/)).toBeNull();
+    expect(screen.queryByText(/Introductory offer/)).toBeNull();
   });
 
   it('chooses a country by keyboard, and Escape puts the chosen one back', async () => {

@@ -8,6 +8,7 @@ use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use Psl\Math;
 use Psl\Vec;
+use RuntimeException;
 
 /** Prices as a buyer with no tax ID in a country pays them, with the tax the provider charges there (sc-3940). */
 final readonly class PricesWithTax
@@ -27,6 +28,28 @@ final readonly class PricesWithTax
      */
     public function in(string $countryCode, string $currency, array $prices, ?float $within = null): array
     {
+        $taxed = [];
+
+        foreach ($this->preview($countryCode, $currency, $prices, $within) as $key => $total) {
+            if (null === $total['month'] || null === $total['year']) {
+                throw new RuntimeException('The provider did not return every price with tax.');
+            }
+
+            $taxed[$key] = new Price($total['month'], $total['year']);
+        }
+
+        return $taxed;
+    }
+
+    /**
+     * @template K of array-key
+     *
+     * @param array<K, Price> $prices
+     *
+     * @return array<K, array{month: non-negative-int|null, year: non-negative-int|null}>
+     */
+    public function preview(string $countryCode, string $currency, array $prices, ?float $within = null): array
+    {
         if ([] === $prices) {
             return [];
         }
@@ -39,10 +62,19 @@ final readonly class PricesWithTax
         $at = 0;
 
         foreach ($prices as $key => $_) {
-            $taxed[$key] = new Price(Math\maxva(0, $amounts[$at] ?? 0), Math\maxva(0, $amounts[$at + 1] ?? 0));
+            $taxed[$key] = [
+                'month' => self::total($amounts[$at] ?? null),
+                'year' => self::total($amounts[$at + 1] ?? null),
+            ];
             $at += 2;
         }
 
         return $taxed;
+    }
+
+    /** @return non-negative-int|null */
+    private static function total(?int $amount): ?int
+    {
+        return null === $amount ? null : Math\maxva(0, $amount);
     }
 }

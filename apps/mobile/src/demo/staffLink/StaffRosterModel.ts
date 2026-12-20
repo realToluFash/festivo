@@ -7,8 +7,10 @@ export interface OnRoster {
   station: string | null;
   /** Their first shift's times; the product sorts on sc-3908's full start. */
   shift: string | null;
-  /** sc-3908: their other shifts, each with its weekday, read as "+{n} more" after the first. */
+  /** sc-3908: their other shifts, read as "+{n} more" after the first. */
   more?: readonly string[];
+  /** sc-197123: the moments the dated words were written from, first shift first; the order and the reminders read these. */
+  spans?: readonly { startsAt: string; endsAt: string }[];
   mobile: string | null;
   status: LinkStatus;
   trail: Trail | null;
@@ -123,8 +125,10 @@ export function sampleRoster(): OnRoster[] {
 
 const DAY_TURNS = 6 * 60;
 
-/** Minutes from 06:00, so a start after midnight sorts last. */
+/** Minutes from 06:00, so a start after midnight sorts last; a row carrying its moments (sc-197123) sorts by its first start, as the web Roster's. */
 function startOf(person: OnRoster): number | null {
+  const first = person.spans?.[0];
+  if (first != null) return Date.parse(first.startsAt) / 60_000;
   const clock = person.shift?.split(' to ')[0];
   if (clock == null) return null;
   const [h = 0, m = 0] = clock.split(':').map(Number);

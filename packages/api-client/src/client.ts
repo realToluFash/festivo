@@ -454,6 +454,7 @@ import {
   type Plan,
   asPlanComparison,
   asPublicPricing,
+  asPublicPricingOffer,
   asUpgradePreview,
   isPlan,
 } from './planChange.ts';
@@ -1772,6 +1773,16 @@ function singleSignOnPath(organisationId: string, rest = ''): string {
   return `/api/orgs/${encodeURIComponent(organisationId)}/single-sign-on${rest}`;
 }
 
+export const REGISTRATION_SOURCES: readonly string[] = [
+  'meta-a',
+  'meta-b',
+  'meta-c',
+  'meta',
+  'referral',
+  'email',
+  'email-co',
+];
+
 export class ApiClient {
   /** Bumped whenever the session changes hands, so an answer meant for an earlier one is let go (sc-16226). */
   private session = 0;
@@ -2011,6 +2022,18 @@ export class ApiClient {
     return this.signedIn('/api/auth/oauth/apple/handle', attempt, 'ProviderAppController');
   }
 
+  async holdProviderRegistrationSource(
+    provider: Provider,
+    state: string,
+    source: string,
+  ): Promise<void> {
+    await this.post(
+      `/api/auth/oauth/${provider}/registration-source`,
+      { state, source },
+      { anonymous: true },
+    );
+  }
+
   /** The web's way in: its code and PKCE verifier, which only the API can redeem, with the secret it holds. */
   async signInWithProviderCode(
     provider: Provider,
@@ -2020,6 +2043,7 @@ export class ApiClient {
       redirectUri: string;
       nonce: string;
       name?: string;
+      state?: string;
     },
   ): Promise<SignInOutcome> {
     const { name, ...rest } = attempt;
@@ -2156,13 +2180,19 @@ export class ApiClient {
 
   /** Signed in as sign-in is: the same tokens, the same account. */
   /** The same answer for every address, so it says nothing of who has an account; no session yet. */
-  async register(email: string, name: string, password: string): Promise<PendingRegistration> {
+  async register(
+    email: string,
+    name: string,
+    password: string,
+    source?: string,
+  ): Promise<PendingRegistration> {
     const body = await this.post<{ registration?: unknown; email?: unknown }>(
       '/api/auth/register',
       {
         email,
         name,
         password,
+        ...(source == null ? {} : { source }),
       },
     );
 
@@ -9874,6 +9904,17 @@ export class ApiClient {
     if (!response.ok) throw new ApiError(await toProblem(response), response);
 
     return asPublicPricing(await response.json().catch(() => null));
+  }
+
+  async publicPricingOffer(country: string, signal?: AbortSignal) {
+    const response = await this.send(`/api/pricing/offer?country=${encodeURIComponent(country)}`, {
+      method: 'GET',
+      anonymous: true,
+      ...(signal == null ? {} : { signal }),
+    });
+    if (!response.ok) throw new ApiError(await toProblem(response), response);
+
+    return asPublicPricingOffer(await response.json().catch(() => null));
   }
 
   /** Signed out too. Throws on a failed answer or a shape it does not know, so the caller can carry on without it. */

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { tokens } from '../theme/tokens.ts';
@@ -18,6 +19,24 @@ import {
 const notched = { top: 59, bottom: 34, left: 0, right: 0 };
 const sideways = { top: 0, bottom: 21, left: 59, right: 59 };
 const keys = { keysUp: true, windowHeight: 800, keysTop: 509 };
+const dragSpeedCases = readFileSync(
+  new URL(
+    '../../modules/sheet-drag-guard/android/src/test/resources/sheet-drag-speed.csv',
+    import.meta.url,
+  ),
+  'utf8',
+)
+  .trim()
+  .split(/\r?\n/u)
+  .slice(1)
+  .map((line) => {
+    const [name, speed, ...positions] = line.split(',');
+    const samples = positions.map((position) => {
+      const [time, y] = position.split(':');
+      return { t: Number(time), y: Number(y) };
+    });
+    return { name, speed: Number(speed), samples };
+  });
 
 describe('a sheet and the keys', () => {
   it('pads a phone sheet by as much of its window as the keys cover, an iPhone with no avoiding view to replay its layout animation (sc-138190)', () => {
@@ -239,6 +258,16 @@ describe('dragging a sheet down', () => {
     expect(sheetDragSpeed([], { y: 5, t: 0 })).toBe(0);
   });
 
+  it.each(dragSpeedCases)('$name', ({ speed, samples }) => {
+    const lift = samples.at(-1);
+    if (!lift) throw new Error('A drag speed case needs a lift sample.');
+    const vy = sheetDragSpeed(samples.slice(0, -1), lift);
+    expect(vy).toBeCloseTo(speed, 3);
+    expect(sheetDragCloses({ dy: 0, vy, height: 400, keysCover: null, held: false })).toBe(
+      speed >= 1,
+    );
+  });
+
   it('closes at half the height or on a 1,000 pt/s flick, and springs back short of both', () => {
     const sheet = { height: 400, keysCover: null, held: false };
     expect(sheetDragCloses({ ...sheet, dy: 200, vy: 0 })).toBe(true);
@@ -256,6 +285,19 @@ describe('dragging a sheet down', () => {
     const sheet = { height: 550, keysCover: 300, vy: 0, held: false };
     expect(sheetDragCloses({ ...sheet, dy: 125 })).toBe(true);
     expect(sheetDragCloses({ ...sheet, dy: 124 })).toBe(false);
+  });
+
+  it('recognises a short flick with the keys up when intermediate moves are coalesced', () => {
+    const start = { y: 20, t: 0 };
+    const end = { y: 134, t: 80 };
+    const dy = end.y - start.y;
+    const sheet = { height: 550, keysCover: 300, held: false };
+
+    expect(sheetDragStarts({ from: 20, dx: 0, dy })).toBe(true);
+    expect(sheetDragCloses({ ...sheet, dy, vy: sheetDragSpeed([start], end) })).toBe(true);
+    expect(sheetDragCloses({ ...sheet, dy, vy: sheetDragSpeed([start], { ...end, t: 800 }) })).toBe(
+      false,
+    );
   });
 });
 

@@ -179,8 +179,12 @@ export function dueAll(people: readonly Person[]): Person[] {
   return people.filter((one) => textable(one) && one.shift != null && one.brief === 'none');
 }
 
+/** Send again, and Send to {n} changed, text nobody with no shift left: there is nothing to send (staffRules' sendsAgain). */
+export const sendsAgain = (one: Person) =>
+  one.brief === 'changed' && one.shift != null && textable(one);
+
 export function dueChanged(people: readonly Person[]): Person[] {
-  return people.filter((one) => textable(one) && one.brief === 'changed');
+  return people.filter(sendsAgain);
 }
 
 export function tallyOf(people: readonly Person[]): Record<Brief, number> {
@@ -259,7 +263,9 @@ export function noMobileFor(people: readonly Person[], target: Target): number {
     return people.filter((one) => one.shift != null && one.mobile == null && one.brief === 'none')
       .length;
   if (target === 'changed')
-    return people.filter((one) => one.brief === 'changed' && one.mobile == null).length;
+    return people.filter(
+      (one) => one.shift != null && one.brief === 'changed' && one.mobile == null,
+    ).length;
 
   return 0;
 }
@@ -270,7 +276,8 @@ export function stoppedFor(people: readonly Person[], target: Target): number {
   );
   if (target === 'all')
     return stopped.filter((one) => one.shift != null && one.brief === 'none').length;
-  if (target === 'changed') return stopped.filter((one) => one.brief === 'changed').length;
+  if (target === 'changed')
+    return stopped.filter((one) => one.shift != null && one.brief === 'changed').length;
 
   return 0;
 }

@@ -587,14 +587,16 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             ]),
         ], within: $within);
         $lines = Type\shape(['details' => Type\shape(['line_items' => Type\vec(Type\shape([
-            'totals' => Type\shape(['total' => Type\numeric_string()], true),
+            'totals' => Type\optional(Type\nullable(Type\shape([
+                'total' => Type\optional(Type\nullable(Type\numeric_string())),
+            ], true))),
         ], true))], true)], true)->coerce($preview)['details']['line_items'];
 
         if (Iter\count($lines) !== Iter\count($amounts)) {
             throw new RuntimeException('Paddle previewed ' . Iter\count($lines) . ' prices for ' . Iter\count($amounts) . '.');
         }
 
-        return Vec\map($lines, static fn (array $line): int => (int) $line['totals']['total']);
+        return Vec\map($lines, static fn (array $line): ?int => isset($line['totals']['total']) ? (int) $line['totals']['total'] : null);
     }
 
     /** @return list<array{item_id: string, type: string, amount: string}> */

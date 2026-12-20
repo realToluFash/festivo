@@ -14,13 +14,11 @@ describe('person conversations', () => {
 
   it('keeps the composer after the list from the conversation text-size threshold on phones', () => {
     const page = readFileSync(new URL('./EventMessages.tsx', import.meta.url), 'utf8');
-    const list = page.slice(
-      page.indexOf('<ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>'),
-    );
+    const list = page.slice(page.indexOf('styles.phoneList,'));
 
     expect(page).toContain('const composerInList = conversationScrollsWhole(phone, fontScale);');
     expect(list).toMatch(
-      /\{listColumn\}\s*\{composerInList && !followToFolded && \(\s*<View style=\{styles\.composerInList\}>\{mini\}<\/View>\s*\)\}\s*<\/ScrollView>\s*\{!composerInList && !followToFolded && <View style=\{styles\.phoneFoot\}>\{mini\}<\/View>\}/u,
+      /<HoldsAbove value=\{listHold\.onAbove\}>\{listColumn\}<\/HoldsAbove>\s*\{composerInList && !followToFolded && \(\s*<View style=\{styles\.composerInList\}>\{mini\}<\/View>\s*\)\}\s*<\/ScrollView>\s*\{pinsComposer && \(\s*<View\s+style=\{\[styles\.phoneFoot,/u,
     );
   });
 

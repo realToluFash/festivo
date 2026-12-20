@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode, useEffect } from 'react';
+import { __freshConnection, connection } from '@soirely/domain';
+import { act, createElement, type ReactNode, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Platform } from 'react-native';
+import { Platform, type ScrollViewInstance } from 'react-native';
 import { expect, it, vi } from 'vitest';
 
-import { type Stale } from '../offline.ts';
+import { type Stale, useOffline } from '../offline.ts';
 import { SearchRow } from './EventsSearch.tsx';
+import { measureOfflineBand } from './measureOfflineBand.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
 import {
   OfflineBandMeasure,
+  useBandHold,
   useOfflineRowsAnchor,
   useOfflineScrollInset,
 } from './OfflineScrollHold.tsx';
@@ -24,6 +27,7 @@ const layout = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => ({
+  AppState: { addEventListener: () => ({ remove: () => undefined }) },
   PixelRatio: { get: () => 3 },
   Platform: { OS: 'ios' },
   Pressable: ({ children }: { children: ReactNode }) => createElement('button', null, children),
@@ -42,6 +46,7 @@ vi.mock('react-native', () => ({
   },
   useWindowDimensions: () => ({ fontScale: 1 }),
 }));
+vi.mock('../signedIn.ts', () => ({ rereadOrganisations: vi.fn() }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => (key === 'eventsSearch.searchOff' ? SEARCH_OFF : 'Try again'),
@@ -124,7 +129,97 @@ it('shows the Enquiries Search message without a band', () => {
   expect(renderToStaticMarkup(createElement(SearchRow, search))).toContain(SEARCH_OFF);
 });
 
-it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery', async (os) => {
+it('dates reopened Events from its retained list and clears the band on automatic reload', async () => {
+  __freshConnection();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const at = new Date('2026-12-20T09:32:00Z');
+  const root = createRoot(document.createElement('div'));
+  const capture = vi.fn<(offline: ReturnType<typeof useOffline>) => void>();
+  let finishReload: (() => void) | undefined;
+  const reload = vi.fn(() => {
+    void capture.mock.lastCall![0].watch(new Promise<void>((resolve) => (finishReload = resolve)));
+  });
+
+  function ReopenedEvents({ since }: { since: Date | null }) {
+    const offline = useOffline({ loaded: since != null, since, reload, focusTitle: vi.fn() });
+    useEffect(() => capture(offline), [offline]);
+    return null;
+  }
+
+  try {
+    await act(() => root.render(createElement(ReopenedEvents, { since: at })));
+    expect(capture.mock.lastCall![0].stale).toBeNull();
+
+    await act(() => connection.deviceOffline());
+    expect(capture.mock.lastCall![0].stale?.at).toBe(at);
+
+    await act(() => connection.deviceOnline());
+    expect(reload).toHaveBeenCalledOnce();
+    expect(capture.mock.lastCall![0].stale?.at).toBe(at);
+
+    await act(() => finishReload?.());
+    expect(capture.mock.lastCall![0].stale).toBeNull();
+
+    await act(() => root.render(createElement(ReopenedEvents, { since: null })));
+    await act(() => connection.deviceOffline());
+    await act(() => connection.deviceOnline());
+    expect(capture.mock.lastCall![0].stale).toBeNull();
+    expect(reload).toHaveBeenCalledOnce();
+  } finally {
+    await act(() => root.unmount());
+    __freshConnection();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([
+  [0, 57],
+  [60, 0],
+])('restores the iOS Settings offset at clear with controls ending at %i', async (end, offset) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.createElement('div'));
+  const measure = measureOfflineBand();
+  const scrollTo = vi.fn();
+
+  function Settings() {
+    const scroll = useRef({ scrollTo } as unknown as ScrollViewInstance);
+    const { topControls } = useBandHold(scroll, true);
+    useEffect(() => topControls.setControlsEnd(end), [topControls]);
+    return null;
+  }
+
+  const render = (expected: boolean) =>
+    act(() =>
+      root.render(
+        createElement(
+          OfflineBandMeasure.Provider,
+          { value: { measure, expected, drawn: expected } },
+          createElement(Settings),
+        ),
+      ),
+    );
+
+  try {
+    await render(false);
+    await render(true);
+    await act(() => measure.resize(57));
+    if (offset > 0) expect(scrollTo).toHaveBeenLastCalledWith({ y: offset, animated: false });
+    else expect(scrollTo).not.toHaveBeenCalled();
+    scrollTo.mockClear();
+
+    await render(false);
+    if (offset > 0) expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 0, animated: false });
+    else expect(scrollTo).not.toHaveBeenCalled();
+
+    await act(() => measure.resize(0));
+    expect(scrollTo).toHaveBeenCalledTimes(offset > 0 ? 1 : 0);
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', async (os) => {
   const previousOS = Platform.OS;
   Platform.OS = os;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -148,17 +243,21 @@ it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery',
 
   const anchor = () => capture.mock.lastCall![0];
   const render = (inset: number) => act(() => root.render(createElement(Rows, { inset })));
-  const scroll = (y: number) =>
+  const scroll = (y: number, height: number) =>
     act(() => {
-      const event = { nativeEvent: { contentOffset: { x: 0, y } } };
+      const event = {
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          contentSize: { width: 402, height },
+          layoutMeasurement: { width: 402, height: 600 },
+        },
+      };
       anchor().onScroll(event as Parameters<ReturnType<typeof anchor>['onScroll']>[0]);
     });
-  const messageHeight = (height: number) =>
-    act(() => {
-      const event = { nativeEvent: { layout: { x: 0, y: 0, width: 402, height } } };
-      anchor().onMessageLayout(event);
-    });
-  const rowsLaidOut = () => act(() => anchor().onRowsLayout?.());
+  const rowsAt = (y: number, height = 700) =>
+    act(() =>
+      anchor().onRowsLayout?.({ nativeEvent: { layout: { x: 0, y, width: 402, height } } }),
+    );
   const runFrame = () =>
     act(() => {
       const callbacks = [...frames.values()];
@@ -169,54 +268,91 @@ it.each(['ios', 'android'] as const)('holds Events rows on %s through recovery',
   try {
     await render(0);
     expect(anchor().maintainVisibleContentPosition).toBeUndefined();
+    await rowsAt(200);
+    await scroll(150, 1117);
 
-    await scroll(150);
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    for (const [inset, search, remaining] of [
+      [57, 26, 150],
+      [57, 26, 0],
+      [57, 26, 70],
+      [191, 52, 220],
+      [57, 26, 150],
+    ] as const) {
+      const added = inset + search;
+      const height = 1117 + added;
+      await render(inset);
+      await rowsAt(200 + added);
+      await scroll(height - 600 - remaining, height);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor().minHeight).toBeUndefined();
+      expect(anchor()).not.toHaveProperty('contentOffset');
+      await act(() => anchor().onContentSizeChange(402, height));
 
-    await render(57);
-    await scroll(150);
-    await messageHeight(26);
-    expect(anchor().minHeight).toBeUndefined();
-    await act(() => anchor().onContentSizeChange(402, 1200));
+      await render(0);
+      expect(anchor().minHeight).toBe(height);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor()).not.toHaveProperty('contentOffset');
+      const offlineOffset = height - 600 - remaining;
+      const anchorScrollsFirst = os === 'android' && remaining === 70;
+      if (anchorScrollsFirst) {
+        await scroll(offlineOffset - added, height);
+        expect(anchor().minHeight).toBe(height);
+      }
+      if (!anchorScrollsFirst) await rowsAt(200);
+      await runFrame();
+      if (os === 'android') {
+        expect(anchor().minHeight).toBe(height);
+        if (anchorScrollsFirst) await rowsAt(200);
+        else {
+          if (remaining < added) {
+            await scroll(offlineOffset, height);
+            expect(anchor().minHeight).toBe(height);
+          }
+          await scroll(offlineOffset - added, height);
+        }
+      }
+      expect(anchor().minHeight).toBeUndefined();
+    }
 
-    await render(0);
-    expect(anchor().minHeight).toBe(1200);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 150 } : undefined);
-    expect(anchor().maintainVisibleContentPosition).toEqual(
-      os === 'android' ? undefined : { minIndexForVisible: 1 },
-    );
-    await rowsLaidOut();
-    expect(anchor().minHeight).toBeUndefined();
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
-
-    if (os === 'ios') await scroll(150);
-    await render(57);
-    await messageHeight(26);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 233 } : undefined);
-    await render(0);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 150 } : undefined);
-    expect(anchor().maintainVisibleContentPosition).toEqual(
-      os === 'android' ? undefined : { minIndexForVisible: 1 },
-    );
     if (os === 'android') {
-      await runFrame();
-      await runFrame();
-    } else await rowsLaidOut();
+      await act(() => anchor().onContentSizeChange(402, 1117));
+      await render(57);
+      await rowsAt(283);
+      // The scroll event can carry the grown content with the offset from before native anchoring.
+      await scroll(517, 1200);
+      await render(0);
+      expect(anchor().minHeight).toBe(1200);
+      await rowsAt(200);
+      expect(anchor().minHeight).toBe(1200);
+      await scroll(517, 1200);
+      expect(anchor().minHeight).toBeUndefined();
 
-    await render(191);
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
-    await messageHeight(40);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 381 } : undefined);
-    await scroll(430);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 381 } : undefined);
+      await render(57);
+      await rowsAt(283);
+      await scroll(120, 730);
+      await act(() => anchor().onContentSizeChange(402, 730));
+      await render(0);
+      await rowsAt(200);
+      await runFrame();
+      await runFrame();
+      await runFrame();
+      expect(anchor().minHeight).toBe(730);
+      await rowsAt(200, 400);
+      expect(anchor().minHeight).toBeUndefined();
+
+      await render(57);
+      await rowsAt(283, 400);
+      await scroll(120, 730);
+      await render(0);
+      expect(anchor().minHeight).toBe(730);
+      await act(() => anchor().onScrollBeginDrag());
+      expect(anchor().minHeight).toBeUndefined();
+    }
+
+    await scroll(0, 1117);
+    await render(57);
     await render(0);
-    expect(anchor().contentOffset).toEqual(os === 'android' ? { x: 0, y: 199 } : undefined);
-    await rowsLaidOut();
-
-    await scroll(0);
     expect(anchor().maintainVisibleContentPosition).toBeUndefined();
-    await render(83);
-    await render(0);
     expect(anchor().minHeight).toBeUndefined();
   } finally {
     await act(() => root.unmount());

@@ -21,6 +21,7 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Http\IdempotencyKey;
+use App\Locale\SupportedLocales;
 use App\Repository\ContractCardCancelRepository;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\ContractRepository;
@@ -48,6 +49,7 @@ final readonly class ContractRecorder
         private Catalogue $catalogue,
         private InvoiceProviderInterface $invoiceProvider,
         private ContractTerms $contractTerms,
+        private ContractOffer $contractOffer,
         private CardCancels $cardCancels,
         private ContractCardCancelRepository $contractCardCancelRepository,
         private EnterpriseTrials $enterpriseTrials,
@@ -63,8 +65,10 @@ final readonly class ContractRecorder
      * @throws InvoiceRefused   when the provider will not issue the invoice; nothing is saved
      * @throws InvoiceCancelled when the save failed after the provider issued the invoice, and the provider has cancelled it
      */
-    public function record(Organisation $organisation, User $staff, ContractDetails $details, IdempotencyKey $sent): Contract
+    public function record(Organisation $organisation, User $staff, ContractDetails $details, IdempotencyKey $sent, string $locale = SupportedLocales::DEFAULT): Contract
     {
+        $this->contractOffer->checkDiscount($organisation, $details, $locale);
+
         $account = $this->subscriptionRepository->findCurrentOf($organisation->getId())->getBillingAccount();
         $version = $this->entityManager->find(CatalogueVersion::class, $this->catalogue->inForce()->versionId)
             ?? throw new LogicException('The plans version in force is not stored.');

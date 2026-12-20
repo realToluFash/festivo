@@ -9,6 +9,7 @@ const screen = readFileSync(join(here, 'EventScreen.tsx'), 'utf8');
 const page = readFileSync(join(here, 'EventPage.tsx'), 'utf8');
 const messages = readFileSync(join(here, 'messages', 'EventMessages.tsx'), 'utf8');
 const sheet = tell.slice(tell.indexOf('function TellSheet('), tell.indexOf('function TellCost('));
+const message = tell.slice(tell.indexOf('function TellMessage('), tell.indexOf('function quiet('));
 const cost = tell.slice(tell.indexOf('function TellCost('), tell.indexOf('const styles ='));
 
 describe('Tell guests? in the app (sc-4330)', () => {
@@ -24,7 +25,9 @@ describe('Tell guests? in the app (sc-4330)', () => {
     expect(screen.match(/told\.banner/g)).toHaveLength(2);
     expect(page).toMatch(/left=\{\s*<>\s*\{untold\}/);
     expect(page).toMatch(/stacked=\{\s*<>\s*\{untold\}/);
-    expect(messages).toMatch(/\{phone && notice\}\s*\{untold\}/);
+    expect(messages).toMatch(
+      /\{untold != null && <View style=\{styles\.aboveRows\}>\{untold\}<\/View>\}\s*<\/HeldAbove>\s*\)\}\s*\{!phone && untold\}/,
+    );
   });
 
   it('sends nothing while the figures load, and says so once they show', () => {
@@ -61,6 +64,19 @@ describe('Tell guests? in the app (sc-4330)', () => {
   it('opens See who in place, its state announced', () => {
     expect(sheet).toContain('accessibilityState={{ expanded: seeing }}');
     expect(sheet).toContain('untoldKeys(one)');
+  });
+
+  it('puts every shared-audience change line in one message panel', () => {
+    expect(message).toMatch(
+      /\)\)\s*\) : \(\s*sheet\.parts\.length > 0 && <ChangeMessagePanel lines=\{sheet\.parts\.map\(\(\{ line \}\) => line\)\} \/>\s*\)\}/u,
+    );
+  });
+
+  it('puts the planned email address hint after the language hint', () => {
+    expect(sheet).toContain('emailAddsAddress={shown?.emailAddsAddress === true}');
+    expect(message).toMatch(
+      /quiet\(t\('tellGuests\.eachLanguage'\)\)\}\s*\{emailAddsAddress === true && quiet\(t\('tellGuests\.emailAddsAddress'\)\)\}/u,
+    );
   });
 
   it('draws the uses and balance in separate text elements and omits a held balance', () => {

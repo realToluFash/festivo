@@ -3685,6 +3685,10 @@ export interface Out {
   at: string;
   seen: number;
   soFar?: number;
+  /** A mid-send snapshot a `?state=` opens on: it stays sending, so its row and Who it reached keep one count and both keep "so far" (qa #195698). */
+  midSend?: true;
+  /** Sent after sending live: its handoff has ended and its count stays where it was, without "so far", as the product's does (pm, 19 Dec; qa #195698). */
+  handedOff?: true;
   /** An invitation from the composer (sc-3971): Soirely's card, the hosts' note, and whom it went to. */
   invite?: InviteOut;
   change?: ChangeOut;
@@ -4145,7 +4149,7 @@ function outOf(stage: Stage, extra: Partial<Out> = {}): Out {
 }
 
 /** The message Who it reached opens on mid-send: still sending, its count so far the heading's (qa3 #195148, lead on PR #7832). */
-const justSent = outOf('sending', { soFar: SO_FAR.reached });
+const justSent = outOf('sending', { soFar: SO_FAR.reached, midSend: true });
 
 function wall(iso: string, timeZone: string, parts: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat('en-US', { timeZone, ...parts }).format(new Date(iso));
@@ -5271,10 +5275,12 @@ export function outReach(
   const told =
     channelsOf(out.ticks).length === 0 ? 0 : count - figuresOf(out.to, out.ticks).cantTell;
 
+  const soFar = out.soFar ?? (channelsOf(out.ticks).length === 0 ? 0 : Math.round(count * 0.4));
+
   return {
     count,
-    reached: out.invite?.reached ?? out.change?.reached ?? told,
-    soFar: out.soFar ?? (channelsOf(out.ticks).length === 0 ? 0 : Math.round(count * 0.4)),
+    reached: out.invite?.reached ?? out.change?.reached ?? (out.handedOff === true ? soFar : told),
+    soFar,
     seen: out.seen,
   };
 }
@@ -5573,7 +5579,7 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
 export function withMarks(inbox: Pick<Inbox, 'marked'>, out: Out, groups: readonly Group[]): Out {
   const marked = inbox.marked[out.thread]?.length ?? 0;
 
-  return out.stage !== 'sending' || marked === 0
+  return (out.stage !== 'sending' && out.handedOff !== true) || marked === 0
     ? out
     : { ...out, soFar: outReach(out, groups).soFar + marked };
 }
@@ -6666,7 +6672,11 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       };
     }
     case 'stage':
-      return restage(inbox, change.from, (out) => ({ ...out, stage: change.to }));
+      return restage(inbox, change.from, (out) => ({
+        ...out,
+        stage: change.to,
+        ...(change.from === 'sending' && change.to === 'sent' ? { handedOff: true as const } : {}),
+      }));
     case 'tryAgain':
       return triedAgain(inbox);
     case 'answeredAgain':

@@ -1952,13 +1952,6 @@
   font: 600 12.5px/1 var(--fontFamily);
 }
 
-.mg-tell-box {
-  padding: 14px var(--spaceXl);
-  border-radius: var(--radiusInset);
-  background: var(--colorInset);
-  font: 500 16px/1.5 var(--fontFamily);
-}
-
 .mg-tell-hint {
   color: var(--colorInkSecondary);
   font: 500 13.5px/1.45 var(--fontFamily);
@@ -1983,6 +1976,23 @@
 
 .mg-tell-credits {
   font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-tell-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-tell-wait.is-held {
+  color: var(--colorAttentionText);
+}
+
+.mg-tell-wait > svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 .mg-tell-cost {

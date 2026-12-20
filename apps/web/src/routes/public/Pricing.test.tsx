@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 
 import { PLAN_FEATURE_ORDER } from '../../planFeatures.ts';
 import { cssRule, mediaBlock, stylesheet } from '../../test-styles.ts';
@@ -26,7 +27,7 @@ function pricing(country: string, over: Record<string, unknown> = {}) {
     currency: gb ? 'GBP' : 'USD',
     tax: gb ? { name: 'vat', shown: 'included' } : { name: 'sales_tax', shown: 'plus' },
     features: ['seating', 'budget'],
-    offer: { discountBasisPoints: 4000, months: 12, lastStart: '2027-03-31' },
+    offer: { discountBasisPoints: 4000, months: 12, lastStart: '2027-05-16' },
     plans: [
       {
         plan: 'free',
@@ -85,6 +86,17 @@ function answering(answer: (country: string) => unknown) {
   });
 }
 
+function loadingPrices() {
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const url = new URL(String(input), 'http://api.test');
+    if (url.pathname === '/api/pricing/offer') {
+      return Promise.resolve(new Response(JSON.stringify({ offer: pricing('').offer })));
+    }
+
+    return new Promise(() => {});
+  });
+}
+
 function open(languages: readonly string[]) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages);
   vi.spyOn(navigator, 'language', 'get').mockReturnValue(languages[0] ?? 'en');
@@ -109,6 +121,10 @@ function featureCells(): string[][] {
     [...cell.querySelectorAll('.pr-mark')].map((mark) => mark.textContent ?? ''),
   );
 }
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 31) });
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -142,9 +158,9 @@ describe('Pricing (sc-131639)', () => {
       expect(
         within(plan(name)).getByRole('link', { name: 'Get started' }).getAttribute('href'),
       ).toBe('/register');
-      expect(within(plan(name)).queryByText(/Founding offer/u)).toBeNull();
+      expect(within(plan(name)).queryByText(/Introductory offer/u)).toBeNull();
     }
-    expect(within(plan('Enterprise')).getByText(/Founding offer/u)).toBeDefined();
+    expect(within(plan('Enterprise')).getByText(/Introductory offer/u)).toBeDefined();
   });
 
   it('shows Enterprise with VAT, the tax line and the founding offer in the United Kingdom', async () => {
@@ -153,17 +169,19 @@ describe('Pricing (sc-131639)', () => {
 
     const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
 
-    expect(String(asked.mock.calls[0]?.[0])).toContain('/api/pricing?country=GB');
+    expect(
+      asked.mock.calls.some(([input]) => String(input).includes('/api/pricing?country=GB')),
+    ).toBe(true);
     expect(enterprise.textContent).toContain('£238.80 a month');
     expect(enterprise.textContent).toContain('or £2,388 a year');
     expect(enterprise.textContent).toContain('Sold by contract');
     expect(enterprise.textContent).toContain('Prices include VAT.');
-    expect(enterprise.textContent).toContain('Founding offer: 40% off');
+    expect(enterprise.textContent).toContain('Introductory offer: 40% off');
     expect(enterprise.textContent).toContain('£143.28 a month');
     expect(enterprise.textContent).toContain('or £1,432.80 a year');
-    expect(enterprise.textContent).toContain('starts on or before 31 March 2027.');
+    expect(enterprise.textContent).toContain('starts on or before 16 May 2027.');
     expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
-      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20founding%20offer%2C%20United%20Kingdom',
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20Kingdom',
     );
     expect(enterprise.textContent).toContain('support@soirely.com');
     expect(within(enterprise).getByText('Unlimited')).toBeDefined();
@@ -179,6 +197,38 @@ describe('Pricing (sc-131639)', () => {
     expect(valueOf(within(free).getByText('Seating'))).toBe('Included');
   });
 
+  it.each([
+    ['en', 'en-GB', 'Introductory offer', '16 May 2027', 'After'],
+    ['es', 'es-ES', 'Oferta de lanzamiento', '16 de mayo de 2027', 'Después'],
+    ['fr', 'fr-FR', 'Offre de lancement', '16 mai 2027', 'Après'],
+    ['pt', 'pt-PT', 'Oferta de lançamento', '16 de maio de 2027', 'Depois'],
+  ])(
+    'renders the introductory price and terms in %s',
+    async (lang, browser, heading, date, after) => {
+      await i18next.changeLanguage(lang);
+      try {
+        answering((country) => pricing(country, { currency: 'GBP' }));
+        open([browser]);
+
+        const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+        const block = enterprise.querySelector('.pr-offer');
+        expect(block?.textContent).toContain(heading);
+        expect(block?.textContent).toContain('40');
+        expect(block?.textContent).toContain('12');
+        expect(block?.textContent).toContain(date);
+        expect(block?.querySelector('.pr-offer-after')?.textContent).toContain(after);
+        expect(block?.querySelector('.pr-offer-after')?.querySelectorAll('.pr-whole')).toHaveLength(
+          3,
+        );
+        expect(block?.textContent).not.toMatch(/pricing\.|\{\{/u);
+      } finally {
+        await act(async () => {
+          await i18next.changeLanguage('en');
+        });
+      }
+    },
+  );
+
   it('shows the price before sales tax with no tax line, and the founding offer, in the United States (sc-158854)', async () => {
     answering((country) => pricing(country));
     open(['en']);
@@ -188,10 +238,10 @@ describe('Pricing (sc-131639)', () => {
     expect(enterprise.textContent).toContain('$249 plus sales tax a month');
     expect(enterprise.textContent).toContain('or $2,490 plus sales tax a year');
     expect(enterprise.textContent).not.toContain('Prices include');
-    expect(enterprise.textContent).toContain('Founding offer: 40% off');
+    expect(enterprise.textContent).toContain('Introductory offer: 40% off');
     expect(enterprise.textContent).toContain('$149.40');
     expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
-      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20founding%20offer%2C%20United%20States',
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20States',
     );
     expect(plan('Free').textContent).toContain('$0 a month');
   });
@@ -244,7 +294,7 @@ describe('Pricing (sc-131639)', () => {
     fireEvent.click(field);
     fireEvent.click(screen.getByRole('option', { name: 'United Kingdom' }));
     expect(screen.getByRole('status').textContent).toBe('Loading the plans…');
-    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledTimes(2);
 
     await act(async () => {
       answer(
@@ -693,7 +743,7 @@ describe('Pricing (sc-131639)', () => {
 
     expect(enterprise.textContent).toContain('Soirely’s plans are not sold in Russia.');
     expect(within(enterprise).queryByRole('link')).toBeNull();
-    expect(enterprise.textContent).not.toContain('Founding offer');
+    expect(enterprise.textContent).not.toContain('Introductory offer');
     expect(enterprise.textContent).not.toContain('Prices include');
     expect(enterprise.textContent).toContain('Live events');
   });
@@ -711,12 +761,13 @@ describe('Pricing (sc-131639)', () => {
     const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
 
     expect(enterprise.textContent).toContain('Sold by contract');
-    expect(enterprise.textContent).toContain('Founding offer: 40% off');
+    expect(within(enterprise).getByText('Introductory offer')).toBeDefined();
+    expect(enterprise.textContent).not.toContain('40%');
     expect(enterprise.textContent).not.toContain('£');
     expect(enterprise.textContent).not.toContain('Prices include');
     expect(
       within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href'),
-    ).toContain('founding%20offer');
+    ).toContain('introductory%20offer');
   });
 
   it('says the plans did not load when the prices fail', async () => {
@@ -729,6 +780,82 @@ describe('Pricing (sc-131639)', () => {
     expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
   });
 
+  it.each([
+    [
+      { month: 23880, year: null },
+      { month: 14328, year: null },
+      '£143.28 a month',
+      '£238.80 a month',
+    ],
+    [
+      { month: null, year: 238800 },
+      { month: null, year: 143280 },
+      '£1,432.80 a year',
+      '£2,388 a year',
+    ],
+    [null, null, null, null],
+  ])(
+    'shows only matching VAT-inclusive periods for GB Enterprise (%j)',
+    async (price, foundingPrice, intro, standard) => {
+      answering((country) =>
+        pricing(country, {
+          tax: { name: 'vat', shown: 'plus' },
+          plans: pricing(country).plans.map((one) =>
+            one.plan === 'enterprise' ? { ...one, price, foundingPrice } : one,
+          ),
+        }),
+      );
+      open(['en-GB']);
+
+      const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+      expect(within(enterprise).getByText('Introductory offer')).toBeDefined();
+      expect(enterprise.textContent).not.toContain('40%');
+      expect(enterprise.textContent).not.toContain('plus VAT');
+      if (intro != null) {
+        expect(enterprise.textContent).toContain(intro);
+        expect(enterprise.textContent).toContain(
+          `After 16 May 2027, new contracts are ${standard}.`,
+        );
+        expect(enterprise.textContent).toContain('Prices include VAT.');
+      } else {
+        expect(enterprise.textContent).not.toContain('£');
+        expect(enterprise.textContent).not.toContain('Prices include VAT.');
+      }
+      expect(within(enterprise).getByRole('link', { name: 'Talk to us' })).toBeDefined();
+    },
+  );
+
+  it('shows the regular Enterprise card when the cutoff is unset', async () => {
+    answering((country) => pricing(country, { offer: null }));
+    open(['en-GB']);
+
+    const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+    expect(enterprise.querySelector('.pr-offer')).toBeNull();
+    expect(enterprise.textContent).toContain('£238.80 a month');
+    expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20United%20Kingdom',
+    );
+  });
+
+  it('expires the offer and updates the subject on an open page at UTC midnight', async () => {
+    vi.setSystemTime(new Date('2027-05-16T23:59:59Z'));
+    answering((country) => pricing(country));
+    open(['en-GB']);
+
+    const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+    expect(enterprise.querySelector('.pr-offer')).not.toBeNull();
+    act(() => {
+      vi.setSystemTime(new Date('2027-05-17T00:00:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(enterprise.querySelector('.pr-offer')).toBeNull();
+    expect(enterprise.textContent).toContain('£238.80 a month');
+    expect(
+      within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href'),
+    ).not.toContain('introductory');
+  });
+
   it('draws each loading plan with the lines and rows the country will show, so nothing moves when they arrive', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 7) });
     const shape = (plans: Element[]) =>
@@ -738,8 +865,9 @@ describe('Pricing (sc-131639)', () => {
         talk: one.querySelector('.pr-talk') != null,
         rows: [...one.querySelectorAll('.pr-row dt')].map((dt) => dt.textContent),
       }));
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    loadingPrices();
     const loading = open(['en-GB']);
+    await act(async () => {});
     const before = shape([...document.querySelectorAll('.pr-plan-loading')]);
     loading.unmount();
     vi.restoreAllMocks();
@@ -786,9 +914,10 @@ describe('Pricing (sc-131639)', () => {
     }
   });
 
-  it('draws no tax line, and the offer, on a loading Enterprise in the United States (sc-158854)', () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+  it('draws no tax line, and the offer, on a loading Enterprise in the United States (sc-158854)', async () => {
+    loadingPrices();
     open(['en-US']);
+    await act(async () => {});
 
     const enterprise = document.querySelector('.pr-plan-enterprise.pr-plan-loading');
     expect(enterprise?.querySelector('.pr-tax')).toBeNull();
@@ -857,7 +986,11 @@ describe('The front page (sc-131639)', () => {
   it('has a Pricing link beside Sign in that opens /pricing', () => {
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
 
-    expect(screen.getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe('/pricing');
+    expect(
+      within(screen.getByRole('banner'))
+        .getByRole('link', { name: 'Pricing' })
+        .getAttribute('href'),
+    ).toBe('/pricing');
   });
 });
 

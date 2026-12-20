@@ -68,6 +68,7 @@ import {
 import { QuestionsOnly } from './QuestionsOnly.tsx';
 import { RunCardView, RunChips, RunUndoToast } from './RunningOrderCard.tsx';
 import { SeatCardView, SeatInstead, SeatOffer } from './SeatCard.tsx';
+import { latestSeatCard } from './useSeatProposal.ts';
 
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
@@ -217,11 +218,13 @@ function TurnView({
   assistant,
   again,
   settle,
+  proposalRef,
 }: {
   turn: AssistantTurn;
   assistant: EventAssistantShared;
   again: null | { onPress: () => void; held: boolean; offline: boolean };
   settle: SettleOn | null;
+  proposalRef: Ref<ViewInstance> | undefined;
 }) {
   const { t } = useTranslation();
   const draft = turn.message;
@@ -256,6 +259,7 @@ function TurnView({
         {cost != null && turn.end == null && <CostAnswer cost={cost} />}
         {seats != null && (
           <SeatCardView
+            ref={proposalRef}
             card={seats}
             plan={assistant.seats.plan}
             off={assistant.seats.off}
@@ -365,6 +369,7 @@ export function AssistantBody({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const scroll = useRef<ScrollViewInstance>(null);
+  const proposal = useRef<ViewInstance>(null);
   const acted = useRef<{
     line: RefObject<HostInstance | null>;
     foot: RefObject<HostInstance | null>;
@@ -458,16 +463,36 @@ export function AssistantBody({
       : null;
 
   const { toCard, atCard } = assistant.seats;
+  const reviewedCard = toCard ? latestSeatCard(turns) : null;
+  const scrollToProposal = useEffectEvent(() => {
+    const scroller = scroll.current;
+    const content = scroller?.getInnerViewRef();
+    const card = proposal.current;
+    if (scroller == null || content == null || card == null || inSight.current === 0) {
+      atCard();
+      return;
+    }
+    card.measureLayout(
+      content,
+      (_x, y, _width, height) => {
+        if (scroll.current === scroller && proposal.current === card) {
+          scroller.scrollTo({
+            y: bottomScrollOffset(y + height, inSight.current),
+            animated: false,
+          });
+        }
+        atCard();
+      },
+      atCard,
+    );
+  });
+
   useEffect(() => {
     if (!toCard) return undefined;
-    const later = setTimeout(
-      () => scroll.current?.scrollToEnd({ animated: false }),
-      FOCUS_AFTER_MS,
-    );
-    atCard();
+    const later = setTimeout(() => scrollToProposal(), FOCUS_AFTER_MS);
 
     return () => clearTimeout(later);
-  }, [toCard, atCard]);
+  }, [toCard]);
 
   const stop = () => {
     stopHeld.current = false;
@@ -654,6 +679,7 @@ export function AssistantBody({
             turn={turn}
             assistant={assistant}
             settle={settle}
+            proposalRef={turn.seats === reviewedCard ? proposal : undefined}
             again={
               againAt(turns, at, talk.pending, talk.full)
                 ? {

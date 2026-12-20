@@ -197,7 +197,7 @@ final readonly class ChangeNoticeWording
     }
 
     /** @param list<ChangeLine> $lines */
-    private function newAddress(array $lines): ?string
+    public function newAddress(array $lines): ?string
     {
         foreach ($lines as $line) {
             $is = $line->is;

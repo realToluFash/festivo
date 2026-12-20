@@ -105,13 +105,19 @@ missing, in one comment, and stop.
 **Work outside the repository.** Each job has a folder of its own under
 `~/.config/soirely/studio/sc-N/`: `src/` for what you write, `out/` for what you render.
 Nothing is committed, so nothing rendered ever reaches git.
+A brief's files are on its story: `sq studio attachments sc-N` lists them, and
+`--get all --to <job folder>/brief` saves them.
 
 **A still is a web page, rendered.** Write one self-contained HTML file per asset family:
 the brand's CSS variables copied in from the token files, the marks inline as SVG, the type
 loaded from the product's own font files, and one `<section>` per size, sized in CSS pixels
 to the export. Render each with the machine's headless Chrome
 (`--headless --screenshot --window-size=W,H --force-device-scale-factor=2`), then check the
-PNG's size is what the platform asks.
+PNG's size is what the platform asks. On Codex on a Mac, Chrome does not start inside the
+sandbox: run `studio-chrome start`, connect to `http://127.0.0.1:18790` over the DevTools
+protocol (Playwright's `chromium.connectOverCDP`), take each screenshot through it and save it
+from your script, and `studio-chrome stop` when the job is done. That Chrome may write only
+inside its own profile, so a Chrome download never reaches your job folder.
 
 **A screen in an asset is the real screen.** Take it from the web's design demo
 (`apps/web/src/demo/`, the `/demo/…` routes), served by the web client's dev server from

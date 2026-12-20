@@ -5430,6 +5430,10 @@
     "askLimited": "Envoi impossible. Réessayez à {{time}}.",
     "askNotSent": "Envoi impossible. Réessayez dans un instant."
   },
+  "jobs": {
+    "range": "{{start}} à {{end}}",
+    "moment": "{{day}}, {{time}}"
+  },
   "staffRoster": {
     "roster": "Liste du personnel",
     "people_one": "{{count, number}} personne",
@@ -5448,6 +5452,7 @@
     "shift": "{{start}} à {{end}}",
     "more": "{{shift}} et {{count, number}} de plus",
     "rowLabel": "{{name}}. {{line}}. {{status}}",
+    "rowBriefingStatuses": "Link: {{link}}. Briefing: {{briefing}}",
     "cantMakeIt": "Ne pourra pas venir",
     "cantMakeItName": "{{name}}, ne pourra pas venir",
     "cantMakeItLine": "Ne pourra pas assurer son service ({{job}}, {{start}} à {{end}})."
@@ -5835,6 +5840,9 @@
     "followLine_one": "Un message de suivi part vers le même invité ({{count, number}}), sous le premier message de sa page.",
     "followLine_other": "Un message de suivi part vers les mêmes {{count, number}} invités, sous le premier message de leur page.",
     "followLine_many": "Un message de suivi part vers les mêmes {{count, number}} d’invités, sous le premier message de leur page.",
+    "overviewLoading": "Chargement des messages…",
+    "overviewFailed": "Les messages ne se sont pas chargés.",
+    "overviewRefreshFailed": "Les messages n’ont pas été actualisés.",
     "loading": "Chargement des messages…",
     "loadFailed": "Les messages ne se sont pas chargés.",
     "tryAgain": "Réessayer",
@@ -7209,6 +7217,7 @@
       "other": "Autre"
     },
     "form": {
+      "leaveBody": "Ce que vous avez saisi pour cette demande sera perdu.",
       "editEnquiry": "Modifier la demande",
       "saveEnquiry": "Enregistrer la demande",
       "saveChanges": "Enregistrer",
@@ -7975,6 +7984,7 @@
     "whoPaused": "Les personnes prévenues de la pause.",
     "whoTables": "Les invités qui viennent et ont une table.",
     "whoMenu": "Les invités qui doivent refaire un choix.",
+    "emailAddsAddress": "L’e-mail indique la nouvelle adresse avec le lien « Voir sur une carte ».",
     "ownTable": "Sous le message, chaque invité voit sa table.",
     "sentBy": "Canaux d’envoi",
     "balanceAfter_one": "Solde après envoi : {{count, number}} crédit.",

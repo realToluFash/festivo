@@ -6,6 +6,7 @@ export type TalkLanguage = 'en' | 'fr';
 export type TalkHistory = 'short' | 'long';
 export type TalkArrangement = 'auto' | 'whole' | 'pinned';
 export type TalkDraft = 'none' | 'long';
+export type TalkSender = 'guest' | 'unmatched';
 
 export const TALK_LANGUAGES: readonly { key: TalkLanguage; label: string }[] = [
   { key: 'en', label: 'English' },
@@ -33,7 +34,13 @@ function oneOf<Key extends string>(
 
 export const TALK_DRAFTS: readonly { key: TalkDraft }[] = [{ key: 'none' }, { key: 'long' }];
 
+export const TALK_SENDERS: readonly { key: TalkSender }[] = [
+  { key: 'guest' },
+  { key: 'unmatched' },
+];
+
 export const talkDraftOf = (raw?: string) => oneOf(TALK_DRAFTS, raw, 'none');
+export const talkSenderOf = (raw?: string) => oneOf(TALK_SENDERS, raw, 'guest');
 export const talkLanguageOf = (raw?: string) => oneOf(TALK_LANGUAGES, raw, 'en');
 export const talkHistoryOf = (raw?: string) => oneOf(TALK_HISTORIES, raw, 'short');
 export const talkArrangementOf = (raw?: string) => oneOf(TALK_ARRANGEMENTS, raw, 'auto');
@@ -52,7 +59,7 @@ export function wholeScroll(
 
 export type TalkEntry =
   | { id: string; kind: 'day'; words: string }
-  | { id: string; kind: 'theirs'; text: string; at: string }
+  | { id: string; kind: 'theirs'; text: string; at: string; where?: 'sms' | 'email' }
   | { id: string; kind: 'answer'; text: string; sentBy: string; at: string }
   | {
       id: string;
@@ -211,3 +218,49 @@ export const LONG_DRAFT: Record<TalkLanguage, string> = {
     'Votre sœur figure sur la liste à votre nom : il lui suffit de le donner à l’entrée.',
   ].join('\n\n'),
 };
+
+/** sc-195818's sender: an email address no guest has, long enough to wrap at every text size. */
+export const UNMATCHED_ADDRESS = 'olufunmilayo.adebayo-richardson.family@example.com';
+
+const UNMATCHED_QUESTION: Record<TalkLanguage, string> = {
+  en: 'Hello, this is Funmi’s aunt writing from my husband’s email. Is the start time still 18:30?',
+  fr: 'Bonjour, c’est la tante de Funmi, j’écris depuis l’adresse de mon mari. Le début est-il toujours à 18:30 ?',
+};
+
+/** The unmatched sender's conversation: today, and the one email Soirely could not match (sc-3976). */
+export function unmatchedEntries(language: TalkLanguage): readonly TalkEntry[] {
+  return [
+    { id: 'day.today', kind: 'day', words: DAYS[language].today },
+    {
+      id: 'theirs.unmatched',
+      kind: 'theirs',
+      text: UNMATCHED_QUESTION[language],
+      at: '18:04',
+      where: 'email',
+    },
+  ];
+}
+
+/** The guests Who is this? offers for the unmatched sender: the listed guests, each with the email address the picker shows under the name. */
+export function pickableGuests(): readonly { id: string; name: string; email: string }[] {
+  return TALK_GUESTS.map((name, index) => ({
+    id: `guest.${index}`,
+    name,
+    email: `${name
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/ /gu, '.')}@example.com`,
+  }));
+}
+
+/** Who is this?'s search: a guest whose name holds the typed words, accents and case aside. */
+export function guestsFound<Guest extends { name: string }>(
+  guests: readonly Guest[],
+  typed: string,
+): readonly Guest[] {
+  const fold = (words: string) => words.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const wanted = fold(typed.trim());
+
+  return guests.filter((guest) => fold(guest.name).includes(wanted));
+}

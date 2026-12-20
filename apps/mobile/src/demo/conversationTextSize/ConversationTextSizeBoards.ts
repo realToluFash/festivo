@@ -4,7 +4,7 @@ export interface ConversationTextSizeBoard {
   href: string;
 }
 
-/** sc-191235's and sc-193359's states: a guest's conversation at the phone's own text size. Set the system text size first (iOS accessibility XXXL, Android 150% or 200%), then open each. */
+/** sc-191235's, sc-193359's and sc-195818's states: a guest's conversation at the phone's own text size. Set the system text size first (iOS accessibility XXXL, Android 150% or 200%), then open each. */
 export const CONVERSATION_TEXT_SIZE_BOARDS: readonly ConversationTextSizeBoard[] = [
   {
     title: 'English · change note',
@@ -75,5 +75,20 @@ export const CONVERSATION_TEXT_SIZE_BOARDS: readonly ConversationTextSizeBoard[]
     title: 'French · pinned, keyboard open (sc-193359)',
     what: 'The pinned default size in French, where the notice runs to more lines and leaves the field less room',
     href: '/demo/conversation-text-size?lang=fr&history=long&draft=long&focus=yes&arrangement=pinned',
+  },
+  {
+    title: 'English · sender not matched (sc-195818)',
+    what: 'An email sender no guest has, at the top of the one scroll: the long address wraps in the header and in Soirely could not match, and Choose the guest grows to fit its words, two lines at XXXL. Tap it for Who is this?, close it, and the sender is still Not matched',
+    href: '/demo/conversation-text-size?lang=en&sender=unmatched',
+  },
+  {
+    title: 'French · sender not matched (sc-195818)',
+    what: 'The same in French: Choisir un invité reads whole, wrapping rather than clipping, and opens De qui s’agit-il ?',
+    href: '/demo/conversation-text-size?lang=fr&sender=unmatched',
+  },
+  {
+    title: 'Default size · sender not matched, pinned (regression)',
+    what: 'At the default size on a phone and on iPad in both orientations: Choose the guest keeps its one line at the hero height, and opens Who is this? as a sheet on the phone and a focused screen on iPad',
+    href: '/demo/conversation-text-size?lang=en&sender=unmatched&arrangement=pinned',
   },
 ];

@@ -1039,7 +1039,7 @@ function Roster({
         </div>
       </div>
       {briefing.check}
-      {checking != null && check != null && (
+      {acts && checking != null && check != null && (
         <Dialog
           title={
             checking.entry == null

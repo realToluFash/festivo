@@ -1,14 +1,21 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { classifyLayout } from '../../layout/classify.ts';
 import { deliveriesOf } from '../changeNoteMarks/changeNoteMarksRules.ts';
 import {
+  guestsFound,
   LONG_DRAFT,
+  pickableGuests,
   talkArrangementOf,
   talkDraftOf,
   talkEntries,
   talkHistoryOf,
   talkLanguageOf,
+  talkSenderOf,
+  UNMATCHED_ADDRESS,
+  unmatchedEntries,
   wholeScroll,
 } from './conversationTextSizeRules.ts';
 
@@ -97,5 +104,49 @@ describe('LONG_DRAFT', () => {
   it('has several paragraphs in both languages, so an earlier line can be edited', () => {
     expect(LONG_DRAFT.en.split('\n\n')).toHaveLength(4);
     expect(LONG_DRAFT.fr.split('\n\n')).toHaveLength(4);
+  });
+});
+
+describe('the sender not matched (sc-195818)', () => {
+  it('opens a listed guest unless the link asks for the unmatched sender', () => {
+    expect(talkSenderOf(undefined)).toBe('guest');
+    expect(talkSenderOf('nobody')).toBe('guest');
+    expect(talkSenderOf('unmatched')).toBe('unmatched');
+  });
+
+  it('writes by email from an address long enough to wrap on an iPhone SE', () => {
+    expect(UNMATCHED_ADDRESS.length).toBeGreaterThan(40);
+    expect(unmatchedEntries('fr').at(-1)).toMatchObject({ kind: 'theirs', where: 'email' });
+  });
+
+  it('offers every listed guest, each with an email address', () => {
+    const guests = pickableGuests();
+
+    expect(guests.length).toBeGreaterThan(1);
+    expect(guests.find(({ name }) => name === 'Élodie Martin')?.email).toBe(
+      'elodie.martin@example.com',
+    );
+  });
+
+  it('finds a guest by name, accents and case aside', () => {
+    expect(guestsFound(pickableGuests(), ' elodie ').map(({ name }) => name)).toEqual([
+      'Élodie Martin',
+    ]);
+    expect(guestsFound(pickableGuests(), 'zzz')).toEqual([]);
+  });
+});
+
+describe('The conversation with the keys up on Android', () => {
+  it('measures its own view against the keys, since the shrunk window reads nothing covered', () => {
+    const screen = readFileSync(
+      new URL('./ConversationTextSizeScreen.tsx', import.meta.url),
+      'utf8',
+    );
+
+    expect(screen).toContain(
+      "useKeysCover(screenRef, useWindowOrigin(), { on: Platform.OS === 'android' })",
+    );
+    expect(screen).toContain("Platform.OS === 'android' ? measured.cover : windowCover");
+    expect(screen).toContain('ref={screenRef}');
   });
 });

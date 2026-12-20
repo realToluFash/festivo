@@ -7,6 +7,8 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    env(ENTERPRISE_OFFER_LAST_START): ''
+    env(SIGNUP_SOURCE_NOTICE_PUBLISHED): '0'
     app.refresh_token_ttl: '%env(int:REFRESH_TOKEN_TTL)%'
 
 services:
@@ -49,6 +51,11 @@ services:
     # silently loses all six arguments.
     App\Domain\User\UserRegistrar:
         public: true
+
+    App\Domain\User\Registration\RegistrationAttribution:
+        arguments:
+            $providerSources: '@cache.provider_registration_sources'
+            $noticePublished: '%env(bool:SIGNUP_SOURCE_NOTICE_PUBLISHED)%'
 
     App\Domain\User\Password\PasswordResolver:
         public: true
@@ -297,6 +304,9 @@ services:
     App\Domain\Guest\Link\InvitationLinks:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Marketing\FrontPageCard:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Guest\Link\LinkCard:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
@@ -393,6 +403,10 @@ services:
 
     App\Domain\Messaging\Interfaces\NotificationPreferencesInterface: '@App\Domain\Messaging\StoredNotificationPreferences'
 
+when@prod:
+    parameters:
+        env(ENTERPRISE_OFFER_LAST_START): '2027-05-16'
+
 when@dev:
     parameters:
         env(SSO_SANDBOX_ORIGINS): ''
@@ -412,6 +426,17 @@ when@dev:
                 $sandbox: '@sso.sandbox_documents'
                 $signOnSandbox: '@App\Domain\Organisation\SingleSignOn\SignOnSandbox'
         App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Integrations\SingleSignOn\SandboxProviderDocuments'
+        # The redacted members of scripts/qa-fixtures/change-guest: Can view on Sender Picker QA, and Manage messages with it (sc-196770).
+        App\Domain\Organisation\FixtureMembershipDirectory:
+            autowire: true
+            arguments:
+                $real: '@App\Domain\Organisation\MembershipDirectory'
+                $added:
+                    19241004-0000-4000-8000-000000000001:
+                        19241001-0000-4000-8000-000000000001: [messages.manage]
+                        19241001-0000-4000-8000-000000000002: [messages.manage]
+                        19241001-0000-4000-8000-000000000003: [messages.manage]
+        App\Http\Access\Interfaces\MembershipDirectoryInterface: '@App\Domain\Organisation\FixtureMembershipDirectory'
 
 when@test:
     services:

@@ -16,7 +16,7 @@ use Lcobucci\JWT\Signer\Rsa\Sha256;
 use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 use Lcobucci\JWT\Validation\Constraint\IssuedBy;
-use Lcobucci\JWT\Validation\Constraint\LooseValidAt;
+use Lcobucci\JWT\Validation\Constraint\PermissiveValidAt;
 use Lcobucci\JWT\Validation\Constraint\PermittedFor;
 use Lcobucci\JWT\Validation\Constraint\SignedWith;
 use Lcobucci\JWT\Validation\Validator;
@@ -69,7 +69,7 @@ final readonly class OidcIdToken implements OrganisationIdTokenInterface
             new SignedWith(new Sha256(), InMemory::plainText($pem)),
             new IssuedBy($issuer),
             new PermittedFor($clientId),
-            new LooseValidAt($this->clock, new DateInterval(self::LEEWAY)),
+            new PermissiveValidAt($this->clock, new DateInterval(self::LEEWAY)),
         );
         $claims = $token->claims();
 

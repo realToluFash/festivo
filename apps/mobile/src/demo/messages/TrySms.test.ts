@@ -216,6 +216,7 @@ describe('after Send by SMS', () => {
     const rafael = personOf(run(m, { type: 'filter', filter: 'inProgress' }), 'rafael');
     expect(rafael?.lines[1]).toEqual({
       mark: 'sending',
+      waits: true,
       word: 'SMS',
       reason: 'Waiting until 09:00, their time',
     });
@@ -341,5 +342,15 @@ describe('Who it reached, reading only', () => {
       { type: 'open', open: { kind: 'reached', of: 'parking' } },
     );
     expect(people(reasons).some((person) => person.trySms === true)).toBe(false);
+  });
+});
+
+describe('a text waiting for quiet hours (reachedQuiet)', () => {
+  it('draws the clock, not the half ring of a delivery still going (qa #195696)', () => {
+    const valentina = personOf(startOf('reachedQuiet', false), 'valentina');
+    const text = valentina?.lines.find((line) => line.reason === 'Waiting until 09:00, their time');
+
+    expect(text?.waits).toBe(true);
+    expect(text?.held).toBeUndefined();
   });
 });

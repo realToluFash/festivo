@@ -333,7 +333,8 @@ export interface UntoldChanges {
 
 /** Tell {n} guests?'s figures, or `allTold` when another press or another host already told them. */
 export type ChangeNoticeCheck =
-  { allTold: true } | (GuestMessageCheck & UntoldChanges & { allTold: false });
+  | { allTold: true }
+  | (GuestMessageCheck & UntoldChanges & { allTold: false; emailAddsAddress?: boolean });
 
 export type ChangeNoticeSent = { allTold: true } | (GuestMessageSent & { allTold: false });
 

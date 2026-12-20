@@ -29,6 +29,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { asksBeforeLeaving } from '../kit/enquiryDraft.ts';
 import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { api } from '../api.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
@@ -72,6 +73,8 @@ import { useSendingWords } from './ReadOut.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Pill } from './SettingsParts.tsx';
 import { FocusedScreen, TextAction } from './Summary.tsx';
+import { enquiryLeaveAsk } from './enquiryLeaveAsk.ts';
+import { useLeaveAsk } from './useLeaveAsk.ts';
 
 /** The counter shows once a note nears its limit. */
 const NOTE_COUNTER_FROM = 4500;
@@ -157,6 +160,32 @@ export function EnquiryFormScreen({
   }, [assigns, organisation.id, editing]);
 
   const busy = status === 'saving';
+  const [leaving, setLeaving] = useState(false);
+  const leaves = useLeaveAsk(
+    open && asksBeforeLeaving(typed, editing != null),
+    () => setLeaving(true),
+    onClose,
+    busy,
+  );
+  const cancel = () => leaves.leave();
+  const ask = leaving
+    ? enquiryLeaveAsk(
+        {
+          title: t('eventEdit.leaveTitle'),
+          line: t('enquiries.form.leaveBody'),
+          keep: t('eventEdit.keepEditing'),
+          confirm: t('eventEdit.leave'),
+        },
+        () => {
+          setLeaving(false);
+          leaves.keep();
+        },
+        () => {
+          setLeaving(false);
+          leaves.discard();
+        },
+      )
+    : null;
   const sendingSaid = useSendingWords(busy ? t('enquiries.form.saving') : undefined);
   const today = enquiryToday(account?.timezone ?? null);
   const countryName = (code: string) =>
@@ -239,6 +268,7 @@ export function EnquiryFormScreen({
                 : {}),
             });
       await sendingSaid();
+      leaves.release();
       onSaved(saved);
     } catch (error) {
       const fields = apiRefusals(error);
@@ -343,7 +373,8 @@ export function EnquiryFormScreen({
       title={editing == null ? t('enquiries.newEnquiry') : t('enquiries.form.editEnquiry')}
       verb={null}
       waits={busy}
-      onCancel={onClose}
+      onCancel={cancel}
+      ask={ask}
       cancelTestID="enquiry.form.cancel"
       opener={opener}
       over={over}
@@ -410,6 +441,7 @@ export function EnquiryFormScreen({
             atAccessibilitySizes={atAccessibilitySizes}
             picker={
               <CountryPicker
+                onBackAfterPicker={editing == null && !busy ? cancel : undefined}
                 label={t('verifyPhone.countryLabel')}
                 value={typed.country}
                 onChange={(country) => change({ country }, ['phone'])}

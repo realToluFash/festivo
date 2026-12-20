@@ -20,7 +20,6 @@ import { ReadOut, readOut } from '../ReadOut.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { Text } from '../Text.tsx';
 
-/** Under the AC's ten seconds from a change made on the web, while no line to the hub is open. */
 const READ_AGAIN_MS = 5_000;
 
 const hidden = {
@@ -28,30 +27,10 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** The Staff area's Reminder the day before (sc-97614), the web's card on the same API (sc-4333), with sc-96965's cost line and shortfall warning: billing.manage reads that credits cannot be added in the app, anyone else gets Ask an owner. Read again whenever the roster changes, since who it reaches does. */
-export function ReminderCard({
-  eventId,
-  manages,
-  billing,
-  organisationId,
-  roster,
-}: {
-  eventId: string;
-  /** staff.manage. */
-  manages: boolean;
-  /** billing.manage. */
-  billing: boolean;
-  organisationId: string | null;
-  /** Changes whenever the roster does. */
-  roster: unknown;
-}) {
-  const { t } = useTranslation();
-  const phone = useLayout().kind === 'phone';
+export function useStaffReminder(eventId: string, roster: StaffEntry[] | null) {
   const [card, setCard] = useState<StaffReminder | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [notSaved, setNotSaved] = useState(false);
-  const [over, setOver] = useState(false);
   const ticket = useRef(0);
+  const shown = roster != null;
 
   const read = useCallback(() => {
     const mine = ++ticket.current;
@@ -64,49 +43,91 @@ export function ReminderCard({
   }, [eventId]);
 
   useEffect(() => {
-    read();
+    if (roster != null) read();
   }, [read, roster]);
 
-  useEffect(
-    () =>
-      followReadingAgain(
-        realtimeTopic('EventStaff', eventId),
-        () => api.staffSubscription(eventId),
-        read,
-        READ_AGAIN_MS,
-      ),
-    [eventId, read],
-  );
+  useEffect(() => {
+    if (!shown) return;
+    const stop = followReadingAgain(
+      realtimeTopic('EventStaff', eventId),
+      () => api.staffSubscription(eventId),
+      read,
+      READ_AGAIN_MS,
+    );
+    return () => {
+      stop();
+      ticket.current += 1;
+    };
+  }, [eventId, read, shown]);
 
-  if (card == null) return null;
-  const lines = reminderLines(card, dateLocale(), t);
+  async function save(before: StaffReminder, on: boolean) {
+    const result = await flipReminder(before, on, (next) => api.setStaffReminder(eventId, next));
+    if (result.kind === 'saved') {
+      ticket.current += 1;
+      setCard((latest) => (latest?.concluded != null ? latest : result.card));
+      read();
+    }
+    return result;
+  }
+
+  return { card, read, save };
+}
+
+export function ReminderCard({
+  eventId,
+  reminder,
+  finished,
+  manages,
+  billing,
+  organisationId,
+  over,
+  onRefused,
+}: {
+  eventId: string;
+  reminder: ReturnType<typeof useStaffReminder>;
+  finished: boolean;
+  manages: boolean;
+  billing: boolean;
+  organisationId: string | null;
+  over: boolean;
+  onRefused: () => void;
+}) {
+  const { t } = useTranslation();
+  const phone = useLayout().kind === 'phone';
+  const [busy, setBusy] = useState(false);
+  const [notSaved, setNotSaved] = useState(false);
+  const { card, save } = reminder;
   const way = shortfallWay(billing, organisationId);
 
   async function flip(next: boolean) {
-    if (card == null || busy) return;
-    ticket.current += 1;
+    if (card == null || finished || busy) return;
     setBusy(true);
     setNotSaved(false);
-    const result = await flipReminder(card, next, (on) => api.setStaffReminder(eventId, on));
-    setCard(result.card);
-    if (result.kind === 'over') {
-      setOver(true);
-      readOut(t('notices.alreadyOver'));
-      read();
-    } else if (result.kind === 'failed') {
+    const result = await save(card, next);
+    if (result.kind === 'over') onRefused();
+    else if (result.kind === 'failed') {
       setNotSaved(true);
       readOut(card.on ? t('notices.notSavedOn') : t('notices.notSavedOff'));
     }
     setBusy(false);
   }
 
+  const overNotice = over && (
+    <View testID="reminder.over">
+      <Notice
+        tone="quiet"
+        mark={tokens.marks.info.glyph}
+        body={t('notices.alreadyOver')}
+        announce
+      />
+    </View>
+  );
+  if (card == null) return overNotice ? <View style={styles.stack}>{overNotice}</View> : null;
+  const lines = reminderLines(card, dateLocale(), t);
+
   return (
     <View style={styles.stack}>
-      {over && (
-        <View testID="reminder.over">
-          <Notice tone="quiet" mark="info" body={t('notices.alreadyOver')} />
-        </View>
-      )}
+      {overNotice}
       <View style={styles.card} testID="reminder.card">
         <View style={styles.head}>
           <Text
@@ -117,7 +138,8 @@ export function ReminderCard({
           >
             {t('notices.card')}
           </Text>
-          {lines.kind === 'open' &&
+          {!finished &&
+            lines.kind === 'open' &&
             (manages ? (
               <OnOffSwitch
                 on={card.on}

@@ -85,6 +85,7 @@ import {
   Notice,
   ShapeTile,
   SUNK,
+  useSeatingFrameWords,
 } from './SeatingParts.tsx';
 import { type BarBox, MiniMap, RoomSurface } from './SeatingRoom.tsx';
 import { COLOURS, type Kind, OFFLINE_AT } from './SeatingSample.ts';
@@ -351,17 +352,18 @@ function ViewSwitch({ m, go }: { m: Seating; go: Go }) {
 }
 
 function PrintButton({ go }: { go: Go }) {
+  const { print } = useSeatingFrameWords();
   return (
     <Pressable
       onPress={() => go({ type: 'sheet', sheet: { kind: 'print' } })}
       style={({ pressed }) => [styles.print, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={W.print}
+      accessibilityLabel={print}
       testID="seating.print.open"
     >
       <SeatIcon name="print" size={17} ink={tokens.colorInk} />
       <Text size={14} weight="semibold" accessible={false}>
-        {W.print}
+        {print}
       </Text>
     </Pressable>
   );
