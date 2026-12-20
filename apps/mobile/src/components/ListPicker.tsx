@@ -227,7 +227,7 @@ export function ListPicker({
         {/* Keep listening while the picker slides away with the search field still mounted. */}
         <EscapeAsBack
           backBeneath
-          keysBack={onBackAfterPicker == null ? undefined : { ...back, asks: true }}
+          keysBack={onBackAfterPicker == null ? undefined : back}
           leaving={!open && !readerOn}
         >
           {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}

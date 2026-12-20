@@ -44,4 +44,19 @@ class BackBeforeKeysTest {
   fun `keeps the release of a Back it took`() {
     assertTrue(back(pressed = false, keysUp = false, asks = false, at = tap + 5 * LATE, takenToScreen = true))
   }
+
+  @Test
+  fun `delivers a held Back before the release window ends`() {
+    assertTrue(heldBackDue(at = tap, now = tap + LATE - 1))
+  }
+
+  @Test
+  fun `drops a held Back at the end of the release window`() {
+    assertFalse(heldBackDue(at = tap, now = tap + LATE))
+  }
+
+  @Test
+  fun `delivers nothing when no Back was held`() {
+    assertFalse(heldBackDue(at = NEVER, now = tap))
+  }
 }
