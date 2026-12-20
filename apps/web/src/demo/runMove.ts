@@ -329,7 +329,10 @@ export function choose(
     kind: 'changes',
     place,
     changes,
-    collisions: addedCollisions(track, reorder(applied(track, changes), id, place, track)),
+    collisions: addedCollisions(
+      track,
+      reorder(applied(track, changes), id, place, track).sort((a, b) => a.start - b.start),
+    ),
     stale,
   };
 }
