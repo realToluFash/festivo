@@ -225,6 +225,7 @@ import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
+import { OfflineBandBounds, useOfflineBandGuard } from '../OfflineBandGuard.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
@@ -647,6 +648,9 @@ export function EventMessages({
   const underTabs = useUnderTabs();
   const [pinnedHeight, setPinnedHeight] = useState(0);
   const inFront = useContext(ReadsAloud);
+  const conversationGuard = useOfflineBandGuard(offline != null, {
+    enabled: inFront && phone && open?.kind === 'message',
+  });
   const [failedId, setFailedId] = useState<string | null>(null);
   const [sent, setSent] = useState<SentDraft | null>(null);
   const waitingForOutcome = useRef(new Set<string>());
@@ -4223,7 +4227,9 @@ export function EventMessages({
             action={bulkAction}
             below={
               <>
-                <OfflineBand stale={offline} inFront={inFront} />
+                <OfflineBandBounds onBounds={conversationGuard.onBounds}>
+                  <OfflineBand stale={offline} inFront={inFront} />
+                </OfflineBandBounds>
                 {followCheck != null && (
                   <CheckToBand
                     to={audience?.to ?? t('eventMessages.toAudience', { audience: followTo })}
@@ -4244,6 +4250,7 @@ export function EventMessages({
             }
           />
           {page}
+          {conversationGuard.layer}
         </View>
       );
     else if (open.kind === 'message')
@@ -4796,6 +4803,7 @@ function NewPage({
   const stop = useMessagesStop();
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
+  const composeGuard = useOfflineBandGuard(offline != null, { enabled: inFront && phone });
   const { width, height: windowHeight } = useWindowDimensions();
   // The keys leave a phone on its side less than the composer's height, so there the whole page scrolls, To over the
   // composer. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556).
@@ -4987,7 +4995,9 @@ function NewPage({
         style={[styles.fill, { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom }]}
       >
         {bar}
-        <OfflineBand stale={offline} inFront={inFront} />
+        <OfflineBandBounds onBounds={composeGuard.onBounds}>
+          <OfflineBand stale={offline} inFront={inFront} />
+        </OfflineBandBounds>
         {preview == null && toFolded && (
           <CheckToBand
             to={t('eventMessages.toAudience', { audience: miniTo })}
@@ -4995,6 +5005,7 @@ function NewPage({
           />
         )}
         {page}
+        {composeGuard.layer}
       </View>
     ) : (
       page
