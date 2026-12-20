@@ -546,7 +546,8 @@ export function EventScreen({
             eventId={event.id}
             when={event}
             manages={event.permissions.includes('staff.manage')}
-            finished={(phase ?? event.phase) === 'finished'}
+            eventFinished={(phase ?? event.phase) === 'finished'}
+            reloadEvent={reload}
             entries={<HoursEntry event={event} />}
             tell={(words) => setToast(words == null ? null : { eventId, area, words })}
           />

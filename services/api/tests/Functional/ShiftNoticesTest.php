@@ -28,9 +28,11 @@ use App\Entity\User;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\PushTargetKind;
+use App\Enum\RealtimeTopic;
 use App\Enum\WhatsAppConsentHow;
 use App\Repository\StaffLinkTokenRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\Messaging\RecordingPushSender;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -544,6 +546,25 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->at('2027-03-07T01:30:00Z');
 
         self::assertSame([], $this->pushes());
+    }
+
+    #[Test]
+    public function endPublishesThePrivateRosterEvenWhenNobodyHasBeenBriefed(): void
+    {
+        $this->live();
+        self::mockTime(new DateTimeImmutable('2027-03-06T16:00:00Z'));
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $topic = RealtimeTopic::EventStaff->for($this->eventId);
+        $update = $hub->lastOn($topic) ?? self::fail('End did not publish the roster');
+        self::assertTrue($update->isPrivate());
+        $roster = $this->as($this->owner, 'GET', $this->path(''));
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($roster, Json\decode($update->getData()));
     }
 
     #[Test]
