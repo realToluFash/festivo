@@ -1,0 +1,45 @@
+# sc-138190 (qa3, r9): finished_refused. The Staff area opened while the event runs, the event ended elsewhere, then Send again.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.card'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'staff\.briefing\..*\.again'
+    direction: DOWN
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r9-refused-1-before
+- runScript:
+    file: qa3-sc138190-r9-end-js.js
+    env:
+      API: ${API}
+      EVENT: ${EVENT}
+      TOKEN: ${TOKEN}
+      ORIGIN: ${ORIGIN}
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r9-refused-2-ended-unseen
+- tapOn:
+    id: 'staff\.briefing\..*\.again'
+    index: 0
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r9-refused-3-after-tap
+- extendedWaitUntil:
+    visible:
+      text: '{{t:eventEnd.alreadyOver}}'
+    timeout: 15000
+- takeScreenshot: r9-refused-4-over
