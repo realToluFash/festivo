@@ -1,0 +1,17 @@
+# sc-195818: Choose the guest in ${SENDER_ID}'s conversation on ${EV} is named by its whole label, matched exactly against the element's accessibility label. ${SHOT} names the screenshot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=sender:${SENDER_ID}
+- scrollUntilVisible:
+    element:
+      id: messages.chooseGuest
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.chooseGuest
+    text: '{{t:eventMessages.chooseGuest}}'
+- takeScreenshot: ${SHOT}-s195818-named

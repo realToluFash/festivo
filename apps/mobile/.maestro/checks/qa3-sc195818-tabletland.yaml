@@ -1,0 +1,30 @@
+# sc-195818: as qa3-sc195818-tablet, with the tablet on its side. ${SHOT} names the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=sender:${SENDER_ID}
+- extendedWaitUntil:
+    visible:
+      id: messages.chooseGuest
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-s195818-tabletland-conversation
+- tapOn:
+    id: messages.chooseGuest
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.match.search
+    timeout: 15000
+- takeScreenshot: ${SHOT}-s195818-tabletland-picker
+- tapOn: '{{t:eventMessages.cancel}}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.chooseGuest
+    timeout: 10000
+- takeScreenshot: ${SHOT}-s195818-tabletland-closed
+- setOrientation: PORTRAIT

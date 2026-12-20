@@ -1,0 +1,56 @@
+# sc-195818: from ${EV}'s Messages, Needs you, open the unmatched sender ${SENDER} (a regex on the row), shoot its top, scroll to Choose the guest, open Who is this?, dismiss it and shoot the conversation again. ${SHOT} names the screenshots; ${WHO} is the picker's title regex.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '{{t:eventNav.messages}}'
+    timeout: 45000
+- scrollUntilVisible:
+    element: '${SENDER}'
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${SENDER}'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-s195818-list
+- tapOn: '${SENDER}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.chooseGuest
+    timeout: 20000
+- takeScreenshot: ${SHOT}-s195818-landing
+- scrollUntilVisible:
+    element:
+      id: messages.conversation.back
+    direction: UP
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.conversation.back
+    timeout: 5000
+- takeScreenshot: ${SHOT}-s195818-top
+- scrollUntilVisible:
+    element:
+      id: messages.chooseGuest
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.chooseGuest
+    timeout: 10000
+- takeScreenshot: ${SHOT}-s195818-action
+- tapOn:
+    id: messages.chooseGuest
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${WHO}'
+    timeout: 15000
+- takeScreenshot: ${SHOT}-s195818-picker

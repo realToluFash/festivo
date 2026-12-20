@@ -1,0 +1,36 @@
+# sc-195818 regression (sc-191235): from ${EV}'s Messages, open the guest ${GUEST_ID}'s matched conversation, then return to Messages with its back button. ${SHOT} names the screenshots.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '{{t:eventNav.messages}}'
+    timeout: 45000
+- extendedWaitUntil:
+    visible:
+      id: messages.row.guest:${GUEST_ID}
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.row.guest:${GUEST_ID}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.conversation.back
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '${MESSAGE}'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-s195818-guest-open
+- tapOn:
+    id: messages.conversation.back
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: messages.conversation.back
+    timeout: 10000
+- extendedWaitUntil:
+    visible: '{{t:eventNav.messages}}'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-s195818-guest-back

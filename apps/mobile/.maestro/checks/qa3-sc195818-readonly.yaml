@@ -1,0 +1,17 @@
+# sc-195818 regression: a read-only Messages session opens ${SENDER_ID}'s conversation on ${EV} and sees no Choose the guest. ${SHOT} names the screenshot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=sender:${SENDER_ID}
+- extendedWaitUntil:
+    visible:
+      id: messages.conversation.back
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.notMatched}}'
+    timeout: 10000
+- assertNotVisible:
+    id: messages.chooseGuest
+- takeScreenshot: ${SHOT}-s195818-readonly

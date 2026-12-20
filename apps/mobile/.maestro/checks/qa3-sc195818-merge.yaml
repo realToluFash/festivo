@@ -1,0 +1,40 @@
+# sc-195818: in ${SENDER_ID}'s conversation on ${EV}, Choose the guest, pick ${GUEST} and confirm; the messages land in ${GUEST}'s conversation. ${SHOT} names the screenshots.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=sender:${SENDER_ID}
+- scrollUntilVisible:
+    element:
+      id: messages.chooseGuest
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.chooseGuest
+    timeout: 5000
+- takeScreenshot: ${SHOT}-s195818-default
+- tapOn:
+    id: messages.chooseGuest
+- extendedWaitUntil:
+    visible: '.*${GUEST}.*'
+    timeout: 15000
+- takeScreenshot: ${SHOT}-s195818-default-picker
+- tapOn: '.*${GUEST}.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '(This is|Es|C’est|É) ${GUEST}'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-s195818-default-picked
+- tapOn: '(This is|Es|C’est|É) ${GUEST}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: messages.chooseGuest
+    timeout: 15000
+- extendedWaitUntil:
+    visible: '.*${MESSAGE}.*'
+    timeout: 15000
+- takeScreenshot: ${SHOT}-s195818-default-merged

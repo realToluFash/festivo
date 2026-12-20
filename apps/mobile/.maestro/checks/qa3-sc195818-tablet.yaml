@@ -1,0 +1,20 @@
+# sc-195818: on a tablet, ${SENDER_ID}'s conversation on ${EV}: Choose the guest opens Who is this? as the focused screen. ${SHOT} names the screenshots.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=sender:${SENDER_ID}
+- extendedWaitUntil:
+    visible:
+      id: messages.chooseGuest
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-s195818-tablet-conversation
+- tapOn:
+    id: messages.chooseGuest
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.match.search
+    timeout: 15000
+- takeScreenshot: ${SHOT}-s195818-tablet-picker
