@@ -37,6 +37,8 @@ import { StaffContract } from './StaffContract.tsx';
 import { SupportBilling } from './SupportBilling.tsx';
 import { UsageWarning } from './UsageWarning.tsx';
 import { USAGE_WARNING_PAGES } from './usageWarning.ts';
+import { CoverChoice } from './CoverChoice.tsx';
+import { COVER_STATES, coverHref } from './coverChoice.ts';
 import { LimitReached } from './LimitReached.tsx';
 import { ReadOnly } from './ReadOnly.tsx';
 import { LIMIT_PAGES } from './limitReached.ts';
@@ -240,18 +242,21 @@ import { VendorsMoved } from './Vendors.tsx';
 import { VENDORS_PAGES } from './vendors.ts';
 import { WaysInBoard } from './WaysIn.tsx';
 import {
+  backIn,
+  emailLineOnLeave,
+  fieldLines,
   type FieldLines,
   GET_BACK_IN_PAGES,
+  lineAfterTyping,
   LOCK_MS,
   NEW_ACCOUNT_PAGES,
-  SAMPLE,
-  TWO_FACTOR_PAGES,
-  WAYS_IN_PAGES,
-  backIn,
-  fieldLines,
   refuse,
+  SAMPLE,
   timeOfDay,
+  TWO_FACTOR_PAGES,
   twoFactorAt,
+  WAYS_IN_PAGES,
+  withLine,
 } from './rules.ts';
 import './demo.css';
 
@@ -462,6 +467,7 @@ export default function Demo() {
       <Route path="contract-email" element={<ContractEmail />} />
       <Route path="usage-warning" element={<UsageWarning />} />
       <Route path="limit-reached" element={<LimitReached />} />
+      <Route path="cover-choice" element={<CoverChoice />} />
       <Route path="plan-lock" element={<PlanLock />} />
       <Route path="read-only" element={<ReadOnly />} />
       <Route path="settings/payment-reminders" element={<Settings open="vendors" reminders />} />
@@ -525,6 +531,7 @@ const PAGE_IDS = [
   '37',
   '27',
   '41',
+  '190493',
 ] as const;
 
 type PageId = (typeof PAGE_IDS)[number];
@@ -1059,6 +1066,18 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={WAYS_IN_PAGES} />
         </DemoPage>
 
+        <DemoPage id="190493" title="190493 · App presentation uplift">
+          <h3>A colour as the event’s cover (sc-190511)</h3>
+          <BoardPages
+            pages={[
+              {
+                name: 'Cover · Default, Photo or Colour',
+                states: COVER_STATES.map((one) => ({ to: coverHref(one.key), name: one.title })),
+              },
+            ]}
+          />
+        </DemoPage>
+
         <DemoPage id="41" title="41 · Marketing site">
           <h3>Pricing · desktop and a phone’s width (sc-131639)</h3>
           <BoardPages pages={PRICING_PAGES} />
@@ -1420,8 +1439,14 @@ function SignInForm({ state }: { state: string }) {
   function edited(field: keyof FieldLines): void {
     if (lines[field] == null) return;
 
-    const now = fieldLines(email.current?.value ?? '', password.current?.value ?? '');
-    setLines((was) => ({ ...was, [field]: now[field] }));
+    const typed = (field === 'email' ? email : password).current?.value ?? '';
+    setLines((was) => withLine(was, field, lineAfterTyping(was[field], typed)));
+  }
+
+  function leftEmail(): void {
+    setLines((was) =>
+      withLine(was, 'email', emailLineOnLeave(was.email, email.current?.value ?? '')),
+    );
   }
 
   function provider(): void {
@@ -1512,6 +1537,7 @@ function SignInForm({ state }: { state: string }) {
                     setAddress(event.target.value);
                     setGone(false);
                   }}
+                  onBlur={leftEmail}
                 />
                 {lines.email != null && (
                   <p className="demo-line" id="email-line">

@@ -148,8 +148,9 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toContain('followUpRecipientCount(first, messagePeople(first))');
     expect(page).toContain('follows: { id: follows, people: recipients }');
     expect(opened).toContain(
-      '<FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />',
+      'const followCount = followRecipients ?? draft?.follows?.people ?? followPeople;',
     );
+    expect(opened).toContain('<FollowLine count={followCount} />');
     expect(page).toContain('draft?.follows?.id === openId && followRecipients !== 0');
     expect(opened).toMatch(
       /kept=\{\s*followRefusal\?\.body \?\?\s*\(draft\?\.follows\?\.id === openId \? draft\.written\.message : undefined\)/u,
@@ -159,7 +160,11 @@ describe('Write a follow-up in the app (sc-129290)', () => {
 
   it('omits the Messages list mini composer behind a phone follow-up check', () => {
     expect(page).toContain('const followToFolded = phone && followCheck != null;');
-    expect(page).toContain('{!followToFolded && <View style={styles.phoneFoot}>{mini}</View>}');
+    expect(page).toMatch(
+      /\{composerInList && !followToFolded && \(\s*<View style=\{styles\.composerInList\}>\{mini\}<\/View>\s*\)\}/u,
+    );
+    expect(page).toContain('const pinsComposer = !composerInList && !followToFolded;');
+    expect(page).toMatch(/\{pinsComposer && \(\s*<View\s+style=\{\[styles\.phoneFoot,/u);
     expect(opened).toMatch(/detail=\{\s*followCheck != null\s*\? null\s*:/);
   });
 

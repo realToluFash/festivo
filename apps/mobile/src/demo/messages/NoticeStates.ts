@@ -27,6 +27,7 @@ export const NOTICE_STATES = [
   'noticeBouncing',
   'noticeSpam',
   'noticeUnsubscribed',
+  'noticeUnsubscribedSms',
   'noticeWindowClosed',
   'noticeWindowRefused',
   'noticeQuiet',
@@ -40,6 +41,8 @@ export const NOTICE_STATES = [
   'severalSenders',
   'severalSendersNoAddresses',
   'severalSendersAlike',
+  'severalSendersTimed',
+  'severalSendersAlikeUntimed',
   'readOnly',
   'noChannel',
   'noChannelNotSeen',
@@ -48,6 +51,9 @@ export const NOTICE_STATES = [
   'unnamedNoChannel',
   'unnamedRefused',
   'longName',
+  'noChannelLongName',
+  'noChannelMediumName',
+  'noChannelLongNameCrowded',
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number];
@@ -113,6 +119,8 @@ export interface NoticeCase {
   noChannel?: boolean;
   /** The answer already on their page, with the page line it reads: null for Not seen yet. */
   answered?: { seen: string | null };
+  /** The phone's conversation drawn this many points wide, a constrained layout that leaves Messages and the bar's actions no room together (sc-191337). */
+  narrow?: number;
 }
 
 export const ANSWERED_AT = '09:20';
@@ -121,10 +129,18 @@ export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const QUIET_UNTIL = '09:00';
 /** sc-173030's guest, whose name the phone's bar cut on Android (#188080). */
 export const LONG_NAME = 'Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá';
+/** qa5's narrow-phone guest, whose name wrapped under the bar and left More actions on a row of its own (#191315). */
+export const LONGER_NAME = 'Olúwadámiláre Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá Àjàyí-Bámidélé';
+/** A name too wide to centre on a phone and narrow enough to fit between Messages and More actions, which put More actions on a row of its own (PR #7704). */
+export const MEDIUM_NAME = 'Chidinma Okonkwo';
+/** Narrower than Messages, a 16 pt gap and Mark as done with More actions need, as a larger text size or display zoom leaves a phone (sc-191337). */
+export const CROWDED_WIDTH = 280;
 export const SHARED_NUMBER = '+44 7700 900412';
+export const KWAME_ADDRESS = 'kwame.mensah@gmail.com';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
 export const ALIKE_TEXT = 'Sorry, writing from my work email. Can my brother bring his son too?';
+export const SMS_TEXT = 'Running ten minutes late. Could you keep two seats near the back?';
 export const LATER_TEXT =
   'Our train gets in at 16:10. The tickets are attached, in case the shuttle can meet it. Marc';
 
@@ -138,6 +154,12 @@ const LANGUAGES: Partial<Record<GuestKey, string>> = {
 const KWAME_WHATSAPP: Turn = {
   channel: 'wa',
   asked: { where: 'wa', day: '2026-11-01' },
+};
+/** qa2's Wale (#192472): unsubscribed by email, with a number that never texted STOP. */
+const KWAME_EMAIL: Turn = {
+  channel: 'email',
+  head: KWAME_ADDRESS,
+  asked: { where: 'email' },
 };
 const LUCIA_YESTERDAY: Turn = {
   asked: { where: 'wa', day: DAYS.parking, time: '09:40' },
@@ -179,6 +201,14 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { key: 'ines', blocks: { email: 'spam' }, parking: 'spam', typed: true };
     case 'noticeUnsubscribed':
       return { key: 'ines', blocks: { email: 'unsubscribed' }, typed: true };
+    case 'noticeUnsubscribedSms':
+      return {
+        key: 'kwame',
+        turn: KWAME_EMAIL,
+        others: ['sms'],
+        blocks: { email: 'unsubscribed' },
+        typed: true,
+      };
     case 'noticeWindowClosed':
       return { key: 'lucia', turn: LUCIA_YESTERDAY, windowClosed: true, typed: true };
     case 'noticeWindowRefused':
@@ -265,6 +295,38 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         noAddresses: true,
       };
+    case 'severalSendersTimed':
+      return {
+        key: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'today' },
+          { kind: 'byHand', by: READER },
+          { kind: 'later', text: HAND_TEXT, time: '08:52', attachments: 0 },
+          { kind: 'later', text: SMS_TEXT, time: '09:14', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand', last: '08:52' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2, last: '09:14' },
+        ],
+        noAddresses: true,
+      };
+    case 'severalSendersAlikeUntimed':
+      return {
+        key: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'today' },
+          { kind: 'later', text: SMS_TEXT, time: '09:14', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'sms', why: 'shared', count: 2, last: '09:14' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
+        ],
+        noAddresses: true,
+      };
     case 'readOnly':
       return { key: 'ines', hidden: true };
     case 'noChannel':
@@ -301,7 +363,7 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         turn: {
           name: '',
           initials: '',
-          head: '+57 310 555 0142 · valentina.r@gmail.com · Spanish',
+          head: 'valentina.r@gmail.com',
         },
         others: ['email'],
         blocks: { wa: 'notAgreed' },
@@ -309,6 +371,30 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       };
     case 'longName':
       return { key: 'kwame', turn: { name: LONG_NAME, initials: 'AO' } };
+    case 'noChannelLongName':
+      return {
+        key: 'marta',
+        turn: { name: LONGER_NAME, initials: 'OA', head: '' },
+        others: [],
+        noChannel: true,
+        answered: { seen: ANSWERED_SEEN },
+      };
+    case 'noChannelMediumName':
+      return {
+        key: 'marta',
+        turn: { name: MEDIUM_NAME, initials: 'CO', head: '' },
+        others: [],
+        noChannel: true,
+        answered: { seen: ANSWERED_SEEN },
+      };
+    case 'noChannelLongNameCrowded':
+      return {
+        key: 'marta',
+        turn: { name: LONGER_NAME, initials: 'OA', head: '' },
+        others: [],
+        noChannel: true,
+        narrow: CROWDED_WIDTH,
+      };
     default:
       return null;
   }
@@ -326,6 +412,8 @@ export function readerOf(state: string | null): string | null {
       return 'Kofi Mensah';
     case 'severalSendersNoAddresses':
     case 'severalSendersAlike':
+    case 'severalSendersTimed':
+    case 'severalSendersAlikeUntimed':
       return 'Tunde Bakare';
     default:
       return null;
@@ -350,6 +438,7 @@ export function noticeStart(state: string | null): Partial<Messages> {
     ...(notice.answered == null
       ? {}
       : {
+          answered: [notice.key],
           answers: {
             [notice.key]: {
               text: ANSWERS[notice.key] ?? '',
@@ -546,7 +635,7 @@ export function noticeLineOf(
 ): string | undefined {
   const unnamed = kase.turn?.name === '';
   if (kase.noChannel === true)
-    return `${unnamed ? sayNotice.goesOnTheirPage : sayNotice.goesOnPage(name)} ${NW.noChannel}`;
+    return `${unnamed ? sayNotice.goesOnTheirPage : sayNotice.goesOnPage(name)}\n${NW.noChannel}`;
   if (unnamed) return sayNotice.answerLineNoName(channel);
 
   return undefined;
@@ -572,6 +661,8 @@ export interface MatchFeed {
   senders: readonly Sender[];
   /** Change guest on a shared number moves senders; Choose the guest matches the unknown sender. */
   moves: boolean;
+  /** One movable sender's number, under the title; absent without guests.manage (#193541). */
+  number?: string;
 }
 
 const namesOnly = (picks: readonly Choice[]) => picks.map(({ name }) => ({ name, line: '' }));
@@ -603,6 +694,7 @@ export function matchFeedOf(m: Pick<Messages, 'notice' | 'noManage' | 'open'>): 
     hinted: false,
     senders: kase.senders ?? [],
     moves: true,
+    ...(hidden || kase.shared?.number == null ? {} : { number: kase.shared.number }),
   };
 }
 
@@ -614,14 +706,30 @@ export function latestSenderOf(senders: readonly Sender[]): number {
   );
 }
 
+function alikeOf(sender: Sender, senders: readonly Sender[]): readonly Sender[] {
+  return senders.filter(
+    (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
+  );
+}
+
+/** Only a numbered sender shows its last message time: the others already differ by channel or match reason (pm, sc-192410, 18 Dec). */
+function senderLine(sender: Sender, senders: readonly Sender[]): string {
+  const channel = CHANNEL_WORD[sender.channel];
+  const line =
+    sender.why === 'byHand'
+      ? sayNotice.senderByHand(channel)
+      : sayNotice.senderShared(channel, sender.count);
+  const numbered = sender.address == null && alikeOf(sender, senders).length > 1;
+
+  return numbered && sender.last != null ? sayNotice.senderLast(line, sender.last) : line;
+}
+
 /** Without guests.manage the sender has no address to show (AC 27), so its channel names it, numbered in the conversation's order when another sender would read the same (#175588). */
 function senderTitle(sender: Sender, senders: readonly Sender[]): string {
   if (sender.address != null) return sender.address;
 
   const email = sender.channel === 'email';
-  const alike = senders.filter(
-    (one) => one.address == null && one.channel === sender.channel && one.why === sender.why,
-  );
+  const alike = alikeOf(sender, senders);
   if (alike.length < 2) return email ? sayNotice.senderEmail : sayNotice.senderNumber;
   const n = alike.indexOf(sender) + 1;
 
@@ -634,6 +742,16 @@ function moveHintOf(sender: Sender, guest: string): string {
   return sender.channel === 'email'
     ? sayNotice.moveHintEmail(guest)
     : sayNotice.moveHintNumber(guest);
+}
+
+/** A tap opens Who is this? with an empty search, as the product does; only a board state opened straight into the picker shows its drawn search. */
+export function openingSearch(feed: MatchFeed, seeded: boolean): string {
+  return seeded ? feed.first.search : '';
+}
+
+/** A board's drawn search lasts until the picker first closes; every open after that is a tap. */
+export function stillSeeded(seeded: boolean, matching: boolean): boolean {
+  return seeded && matching;
 }
 
 /** Every word Who is this? shows for a feed, the sender and guest picked: the picker renders these and nothing else. */
@@ -652,21 +770,14 @@ export function matchWords(feed: MatchFeed, sender: number, picked: string) {
 
   return {
     senders: several
-      ? feed.senders.map((one) => {
-          const channel = CHANNEL_WORD[one.channel];
-
-          return {
-            id: one.id,
-            channel: one.channel,
-            title: senderTitle(one, feed.senders),
-            line: ((line) => (one.last == null ? line : sayNotice.senderLast(line, one.last)))(
-              one.why === 'byHand'
-                ? sayNotice.senderByHand(channel)
-                : sayNotice.senderShared(channel, one.count),
-            ),
-          };
-        })
+      ? feed.senders.map((one) => ({
+          id: one.id,
+          channel: one.channel,
+          title: senderTitle(one, feed.senders),
+          line: senderLine(one, feed.senders),
+        }))
       : [],
+    number: several ? null : (feed.number ?? null),
     hint,
   };
 }

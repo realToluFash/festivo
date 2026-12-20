@@ -40,7 +40,6 @@ import {
   type Filter,
   type Guest,
   type GuestsCard,
-  type Reply,
   type Values,
   WALK_IN,
   addGuest,
@@ -56,6 +55,7 @@ import {
   ARRIVE_MS,
   type Action,
   type Arrival,
+  EVERY_REPLY,
   type Line,
   MMW,
   type ManyStart,
@@ -107,16 +107,6 @@ const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
   nobody: 'quiet',
   failed: 'held',
 };
-
-const EVERY_REPLY: ReadonlySet<Reply> = new Set<Reply>([
-  'coming',
-  'notSure',
-  'noReply',
-  'notComing',
-  'notYet',
-  'held',
-  'walkIn',
-]);
 
 const NONE: ReadonlySet<string> = new Set();
 /** Where guestsMany.css docks the bar and the line at the screen's foot. */
@@ -250,38 +240,50 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const card = guestsCardOf(event, list, 'live', CLOCKS.rest, manages);
   const revealed = useRef<Line | null>(null);
 
-  /** sc-178168 (#182972, 17 Dec): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest as the product's reveal leaves it: No guests yet and Add guest both above the docked line when they fit, and when they cannot, as in a Draft, the whole of Add guest with the heading above the window; No guests match, or the last row, with its top at the window's top. #187784: a removed state opens at the page's foot, where that removal leaves the window, and reveals from there, so QA has the placement to compare without a step. */
+  /** sc-178168 (#182972, 17 Dec): at 320, once a removal from far down leaves only the reserved room in view, the window comes to rest as the product's reveal leaves it: No guests yet and Add guest both above the docked line when they fit, and when they cannot, as in a Draft, the whole of Add guest with the heading above the window; No guests match, or the last row, with its top at the window's top. #187784: a removed state opens at the page's foot, where that removal leaves the window, and reveals from there, so QA has the placement to compare without a step. #190254: it waits for the fonts, as Portuguese's Draft guidance wraps to a third line once Instrument Sans arrives. */
   useEffect(() => {
-    if (line?.kind !== 'removed' || revealed.current === line) return;
+    if (line?.kind !== 'removed') {
+      revealed.current = null;
+      return;
+    }
+    if (revealed.current === line) return;
     revealed.current = line;
     const page = root.current;
     if (page == null || window.matchMedia?.(DOCKED).matches !== true) return;
     const dock = page.querySelector('.gm-said');
     if (dock == null) return;
-    if (line === start.line) window.scrollTo(0, document.documentElement.scrollHeight);
-    const dockTop = dock.getBoundingClientRect().top;
-    if (empty) {
-      const heading = page.querySelector('.gs-says');
-      const action = page.querySelector('.ev-card-foot .desk-step');
-      const card = heading?.closest('.gs-card');
-      if (card == null || heading == null || action == null) return;
+    const reveal = (): void => {
+      if (!dock.isConnected || revealed.current !== line) return;
+      if (line === start.line) window.scrollTo(0, document.documentElement.scrollHeight);
+      const dockTop = dock.getBoundingClientRect().top;
+      if (empty) {
+        const heading = page.querySelector('.gs-says');
+        const action = page.querySelector('.ev-card-foot .desk-step');
+        const card = heading?.closest('.gs-card');
+        if (card == null || heading == null || action == null) return;
+        window.scrollBy(
+          0,
+          emptyRevealBy(
+            card.getBoundingClientRect().bottom,
+            heading.getBoundingClientRect().top,
+            action.getBoundingClientRect().bottom,
+            dockTop,
+            REVEAL_GAP,
+          ),
+        );
+        return;
+      }
+      const shown = page.querySelectorAll('.gs-list :is(.gs-row, .gs-none)');
+      const last = shown[shown.length - 1];
+      if (last == null) return;
+      const bounds = last.getBoundingClientRect();
       window.scrollBy(
         0,
-        emptyRevealBy(
-          card.getBoundingClientRect().bottom,
-          heading.getBoundingClientRect().top,
-          action.getBoundingClientRect().bottom,
-          dockTop,
-          REVEAL_GAP,
-        ),
+        listRevealBy(bounds.top, bounds.bottom, dockTop, last.matches('.gs-none')),
       );
-      return;
-    }
-    const shown = page.querySelectorAll('.gs-list :is(.gs-row, .gs-none)');
-    const last = shown[shown.length - 1];
-    if (last == null) return;
-    const bounds = last.getBoundingClientRect();
-    window.scrollBy(0, listRevealBy(bounds.top, bounds.bottom, dockTop, last.matches('.gs-none')));
+    };
+    if (line === start.line) void (document.fonts?.ready ?? Promise.resolve()).then(reveal);
+    else reveal();
   }, [empty, line, start.line]);
 
   function focus(...keys: string[]): void {

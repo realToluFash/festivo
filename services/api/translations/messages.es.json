@@ -111,6 +111,7 @@
     "owner_claims.who_may_stop": "Solo puede detener esta solicitud alguien con el rol Administrador o la persona con el rol Propietario suspendida.",
     "access.sign_in": "Inicie sesión para continuar.",
     "access.not_found": "No se ha encontrado.",
+    "access.guest_page_writing_unavailable": "No puede enviar mensajes desde esta página.",
     "access.two_factor_overdue": "Esta organización exige la verificación en dos pasos. Actívela en Seguridad para continuar.",
     "access.provider_only_unlinked": "Esta organización solo admite el inicio de sesión con Google o Apple. Vincule una de las dos cuentas para poder hacer cambios.",
     "access.two_factor_required": "Esta organización exige la verificación en dos pasos para esto. Actívela en Seguridad.",
@@ -568,7 +569,7 @@
     "quotes.revision_unchanged": "Cambie el importe o la fecha de la cotización para revisarla. Para cambiar cualquier otra cosa, corrija la cotización.",
     "quotes.payments_already_scheduled": "Se han añadido pagos al calendario de este proveedor mientras rellenaba el formulario, así que no se ha guardado ninguno de los suyos. Revise los pagos que tiene ahora el calendario antes de añadir más.",
     "vendors.archive_refused": "{vendor} no se ha archivado, porque uno o más eventos aún tienen pagos pendientes a este proveedor.",
-    "access.plan_required": "Disponible con Enterprise. Para cambiar esto, consulte a Soirely sobre Enterprise.",
+    "access.plan_required": "Disponible con el plan {plan}.",
     "email_domains.not_listed": "Ese dominio no está en la lista.",
     "email_domains.taken": "Otra organización ya ha verificado este dominio. Si es suyo, contacte con el servicio de asistencia de Soirely.",
     "audit.export_expired": "La descarga de esta exportación ha terminado. Puede volver a exportar.",
@@ -852,5 +853,7 @@
     "billing.trial_not_free": "Solo una organización con el plan Gratuito puede iniciar una prueba.",
     "billing.trial_extended_once": "Esta prueba ya se ha prorrogado una vez.",
     "billing.trial_none": "Esta organización no tiene una prueba en curso.",
-    "validation.trial_reason_blank": "Indique un motivo."
+    "validation.trial_reason_blank": "Indique un motivo.",
+    "front_page_card.title": "Su lista de invitados, al día",
+    "front_page_card.description": "Los invitados responden en su propia página y usted se ahorra volver a escribir sus respuestas."
 }

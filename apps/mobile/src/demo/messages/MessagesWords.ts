@@ -13,6 +13,7 @@ export const W = {
   pickOneClosed: 'Pick a conversation.',
   writeToGuests: 'Write to your guests',
   onTheirPage: 'On their page',
+  onGuestPage: 'On the guest’s page',
   theirPage: 'Their page',
   notMatched: 'Not matched',
   newButton: 'New',
@@ -188,7 +189,7 @@ export const W = {
   phoneShape: 'That does not look like a phone number. Start with + and the country code.',
   undo: 'Undo',
   markedAsTold: 'Marked as told',
-  noneTold: 'Nobody is marked as told yet.',
+  noneTold: 'No notices recorded yet.',
   noneLeft: 'Nobody is left to reach.',
   noneReached: 'Nobody has been reached yet.',
   showNotReached: 'Show not reached',
@@ -301,7 +302,6 @@ export const say = {
     `Your message goes on their page. Soirely tells them it is there by ${channels}.`,
   tellNowAs: (channel: string) => `Tell them now by ${channel}`,
   seenAt: (time: string) => `Seen ${time}`,
-  you: (text: string) => `You: ${text}`,
   byAt: (name: string, time: string) => `${name} · ${time}`,
   toGroup: (group: string) => `To ${group}`,
   chip: (group: string, count: number) => `${group} · ${count}`,
@@ -344,7 +344,6 @@ export const say = {
       : `Message queued. Sending to ${count} people now.`,
   reached: (reached: number, of: number) => `Reached ${reached} of ${of}`,
   seenBy: (count: number) => `seen by ${count} on their page`,
-  seenByStart: (count: number) => `Seen by ${count} on their page`,
   resend: (count: number) => `Resend to the ${count} not reached`,
   wasAddress: (address: string, bounced: boolean) =>
     bounced ? `Was ${address}, which bounced.` : `Was ${address}.`,
@@ -362,7 +361,7 @@ export const say = {
       : `Includes ${count} guests whose delivery was not confirmed. They may already have this message.`,
   noneCanBeTold: (count: number) =>
     count === 1 ? 'They can’t be told yet' : `None of the ${count} can be told yet`,
-  markedToldLine: (who: string, when: string) => `Marked as told by ${who} at ${when}`,
+  markedToldLine: (who: string, when: string) => `Marked as told by ${who} · ${when}`,
   markedTold: (name: string) => `${name} is marked as told.`,
   unmarkedTold: (name: string) => `${name} is no longer marked as told.`,
   filterItem: (word: string, count: number) => `${word} · ${count}`,
@@ -431,7 +430,7 @@ export const say = {
   couldntMatch: (address: string) =>
     `Soirely could not match ${address} to a guest. Choose the guest to answer them.`,
   matchHint: (address: string, guest: string) =>
-    `Later emails from ${address} land on ${guest} in this event. Their own contact details don’t change.`,
+    `Future emails from ${address} will go to ${guest}’s conversation in this event. The guest’s contact details stay the same.`,
   matchedLine: (guest: string, name: string, address: string) =>
     `Matched to ${guest} by ${name}. Later emails from ${address} land here.`,
   matchedSaid: (guest: string) => `Matched to ${guest}.`,
@@ -452,7 +451,6 @@ export const say = {
   cancelledRow: (name: string, time: string) => `Cancelled by ${name} at ${time}`,
   sendAgain: (name: string) => `Send to ${name} again`,
   sentTo: (name: string) => `Sent to ${name}.`,
-  nowInvitedShort: (count: number) => `${count} now Invited`,
   inProgressCount: (count: number) => `${count} in progress`,
   andMore: (count: number) => `and ${count} more, filling in as their deliveries come back`,
   smsOff: (count: number) => `SMS is off, so ${count} more can’t be told.`,

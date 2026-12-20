@@ -27,7 +27,7 @@ import {
   waitLook,
 } from './billing.ts';
 import { type Hosted, HostedStandIn, WaitInset } from './BillingStandIns.tsx';
-import { buyerOf } from './comparePlans.ts';
+import { buyerOf, moveClockOf } from './comparePlans.ts';
 import { rowOf } from './countryRows.ts';
 import { buyerIn, providerRate } from './pricing.ts';
 import { countryOfCurrency } from './priceTier.ts';
@@ -183,6 +183,7 @@ function changeStart(
   const given = params.get('country');
   const shownRaw = params.get('shown');
   const shown = shownRaw != null && COUNTRY.test(shownRaw) ? shownRaw : null;
+  const clock = moveClockOf(params.get('zone'), params.get('renewal'));
   if (given == null || !COUNTRY.test(given)) {
     return {
       state,
@@ -190,6 +191,7 @@ function changeStart(
       buyer: buyerOf(currency, taxId),
       country: countryOfCurrency(currency),
       shown,
+      clock,
     };
   }
   const row = rowOf(given);
@@ -201,6 +203,7 @@ function changeStart(
     buyer: taxId ? { ...buyer, withTax: false } : buyer,
     country: given,
     shown,
+    clock,
   };
 }
 

@@ -2,16 +2,22 @@ import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, MessageGlyph } from '../MessageMarks.tsx';
-import { Text } from '../Text.tsx';
-import type { ComponentProps } from 'react';
+import { Text, type TextHandle } from '../Text.tsx';
+import type { ComponentProps, Ref } from 'react';
 
-export function WhatsAppTapLine({ line }: { line: string }) {
+export function WhatsAppTapLine({
+  line,
+  ref,
+}: {
+  line: string;
+  ref?: Ref<TextHandle> | undefined;
+}) {
   return (
     <View style={styles.system}>
       <View style={styles.mark}>
         <MessageGlyph name="wa" size={15} ink={tokens.colorInkSecondary} weight={2.1} />
       </View>
-      <Text size={13.5} weight="medium" wholeLines={1.45} style={styles.line}>
+      <Text ref={ref} size={13.5} weight="medium" wholeLines={1.45} style={styles.line}>
         {line}
       </Text>
     </View>

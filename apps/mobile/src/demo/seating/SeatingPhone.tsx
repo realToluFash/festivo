@@ -45,7 +45,7 @@ import {
   withoutCount,
 } from './SeatingModel.ts';
 import { Tray } from './SeatingPanel.tsx';
-import { MessageBar, SeatIcon, Segments, SUNK } from './SeatingParts.tsx';
+import { MessageBar, SeatIcon, Segments, SUNK, useSeatingFrameWords } from './SeatingParts.tsx';
 import { RoomCard } from './SeatingRoom.tsx';
 import { seatRow } from './SeatingGuest.tsx';
 import { COMING, EVENT_NAME, type Item, KWAME, OFFLINE_AT } from './SeatingSample.ts';
@@ -241,6 +241,7 @@ function OfflineBand({ changes }: { changes: boolean }) {
 
 function Body({ m, go }: { m: Seating; go: Go }) {
   const { fontScale } = useWindowDimensions();
+  const words = useSeatingFrameWords();
   if (m.load === 'loading')
     return (
       <View style={styles.page} accessible accessibilityLabel={W.loading}>
@@ -274,10 +275,10 @@ function Body({ m, go }: { m: Seating; go: Go }) {
       {m.offline && <OfflineBand changes />}
       <View style={styles.summary}>
         <Text size={15} weight="semibold" style={[styles.grow, styles.figures]}>
-          {summaryLine(m, nobodyComing(m) ? 0 : COMING)}
+          {summaryLine(m, nobodyComing(m) ? 0 : COMING, words.summary)}
         </Text>
         <TextAction
-          label={W.print}
+          label={words.print}
           onPress={() => go({ type: 'sheet', sheet: { kind: 'print' } })}
           testID="seating.print.open"
         />
@@ -330,7 +331,10 @@ export function SeatingPhone({
   const frameWord = useFrameWord();
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
+  const { fontScale } = useWindowDimensions();
+  const barInPage = atAccessibilitySizes(fontScale);
   const barRoom = useSeatBarRoom();
+  const barFoot = barInPage ? 0 : barRoom;
   const seatRefresh = useSeatRefresh();
   const [undoHeight, setUndoHeight] = useState(0);
   const undoRoom =
@@ -359,7 +363,7 @@ export function SeatingPhone({
         <>
           <Sheets m={m} go={go} />
           <Overlays m={m} go={go} />
-          {!guest && (
+          {!guest && !barInPage && (
             <SeatBar
               bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}
               side={tokens.spaceXxl}
@@ -388,7 +392,7 @@ export function SeatingPhone({
           styles.scroll,
           {
             paddingBottom:
-              foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barRoom + (barRoom > 0 ? undoRoom : 0),
+              foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barFoot + (barFoot > 0 ? undoRoom : 0),
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -399,6 +403,8 @@ export function SeatingPhone({
           <GuestPage m={m} go={go} />
         ) : (
           <>
+            {/* First, so the plan's bar never covers it at the largest text (qa3's #193609). */}
+            {seatRefresh.control}
             <View>
               <BodyTitle size={PAGE_TITLE} accessibilityRole="header" style={pageTitle}>
                 {frameWord('seating')}
@@ -408,7 +414,7 @@ export function SeatingPhone({
               </Text>
             </View>
             {seatRefresh.ownLine}
-            {seatRefresh.control}
+            {barInPage && <SeatBar inPage />}
             <Body m={m} go={go} />
           </>
         )}

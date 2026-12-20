@@ -116,9 +116,7 @@ describe('the invitation by WhatsApp, at a desk (sc-45251)', () => {
   it('opens Who it reached with Failed as its own group and Try SMS instead', SLOW, async () => {
     await messages('invitedReachedWhatsAppNoSms');
 
-    expect(
-      screen.getAllByText(/10 now Invited · 1 in progress · 1 bounced · 1 failed/u).length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^1 in progress · 1 bounced · 1 failed/u).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: 'Try SMS instead' }).length).toBe(3);
     expect(screen.getAllByText(/Has a US number/u).length).toBeGreaterThan(0);
   });

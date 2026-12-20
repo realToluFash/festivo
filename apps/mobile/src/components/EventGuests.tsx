@@ -1734,6 +1734,7 @@ const styles = StyleSheet.create({
   },
   barThick: { height: 14, borderRadius: 7, backgroundColor: tokens.colorNeutralFill },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
+  phoneList: { paddingTop: 0 },
   phoneUnderBand: { paddingTop: LIST_GAP },
   portrait: { ...LIST_EDGES.tabletPortrait, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   landscape: { ...LIST_EDGES.tabletLandscape, gap: LIST_GAP },
@@ -1753,7 +1754,8 @@ const styles = StyleSheet.create({
 });
 
 const SPACING: ListAndPageSpacing = {
-  phone: styles.phone,
+  phone: [styles.phone, styles.phoneList],
+  phonePage: styles.phone,
   tabletPortrait: styles.portrait,
   landscape: styles.landscape,
   column: styles.column,
@@ -1765,4 +1767,5 @@ const SPACING: ListAndPageSpacing = {
 const OFFLINE_SPACING: ListAndPageSpacing = {
   ...SPACING,
   phone: [styles.phone, styles.phoneUnderBand],
+  phonePage: [styles.phone, styles.phoneUnderBand],
 };

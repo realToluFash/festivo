@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { clearOfWords, pieceBounds, piecesClearOf, type Piece } from '../kit/confettiClearance.ts';
+import { BADGE_FIGURE } from '../layout/tabLabel.ts';
 
 const cover = readFileSync(join('src', 'components', 'TodayCover.tsx'), 'utf8');
 const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
@@ -36,6 +37,15 @@ describe('the phone’s tab bars (sc-71148, sc-99214)', () => {
     );
     expect(measuredAt).toMatch(/weight: 'regular' \| 'semibold' \| 'bold' = 'semibold'/u);
     expect(cover).toMatch(/size=\{size\}\s+allowFontScaling=\{false\}/u);
+  });
+});
+
+describe('the Messages tab’s badge figure at XXXL (sc-195847)', () => {
+  it('draws the full count at 12 on one line in the shared phone tab bar', () => {
+    expect(BADGE_FIGURE).toBe(12);
+    expect(cover).toMatch(
+      /<Text\s+size=\{BADGE_FIGURE\}\s+weight="bold"\s+allowFontScaling=\{false\}\s+numberOfLines=\{1\}[^>]*>\s*\{count\.count\}/u,
+    );
   });
 });
 

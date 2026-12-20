@@ -5,6 +5,14 @@ import type { Ask } from '../messages/CheckWaits.ts';
 import { W, WW, say } from '../messages/MessagesWords.ts';
 import type { RosterState } from '../staffLink/StaffRosterModel.ts';
 import { ORGANISER_LINE } from '../cantMakeIt/cantMakeItModel.ts';
+import {
+  type Dated,
+  exactlyADay,
+  fromSaturday,
+  justUnder,
+  longSpan,
+  shortSpan,
+} from '../staffLink/rosterSpans.ts';
 
 /** How S2 and S3 reach a person (Decided, 19 Oct): push when signed in with notifications allowed, else sc-3954's order, else nobody. */
 export type Reach = 'push' | 'sms' | 'whatsApp' | 'none';
@@ -312,12 +320,19 @@ export function endBySms(one: Pick<Person, 'reach' | 'mobile' | 'stopped'>): boo
   return one.reach !== 'push' && one.mobile != null && one.stopped !== true;
 }
 
+/** Each of a person's end-of-shift reminder times; a row carrying its moments (sc-197123) is read from them, not its words. */
+function remindersOf(one: Person): (number | null)[] {
+  if (one.spans != null) return one.spans.map((span) => fromSaturday(span.endsAt) + AFTER_THE_END);
+
+  return (one.shift == null ? [] : [one.shift, ...(one.more ?? [])]).map(endReminderAt);
+}
+
 /** The ceiling line's {count}: one per shift whose reminder is still to come, for each person it would reach by SMS, briefed or not. */
 export function ceilingOf(people: readonly Person[], now: number | null = null): number {
   return people
     .filter(endBySms)
-    .flatMap((one) => (one.shift == null ? [] : [one.shift, ...(one.more ?? [])]))
-    .filter((shift) => now == null || (endReminderAt(shift) ?? Infinity) > now).length;
+    .flatMap(remindersOf)
+    .filter((at) => now == null || (at ?? Infinity) > now).length;
 }
 
 export function cardOf(input: CardInput): CardView {
@@ -510,7 +525,9 @@ export function shiftPeople(): Person[] {
   }));
 }
 
-type Edit = Partial<Pick<Person, 'brief' | 'notice' | 'ended' | 'shift' | 'more' | 'cant'>>;
+type Edit = Partial<
+  Pick<Person, 'brief' | 'notice' | 'ended' | 'shift' | 'more' | 'spans' | 'cant'>
+>;
 
 function edited(edits: Record<string, Edit>, base: Person[] = shiftPeople()): Person[] {
   return base.map((one) => ({ ...one, ...edits[one.id] }));
@@ -540,27 +557,28 @@ const waiting = (was: 'read' | 'sent', changes: readonly Change[]) => ({
   notice: { kind: 'waiting' as const, at: GOES_AT, day: NOW_DAY, was, changes },
 });
 
-const SEVERAL: Record<string, Edit> = {
+/** sc-197123: each roster line as the web Roster writes it, with its day only at 24 hours or more. */
+const withTimes = (edits: Record<string, Edit>, dated: Dated): Record<string, Edit> =>
+  Object.fromEntries(Object.entries(dated).map(([id, one]) => [id, { ...one, ...edits[id] }]));
+
+const SEVERAL_NOTICES: Record<string, Edit> = {
   dayo: {
-    shift: 'Saturday 15:00 to 23:00',
-    more: ['Sunday 12:00 to 18:00'],
     ...waiting('read', [
       { field: 'shiftRetimed', now: 'Saturday 15:00–23:00', was: '17:00–23:00' },
     ]),
   },
   grace: {
-    shift: 'Saturday 16:00 to 23:00',
-    more: ['Sunday 12:00 to 18:00'],
     ...waiting('sent', [{ field: 'shiftAdded', shift: 'Sunday 12:00–18:00' }]),
   },
   yusuf: {
-    shift: null,
     ...waiting('sent', [
       { field: 'shiftOff', shift: 'Saturday 18:00–Sunday 00:00' },
       { field: 'noShift' },
     ]),
   },
 };
+
+const SEVERAL = withTimes(SEVERAL_NOTICES, longSpan());
 
 const EVE: Record<string, Edit> = {
   dayo: { notice: { kind: 'told', on: NOW_DAY, at: GOES_AT, by: 'push' } },
@@ -607,6 +625,8 @@ export interface ShiftStart {
   owners: number;
   overNotice: boolean;
   now: number | null;
+  /** sc-197123: event hours or shifts edited elsewhere while the roster is open, read within 10 seconds. */
+  later: { change: string; people: Person[] } | null;
 }
 
 const SENT_FRIDAY = { date: REMINDER_DAY, count: 5 };
@@ -630,6 +650,7 @@ function start(o: Partial<ShiftStart> & Pick<ShiftStart, 'title' | 'what'>): Shi
     owners: 2,
     overNotice: false,
     now: null,
+    later: null,
     ...o,
   };
 }
@@ -648,9 +669,35 @@ const STATES = {
     }),
   several_shifts: () =>
     start({
-      title: 'Several shifts, waiting',
-      what: 'Dayo has one of two shifts retimed, Grace a shift added, and Yusuf’s last is taken off: each Goes at with its short line, the start with its weekday',
+      title: 'Several shifts, waiting, over 24 hours',
+      what: 'Shifts Saturday to Sunday, so each roster line names its day (sc-197123): Tope’s Sat 17 Oct, 17:00 to 23:00, Kelechi’s across midnight to Sun 18 Oct, 01:00, Dayo’s and Grace’s +1 more, Yusuf Not on a shift yet. Dayo has one of two shifts retimed, Grace a shift added, and Yusuf’s last is taken off: each Goes at with its short line',
       people: edited(SEVERAL),
+    }),
+  short_span: () =>
+    start({
+      title: 'Under 24 hours, an overnight shift',
+      what: 'Saturday 14:00 to Sunday 02:00, so the roster lines are times alone (sc-197123): Kelechi’s 22:00 to 02:00, Dayo’s 15:00 to 18:00 +1 more',
+      people: edited(shortSpan()),
+    }),
+  span_grows: () =>
+    start({
+      title: 'Crossing to 24 hours while open',
+      what: 'An unassigned Sunday shift ends 13:59, so 23 hours 59 minutes and times alone. After 4 seconds it is moved to end 14:00 on the web: exactly 24 hours, and every row gains its day (sc-197123)',
+      people: edited(justUnder()),
+      later: {
+        change: 'A change on the web: the unassigned Sunday shift ends 14:00',
+        people: edited(exactlyADay()),
+      },
+    }),
+  span_shrinks: () =>
+    start({
+      title: 'Back under 24 hours while open',
+      what: 'An unassigned Sunday shift ends 14:00, so exactly 24 hours and every row names its day. After 4 seconds it is moved to end 13:59 on the web: the days go (sc-197123)',
+      people: edited(exactlyADay()),
+      later: {
+        change: 'A change on the web: the unassigned Sunday shift ends 13:59',
+        people: edited(justUnder()),
+      },
     }),
   eve: () =>
     start({

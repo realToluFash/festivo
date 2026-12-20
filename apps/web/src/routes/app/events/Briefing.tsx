@@ -537,6 +537,7 @@ export function useBriefing({
           setOver(true);
           reload();
         }}
+        onConcluded={reload}
         announce={announce}
       />
     </>
@@ -647,7 +648,7 @@ export function useBriefing({
       ) : null,
     panel,
     check:
-      checking == null ? null : (
+      !acts || checking == null ? null : (
         <Dialog
           title={t('eventMessages.checkName')}
           verb={

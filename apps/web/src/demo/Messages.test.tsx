@@ -80,13 +80,13 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 
-    expect(links).toHaveLength(163);
+    expect(links).toHaveLength(168);
     expect(links[0]?.getAttribute('href')).toBe(`${AT}?state=first`);
     expect(links[8]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
     expect(links.some((one) => one.getAttribute('href') === `${AT}?state=bell`)).toBe(false);
     expect(links[57]?.getAttribute('href')).toBe(`${AT}?state=tellPlace`);
-    expect(links[59]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
-    expect(links[84]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
+    expect(links[60]?.getAttribute('href')).toBe(`${AT}?state=closedEnded`);
+    expect(links[85]?.getAttribute('href')).toBe(`${AT}?state=nobodyDue`);
   });
 
   it('is the event’s own Messages entry, with the count under it', SLOW, async () => {
@@ -129,7 +129,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(within(list()).getByRole('heading', { name: 'Done' })).toBeDefined();
       expect(
         row(
-          /^Inês Duarte, On their page · Can we bring our son\? Our sitter cancelled for Thursday\., 08:12$/,
+          /^Inês Duarte, On the guest’s page · Can we bring our son\? Our sitter cancelled for Thursday\., 08:12$/,
         ),
       ).toBeDefined();
       expect(row(/^Parking at The Landmark, .*, Not reached · 11$/)).toBeDefined();
@@ -629,12 +629,12 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     );
 
     await seconds(3);
-    expect(said()).toContain('Reached 94 of 96');
-    expect(screen.getByText('Reached 94 of 96 · seen by 3 on their page')).toBeDefined();
+    expect(said()).toContain('Reached 38 of 96');
+    expect(screen.getByText('Reached 38 of 96 · seen by 3 on their page')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96 so far' }),
+      await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96' }),
     ).toBeDefined();
     expect(screen.getByRole('heading', { level: 3, name: 'Everyone · 96' })).toBeDefined();
   });
@@ -1364,7 +1364,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       const told = screen.getByRole('region', { name: 'Marked as told · 1' });
 
       expect(screen.getByRole('heading', { level: 3, name: 'Marked as told · 1' })).toBeDefined();
-      expect(within(told).getByText('Marked as told by Folake Adeyemi at 09:44')).toBeDefined();
+      expect(within(told).getByText('Marked as told by Folake Adeyemi · 09:44')).toBeDefined();
 
       fireEvent.click(within(told).getByRole('button', { name: 'Undo' }));
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 131 of 142' })).toBeDefined();
@@ -1433,7 +1433,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Marked as told · 0' }));
-    expect(screen.getByText('Nobody is marked as told yet.')).toBeDefined();
+    expect(screen.getByText('No notices recorded yet.')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show not reached' }));
     expect(screen.getByRole('heading', { level: 3, name: 'Not reached · 11' })).toBeDefined();
@@ -2062,12 +2062,105 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       await messages('invitedReached');
 
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 140 of 142' })).toBeDefined();
-      expect(
-        screen.getByText('140 now Invited · seen by 121 on their page · 2 no email or phone'),
-      ).toBeDefined();
+      expect(screen.getByText('2 no email or phone')).toBeDefined();
+      expect(screen.queryByText(/now Invited ·/u)).toBeNull();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
       expect(screen.getAllByRole('button', { name: 'Copy their link' })).toHaveLength(2);
       fireEvent.click(screen.getByRole('button', { name: 'Invitation' }));
       expect(await screen.findByRole('heading', { level: 2, name: 'Invitation' })).toBeDefined();
+    },
+  );
+
+  it(
+    'counts no one seen in a message still sending, only who it reached (sc-3978)',
+    SLOW,
+    async () => {
+      await messages('sentReached');
+
+      expect(await screen.findByText(/^\d+ in progress/u)).toBeDefined();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
+    },
+  );
+
+  it(
+    'reads so far in the bubble and the row once Who it reached closes mid-send (lead, PR #7832)',
+    SLOW,
+    async () => {
+      await messages('sentReached');
+
+      const sending = row(/Reached 38 of 96 so far/u);
+      fireEvent.click(sending);
+
+      expect(await screen.findByText('Sending… · Reached 38 of 96 so far', {}, WAIT)).toBeDefined();
+      expect(row(/Reached 38 of 96 so far/u)).toBeDefined();
+      expect(screen.queryByText(/Reached 94 of 96/u)).toBeNull();
+    },
+  );
+
+  it(
+    'keeps sentReached mid-send: its row and heading hold one count, so far (qa #195698)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('sentReached');
+      await seconds(5);
+
+      expect(row(/Reached 38 of 96 so far/u)).toBeDefined();
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Reached 38 of 96 so far' }),
+      ).toBeDefined();
+      expect(screen.queryByText(/Reached 94 of 96/u)).toBeNull();
+    },
+  );
+
+  it(
+    'drops so far from the heading and the row together once a send hands off, the count kept (pm 19 Dec, qa #195698)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('sending');
+      fireEvent.click(await screen.findByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96 so far' });
+      await seconds(5);
+
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96' }, WAIT),
+      ).toBeDefined();
+      expect(row(/Reached 38 of 96(?! so far)/u)).toBeDefined();
+      expect(screen.queryByText(/so far|Reached 94/u)).toBeNull();
+    },
+  );
+
+  it('opens Who it reached from under Sending…, so far (sc-3966, pm 19 Dec)', SLOW, async () => {
+    await messages('sending');
+
+    expect(await screen.findByText('Sending… · Reached 38 of 96 so far')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Reached 38 of 96 so far' }),
+    ).toBeDefined();
+  });
+
+  it(
+    'counts no one seen once a scheduled message has gone, nobody left to tell (sc-3978)',
+    SLOW,
+    async () => {
+      await messages('editSent');
+      fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Reload' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 94 of 96' });
+
+      expect(screen.getByText('2 can’t be told')).toBeDefined();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
+      for (const name of ['Tomás Ferreira', 'Joaquín Ruiz'])
+        fireEvent.click(
+          within(screen.getByText(name).closest('li') as HTMLElement).getByRole('button', {
+            name: 'Mark as told in person',
+          }),
+        );
+      expect(screen.getByRole('heading', { level: 2, name: 'Reached 96 of 96' })).toBeDefined();
+      expect(screen.queryByText(/can’t be told|in progress/u)).toBeNull();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
     },
   );
 
@@ -2143,6 +2236,46 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
         screen.getAllByText(/Each guest who answers gets a conversation here/),
       ).not.toHaveLength(0);
       expect(screen.queryByText(/^Pick a conversation/)).toBeNull();
+    },
+  );
+
+  it(
+    'holds only a conversation the guest started on a draft: nothing was ever sent from it (sc-3976, 14 Dec point 4)',
+    SLOW,
+    async () => {
+      await messages('closedDraftAnswer');
+
+      expect(conversations()).toHaveLength(1);
+      expect(row(/^Valentina/)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    [
+      'closedDraftAnswer',
+      /^Valentina/,
+      'This event is a draft. Make it live to write to your guests.',
+    ],
+    ['closedEnded', /^Inês/, ENDED],
+    ['closedEnded', /^Kwame/, ENDED],
+  ])(
+    'on %s, %s’s answer shows the reason as its description, and no page or delivery hint (pm, 19 Dec)',
+    SLOW,
+    async (state, name, reason) => {
+      await messages(state);
+      fireEvent.click(row(name));
+
+      const shown = screen.getByTestId('messages-answer-closed');
+      expect(shown.textContent).toBe(reason);
+      const field = screen.getByRole('textbox', { name: 'Your answer' }) as HTMLInputElement;
+      expect(field.disabled).toBe(true);
+      expect(document.getElementById(field.getAttribute('aria-describedby')!)).toBe(shown);
+      expect(
+        document.getElementById(
+          screen.getByRole('button', { name: 'Send' }).getAttribute('aria-describedby')!,
+        ),
+      ).toBe(shown);
+      expect(screen.queryByText(/goes on .*page|Soirely tells them|Soirely texts them/)).toBeNull();
     },
   );
 
@@ -2269,6 +2402,12 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect(within(list()).getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
       'false',
     );
+
+    fireEvent.click(row(/^Inês/));
+    expect(screen.queryByTestId('messages-answer-closed')).toBeNull();
+    expect(
+      screen.getByText('Your answer goes on Inês Duarte’s page. Soirely tells them by email.'),
+    ).toBeTruthy();
   });
 
   it('says who WhatsApp reaches under the ticks whenever it is ticked', SLOW, async () => {

@@ -157,6 +157,10 @@ export const AUTO_SENT_STATES = [
   { key: 'automaticSentOpen', name: 'An automatic send, opened: who it reached' },
   { key: 'automaticSentLoading', name: 'An automatic send, opened while its deliveries load' },
   { key: 'automaticSentBoth', name: 'An automatic send by email and SMS, opened: who it reached' },
+  {
+    key: 'automaticSentWhatsApp',
+    name: 'Reminders to answer by email, SMS and WhatsApp: held for credits, too late (sc-181859)',
+  },
 ] as const;
 
 /** sc-4329: the day's Before you come, opened from Done, at each way its SMS and WhatsApp can end. */
@@ -347,6 +351,7 @@ export const MESSAGE_STATES = [
   { key: 'followUp', name: 'A follow-up' },
   { key: 'tellPlace', name: 'Tell guests, a new place' },
   { key: 'closedDraft', name: 'New unavailable, a draft' },
+  { key: 'closedDraftAnswer', name: 'A draft, a guest wrote first' },
   { key: 'closedEnded', name: 'New unavailable, finished over 30 days ago' },
   { key: 'whoAdded', name: 'A quick pick, then a condition' },
   { key: 'whoNone', name: 'Guests who…, no condition' },
@@ -454,6 +459,7 @@ export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
 export function closedOf(state: MessagesState | null): string | null {
   switch (state) {
     case 'closedDraft':
+    case 'closedDraftAnswer':
       return MW.closedDraft;
     case 'closedEnded':
     case 'closedReached':
@@ -778,6 +784,11 @@ export function lastGoesAt(inbox: Inbox, at: 'send' | 'check'): boolean {
 /** sc-178356: Parking's guests still on the guest list, whom a follow-up goes to. */
 export function parkingLeft(inbox: Inbox): number {
   return Math.max(0, PARKING_OF - (inbox.parkingGone ?? 0));
+}
+
+/** sc-187954: Parking's guests not reached, none once nobody is left on the list, so Parking then rests in Done as the product has it. */
+export function parkingUnreached(inbox: Inbox): readonly Unreached[] {
+  return parkingLeft(inbox) === 0 ? [] : inbox.unreached;
 }
 
 /** sc-174692: Parking's receipt counts only the guests still on the list; the demo's gone guests were among those reached. */
@@ -2063,21 +2074,71 @@ export const AUTO_SENT_BOTH = {
   }),
 } as const;
 
-export type AutoSent = typeof AUTO_SENT | typeof AUTO_SENT_BOTH;
+const whatsAppAt = (at: string): Line => ({
+  mark: 'delivered',
+  word: `${MW.whatsApp} · ${MW.delivered}`,
+  why: at,
+});
+const WHATSAPP_HELD_FOR_CREDITS: Line = {
+  mark: 'held',
+  word: `${MW.whatsApp} · ${MW.heldForCredits}`,
+};
+const WHATSAPP_TOO_LATE: Line = { mark: 'notsent', word: `${MW.whatsApp} · ${MW.notSentTooLate}` };
 
-export function autoSentOf(both: boolean): AutoSent {
-  return both ? AUTO_SENT_BOTH : AUTO_SENT;
+/** sc-181859: the reached guests invited by WhatsApp, on the same day's lines as sc-112821's. */
+const WHATSAPP_LINES: Readonly<Record<string, readonly Line[]>> = {
+  ...BOTH_LINES,
+  'Gabriel Mendes': [whatsAppAt('10:01')],
+  'Kwame Mensah': [emailAt('10:00'), whatsAppAt('10:01')],
+  'Lucía Ortega': [emailAt('10:00'), WHATSAPP_HELD_FOR_CREDITS],
+  'Pedro Santos': [emailAt('10:00'), WHATSAPP_TOO_LATE],
+};
+
+/** sc-181859: the same day's Reminders to answer with its WhatsApp setting on. A reminder waiting for credits is Held: waiting for credits, and one whose task closed first is Not sent: too late, never charged (pm, #188603). */
+export const AUTO_SENT_WHATSAPP = {
+  ...AUTO_SENT_BOTH,
+  day: new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date('2026-10-29T00:00:00Z')),
+  unreached: [
+    person('joaquin', 'Joaquín Ruiz', 'cant', [], [], NO_EMAIL),
+    person('rafael', 'Rafael Costa', 'failed', [], [], SMS_FAILED_LINE('30003')),
+    person('valentina', 'Valentina Restrepo', 'inProgress', [], [], SMS_WAITING),
+    person('ana', 'Ana Pereira', 'held', [], [], WHATSAPP_HELD_FOR_CREDITS),
+    person('mei', 'Mei Lin Chen', 'notSent', [], [], WHATSAPP_TOO_LATE),
+  ] as readonly Unreached[],
+  reached: [...AUTO_REACHED_NAMES, 'Lars Johansson'].sort(byGuestName).map((name, index) => {
+    const lines =
+      name === 'Lars Johansson'
+        ? [optedOut('email'), smsAt('10:01')]
+        : (WHATSAPP_LINES[name] ?? [emailAt(`10:0${index % 3}`)]);
+
+    return person(`reached${index}`, name, 'none', lines.slice(0, -1), [], lines.at(-1));
+  }),
+} as const;
+
+export type AutoSent = typeof AUTO_SENT | typeof AUTO_SENT_BOTH | typeof AUTO_SENT_WHATSAPP;
+
+export function autoSentOf(both: boolean, whatsApp = false): AutoSent {
+  return whatsApp ? AUTO_SENT_WHATSAPP : both ? AUTO_SENT_BOTH : AUTO_SENT;
 }
 
-export function autoSentReach(both = false): Reach {
-  const sent = autoSentOf(both);
+export function autoSentReach(both = false, whatsApp = false): Reach {
+  const sent = autoSentOf(both, whatsApp);
 
   return reachFrom(sent.of, 0, sent.unreached);
 }
 
-/** The channels the send went by, as a manual send's head names them (sc-112821). */
-export function autoSentChannels(both: boolean): string {
-  return both ? listed([MW.email, MW.sms]) : MW.email;
+/** The channels the send went by, as a manual send's head names them (sc-112821, sc-181859). */
+export function autoSentChannels(both: boolean, whatsApp = false): string {
+  return whatsApp
+    ? listed([MW.email, MW.sms, MW.whatsApp])
+    : both
+      ? listed([MW.email, MW.sms])
+      : MW.email;
 }
 
 const BEFORE_PLAN = autoSeed('bycPaidOn').plan;
@@ -2241,7 +2302,11 @@ export const BEFORE_SENT: Readonly<
   beforeSentPartial: beforeSent('beforeSentPartial'),
 };
 
-type AutoSendOf = { autoBoth?: boolean | undefined; autoBefore?: BeforeSentKey | undefined };
+type AutoSendOf = {
+  autoBoth?: boolean | undefined;
+  autoWhatsApp?: boolean | undefined;
+  autoBefore?: BeforeSentKey | undefined;
+};
 
 export interface AutoSendView {
   title: string;
@@ -2258,15 +2323,16 @@ export interface AutoSendView {
 }
 
 /** The automatic send the Messages state opens: a day's Reminders to answer, or a day's Before you come (sc-4329). */
-export function autoSendOf({ autoBoth, autoBefore }: AutoSendOf): AutoSendView {
+export function autoSendOf({ autoBoth, autoWhatsApp, autoBefore }: AutoSendOf): AutoSendView {
   if (autoBefore == null) {
     const both = autoBoth === true;
-    const sent = autoSentOf(both);
-    const reach = autoSentReach(both);
+    const whatsApp = autoWhatsApp === true;
+    const sent = autoSentOf(both, whatsApp);
+    const reach = autoSentReach(both, whatsApp);
 
     return {
       title: autoSentTitle(),
-      channels: autoSentChannels(both),
+      channels: autoSentChannels(both, whatsApp),
       day: sent.day,
       at: sent.at,
       row: sent.row,
@@ -2663,11 +2729,8 @@ export function legendWord(kind: 'reached' | Kind): string {
   }
 }
 
-export function reachLine(
-  reach: Reach,
-  lead: string = filled(MW.seenByStart, { count: reach.seen }),
-): string {
-  return [lead, ...countedOf(reach)].join(' · ');
+export function reachLine(reach: Reach, lead?: string): string {
+  return [...(lead == null ? [] : [lead]), ...countedOf(reach)].join(' · ');
 }
 
 function countedOf(reach: Reach): readonly string[] {
@@ -3031,7 +3094,7 @@ function whatsAppInviteWho(sms: boolean): Who {
 
   return {
     reach,
-    line: reachLine(reach, many('nowInvitedCount', reach.reached)),
+    line: reachLine(reach),
     groups: [
       ...KIND_ORDER.map((kind) => {
         const these = unreached.filter((one) => one.kind === kind);
@@ -3320,7 +3383,6 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
       line: [
         ...(progress.length > 0 ? [many('inProgressCount', progress.length)] : []),
         ...(waiting.length > 0 ? [many('cantBeToldCount', waiting.length)] : []),
-        filled(MW.seenBy, { count: reach.seen }),
       ].join(' · '),
       groups: [
         {
@@ -3367,7 +3429,6 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
       line: [
         many('inProgressCount', inProgress),
         ...(waiting.length > 0 ? [many('cantBeToldCount', waiting.length)] : []),
-        filled(MW.seenBy, { count: reach.seen }),
       ].join(' · '),
       groups: [
         {
@@ -3401,13 +3462,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
 
   return {
     reach,
-    line:
-      of === 'invite'
-        ? reachLine(
-            reach,
-            `${many('nowInvitedCount', INVITE_REACH.reached)} · ${filled(MW.seenBy, { count: INVITE_REACH.seen })}`,
-          )
-        : reachLine(reach),
+    line: reachLine(reach),
     groups: [
       ...KIND_ORDER.map((kind) => {
         const these = people.filter((one) => one.kind === kind);
@@ -3630,6 +3685,10 @@ export interface Out {
   at: string;
   seen: number;
   soFar?: number;
+  /** A mid-send snapshot a `?state=` opens on: it stays sending, so its row and Who it reached keep one count and both keep "so far" (qa #195698). */
+  midSend?: true;
+  /** Sent after sending live: its handoff has ended and its count stays where it was, without "so far", as the product's does (pm, 19 Dec; qa #195698). */
+  handedOff?: true;
   /** An invitation from the composer (sc-3971): Soirely's card, the hosts' note, and whom it went to. */
   invite?: InviteOut;
   change?: ChangeOut;
@@ -3837,6 +3896,8 @@ export interface Inbox {
   quietText?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
+  /** sc-181859: the day's Reminders to answer went by WhatsApp too, its setting on. */
+  autoWhatsApp?: boolean;
   autoBefore?: BeforeSentKey;
   /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
   inviteGone?: boolean;
@@ -4056,6 +4117,7 @@ export function inviteCheck(
     groups,
     draft.invite?.wa,
     draft.invite?.remindersSms === true,
+    draft.invite?.remindersWhatsApp === true,
   );
 }
 
@@ -4085,6 +4147,9 @@ function outOf(stage: Stage, extra: Partial<Out> = {}): Out {
     ...extra,
   };
 }
+
+/** The message Who it reached opens on mid-send: still sending, its count so far the heading's (qa3 #195148, lead on PR #7832). */
+const justSent = outOf('sending', { soFar: SO_FAR.reached, midSend: true });
 
 function wall(iso: string, timeZone: string, parts: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat('en-US', { timeZone, ...parts }).format(new Date(iso));
@@ -4447,7 +4512,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return {
         ...base,
         pane: { kind: 'reached', of: 'new', thread: 'new' },
-        outs: [outOf('sent')],
+        outs: [justSent],
         smsFailed: true,
       };
     case 'previewFirstText':
@@ -4471,6 +4536,14 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, present: [...ALL, 'auto'], pane: open('auto') };
     case 'automaticSentBoth':
       return { ...base, present: [...ALL, 'auto'], pane: open('auto'), autoBoth: true };
+    case 'automaticSentWhatsApp':
+      return {
+        ...base,
+        present: [...ALL, 'auto'],
+        pane: open('auto'),
+        autoBoth: true,
+        autoWhatsApp: true,
+      };
     case 'beforeSentHeld':
     case 'beforeSentTooLate':
     case 'beforeSentEmailOnly':
@@ -4496,6 +4569,8 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'first':
     case 'closedDraft':
       return { ...base, present: [] };
+    case 'closedDraftAnswer':
+      return { ...base, present: ['valentina'], done: [] };
     case 'closedEnded':
       return { ...base, present: ALL.filter((id) => id !== 'sched'), scheds: [] };
     case 'loading':
@@ -4690,7 +4765,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return {
         ...base,
         pane: { kind: 'reached', of: 'new', thread: 'new' },
-        outs: [outOf('sent')],
+        outs: [justSent],
       };
     case 'sentPageOnly':
     case 'sentPageOnlyResent': {
@@ -4740,7 +4815,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         ...base,
         quietText: true,
         pane: { kind: 'reached', of: 'new', thread: 'new' },
-        outs: [outOf('sent')],
+        outs: [justSent],
       };
     case 'filterMenu':
     case 'filtered':
@@ -5046,7 +5121,11 @@ function noticeSeed(base: Inbox, notice: NoticeCase): Inbox {
       ...(seen == null ? {} : { seen }),
     };
 
-    return { ...seeded, answers: { ...base.answers, [notice.id]: [answer] } };
+    return {
+      ...seeded,
+      answered: [...(base.answered ?? []), notice.id],
+      answers: { ...base.answers, [notice.id]: [answer] },
+    };
   }
   if (notice.ask != null) return { ...seeded, balance: 2 };
   if (notice.id === 'valentina') return { ...seeded, present: [...ALL, 'valentina'] };
@@ -5115,8 +5194,12 @@ export function answeredOf(inbox: Pick<Inbox, 'answered'>, id: ConvoId): boolean
   return isGuest(id) && (inbox.answered ?? []).includes(id);
 }
 
+function firstLine(text: string): string {
+  return text.split('\n', 1)[0] ?? text;
+}
+
 export function whereWord(where: Where): string {
-  return where === 'page' ? MW.onTheirPage : channelWord(where);
+  return where === 'page' ? MW.onGuestPage : channelWord(where);
 }
 
 function guestRow(inbox: Inbox, id: GuestId): Row {
@@ -5128,9 +5211,9 @@ function guestRow(inbox: Inbox, id: GuestId): Row {
   const after = inbox.wroteAgain?.[id];
   const again =
     after != null && (inbox.answers[id]?.length ?? 0) <= after ? WROTE_AGAIN[id] : undefined;
-  const said = again ?? (answer == null ? guest.asked : filled(MW.you, { text: answer.text }));
+  const said = again ?? (answer == null ? guest.asked : firstLine(answer.text));
   const line = [
-    whereWord(guest.where),
+    answer == null || again != null ? whereWord(guest.where) : MW.onGuestPage,
     said,
     ...(done && answer == null ? [filled(MW.doneByShort, { name: READER })] : []),
   ].join(' · ');
@@ -5160,14 +5243,13 @@ function laterOf(inbox: Inbox, id: GuestId | 'unknown') {
 function unknownRow(inbox: Inbox): Row {
   const answer = inbox.answers.unknown?.at(-1);
   const later = laterOf(inbox, 'unknown');
-  const said =
-    answer == null ? (later?.text ?? UNKNOWN.text) : filled(MW.you, { text: answer.text });
+  const said = answer == null ? (later?.text ?? UNKNOWN.text) : firstLine(answer.text);
   const match = MATCHES.find((one) => one.name === inbox.matched);
 
   return {
     id: 'unknown',
     title: match?.name ?? (addressesHidden(inbox.notice) ? NW.unknownSender : UNKNOWN.address),
-    line: `${MW.email} · ${said}`,
+    line: `${answer == null ? MW.email : MW.onGuestPage} · ${said}`,
     when: answer?.at ?? later?.at ?? UNKNOWN.row,
     lead:
       match == null
@@ -5193,10 +5275,12 @@ export function outReach(
   const told =
     channelsOf(out.ticks).length === 0 ? 0 : count - figuresOf(out.to, out.ticks).cantTell;
 
+  const soFar = out.soFar ?? (channelsOf(out.ticks).length === 0 ? 0 : Math.round(count * 0.4));
+
   return {
     count,
-    reached: out.invite?.reached ?? out.change?.reached ?? told,
-    soFar: out.soFar ?? (channelsOf(out.ticks).length === 0 ? 0 : Math.round(count * 0.4)),
+    reached: out.invite?.reached ?? out.change?.reached ?? (out.handedOff === true ? soFar : told),
+    soFar,
     seen: out.seen,
   };
 }
@@ -5399,7 +5483,7 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
             }),
       ),
       last == null ? PARKING.row : last.at,
-      inbox.unreached.length === 0
+      parkingUnreached(inbox).length === 0
         ? null
         : { kind: 'waiting', word: filled(MW.notReached, { count: inbox.unreached.length }) },
     );
@@ -5479,8 +5563,8 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
 
   const line =
     outs.length > 1 && busy(last)
-      ? `${MW.followUp} · ${outLine(last, groups, first.to)}`
-      : outLine(last, groups, first.to);
+      ? `${MW.followUp} · ${outLine(withMarks(inbox, last, groups), groups, first.to)}`
+      : outLine(withMarks(inbox, last, groups), groups, first.to);
 
   return manyRow(
     id,
@@ -5489,6 +5573,15 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
     last.at,
     last.stage === 'failed' ? { kind: 'notyet', word: MW.notSent } : null,
   );
+}
+
+/** A message still sending counts the guests marked as told on its thread so far, as its Who it reached heading does (sc-3966, #195148). */
+export function withMarks(inbox: Pick<Inbox, 'marked'>, out: Out, groups: readonly Group[]): Out {
+  const marked = inbox.marked[out.thread]?.length ?? 0;
+
+  return (out.stage !== 'sending' && out.handedOff !== true) || marked === 0
+    ? out
+    : { ...out, soFar: outReach(out, groups).soFar + marked };
 }
 
 export function litOf(inbox: Inbox): ConvoId | null {
@@ -5572,7 +5665,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
       ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
         (id) => id !== arrived && here(id) && !inbox.done.includes(id) && !answeredOf(inbox, id),
       ),
-      ...(here('parking') && inbox.unreached.length > 0 && !marked('parking')
+      ...(here('parking') && parkingUnreached(inbox).length > 0 && !marked('parking')
         ? (['parking'] as const)
         : []),
       ...(here('receipts') && !marked('receipts') ? (['receipts'] as const) : []),
@@ -5605,7 +5698,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
       sentToRow(id, groups),
     ),
   );
-  if (here('parking') && inbox.unreached.length === 0 && !marked('parking'))
+  if (here('parking') && parkingUnreached(inbox).length === 0 && !marked('parking'))
     done.push(rowOf(inbox, 'parking', groups));
   if (here('auto')) done.push(autoSentRow(inbox));
   if (here('invite')) done.push(rowOf(inbox, 'invite', groups));
@@ -6579,7 +6672,11 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       };
     }
     case 'stage':
-      return restage(inbox, change.from, (out) => ({ ...out, stage: change.to }));
+      return restage(inbox, change.from, (out) => ({
+        ...out,
+        stage: change.to,
+        ...(change.from === 'sending' && change.to === 'sent' ? { handedOff: true as const } : {}),
+      }));
     case 'tryAgain':
       return triedAgain(inbox);
     case 'answeredAgain':

@@ -10,7 +10,7 @@ describe('on a phone the Cancelled banner sits under the nav bar (sc-186625)', (
     const screen = source('MessagesScreen.tsx');
     const bar = readFileSync(join('src', 'components', 'messages', 'PhoneBar.tsx'), 'utf8');
 
-    expect(screen).toMatch(/<PhoneBar\b[^>]*onBottom=\{onNavBottom\}/u);
+    expect(screen).toMatch(/<PhoneBar\b[^>]*onBottom=\{whole \? scrollsAway : onNavBottom\}/u);
     expect(bar).toMatch(/onBottom\?\.\(y \+ height\);/u);
     expect(bar).toMatch(/useEffect\(\(\) => \(\) => onBottom\?\.\(null\), \[onBottom\]\);/u);
     expect(screen).toMatch(

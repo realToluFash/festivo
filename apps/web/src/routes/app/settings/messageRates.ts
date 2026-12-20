@@ -31,11 +31,6 @@ export function ruleFigures(microDollarsPerCredit: number, locale: string) {
   };
 }
 
-/** The day a change applies, as the reader's locale writes a long date, in the organisation's time zone. */
-export function longDay(iso: string, locale: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(new Date(iso));
-}
-
 /** The addresses the Terms' clause 6.4(c) names (sc-28982). */
 export const PROVIDER_PAGES = {
   twilio: 'https://www.twilio.com/en-us/sms/pricing/us',

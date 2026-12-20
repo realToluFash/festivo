@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -30,6 +31,7 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
 import { tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
+import { BADGE_FIGURE } from '../../layout/tabLabel.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
 import { AssistantRows, assistantGoesUnder, widthOf } from '../../components/AssistantRows.tsx';
@@ -63,10 +65,12 @@ import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx'
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { RunBar } from '../assistant/RunningOrder.tsx';
 import { useSeatAssist } from '../assistant/SeatProposal.tsx';
-import { SP } from '../assistant/seatProposal.ts';
+import { SP, SP_FR } from '../assistant/seatProposal.ts';
 import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
 import { type FrameKey, frameWordOf } from './frameWords.ts';
-import { useTranslation } from 'react-i18next';
+import { I18nextProvider, useTranslation } from 'react-i18next';
+import type { BackScreen } from './opener.ts';
+import { rootBackOf, sidebarBackOf } from './rootBack.ts';
 
 const PANE_SIDE = 30;
 
@@ -142,12 +146,18 @@ export interface AreaBadge {
   words: string;
 }
 
-/** Overview's ‹ over the screen the event was opened over. */
+/** ‹ over the screen the event was opened over, at every tab root (sc-83008, sc-190507). */
 export interface Behind {
   name: string | null;
   short: string;
+  /** Heard as Back to that screen, the short Back too, so it still names where it goes (sc-3983). */
+  heard: string;
+  screen: BackScreen;
   onPress: () => void;
 }
+
+/** The event page lends its ‹ to every area's frame, those drawn by their own screen too, as People and Seating, so a tab switch keeps the opener (sc-190507). */
+export const EventBehindAt = createContext<Behind | null>(null);
 
 /** An event in its frame: its own tab bar on the phone, the area pills upright, its own sidebar on its side; `fill` hands an area the room to lay out itself. */
 export function EventFrame({
@@ -166,7 +176,7 @@ export function EventFrame({
   bellRef,
   back: pushed,
   phoneBack,
-  behind,
+  behind: given,
   besideBack,
   without,
   loading = false,
@@ -188,9 +198,9 @@ export function EventFrame({
   bellRef?: Ref<ViewInstance> | undefined;
   /** A page an area pushes in its own column: ‹ and the area it goes back to. */
   back?: { label: string; onPress: () => void } | null;
-  /** On the phone, a way back other than Overview, as Seating's ‹ Guests; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
+  /** On the phone, a way back other than the opener, as Seating's ‹ Guests for a guest; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
   phoneBack?: { label: string; onPress: () => void; plain?: boolean } | undefined;
-  /** On Overview, ‹ and the screen the event was opened over, in place of Events (sc-83008): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). */
+  /** At every tab root, ‹ and the screen the event was opened over, in place of Events (sc-83008, sc-190507): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). Lent by the event page where not given. */
   behind?: Behind | undefined;
   /** A status beside Back, as Guests' Refreshing… and Overview's; pass it on a phone or upright only, since landscape has no ‹ to sit beside. Told whether it had room there (sc-71821, sc-83008). */
   besideBack?: BesideBackStatus | undefined;
@@ -204,6 +214,8 @@ export function EventFrame({
   const insets = useSafeAreaInsets();
   const large = useAccessibilitySizes();
   const lent = useContext(EventBellAt);
+  const lentBehind = useContext(EventBehindAt);
+  const behind = given ?? lentBehind ?? undefined;
   const ownBell = onBell != null;
   const bellPress = ownBell ? onBell : lent?.onBell;
   const bellAt = ownBell ? bellRef : lent?.bellRef;
@@ -214,7 +226,8 @@ export function EventFrame({
   const [room, setRoom] = useState(0);
   const [backWidth, setBackWidth] = useState(0);
   const [assistantWidth, setAssistantWidth] = useState(0);
-  const seatPending = (useSeatAssist()?.people ?? 0) > 0;
+  const seat = useSeatAssist();
+  const seatPending = (seat?.people ?? 0) > 0;
   const form = assistant == null ? null : formOf(shell.layout);
   const areas = {
     shown: AREAS.filter((one) => one !== without),
@@ -250,7 +263,9 @@ export function EventFrame({
       assistant == null || assistant.off ? null : (
         <AssistantButton
           assistant={assistant}
-          {...(area === 'seating' && seatPending ? { label: SP.withProposal } : {})}
+          {...(area === 'seating' && seatPending
+            ? { label: (seat?.start.fr === true ? SP_FR : SP).withProposal }
+            : {})}
         />
       );
     const pane = capped(
@@ -283,6 +298,7 @@ export function EventFrame({
               badge={badge}
               without={without}
               loading={loading}
+              behind={behind}
             />
           </TitleCap.Provider>
         }
@@ -332,21 +348,29 @@ export function EventFrame({
     );
   }
 
+  const way = rootBackOf({
+    layout: shell.layout,
+    pushed: pushed != null,
+    contextual: phoneBack != null,
+    opener: behind != null,
+  });
   const back =
-    pushed ??
-    (phone && phoneBack != null
-      ? phoneBack
-      : phone && area !== 'overview'
-        ? { label: frameWord('overview'), onPress: () => onArea('overview') }
-        : behind == null
+    way === 'pushed'
+      ? pushed
+      : way === 'contextual'
+        ? phoneBack
+        : way === 'events'
           ? { label: frameWord('events'), onPress: backToEvents }
-          : null);
+          : null;
+  // Keyed on Assistant's row, as the app's EventHeaderRow is, so the name refits the room it gains when Assistant moves under (sc-3983, qa3's #193606).
   const backNode = (drawn: boolean) =>
     back == null && behind != null ? (
       <NameOrBack
+        key={assistantUnder ? 'back-beside-bell' : 'back'}
         place={behind.name}
         plain={behind.short}
         onPress={behind.onPress}
+        fullSize
         {...(drawn ? { testID: 'event.behind.back' } : {})}
       />
     ) : (
@@ -360,7 +384,7 @@ export function EventFrame({
   // Back counts at the form it steps down to, so it reads Back before Assistant leaves the line (sc-3983, PR #7446).
   const backShortest =
     back == null && behind != null ? (
-      <NameOrBack place={null} plain={behind.short} onPress={behind.onPress} />
+      <NameOrBack place={null} plain={behind.short} onPress={behind.onPress} fullSize />
     ) : (
       backNode(false)
     );
@@ -699,7 +723,14 @@ function EventBar({
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
               >
-                <Text size={12} weight="bold" accessible={false} style={styles.badgeFigure}>
+                <Text
+                  size={BADGE_FIGURE}
+                  weight="bold"
+                  allowFontScaling={false}
+                  numberOfLines={1}
+                  accessible={false}
+                  style={styles.badgeFigure}
+                >
                   {badge.count}
                 </Text>
               </View>
@@ -798,7 +829,7 @@ function AreaPills({
   );
 }
 
-/** The event's own sidebar in the shell's place: back to Events, the event as a card, its ten areas, then Settings and you. */
+/** The event's own sidebar in the shell's place: back to the screen it was opened over, else Events, the event as a card, its ten areas, then Settings and you. */
 function EventSidebar({
   event,
   now,
@@ -807,6 +838,7 @@ function EventSidebar({
   badge,
   without,
   loading,
+  behind,
 }: {
   event: Shown;
   now: Date;
@@ -815,44 +847,61 @@ function EventSidebar({
   badge: AreaBadge | null;
   without: AreaKey | undefined;
   loading: boolean;
+  behind: Behind | undefined;
 }) {
   const shell = useShell();
   const frameWord = useFrameWord();
+  const { i18n } = useTranslation();
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+  // The kit's card and Settings follow the frame's words, not the simulator's language (qa3's #193484).
+  const words = useMemo(
+    () => i18n.cloneInstance({ lng: frameIn, initAsync: false }),
+    [i18n, frameIn],
+  );
   return (
     <TodayShellProvider value={{ ...demoShell(shell.tell), person: shell.looking }}>
-      <SidebarColumn>
-        <SidebarHead search={false} />
-        <SidebarBack
-          label={frameWord('events')}
-          heard={frameWord('backToEvents')}
-          onPress={backToEvents}
-          testID="event.side.back"
-        />
-        <SidebarEventCard event={loading ? null : event} now={now} />
-        <SidebarPlaces>
-          {AREAS.filter((one) => one !== without).map((one) =>
-            one === 'messages' && badge != null ? (
-              <CountedPlace key={one} badge={badge} on={one === area} onPress={() => onArea(one)} />
-            ) : (
-              <SidebarPlace
-                key={one}
-                label={frameWord(one)}
-                glyph={AREA_GLYPH[one]}
-                on={one === area}
-                onPress={() => onArea(one)}
-                testID={`event.side.${one}`}
-              />
-            ),
-          )}
-        </SidebarPlaces>
-        <View style={styles.grow} />
-        <SidebarFoot
-          onTab={shell.onTab}
-          at={null}
-          onPerson={() => shell.openSection('account')}
-          person={shell.looking}
-        />
-      </SidebarColumn>
+      <I18nextProvider i18n={words}>
+        <SidebarColumn>
+          <SidebarHead search={false} />
+          <SidebarBack
+            {...sidebarBackOf(behind, {
+              label: frameWord('events'),
+              heard: frameWord('backToEvents'),
+              onPress: backToEvents,
+            })}
+            testID="event.side.back"
+          />
+          <SidebarEventCard event={loading ? null : event} now={now} />
+          <SidebarPlaces>
+            {AREAS.filter((one) => one !== without).map((one) =>
+              one === 'messages' && badge != null ? (
+                <CountedPlace
+                  key={one}
+                  badge={badge}
+                  on={one === area}
+                  onPress={() => onArea(one)}
+                />
+              ) : (
+                <SidebarPlace
+                  key={one}
+                  label={frameWord(one)}
+                  glyph={AREA_GLYPH[one]}
+                  on={one === area}
+                  onPress={() => onArea(one)}
+                  testID={`event.side.${one}`}
+                />
+              ),
+            )}
+          </SidebarPlaces>
+          <View style={styles.grow} />
+          <SidebarFoot
+            onTab={shell.onTab}
+            at={null}
+            onPerson={() => shell.openSection('account')}
+            person={shell.looking}
+          />
+        </SidebarColumn>
+      </I18nextProvider>
     </TodayShellProvider>
   );
 }

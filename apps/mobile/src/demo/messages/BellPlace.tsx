@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BellBody, BellFrame, BellMute } from '../../components/BellParts.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
+import { PushAsk } from '../../components/PushAsk.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -249,7 +250,7 @@ export function BellPlace({
   const refreshing = offline === 'refreshing' && <Refreshing testID="messages.bell.refreshing" />;
   const body = (
     <BellBody
-      ask={asking ? { onAnswer: answered } : null}
+      ask={null}
       feed={feed}
       rows={items.map((item) => ({
         id: item.key,
@@ -377,6 +378,7 @@ export function BellPlace({
       band={band}
       testID={phone ? 'messages.bellScreen' : 'messages.bellPopover'}
     >
+      {asking && <PushAsk onAnswer={answered} testID="messages.bell" />}
       {body}
     </BellFrame>
   );

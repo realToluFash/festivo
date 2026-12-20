@@ -39,6 +39,11 @@ const NEEDS_YOU_DUE: Partial<Record<string, string>> = {
   needsYouOne: '2026-11-04',
   needsYouOverdue: '2026-11-01',
   needsYouReadOnly: '2026-11-04',
+  needsYouMessages: '2026-11-04',
+  needsYouMessagesLoading: '2026-11-04',
+  needsYouMessagesFailed: '2026-11-04',
+  needsYouRefreshFailed: '2026-11-04',
+  needsYouNoMessages: '2026-11-04',
 };
 
 /** No area but the kitchen's returns a You milestone yet: these stand in for the wedding's others in those states, with no action. */
@@ -55,6 +60,8 @@ const OPEN_THREE = [
 const NEEDS_YOU_OTHERS: Partial<Record<string, readonly Milestone[]>> = {
   needsYou: OPEN_THREE,
   needsYouGiven: OPEN_THREE,
+  needsYouMessages: OPEN_THREE,
+  needsYouNoMessages: OPEN_THREE,
   needsYouOverdue: [
     other('2026-11-03T09:00:00Z', 'Confirm the cake', 'vendors'),
     other('2026-11-03T09:00:00Z', 'Agree the toasts', 'seating'),

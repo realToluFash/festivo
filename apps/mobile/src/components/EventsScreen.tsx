@@ -25,6 +25,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import {
+  discardEventsLoadOnFailure,
+  EVENTS_LOADING,
+  eventsRead,
+  initialEventsLoad,
+  keepEventsLoad,
+} from '../eventsRead.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
 import { changeDatesHref, eventHref, guestsHref } from '../kit/eventNav.ts';
@@ -47,7 +54,6 @@ import {
   EventsHome,
   EventsSummary,
   type FoundLoad,
-  type HomeLoad,
 } from './EventsHome.tsx';
 import {
   type Calendar,
@@ -66,9 +72,6 @@ import { NewEventScreen } from './NewEvent.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { Arrived } from './Skeleton.tsx';
 import { type Anchor, LoadingBlock, SunkTabs, PageToast, anchorUnder } from './Summary.tsx';
-
-type Load =
-  { kind: 'loading' } | { kind: 'failed' } | ({ kind: 'loaded'; refreshing: boolean } & HomeLoad);
 
 const PAST_PAGE = 10;
 
@@ -93,8 +96,6 @@ function readerZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-const LOADING: Load = { kind: 'loading' };
-
 /** Events, `EventsHome-*` (sc-1593): the organisation's events; an event's page is pushed over it (sc-22103). The search and Filter stay while the person stays in Events (sc-30302). */
 /** `searched` is the term it opens searched for, as Search's Show all opens it (sc-39534). */
 export function EventsScreen({
@@ -105,11 +106,36 @@ export function EventsScreen({
   /** Opened at /events/new: New event over the list (sc-48607). */
   opensNew?: boolean;
 } = {}) {
+  const { organisation } = useSignedIn();
+  const read = eventsRead();
+  const [openingReadKey] = useState(read.key);
+
+  return (
+    <EventsForOrganisation
+      key={read.key}
+      organisation={organisation}
+      read={read}
+      opened={read.key === openingReadKey ? opened : ''}
+      opensNew={opensNew}
+    />
+  );
+}
+
+function EventsForOrganisation({
+  organisation,
+  read,
+  opened,
+  opensNew,
+}: {
+  organisation: ReturnType<typeof useSignedIn>['organisation'];
+  read: ReturnType<typeof eventsRead>;
+  opened: string;
+  opensNew: boolean;
+}) {
   const { t } = useTranslation();
   const { kind } = useListAndPageLayout(SPACING, 'nothing');
   const insets = useSafeAreaInsets();
   const underTabs = phoneTabBarClearance(insets.bottom);
-  const { organisation } = useSignedIn();
   const organisationId = organisation?.id;
   const reads = organisation != null;
   const creates = organisation != null && roleHolds(organisation, 'events.create');
@@ -118,11 +144,7 @@ export function EventsScreen({
   const [newKey, setNewKey] = useState(0);
   const newOpener = useRef<ViewInstance>(null);
 
-  const [held, setHeld] = useState<{ in: string | undefined; load: Load }>({
-    in: organisationId,
-    load: LOADING,
-  });
-  const load = held.in === organisationId ? held.load : LOADING;
+  const [load, setLoad] = useState(() => initialEventsLoad(read));
   const [attempt, setAttempt] = useState(0);
   const title = useRef<TextHandle>(null);
   const now = useServerNow();
@@ -132,7 +154,6 @@ export function EventsScreen({
     firstDay: firstDayOfWeek(locale),
     locale,
   };
-  const [lookIn, setLookIn] = useState(organisationId);
   const [typed, setTyped] = useState(opened);
   const [searched, setSearched] = useState(opened);
   const [filters, setFilters] = useState<EventsFilters>(NO_EVENTS_FILTERS);
@@ -142,26 +163,17 @@ export function EventsScreen({
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const filterRef = useRef<ViewInstance>(null);
   const filterWords = useFilterWords(filters, locale);
-  if (lookIn !== organisationId) {
-    setLookIn(organisationId);
-    setTyped('');
-    setSearched('');
-    setFilters(NO_EVENTS_FILTERS);
-    setHosts([]);
-    setFound(null);
-  }
-
   // The rows stay in place while they reload; a failed load gives way to loading.
   const reload = useCallback(() => {
-    setHeld((before) => ({
-      in: before.in,
-      load: before.load.kind === 'loaded' ? { ...before.load, refreshing: true } : LOADING,
-    }));
+    setLoad((before) =>
+      before.kind === 'loaded' ? { ...before, refreshing: true } : EVENTS_LOADING,
+    );
     setAttempt((n) => n + 1);
   }, []);
 
   const { watch, freshen, stale } = useOffline({
     loaded: load.kind === 'loaded',
+    since: load.kind === 'loaded' ? load.at : null,
     reload,
     focusTitle: () => moveScreenReaderFocus(title.current),
   });
@@ -215,21 +227,10 @@ export function EventsScreen({
     setSearched('');
   };
 
-  const [chosenTile, setTile] = useState<{ in: string | undefined; tile: GuestTile | null }>({
-    in: organisationId,
-    tile: null,
-  });
-  const tile = chosenTile.in === organisationId ? chosenTile : { in: organisationId, tile: null };
-  const [tab, setTab] = useState<{ in: string | undefined; tab: EventsTab }>(() => ({
-    in: organisationId,
-    tab: organisationId == null ? 'upcoming' : rememberedEventsTab(organisationId),
-  }));
-  if (tab.in !== organisationId) {
-    setTab({
-      in: organisationId,
-      tab: organisationId == null ? 'upcoming' : rememberedEventsTab(organisationId),
-    });
-  }
+  const [tile, setTile] = useState<GuestTile | null>(null);
+  const [tab, setTab] = useState<EventsTab>(() =>
+    organisationId == null ? 'upcoming' : rememberedEventsTab(organisationId),
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -237,12 +238,12 @@ export function EventsScreen({
       setDeleted(gone);
       // Back from an event's page lands on the tab that now holds it.
       if (organisationId != null) {
-        setTab({ in: organisationId, tab: rememberedEventsTab(organisationId) });
+        setTab(rememberedEventsTab(organisationId));
       }
       // A load already out may have left before the delete, so it cannot be joined.
       if (gone != null) reload();
       else freshen();
-    }, [reload, freshen, organisationId]),
+    }, [reload, freshen, organisationId, setTab]),
   );
 
   useEffect(() => {
@@ -256,6 +257,7 @@ export function EventsScreen({
   useEffect(() => {
     if (organisationId == null || !reads || attempt === 0) return;
     let live = true;
+    const previous = read.load;
 
     watch(
       Promise.all([
@@ -263,36 +265,34 @@ export function EventsScreen({
         api.events(organisationId, { finished: true, itemsPerPage: PAST_PAGE }),
       ]),
     ).then(
-      ([unfinished, past]) =>
-        live &&
-        setHeld({
-          in: organisationId,
-          load: {
-            kind: 'loaded',
-            unfinished,
-            past: past.events,
-            pastTotal: past.total,
-            pastPages: 1,
-            at: serverClock.now(),
-            refreshing: false,
-          },
-        }),
-      (error: unknown) =>
-        live &&
-        setHeld((before) => ({
-          in: organisationId,
-          load: afterFailedLoad(
-            before.load.kind === 'loaded' ? { ...before.load, refreshing: false } : before.load,
+      ([unfinished, past]) => {
+        if (!live) return;
+        const loaded = {
+          unfinished,
+          past: past.events,
+          pastTotal: past.total,
+          pastPages: 1,
+          at: serverClock.now(),
+        };
+        setLoad(keepEventsLoad(read, loaded));
+      },
+      (error: unknown) => {
+        if (!live) return;
+        discardEventsLoadOnFailure(read, previous, error);
+        setLoad((before) =>
+          afterFailedLoad(
+            before.kind === 'loaded' ? { ...before, refreshing: false } : before,
             error,
             { kind: 'failed' },
           ),
-        })),
+        );
+      },
     );
 
     return () => {
       live = false;
     };
-  }, [organisationId, reads, attempt, watch]);
+  }, [organisationId, reads, attempt, read, watch]);
 
   const followed =
     load.kind === 'loaded' && organisationId != null ? followedIds(load.unfinished).join(',') : '';
@@ -303,22 +303,19 @@ export function EventsScreen({
     let live = true;
     const readFigures = () =>
       api.unfinishedEvents(organisationId).then(
-        (read) => {
+        (figures) => {
           if (!live) return;
-          setHeld((before) =>
-            before.in === organisationId && before.load.kind === 'loaded'
+          setLoad((before) =>
+            before.kind === 'loaded'
               ? {
                   ...before,
-                  load: {
-                    ...before.load,
-                    unfinished: withFiguresFrom(before.load.unfinished, read),
-                  },
+                  unfinished: withFiguresFrom(before.unfinished, figures),
                 }
               : before,
           );
           setFound((before) =>
             before?.kind === 'loaded'
-              ? { ...before, unfinished: withFiguresFrom(before.unfinished, read) }
+              ? { ...before, unfinished: withFiguresFrom(before.unfinished, figures) }
               : before,
           );
         },
@@ -352,10 +349,10 @@ export function EventsScreen({
       })
       .then(
         (page) => {
-          const read = withPastPage(loaded, page, PAST_PAGE);
+          const paged = withPastPage(loaded, page, PAST_PAGE);
 
-          setHeld({ in: organisationId, load: read.load });
-          setMoreShown(t('eventsScreen.moreShown', { count: read.added }));
+          setLoad(paged.load);
+          setMoreShown(t('eventsScreen.moreShown', { count: paged.added }));
           setMore('idle');
         },
         () => setMore('failed'),
@@ -391,6 +388,7 @@ export function EventsScreen({
   const searchRow = (off: boolean, filterUnseen = false) => (
     <SearchRow
       offline={searchOff}
+      withBand
       field={
         <SearchField
           typed={typed}
@@ -444,10 +442,11 @@ export function EventsScreen({
     load.kind !== 'loaded' ? null : (
       <EventsGuestTiles
         load={load}
-        chosen={tile.tile}
-        onTile={(next) => setTile({ in: organisationId, tile: tile.tile === next ? null : next })}
+        chosen={tile}
+        onTile={(next) => setTile(tile === next ? null : next)}
       />
     );
+  const showsSearch = load.kind === 'loaded' && !hasNoEvents(load);
   const list = !reads ? null : load.kind === 'loading' ? (
     <View style={styles.loading}>
       {searchRow(true, true)}
@@ -458,25 +457,36 @@ export function EventsScreen({
     <EventsFailed onRetry={reload} testID="events.retry" />
   ) : (
     <Arrived style={styles.stack}>
-      {hasNoEvents(load) ? (
-        <EventsFirstRun wide={kind !== 'phone'} onCreate={creates ? newEvent : undefined} />
-      ) : results != null ? (
+      {showsSearch ? (
         <>
           {tiles}
-          {searchRow(false)}
-          {results}
+          {searchRow(results == null && searchOff)}
         </>
       ) : (
-        <>
-          {tiles}
-          {searchRow(searchOff)}
+        <EventsFirstRun wide={kind !== 'phone'} onCreate={creates ? newEvent : undefined} />
+      )}
+      <EventsFilterMenu
+        at={menuAt}
+        onAt={setMenuAt}
+        opener={filterRef}
+        filters={filters}
+        onFilters={setFilters}
+        hosts={hosts}
+        calendar={calendar}
+      />
+    </Arrived>
+  );
+  const anchoredRows =
+    reads && load.kind === 'loaded' && showsSearch ? (
+      <Arrived style={styles.afterSearch}>
+        {results ?? (
           <EventsHome
             kind={kind}
             load={load}
-            tab={tab.tab}
+            tab={tab}
             onTab={(next) => {
               if (organisationId != null) rememberEventsTab(organisationId, next);
-              setTab({ in: organisationId, tab: next });
+              setTab(next);
             }}
             onOpen={openEvent}
             onFigure={openFigure}
@@ -501,28 +511,20 @@ export function EventsScreen({
             more={more}
             shown={moreShown}
             onShowMore={showMore}
-            tile={tile.tile}
-            onClearTile={() => setTile({ in: organisationId, tile: null })}
+            tile={tile}
+            onClearTile={() => setTile(null)}
           />
-        </>
-      )}
-      <EventsFilterMenu
-        at={menuAt}
-        onAt={setMenuAt}
-        opener={filterRef}
-        filters={filters}
-        onFilters={setFilters}
-        hosts={hosts}
-        calendar={calendar}
-      />
-    </Arrived>
-  );
+        )}
+      </Arrived>
+    ) : null;
   const wayIn = enquiriesUnlocked(organisation) && (
     <EnquiriesWayIn onPress={() => router.push(ENQUIRIES_HREF)} />
   );
   const firstVisit = load.kind === 'loaded' && hasNoEvents(load);
   const underTitle =
-    !reads || load.kind !== 'loaded' ? null : load.refreshing ? (
+    !reads || load.kind !== 'loaded' ? null : !firstVisit ? (
+      <EventsSummary load={load} />
+    ) : load.refreshing ? (
       <Text
         size={tokens.typeBodyPhone.size}
         muted
@@ -532,8 +534,6 @@ export function EventsScreen({
       >
         {t('eventsScreen.refreshing')}
       </Text>
-    ) : !firstVisit ? (
-      <EventsSummary load={load} />
     ) : null;
 
   return (
@@ -543,6 +543,7 @@ export function EventsScreen({
       title={t('eventsScreen.title')}
       titleRef={title}
       offline={stale}
+      anchorOfflineRows
       underTitle={underTitle}
       primary={
         creates
@@ -568,6 +569,7 @@ export function EventsScreen({
         page={null}
         pageInFront={false}
         pageless
+        offlineAnchoredRows={anchoredRows}
         pageKey=""
         back={{ label: t('eventsScreen.back'), onPress: () => undefined, testID: 'events.back' }}
         spacing={SPACING}
@@ -601,6 +603,7 @@ export function EventsScreen({
 
 const styles = StyleSheet.create({
   stack: { gap: tokens.spaceMd },
+  afterSearch: { marginTop: tokens.spaceMd },
   underTitle: { marginTop: tokens.spaceHair },
   loading: { gap: LIST_GAP },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },

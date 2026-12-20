@@ -25,8 +25,8 @@ Maestro needs a Java runtime. `java -version` failing means
 ## A TalkBack pass
 
 Two adb commands defeat a TalkBack pass: `uiautomator dump` (and so `maestro hierarchy`)
-turns TalkBack off, and `input tap` skips touch exploration, so focus never moves. Drive and
-read it with the harness instead, which keeps TalkBack on:
+turns TalkBack off or resets its focus, and `input tap` skips touch exploration, so focus
+never moves. Drive and read it with the harness instead, which keeps TalkBack on:
 
 ```sh
 node .qa/bin/qa-env.mjs talkback touch <x> <y>   # explore by touch: focus moves to what is there
@@ -35,9 +35,12 @@ node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes le
 node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
 ```
 
+`talkback touch` takes the point as the screen shows it, and turns it itself on a tablet on its
+side such as Soirely_QA2_Tablet.
+
 `said` prints nothing until TalkBack logs its speech, which it does not at its default level.
 Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
-level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` opens it.
+level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` does it.
 
 Expo Go has none of the app's own native modules (`apps/mobile/modules`), so there the app cannot
 tell where TalkBack's focus is and never moves it off a control that goes, such as the send
@@ -230,10 +233,19 @@ then `qa-env serve` again, which points the app at the proxy while it runs, and 
 (`sc134695-*.yaml` do).
 A check that needs each of several requests answered its own way queues them with
 `GET ${QA_API_URL}/__qa/holds/<spec,…>`, one spec per matching request in turn: `<ms>` forwards it at once
-and holds the response, `pre<ms>` holds it before forwarding, `drop` never forwards or answers it;
+and holds the response, `pre<ms>` holds it before forwarding, `held` forwards it and holds the
+response until `GET ${QA_API_URL}/__qa/release`, `status:<code>` answers it with that status itself,
+`drop` never forwards or answers it;
 once the queue is used up the proxy holds as before, and `/__qa/holds/` empties it (the
 `onFlowComplete` of `checks/qa1-sc182335-*.yaml` does). `GET ${QA_API_URL}/__qa/sleep/<ms>` answers
 after that long without asking the API, for a check to wait while a request is held.
+`GET ${QA_API_URL}/__qa/held` answers `{"held": <answers held until release>, "queued": <specs left>}`, for a check
+to assert the request it meant to hold was held (`checks/qa1-sc191004-held.yaml` does).
+`GET ${QA_API_URL}/__qa/reads/<status:<code>|drop|off>` fails the GETs matching `--reads <regex>`
+(the event's messages and conversations by default) only while a request the queue held or
+dropped is still open, and forwards them otherwise, for a reread that cannot reach Soirely. `GET ${QA_API_URL}/__qa/reset` puts the mode, the queue and the reads
+back and releases what is held, and is what a check calls at its start and in its `onFlowComplete`
+(`checks/qa1-sc185392-*.yaml` do).
 
 A check whose screen needs data a fresh stack does not seed (no trays on the Service floor) runs with
 `QA_API_URL` pointed at
@@ -245,6 +257,36 @@ and forwards the rest untouched. A check moves the screen through states on the 
 state. It reaches any fixture's answer, a status 100–599, a body, a delay in ms, or a dropped connection;
 an unknown fixture or a malformed answer is refused with a 400 and a message, and the state stays. Like the
 slow proxy it keeps its state in memory, so the check resets it in its `onFlowComplete`.
+
+#### Messages with an unusable event time zone (sc-186366)
+
+On your QA stack, seed the sent item at `2026-11-05T23:50:00Z` and its first guest open at
+`2026-11-06T00:05:00Z`. Keep the event's stored zone valid. Save the successful signed-in
+`GET /api/events/$EVENT_ID` JSON response from that stack to a local scratch file.
+Set `EVENT_RESPONSE` to that file, `ZONE_FIXTURES` to a scratch output path, and `QA_API` to the
+stack's API URL. Set `QA_API_URL` to `http://127.0.0.1:<free port>`.
+
+```sh
+jq -e '
+  select(.event.id == $id) |
+  {
+    invalid: {body: (. | .event.timeZone = "Invalid/Zone")},
+    "null": {body: (. | .event.timeZone = null)},
+    omitted: {body: (. | del(.event.timeZone))}
+  }
+' --arg id "$EVENT_ID" "$EVENT_RESPONSE" > "$ZONE_FIXTURES"
+node scripts/qa-fixture-proxy.mjs --target "$QA_API" --fixture "$ZONE_FIXTURES" \
+  --endpoint "GET ^/api/events/$EVENT_ID$" --active invalid --port "${QA_API_URL##*:}"
+```
+
+Leave the proxy running. Start the app with the QA harness using the same `QA_API_URL`
+environment variable for `android --clear` (or `ios --clear`) and any `maestro` run.
+With the device in Asia/Tokyo, open the event's Messages. Check for 23:50 under the 5 November
+divider and 00:05 for the same guest in both the conversation and **Who it reached**.
+Switch with `curl --fail --silent --output /dev/null "$QA_API_URL/__ctl?fixture=null"`
+and then `fixture=omitted`. Cold-start Expo Go before reading each variant so Messages
+fetches the new event response. Stop the fixture proxy and restart Metro with `QA_API_URL`
+unset after the pass.
 
 A check that needs the API held asks the harness through `batch/helper.js` with
 `ASK: /api?to=paused`, `/api?to=stopped` or `/api?to=up`. It answers once the QA stack's `api`

@@ -7,9 +7,9 @@ import {
   seatPlanLine,
   shownSeatRows,
 } from '@soirely/domain';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, type Ref, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { seatReceiptWords } from '../../kit/seatCardActs.ts';
@@ -21,6 +21,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { useEventAssistant } from './EventAssistant.tsx';
+import { SeatBarView, type SeatBarPlace } from './SeatBarView.tsx';
 import { SeatReceipt } from './SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
@@ -30,8 +31,6 @@ import {
 } from './SeatRowHeading.tsx';
 import type { SeatingAssist, HeldSeatCard, SeatCardActs } from './useSeatProposal.ts';
 
-const BAR_TEXT_CAP = 2;
-/** At 600 pt and wider, both tablet layouts and the 372 pt panel among them, Accept all and Discard sit side by side at 44 pt; narrower, they stack full width at 48. */
 const SIDE_BY_SIDE_FROM = 600;
 const STACKED_HEIGHT = 48;
 
@@ -222,19 +221,22 @@ function Outs({
 }
 
 export function SeatCardView({
+  ref,
   card,
   plan,
   off,
   acts,
 }: {
+  ref?: Ref<ViewInstance> | undefined;
   card: HeldSeatCard;
   plan: SeatingPlan | null;
   off: boolean;
   acts: SeatCardActs;
 }) {
   const { t } = useTranslation();
-  const { width } = useWindowDimensions();
-  const wide = width >= SIDE_BY_SIDE_FROM;
+  const [cardWidth, setCardWidth] = useState(0);
+  const atAccessibilitySize = useAccessibilitySizes();
+  const wide = cardWidth >= SIDE_BY_SIDE_FROM && !atAccessibilitySize;
   const locale = dateLocale();
 
   if (card.ended)
@@ -254,7 +256,13 @@ export function SeatCardView({
 
   return (
     <View style={styles.answer}>
-      <View style={styles.card} testID="seat.card">
+      <View
+        ref={ref}
+        collapsable={false}
+        style={styles.card}
+        onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)}
+        testID="seat.card"
+      >
         <View style={styles.cardTop}>
           <Text
             size={17}
@@ -414,53 +422,20 @@ export function useSeatBar(): boolean {
   );
 }
 
-export function SeatBar({
-  bottom,
-  side,
-  measured,
-}: {
-  bottom: number;
-  side: number;
-  measured: (height: number) => void;
-}) {
+export function SeatBar(place: SeatBarPlace & { measured?: (height: number) => void }) {
   const { t } = useTranslation();
   const assistant = useEventAssistant();
   const shown = useSeatBar();
-  const stacked = useAccessibilitySizes();
   if (!shown || assistant == null) return null;
 
   return (
-    <View
-      style={[styles.bar, stacked && styles.barStacked, { bottom, left: side, right: side }]}
-      onLayout={(e) => measured(Math.ceil(e.nativeEvent.layout.height))}
-      testID="seat.bar"
-    >
-      <View style={[styles.barWords, stacked ? styles.barWordsStacked : styles.grow]}>
-        <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
-        <View style={styles.grow}>
-          <Text size={15} weight="semibold" maxFontSizeMultiplier={BAR_TEXT_CAP} style={styles.ink}>
-            {t('seatAssist.bar', { count: assistant.seats.people })}
-          </Text>
-          <Text
-            size={SEAT_SMALL_TEXT_SIZE}
-            weight="medium"
-            maxFontSizeMultiplier={BAR_TEXT_CAP}
-            style={[styles.small, styles.secondary]}
-          >
-            {t('seatAssist.barLine')}
-          </Text>
-        </View>
-      </View>
-      <Pill
-        label={t('seatAssist.review')}
-        kind="secondary"
-        full={stacked}
-        grows={stacked}
-        height={tokens.sizeHit}
-        onPress={assistant.seats.review}
-        testID="seat.review"
-      />
-    </View>
+    <SeatBarView
+      {...place}
+      title={t('seatAssist.bar', { count: assistant.seats.people })}
+      line={t('seatAssist.barLine')}
+      review={t('seatAssist.review')}
+      onReview={assistant.seats.review}
+    />
   );
 }
 
@@ -536,29 +511,6 @@ const styles = StyleSheet.create({
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardActsStack: { flexDirection: 'column' },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
-  bar: {
-    position: 'absolute',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingVertical: tokens.spaceSm,
-    paddingLeft: tokens.spaceXl,
-    paddingRight: tokens.spaceSm,
-    borderRadius: tokens.radiusRow,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-    ...tokens.elevationNative.raised.ios,
-    elevation: tokens.elevationNative.raised.android.elevation,
-  },
-  barStacked: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    paddingRight: tokens.spaceXl,
-    paddingVertical: tokens.spaceMd,
-  },
-  barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  barWordsStacked: { alignItems: 'flex-start' },
   banner: {
     marginHorizontal: tokens.space3xl,
     marginBottom: tokens.spaceSm,

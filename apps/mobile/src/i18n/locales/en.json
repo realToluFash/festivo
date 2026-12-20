@@ -43,7 +43,7 @@
     "follows": "Your language follows you to every device."
   },
   "welcome": {
-    "tagline": "Plan the event. Run the day.",
+    "tagline": "Plan the event.\nRun the day.",
     "withEmail": "Sign in with email",
     "doorCode": "Enter a door code"
   },
@@ -2539,6 +2539,10 @@
     "repliedOnFromWhatsAppLink": "replied {{date}} · from the WhatsApp link",
     "repliedFromWhatsAppButton": "{{reply}} · replied {{date}} · from the WhatsApp button",
     "repliedFromWhatsAppLink": "{{reply}} · replied {{date}} · from the WhatsApp link",
+    "repliedOnFromWhatsAppReminderButton": "replied {{date}} · from the WhatsApp reminder button",
+    "repliedOnFromWhatsAppReminderLink": "replied {{date}} · from the WhatsApp reminder link",
+    "repliedFromWhatsAppReminderButton": "{{reply}} · replied {{date}} · from the WhatsApp reminder button",
+    "repliedFromWhatsAppReminderLink": "{{reply}} · replied {{date}} · from the WhatsApp reminder link",
     "replyHeading": "Reply",
     "replyReceived": "Reply received",
     "recordReply": "Record a reply",
@@ -5207,6 +5211,7 @@
     "thisTextUses_one": "This text uses {{count, number}} credit.",
     "thisTextUses_other": "This text uses {{count, number}} credits.",
     "cancel": "Cancel",
+    "pending": "Staff link texts are pending.",
     "allSent": "Everyone with a mobile number has been sent a link.",
     "sendingToCount_one": "Sending to {{count, number}} person.",
     "sendingToCount_other": "Sending to {{count, number}} people.",
@@ -5486,6 +5491,9 @@
     "writeFollowUp": "Write a follow-up",
     "followLine_one": "A follow-up goes to the same {{count, number}} guest, under the first message on their page.",
     "followLine_other": "A follow-up goes to the same {{count, number}} guests, under the first message on their page.",
+    "overviewLoading": "Loading the messages…",
+    "overviewFailed": "The messages did not load.",
+    "overviewRefreshFailed": "The messages did not refresh.",
     "loading": "Loading messages…",
     "loadFailed": "The messages did not load.",
     "tryAgain": "Try again",
@@ -5559,6 +5567,7 @@
     "stateRead": "Read",
     "stateReportedAsSpam": "Reported as spam",
     "stateBounced": "Bounced",
+    "stateFailed": "Failed",
     "stateNotSent": "Not sent",
     "stateQueued": "Sending…",
     "noRecipientsLeft": "No recipients remain on the guest list",
@@ -5672,7 +5681,7 @@
     "automatic": {
       "heading": "Automatic messages",
       "draft": "These are off while the event is a draft, and turn on when you publish it.",
-      "footerByInvitation": "Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.",
+      "footerByInvitation": "Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.",
       "reminders": "Reminders to answer",
       "remindersWhen": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 3 days before replies close.",
       "remindersWhenNoDate": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 14 days before the event.",
@@ -5702,6 +5711,10 @@
       "tooLateNoCredits": "No credits left when the event started. It was not charged.",
       "beforeTexts": "Also by SMS and WhatsApp",
       "remindersTexts": "Also by SMS",
+      "remindersWhatsApp": "Also by WhatsApp",
+      "creditsUnavailable": "Credit estimate unavailable.",
+      "savedAsk_one": "The reminder requested by {{count, number}} guest is still scheduled for {{date}}.",
+      "savedAsk_other": "The reminder requested by {{count, number}} guests is still scheduled for {{date}}.",
       "credits_one": "About {{count, number}} credit",
       "credits_other": "About {{count, number}} credits",
       "beforeTitle": "Turn off Before you come?",
@@ -5856,6 +5869,13 @@
       "credits_other": "Up to about {{count, number}} credits if nobody answers.",
       "noEmail_one": "Without SMS, {{count, number}} guest with no email address will miss these reminders.",
       "noEmail_other": "Without SMS, {{count, number}} guests with no email address will miss these reminders."
+    },
+    "remindersWhatsApp": {
+      "label": "Also send Reminders to answer by WhatsApp",
+      "credits_one": "Up to about {{count, number}} credit for WhatsApp reminders.",
+      "credits_other": "Up to about {{count, number}} credits for WhatsApp reminders.",
+      "noEmail_one": "Without WhatsApp, {{count, number}} guest with no usable email address will miss these reminders.",
+      "noEmail_other": "Without WhatsApp, {{count, number}} guests with no usable email address will miss these reminders."
     },
     "whatsAppUse_one": "WhatsApp messages use {{count, number}} credit.",
     "whatsAppUse_other": "WhatsApp messages use {{count, number}} credits.",
@@ -6744,6 +6764,7 @@
       "other": "Other"
     },
     "form": {
+      "leaveBody": "What you typed for this enquiry will be lost.",
       "editEnquiry": "Edit enquiry",
       "saveEnquiry": "Save enquiry",
       "saveChanges": "Save changes",
@@ -7438,6 +7459,7 @@
     "whoPaused": "Everyone who was told it was paused.",
     "whoTables": "Coming guests who have a table.",
     "whoMenu": "Guests who need to choose again.",
+    "emailAddsAddress": "The email adds the new address, with Open in maps.",
     "ownTable": "Each guest’s own table is added under your message.",
     "sentBy": "Sent by",
     "balanceAfter_one": "Balance after sending: {{count, number}} credit.",

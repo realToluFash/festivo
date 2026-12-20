@@ -45,7 +45,6 @@ export function SheetLayer({
   alert = false,
   scrolls = true,
   dialog = false,
-  onDrawn,
   children,
 }: {
   onClose: () => void;
@@ -54,7 +53,6 @@ export function SheetLayer({
   scrolls?: boolean;
   /** On a tablet, the app's dialog card over the dimmed screen, as Sheet draws it, rather than a layer as wide as the screen's own. */
   dialog?: boolean;
-  onDrawn?: () => void;
   children: ReactNode;
 }) {
   const phone = useShellLayout() === 'phone';
@@ -92,7 +90,6 @@ export function SheetLayer({
               ? styles.layerDialog
               : styles.layerWide
         }
-        onLayout={onDrawn}
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
         accessibilityRole={alert ? 'alert' : undefined}

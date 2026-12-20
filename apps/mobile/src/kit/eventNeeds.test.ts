@@ -1,15 +1,18 @@
+import type { ConversationCounts } from '@soirely/api-client';
 import { type Milestone } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { eventNeeds } from './eventNeeds.ts';
+import fr from '../i18n/locales/fr.json';
+
+import { eventNeeds, needsSummary } from './eventNeeds.ts';
 import { dayWords } from './todayMoment.ts';
 
 const i18n = createInstance();
 beforeAll(() =>
   i18n.init({
-    resources: { en: { translation: en } },
+    resources: { en: { translation: en }, fr: { translation: fr } },
     lng: 'en',
     interpolation: { escapeValue: false },
   }),
@@ -115,5 +118,105 @@ describe('an event’s Needs you rows', () => {
     );
 
     expect(list.map(({ title }) => title)).toEqual(['Late one', 'Alpha', 'Zeta']);
+  });
+});
+
+const BOTH: ConversationCounts = { waiting: 10, notMatched: 2 };
+const LOADED = { counts: BOTH, failed: false };
+
+describe('the count (sc-196652)', () => {
+  it('adds ten waiting and two not matched to no dates as 12, worded as Messages words them', () => {
+    const card = needsSummary(0, 'loaded', LOADED, i18n.t);
+
+    expect(card.total).toBe(12);
+    expect(card.entry).toEqual({
+      count: 12,
+      words: '10 waiting · 2 not matched',
+      name: 'Messages, 10 waiting, 2 not matched',
+    });
+    expect(card.heading).toBe('Needs you, 12 things');
+  });
+
+  it('adds one date to the twelve as 13', () => {
+    expect(needsSummary(1, 'loaded', LOADED, i18n.t).total).toBe(13);
+  });
+
+  it('gives the all-clear only when the dates and the messages are known and empty', () => {
+    const empty = { counts: { waiting: 0, notMatched: 0 }, failed: false };
+
+    expect(needsSummary(0, 'loaded', empty, i18n.t)).toMatchObject({
+      total: 0,
+      allClear: true,
+      entry: null,
+    });
+    expect(needsSummary(0, 'loading', empty, i18n.t)).toMatchObject({
+      total: null,
+      allClear: false,
+    });
+    expect(needsSummary(0, 'loaded', { counts: null, failed: false }, i18n.t)).toMatchObject({
+      total: null,
+      allClear: false,
+      messagesLoading: true,
+    });
+  });
+
+  it('holds the total back while the messages load or fail, and keeps the dates', () => {
+    expect(needsSummary(2, 'loaded', { counts: null, failed: false }, i18n.t)).toMatchObject({
+      entry: null,
+      total: null,
+      allClear: false,
+      messagesLoading: true,
+      messagesError: null,
+    });
+    expect(needsSummary(2, 'loaded', { counts: null, failed: true }, i18n.t)).toMatchObject({
+      entry: null,
+      total: null,
+      allClear: false,
+      messagesLoading: false,
+      messagesError: 'The messages did not load.',
+    });
+  });
+
+  it('keeps the last counts and the total when a refresh fails', () => {
+    expect(needsSummary(1, 'loaded', { ...LOADED, failed: true }, i18n.t)).toMatchObject({
+      total: 13,
+      messagesError: 'The messages did not refresh.',
+      entry: { count: 12 },
+    });
+  });
+
+  it('keeps the entry while the dates are unknown, with no total', () => {
+    expect(needsSummary(0, 'failed', LOADED, i18n.t)).toMatchObject({
+      total: null,
+      allClear: false,
+      entry: { count: 12 },
+    });
+  });
+
+  it('counts no conversation for a reader who can neither reply nor match', () => {
+    expect(needsSummary(1, 'loaded', null, i18n.t)).toEqual({
+      entry: null,
+      total: 1,
+      allClear: false,
+      heading: 'Needs you, 1 thing',
+      messagesLoading: false,
+      messagesError: null,
+    });
+  });
+
+  it('uses French plurals in the heading and the existing Messages wording in the entry', () => {
+    const inFrench = i18n.getFixedT('fr');
+    const onlyOne = needsSummary(
+      0,
+      'loaded',
+      { counts: { waiting: 0, notMatched: 1 }, failed: false },
+      inFrench,
+    );
+    const both = needsSummary(0, 'loaded', LOADED, inFrench);
+
+    expect(onlyOne.heading).toBe('À traiter, 1 tâche');
+    expect(onlyOne.entry?.name).toBe('Messages, 1 sans invité associé');
+    expect(both.heading).toBe('À traiter, 12 tâches');
+    expect(both.entry?.words).toBe('10 en attente · 2 sans invité associé');
   });
 });

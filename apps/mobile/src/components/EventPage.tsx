@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { dateLocale } from '../i18n/index.ts';
 import { openInMaps } from '../mapsApp.ts';
 import { SECTION_HREF } from '../kit/appNav.ts';
+import type { ConversationCountsRead } from '../kit/eventNeeds.ts';
 import type { EditPart } from '../kit/eventNav.ts';
 import {
   type ManageKey,
@@ -93,6 +94,9 @@ export function EventPage({
   onDeleted,
   onGuests,
   onPeople,
+  messageCounts,
+  onRetryMessageCounts,
+  onOpenMessages,
   tell,
   onMessages,
   opensEndNow = false,
@@ -110,6 +114,9 @@ export function EventPage({
   onGuests: (choice: Choice) => void;
   /** The event's People, from the People card (sc-68607). */
   onPeople: () => void;
+  messageCounts: ConversationCountsRead | null;
+  onRetryMessageCounts: () => void;
+  onOpenMessages: () => void;
   /** The card's name, where it is the page's only title. */
   nameRef?: Ref<TextHandle> | undefined;
   manages: boolean;
@@ -339,7 +346,15 @@ export function EventPage({
       onAllDates={() => router.push(`/events/${encodeURIComponent(event.id)}/dates`)}
     />
   );
-  const needsYou = <EventNeeds event={event} timeline={timeline} />;
+  const needsYou = (
+    <EventNeeds
+      event={event}
+      timeline={timeline}
+      messages={messageCounts}
+      onRetryMessages={onRetryMessageCounts}
+      onOpenMessages={onOpenMessages}
+    />
+  );
   const nameCover = (
     <PartsSection
       title={t('eventPage.nameAndCover')}

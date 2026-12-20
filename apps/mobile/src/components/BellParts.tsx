@@ -29,6 +29,7 @@ import { BellEmptyLine, BellSettingsLink } from './BellEmpty.tsx';
 import { ConfettiSwitch } from './ConfettiSwitch.tsx';
 import { Glyph } from './Glyph.tsx';
 import { markOf } from './notificationMarks.ts';
+import { PushAsk } from './PushAsk.tsx';
 import { ReadOut } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import {
@@ -41,7 +42,7 @@ import {
   rowUnder,
   UNREAD_BESIDE,
 } from './bellRowSizes.ts';
-import { BackPill, Pill } from './SettingsParts.tsx';
+import { BackPill } from './SettingsParts.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { type Anchor, AnchoredMenu } from './SummaryOverlays.tsx';
 import { RowList, TextAction } from './SummaryRows.tsx';
@@ -361,30 +362,7 @@ export function BellBody({
   return (
     <View>
       {notice != null && <BellAttention words={notice} />}
-      {ask != null && (
-        <View style={styles.ask} testID={`${testID}.pushAsk`}>
-          <Text size={16} weight="bold" accessibilityRole="header">
-            {t('notifications.pushAsk.title')}
-          </Text>
-          <Text size={14} style={styles.secondary}>
-            {t('notifications.pushAsk.reason')}
-          </Text>
-          <View style={styles.askActs}>
-            <Pill
-              label={t('notifications.pushAsk.turnOn')}
-              full={false}
-              height={tokens.sizeHit}
-              onPress={() => ask.onAnswer(true)}
-              testID={`${testID}.pushAsk.turnOn`}
-            />
-            <TextAction
-              label={t('notifications.pushAsk.notNow')}
-              onPress={() => ask.onAnswer(false)}
-              testID={`${testID}.pushAsk.notNow`}
-            />
-          </View>
-        </View>
-      )}
+      {ask != null && <PushAsk onAnswer={ask.onAnswer} testID={testID} />}
       {feed === 'loading' && (
         <Skeleton
           shape="rows"
@@ -691,21 +669,6 @@ const styles = StyleSheet.create({
   muteParts: { gap: tokens.spaceXs },
   muteRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
   gone: { marginLeft: 56, marginTop: -tokens.spaceSm, marginBottom: tokens.spaceLg },
-  ask: {
-    gap: tokens.spaceXs,
-    marginTop: tokens.spaceXs,
-    marginBottom: tokens.spaceSm,
-    padding: tokens.spaceLg,
-    borderRadius: tokens.radiusInset,
-    backgroundColor: tokens.colorInset,
-  },
-  askActs: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceLg,
-    marginTop: tokens.spaceXs,
-  },
   failed: { alignItems: 'flex-start', gap: tokens.spaceXs, paddingVertical: tokens.spaceLg },
   more: { alignItems: 'flex-start', gap: tokens.spaceXs, paddingBottom: tokens.spaceXs },
   attention: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },

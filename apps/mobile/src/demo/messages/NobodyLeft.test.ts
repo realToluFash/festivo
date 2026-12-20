@@ -33,6 +33,8 @@ describe('an invitation whose every guest has since gone (sc-174692)', () => {
 
     expect(view.gone).toBe(false);
     expect(view.title).toBe('Reached 140 of 142');
+    expect(view.line).toBe('2 no email or phone');
+    expect(view.line).not.toMatch(/seen by/iu);
   });
 
   it('puts the line in the receipt in place of the count, and drops the now Invited line', () => {

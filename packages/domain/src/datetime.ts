@@ -9,6 +9,22 @@ export function formatDay(moment: string | Date, locale: string, timeZone?: stri
   return formatsFor(locale, timeZone).day.format(date);
 }
 
+export function formatLongDate(moment: string | Date, locale: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(new Date(moment));
+}
+
+export function shortTimeZoneName(moment: string | Date, timeZone: string | null): string {
+  if (timeZone == null) return 'UTC';
+
+  const name =
+    new Intl.DateTimeFormat('en-GB', { timeZone, timeZoneName: 'short' })
+      .formatToParts(new Date(moment))
+      .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC';
+
+  // Some ICU versions write London’s winter zone as GMT+0 (sc-169213).
+  return timeZone === 'Europe/London' && name === 'GMT+0' ? 'GMT' : name;
+}
+
 export function formatTimeOfDay(moment: string | Date, locale: string, timeZone?: string): string {
   const date = asDate(moment);
 

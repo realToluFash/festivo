@@ -1,0 +1,231 @@
+import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react';
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+
+import { scrollAsked } from '../../kit/focusBack.ts';
+import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { afterMount } from '../afterMount.ts';
+import { composerInView } from './conversationScrollRules.ts';
+import { PushFinished } from './pushFinished.ts';
+
+export const CONVERSATION_SIDE = tokens.spaceXxl;
+
+/** In the one scroll, while `typing`, the keys coming up and every change to the reply's height bring its foot back above the keys; scrolling away leaves it until that height next changes (sc-193359). */
+export function ConversationScroll({
+  whole,
+  openAtReply = false,
+  typing = false,
+  header,
+  reply,
+  replyLines,
+  children,
+  viewport: heardViewport,
+  onReplyVisible,
+  testID,
+}: {
+  whole: boolean;
+  openAtReply?: boolean;
+  typing?: boolean;
+  header: ReactNode;
+  reply: ReactNode;
+  replyLines?: ReactNode;
+  children: ReactNode;
+  /** Hears the scroll's visible height, which caps Write your answer while typing. */
+  viewport?: (height: number) => void;
+  onReplyVisible?: (() => void) | undefined;
+  testID?: string;
+}) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  const viewport = useRef(0);
+  const contentHeight = useRef(0);
+  const shown = useRef(0);
+  const transcriptFoot = useRef<number | null>(null);
+  const composer = useRef<{ y: number; height: number } | null>(null);
+  const landingOffset = useRef<number | null>(null);
+  const landed = useRef(false);
+  const initialPositionKept = useRef(false);
+  const cancelLanding = useRef<(() => void) | null>(null);
+  const cancelLandingRetry = useRef<(() => void) | null>(null);
+  const cancelKeep = useRef<(() => void) | null>(null);
+  const typingNow = useRef(typing);
+  const pushFinished = useContext(PushFinished);
+
+  useEffect(
+    () => () => {
+      cancelLanding.current?.();
+      cancelLandingRetry.current?.();
+      cancelKeep.current?.();
+    },
+    [],
+  );
+
+  const keep = useCallback(() => {
+    if (!whole || !typingNow.current || composer.current == null || viewport.current === 0) return;
+    cancelKeep.current?.();
+    cancelKeep.current = afterMount(() => {
+      cancelKeep.current = null;
+      const box = composer.current;
+      if (box == null || scroll.current == null) return;
+      const y = composerInView(box, viewport.current, shown.current);
+      if (y != null) scroll.current.scrollTo({ y, animated: false });
+    });
+  }, [whole]);
+
+  useEffect(() => {
+    typingNow.current = typing;
+    keep();
+  }, [typing, keep]);
+
+  const keepPosition = () => {
+    initialPositionKept.current = true;
+    landingOffset.current = null;
+    cancelLanding.current?.();
+    cancelLanding.current = null;
+    cancelLandingRetry.current?.();
+    cancelLandingRetry.current = null;
+  };
+
+  const wholeReply = whole && openAtReply;
+  const waitForComposer = wholeReply && reply != null;
+  const land = useCallback(() => {
+    const box = composer.current;
+    if (
+      initialPositionKept.current ||
+      cancelLanding.current != null ||
+      viewport.current === 0 ||
+      (wholeReply &&
+        (!pushFinished ||
+          (waitForComposer && (box == null || contentHeight.current < box.y + box.height))))
+    )
+      return;
+    const landAtEnd = !whole || openAtReply;
+    if (landAtEnd ? contentHeight.current === 0 : transcriptFoot.current == null) return;
+    cancelLandingRetry.current?.();
+    cancelLandingRetry.current = null;
+    cancelLanding.current = afterMount(() => {
+      cancelLanding.current = null;
+      if (initialPositionKept.current || scroll.current == null) return;
+
+      const y = landAtEnd
+        ? Math.max(0, contentHeight.current - viewport.current)
+        : bottomScrollOffset(transcriptFoot.current ?? 0, viewport.current);
+      if (whole) {
+        if (landingOffset.current !== y) landed.current = false;
+        landingOffset.current = y;
+      }
+      scroll.current.scrollTo({ y, animated: false });
+      if (wholeReply && scrollAsked(y, shown.current)) onReplyVisible?.();
+      if (wholeReply && y > 0 && !landed.current) {
+        cancelLandingRetry.current = afterMount(() => {
+          cancelLandingRetry.current = null;
+          if (!landed.current) scroll.current?.scrollTo({ y, animated: false });
+        });
+      }
+    });
+  }, [onReplyVisible, openAtReply, pushFinished, waitForComposer, whole, wholeReply]);
+
+  useLayoutEffect(() => {
+    if (wholeReply && pushFinished) land();
+  }, [land, pushFinished, wholeReply]);
+
+  const linesInTranscript = replyLines != null;
+  useLayoutEffect(() => {
+    if (!linesInTranscript) return;
+    initialPositionKept.current = false;
+    land();
+  }, [linesInTranscript, land]);
+
+  return (
+    <>
+      {!whole && header}
+      <ScrollView
+        ref={scroll}
+        style={[styles.fill, whole && styles.reach]}
+        contentContainerStyle={whole ? styles.whole : styles.pinned}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={whole ? 'interactive' : 'none'}
+        onLayout={(event) => {
+          viewport.current = event.nativeEvent.layout.height;
+          heardViewport?.(viewport.current);
+          land();
+          keep();
+        }}
+        onContentSizeChange={(_, height) => {
+          contentHeight.current = height;
+          land();
+        }}
+        onTouchStart={whole ? keepPosition : undefined}
+        onScrollBeginDrag={keepPosition}
+        onScroll={
+          whole
+            ? ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+                shown.current = contentOffset.y;
+                if (landingOffset.current == null) return;
+                if (
+                  openAtReply &&
+                  (cancelLanding.current != null ||
+                    !scrollAsked(contentHeight.current, contentSize.height) ||
+                    !scrollAsked(viewport.current, layoutMeasurement.height))
+                )
+                  return;
+                const maxOffset = Math.max(0, contentSize.height - layoutMeasurement.height);
+                const target = openAtReply ? maxOffset : Math.min(landingOffset.current, maxOffset);
+                if (scrollAsked(target, contentOffset.y)) {
+                  landed.current = true;
+                  cancelLandingRetry.current?.();
+                  cancelLandingRetry.current = null;
+                  if (openAtReply) onReplyVisible?.();
+                } else if (!openAtReply || landed.current) keepPosition();
+              }
+            : undefined
+        }
+        scrollEventThrottle={whole ? 16 : undefined}
+        testID={testID}
+      >
+        {whole && header}
+        {whole ? (
+          <View
+            style={styles.transcript}
+            onLayout={(event) => {
+              const { y, height } = event.nativeEvent.layout;
+              transcriptFoot.current = y + height;
+              land();
+            }}
+          >
+            {children}
+          </View>
+        ) : (
+          children
+        )}
+        {replyLines}
+        {whole && (
+          <View
+            onLayout={(event) => {
+              const { y, height } = event.nativeEvent.layout;
+              const resized = composer.current?.height !== height;
+              composer.current = { y, height };
+              if (openAtReply && !typingNow.current) land();
+              if (resized) keep();
+            }}
+          >
+            {reply}
+          </View>
+        )}
+      </ScrollView>
+      {!whole && reply}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, minHeight: 0 },
+  pinned: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceMd },
+  reach: { marginHorizontal: -CONVERSATION_SIDE },
+  whole: {
+    flexGrow: 1,
+    gap: 14,
+    paddingHorizontal: CONVERSATION_SIDE,
+    paddingBottom: tokens.spaceMd,
+  },
+  transcript: { gap: 14 },
+});

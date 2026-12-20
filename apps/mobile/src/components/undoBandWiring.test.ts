@@ -63,3 +63,36 @@ describe('the service tabs at the accessibility sizes (sc-126439)', () => {
     expect(tabs).not.toMatch(/TAB_PAD/u);
   });
 });
+
+describe('Undo on Next after a tray is given away (sc-34107)', () => {
+  it('opts out of reserving the inline Undo slot only for an immediate phone tray refusal', () => {
+    expect(next).toMatch(/reserveSpace=\{!phone \|\| trayRefusal == null\}/u);
+  });
+
+  it('clears only that tray’s Undo when a refusal is heard, including a queued refusal', () => {
+    expect(next).toMatch(
+      /onTrayRefused: \(owner, immediate\) => \{[\s\S]*?setUndo\(\(was\) => \(was\?\.trayId === trayId \? null : was\)\);\s*if \(!immediate\) return;/u,
+    );
+  });
+
+  it('checks for a refusal since the tap started before offering Undo for a success', () => {
+    expect(next).toMatch(
+      /const refusalsBefore = trayId == null \? undefined : trayRefusalCounts\.current\.get\(trayId\);\s*void floor\s*\.tap\(/u,
+    );
+    expect(next).toMatch(
+      /onTrayRefused: \(owner, immediate\) => \{[\s\S]*?trayRefusalCounts\.current\.set\(trayId, \(trayRefusalCounts\.current\.get\(trayId\) \?\? 0\) \+ 1\);/u,
+    );
+    expect(next).toMatch(
+      /\.then\(\(tap\) => \{\s*if \(\s*tap == null \|\|\s*\(trayId != null && trayRefusalCounts\.current\.get\(trayId\) !== refusalsBefore\)\s*\)\s*return;\s*announce\(line\);\s*setUndo\(/u,
+    );
+  });
+
+  it('clears Undo when the Floor read assigns that tray to another waiter', () => {
+    expect(next).toMatch(
+      /course\.trays\.some\(\(tray\) => tray\.id === trayId && tray\.waiter\.id !== read\.you\)/u,
+    );
+    expect(next).toMatch(
+      /\(offeredUndo\?\.trayId != null && trayHasAnotherWaiter\(read, offeredUndo\.trayId\)\)\s*\? null\s*:\s*undoLasts\(offeredUndo, keptOn\);\s*if \(undo !== offeredUndo\) setUndo\(undo\);/u,
+    );
+  });
+});

@@ -1,4 +1,12 @@
-import { type Entry, LONG, type RosterStart, emekaShared, rosterWith, sample } from './roster.ts';
+import {
+  type Entry,
+  LONG,
+  OWED_LINK,
+  type RosterStart,
+  emekaShared,
+  rosterWith,
+  sample,
+} from './roster.ts';
 import {
   type Change,
   type Concluded,
@@ -9,7 +17,7 @@ import {
 } from './notices.ts';
 import type { DemoLink } from './settings.ts';
 import { textCredits } from './smsCredits.ts';
-import { type Delivered, type Trail, NOW_AT, YOU, afterCopy } from './staffLink.ts';
+import { type Delivered, type Trail, LW, NOW_AT, YOU, afterCopy } from './staffLink.ts';
 import { QUIET_ENDS, TW, texting } from './staffText.ts';
 import { STATIONS_EVENT } from './stations.ts';
 
@@ -69,7 +77,7 @@ export const BW = {
   copyTitle: 'Copy a person’s link',
   copySub: 'Everyone with a shift. Copy a link to send it yourself, by any app.',
   copied: 'Link copied.',
-  notCopied: '[Not copied. That did not work. Try again in a moment.]',
+  notCopied: LW.notIssued,
   refused: 'The link could not be copied. Copy it from the link field.',
   linkFor: (name: string) => `Link for ${name}`,
   link: 'Link',
@@ -171,8 +179,12 @@ export function dueAll(people: readonly Person[]): Person[] {
   return people.filter((one) => textable(one) && one.shift != null && one.brief === 'none');
 }
 
+/** Send again, and Send to {n} changed, text nobody with no shift left: there is nothing to send (staffRules' sendsAgain). */
+export const sendsAgain = (one: Person) =>
+  one.brief === 'changed' && one.shift != null && textable(one);
+
 export function dueChanged(people: readonly Person[]): Person[] {
-  return people.filter((one) => textable(one) && one.brief === 'changed');
+  return people.filter(sendsAgain);
 }
 
 export function tallyOf(people: readonly Person[]): Record<Brief, number> {
@@ -251,7 +263,9 @@ export function noMobileFor(people: readonly Person[], target: Target): number {
     return people.filter((one) => one.shift != null && one.mobile == null && one.brief === 'none')
       .length;
   if (target === 'changed')
-    return people.filter((one) => one.brief === 'changed' && one.mobile == null).length;
+    return people.filter(
+      (one) => one.shift != null && one.brief === 'changed' && one.mobile == null,
+    ).length;
 
   return 0;
 }
@@ -262,7 +276,8 @@ export function stoppedFor(people: readonly Person[], target: Target): number {
   );
   if (target === 'all')
     return stopped.filter((one) => one.shift != null && one.brief === 'none').length;
-  if (target === 'changed') return stopped.filter((one) => one.brief === 'changed').length;
+  if (target === 'changed')
+    return stopped.filter((one) => one.shift != null && one.brief === 'changed').length;
 
   return 0;
 }
@@ -380,6 +395,14 @@ const briefed = (one: Entry): Person => ({
 export function people(): Person[] {
   return sample().map(briefed);
 }
+
+/** sc-194008: every link owed went by text, but one. */
+const linksSentBut = (id: string | null) =>
+  people().map((one): Person =>
+    OWED_LINK.includes(one.id) && one.id !== id && one.mobile != null
+      ? { ...one, link: 'sent', trail: { by: YOU, at: NOW_AT, via: 'text' } }
+      : one,
+  );
 
 export const RULES =
   'Black shirt, black trousers, closed shoes.\nPhones stay in the staff room during service.\nAsk the guest before clearing a plate.\nAnything spilled or broken: tell your lead first.';
@@ -1030,6 +1053,22 @@ const STATES = {
       note: 'Amina Yusuf’s text waits for 09:00, her time: Not sent with Text waits until 09:00, their time under it. Out of Send the briefing to 2. Copy it from Copy link, then Mark as sent, and the waiting text is withdrawn.',
       people: people().map((one) => (one.id === 'amina' ? { ...one, waitText: true } : one)),
     }),
+  waitingRowAllSent: () =>
+    start({
+      name: 'A link text waits, nobody else to text',
+      note: 'Everyone else with a number has their link; Amina Yusuf’s text waits until 09:00, her time. No Text links to, and Staff link texts are pending. under Roster (sc-194008).',
+      people: linksSentBut('amina').map((one) =>
+        one.id === 'amina' ? { ...one, waitText: true } : one,
+      ),
+    }),
+  resendWaits: () =>
+    start({
+      name: 'A resend waits, everyone has a link',
+      note: 'Sade Lawal’s changed briefing waits until 09:00 and her link was sent: the sent line stays under Roster (sc-194008).',
+      people: linksSentBut(null).map((one) =>
+        one.id === 'sade' ? { ...one, waitText: true } : one,
+      ),
+    }),
   checkQuiet: () =>
     start({
       name: 'The check at 22:40 the night before',
@@ -1329,6 +1368,8 @@ export const BRIEFING_PAGES: readonly { name: string; states: readonly DemoLink[
         'changedRefused',
         'stoppedRow',
         'waitingRow',
+        'waitingRowAllSent',
+        'resendWaits',
         'notLive',
         'finished',
         'readOnly',

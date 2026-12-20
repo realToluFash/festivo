@@ -170,14 +170,14 @@ describe('the front page (sc-166422)', () => {
     expect(pricing.getAttribute('href')).toBe('/demo/pricing');
   });
 
-  it('names the founding offer’s last start date in plain text, and is gone from 1 Apr 2027', async () => {
+  it('names the founding offer’s last start date in plain text, and is gone from 16 Apr 2027', async () => {
     await open('en');
     const line = screen.getByText(
       /Founding offer for planners whose contract starts on or before/u,
     );
     expect(line.tagName).toBe('P');
     expect(line.closest('a')).toBeNull();
-    expect(line.textContent).toContain('31 March 2027');
+    expect(line.textContent).toContain('15 April 2027');
     cleanup();
 
     await open('after-offer');
@@ -192,11 +192,11 @@ describe('the front page (sc-166422)', () => {
     expect(screen.getByText(/Founding offer/u).textContent).toBe(
       FRONT_WORDS.en.founding(lastStartDate('en-US')),
     );
-    expect(screen.getByText(/Founding offer/u).textContent).toContain('March 31, 2027');
+    expect(screen.getByText(/Founding offer/u).textContent).toContain('April 15, 2027');
     cleanup();
 
     await open('fr', FRONT_WORDS.fr.headline);
-    expect(screen.getByText(/Offre fondateurs/u).textContent).toContain('31 mars 2027');
+    expect(screen.getByText(/Offre fondateurs/u).textContent).toContain('15 avril 2027');
     expect(foundingLineShows(OFFER.endsBefore - 1)).toBe(true);
     expect(foundingLineShows(OFFER.endsBefore)).toBe(false);
   });
@@ -233,7 +233,7 @@ describe('the front page (sc-166422)', () => {
 
   it('says nothing the AC rules out, in any language', () => {
     const said = JSON.stringify(
-      Object.values(FRONT_WORDS).map((w) => ({ ...w, founding: w.founding('31 March 2027') })),
+      Object.values(FRONT_WORDS).map((w) => ({ ...w, founding: w.founding('15 April 2027') })),
     );
 
     expect(said).not.toMatch(/!/u);

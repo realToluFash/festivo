@@ -348,7 +348,7 @@ describe('Who gets it: To with its conditions, at a desk (sc-3957)', () => {
 
       expect(
         within(list).getByRole('link', {
-          name: /^Parking and the dress code, To Guests who… Is in group: Bride’s family · Hasn’t replied · Folake Adeyemi · Email and SMS · Reached 4 of 6, 09:41, Not reached · 2/,
+          name: /^Parking and the dress code, To Guests who… Is in group: Bride’s family · Hasn’t replied · Folake Adeyemi · Email and SMS · Reached 2 of 6, 09:41, Not reached · 2/,
         }),
       ).toBeDefined();
       expect(within(list).queryByRole('link', { name: /Is in group: Family/ })).toBeNull();

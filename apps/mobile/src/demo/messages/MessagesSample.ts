@@ -422,6 +422,8 @@ export interface ReachLine {
   word: string;
   reason?: string;
   held?: boolean;
+  /** Waiting for quiet hours to end: the amber clock, as the web draws it, not the half ring of a delivery still going (qa #195696). */
+  waits?: boolean;
   /** A sentence under the line, as Before you come's Held and Not sent: too late have (sc-4329). */
   under?: string;
 }

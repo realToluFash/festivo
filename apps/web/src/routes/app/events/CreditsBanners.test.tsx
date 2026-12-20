@@ -307,7 +307,9 @@ describe('The credits warning on Messages (sc-163882)', () => {
     const mark = await screen.findByText('Not enough credits to send on Sunday, Nov 10 at 10:00');
     expect(mark.closest('a, button')).toBeNull();
     const texts = screen.getByRole('switch', { name: 'Also by SMS' });
-    expect(texts.closest('.am-paid')?.nextElementSibling).toBe(mark);
+    const insets = mark.closest('.am-row')?.querySelectorAll('.am-paid') ?? [];
+    expect(insets[0]).toBe(texts.closest('.am-paid'));
+    expect(insets[insets.length - 1]?.nextElementSibling).toBe(mark);
     expect(texts.getAttribute('aria-describedby')?.split(' ')).toContain(mark.id);
   });
 

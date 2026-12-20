@@ -31,6 +31,15 @@ describe('a locked feature names the lowest plan that has it (sc-181860)', () =>
     expect(screen.getByRole('button', { name: button })).toBeDefined();
   });
 
+  it('keeps the Audit log card Settings shows today on Agency (sc-72241)', async () => {
+    await locked('auditLogAgency');
+
+    expect(screen.queryByRole('heading', { level: 2, name: 'Audit log' })).toBeNull();
+    expect(
+      screen.getByText(/^See who did what in .+, for 365 days, and export it\.$/u),
+    ).toBeDefined();
+  });
+
   it('shows no lock where the plan has the feature', async () => {
     await locked('brandingAgency');
 

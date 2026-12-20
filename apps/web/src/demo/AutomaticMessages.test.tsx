@@ -38,11 +38,11 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     await open('live');
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('true');
     expect(toggle('Before you come').getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText('Next on Friday, Dec 4, to 63 guests as things stand.')).toBeTruthy();
-    expect(screen.getByText('Next on Friday, Dec 18, to 9 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday 4 Dec, to 63 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday 18 Dec, to 9 guests as things stand.')).toBeTruthy();
     expect(
       screen.getAllByText(
-        /by email, text or both, as their invitation went, and by email if it went another way\./,
+        /SMS and WhatsApp are used only when enabled for that message\. Email can be used as a fallback\./,
       ),
     ).toHaveLength(1);
   });
@@ -63,16 +63,16 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     fireEvent.click(toggle('Reminders to answer'));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn off' }));
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
-    expect(screen.queryByText(/Next on Friday, Dec 4/)).toBeNull();
+    expect(screen.queryByText(/Next on Friday 4 Dec/)).toBeNull();
     expect(screen.getByText('Reminders to answer is off.')).toBeTruthy();
     fireEvent.click(toggle('Reminders to answer'));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText('Next on Friday, Dec 4, to 63 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday 4 Dec, to 63 guests as things stand.')).toBeTruthy();
   });
 
   it('turns off at once with nothing waiting', async () => {
     await open('nextNone');
-    expect(screen.getByText('Next on Friday, Dec 4, to nobody as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday 4 Dec, to nobody as things stand.')).toBeTruthy();
     fireEvent.click(toggle('Reminders to answer'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
@@ -91,13 +91,13 @@ describe('/demo/automatic-messages (sc-3974)', () => {
   it('skips the 7-day reminder when published 4 days before replies close', async () => {
     await open('publishLate');
     fireEvent.click(screen.getByRole('button', { name: 'Publish the event' }));
-    expect(screen.getByText('Next on Tuesday, Dec 8, to 3 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Tuesday 8 Dec, to 3 guests as things stand.')).toBeTruthy();
   });
 
   it('keeps Reminders to answer on without a reply-by date while the Not sure yet ask is ahead', async () => {
     await open('noReplyBy');
     expect(toggle('Reminders to answer').getAttribute('aria-disabled')).not.toBe('true');
-    expect(screen.getByText('Next on Saturday, Dec 5, to 3 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Saturday 5 Dec, to 3 guests as things stand.')).toBeTruthy();
   });
 
   it('shows Reminders to answer unavailable once neither date is set and the 14-days ask has passed, with the way to set one', async () => {
@@ -341,6 +341,37 @@ describe('An automatic send in the Messages list (sc-3974, #108088)', () => {
     expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Not sent: too late']);
   });
 
+  it('words a held and a lapsed WhatsApp reminder with the existing delivery lines, never the 24-hour one (sc-181859)', async () => {
+    await at(`${MESSAGES}?state=automaticSentWhatsApp`);
+    expect(screen.getByText('Email, SMS and WhatsApp · Thu 29 Oct, 10:00')).toBeTruthy();
+    const linesOf = (name: string) =>
+      Array.from(
+        within(document.querySelector('.mg-reached-body') as HTMLElement)
+          .getByText(name)
+          .closest('.mg-person')
+          ?.querySelectorAll('.mg-person-lines li') ?? [],
+      ).map((line) => line.textContent);
+    expect(linesOf('Ana Pereira')).toEqual(['WhatsApp · Held: waiting for credits']);
+    expect(linesOf('Mei Lin Chen')).toEqual(['WhatsApp · Not sent: too late']);
+    expect(linesOf('Lucía Ortega')).toEqual([
+      'Email · Delivered · 10:00',
+      'WhatsApp · Held: waiting for credits',
+    ]);
+    expect(linesOf('Pedro Santos')).toEqual([
+      'Email · Delivered · 10:00',
+      'WhatsApp · Not sent: too late',
+    ]);
+    expect(linesOf('Kwame Mensah')).toEqual([
+      'Email · Delivered · 10:00',
+      'WhatsApp · Delivered · 10:01',
+    ]);
+    expect(
+      Array.from(document.querySelectorAll('.mg-person-lines li')).some((line) =>
+        line.textContent?.startsWith('WhatsApp · Not sent: stopped after 24 hours'),
+      ),
+    ).toBe(false);
+  });
+
   it('keeps Email alone in the head when the send went by email only', async () => {
     await at(`${MESSAGES}?state=automaticSentOpen`);
     expect(await screen.findByText('Email · Thu, Oct 29, 10:00')).toBeTruthy();
@@ -365,7 +396,7 @@ describe('Before you come’s Also by SMS and WhatsApp (sc-4329)', () => {
     expect(paid().textContent).toContain('Off');
     const figure = document.getElementById(paid().getAttribute('aria-describedby') ?? '');
     expect(figure?.textContent).toBe('About 56 credits');
-    expect(screen.getByText('Next on Friday, Dec 18, to 9 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday 18 Dec, to 9 guests as things stand.')).toBeTruthy();
     expect(screen.getByText(NOTE)).toBeTruthy();
   });
 
@@ -377,13 +408,13 @@ describe('Before you come’s Also by SMS and WhatsApp (sc-4329)', () => {
     expect(paid().getAttribute('aria-checked')).toBe('true');
     expect(document.activeElement).toBe(paid());
     expect(screen.getByText('Also by SMS and WhatsApp is on.')).toBeTruthy();
-    expect(screen.getByText('Next on Friday, Dec 18, to 12 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday 18 Dec, to 12 guests as things stand.')).toBeTruthy();
     expect(screen.getByText('About 56 credits')).toBeTruthy();
     fireEvent.click(paid());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(paid().getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Also by SMS and WhatsApp is off.')).toBeTruthy();
-    expect(screen.getByText('Next on Friday, Dec 18, to 9 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday 18 Dec, to 9 guests as things stand.')).toBeTruthy();
   });
 
   it('asks for the 12 it reaches when on, hides the inset once off, and remembers it when back on', async () => {
@@ -400,8 +431,8 @@ describe('Before you come’s Also by SMS and WhatsApp (sc-4329)', () => {
 
   it('says when the day’s message went in place of the next, with what texting the guests with no email would take, and turns off at once', async () => {
     await open('alreadyGone');
-    expect(screen.getByText('Sent on Friday, Dec 18, to 10 guests.')).toBeTruthy();
-    expect(screen.queryByText(/^Next on Friday, Dec 18/)).toBeNull();
+    expect(screen.getByText('Sent on Friday 18 Dec, to 10 guests.')).toBeTruthy();
+    expect(screen.queryByText(/^Next on Friday 18 Dec/)).toBeNull();
     const figure = document.getElementById(paid().getAttribute('aria-describedby') ?? '');
     expect(figure?.textContent).toBe('About 34 credits');
     fireEvent.click(toggle('Before you come'));
@@ -411,7 +442,7 @@ describe('Before you come’s Also by SMS and WhatsApp (sc-4329)', () => {
 
   it('once sent by SMS and WhatsApp too, says it went to 13 with nothing left to add', async () => {
     await open('alreadyGonePaid');
-    expect(screen.getByText('Sent on Friday, Dec 18, to 13 guests.')).toBeTruthy();
+    expect(screen.getByText('Sent on Friday 18 Dec, to 13 guests.')).toBeTruthy();
     expect(paid().getAttribute('aria-checked')).toBe('true');
     expect(paid().getAttribute('aria-describedby')).toBeNull();
     expect(screen.queryByText(/^About \d+ credits?$/)).toBeNull();
@@ -419,7 +450,7 @@ describe('Before you come’s Also by SMS and WhatsApp (sc-4329)', () => {
 
   it('goes to nobody while the coming have a phone only, and turns off at once', async () => {
     await open('beforeNobody');
-    expect(screen.getByText('Next on Friday, Dec 18, to nobody as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday 18 Dec, to nobody as things stand.')).toBeTruthy();
     expect(screen.getByText('About 12 credits')).toBeTruthy();
     fireEvent.click(toggle('Before you come'));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -590,5 +621,63 @@ describe('Reminders to answer’s Also by SMS and its figure (sc-5937, sc-163997
   it('has no second switch once Reminders to answer is off', async () => {
     await open('oneOff');
     expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
+  });
+});
+
+describe('Reminders to answer by WhatsApp (sc-181859)', () => {
+  const whatsApp = () => screen.getByRole('switch', { name: 'Also by WhatsApp' });
+  const figure = () => document.getElementById('am-reminders-whatsapp-credits')?.textContent;
+
+  it('sits under Also by SMS, off, with its own figure, and turns on without asking', async () => {
+    await open('live');
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+    expect(figure()).toBe('About 12 credits');
+    fireEvent.click(whatsApp());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(whatsApp().getAttribute('aria-checked')).toBe('true');
+    expect(toggle('Also by SMS').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('Also by WhatsApp is on.')).toBeTruthy();
+  });
+
+  it('draws a figure it cannot give in secondary ink with no coin, as the product does', async () => {
+    const shown = () => document.getElementById('am-reminders-whatsapp-credits');
+    for (const state of ['remindersWhatsAppUnavailable', 'remindersWhatsAppLoading']) {
+      await open(state);
+      expect(shown()?.classList.contains('am-paid-note')).toBe(true);
+      expect(shown()?.querySelector('svg')).toBeNull();
+      cleanup();
+    }
+    await open('live');
+    expect(shown()?.classList.contains('am-paid-note')).toBe(false);
+    expect(shown()?.querySelector('svg')).not.toBeNull();
+  });
+
+  it('cannot be turned on while its figure cannot be worked out, and can be turned off', async () => {
+    await open('remindersWhatsAppUnavailable');
+    expect(figure()).toBe('Credit estimate unavailable.');
+    fireEvent.click(whatsApp());
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+    cleanup();
+    await open('remindersWhatsAppUnavailableOn');
+    fireEvent.click(whatsApp());
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('stays with Reminders to answer off while a saved ask is due, so it can be withdrawn', async () => {
+    await open('remindersFollowUp');
+    expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByRole('switch', { name: 'Also by SMS' })).toBeNull();
+    expect(
+      screen.getByText('The reminder requested by 1 guest is still scheduled for Saturday 5 Dec.'),
+    ).toBeTruthy();
+    expect(figure()).toBe('About 2 credits');
+    fireEvent.click(whatsApp());
+    expect(whatsApp().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('is read-only without messages.manage', async () => {
+    await open('remindersFollowUpViewOnly');
+    fireEvent.click(whatsApp());
+    expect(whatsApp().getAttribute('aria-checked')).toBe('true');
   });
 });

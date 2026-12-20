@@ -1,6 +1,8 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -21,10 +23,10 @@ import {
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { SETTLED_MS } from '../../components/Screen.tsx';
-import { Sheet } from '../../components/Sheet.tsx';
+import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx';
-import { ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
+import { ChangeMessagePanel, ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine, EventField } from '../events/EventEdits.tsx';
@@ -38,6 +40,9 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { ChannelPill } from './CheckCard.tsx';
+import { NoGuestsMatch } from './ToPanels.tsx';
+import { EscapeAsBackView } from '../../../modules/escape-as-back/index.ts';
+import { backDropsKeys } from './keysFirstBack.ts';
 import {
   type Moment,
   type ReachFilter,
@@ -51,13 +56,13 @@ import {
   UNREACHABLE,
   figuresArrive,
   heldWords,
-  quietWords,
+  waitLinesOf,
   tellTitle,
 } from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
 import { formatCount, EVENT_ENDS } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
-import { type MatchFeed, latestSenderOf, matchWords } from './NoticeStates.ts';
+import { type MatchFeed, latestSenderOf, matchWords, openingSearch } from './NoticeStates.ts';
 import { sayNotice } from './NoticeWords.ts';
 import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
@@ -182,7 +187,7 @@ export function TellGuests({
   }, [refusedPress]);
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
-  const waits = quietWords(change);
+  const loadingFigures = run.figures === 'loading';
   const held = heldWords(change, t);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
@@ -198,15 +203,6 @@ export function TellGuests({
     return undefined;
   }, [open, run.line, run.tries]);
   const chips = (['email', 'sms', 'wa'] as const).filter((key) => figures[key] > 0);
-  const message = (lines: readonly string[]) => (
-    <View style={styles.prepared}>
-      {lines.map((line) => (
-        <Text key={line} size={16} weight="medium" style={styles.line16}>
-          {line}
-        </Text>
-      ))}
-    </View>
-  );
   const quiet = (text: string) => (
     <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
       {text}
@@ -228,8 +224,9 @@ export function TellGuests({
         </Text>
       )}
       <View
+        key={loadingFigures ? 'loading' : 'settled'}
         style={styles.block}
-        accessibilityState={shown ? undefined : { busy: true }}
+        accessibilityState={loadingFigures ? { busy: true } : undefined}
         testID="messages.tell.figures"
       >
         <Text size={14} weight="semibold">
@@ -302,13 +299,15 @@ export function TellGuests({
         <Text size={14} weight="semibold">
           {W.message}
         </Text>
-        {change.parts == null
-          ? message(change.lines)
-          : change.parts.map((part) => (
-              <ChangeSheetItem key={part.item} heading={part.item} audience={part.who}>
-                {message(part.lines)}
-              </ChangeSheetItem>
-            ))}
+        {change.parts == null ? (
+          <ChangeMessagePanel lines={change.lines} />
+        ) : (
+          change.parts.map((part) => (
+            <ChangeSheetItem key={part.item} heading={part.item} audience={part.who}>
+              <ChangeMessagePanel lines={part.lines} />
+            </ChangeSheetItem>
+          ))
+        )}
         {quiet(W.ownLanguage)}
         {change.address === true && quiet(W.addressAdded)}
         {change.tables === true && quiet(W.ownTable)}
@@ -345,8 +344,10 @@ export function TellGuests({
           <View style={[styles.shapeLine, styles.shapeShort]} />
         </View>
       )}
-      {shown && held != null && <WaitLine words={held} ink={tokens.colorAttentionText} />}
-      {shown && waits != null && <WaitLine words={waits} ink={tokens.colorInkSecondary} />}
+      {shown &&
+        waitLinesOf(change, t).map((line) => (
+          <WaitLine key={line.ink} words={line.words} ink={WAIT_INK[line.ink]} />
+        ))}
       {run.line != null &&
         (run.line.alert ? (
           <AlertLine key={run.tries} text={run.line.words} />
@@ -405,6 +406,8 @@ export function TellGuests({
 }
 
 const ARRIVE_MS = 1000;
+
+const WAIT_INK = { attention: tokens.colorAttentionText, secondary: tokens.colorInkSecondary };
 
 function WaitLine({ words, ink }: { words: string; ink: string }) {
   return (
@@ -541,12 +544,6 @@ const styles = StyleSheet.create({
   block: { gap: 7 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   info: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
-  prepared: {
-    paddingVertical: 14,
-    paddingHorizontal: tokens.spaceXl,
-    borderRadius: 14,
-    backgroundColor: tokens.colorInset,
-  },
   note: { minHeight: 52, maxHeight: 120 },
   status: {
     paddingVertical: 10,
@@ -581,7 +578,6 @@ const styles = StyleSheet.create({
   line14: { lineHeight: 14 * 1.45 },
   line135: { lineHeight: 13.5 * 1.45 },
   line15: { lineHeight: 15 * 1.45 },
-  line16: { lineHeight: 16 * 1.5 },
   segments: {
     flexDirection: 'row',
     padding: tokens.spaceXxs,
@@ -611,6 +607,7 @@ export function MatchPicker({
   open,
   phone,
   feed,
+  seeded,
   opener,
   onMatch,
   onClose,
@@ -618,13 +615,14 @@ export function MatchPicker({
   open: boolean;
   phone: boolean;
   feed: MatchFeed;
+  seeded: boolean;
   opener: Opener;
   onMatch: (name: string) => void;
   onClose: () => void;
 }) {
   const { picks, first } = feed;
   const [sender, setSender] = useState(() => latestSenderOf(feed.senders));
-  const [search, setSearch] = useState(first.search);
+  const [search, setSearch] = useState(() => openingSearch(feed, seeded));
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);
   const [laidOut, setLaidOut] = useState(false);
@@ -638,6 +636,19 @@ export function MatchPicker({
   }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
   const words = matchWords(feed, sender, picked);
+  const back = () => {
+    const keysOnly = backDropsKeys({
+      android: Platform.OS === 'android',
+      nativeBack: EscapeAsBackView != null,
+      keysUp: Keyboard.isVisible(),
+    });
+    if (keysOnly) {
+      searchRef.current?.blur();
+      Keyboard.dismiss();
+      return;
+    }
+    onClose();
+  };
   const body = (
     <>
       {words.senders.length > 0 && (
@@ -661,6 +672,11 @@ export function MatchPicker({
             />
           ))}
         </View>
+      )}
+      {words.number != null && (
+        <Text size={14} weight="medium" style={[styles.secondary, styles.line14]}>
+          {words.number}
+        </Text>
       )}
       <SearchField
         ref={searchRef}
@@ -694,6 +710,9 @@ export function MatchPicker({
           />
         ))}
       </View>
+      {shown.length === 0 && (
+        <NoGuestsMatch onClear={() => setSearch('')} testID="messages.match.clear" />
+      )}
       {words.hint != null && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
           {words.hint}
@@ -723,8 +742,16 @@ export function MatchPicker({
     );
 
   return (
-    <Sheet open={open} onClose={onClose} scrimLabel="Close" opener={opener} testID="messages.match">
-      <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+    <Sheet
+      open={open}
+      onClose={onClose}
+      onBack={back}
+      scrimLabel="Close"
+      scrimKeysFirst
+      opener={opener}
+      testID="messages.match"
+    >
+      <SheetScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
         <MessageSheetHead title={W.whoIsThis} close="Close" onClose={onClose} />
         {body}
         <Pill
@@ -732,7 +759,7 @@ export function MatchPicker({
           onPress={() => onMatch(picked)}
           testID="messages.match.go"
         />
-      </ScrollView>
+      </SheetScrollView>
     </Sheet>
   );
 }

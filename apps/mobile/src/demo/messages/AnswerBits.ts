@@ -1,4 +1,5 @@
 import type { Answer } from './MessagesModel.ts';
+import type { Where } from './MessagesSample.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { tellsOfAnswer } from './NoticeStates.ts';
 import type { Bit } from './Stream.tsx';
@@ -25,9 +26,19 @@ export function noticeBit(answer: Pick<Answer, 'by' | 'notice' | 'refused' | 'wa
 /** The lines under an answer on the guest's page: the notice only when a channel told it, the page line always. */
 export function answerBits(answer: Answer, reader: string): Bit[] {
   return [
-    { word: W.onTheirPage, where: 'page' },
+    { word: W.onGuestPage, where: 'page' },
     { word: say.byAt(reader, answer.time) },
     ...(tellsOfAnswer(answer) ? [noticeBit(answer)] : []),
     { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
   ];
+}
+
+/** Where a guest wrote from, as the line under their words and on their row says it. */
+export function guestWhereWord(where: Where): string {
+  return where === 'page' ? W.onGuestPage : CHANNEL_WORD[where];
+}
+
+/** A row's preview of a host's answer: where it went and its first line, with no sender added (sc-3976, 18 Dec). */
+export function answerPreview(answer: Pick<Answer, 'text'>): string {
+  return say.where(W.onGuestPage, answer.text.split('\n', 1)[0] ?? answer.text);
 }

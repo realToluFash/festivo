@@ -14,6 +14,7 @@ use App\Repository\ServiceTapRepository;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -22,9 +23,15 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Symfony\Component\Translation\TranslatableMessage;
 use Symfony\Component\Uid\Uuid;
 
-/** Every service write's key (sc-4028), kept 24 hours with its first answer. */
+/**
+ * Every service write's key (sc-4028), kept 24 hours with its first answer.
+ *
+ * @phpstan-import-type Refused from ServiceTap
+ * @phpstan-import-type StoredSlot from ServiceTap
+ */
 final readonly class ServiceTaps
 {
     public function __construct(
@@ -104,7 +111,7 @@ final readonly class ServiceTaps
         $refused = $tap->getRefused();
 
         if (null !== $refused) {
-            throw new ApiException(ErrorCode::from($refused['code']), $refused['message'], [], null, $refused['headers'], $refused['members'], $refused['parameters']);
+            throw new ApiException(ErrorCode::from($refused['code']), $refused['message'], [], null, $refused['headers'], $refused['members'], Dict\map($refused['parameters'], self::replayed(...)));
         }
 
         return new JsonResponse($tap->getAnswer(), $tap->getStatus());
@@ -121,14 +128,14 @@ final readonly class ServiceTaps
             'code' => $refusal->errorCode->value,
             'message' => $refusal->getMessage(),
             'members' => $refusal->members,
-            'parameters' => $refusal->parameters,
+            'parameters' => Dict\map($refusal->parameters, self::stored(...)),
             'headers' => $refusal->headers,
         ]);
     }
 
     /**
      * @param array<array-key, mixed>|null $answer
-     * @param array<string, mixed>|null    $refused
+     * @param Refused|null                 $refused
      */
     private function keep(Event $event, User $by, IdempotencyKey $sent, int $status, ?array $answer, ?array $refused): void
     {
@@ -146,6 +153,30 @@ final readonly class ServiceTaps
                 'refused' => null === $refused ? null : Json\encode($refused),
             ],
         );
+    }
+
+    /**
+     * A translatable slot is kept as its key, so the replay is worded in the locale it is read in.
+     *
+     * @return int|string|StoredSlot
+     */
+    private static function stored(int|string|TranslatableMessage $slot): int|string|array
+    {
+        if (!$slot instanceof TranslatableMessage) {
+            return $slot;
+        }
+
+        return [
+            'message' => $slot->getMessage(),
+            'domain' => $slot->getDomain(),
+            'parameters' => Type\dict(Type\string(), Type\union(Type\int(), Type\string()))->coerce($slot->getParameters()),
+        ];
+    }
+
+    /** @param int|string|StoredSlot $slot */
+    private static function replayed(int|string|array $slot): int|string|TranslatableMessage
+    {
+        return \is_array($slot) ? new TranslatableMessage($slot['message'], $slot['parameters'], $slot['domain']) : $slot;
     }
 
     private function since(): DateTimeImmutable

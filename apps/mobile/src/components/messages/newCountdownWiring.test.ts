@@ -106,7 +106,10 @@ describe('New’s countdown (sc-176552)', () => {
     expect(chipOf(null)).toBe('Coming · 12');
     expect(chipOf(read)).toBe(chipOf(null));
     expect(page).toContain('const followPeople = messagePeople(conversation);');
-    expect(page).toContain('followAudience(t, shown, followPeople, currentLocale())');
+    expect(page).toContain(
+      'followRecipients === 0 ? 0 : followingOpen ? followCount : followPeople,',
+    );
+    expect(page).toContain('<FollowLine count={followCount} />');
     expect(page).toContain('const followTo = audience?.chip ??');
   });
 

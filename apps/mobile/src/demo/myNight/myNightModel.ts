@@ -135,19 +135,37 @@ const g = (name: string, diet: string | null = null): Guest => ({ name, diet });
 
 const SECTION_B: readonly Table[] = [
   {
-    name: 'Table 7',
+    name: 'Table 6',
     guests: [
-      g('Folake Adeyemi', 'Vegetarian'),
-      g('Chidi Nwosu'),
-      g('Amara Eze', 'No nuts'),
-      g('Kunle Ajayi'),
+      g('Lola Ojo'),
+      g('Chidi Eze'),
+      g('Femi Ade', 'Shellfish allergy'),
+      g('Nkem Uzo'),
+      g('Dapo Ige'),
+      g('Ireti Doyle'),
+      g('Bayo Sanni'),
+      g('Ngozi Ike'),
     ],
   },
-  { name: 'Table 8', guests: [g('Ngozi Obi'), g('Seun Bakare', 'Halal'), g('Ifeoma Uche')] },
+  {
+    name: 'Table 10',
+    guests: [
+      g('Bola Ige'),
+      g('Ife Ojo'),
+      g('Tunde Bello'),
+      g('Sola Kuti'),
+      g('Remi Ojo'),
+      g('Efe Ige'),
+      g('Nike Ade'),
+      g('Tobi Eko'),
+      g('Simi Ojo'),
+      g('Kola Ade'),
+    ],
+  },
 ];
 
 const SECTION_C: readonly Table[] = [
-  { name: 'Table 11', guests: [g('Tolu Ade'), g('Bisi Lawal', 'Gluten free'), g('Emeka Okoro')] },
+  { name: 'Table 11', guests: [g('Tolu Ade'), g('Remi Lawson', 'Gluten free'), g('Emeka Okoro')] },
 ];
 
 const RULES =
@@ -169,7 +187,7 @@ const NIGHT: Night = {
   state: 'night',
   event: STATION_EVENT,
   linkEnds: '02:00',
-  linkEndsDay: 'Sun, Nov 29',
+  linkEndsDay: 'Sun, Nov 8',
   name: 'Grace Okon',
   station: 'Section B',
   job: 'Waiter',
@@ -315,8 +333,8 @@ export function nightOf(state: MyNightState): Night {
     case 'station_lead':
       return {
         ...night,
-        station: 'Section A · T1–T6',
-        kind: { kind: 'section', name: 'Section A · T1–T6' },
+        station: 'Section A',
+        kind: { kind: 'section', name: 'Section A' },
         lead: { name: 'Dayo Okafor', phone: '+447700900101', floor: true },
         access: 'Lead',
         inApp: true,
@@ -325,17 +343,17 @@ export function nightOf(state: MyNightState): Night {
     case 'lead_moved':
       return {
         ...night,
-        station: 'Section B · T7–T12',
-        kind: { kind: 'section', name: 'Section B · T7–T12' },
+        station: 'Section B',
+        kind: { kind: 'section', name: 'Section B' },
         lead: { name: 'Dayo Okafor', phone: '+447700900101', floor: true },
         inApp: true,
-        updated: 'Section B · T7–T12',
+        updated: 'Section B',
       };
     case 'lead_ended':
       return {
         ...night,
-        station: 'Section A · T1–T6',
-        kind: { kind: 'section', name: 'Section A · T1–T6' },
+        station: 'Section A',
+        kind: { kind: 'section', name: 'Section A' },
         lead: { name: 'Joy Okoro', phone: '+447700900111', floor: false },
         inApp: true,
       };
@@ -487,7 +505,7 @@ const LEAD: Record<MyNightState, readonly [string, string]> = {
   ],
   lead_moved: [
     'After Who’s here, moved by Cover',
-    'Grace no longer leads Section A: no Who’s here button, Updated: you’re now on Section B · T7–T12',
+    'Grace no longer leads Section A: no Who’s here button, Updated: you’re now on Section B',
   ],
   lead_ended: [
     'After Who’s here, lead picked in Stations',

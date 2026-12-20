@@ -21,7 +21,8 @@ import {
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { type AreaBadge, type Behind, EventFrame } from '../events/EventFrame.tsx';
+import { type AreaBadge, type Behind, EventFrame, backToEvents } from '../events/EventFrame.tsx';
+import { backName } from '../events/opener.ts';
 import { OfflineBand } from '../events/EventsList.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -68,6 +69,7 @@ import {
   titleRowOf,
   chooseChanged,
 } from './GuestsModel.ts';
+import { confirmedOf, withConfirmed } from './AddCheck.ts';
 import { RefreshingWords } from './RefreshingWords.tsx';
 import { changesSince, lastLooked, takeLook } from './ChangedSince.ts';
 import { ExportButton, ExportPanel, ExportSheet, ShareStandIn } from './GuestExport.tsx';
@@ -75,7 +77,7 @@ import {
   ENGLISH_SHEET,
   exportDay,
   exportStart,
-  exportWordsIn,
+  exportWordsFor,
   exportedName,
   fileName,
   narrowing,
@@ -196,6 +198,10 @@ export function GuestsScreen({
   const inFrench = useAssistant()?.titleIn === 'fr';
   const draftNotice = draftNoticeOf(state);
   const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
+  const exportWords = exportWordsFor(
+    draftNotice?.locale === 'fr' || inFrench ? 'fr' : inPortuguese ? 'pt' : 'en',
+    (lng) => i18n.getFixedT(lng),
+  );
   // sc-71821: on the phone Refreshing… keeps main's place beside Back where the pill stays whole, else it takes its own line under the heading.
   const [besideBack, setBesideBack] = useState(false);
   const refreshing = refreshingAt(state) ? (
@@ -204,7 +210,8 @@ export function GuestsScreen({
       testID="guests.refreshing"
     />
   ) : null;
-  const [guests, setGuests] = useState(opening.guests);
+  const confirmed = useMemo(() => confirmedOf(state), [state]);
+  const [guests, setGuests] = useState(() => withConfirmed(opening.guests, confirmed));
   const [added, setAdded] = useState(opening.added);
   const [filter, setFilter] = useState<ListFilter>(filterFrom ?? start.filter);
   const [since, setSince] = useState(filterFrom === 'changed' ? sinceFrom : start.since);
@@ -226,11 +233,13 @@ export function GuestsScreen({
   const [toast, setToast] = useState<{ words: string; mark?: boolean } | null>(
     pasted.recorded
       ? { words: W.recorded }
-      : start.toast === 'copied'
-        ? { words: W.linkCopied, mark: true }
-        : start.toast === 'manyAdded'
-          ? { words: say.manyAdded(start.added) }
-          : null,
+      : confirmed != null
+        ? { words: say.added(confirmed.name) }
+        : start.toast === 'copied'
+          ? { words: W.linkCopied, mark: true }
+          : start.toast === 'manyAdded'
+            ? { words: say.manyAdded(start.added) }
+            : null,
   );
   const [replies, setReplies] = useState(start.replies);
   const [replaced, setReplaced] = useState(start.replaced);
@@ -508,7 +517,7 @@ export function GuestsScreen({
               ref={refFor('export')}
               layout={layout}
               offline={offline}
-              words={inPortuguese ? exportWordsIn(portuguese) : undefined}
+              words={exportWords}
               onPress={openExport}
             />
           ) : null
@@ -518,7 +527,7 @@ export function GuestsScreen({
             <ExportButton
               layout={layout}
               offline={offline}
-              words={inPortuguese ? exportWordsIn(portuguese) : undefined}
+              words={exportWords}
               onPress={openExport}
               measured
             />
@@ -798,6 +807,13 @@ export function GuestsScreen({
               setEmpty(false);
               setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
             }}
+            onConfirmed={(g) => {
+              setEmpty(false);
+              setGuests((all) => withConfirmed(all, g));
+              close();
+              setFilter('all');
+              setToast({ words: say.added(g.name) });
+            }}
             onFromContacts={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
             onPasted={(text) => {
               setPastedList((was) => ({ text, at: was.at + 1 }));
@@ -924,7 +940,10 @@ export function GuestsScreen({
       behind={behind}
       phoneBack={
         refreshing != null && inPortuguese
-          ? { label: portuguese('eventNav.overview'), onPress: () => onArea('overview') }
+          ? {
+              label: backName(behind?.screen ?? 'events', portuguese) ?? portuguese('frame.back'),
+              onPress: behind?.onPress ?? backToEvents,
+            }
           : undefined
       }
       besideBack={

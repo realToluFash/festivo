@@ -24,6 +24,7 @@ import {
   screenReaderHolds,
   useScreenReaderOn,
 } from '../../components/screenReaderFocus.ts';
+import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -472,6 +473,7 @@ export function AssistantBody({
   const inSight = useRef(0);
   const offersAt = useRef<HostInstance>(null);
   const talkEnd = useRef<HostInstance>(null);
+  const seatCard = useRef<HostInstance>(null);
   const composerAt = useRef<HostInstance>(null);
   const keysUp = useRef(false);
   const line = noticeLine(assistant.notice, assistant.offline);
@@ -559,7 +561,7 @@ export function AssistantBody({
     if (content == null || at == null || after || inSight.current === 0) return false;
     const settle = (end: number) =>
       scroll.current?.scrollTo({
-        y: Math.max(0, end + tokens.spaceLg - inSight.current),
+        y: bottomScrollOffset(end, inSight.current),
         animated: true,
       });
     at.measureLayout(content, (_x, y, _width, height) => {
@@ -581,7 +583,7 @@ export function AssistantBody({
     if (content == null || at == null || inSight.current === 0) return false;
     at.measureLayout(content, (_x, y, _width, height) =>
       scroll.current?.scrollTo({
-        y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
+        y: bottomScrollOffset(y + height, inSight.current),
         animated: true,
       }),
     );
@@ -590,12 +592,38 @@ export function AssistantBody({
   const onOffers = () => bringUp(offersAt.current);
 
   const toEnd = useEffectEvent(() => {
+    if (seat?.toCard === true) return;
     if (halfSheet && !noticeWins && onLine()) return;
     if (onOffers()) return;
     // From 135% the composer scrolls under the conversation: a new turn ends at the sheet's foot, the composer just below it.
     if (large && bringUp(talkEnd.current)) return;
     scroll.current?.scrollToEnd({ animated: true });
   });
+
+  // Review from the closed bar lands on the card's foot, Accept all and Discard, not on the conversation's end (QA #196685).
+  const toSeatCard = useEffectEvent(() => {
+    const content = scroll.current?.getInnerViewRef();
+    const card = seatCard.current;
+    if (seat == null) return;
+    if (content == null || card == null || inSight.current === 0) {
+      seat.atCard();
+      scroll.current?.scrollToEnd({ animated: false });
+      return;
+    }
+    card.measureLayout(content, (_x, y, _width, height) => {
+      scroll.current?.scrollTo({
+        y: bottomScrollOffset(y + height, inSight.current),
+        animated: false,
+      });
+      seat.atCard();
+    });
+  });
+
+  useEffect(() => {
+    if (seat?.toCard !== true) return undefined;
+    const later = setTimeout(() => toSeatCard(), FOCUS_AFTER_MS);
+    return () => clearTimeout(later);
+  }, [seat?.toCard]);
 
   const toComposer = () => {
     if (large && keysUp.current) bringUp(composerAt.current);
@@ -733,7 +761,7 @@ export function AssistantBody({
         </View>
         {!(draft?.manage === true && draft.draftingOn) && <QuestionsOnly assistant={assistant} />}
         {run != null && <RunTalk run={run} />}
-        {seat != null && <SeatTalk seat={seat} />}
+        {seat != null && <SeatTalk seat={seat} cardAt={seatCard} />}
         {draft != null && <DraftTurn draft={draft} line={cardLine} foot={cardFoot} />}
         {assistant.turns.map((turn, at) => (
           <TurnView

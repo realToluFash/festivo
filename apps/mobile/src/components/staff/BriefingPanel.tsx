@@ -206,7 +206,7 @@ function CopyList({
         </Text>
       )}
       {listed.map((one) => {
-        const note = noteOf(one, t);
+        const note = noteOf(one, t)?.line;
         const line = [one.job?.name, shiftLine(t, one, locale), one.station?.name]
           .filter(Boolean)
           .join(' · ');

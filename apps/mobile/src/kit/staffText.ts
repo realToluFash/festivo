@@ -1,4 +1,5 @@
 import type { StaffEntry, StaffTextCheck, StaffTextResult } from '@soirely/api-client';
+import { type BriefingNote, staffLinkOwed } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { clockAt } from './myNight.ts';
@@ -21,7 +22,7 @@ export function owedText(entry: StaffEntry): boolean {
     !entry.textsStopped &&
     entry.linkText == null &&
     entry.linkTextNotDeliveredReason !== 'no_country_price' &&
-    (entry.link === 'none' || entry.link === 'copied' || entry.link === 'shared')
+    staffLinkOwed(entry.link)
   );
 }
 
@@ -59,14 +60,20 @@ export function textNote(t: TFunction, entry: StaffEntry, locale: string): TextN
 }
 
 /** The roster row's link word, with the text's line or Stopped texts after it. */
-export function rowLinkWord(t: TFunction, word: string, entry: StaffEntry, locale: string): string {
+export function rowLinkWord(
+  t: TFunction,
+  word: string,
+  entry: StaffEntry,
+  locale: string,
+  shownInBriefing?: BriefingNote,
+): string {
   const note =
-    textNote(t, entry, locale)?.line ??
+    textNote(t, entry, locale) ??
     (entry.mobile != null && !entry.contactsErased && entry.textsStopped
-      ? t('staffText.stopped')
+      ? { kind: 'stopped', line: t('staffText.stopped') }
       : null);
 
-  return note == null ? word : `${word} · ${note}`;
+  return note == null || note.kind === shownInBriefing ? word : `${word} · ${note.line}`;
 }
 
 export interface CheckLine {

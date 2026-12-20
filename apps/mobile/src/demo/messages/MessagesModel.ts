@@ -113,8 +113,11 @@ import { idOf } from './ToSample.ts';
 import {
   FOLLOW_AUDIENCES,
   FOLLOW_AUDIENCE_STATES,
+  FOLLOW_NOBODY_STATES,
   type FollowAudienceState,
+  type FollowNobodyState,
   isFollowAudienceState,
+  isFollowNobodyState,
 } from './FollowAudience.ts';
 import { pageOnlyOf, pageOnlyPerson } from './PageOnlySample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
@@ -253,6 +256,7 @@ export const MESSAGES_STATES = [
   'longSubject',
   'longMessage',
   'closedDraft',
+  'closedDraftAnswer',
   'closedEnded',
   'noManage',
   'noManageDraft',
@@ -313,11 +317,13 @@ export const MESSAGES_STATES = [
   'automaticSentOpen',
   'automaticSentLoading',
   'automaticSentBoth',
+  'automaticSentWhatsApp',
   ...BEFORE_SENT_STATES,
   'checkNoTicks',
   ...CANCELLED_AWAY_STATES,
   FOLLOW_UP_ON_REACHED,
   ...FOLLOW_AUDIENCE_STATES,
+  ...FOLLOW_NOBODY_STATES,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
@@ -440,8 +446,10 @@ export interface Draft {
   unconfirmed?: Unconfirmed | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused';
-  /** sc-178356: the first message's guests since removed or erased, whom this follow-up leaves out. */
+  /** sc-178356: on a follow-up's own draft, the first message's guests since removed or erased, whom it leaves out; `checkOf` subtracts them. On a sent message, see `followLeft`. */
   gone?: number;
+  /** sc-191106: on a sent message, its guests still on the guest list, which only the follow-up under it counts (`followChip`, `composerFollowOf`); its receipts do not. Not `gone`, which counts the removed on the follow-up's own draft. */
+  followLeft?: number;
   /** sc-178072: the Send or Schedule that failed while an earlier Cancel was held, said under the cancelled line once that Cancel answers. */
   failedBeside?: NotSent;
   /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
@@ -631,6 +639,8 @@ export interface Messages {
   clock?: string;
   smsFailed?: boolean;
   closed: Closed | null;
+  /** A list holding only these guests' conversations: a Draft's, where a guest wrote first and nothing was ever sent (sc-3976, 14 Dec point 4). */
+  only?: readonly GuestKey[];
   /** The language the title row speaks; the rest of the demo stays in English (sc-107762). */
   titleIn: 'en' | 'fr';
   /** WhatsApp's receipts (sc-3950): Parking told by email and WhatsApp stands in Parking's place. */
@@ -659,8 +669,8 @@ export interface Messages {
   autoSent?: boolean;
   /** Opened while its deliveries load: the head and line show, the receipt is quiet shapes (pm, 29 Nov, on #108146). */
   autoSentLoading?: boolean;
-  /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
-  autoBoth?: boolean;
+  /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels; 'whatsApp' by WhatsApp too (sc-181859). */
+  autoBoth?: boolean | 'whatsApp';
   /** sc-152467: the invitation sent from the web's composer with the hosts' note, with no words to fill it in, or while its words load. */
   inviteAs?: 'note' | 'plain' | 'loading';
   /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
@@ -784,14 +794,35 @@ export function draftChip(draft: Draft): string {
     : toChip(draft.to, draft.zero);
 }
 
-/** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. */
+/** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. With nobody left, the audience alone (sc-191106). */
 export function followChip(draft: Draft): string {
   const audience = draft.audience;
   if (audience == null || !isRich(draft) || audience.kind !== 'who' || audience.pick === 'chosen')
     return draftChip(draft);
   const words = audienceWords(audience, (draft.book ?? BOOK).groups);
+  const count = draft.followLeft ?? resultOf(draft).count;
 
-  return `${words} · ${new Intl.NumberFormat('en-US').format(resultOf(draft).count)}`;
+  return count === 0 ? words : `${words} · ${new Intl.NumberFormat('en-US').format(count)}`;
+}
+
+/** A thread that follows up what it already sent: its To is locked. */
+export function followsUp(thread: Thread): boolean {
+  return thread.base != null || thread.earlier.length > 0;
+}
+
+/** Whether the To row stays under the bar; with the keys up only a follow-up's does, as in the product (sc-188197). */
+export function headFixedOf({
+  head,
+  headPinned,
+  keysUp,
+  sideways,
+}: {
+  head: boolean;
+  headPinned: boolean;
+  keysUp: boolean;
+  sideways: boolean;
+}): boolean {
+  return head && (!keysUp || (headPinned && !sideways));
 }
 
 /** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
@@ -882,6 +913,8 @@ const BASE: Messages = {
 };
 
 const ALL_CHANNELS = { email: true, sms: true, wa: true };
+/** A follow-up goes by email, whatever its first message went by, as the app's and the web's do (sc-129290). */
+const BY_EMAIL = { email: true, sms: false, wa: false };
 
 const DRAFTED: Partial<Record<MessagesState, Draft>> = {
   write: sampleDraft('write'),
@@ -930,6 +963,7 @@ const DRAFTED: Partial<Record<MessagesState, Draft>> = {
 
 const CLOSED: Partial<Record<MessagesState, Closed>> = {
   closedDraft: 'draft',
+  closedDraftAnswer: 'draft',
   closedEnded: 'ended',
   titleFrDraft: 'draft',
   titleFrEnded: 'ended',
@@ -1342,13 +1376,36 @@ function followAudienceStart(state: FollowAudienceState): Messages {
       ...NEW_THREAD,
       earlier: [{ ...sampleDraft('sent'), to: 'all', audience, book, seen: 41 }],
     },
-    draft: { ...blankDraft(), audience, book, body: FOLLOW_UP },
+    draft: { ...blankDraft(), channels: BY_EMAIL, audience, book, body: FOLLOW_UP },
+  };
+}
+
+/** sc-191106: a message sent to a group, every guest in it since removed; refused, the follow-up typed before the removal is kept. */
+function followNobodyStart(state: FollowNobodyState): Messages {
+  const { audience, book } = FOLLOW_AUDIENCES.followUpGroup;
+  const sent: Draft = {
+    ...sampleDraft('sent'),
+    to: 'all',
+    audience,
+    book,
+    seen: 41,
+    followLeft: 0,
+  };
+
+  return {
+    ...BASE,
+    book,
+    open: { kind: 'draft' },
+    thread: NEW_THREAD,
+    draft: sent,
+    ...(state === 'followGroupRefused' ? { followRefused: LAST_FOLLOW_UP } : {}),
   };
 }
 
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
   if (isFollowAudienceState(state)) return followAudienceStart(state);
+  if (isFollowNobodyState(state)) return followNobodyStart(state);
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
@@ -1404,6 +1461,8 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     };
   const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];
+  if (state === 'closedDraftAnswer')
+    return { ...BASE, closed: 'draft', kept: [], only: ['valentina'], titleIn };
   if (closed != null) return { ...closedStart(closed), titleIn };
   if (titleIn === 'fr') return { ...BASE, titleIn };
   const reading = state == null ? undefined : NO_MANAGE[state];
@@ -1448,6 +1507,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       };
     case 'automaticSentBoth':
       return { ...BASE, autoSent: true, autoBoth: true, open: { kind: 'many', key: 'auto' } };
+    case 'automaticSentWhatsApp':
+      return {
+        ...BASE,
+        autoSent: true,
+        autoBoth: 'whatsApp',
+        open: { kind: 'many', key: 'auto' },
+      };
     case 'conversation':
       return { ...BASE, open: ines };
     case 'replyArrived':
@@ -2238,7 +2304,7 @@ function writtenAfter(m: Messages, base: ManyKey | null): Messages {
     draft: {
       ...blankDraft(),
       to: here.draft.to,
-      channels: here.draft.channels,
+      channels: BY_EMAIL,
       ...(here.draft.audience == null ? {} : { audience: here.draft.audience }),
       ...(here.draft.book == null ? {} : { book: here.draft.book }),
     },
@@ -2846,13 +2912,23 @@ function askedAt(m: Messages, id: RowId): string {
 }
 
 /** The guests whose questions wait in the open state: the sample's three, and sc-3976's Valentina in hers. */
-export function waitingGuests(m: Pick<Messages, 'notice'>): GuestKey[] {
+export function waitingGuests(m: Pick<Messages, 'notice' | 'only'>): GuestKey[] {
+  if (m.only != null) return [...m.only];
   return m.notice?.key === 'valentina'
     ? ['ines', 'lucia', 'kwame', 'valentina']
     : ['ines', 'lucia', 'kwame'];
 }
 
 export function sectionsOf(m: Messages): Sections {
+  if (m.only != null)
+    return {
+      top: [],
+      needs: waitingGuests(m)
+        .filter((key) => !m.done.includes(key) && !answeredOf(m, key))
+        .map(guest),
+      scheduled: [],
+      done: m.only.filter((key) => m.done.includes(key)).map(guest),
+    };
   const sent: ManyKey = m.receipts ? 'receipts' : 'parking';
   const first =
     m.arrived && !m.done.includes('lucia') && !answeredOf(m, 'lucia') ? [guest('lucia')] : [];
@@ -2920,7 +2996,7 @@ export function badgeOf(
   const waiting =
     guests.filter((key) => !m.done.includes(key) && !answeredOf(m, key)).length +
     (m.arrived && !answeredOf(m, 'lucia') ? 1 : 0);
-  const notMatched = m.matched == null && !m.done.includes('unknown') ? 1 : 0;
+  const notMatched = m.only == null && m.matched == null && !m.done.includes('unknown') ? 1 : 0;
 
   return { waiting, notMatched, total: waiting + notMatched };
 }
@@ -3246,9 +3322,15 @@ export function rowDay(date: string, time: string, locale = 'en-US'): string {
 }
 
 /** sc-160355: a New message's row has no time while it is still being written; the countdown is the first step with one. */
-export function draftRowTime(draft: Draft | undefined, locale = 'en-US'): string {
+export function draftRowTime(
+  draft: Draft | undefined,
+  locale = 'en-US',
+  thread: Thread | null = null,
+): string {
   if (draft?.outcome === 'nobody' && draft.at != null) return rowDay(draft.at.date, '', locale);
   if (draft?.caught === true) return rowDay(STOP_AT.date, '', locale);
+  if (draft != null && thread != null && showsLatestSent(draft, thread))
+    return latestSentTime(thread, locale);
   if (draft == null || isScheduled(draft) || draft.outcome === 'tooLate' || writing(draft))
     return '';
   return draft.time || NOW;
@@ -3260,8 +3342,9 @@ export function ownRowTime(
   id: string,
   draft: Draft | undefined,
   locale = 'en-US',
+  thread: Thread | null = null,
 ): string {
-  return draft != null && isAway(m, id) ? draft.time || NOW : draftRowTime(draft, locale);
+  return draft != null && isAway(m, id) ? draft.time || NOW : draftRowTime(draft, locale, thread);
 }
 
 export function justNow(locale = 'en-US'): string {
@@ -3295,7 +3378,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'failed':
         return W.nothingWasSent;
       default:
-        return followUp && thread != null
+        return thread != null && showsLatestSent(draft, thread)
           ? latestSentLine(thread, locale)
           : say.notSentYet(toWordsOf(draft));
     }
@@ -3306,12 +3389,34 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   return busy && followUp ? say.followUpRow(line) : line;
 }
 
-/** sc-186623: until a follow-up's countdown, its conversation's row still says what the latest sent message reached. */
-function latestSentLine(thread: Thread, locale: string): string {
-  const earlier = thread.earlier.slice(0, -1);
-  const latest = thread.earlier[thread.earlier.length - 1];
+/** sc-186623: until a follow-up's countdown, its conversation's row still says what the latest sent message reached, and when. */
+function showsLatestSent(draft: Draft, thread: Thread): boolean {
+  return (
+    thread.earlier.length > 0 &&
+    writing(draft) &&
+    draft.at == null &&
+    draft.outcome == null &&
+    !(draft.unconfirmed != null && unconfirmedShown(draft))
+  );
+}
 
-  return latest == null ? '' : draftLine(latest, { ...thread, earlier }, locale);
+function latestSentOf(thread: Thread): { latest: Draft | undefined; before: Thread } {
+  return {
+    latest: thread.earlier[thread.earlier.length - 1],
+    before: { ...thread, earlier: thread.earlier.slice(0, -1) },
+  };
+}
+
+function latestSentLine(thread: Thread, locale: string): string {
+  const { latest, before } = latestSentOf(thread);
+
+  return latest == null ? '' : draftLine(latest, before, locale);
+}
+
+function latestSentTime(thread: Thread, locale: string): string {
+  const { latest, before } = latestSentOf(thread);
+
+  return latest == null ? '' : draftRowTime(latest, locale, before);
 }
 
 /** The open New's bubble keeps only its time while the list already has it in Done and its read has not landed (#184006). */
@@ -3329,7 +3434,9 @@ export function sendingReach(m: Messages, draft: Draft): { soFar: number; of: nu
 
 /** How many the composer's follow-up goes to, once the message under it is on its way (#184006). */
 export function composerFollowOf(draft: Draft): number | undefined {
-  return draft.step === 'sent' || draft.step === 'sending' ? resultOf(draft).count : undefined;
+  return draft.step === 'sent' || draft.step === 'sending'
+    ? (draft.followLeft ?? resultOf(draft).count)
+    : undefined;
 }
 
 export function anyOnItsWay(m: Messages): boolean {

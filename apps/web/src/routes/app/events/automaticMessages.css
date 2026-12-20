@@ -229,6 +229,11 @@
   flex: none;
 }
 
+.am-paid-note {
+  color: var(--colorInkSecondary);
+  font-weight: 400;
+}
+
 .am-row-credits {
   display: flex;
 }

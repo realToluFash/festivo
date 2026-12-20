@@ -111,6 +111,7 @@
     "owner_claims.who_may_stop": "Only an admin or a suspended owner can stop this claim.",
     "access.sign_in": "Please sign in to continue.",
     "access.not_found": "Not found.",
+    "access.guest_page_writing_unavailable": "You cannot send messages from this guest page.",
     "access.two_factor_overdue": "This organisation requires two-factor. Turn it on in Security to carry on.",
     "access.provider_only_unlinked": "This organisation signs in with Google or Apple only. Link one to make changes.",
     "access.two_factor_required": "This organisation requires two-factor for this. Turn it on in Security.",
@@ -568,7 +569,7 @@
     "quotes.revision_unchanged": "Change the amount or the date quoted to revise this quote. To change anything else, correct the quote instead.",
     "quotes.payments_already_scheduled": "Payments were added to this vendor’s schedule while you were filling this in, so none of yours were saved. Check the payments it has now before adding more.",
     "vendors.archive_refused": "{vendor} was not archived, because one or more events still have payments to it that are not paid or cancelled.",
-    "access.plan_required": "Available on Enterprise. Contact Soirely about Enterprise to change this.",
+    "access.plan_required": "Available on {plan}.",
     "email_domains.not_listed": "That domain is not on the list.",
     "email_domains.taken": "Another organisation has already proved this domain. Contact Soirely support if it is yours.",
     "audit.export_expired": "This export’s download has ended. You can export again.",
@@ -852,5 +853,7 @@
     "billing.trial_not_free": "Only an organisation on Free can start a trial.",
     "billing.trial_extended_once": "This trial has been extended once already.",
     "billing.trial_none": "This organisation is not on a trial.",
-    "validation.trial_reason_blank": "Enter a reason."
+    "validation.trial_reason_blank": "Enter a reason.",
+    "front_page_card.title": "The guest list that keeps up",
+    "front_page_card.description": "Guests answer on their own page, so you don't retype their replies."
 }

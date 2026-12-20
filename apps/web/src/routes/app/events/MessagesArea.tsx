@@ -175,6 +175,8 @@ import {
   beforeOf,
   remindersOf,
   shownOn,
+  whatsAppCanTurnOn,
+  whatsAppFigure,
 } from './automaticMessages.ts';
 import {
   type Field,
@@ -243,6 +245,7 @@ import {
   InviteCard,
   InviteInset,
   inviteRemindersOffer,
+  inviteRemindersWhatsApp,
   NoteBox,
 } from './MessagesInvite.tsx';
 import { TellSheet, UntoldBanner } from './TellGuests.tsx';
@@ -271,6 +274,7 @@ import { MessagesActionFailure } from './MessagesActionFailure.tsx';
 import { useConversationMark } from './useConversationMark.ts';
 import { ConversationHeader } from './ConversationHeader.tsx';
 import { ConversationPane } from './MessagesConversation.tsx';
+import { WhyNot } from './MessagesWhyNot.tsx';
 import {
   failureWords,
   initialsOf,
@@ -382,7 +386,6 @@ interface Desk {
   guestRetry: { attempt: number; pending: boolean };
   retryGuests: (onSettled?: () => void) => void;
   whyOff: string | undefined;
-  /** The words `whyOff` names, said again above Who it reached's Resend as the demo's `closedReached` draws them. */
   whyOffWords: string | undefined;
   focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
@@ -509,6 +512,7 @@ export function MessagesArea({
   const [card, setCard] = useState<CardLoad>({ kind: 'loading' });
   const [asking, setAsking] = useState<Asking | null>(null);
   const switching = useRef(false);
+  const [whatsAppWorking, setWhatsAppWorking] = useState(false);
   const sent = useRef<Sent | null>(null);
   const [lastFollowUp, setLastFollowUp] = useState<Sent | null>(null);
   const sentNew = useRef(new Map<string, Sent>());
@@ -710,16 +714,22 @@ export function MessagesArea({
     if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  function switchRow(key: Asking | 'remindersTexts' | 'beforeYouComeTexts', on: boolean): void {
+  function switchRow(
+    key: Asking | 'remindersTexts' | 'remindersWhatsApp' | 'beforeYouComeTexts',
+    on: boolean,
+  ): void {
     switching.current = true;
+    if (key === 'remindersWhatsApp') setWhatsAppWorking(true);
     const call =
       key === 'reminders'
         ? api.switchAnswerReminders(event.id, on)
         : key === 'remindersTexts'
           ? api.switchAnswerReminderTexts(event.id, on)
-          : key === 'beforeYouCome'
-            ? api.switchBeforeYouCome(event.id, on)
-            : api.switchBeforeYouComeTexts(event.id, on);
+          : key === 'remindersWhatsApp'
+            ? api.switchAnswerReminderWhatsApp(event.id, on)
+            : key === 'beforeYouCome'
+              ? api.switchBeforeYouCome(event.id, on)
+              : api.switchBeforeYouComeTexts(event.id, on);
     call
       .then(
         (shown) => {
@@ -731,9 +741,11 @@ export function MessagesArea({
               ? [t('eventMessages.automatic.reminders'), reminders != null && shownOn(reminders)]
               : key === 'remindersTexts'
                 ? [t('eventMessages.automatic.remindersTexts'), reminders?.texts === true]
-                : key === 'beforeYouCome'
-                  ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
-                  : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
+                : key === 'remindersWhatsApp'
+                  ? [t('eventMessages.automatic.remindersWhatsApp'), reminders?.whatsApp === true]
+                  : key === 'beforeYouCome'
+                    ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
+                    : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
           say(
             nowOn
               ? t('eventMessages.automatic.isOn', { name })
@@ -744,8 +756,15 @@ export function MessagesArea({
       )
       .finally(() => {
         switching.current = false;
+        setWhatsAppWorking(false);
         focus(`switch:${key}`);
       });
+  }
+
+  function pressWhatsApp(row: AutomaticMessageRow): void {
+    if (!manage || switching.current) return;
+    if (row.whatsApp !== true && !whatsAppCanTurnOn(whatsAppFigure(row, whatsAppWorking))) return;
+    switchRow('remindersWhatsApp', row.whatsApp !== true);
   }
 
   function pressRow(row: AutomaticMessageRow | BeforeYouComeRow): void {
@@ -1332,7 +1351,7 @@ export function MessagesArea({
           </button>
         )
       }
-      notice={closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
+      notice={desk.whyOffWords != null && <WhyNot id={whyId} words={desk.whyOffWords} />}
       moved={movedOn ? null : moved}
       banners={
         <CreditsBanners
@@ -1418,6 +1437,7 @@ export function MessagesArea({
             <Rows
               eventId={event.id}
               timeZone={event.timeZone}
+              focus={focus}
               conversations={conversations}
               people={personList}
               manyRows={manyRows}
@@ -1464,6 +1484,8 @@ export function MessagesArea({
               asking={asking}
               onPress={pressRow}
               onPressTexts={pressTexts}
+              onPressWhatsApp={pressWhatsApp}
+              whatsAppWorking={whatsAppWorking}
               onKeep={() => {
                 if (asking != null) focus(`switch:${asking}`);
                 setAsking(null);
@@ -1499,7 +1521,7 @@ export function MessagesArea({
                 organisationId: event.organisationId,
                 timeZone: event.timeZone,
                 manage,
-                whyOff: desk.whyOff,
+                whyOffWords: desk.whyOffWords,
                 keys,
                 guests: desk.guests,
                 focus,
@@ -1768,15 +1790,6 @@ export function MessagesArea({
         {said}
       </p>
     </MessagesFrame>
-  );
-}
-
-function WhyNot({ id, words }: { id?: string; words: string }) {
-  return (
-    <p id={id} className="mg-why" data-testid="messages-closed">
-      <Glyph name="info" size={16} weight={2.2} />
-      <span>{words}</span>
-    </p>
   );
 }
 
@@ -2112,6 +2125,7 @@ type DraftRow = {
 function Rows({
   eventId,
   timeZone,
+  focus,
   conversations,
   people,
   manyRows,
@@ -2125,6 +2139,7 @@ function Rows({
 }: {
   eventId: string;
   timeZone: string;
+  focus: ReturnType<typeof useDeskFocus>['focus'];
   conversations: readonly Conversation[];
   people: readonly PersonRow[];
   manyRows: ReadonlyMap<string, MessageConversationRow>;
@@ -2138,6 +2153,21 @@ function Rows({
 }) {
   const { t } = useTranslation();
   const now = useServerNow();
+  const removedFocus = useRef<string | null>(null);
+  const trackRow = useCallback((button: HTMLButtonElement | null) => {
+    if (button == null) return;
+    return () => {
+      if (button === document.activeElement) removedFocus.current = button.dataset.focus ?? null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const key = removedFocus.current;
+    removedFocus.current = null;
+    if (key != null && document.activeElement === document.body)
+      focus(key, { stay: true, onlyIfBodyFocused: true });
+  });
+
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) =>
     conversationSection(one, manyRows.get(`message:${one.id}`));
@@ -2224,7 +2254,7 @@ function Rows({
     const channels =
       first.kind === 'change'
         ? channelsWords(first.channels, t, HEAD_CHANNEL_KEY).map((channels) =>
-            t('eventMessages.rowToldBy', { count: first.deliveries, channels }),
+            t('eventMessages.rowToldBy', { count: first.people ?? first.deliveries, channels }),
           )
         : channelsWords(message.channels, t);
     const line =
@@ -2254,18 +2284,19 @@ function Rows({
     const inboxRow = manyRows.get(`message:${conversation.id}`);
     const missedChange =
       sectionOf(conversation) === 'needs' ? changeNotReached(conversation, inboxRow) : 0;
-    const reachTag =
-      missedChange > 0 ? t('eventMessages.who.notReached', { count: missedChange }) : null;
     const missed = inboxRow?.notReached ?? 0;
-    const tag =
-      ended?.tag ??
-      (missed > 0 && reachTag == null
-        ? ({ kind: 'notyet', word: t('eventMessages.notReachedTag', { count: missed }) } as const)
-        : null);
+    const reachTag =
+      missedChange > 0
+        ? t('eventMessages.who.notReached', { count: missedChange })
+        : ended?.tag == null && missed > 0
+          ? t('eventMessages.notReachedTag', { count: missed })
+          : null;
+    const tag = ended?.tag;
 
     return (
       <li key={conversation.id}>
         <button
+          ref={trackRow}
           type="button"
           className={on ? 'mg-row is-on' : 'mg-row'}
           aria-label={[title, line, when, tag?.word, reachTag]
@@ -3414,6 +3445,7 @@ function InviteCompose({
   const [pressed, setPressed] = useState(false);
   const [again, setAgain] = useState(false);
   const [remindersTicked, setRemindersTicked] = useState(false);
+  const [whatsAppTicked, setWhatsAppTicked] = useState(false);
   const [toOpen, setToOpen] = useState(first.openTo);
   const [choosing, setChoosing] = useState(false);
   const [whoWrong, setWhoWrong] = useState<string | null>(null);
@@ -3610,6 +3642,7 @@ function InviteCompose({
     setStopRefusals(0);
     setCancelled(false);
     setRemindersTicked(false);
+    setWhatsAppTicked(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
     count(channels, again, () => desk.focus('check'));
@@ -3630,6 +3663,9 @@ function InviteCompose({
       ...(check.rates == null ? {} : { rates: check.rates }),
       ...(remindersTicked && inviteRemindersOffer(check, channels) != null
         ? { remindersBySms: true }
+        : {}),
+      ...(whatsAppTicked && inviteRemindersWhatsApp(check, channels)?.on === false
+        ? { remindersByWhatsApp: true }
         : {}),
     };
     const request = requestKey(input);
@@ -3847,6 +3883,8 @@ function InviteCompose({
             untold={(one) => untoldWords(one, t)}
             ticked={remindersTicked}
             onTick={setRemindersTicked}
+            whatsAppTicked={whatsAppTicked}
+            onWhatsAppTick={setWhatsAppTicked}
             onAgain={(next) => {
               setAgain(next);
               count(channels, next);
@@ -5609,7 +5647,7 @@ function InvitationSaid({
             <SentNoteMeta message={message} timeZone={timeZone} />
           ))}
         {countdown}
-        {!counting && message.sending && <SendingReceipt message={message} />}
+        {!counting && message.sending && <SendingReceipt message={message} onWho={onWho} />}
         <NotCancelledLine missed={missed} />
         {!counting && !message.sending && <MessageReceipt message={message} onWho={onWho} />}
       </li>
@@ -5680,8 +5718,8 @@ function MessageReceipt({ message, onWho }: { message: GuestMessageDetails; onWh
   );
 }
 
-/** A message the server is sending: Sending…, and how many it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). Who it reached waits until it is sent, as the demo's sending state has it (sc-144027). */
-function SendingReceipt({ message }: { message: GuestMessageDetails }) {
+/** A message the server is sending: Sending…, and how many it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). Who it reached opens from its first delivery (sc-3966, 19 Dec). */
+function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
   const { t } = useTranslation();
   const { reached, of } = reachedOf(message);
 
@@ -5702,6 +5740,10 @@ function SendingReceipt({ message }: { message: GuestMessageDetails }) {
         {t('eventMessages.sending')} ·{' '}
         {t('eventMessages.reachedSoFar', { count: reached, total: of })}
       </p>
+      <button type="button" className="desk-text mg-who" onClick={onWho}>
+        {t('eventMessages.whoItReached')}
+        <Glyph name="chevron" size={15} weight={2.4} />
+      </button>
     </div>
   );
 }
@@ -5787,7 +5829,7 @@ function Said({
             })}
           </p>
         )}
-        {message.sending && <SendingReceipt message={message} />}
+        {message.sending && <SendingReceipt message={message} onWho={onWho} />}
         <NotCancelledLine key="notCancelled" missed={missed} />
         {!message.sending && <MessageReceipt message={message} onWho={onWho} />}
       </li>
@@ -6060,7 +6102,10 @@ type ReachMessage = Pick<
   'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft' | 'pageSeen'
 > &
   Partial<
-    Pick<GuestMessageDetails, 'textable' | 'told' | 'updated' | 'whatsAppable' | 'textsStopped'>
+    Pick<
+      GuestMessageDetails,
+      'textable' | 'told' | 'updated' | 'whatsAppable' | 'textsStopped' | 'sending'
+    >
   > &
   Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
 
@@ -6371,7 +6416,13 @@ function ReachedList({
         {renderSummary?.(now.getTime()) ?? (
           <>
             <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
-              {t('eventMessages.reached', { count: who.reached, total: who.of })}
+              {t(
+                message.sending === true ? 'eventMessages.reachedSoFar' : 'eventMessages.reached',
+                {
+                  count: who.reached,
+                  total: who.of,
+                },
+              )}
             </h2>
             {notReachedGroups.length > 0 && (
               <p className="mg-reached-line">
@@ -6536,7 +6587,10 @@ function ReachedList({
                           )}
                           {pageSeen != null && (
                             <li>
+                              <DeliveryMark kind={seenAt == null ? 'none' : 'delivered'} />
                               <span>
+                                <strong>{t('guestList.conversationTheirPage')}</strong>
+                                {' · '}
                                 {seenAt == null
                                   ? t('eventMessages.pageNotSeen')
                                   : t('eventMessages.pageSeenAt', {
@@ -6856,21 +6910,24 @@ function ReachedLine({
   const ended = endedWords(delivery, t);
   const stated = waiting ? t('eventMessages.heldForCredits') : ended;
   const byWhatsApp = delivery.channel === 'whatsapp';
+  const sending = delivery.state === 'queued' && !waiting && morning == null;
   const why =
     morning ??
-    (unconfirmed
-      ? t('eventMessages.deliveryNotConfirmed')
-      : stated != null
-        ? null
-        : smsFailed(delivery)
-          ? smsFailureWords(delivery.reason, delivery.code, t)
-          : whatsAppFailed(delivery)
-            ? null
-            : delivery.state === 'not_sent'
-              ? notSentWords(delivery.channel, delivery.reason, t)
-              : byWhatsApp
-                ? null
-                : providerWords(delivery.state, delivery.code, t));
+    (sending
+      ? t(`eventMessages.${stateKey(delivery)}`)
+      : unconfirmed
+        ? t('eventMessages.deliveryNotConfirmed')
+        : stated != null
+          ? null
+          : smsFailed(delivery)
+            ? smsFailureWords(delivery.reason, delivery.code, t)
+            : whatsAppFailed(delivery)
+              ? null
+              : delivery.state === 'not_sent'
+                ? notSentWords(delivery.channel, delivery.reason, t)
+                : byWhatsApp
+                  ? null
+                  : providerWords(delivery.state, delivery.code, t));
   const timed = before
     ? !emailFailed(delivery) &&
       morning == null &&
@@ -6915,7 +6972,7 @@ function ReachedLine({
       />
       <span>
         <strong>
-          {morning != null
+          {morning != null || sending
             ? channel
             : `${channel} · ${stated ?? t(`eventMessages.${stateKey(delivery)}`)}`}
         </strong>
@@ -7221,30 +7278,34 @@ function SentLine({
   const morning = waits != null;
   const ended = endedWords(delivery, t);
   const failedText = smsFailed(delivery);
-  const word = morning
-    ? channel
-    : queued && delivery.held === 'credits'
-      ? `${channel} · ${t('eventMessages.heldForCredits')}`
-      : ended != null
-        ? `${channel} · ${ended}`
-        : failedText
-          ? `${channel} · ${t('eventMessages.receipt.failed')}`
-          : [
-              channel,
-              ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
-                ? []
-                : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
-            ].join(' · ');
+  const sending = queued && !morning && delivery.held !== 'credits';
+  const word =
+    morning || sending
+      ? channel
+      : queued && delivery.held === 'credits'
+        ? `${channel} · ${t('eventMessages.heldForCredits')}`
+        : ended != null
+          ? `${channel} · ${ended}`
+          : failedText
+            ? `${channel} · ${t('eventMessages.receipt.failed')}`
+            : [
+                channel,
+                ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
+                  ? []
+                  : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
+              ].join(' · ');
   const why = morning
     ? waits
-    : ended != null || (queued && delivery.held === 'credits')
-      ? null
-      : failedText
-        ? smsFailureWords(delivery.reason, delivery.code, t)
-        : delivery.state === 'not_sent'
-          ? notSentWords(delivery.channel, delivery.reason, t)
-          : (providerWords(delivery.state, delivery.code, t) ??
-            (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
+    : sending
+      ? t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)
+      : ended != null || (queued && delivery.held === 'credits')
+        ? null
+        : failedText
+          ? smsFailureWords(delivery.reason, delivery.code, t)
+          : delivery.state === 'not_sent'
+            ? notSentWords(delivery.channel, delivery.reason, t)
+            : (providerWords(delivery.state, delivery.code, t) ??
+              (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
   const mark: Mark = failedText
     ? 'bounced'
     : delivery.state === 'not_sent'

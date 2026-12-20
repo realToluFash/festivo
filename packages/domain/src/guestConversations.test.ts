@@ -1,12 +1,14 @@
 import type {
   ConversationRow,
   ConversationSender,
+  GuestMessageChannel,
   GuestMessageDelivery,
   HostsAnswer,
   TheirWords,
 } from '@soirely/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  answerNoticeAlternatives,
   conversationContact,
   conversationInitials,
   conversationSenders,
@@ -18,6 +20,54 @@ import {
   personRowWords,
   withDayLines,
 } from './guestConversations.ts';
+
+describe('answerNoticeAlternatives', () => {
+  const noReach = {
+    toldByEmail: 0,
+    toldByTexts: 0,
+    toldByWhatsApp: 0,
+    textsWaiting: 0,
+    textsHeld: 0,
+    whatsAppWaiting: 0,
+    whatsAppHeld: 0,
+  };
+
+  it.each([
+    {
+      name: 'offers SMS when WhatsApp is held for credits',
+      sms: { toldByTexts: 1 },
+      whatsapp: { toldByWhatsApp: 1, whatsAppHeld: 1 },
+      alternatives: ['sms'],
+    },
+    {
+      name: 'omits SMS during quiet hours',
+      sms: { toldByTexts: 1, textsWaiting: 1 },
+      whatsapp: { toldByWhatsApp: 1 },
+      alternatives: ['whatsapp'],
+    },
+    {
+      name: 'omits WhatsApp when its check reaches nobody',
+      sms: { toldByTexts: 1 },
+      whatsapp: {},
+      alternatives: ['sms'],
+    },
+    {
+      name: 'returns an empty list when neither remaining channel can send',
+      sms: { toldByTexts: 1, textsHeld: 1 },
+      whatsapp: { toldByWhatsApp: 1, whatsAppWaiting: 1 },
+      alternatives: [],
+    },
+  ])('$name', async ({ sms, whatsapp, alternatives }) => {
+    const reach = { email: { toldByEmail: 1 }, sms, whatsapp };
+    const check = vi.fn(async (channel: GuestMessageChannel) => ({
+      ...noReach,
+      ...reach[channel],
+    }));
+
+    await expect(answerNoticeAlternatives(['email'], check)).resolves.toEqual(alternatives);
+    expect(check.mock.calls).toEqual([['sms'], ['whatsapp']]);
+  });
+});
 
 describe('conversationContact', () => {
   it('formats the phone number supplied when the guest has no email', () => {
@@ -142,6 +192,32 @@ describe('guestConversationSummary', () => {
 });
 
 describe('conversationSenders', () => {
+  it('formats the visible phone label and preserves the original sender address', () => {
+    const senders: ConversationSender[] = [
+      {
+        senderId: 'email',
+        channel: 'email',
+        matched: 'byHand',
+        sharedBy: 1,
+        address: 'alba-replies@example.test',
+      },
+      {
+        senderId: 'sms',
+        channel: 'sms',
+        matched: 'shared',
+        sharedBy: 2,
+        address: '+447700900101',
+      },
+    ];
+
+    const { choices } = conversationSenders({ senders, items: [] }, 'Europe/London', 'en-GB', t);
+
+    expect(choices.map(({ title, address }) => [title, address])).toEqual([
+      ['alba-replies@example.test', 'alba-replies@example.test'],
+      ['+44 7700 900101', '+447700900101'],
+    ]);
+  });
+
   it('numbers redacted senders on the same channel and shows their event-local times', () => {
     const senders: ConversationSender[] = [
       { senderId: 'earlier', channel: 'sms', matched: 'byHand', sharedBy: 1 },
@@ -241,6 +317,11 @@ describe('moveSenderHint', () => {
       sender: { ...emailSender, address: 'guest@example.com' },
       key: 'eventMessages.moveSenderHint',
       details: { address: 'guest@example.com', name: 'Adaeze' },
+    },
+    {
+      sender: { ...emailSender, channel: 'sms', address: '+447700900101' },
+      key: 'eventMessages.moveSenderHint',
+      details: { address: '+44 7700 900101', name: 'Adaeze' },
     },
     {
       sender: emailSender,

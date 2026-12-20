@@ -1,7 +1,7 @@
 import type { Finished, Reach, ShiftNotice } from '../shiftNotices/shiftNoticesModel.ts';
-import type { LinkStatus, Trail } from '../staffLink/StaffLinkModel.ts';
+import { type LinkStatus, type Trail, W as LW } from '../staffLink/StaffLinkModel.ts';
 import { type OnRoster, rosterOrder, sampleRoster } from '../staffLink/StaffRosterModel.ts';
-import { TW } from '../staffLink/StaffTextModel.ts';
+import { OWED_LINK, TW, textedOn } from '../staffLink/StaffTextModel.ts';
 import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 
 /** The briefing on the event's Staff page on every layout (sc-3917, sc-138190, Staffing.dc.html › Tweaks › Briefing, rows two and four), the web's demo rules on the app's roster sample. */
@@ -56,13 +56,13 @@ export const BW = {
   previewAs: 'Preview as',
   noMobile: 'No mobile number',
   noShift: 'No shift, so nothing to send',
-  held: 'Held: no credits',
+  held: TW.held,
   stopped: TW.stopped,
   waits: TW.waits,
   copyTitle: 'Copy a person’s link',
   copyLine: 'Everyone with a shift. Copy a link to send it yourself, by any app.',
   copied: 'Link copied.',
-  notCopied: '[Not copied. That did not work. Try again in a moment.]',
+  notCopied: LW.notIssued,
   refused: 'The link could not be copied. Copy it from the link field.',
   linkFor: (name: string) => `Link for ${name}`,
   copiedBy: (trail: Trail) => `Copied by ${trail.by} · ${trail.at} · not marked as sent`,
@@ -182,8 +182,12 @@ export function dueAll(people: readonly Person[]): Person[] {
   return people.filter((one) => textable(one) && one.shift != null && one.brief === 'none');
 }
 
+/** Send again, and Send to {n} changed, text nobody with no shift left: there is nothing to send (staffRules' sendsAgain). */
+export const sendsAgain = (one: Person) =>
+  one.brief === 'changed' && one.shift != null && textable(one);
+
 export function dueChanged(people: readonly Person[]): Person[] {
-  return people.filter((one) => textable(one) && one.brief === 'changed');
+  return people.filter(sendsAgain);
 }
 
 export function tallyOf(people: readonly Person[]): Record<Brief, number> {
@@ -266,7 +270,9 @@ export function noMobileFor(people: readonly Person[], target: Target): number {
     return people.filter((one) => one.shift != null && one.mobile == null && one.brief === 'none')
       .length;
   if (target === 'changed')
-    return people.filter((one) => one.brief === 'changed' && one.mobile == null).length;
+    return people.filter(
+      (one) => one.shift != null && one.brief === 'changed' && one.mobile == null,
+    ).length;
 
   return 0;
 }
@@ -277,7 +283,8 @@ export function stoppedFor(people: readonly Person[], target: Target): number {
   );
   if (target === 'all')
     return stopped.filter((one) => one.shift != null && one.brief === 'none').length;
-  if (target === 'changed') return stopped.filter((one) => one.brief === 'changed').length;
+  if (target === 'changed')
+    return stopped.filter((one) => one.shift != null && one.brief === 'changed').length;
 
   return 0;
 }
@@ -485,6 +492,11 @@ function afterSendAt(list: Person[], quiet: boolean): Person[] {
 
   return sendTo(list, due, check).people;
 }
+/** sc-194008: every link owed went by text, but one. */
+const linksSentBut = (id: string | null) =>
+  people().map((one): Person =>
+    OWED_LINK.has(one.id) && one.id !== id ? { ...one, ...textedOn(one) } : one,
+  );
 const allSms = () => people().map((one): Person => ({ ...one, channel: 'sms' }));
 
 const STATES = {
@@ -717,6 +729,22 @@ const STATES = {
       title: 'A text waits until 09:00',
       what: 'Amina reads Not sent · Text waits until 09:00, their time; out of Send the briefing to 2',
       people: people().map((one) => (one.id === 'amina' ? { ...one, waitText: true } : one)),
+    }),
+  waitingRowAllSent: () =>
+    start({
+      title: 'A link text waits, nobody else to text',
+      what: 'Everyone else with a number has their link; Amina’s waits until 09:00: no Text links to, and Staff link texts are pending.',
+      people: linksSentBut('amina').map((one) =>
+        one.id === 'amina' ? { ...one, waitText: true } : one,
+      ),
+    }),
+  resendWaits: () =>
+    start({
+      title: 'A resend waits, everyone has a link',
+      what: 'Sade’s changed briefing waits until 09:00 and her link was sent: the sent summary stays',
+      people: linksSentBut(null).map((one) =>
+        one.id === 'sade' ? { ...one, waitText: true } : one,
+      ),
     }),
   checkQuiet: () =>
     start({

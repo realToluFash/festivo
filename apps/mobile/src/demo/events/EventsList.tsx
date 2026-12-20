@@ -3,6 +3,7 @@ import { getLocales } from 'expo-localization';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   type TextInputInstance,
@@ -12,7 +13,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
-import { Text } from '../../components/Text.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -91,9 +93,19 @@ import { Notice } from '../../components/Notice.tsx';
 import { EventsFailed } from '../../components/Events.tsx';
 import { ListTop } from '../../components/ListTop.tsx';
 import { sideInsets } from '../../components/bodyEdges.ts';
-import { OfflineBand as ProductOfflineBand } from '../../components/OfflineBand.tsx';
+import {
+  OfflineBand as ProductOfflineBand,
+  useOfflineBand,
+} from '../../components/OfflineBand.tsx';
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
+import {
+  OfflineBandMeasure,
+  OfflineBandOverlay,
+  useOfflineRowsAnchor,
+  useOfflineScrollInset,
+} from '../../components/OfflineScrollHold.tsx';
+import { BandBounds, useReach } from '../bandHolds/Reach.tsx';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -145,7 +157,17 @@ export function EventsList({
   const [searched, setSearched] = useState(start.typed);
   const [filters, setFilters] = useState<Filters>(start.filters);
   const [pastShown, setPastShown] = useState(start.pastShown);
-  const [offline, setOffline] = useState(state === 'offline' || state === 'eventsOffline');
+  const [offlineState, setOffline] = useState(state === 'offline' || state === 'eventsOffline');
+  const reach = useReach();
+  const offline = offlineState || reach?.band != null;
+  const titleRef = useRef<TextHandle>(null);
+
+  // An answered Try again moves focus to the page's title, as the product's band does (sc-22586).
+  useEffect(() => {
+    reach?.onAnswered(() => moveScreenReaderFocus(titleRef.current));
+
+    return () => reach?.onAnswered(null);
+  }, [reach]);
   const [failed, setFailed] = useState(state === 'failed');
   const [moreFailed, setMoreFailed] = useState(state === 'pastFailed');
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
@@ -271,6 +293,7 @@ export function EventsList({
       <ListTop
         kind={kindOf(shell.layout)}
         title={W.events}
+        titleRef={titleRef}
         pill={<OrgPill />}
         bell={<ListTopEnd />}
         primary={
@@ -354,49 +377,8 @@ export function EventsList({
   const shownMore =
     tab === 'past' ? Math.max(0, Math.min(pastShown, tabEvents.length) - PAST_PAGE) : 0;
 
-  return (
-    <ListFrame
-      offline={offline ? () => setOffline(false) : null}
-      overlay={
-        <>
-          <EventsFilterMenu
-            at={menuAt}
-            onAt={setMenuAt}
-            opener={filterRef}
-            filters={filters}
-            onFilters={setFilters}
-            hosts={hosts}
-            calendar={calendar}
-          />
-          {newScreen}
-        </>
-      }
-    >
-      {top}
-      <SearchRow
-        offline={offline}
-        field={
-          <SearchField
-            typed={typed}
-            off={offline}
-            width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
-            onTyped={setTyped}
-            onSearch={() => setSearched(typed)}
-            onClear={clearSearch}
-            ref={field}
-          />
-        }
-        filter={
-          <FilterButton
-            ref={filterRef}
-            {...filterWords}
-            wraps={!wide}
-            off={offline}
-            open={menuAt != null}
-            onPress={() => anchorUnder(filterRef, setMenuAt)}
-          />
-        }
-      />
+  const afterSearch = (
+    <View style={styles.blocks}>
       {tile != null && results == null ? (
         <>
           <View style={styles.tileShown}>
@@ -510,6 +492,55 @@ export function EventsList({
           onClearFilters={() => setFilters(NO_FILTERS)}
         />
       )}
+    </View>
+  );
+
+  return (
+    <ListFrame
+      offline={offlineState ? () => setOffline(false) : null}
+      held
+      rows={afterSearch}
+      overlay={
+        <>
+          <EventsFilterMenu
+            at={menuAt}
+            onAt={setMenuAt}
+            opener={filterRef}
+            filters={filters}
+            onFilters={setFilters}
+            hosts={hosts}
+            calendar={calendar}
+          />
+          {newScreen}
+        </>
+      }
+    >
+      {top}
+      <SearchRow
+        offline={offline}
+        withBand
+        field={
+          <SearchField
+            typed={typed}
+            off={offline}
+            width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
+            onTyped={setTyped}
+            onSearch={() => setSearched(typed)}
+            onClear={clearSearch}
+            ref={field}
+          />
+        }
+        filter={
+          <FilterButton
+            ref={filterRef}
+            {...filterWords}
+            wraps={!wide}
+            off={offline}
+            open={menuAt != null}
+            onPress={() => anchorUnder(filterRef, setMenuAt)}
+          />
+        }
+      />
     </ListFrame>
   );
 }
@@ -517,29 +548,95 @@ export function EventsList({
 /** The list in its frame: the tab bar on the phone, the capsule upright, the app's sidebar on its side. */
 export function ListFrame({
   offline,
+  held = false,
+  rows,
   overlay,
   children,
 }: {
   offline: (() => void) | null;
+  /** The loaded list: with the demo's connection on, its band comes and goes with the rows held still, and it pulls to refresh (sc-188919). */
+  held?: boolean;
+  rows?: ReactNode;
   overlay?: ReactNode;
   children: ReactNode;
 }) {
   const shell = useShell();
   const insets = useSafeAreaInsets();
-  const band = offline != null && <OfflineBand onRetry={offline} />;
+  const reach = useReach();
+  const reaching = reach != null && held;
+  const at = useSampleOfflineTime(OFFLINE_AS_OF);
+  const stale =
+    offline != null
+      ? { at, retry: offline, unanswered: 0 }
+      : reaching && reach.band != null
+        ? { ...reach.band, retry: reach.tryAgain }
+        : null;
+  const offlineBand = useOfflineBand(stale, true);
+  const scrollInset = useOfflineScrollInset(reaching && offlineBand.drawn);
+  const bandExpected = stale != null;
+  const anchor = useOfflineRowsAnchor(scrollInset.inset, bandExpected);
+  const bandDrawn = reaching ? scrollInset.inset > 0 : offlineBand.drawn;
+  const bandLayout = useMemo(
+    () => ({ expected: bandExpected, drawn: bandDrawn }),
+    [bandExpected, bandDrawn],
+  );
+  const band = reaching ? (
+    <OfflineBandOverlay {...scrollInset}>
+      <BandBounds>{offlineBand.band}</BandBounds>
+    </OfflineBandOverlay>
+  ) : (
+    offlineBand.band
+  );
+  const content = (
+    <OfflineBandMeasure.Provider value={bandLayout}>
+      {rows === undefined ? (
+        children
+      ) : (
+        <>
+          <View collapsable={false} style={styles.blocks}>
+            {children}
+          </View>
+          <View collapsable={false} onLayout={reaching ? anchor.onRowsLayout : undefined}>
+            {rows}
+          </View>
+        </>
+      )}
+    </OfflineBandMeasure.Provider>
+  );
+  const scroll = {
+    maintainVisibleContentPosition: reaching ? anchor.maintainVisibleContentPosition : undefined,
+    onContentSizeChange: reaching ? anchor.onContentSizeChange : undefined,
+    onScrollBeginDrag: reaching ? anchor.onScrollBeginDrag : undefined,
+    onScroll: reaching ? anchor.onScroll : undefined,
+    scrollEventThrottle: 16,
+    refreshControl: reaching ? (
+      <RefreshControl refreshing={reach.refreshing} onRefresh={reach.refresh} />
+    ) : undefined,
+  };
 
   if (shell.layout === 'landscape')
     return (
       <Landscape column={null} at="Events" overlay={overlay}>
-        {band}
-        <ScrollView
-          style={styles.grow}
-          contentContainerStyle={[styles.pane, LIST_EDGES.tabletLandscape]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {children}
-        </ScrollView>
+        {!reaching && band}
+        <View style={styles.grow}>
+          {reaching && band}
+          <ScrollView
+            {...scroll}
+            style={styles.grow}
+            contentContainerStyle={[
+              styles.pane,
+              LIST_EDGES.tabletLandscape,
+              reaching && {
+                paddingTop: LIST_EDGES.tabletLandscape.paddingTop + scrollInset.inset,
+                minHeight: anchor.minHeight,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {content}
+          </ScrollView>
+        </View>
       </Landscape>
     );
 
@@ -549,21 +646,34 @@ export function ListFrame({
   return (
     <View style={styles.page}>
       {phone ? <View style={{ height: insets.top }} /> : <PortraitTop at="Events" />}
-      {band}
-      <View style={[styles.grow, phone && sideInsets('phone', insets)]}>
-        <ScrollView
-          style={styles.grow}
-          contentContainerStyle={[
-            styles.blocks,
-            phone
-              ? [LIST_EDGES.phone, { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 }]
-              : [LIST_EDGES.tabletPortrait, { paddingBottom: insets.bottom + tokens.space6xl * 2 }],
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {children}
-        </ScrollView>
+      {!reaching && band}
+      <View style={styles.grow}>
+        {reaching && band}
+        <View style={[styles.grow, phone && sideInsets('phone', insets)]}>
+          <ScrollView
+            {...scroll}
+            style={styles.grow}
+            contentContainerStyle={[
+              styles.blocks,
+              phone
+                ? [LIST_EDGES.phone, { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 }]
+                : [
+                    LIST_EDGES.tabletPortrait,
+                    { paddingBottom: insets.bottom + tokens.space6xl * 2 },
+                  ],
+              reaching && {
+                paddingTop:
+                  (phone ? LIST_EDGES.phone.paddingTop : LIST_EDGES.tabletPortrait.paddingTop) +
+                  scrollInset.inset,
+                minHeight: anchor.minHeight,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {content}
+          </ScrollView>
+        </View>
       </View>
       {phone && (
         <>
@@ -725,6 +835,12 @@ export function OfflineBand({
   onRetry: () => void;
   at?: string;
 }) {
+  const at = useSampleOfflineTime(clock);
+
+  return <ProductOfflineBand stale={{ at, retry: onRetry, unanswered: 0 }} inFront />;
+}
+
+function useSampleOfflineTime(clock: string) {
   const [at] = useState(() => {
     const day = new Date();
     day.setHours(Number(clock.slice(0, 2)), Number(clock.slice(3)), 0, 0);
@@ -732,7 +848,7 @@ export function OfflineBand({
     return day;
   });
 
-  return <ProductOfflineBand stale={{ at, retry: onRetry, unanswered: 0 }} inFront />;
+  return at;
 }
 
 /** sc-23284: a tile that narrows Events to no event says why, as an emptied tab does; Clear stays beside the line above. */

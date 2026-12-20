@@ -50,15 +50,18 @@ final readonly class GuestEditor
     ) {
     }
 
-    /** @param list<?string> $companionIds beside `$new->companions`: the companion each place keeps, null for one added; one left out is removed */
-    public function edit(Guest $guest, ?string $ifMatch, NewGuest $new, array $companionIds, User $by, bool $allowDuplicate): Guest
+    /**
+     * @param list<?string>     $companionIds       beside `$new->companions`: the companion each place keeps, null for one added; one left out is removed
+     * @param list<string>|null $erasedCompanionIds the erased places Edit showed before this draft
+     */
+    public function edit(Guest $guest, ?string $ifMatch, NewGuest $new, array $companionIds, User $by, bool $allowDuplicate, ?array $erasedCompanionIds = null): Guest
     {
         if (null === $ifMatch || '*' === Str\trim($ifMatch)) {
             throw new ApiException(ErrorCode::PreconditionRequired, 'guest.version_required');
         }
 
         $event = $guest->getEvent();
-        $changed = $this->entityManager->wrapInTransaction(function () use ($guest, $event, $ifMatch, $new, $companionIds, $by, $allowDuplicate): bool {
+        $changed = $this->entityManager->wrapInTransaction(function () use ($guest, $event, $ifMatch, $new, $companionIds, $by, $allowDuplicate, $erasedCompanionIds): bool {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->entityManager->refresh($guest, LockMode::PESSIMISTIC_WRITE);
 
@@ -68,6 +71,12 @@ final readonly class GuestEditor
 
             $companions = $this->guestRepository->findCompanionsOf($guest);
             $kept = $this->kept($companions, $companionIds);
+            foreach ($companions as $companion) {
+                $id = $companion->getId()->toRfc4122();
+                if (null !== $erasedCompanionIds && $companion->isErased() && !Iter\contains_key($kept, $id) && !Iter\contains($erasedCompanionIds, $id)) {
+                    throw new ApiException(ErrorCode::GuestErased, 'their_data.guest_erased');
+                }
+            }
             self::keepsTheArrived($guest, $companions, $kept);
             $household = (null === $new->household ? $guest->isInvitedAsHousehold() : $new->household) && [] !== $new->companions;
             $this->keepsTheHousehold($guest, $kept, $new, $companionIds, $household);

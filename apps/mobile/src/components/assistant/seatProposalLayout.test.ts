@@ -1,10 +1,13 @@
+// @vitest-environment jsdom
 import type { SeatCard } from '@soirely/domain';
-import { Children, createElement, isValidElement } from 'react';
+import { act, Children, createElement, isValidElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { PressableProps, ViewProps } from 'react-native';
+import type { LayoutChangeEvent, PressableProps, ViewProps } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tokens } from '../../theme/tokens.ts';
+import type { SeatBarPlace } from './SeatBarView.tsx';
 import type { TextAction } from '../SummaryRows.tsx';
 import type { TextProps } from '../Text.tsx';
 
@@ -13,14 +16,16 @@ const rendered = vi.hoisted(() => ({
   buttons: [] as PressableProps[],
   actions: [] as Parameters<typeof TextAction>[0][],
   texts: [] as TextProps[],
+  receiptWords: [] as string[],
   fontScale: 1.7,
+  windowWidth: 375,
 }));
 const idlePress = { pressed: false, hovered: false };
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   StyleSheet: { create: <T>(styles: T) => styles },
-  useWindowDimensions: () => ({ width: 375, height: 667, fontScale: rendered.fontScale }),
+  useWindowDimensions: () => ({ width: rendered.windowWidth, fontScale: rendered.fontScale }),
   View: (props: ViewProps) => {
     rendered.views.push(props);
     return props.children;
@@ -45,7 +50,13 @@ vi.mock('../SummaryRows.tsx', () => ({
   },
   TurningMark: () => null,
 }));
-vi.mock('../Title.tsx', () => ({ MeasuredWords: () => null }));
+vi.mock('../Title.tsx', () => ({
+  GrownWords: ({ children }: { children: string }) => {
+    rendered.receiptWords.push(children);
+    return null;
+  },
+  MeasuredWords: () => null,
+}));
 vi.mock('../seating/SeatingMarks.tsx', () => ({ ChairMark: () => null }));
 vi.mock('../Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext(null),
@@ -95,20 +106,86 @@ function flattenStyle(style: ViewProps['style'] | TextProps['style']): object {
   return style || {};
 }
 
+it('reflows both footer buttons when the card width or text scale changes on a tablet', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.createElement('div'));
+  const acts = { accept: vi.fn(), discard: vi.fn(), undo: vi.fn() };
+  const render = () =>
+    root.render(createElement(SeatCardView, { card, plan: null, off: false, acts }));
+  const measure = (width: number) => {
+    const onLayout = rendered.views.findLast((view) => view.testID === 'seat.card')?.onLayout;
+    expect(onLayout).toBeDefined();
+    return act(() => {
+      onLayout?.({
+        nativeEvent: { layout: { x: 0, y: 0, width, height: 600 } },
+      } as LayoutChangeEvent);
+    });
+  };
+  const expectButtons = (wide: boolean) => {
+    for (const testID of ['seat.acceptAll', 'seat.discardAll']) {
+      const style = rendered.buttons.findLast((button) => button.testID === testID)?.style;
+      const drawn = flattenStyle(typeof style === 'function' ? style(idlePress) : style);
+      expect(drawn, testID).toMatchObject({
+        alignSelf: wide ? 'flex-start' : 'stretch',
+        minHeight: wide ? tokens.sizeHit : 48,
+      });
+    }
+  };
+
+  try {
+    rendered.windowWidth = 1024;
+    rendered.fontScale = 1.69;
+    await act(render);
+    await measure(372);
+    expectButtons(false);
+    await measure(599);
+    expectButtons(false);
+    await measure(600);
+    expectButtons(true);
+
+    rendered.fontScale = 1.7;
+    await act(render);
+    expectButtons(false);
+  } finally {
+    await act(() => root.unmount());
+    rendered.windowWidth = 375;
+    rendered.fontScale = 1.7;
+    vi.unstubAllGlobals();
+  }
+});
+
 describe('the seating proposal on a 375 pt phone (sc-147449)', () => {
   beforeEach(() => {
     rendered.views = [];
     rendered.buttons = [];
     rendered.actions = [];
     rendered.texts = [];
+    rendered.receiptWords = [];
     rendered.fontScale = 1.7;
   });
 
-  it('stacks the closed bar and lets the full-width Review button grow', () => {
-    renderToStaticMarkup(createElement(SeatBar, { bottom: 100, side: 20, measured: vi.fn() }));
+  it.each<{ place: SeatBarPlace; floats: boolean }>([
+    { place: { bottom: 100, side: 20 }, floats: true },
+    { place: { inPage: true }, floats: false },
+  ])('stacks Review at large text sizes, with floating placement $floats', ({ place, floats }) => {
+    const measured = vi.fn();
+    renderToStaticMarkup(createElement(SeatBar, { ...place, measured }));
 
     const bar = rendered.views.find((view) => view.testID === 'seat.bar');
-    expect(flattenStyle(bar?.style)).toMatchObject({ flexDirection: 'column' });
+    const style = flattenStyle(bar?.style);
+    expect(style).toHaveProperty('flexDirection', 'column');
+    if (floats) {
+      expect(style).toMatchObject({ position: 'absolute', bottom: 100, left: 20, right: 20 });
+      expect(bar?.onLayout).toBeTypeOf('function');
+      bar?.onLayout?.({ nativeEvent: { layout: { height: 80.5 } } } as LayoutChangeEvent);
+      expect(measured).toHaveBeenCalledWith(81);
+    } else {
+      expect(style).toHaveProperty('alignSelf', 'stretch');
+      expect(style).not.toHaveProperty('position');
+      expect(style).not.toHaveProperty('elevation');
+      expect(style).not.toHaveProperty('shadowOpacity');
+      expect(bar?.onLayout).toBeUndefined();
+    }
 
     const reviewStyle = rendered.buttons.find((button) => button.testID === 'seat.review')?.style;
     const review = flattenStyle(
@@ -204,7 +281,7 @@ describe('the seating proposal on a 375 pt phone (sc-147449)', () => {
     const [message] = Children.toArray(receipt?.children);
     const messageStyle = isValidElement<ViewProps>(message) ? message.props.style : undefined;
     expect(flattenStyle(messageStyle)).toMatchObject({ alignItems: align, alignSelf: 'stretch' });
-    expect(rendered.texts.find((line) => line.children === words)).toBeDefined();
+    expect(rendered.receiptWords).toEqual([words]);
     expect(rendered.actions.find((action) => action.testID === 'seat.undo')).toMatchObject({
       off,
       onPress: undo,

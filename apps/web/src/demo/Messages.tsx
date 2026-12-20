@@ -412,7 +412,11 @@ function Messages({
   const groups = to.book.groups;
   const sections = useMemo(() => sectionsOf(inbox, groups), [inbox, groups]);
   const [automatic, setAutomatic] = useState<AutoState>(() =>
-    autoSeed(cardOf(state) ?? auto ?? (state === 'closedDraft' ? 'draft' : 'live')),
+    autoSeed(
+      cardOf(state) ??
+        auto ??
+        (state === 'closedDraft' || state === 'closedDraftAnswer' ? 'draft' : 'live'),
+    ),
   );
   const [autoOpen, setAutoOpen] = useState(auto != null);
   const navigate = useNavigate();
@@ -462,7 +466,7 @@ function Messages({
   const heldKey = inbox.outs
     .flatMap((out) => (out.stage === 'countdown' && out.holding != null ? [out.holding] : []))
     .join(' ');
-  const sending = inbox.outs.some((out) => out.stage === 'sending');
+  const sending = inbox.outs.some((out) => out.stage === 'sending' && out.midSend !== true);
 
   const onTick = useEffectEvent(() => {
     if (counting != null && counting.left <= 1) focus('follow');
@@ -529,10 +533,11 @@ function Messages({
   const back = inbox.followRefused != null && inbox.parkingBack === true;
 
   const onBack = useEffectEvent(() => {
-    const held = document.activeElement?.getAttribute('data-focus') === FOLLOW_REFUSED_FOCUS;
+    const held = document.activeElement?.getAttribute('data-focus');
 
     act({ kind: 'followRestored' });
-    if (held) focus('body');
+    if (held === FOLLOW_REFUSED_FOCUS) focus('body');
+    else if (held === 'row:parking') focus('row:parking');
   });
 
   useEffect(() => {
@@ -1108,6 +1113,7 @@ function sendingSaid(inbox: Inbox, groups: readonly Group[]): string {
 /** The card's own state for a Messages state it stands in, so the card's URL reloads to what was on screen. */
 const CARD_FOR: Partial<Record<MessagesState, AutoStateName>> = {
   closedDraft: 'draft',
+  closedDraftAnswer: 'draft',
   noManage: 'viewOnly',
 };
 

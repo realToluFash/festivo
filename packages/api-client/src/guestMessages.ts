@@ -121,7 +121,7 @@ export interface GuestMessageSummary {
   /** When Soirely first heard a page show its countdown; null until then (sc-134137). */
   countdownShownAt: string | null;
   wentAt: string | null;
-  /** How many guests it is on the page of: its check's count in its ten seconds, who matches now while Scheduled, the guests it went to once it has gone, null when it never went; null on a list's row, where nothing shows it (sc-117928, sc-3963). */
+  /** The checked count in its ten seconds, current matches while scheduled, and the original audience once sent. List rows include it only for sent changes. */
   people: number | null;
   paused: boolean;
   /** How long after its time a Later message waits for its event before it is Not sent: too late. */
@@ -272,6 +272,8 @@ export interface GuestMessageCheck {
   reminders?: number | null;
   /** An invitation's Also send Reminders to answer by SMS while that is off (sc-163997): what ticking it would add, and how many of those guests have no email address; null for no checkbox. */
   remindersTexts?: { credits: number; noEmail: number } | null;
+  /** An invitation's Reminders to answer by WhatsApp (sc-181859), when it goes by WhatsApp to someone: what they would take, with this send's guests and those already due one; `noEmail` the guests who would miss them while it is off; `on` once it is on, when the figure shows alone. Null for neither. */
+  remindersWhatsApp?: { credits: number; noEmail: number; on: boolean } | null;
   /** The prices this check was worked out at, sealed (sc-148721): given back on Send, so no text is held above them. */
   rates?: string | null;
   /** An invitation's guests already invited, A to Z, each with how and when (sc-3971). */
@@ -331,7 +333,8 @@ export interface UntoldChanges {
 
 /** Tell {n} guests?'s figures, or `allTold` when another press or another host already told them. */
 export type ChangeNoticeCheck =
-  { allTold: true } | (GuestMessageCheck & UntoldChanges & { allTold: false });
+  | { allTold: true }
+  | (GuestMessageCheck & UntoldChanges & { allTold: false; emailAddsAddress?: boolean });
 
 export type ChangeNoticeSent = { allTold: true } | (GuestMessageSent & { allTold: false });
 
@@ -407,6 +410,8 @@ export interface GuestMessageInput {
   note?: string | null;
   /** An invitation's Also send Reminders to answer by SMS, ticked: turns them on once it goes (sc-163997). */
   remindersBySms?: boolean;
+  /** An invitation's Also send Reminders to answer by WhatsApp, ticked: turns them on once it goes (sc-181859). */
+  remindersByWhatsApp?: boolean;
 }
 
 export interface GuestMessageSent {
@@ -467,6 +472,12 @@ export interface AutomaticMessageRow {
   texts: boolean;
   /** The figure beside Also by SMS: on, what its texts still to go take (sc-5937); off, what switching it on would add; null for none to show. */
   textsCredits?: number | null;
+  /** Its third switch, Also by WhatsApp (sc-181859). */
+  whatsApp?: boolean;
+  /** The figure beside Also by WhatsApp: on, what its messages still to go take; off, what switching it on would add; 0 for none to show. */
+  whatsAppCredits?: number;
+  /** With the main switch off, each day saved asks (sc-1363) are still due, Y-m-d in the event's time zone, with how many guests. */
+  savedAsks?: { date: string; count: number }[];
 }
 
 /** Before you come's row (sc-4329): `next` while the day's send waits, `sent` once it has gone; `texts` is its second switch, Also by SMS and WhatsApp. */

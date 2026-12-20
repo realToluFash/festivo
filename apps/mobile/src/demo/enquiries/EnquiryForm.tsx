@@ -39,7 +39,14 @@ import {
   personOf,
 } from './EnquiriesModel.ts';
 import { W } from './EnquiriesWords.ts';
-import { type NewStart, TODAY, blankFor, savedEnquiry, typedOf } from './EnquiryFormModel.ts';
+import {
+  type NewStart,
+  TODAY,
+  asksBeforeLeaving,
+  blankFor,
+  savedEnquiry,
+  typedOf,
+} from './EnquiryFormModel.ts';
 import { Chips } from '../../components/EnquiryParts.tsx';
 import {
   type EnquiryTyped,
@@ -55,6 +62,7 @@ import {
   sameClient,
 } from './EnquiryRules.ts';
 import { nextMadeId } from './made.ts';
+import { useEnquiryLeave } from './useEnquiryLeave.ts';
 
 const SAVING_MS = 1200;
 
@@ -179,6 +187,12 @@ export function EnquiryForm({
     }
     setStatus(online ? 'saving' : 'noConnection');
   };
+  const { cancel, ask } = useEnquiryLeave(
+    asksBeforeLeaving(typed, editing),
+    onClose,
+    { title: W.leaveTitle, line: W.leaveBody, keep: W.keepEditing, confirm: W.leave },
+    start?.leaving === true,
+  );
   const closeList = () => setList(null);
   const people = Object.values(PEOPLE);
   const nameOf = (person: Person) => (person.id === viewer.id ? W.you(person.name) : person.name);
@@ -246,9 +260,10 @@ export function EnquiryForm({
       title={editing == null ? W.newEnquiry : W.editEnquiry}
       verb={null}
       waits={busy}
-      onCancel={onClose}
+      onCancel={cancel}
       cancelTestID="enquiry.form.cancel"
       opener={opener}
+      ask={ask}
       over={over}
       fills
       testID="enquiry.form"
@@ -300,6 +315,7 @@ export function EnquiryForm({
             atAccessibilitySizes={atAccessibilitySizes}
             picker={
               <CountryPicker
+                onBackAfterPicker={editing == null && !busy ? cancel : undefined}
                 label={t('verifyPhone.countryLabel')}
                 value={typed.country}
                 onChange={(country) => change({ country })}

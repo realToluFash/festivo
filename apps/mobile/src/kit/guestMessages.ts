@@ -16,6 +16,7 @@ import {
 } from '@soirely/api-client';
 import {
   DELIVERY_STATE_KEY,
+  type ReceiptGroup,
   byGuest,
   bounceKey,
   clockText,
@@ -511,6 +512,14 @@ function conditionWord(t: TFunction, shown: ShownCondition): string {
   });
 }
 
+function conditionAudienceWords(t: TFunction, conditions: readonly ShownCondition[]): string {
+  const only = conditions.length === 1 ? conditions[0]?.type : undefined;
+
+  return only === 'coming' || only === 'notReplied'
+    ? t(TO_WORD[only])
+    : `${t('eventMessages.guestsWho')} ${conditions.map((one) => conditionWord(t, one)).join(' · ')}`;
+}
+
 export function toWords(
   t: TFunction,
   message: Pick<GuestMessageSummary, 'audience' | 'conditions'> &
@@ -520,14 +529,9 @@ export function toWords(
   if (message.audience === 'all') return t('eventMessages.toAll');
   if (message.audience !== 'conditions') return t('eventMessages.toChosen');
 
-  const conditions = message.conditions ?? [];
-  const only = conditions.length === 1 ? conditions[0]?.type : undefined;
-  const audience =
-    only === 'coming' || only === 'notReplied'
-      ? t(TO_WORD[only])
-      : `${t('eventMessages.guestsWho')} ${conditions.map((one) => conditionWord(t, one)).join(' · ')}`;
-
-  return t('eventMessages.toAudience', { audience });
+  return t('eventMessages.toAudience', {
+    audience: conditionAudienceWords(t, message.conditions ?? []),
+  });
 }
 
 const CHANNEL_WORD: Record<GuestMessageChannel, string> = {
@@ -699,7 +703,7 @@ export function waitingWords(t: TFunction, locale: string): string {
   return t('eventMessages.waitingUntil', { time: morningTime(locale) });
 }
 
-function waitsForMorning(delivery: GuestMessageDelivery): boolean {
+export function waitsForMorning(delivery: GuestMessageDelivery): boolean {
   return delivery.state === 'queued' && delivery.waitsForMorning === true;
 }
 
@@ -757,9 +761,37 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
   not_sent: 'notsent',
 };
 
+export const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
+  inProgress: 'sending',
+  held: 'sending',
+  bounced: 'bounced',
+  failed: 'bounced',
+  notConfirmed: 'unconfirmed',
+  tooLate: 'notsent',
+  stopped: 'notsent',
+  optedOut: 'optout',
+  skipped: 'notsent',
+  noEmail: 'none',
+  cant: 'none',
+  cantBeTold: 'none',
+  pageOnly: 'none',
+  reached: 'delivered',
+};
+
+/** An automatic send's line: a text waiting for the morning is the clock, a failed one the bounced cross, a stopped one the optout slash, as the demo draws them. */
+export function sentMarkOf(delivery: GuestMessageDelivery): MarkKey {
+  if (smsFailed(delivery)) return 'bounced';
+  if (waitsForMorning(delivery)) return 'waiting';
+
+  return delivery.state === 'not_sent'
+    ? RECEIPT_MARK[receiptGroupOf(delivery)]
+    : MARKS[delivery.state];
+}
+
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKey {
   if (receiptGroupOf(delivery) === 'stopped') return 'notsent';
+  if (waitsForMorning(delivery)) return 'waiting';
   if (unconfirmed(delivery, now)) return 'unconfirmed';
   if (delivery.state === 'not_sent' && delivery.reason === 'no_address') return 'none';
   if (emailFailed(delivery) || smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
@@ -854,19 +886,27 @@ export function reachLinesOf(
   return told.map((delivery) => {
     const channel = t(CHANNEL_WORD[delivery.channel]);
     const state = stateWords(t, delivery);
+    const held = delivery.state === 'queued' && delivery.held === 'credits';
+    const sending =
+      delivery.state === 'queued' &&
+      !held &&
+      !waitsForMorning(delivery) &&
+      (named || delivery.channel === 'whatsapp');
+    const details = deliveryLines(t, delivery, when, at);
 
     return {
       channel: delivery.channel,
       mark: markOf(delivery, at.now),
-      held: delivery.state === 'queued' && delivery.held === 'credits',
+      held,
       word:
         (delivery.state === 'not_sent' && delivery.reason === 'no_address') ||
-        waitsForMorning(delivery)
+        waitsForMorning(delivery) ||
+        sending
           ? channel
           : named || delivery.channel === 'whatsapp'
             ? `${channel} · ${state}`
             : state,
-      details: deliveryLines(t, delivery, when, at),
+      details: sending ? [state, ...details] : details,
     };
   });
 }
@@ -903,14 +943,21 @@ export function followAudience(
     return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
   }
 
-  const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
-  const chipWord =
-    first.audience === 'all'
-      ? t('eventMessages.allGuests')
-      : first.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
-        ? t(TO_WORD[only])
-        : null;
-  const chip = `${chipWord ?? toWords(t, first)} · ${numberFormat(locale).format(people)}`;
+  const counted = (words: string) =>
+    people === 0 ? words : `${words} · ${numberFormat(locale).format(people)}`;
+  if (first.kind !== 'change' && first.audience === 'conditions') {
+    const audience = conditionAudienceWords(t, first.conditions ?? []);
+    return {
+      chip: counted(audience),
+      to: counted(t('eventMessages.toAudience', { audience })),
+    };
+  }
 
-  return { chip, to: chipWord == null ? chip : t('eventMessages.toAudience', { audience: chip }) };
+  if (first.audience === 'all') {
+    const chip = counted(t('eventMessages.allGuests'));
+    return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
+  }
+
+  const chip = counted(toWords(t, first));
+  return { chip, to: chip };
 }

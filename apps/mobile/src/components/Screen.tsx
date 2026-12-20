@@ -73,6 +73,13 @@ import {
 } from './screenReaderFocus.ts';
 import { useUnderTabs } from './underTabs.ts';
 import {
+  HoldsAbove,
+  HoldsTopControls,
+  OfflineBandMeasure,
+  useBandHold,
+  useOfflineRowsAnchor,
+} from './OfflineScrollHold.tsx';
+import {
   LIFT,
   keyboardTopNow,
   settledLift,
@@ -1044,11 +1051,16 @@ export function useBodyScreenScroll(
 }
 
 /** The scroll context a ScrollView provides, and the props that keep it in step with that view; `top` is how far below the window's top the frame measureInWindow reads starts, as an iPad's sheet does. */
-export function useScreenScrollView(top = 0) {
+export function useScreenScrollView(
+  top = 0,
+  holdOfflineScroll = false,
+  keepBandRoom = holdOfflineScroll,
+) {
   const windowOrigin = useContext(Origin) - top;
   const origin = useRef(windowOrigin);
   const scrollView = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
+  const band = useBandHold(scrollView, holdOfflineScroll);
   const contentHeight = useRef(0);
   const askedTo = useRef<number | null>(null);
   const [held, setHeld] = useState<number | null>(null);
@@ -1116,6 +1128,7 @@ export function useScreenScrollView(top = 0) {
   const follow = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, layoutMeasurement } = event.nativeEvent;
     offset.current = contentOffset.y;
+    if (holdOfflineScroll) band.onScroll(event);
     screenScroll.scrolled.forEach((scrolled) => scrolled(contentOffset.y));
     const asked = scrollAsked(askedTo.current, contentOffset.y);
     if (asked) askedTo.current = null;
@@ -1128,20 +1141,27 @@ export function useScreenScrollView(top = 0) {
     }
   };
 
+  const bandFloor = keepBandRoom ? band.viewportFloor : undefined;
+  const minHeight = bandFloor == null ? held : Math.max(bandFloor, held ?? 0);
+
   return {
     screenScroll,
+    onAboveBand: band.onAbove,
+    topControls: holdOfflineScroll ? band.topControls : null,
     scrollProps: {
       ref: scrollView,
       onLayout: (event: LayoutChangeEvent) => {
         screenScroll.resized.forEach((resized) => resized());
         scrollLaidOut(screenScroll, event.nativeEvent.layout.height);
+        if (keepBandRoom) band.onViewport(event);
       },
       onScroll: follow,
+      scrollEventThrottle: holdOfflineScroll ? 16 : undefined,
       onScrollEndDrag: follow,
       onMomentumScrollEnd: follow,
       scrollsChildToFocus: !stepClosing,
     },
-    heldStyle: held == null ? undefined : { minHeight: held },
+    heldStyle: minHeight == null ? undefined : { minHeight },
     onContentLayout: (event: LayoutChangeEvent) => {
       contentHeight.current = event.nativeEvent.layout.height;
     },
@@ -1171,7 +1191,9 @@ export function ScrollColumn<Item>({
   contentContainerStyle,
   refreshControl,
   away = false,
+  holdOfflineScroll = false,
   rows,
+  offlineAnchoredRows,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -1179,12 +1201,26 @@ export function ScrollColumn<Item>({
   refreshControl?: ReactElement<RefreshControlProps> | undefined;
   /** Out of the layout behind another column; back in, it shows where it was left. */
   away?: boolean;
-  /** Under the children, virtualised rather than every row mounted (sc-49170). */
-  rows?: ColumnRows<Item> | undefined;
-}) {
-  const { screenScroll, scrollProps, heldStyle, onContentLayout, contentSized } =
-    useScreenScrollView();
+  holdOfflineScroll?: boolean;
+} & (
+  | { rows?: ColumnRows<Item> | undefined; offlineAnchoredRows?: undefined }
+  | { rows?: undefined; offlineAnchoredRows: ReactNode }
+)) {
+  const holdsBand = holdOfflineScroll && !away;
+  const {
+    screenScroll,
+    scrollProps,
+    heldStyle,
+    onContentLayout,
+    contentSized,
+    onAboveBand,
+    topControls,
+  } = useScreenScrollView(0, holdsBand, holdsBand && rows == null);
   const docked = useContext(Dock)?.docked ?? false;
+  const band = useContext(OfflineBandMeasure);
+  const bandInset = band?.inset ?? 0;
+  const anchorsRows = offlineAnchoredRows !== undefined;
+  const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0, band?.expected ?? false);
   const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
   const restore = () => {
@@ -1204,12 +1240,14 @@ export function ScrollColumn<Item>({
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (away) return;
       scrollProps.onScroll(event);
+      if (anchorsRows) rowAnchor.onScroll(event);
       if (left.current != null && Math.abs(event.nativeEvent.contentOffset.y - left.current) < 1) {
         left.current = null;
       }
     },
     onScrollBeginDrag: () => {
       left.current = null;
+      if (anchorsRows) rowAnchor.onScrollBeginDrag();
     },
     style,
     refreshControl,
@@ -1218,6 +1256,11 @@ export function ScrollColumn<Item>({
     ...scrollInsets(LIFT, docked),
   };
   const tabsGap = underTabs > 0 && <View style={{ height: underTabs }} />;
+  const columnTop = (
+    <HoldsTopControls value={topControls}>
+      <HoldsAbove value={holdOfflineScroll ? onAboveBand : null}>{children}</HoldsAbove>
+    </HoldsTopControls>
+  );
 
   if (rows != null) {
     // The column's gap would fall between every row, so it stays on what stands above them.
@@ -1241,7 +1284,7 @@ export function ScrollColumn<Item>({
             restore();
           }}
           contentContainerStyle={[styles.grow, heldStyle, column]}
-          ListHeaderComponent={<View style={{ gap, rowGap }}>{children}</View>}
+          ListHeaderComponent={<View style={{ gap, rowGap }}>{columnTop}</View>}
           ListFooterComponent={
             <>
               {rows.foot}
@@ -1249,6 +1292,39 @@ export function ScrollColumn<Item>({
             </>
           }
         />
+      </ScreenScroll.Provider>
+    );
+  }
+
+  if (anchorsRows) {
+    const { paddingTop, gap, rowGap, ...column } = StyleSheet.flatten(contentContainerStyle) ?? {};
+    const top = typeof paddingTop === 'number' ? paddingTop : 0;
+
+    return (
+      <ScreenScroll.Provider value={screenScroll}>
+        <ScrollView
+          {...shared}
+          ref={held}
+          scrollEventThrottle={16}
+          maintainVisibleContentPosition={rowAnchor.maintainVisibleContentPosition}
+          onContentSizeChange={(width, height) => {
+            contentSized(height);
+            rowAnchor.onContentSizeChange(width, height);
+          }}
+          contentContainerStyle={[
+            styles.grow,
+            column,
+            { paddingTop: top + bandInset, minHeight: rowAnchor.minHeight },
+          ]}
+        >
+          <View collapsable={false} style={{ gap, rowGap }}>
+            {children}
+          </View>
+          <View collapsable={false} onLayout={rowAnchor.onRowsLayout}>
+            {offlineAnchoredRows}
+          </View>
+          {tabsGap}
+        </ScrollView>
       </ScreenScroll.Provider>
     );
   }
@@ -1262,7 +1338,7 @@ export function ScrollColumn<Item>({
         contentContainerStyle={[styles.grow, heldStyle]}
       >
         <View onLayout={onContentLayout} style={contentContainerStyle}>
-          {children}
+          {columnTop}
         </View>
         {tabsGap}
       </ScrollView>
@@ -1316,6 +1392,7 @@ export interface ScreenProps {
   contentStyle?: ViewStyle;
   /** Pull to refresh on a scrolling screen. */
   refreshControl?: ReactElement<RefreshControlProps> | undefined;
+  holdOfflineScroll?: boolean;
 }
 
 const ALL_EDGES = ['top', 'bottom', 'left', 'right'] as const;
@@ -1327,9 +1404,11 @@ export function Screen({
   style,
   contentStyle,
   refreshControl,
+  holdOfflineScroll = false,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
-  const { screenScroll, scrollProps, heldStyle, onContentLayout } = useScreenScrollView();
+  const { screenScroll, scrollProps, heldStyle, onContentLayout, topControls } =
+    useScreenScrollView(0, scroll && holdOfflineScroll);
   const tabs = useUnderTabs();
   // A screen that insets the bottom itself, as a sheet does, ends above the tab bar already.
   const underTabs = edges.includes('bottom') ? 0 : tabs;
@@ -1363,7 +1442,7 @@ export function Screen({
       {...scrollInsets(LIFT, docked != null)}
     >
       <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
-        {children}
+        <HoldsTopControls value={topControls}>{children}</HoldsTopControls>
       </View>
       {underTabs > 0 && <View style={{ height: underTabs }} />}
     </ScrollView>

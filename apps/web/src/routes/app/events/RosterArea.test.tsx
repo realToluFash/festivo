@@ -1,11 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { realtimeTopic } from '@soirely/api-client';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../../session.ts';
+import { __setConfig, config } from '../../../config.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
@@ -1483,6 +1485,72 @@ describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
   const roster = (staff: unknown[]) => () =>
     json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules: null });
 
+  it('takes send controls away when the staff topic delivers an End update', async () => {
+    signedIn();
+    const before = config();
+    const sources = new Map<string, EndSource>();
+    class EndSource {
+      onmessage?: (event: MessageEvent<string>) => void;
+      close = vi.fn();
+
+      constructor(url: URL) {
+        sources.set(url.searchParams.get('topic') ?? '', this);
+      }
+    }
+    const plan = {
+      staff: [
+        entry('st_1', 'Amaka Eze', {
+          mobile: '+2348031234567',
+          briefing: 'changed',
+          shifts: [SHIFT],
+        }),
+      ],
+      jobs: [],
+      shifts: [],
+      stations: NO_STATIONS,
+      rules: null,
+    };
+    let ended = false;
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    vi.stubGlobal('EventSource', EndSource);
+
+    try {
+      await onRoster({
+        'GET /api/events/ev_1': () =>
+          json({
+            event: { ...EVENT, permissions: OWNER_PERMISSIONS, phase: ended ? 'finished' : 'live' },
+          }),
+        'GET /api/events/ev_1/staff': () => json(plan),
+        'GET /api/events/ev_1/staff/reminder': () =>
+          json({ ...REMINDER, concluded: ended ? 'ended' : null }),
+        'POST /api/events/ev_1/staff/subscriptions': () =>
+          json({ token: 'staff', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+      });
+      const sendChanged = { name: 'Send to 1 changed' };
+      const sendAgain = { name: 'Send again: Amaka Eze' };
+      expect(await screen.findByRole('button', sendChanged)).toBeDefined();
+      expect(screen.getByRole('button', sendAgain)).toBeDefined();
+      const topic = realtimeTopic('EventStaff', 'ev_1');
+      await waitFor(() => expect(sources.get(topic)?.onmessage).toBeTypeOf('function'));
+
+      ended = true;
+      act(() =>
+        sources
+          .get(topic)
+          ?.onmessage?.(new MessageEvent('message', { data: JSON.stringify(plan) })),
+      );
+
+      expect(
+        await screen.findByText('No reminder will be sent: the event has ended.'),
+      ).toBeDefined();
+      await waitFor(() => expect(screen.queryByRole('button', sendChanged)).toBeNull());
+      expect(screen.queryByRole('button', sendAgain)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      __setConfig(before);
+    }
+  });
+
   it('adds the last-message line to the removal question once their briefing went and a push reaches them', async () => {
     signedIn();
     await onRoster({
@@ -1874,6 +1942,146 @@ describe('Texting each person their own link (sc-77904)', () => {
   const said = (words: string) =>
     screen.getAllByRole('status').some((one) => one.textContent?.includes(words) === true);
 
+  const PENDING_SUMMARY = 'Staff link texts are pending.';
+  const SENT_SUMMARY = 'Next: nothing. Everyone with a number has been sent a link.';
+  const BRIEFING_WAIT = { state: 'waits', until: '09:00', briefing: true };
+
+  it.each([
+    [
+      'with a first Briefing text waiting',
+      [entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'copied', linkText: BRIEFING_WAIT })],
+      PENDING_SUMMARY,
+    ],
+    [
+      'with a Briefing resend waiting',
+      [entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'sent', linkText: BRIEFING_WAIT })],
+      SENT_SUMMARY,
+    ],
+    [
+      'with every numbered link sent or opened',
+      [
+        entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'opened' }),
+        entry('st_2', 'Sade Lawal', { ...NUMBER, link: 'sent' }),
+        entry('st_3', 'Chidi Obi'),
+      ],
+      SENT_SUMMARY,
+    ],
+    [
+      'with a stopped number still owed a link',
+      [
+        entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'sent' }),
+        entry('st_2', 'Sade Lawal', { ...NUMBER, link: 'shared', textsStopped: true }),
+      ],
+      null,
+    ],
+    ['without mobile numbers', [entry('st_1', 'Amina Yusuf')], null],
+    ['when empty', [], null],
+  ] as const)('shows the right zero-count summary %s', async (_case, people, summary) => {
+    signedIn();
+    await onRoster({ 'GET /api/events/ev_1/staff': roster(...people) });
+
+    await screen.findByRole('heading', { level: 2, name: 'Roster' });
+    expect(screen.queryByRole('button', { name: /^Text links to/ })).toBeNull();
+    const shown = screen.queryAllByText(
+      (text) => text === PENDING_SUMMARY || text === SENT_SUMMARY,
+    );
+    expect(shown.map((line) => line.textContent)).toEqual(summary == null ? [] : [summary]);
+  });
+
+  it('counts only eligible people alongside a first Briefing text waiting', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster(
+        entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'copied', linkText: BRIEFING_WAIT }),
+        entry('st_2', 'Sade Lawal', { ...NUMBER, link: 'none' }),
+      ),
+    });
+    expect(await screen.findByRole('button', { name: 'Text links to 1' })).toBeDefined();
+    expect(screen.queryByText(PENDING_SUMMARY)).toBeNull();
+    expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
+  });
+
+  it('keeps the ordinary next step and hides texting controls with staff.read alone', async () => {
+    const permissions = ['staff.read'];
+    signedIn(permissions);
+    await onRoster(
+      {
+        'GET /api/events/ev_1/staff': roster(
+          entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'copied', linkText: BRIEFING_WAIT }),
+          entry('st_2', 'Sade Lawal', { ...NUMBER, link: 'none' }),
+        ),
+      },
+      permissions,
+    );
+    expect(
+      await screen.findByText('Next: send a link to everyone who has not been sent one yet.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Text links to/ })).toBeNull();
+    expect(screen.queryByText(PENDING_SUMMARY)).toBeNull();
+    expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
+  });
+
+  it('recomputes the header after a pending first link sends, fails or is withdrawn', async () => {
+    signedIn();
+    const before = config();
+    const sources = new Map<string, StubSource>();
+    class StubSource {
+      onmessage?: (event: MessageEvent<string>) => void;
+
+      constructor(url: URL) {
+        sources.set(url.searchParams.get('topic') ?? '', this);
+      }
+
+      close = vi.fn();
+    }
+    const staffEntry = (more: Record<string, unknown>) =>
+      entry('st_1', 'Amina Yusuf', { ...NUMBER, link: 'copied', ...more });
+    const waiting = staffEntry({ linkText: BRIEFING_WAIT });
+    const plan = (person: ReturnType<typeof entry>) => ({
+      staff: [person],
+      jobs: [],
+      shifts: [],
+      stations: NO_STATIONS,
+      rules: null,
+    });
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    vi.stubGlobal('EventSource', StubSource);
+
+    try {
+      await onRoster({
+        'GET /api/events/ev_1/staff': () => json(plan(waiting)),
+        'POST /api/events/ev_1/staff/subscriptions': () =>
+          json({ token: 'staff', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+      });
+      expect(await screen.findByText(PENDING_SUMMARY)).toBeDefined();
+      const source = sources.get(realtimeTopic('EventStaff', 'ev_1'));
+      expect(source?.onmessage).toBeTypeOf('function');
+      const publish = (person: ReturnType<typeof entry>) =>
+        act(() =>
+          source?.onmessage?.(new MessageEvent('message', { data: JSON.stringify(plan(person)) })),
+        );
+
+      publish(staffEntry({ link: 'sent' }));
+      expect(screen.getByText(SENT_SUMMARY)).toBeDefined();
+      expect(screen.queryByText(PENDING_SUMMARY)).toBeNull();
+
+      for (const outcome of [
+        staffEntry({}),
+        staffEntry({ linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00' }),
+      ]) {
+        publish(waiting);
+        expect(screen.getByText(PENDING_SUMMARY)).toBeDefined();
+        publish(outcome);
+        expect(screen.getByRole('button', { name: 'Text links to 1' })).toBeDefined();
+        expect(screen.queryByText(PENDING_SUMMARY)).toBeNull();
+        expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      __setConfig(before);
+    }
+  });
+
   it('offers Text the link only with a number, texts not stopped and no text waiting', async () => {
     signedIn();
     await onRoster({
@@ -2050,8 +2258,9 @@ describe('Texting each person their own link (sc-77904)', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(
-      screen.getByText('Next: nothing. Everyone with a number has been sent a link.'),
+      screen.getByText('Next: send a link to everyone who has not been sent one yet.'),
     ).toBeDefined();
+    expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
   });
 
   it('says a held or waiting text with its own line, full stop and all', async () => {
@@ -2144,7 +2353,7 @@ describe('Texting each person their own link (sc-77904)', () => {
     expect(go?.textContent).toBe('Text links to 2');
   });
 
-  it('texts everyone owed: the result counts each person once, and the next step says nothing is left', async () => {
+  it('texts everyone owed: the result counts each person once and the roster says the texts are pending', async () => {
     signedIn();
     const sending = {
       ...NUMBER,
@@ -2203,9 +2412,8 @@ describe('Texting each person their own link (sc-77904)', () => {
     expect(within(rowOf('Chidi Obi')).getByText('Text held: no credits')).toBeDefined();
     expect(within(rowOf('Dupe Ade')).getByText('Text waits until 09:00, their time')).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Text links to/ })).toBeNull();
-    expect(
-      screen.getByText('Next: nothing. Everyone with a number has been sent a link.'),
-    ).toBeDefined();
+    expect(screen.getByText(PENDING_SUMMARY)).toBeDefined();
+    expect(screen.queryByText(SENT_SUMMARY)).toBeNull();
   });
 
   it('reads Text not delivered with its time, and offers Text the link again', async () => {

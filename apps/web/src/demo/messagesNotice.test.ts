@@ -6,6 +6,7 @@ import {
   attachmentsWords,
   languageOf,
   markOf,
+  movedNumberOf,
   noticeCaseOf,
   noticeSmsOf,
   notSentWhy,
@@ -16,7 +17,7 @@ import {
 } from './messagesNotice.ts';
 
 describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
-  it('has twenty-three states, each opening its guest’s conversation', () => {
+  it('has its states, each opening its guest’s conversation', () => {
     expect(NOTICE_STATES.map((one) => one.key)).toEqual([
       'noticeNoConsent',
       'noticeNoTemplate',
@@ -25,6 +26,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'noticeBouncing',
       'noticeSpam',
       'noticeUnsubscribed',
+      'noticeUnsubscribedSms',
       'noticeWindowClosed',
       'noticeWindowRefused',
       'noticeQuiet',
@@ -38,6 +40,8 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'severalSenders',
       'severalSendersNoAddresses',
       'severalSendersAlike',
+      'severalSendersTimed',
+      'severalSendersAlikeUntimed',
       'longNames',
       'readOnly',
       'noChannel',
@@ -46,6 +50,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'unnamedGuest',
       'unnamedNoChannel',
       'unnamedRefused',
+      'noticeChecking',
     ]);
     const opened = NOTICE_STATES.map((one) => {
       const pane = seedOf(one.key).pane;
@@ -61,6 +66,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'ines',
       'ines',
       'ines',
+      'kwame',
       'lucia',
       'lucia',
       'valentina',
@@ -75,6 +81,8 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'kwame',
       'kwame',
       'kwame',
+      'kwame',
+      'kwame',
       'ines',
       'marta',
       'marta',
@@ -82,6 +90,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'valentina',
       'marta',
       'valentina',
+      'kwame',
     ]);
   });
 
@@ -207,6 +216,14 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     );
     expect(noticeCaseOf('noticeAskFailed')?.ask).toBe('failed');
     expect(noticeCaseOf('noticeAskLimited')?.ask).toBe('limited');
+  });
+
+  it('names the number Change guest moves only with guests.manage (#193541)', () => {
+    const shared = noticeCaseOf('sharedNumber');
+
+    expect(movedNumberOf(shared)).toBe('+44 7700 900412');
+    expect(movedNumberOf(shared == null ? null : { ...shared, noAddresses: true })).toBeUndefined();
+    expect(movedNumberOf(shared == null ? null : { ...shared, hidden: true })).toBeUndefined();
   });
 });
 

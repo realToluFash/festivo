@@ -66,6 +66,17 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Messages status on the event Overview** (sc-196717). Use “Loading the messages…” while the first counts load and “The messages did not load.” if that load fails. Use “The messages did not refresh.” when the last counts are still visible. Both errors appear with the shared **Try again** action.
+
+- **Pending staff link texts** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). Use “Staff link texts are pending.” for texts that are waiting, held or sending. The individual delivery line gives the reason and timing.
+
+- **WhatsApp reminders to answer** (sc-187570 for sc-181859). The invitation check uses
+  “Also send Reminders to answer by WhatsApp”. The standalone credit estimate names WhatsApp
+  even when the checkbox is already on. In Automatic messages, “Also by WhatsApp” sits with the
+  shared “About … credits” estimate. Use `briefing.working` while calculating, the unavailable
+  line when no estimate is available, and omit the estimate at zero. The saved reminder notice
+  uses `savedAsk_*` with the event-local date and applies across channels.
+
 - **Individual answer in Messages** (sc-188083, `web|mobile:eventMessages.onGuestPage`). Use “On the guest’s page” under an answer in an individual conversation. Group receipts use “On their page”.
 
 - **Recorded notices in Who it reached** (sc-187811). The empty state covers notices recorded

@@ -7,7 +7,9 @@ import { type Action, reduce } from '../seating/SeatingActs.ts';
 import { type Seating, chairWord } from '../seating/SeatingModel.ts';
 import { sampleItems, sampleTray } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
+import { opened } from './seatHeld.ts';
 import {
+  LEFT_OUT_FR,
   type Plan,
   SEAT_STATE_NAMES,
   SP,
@@ -35,9 +37,11 @@ import {
   proposedName,
   proposedWord,
   seatAsked,
+  seatRefreshPlace,
   seatStart,
   seatStateOf,
   seatedOn,
+  sideBySide,
   undone,
   unseatedOn,
 } from './seatProposal.ts';
@@ -336,7 +340,7 @@ describe('the card', () => {
 
 describe('the demo’s states', () => {
   it('opens every state, and an unknown one on the chips', () => {
-    expect(SEAT_STATE_NAMES).toHaveLength(24);
+    expect(SEAT_STATE_NAMES).toHaveLength(26);
     for (const state of SEAT_STATE_NAMES) expect(seatStart(state).name).not.toBe('');
     expect(seatStateOf('nonsense')).toBe('seatEmpty');
   });
@@ -353,14 +357,45 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     seatAssist: Record<string, string>;
   };
   const demo = readFileSync(join('src', 'demo', 'assistant', 'SeatProposal.tsx'), 'utf8');
-  const bar = demo.slice(
-    demo.indexOf('export function SeatBar('),
-    demo.indexOf('export function useSeatBarRoom('),
-  );
+
+  it('keeps the fr Left out colon with its label, as fr.json words it (QA #192617)', () => {
+    expect(LEFT_OUT_FR.label).toBe('Hors proposition\u00a0:');
+  });
 
   it('offers the refresh control on the closed states only (#187603)', () => {
     const refreshing = SEAT_STATE_NAMES.filter((name) => seatStart(name).refreshes);
-    expect(refreshing).toEqual(['seatClosed', 'seatClosedFr']);
+    expect(refreshing).toEqual([
+      'seatClosed',
+      'seatClosedFr',
+      'seatClosedOverview',
+      'seatClosedOverviewFr',
+    ]);
+  });
+
+  it('steps Refresh Seating aside while the plan reloads under a stacked bar, and starts from its top edge (qa3 #194481)', () => {
+    expect(seatRefreshPlace(true, true)).toBe('aside');
+    expect(seatRefreshPlace(false, true)).toBe('shown');
+    expect(seatRefreshPlace(true, false)).toBe('shown');
+    const refresh = demo.slice(
+      demo.indexOf('export function useSeatRefresh('),
+      demo.indexOf('export function SeatBar('),
+    );
+    expect(refresh).toContain('testID="seat.demo.refreshBlock"');
+    expect(refresh).toContain('atAccessibilitySizes(fontScale)');
+  });
+
+  it('has the closed states with ‹ Overview as the product has it, in English and French (Clarified 18 Dec)', () => {
+    expect(seatStart('seatClosed')).toMatchObject({ overviewBack: false });
+    expect(seatStart('seatClosedOverview')).toMatchObject({
+      open: false,
+      fr: false,
+      overviewBack: true,
+    });
+    expect(seatStart('seatClosedOverviewFr')).toMatchObject({
+      open: false,
+      fr: true,
+      overviewBack: true,
+    });
   });
 
   it('has a closed state in French, in the app’s own fr words', () => {
@@ -373,17 +408,66 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(SP_FR.bar(1)).toBe(words['bar_one']?.replace('{{count, number}}', '1'));
   });
 
-  it('stacks the bar from the accessibility sizes, Review full width, its words capped at twice', () => {
-    expect(bar).toContain('const stacked = atAccessibilitySizes(fontScale);');
-    expect(bar).toContain('full={stacked}');
-    expect(bar).toMatch(
-      /maxFontSizeMultiplier=\{BAR_TEXT_CAP\}[\s\S]*maxFontSizeMultiplier=\{BAR_TEXT_CAP\}/u,
+  it('draws the fr card’s buttons, labels and banner in the app’s fr words (#193697)', () => {
+    expect(SP_FR.acceptAll(12)).toBe('Tout accepter (12 invités)');
+    expect(SP_FR.acceptAll(1)).toBe('Tout accepter (1 invité)');
+    expect(SP_FR.discard).toBe('Écarter');
+    expect(SP_FR.acceptAt('Table 4')).toBe('Accepter Table 4');
+    expect(SP_FR.discardAt('Table 4')).toBe('Écarter Table 4');
+    expect(SP_FR.planFor(9, 12)).toBe('Un plan pour 9 sur 12 invités sans place.');
+    expect(SP_FR.banner).toBe(fr.seatAssist.banner);
+    expect(SP_FR.withProposal).toBe('Assistant · proposition');
+    expect(SP_FR.leftOut).toBe('Laissés de côté');
+  });
+
+  it('sets Accept all and Discard side by side only from a 600 pt card below the accessibility sizes (#193697)', () => {
+    expect(sideBySide(372, 1)).toBe(false);
+    expect(sideBySide(599, 1)).toBe(false);
+    expect(sideBySide(600, 1)).toBe(true);
+    expect(sideBySide(600, 1.69)).toBe(true);
+    expect(sideBySide(600, 1.7)).toBe(false);
+    expect(sideBySide(820, 2)).toBe(false);
+  });
+
+  it('reads a discarded row and the ended card in the app’s fr words', () => {
+    const words = fr.seatAssist;
+    expect(SP_FR.autoEnded).toBe(words.autoEnded);
+    const row = (key: string, count: number) =>
+      (words as Record<string, string>)[key]
+        ?.replace('{{table}}', 'Table 4')
+        .replace('{{count, number}}', String(count));
+    expect(SP_FR.discardedRow('Table 4', 3)).toBe(row('discardedRow_other', 3));
+    expect(SP_FR.discardedRow('Table 4', 1)).toBe(row('discardedRow_one', 1));
+    expect(SP_FR.discardedCard(2)).toBe(row('discardedCard_other', 2));
+    expect(SP_FR.discardedAll(2)).toBe(row('discardedRest_other', 2));
+    expect(SP_FR.discardedRow('Table 4', 3)).toMatch(/^Proposition pour Table 4 écartée\. 3 /u);
+    expect(discard(plan(), proposalFor(plan(), 'everyone'), 't4', SP_FR)?.words).toBe(
+      row('discardedRow_other', 2),
     );
-    expect(demo).toContain('const BAR_TEXT_CAP = 2;');
+  });
+
+  it('keeps the card’s own discard line in fr when its Écarter is pressed (#7793)', () => {
+    const closed = seatStart('seatClosedFr');
+    const all = opened({ ...closed, then: [{ kind: 'discard', table: null }] });
+    expect(all.card?.said).toBe(SP_FR.discardedCard(9));
+    const rest = opened({
+      ...closed,
+      then: [
+        { kind: 'accept', table: 't8' },
+        { kind: 'discard', table: null },
+      ],
+    });
+    expect(rest.card?.said).toBe(SP_FR.discardedAll(9 - (rest.seated[0]?.marks.length ?? 0)));
+    const en = opened({ ...seatStart('seatClosed'), then: [{ kind: 'discard', table: null }] });
+    expect(en.card?.said).toBe(SP.discardedCard(9));
+  });
+
+  it('renders the closed bar with the shared view and the demo state’s words', () => {
+    expect(demo).toContain("from '../../components/assistant/SeatBarView.tsx'");
+    expect(demo).toMatch(/<SeatBarView\s+\{\.\.\.place\}\s+title=\{words\.bar\(seat\.people\)\}/u);
   });
 
   it('gives Seating room for the bar as tall as it is drawn', () => {
-    expect(bar).toContain('onLayout={measured}');
     for (const file of ['SeatingPhone.tsx', 'SeatingTablet.tsx'])
       expect(readFileSync(join('src', 'demo', 'seating', file), 'utf8')).toContain(
         'const barRoom = useSeatBarRoom();',
@@ -394,7 +478,16 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     const phone = readFileSync(join('src', 'demo', 'seating', 'SeatingPhone.tsx'), 'utf8');
     expect(phone).toContain('onLayout={undoMeasured}');
     expect(phone).toContain('bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}');
-    expect(phone).toContain('barRoom + (barRoom > 0 ? undoRoom : 0)');
+    expect(phone).toContain('barFoot + (barFoot > 0 ? undoRoom : 0)');
+  });
+
+  it('draws the bar in a phone’s page under the heading and Refreshing… from the accessibility sizes (qa #195275)', () => {
+    const phone = readFileSync(join('src', 'demo', 'seating', 'SeatingPhone.tsx'), 'utf8');
+    expect(phone).toContain('const barInPage = atAccessibilitySizes(fontScale);');
+    expect(phone).toContain('{!guest && !barInPage && (');
+    expect(phone).toMatch(
+      /\{seatRefresh\.ownLine\}\s*\{barInPage && <SeatBar inPage \/>\}\s*<Body/u,
+    );
   });
 
   it('puts a label on its own line over its reason from the accessibility sizes', () => {
@@ -404,10 +497,20 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     expect(demo).toContain("labelledStacked: { flexDirection: 'column' },");
   });
 
-  it('renders the accepted message with the product receipt and shows Undo while available', () => {
+  it('renders the accepted message in the receipt and shows Undo while available', () => {
     expect(demo).toContain("from '../../components/assistant/SeatReceipt.tsx'");
     expect(demo).toContain('<SeatReceipt');
     expect(demo).toContain('onUndo={seat.said.key != null ? seat.undo : null}');
+  });
+
+  it('wraps the receipt message between words from AX1, stepping down rather than break one (sc-147449)', () => {
+    const receipt = readFileSync(join('src', 'components', 'assistant', 'SeatReceipt.tsx'), 'utf8');
+    expect(receipt).toContain("import { GrownWords } from '../Title.tsx';");
+    expect(receipt).toMatch(
+      /<GrownWords\s+size=\{SEAT_SMALL_TEXT_SIZE\}\s+weight="semibold"\s+style=\{styles\.text\}\s+room=\{room\}\s*>\s*\{words\}/u,
+    );
+    expect(receipt).toContain('onLayout={(event) => setRoom(event.nativeEvent.layout.width)}');
+    expect(receipt).not.toContain('maxFontSizeMultiplier');
   });
 
   it('renders the demo table header and pending status with the product components', () => {

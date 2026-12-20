@@ -53,6 +53,7 @@ import {
   TextAction,
 } from './Summary.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { usePickerBack } from './usePickerBack.ts';
 import { ZoneSearchList } from './ZoneLists.tsx';
 
 const hidden = {
@@ -271,7 +272,11 @@ export function DetailsScreen({
     timezone: saved.timezone,
     locale: saved.locale,
   });
-  const [picking, setPicking] = useState<Picked | null>(opening.picking);
+  const {
+    picker: picking,
+    show: setPicking,
+    keysBack: pickerKeysBack,
+  } = usePickerBack<Picked>(opening.picking);
   const [errors, setErrors] = useState<FieldErrors<OrganisationField>>(() => ({
     ...(opening.contactWrong != null && { contactAddress: t('orgGeneral.contactInvalid') }),
     ...(opening.currencyBlank && { currency: t('orgGeneral.currencyBlank') }),
@@ -403,6 +408,7 @@ export function DetailsScreen({
     );
   }
 
+  const keysBack = pickerKeysBack(leaves.leave);
   const ask: AskProps | null = discarding
     ? {
         title: t('orgGeneral.discardTitle', { count: changes }),
@@ -434,6 +440,7 @@ export function DetailsScreen({
         onCancel={() => backFrom(picking)}
         cancelTestID={`${pickers[picking].testID}.back`}
         opener={opener}
+        keysBack={keysBack}
         fills
       >
         {picking === 'timezone' ? (
@@ -517,6 +524,7 @@ export function DetailsScreen({
       cancelTestID="organisation.details.cancel"
       opener={opener}
       ask={ask}
+      keysBack={keysBack}
       testID="organisation.details"
     >
       {failed != null && <FailureLine words={failed} testID="organisation.details.failed" />}

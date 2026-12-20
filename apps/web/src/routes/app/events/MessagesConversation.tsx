@@ -8,6 +8,7 @@ import {
   type PickableGuest,
 } from '@soirely/api-client';
 import {
+  answerNoticeAlternatives,
   answerNoticeRefusal,
   conversationContact,
   type ConversationSenderChoice,
@@ -30,6 +31,7 @@ import { Fragment, type FormEvent, useEffect, useId, useRef, useState } from 're
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { WaysPast } from './MessagesWaysPast.tsx';
+import { WhyNot } from './MessagesWhyNot.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
@@ -66,8 +68,7 @@ export interface ConversationDesk {
   organisationId: string;
   timeZone: string;
   manage: boolean;
-  /** The id of the line saying why the event can't send, when it can't. */
-  whyOff: string | undefined;
+  whyOffWords: string | undefined;
   keys: boolean;
   guests: readonly PickableGuest[] | null;
   focus: (key: string) => void;
@@ -221,7 +222,10 @@ export function ConversationPane({
     <div className="mg-in">
       <ConversationHeader
         lead={
-          <span className="mg-avatar is-44" aria-hidden="true">
+          <span
+            className={sender ? 'mg-avatar is-44' : 'mg-avatar is-44 is-unread'}
+            aria-hidden="true"
+          >
             {sender ? '?' : initials || <Glyph name="user" size={22} weight={2.1} />}
           </span>
         }
@@ -307,7 +311,7 @@ export function ConversationPane({
       )}
       {picking && conversation.senderId != null && (
         <WhoIsThis
-          sender={name}
+          conversationName={name}
           email={conversation.address ?? null}
           guests={desk.guests ?? []}
           onCancel={() => {
@@ -326,8 +330,8 @@ export function ConversationPane({
       )}
       {changing && latestId != null && (
         <WhoIsThis
-          sender={moved?.address ?? name}
-          guestName={name}
+          conversationName={name}
+          movingAddress={conversationContact(moved?.address)}
           senders={senders}
           latestId={latestId}
           guests={(desk.guests ?? []).filter((guest) => guest.id !== conversation.guestId)}
@@ -490,6 +494,12 @@ function Item({
           <span className="mg-bit">{t('eventMessages.onGuestPage')}</span>
           <span aria-hidden="true">·</span>
           <span className="mg-bit">{`${item.sentBy} · ${time}`}</span>
+          {item.deliveries.length === 0 && pageLine != null && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="mg-bit">{pageLine}</span>
+            </>
+          )}
         </p>
         {item.deliveries.map((delivery) => (
           <p key={`${delivery.channel}${delivery.at ?? ''}`} className="mg-meta is-end">
@@ -506,7 +516,9 @@ function Item({
             </span>
           </p>
         ))}
-        {pageLine != null && <p className="mg-meta is-end">{pageLine}</p>}
+        {item.deliveries.length > 0 && pageLine != null && (
+          <p className="mg-meta is-end">{pageLine}</p>
+        )}
       </li>
     </>
   );
@@ -545,13 +557,6 @@ function deliveryWords(
 
 type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'checked'; check: AnswerCheck };
 
-const NOTICE_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
-const TOLD_COUNT = {
-  email: 'toldByEmail',
-  sms: 'toldByTexts',
-  whatsapp: 'toldByWhatsApp',
-} as const;
-
 /** The answer box: the line that says how Soirely tells them, what the notice costs, why a channel can't carry it, and Send. */
 function AnswerBox({
   desk,
@@ -579,8 +584,9 @@ function AnswerBox({
   const [windowClosed, setWindowClosed] = useState(false);
   const [recheck, setRecheck] = useState(0);
   const key = useRef(crypto.randomUUID());
-  const off = desk.whyOff != null;
-  const { eventId } = desk;
+  const reasonId = useId();
+  const { eventId, whyOffWords } = desk;
+  const off = whyOffWords != null;
 
   useEffect(() => {
     if (off) return;
@@ -590,6 +596,7 @@ function AnswerBox({
       (found) => {
         if (!current) return;
         setCheck({ kind: 'checked', check: found });
+        setAlternatives(null);
         if (
           found.textsHeld === 0 &&
           found.whatsAppHeld === 0 &&
@@ -597,23 +604,11 @@ function AnswerBox({
         )
           return;
 
-        const remaining = NOTICE_CHANNELS.filter((channel) => !found.channels.includes(channel));
-        if (remaining.length === 0) {
-          setAlternatives([]);
-          return;
-        }
-
-        api.answerCheck(eventId, guestId, remaining).then(
-          (other) => {
-            if (current)
-              setAlternatives(
-                remaining.filter(
-                  (channel) =>
-                    other[TOLD_COUNT[channel]] > 0 &&
-                    (channel !== 'sms' || other.textsWaiting + other.textsHeld === 0) &&
-                    (channel !== 'whatsapp' || other.whatsAppWaiting + other.whatsAppHeld === 0),
-                ),
-              );
+        answerNoticeAlternatives(found.channels, (channel) =>
+          api.answerCheck(eventId, guestId, [channel]),
+        ).then(
+          (available) => {
+            if (current) setAlternatives(available);
           },
           () => {},
         );
@@ -702,7 +697,7 @@ function AnswerBox({
 
   return (
     <form className="mg-answer" onSubmit={send}>
-      {windowClosed && (
+      {!off && windowClosed && (
         <div role="alert" className="mg-answer-window">
           <p>
             <Glyph name="alert" size={15} /> {t('eventMessages.answerWindowClosed')}
@@ -712,7 +707,9 @@ function AnswerBox({
           )}
         </div>
       )}
-      {by == null ? (
+      {whyOffWords != null ? (
+        <WhyNot id={reasonId} words={whyOffWords} testId="messages-answer-closed" />
+      ) : by == null ? (
         <>
           <p className="mg-answer-line">
             <Glyph name="page" size={15} />
@@ -808,7 +805,7 @@ function AnswerBox({
         </p>
       )}
       {!off && held && checked != null && (
-        <>
+        <div className="mg-answer-wait">
           <p className="mg-answer-waits">
             <Glyph name="clock" size={15} weight={2.2} />
             {checked.whatsAppHeld > 0
@@ -823,7 +820,7 @@ function AnswerBox({
           />
           {alternatives != null && alternatives.length > 0 && (
             <div className="mg-answer-others">
-              <p>{t('eventMessages.tellNowBy')}</p>
+              <p>{t('eventMessages.orTellNowBy')}</p>
               {alternatives.map((channel) => (
                 <button
                   key={channel}
@@ -836,7 +833,7 @@ function AnswerBox({
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
       {failed != null && (
         <MessagesFailureAlert className="mg-answer-failed">{failed}</MessagesFailureAlert>
@@ -848,7 +845,7 @@ function AnswerBox({
           aria-label={t('eventMessages.yourAnswer')}
           placeholder={t('eventMessages.writeAnswer')}
           aria-keyshortcuts={desk.keys && !off ? 'R' : undefined}
-          aria-describedby={desk.whyOff}
+          aria-describedby={off ? reasonId : undefined}
           data-focus="answer"
           disabled={off}
           value={text}
@@ -862,7 +859,7 @@ function AnswerBox({
           className={blank || off ? 'mg-send is-off' : 'mg-send'}
           aria-label={t('eventMessages.send')}
           aria-keyshortcuts={off ? undefined : 'Meta+Enter Control+Enter'}
-          aria-describedby={desk.whyOff}
+          aria-describedby={off ? reasonId : undefined}
           {...offButton(blank || off || sending, { dim: false })}
         >
           <Glyph name="send" size={20} weight={2.4} />
@@ -874,9 +871,9 @@ function AnswerBox({
 
 /** Choose the guest: the event's guests, the sender under the title, and This is {guest}. */
 function WhoIsThis({
-  sender,
+  conversationName,
   email,
-  guestName,
+  movingAddress,
   senders = [],
   latestId,
   guests,
@@ -884,9 +881,9 @@ function WhoIsThis({
   save,
   onSaved,
 }: {
-  sender: string;
+  conversationName: string;
   email?: string | null;
-  guestName?: string;
+  movingAddress?: string | null;
   senders?: readonly ConversationSenderChoice[];
   latestId?: string;
   guests: readonly PickableGuest[];
@@ -906,6 +903,7 @@ function WhoIsThis({
   const [senderId, setSenderId] = useState(latestId);
   const moving = senders.find((one) => one.senderId === senderId);
   const several = senders.length > 1;
+  const addressLine = latestId == null ? conversationName : movingAddress;
   const hint =
     picked == null
       ? null
@@ -969,9 +967,9 @@ function WhoIsThis({
               </label>
             ))}
           </fieldset>
-        ) : (
-          <p className="mg-pick-sender">{sender}</p>
-        )}
+        ) : addressLine != null ? (
+          <p className="mg-pick-sender">{addressLine}</p>
+        ) : null}
         <label className="mg-search">
           <Glyph name="search" size={16} />
           <input
@@ -1008,8 +1006,8 @@ function WhoIsThis({
           <MessagesActionFailure
             action={
               latestId == null
-                ? { kind: 'choose', address: sender }
-                : { kind: 'change', name: guestName ?? sender }
+                ? { kind: 'choose', address: conversationName }
+                : { kind: 'change', name: conversationName }
             }
             failure={failed}
           />

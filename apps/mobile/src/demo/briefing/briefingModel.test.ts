@@ -20,6 +20,7 @@ import {
   noteOf,
   people,
   resultLines,
+  sendsAgain,
   sendTo,
   stoppedFor,
   tallyOf,
@@ -42,10 +43,20 @@ describe('the briefing’s counts (sc-3917)', () => {
     expect(dueChanged(held).map((p) => p.id)).toEqual(['sade']);
   });
 
+  it('offers Send again to nobody whose last shift was taken off, as the product does (sc-138190)', () => {
+    const offShift = { ...one('sade'), shift: null };
+    expect(sendsAgain(one('sade'))).toBe(true);
+    expect(sendsAgain(offShift)).toBe(false);
+    expect(dueChanged([offShift])).toHaveLength(0);
+    expect(stoppedFor([{ ...offShift, stopped: true }], 'changed')).toBe(0);
+    expect(noMobileFor([{ ...one('sade'), mobile: null }], 'changed')).toBe(1);
+    expect(noMobileFor([{ ...offShift, mobile: null }], 'changed')).toBe(0);
+  });
+
   it('says why a person gets nothing', () => {
     expect(noteOf(one('ada'))).toBe(BW.noMobile);
     expect(noteOf(one('chinedu'))).toBe(BW.noShift);
-    expect(noteOf({ ...one('tolu'), heldText: true })).toBe(BW.held);
+    expect(noteOf({ ...one('tolu'), heldText: true })).toBe('Text held: no credits');
     expect(noteOf(one('tolu'))).toBeNull();
   });
 });
@@ -179,6 +190,17 @@ describe('the check’s lines', () => {
     expect(words.filter((value) => /usage/i.test(value))).toEqual([]);
     const screen = readFileSync(new URL('./StaffBriefing.tsx', import.meta.url), 'utf8');
     expect(screen).not.toMatch(/usage/i);
+  });
+});
+
+describe('Preview as with nobody on the staff (sc-138190, qa3 #196271)', () => {
+  it('is offered only when there is someone to preview, as the product does', () => {
+    const screen = readFileSync(new URL('./StaffBriefing.tsx', import.meta.url), 'utf8');
+    expect(screen).toContain('const firstOnShift = onShift(people)[0] ?? people[0];');
+    expect(screen).toMatch(
+      /\{firstOnShift != null && \(\s*<QuietButton\s+label=\{offers\.preview\}/,
+    );
+    expect(screen).not.toContain("?? 'chinedu'");
   });
 });
 

@@ -12,7 +12,7 @@ import { openHostedCheckout } from '../../../paddle.ts';
 import { AgencyAsk } from './AgencyAsk.tsx';
 import { ComparePlans } from './ComparePlans.tsx';
 import { DowngradeAsk, UpgradeAsk, YearlyAsk } from './PlanAsk.tsx';
-import { longDay, planName } from './planChange.ts';
+import { planChangeDate, planName } from './planChange.ts';
 import {
   type PlanPayment,
   SLOW_AFTER_MS,
@@ -20,7 +20,7 @@ import {
   keepPlanPayment,
   readPlanPayment,
 } from './planPayment.ts';
-import { isRenewalConflict, renewalCutoff, renewalCutoffText } from './renewal.ts';
+import { browserZone, isRenewalConflict, renewalCutoff, renewalCutoffText } from './renewal.ts';
 import { TalkToUs } from './TalkToUs.tsx';
 import './comparePlans.css';
 
@@ -267,12 +267,9 @@ export function PlanSteps({
   if (scheduled != null) {
     const movingToSolo = scheduled.plan === 'solo';
     const keepRefused = keepRefusedAt === scheduled.at;
-    const date = movingToSolo
-      ? new Intl.DateTimeFormat(dateLocale(), {
-          dateStyle: 'long',
-          timeZone: plan.timeZone,
-        }).format(new Date(scheduled.at))
-      : longDay(scheduled.at, dateLocale());
+    const locale = dateLocale();
+    const timeZone = browserZone();
+    const date = planChangeDate(scheduled.plan, scheduled.at, locale, timeZone);
     const current = planName(plan.plan, t);
     const target = planName(scheduled.plan, t);
     const keep = () => {
@@ -315,7 +312,7 @@ export function PlanSteps({
                 <p>
                   {t('planAndBilling.compare.keepUntil', {
                     plan: current,
-                    at: renewalCutoffText(scheduled.at, dateLocale()),
+                    at: renewalCutoffText(scheduled.at, locale, timeZone),
                   })}
                 </p>
               ))}
@@ -478,6 +475,7 @@ export function PlanChangeLayers({
         <DowngradeAsk
           organisation={organisation}
           comparison={comparison}
+          current={plan.plan}
           target={asking.plan}
           cancels={asking.cancels}
           ends={plan.periodEnd}

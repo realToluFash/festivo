@@ -1050,6 +1050,33 @@ export function inviteProblem(typed: string): string | null {
   }
 }
 
+/** The API refuses an invitation only to a membership that holds a role (MembershipStatus::holding): active or suspended. */
+export function holdsRole(
+  people: readonly Pick<Person, 'id' | 'status'>[],
+  email: string,
+): boolean {
+  const id = email.trim().toLowerCase();
+  return people.some((one) => one.id === id && (one.status === 'active' || suspended(one.status)));
+}
+
+/** The API's refusal of an invitation to somebody already in the organisation (members.already_a_member_named). */
+export function alreadyMember(email: string): string {
+  return `${email} is already a member of ${ORGANISATION}. Change their role from their row in Members instead.`;
+}
+
+/** Leaving Email rechecks its shape only: a blank address is said at the next send, not as the host leaves it. */
+export function inviteProblemOnLeave(typed: string, shown: string | null): string | null {
+  if (shown === inviteProblem('')) return shown;
+  if (typed.trim() === '') return null;
+
+  return inviteProblem(typed);
+}
+
+/** Typing clears Enter their email address once there is something, and leaves a shape problem for leaving the field. */
+export function inviteProblemOnChange(typed: string, shown: string | null): string | null {
+  return shown === inviteProblem('') && typed.trim() !== '' ? null : shown;
+}
+
 export function inviteNote(role: string): string {
   return `They get an email in their language with a link to join ${ORGANISATION} as ${role}. The email says when the link stops working.`;
 }
@@ -1126,7 +1153,13 @@ export interface Proving {
 export type Check = 'resting' | 'checking' | 'held' | 'missing';
 
 export type MembersDialog =
-  | { kind: 'invite'; email: string; role: string; problem: string | null }
+  | {
+      kind: 'invite';
+      email: string;
+      role: string;
+      problem: string | null;
+      refused?: string | null;
+    }
   | { kind: 'request'; id: string; picked: string; ask: 'turnDown' | 'discard' | null }
   | { kind: 'role'; id: string; picked: string; ask: boolean; proving: Proving | null }
   | { kind: 'remove' | 'handOver'; id: string; hand?: HandStart }
@@ -1177,6 +1210,7 @@ export const MEMBERS_STATES = [
   'invite',
   'inviteBlank',
   'inviteShape',
+  'inviteMember',
   'sent',
   'notDelivered',
   'notDeliveredInvited',
@@ -1358,6 +1392,14 @@ function dialogOf(state: MembersState, viewer: Pick<Viewer, 'id'>): MembersDialo
         email: 'chidi.okafor',
         role: 'Member',
         problem: inviteProblem('chidi.okafor'),
+      };
+    case 'inviteMember':
+      return {
+        kind: 'invite',
+        email: PRIYA,
+        role: 'Member',
+        problem: null,
+        refused: alreadyMember(PRIYA),
       };
     case 'request':
       return request;

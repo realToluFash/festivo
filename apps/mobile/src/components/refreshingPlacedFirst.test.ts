@@ -24,6 +24,14 @@ describe('Refreshing… on Guests opened with its list kept (sc-57731)', () => {
 });
 
 describe('Refreshing… under the heading on Overview and Seating', () => {
+  it('uses the phone’s Seating reload to show and clear the frame status', () => {
+    expect(seating).toMatch(/useHandOffline\(onOffline, \{ stale, refreshing \}\)/u);
+    expect(screen).toMatch(/<EventSeating\b[^>]+onOffline=\{setSeatingOffline\}/u);
+    expect(screen).toMatch(
+      /const refreshingNow =[^;]+\(phone && seating && seatingOffline\.refreshing\);/u,
+    );
+  });
+
   it('uses a wrapping line only during a refresh once the status cannot fit beside Back', () => {
     expect(screen).toMatch(
       /const ownLine =\s+besideBackRow === 'givingWay' && refreshingBesideBack === false && refreshingNow \? \(\s+<Refreshing [^>]+ wraps \/>/u,

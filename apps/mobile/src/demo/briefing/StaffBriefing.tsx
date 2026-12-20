@@ -56,6 +56,7 @@ import {
   pressBriefingSend,
   QUIET_ENDS,
   resultLines,
+  sendsAgain,
   sendTo,
   stoppedFor,
 } from './briefingModel.ts';
@@ -150,6 +151,7 @@ export function useBriefing(
   const changed = dueChanged(people);
   const { tally, unreachable } = reachTallyOf(people);
   const shown = (id: string) => people.find((one) => one.id === id) as Person;
+  const firstOnShift = onShift(people)[0] ?? people[0];
   const sidewaysRoom =
     kind === 'phone' && width > height && side?.kind === 'rules' && side.editing ? room : null;
 
@@ -320,7 +322,7 @@ export function useBriefing(
         {BW.cardLine}
       </Text>
       {!manage && (
-        <View style={styles.inline} testID="briefing.readOnly">
+        <View style={styles.beside} testID="briefing.readOnly">
           <Glyph name="lock" size={16} ink={tokens.colorInkSecondary} />
           <Text size={15} weight="medium" style={[styles.secondary, styles.shrink]}>
             {BW.lock}
@@ -399,11 +401,13 @@ export function useBriefing(
           onPress={() => open({ kind: 'rules', editing: false })}
           testID="briefing.rules"
         />
-        <QuietButton
-          label={offers.preview}
-          onPress={() => open({ kind: 'preview', id: onShift(people)[0]?.id ?? 'chinedu' })}
-          testID="briefing.preview"
-        />
+        {firstOnShift != null && (
+          <QuietButton
+            label={offers.preview}
+            onPress={() => open({ kind: 'preview', id: firstOnShift.id })}
+            testID="briefing.preview"
+          />
+        )}
       </View>
       {result != null && (
         <View style={styles.result} testID="briefing.result">
@@ -447,7 +451,7 @@ export function useBriefing(
       <>
         {rowActs && (
           <View style={styles.rowActs}>
-            {sends && !one.heldText && !one.waitText && one.stopped !== true && (
+            {sends && sendsAgain(one) && (
               <SecondaryButton
                 label={BW.sendAgain}
                 accessibilityLabel={BW.forBriefing(BW.sendAgain, one.name)}
@@ -705,9 +709,9 @@ function CopiedLine({ one }: { one: Person }) {
 
 function Missed() {
   return (
-    <View style={[styles.inline, styles.rowActs]}>
+    <View style={styles.missed} accessibilityRole="alert">
       <Glyph name="alert" size={16} ink={tokens.colorBrokenText} />
-      <Text size={14} weight="semibold" style={[styles.broken, styles.shrink]}>
+      <Text size={15} weight="semibold" style={[styles.broken, styles.shrink]}>
         {BW.notCopied}
       </Text>
     </View>
@@ -940,7 +944,7 @@ function RulesPanel({
     <>
       {sideways == null && <PanelHead title={BW.rules} onClose={onClose} />}
       {saved && sideways == null && (
-        <View style={styles.saved}>
+        <View style={styles.beside}>
           <Glyph name="tick" size={16} ink={tokens.colorAccentText} />
           <Text size={15} weight="semibold" style={[styles.accent, styles.shrink]}>
             {BW.saved}
@@ -1250,9 +1254,16 @@ const styles = StyleSheet.create({
     rowGap: tokens.spaceSm,
   },
   inline: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, flexWrap: 'wrap' },
-  saved: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  beside: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
   wholeRow: { flexBasis: '100%' },
+  missed: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    paddingHorizontal: tokens.spaceLg,
+    paddingBottom: tokens.spaceMd,
+  },
   below: { gap: tokens.spaceXs, paddingTop: tokens.spaceXs },
   rowActs: {
     flexDirection: 'row',

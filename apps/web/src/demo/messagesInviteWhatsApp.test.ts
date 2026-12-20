@@ -146,10 +146,8 @@ describe('the invitation by WhatsApp (sc-45251)', () => {
       .flatMap((group) => group.people)
       .find((one) => one.id === 'kenji-watanabe');
 
-    expect(texted.line).toBe('12 now Invited · 1 in progress · 1 failed');
-    expect(untexted.line).toBe(
-      '10 now Invited · 1 in progress · 1 bounced · 1 failed · 1 can’t be told',
-    );
+    expect(texted.line).toBe('1 in progress · 1 failed');
+    expect(untexted.line).toBe('1 in progress · 1 bounced · 1 failed · 1 can’t be told');
     expect(texted.groups.find((group) => group.key === 'failed')?.people[0]?.fixes).toContain(
       'trySms',
     );
@@ -164,7 +162,7 @@ describe('the invitation by WhatsApp (sc-45251)', () => {
 
   it('links its fourteen states in their own group', () => {
     for (const { key } of WA_INVITE_STATES) expect(seedOf(key), key).toBeDefined();
-    expect(WA_INVITE_STATES).toHaveLength(14);
+    expect(WA_INVITE_STATES).toHaveLength(17);
   });
 });
 

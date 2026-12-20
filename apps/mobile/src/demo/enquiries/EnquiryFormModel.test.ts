@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { PEOPLE } from './EnquiriesModel.ts';
-import { NEW_STATES, TODAY, newStartOf, newStateOf, savedEnquiry } from './EnquiryFormModel.ts';
+import { ENQUIRIES, PEOPLE } from './EnquiriesModel.ts';
+import {
+  NEW_STATES,
+  TODAY,
+  asksBeforeLeaving,
+  newStartOf,
+  newStateOf,
+  savedEnquiry,
+} from './EnquiryFormModel.ts';
 import { firstRefused, refusalsOf } from './EnquiryRules.ts';
 
 describe('New enquiry’s states', () => {
@@ -25,6 +32,23 @@ describe('New enquiry’s states', () => {
     expect(newStartOf('member').viewer).toBe(PEOPLE.tunde);
     expect(newStartOf('duplicateMember').viewer).toBe(PEOPLE.tunde);
     expect(newStartOf('duplicateAdmin').viewer).toBe(PEOPLE.folake);
+  });
+
+  it('asks before leaving only once a text field holds something (sc-194703)', () => {
+    expect(newStartOf('leaving').leaving).toBe(true);
+    expect(asksBeforeLeaving(newStartOf('leaving').typed, null)).toBe(true);
+    expect(asksBeforeLeaving(newStartOf('blank').typed, null)).toBe(false);
+    expect(asksBeforeLeaving(newStartOf('countryOnly').typed, null)).toBe(false);
+    expect(asksBeforeLeaving({ ...newStartOf('blank').typed, where: '  ' }, null)).toBe(false);
+    expect(asksBeforeLeaving({ ...newStartOf('blank').typed, guests: '80' }, null)).toBe(true);
+  });
+
+  it('never asks over an enquiry being edited (sc-194703)', () => {
+    const typed = newStartOf('leaving').typed;
+    const edited = ENQUIRIES[0] ?? null;
+    expect(edited).not.toBeNull();
+    expect(asksBeforeLeaving(typed, null)).toBe(true);
+    expect(asksBeforeLeaving(typed, edited)).toBe(false);
   });
 
   it('falls back to blank', () => {

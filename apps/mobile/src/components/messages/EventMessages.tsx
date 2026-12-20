@@ -91,6 +91,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
+import { ConversationListRow } from './ConversationListRow.tsx';
+import { conversationScrollsWhole } from './conversationScrollRules.ts';
+import { listEndRoom } from './listEndRoom.ts';
 import { PersonConversation } from './PersonConversation.tsx';
 import {
   MessagesStopNotice,
@@ -223,7 +226,7 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
-import { Screen, useWindowOrigin } from '../Screen.tsx';
+import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
   focusField,
   moveScreenReaderFocus,
@@ -251,6 +254,7 @@ import { actionsUnder } from '../../layout/titleFit.ts';
 import { titleSize as drawnSize } from '../../layout/textSize.ts';
 import { useEdgeSwipeBack } from '../useEdgeSwipeBack.ts';
 import { useSystemBack } from '../useSystemBack.ts';
+import { useUnderTabs } from '../underTabs.ts';
 import {
   type FieldWords,
   MiniComposer,
@@ -274,7 +278,7 @@ import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
-import { OverFrame } from '../FrameOverlay.tsx';
+import { OverFrame, OverTabs } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
 import {
   AutomaticSent,
@@ -539,6 +543,8 @@ export function EventMessages({
   const limits = useLimitWords();
   const now = useServerNow(Date.parse(event.startsAt));
   const phone = kind === 'phone';
+  const { fontScale } = useWindowDimensions();
+  const composerInList = conversationScrollsWhole(phone, fontScale);
   const reads = event.permissions.includes('messages.read');
   const manages = event.permissions.includes('messages.manage');
   const closed = closedOf(event, now);
@@ -627,10 +633,19 @@ export function EventMessages({
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
   const sentDetails = useRef(new Map<string, GuestMessageDetails>());
   // Counted so a second Cancel in the same words draws the banner afresh and is read out again (sc-161764).
-  const [told, setTold] = useState<{ words: string; n: number } | null>(null);
-  const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));
+  const [told, setTold] = useState<{
+    words: string;
+    n: number;
+    at: number;
+    shown: boolean;
+  } | null>(null);
+  const tell = (words: string) =>
+    setTold((was) => ({ words, n: (was?.n ?? 0) + 1, at: Date.now(), shown: false }));
   const [navBottom, setNavBottom] = useState<number | null>(null);
+  const bodyTop = useContext(BodyTop);
   const insets = useSafeAreaInsets();
+  const underTabs = useUnderTabs();
+  const [pinnedHeight, setPinnedHeight] = useState(0);
   const inFront = useContext(ReadsAloud);
   const [failedId, setFailedId] = useState<string | null>(null);
   const [sent, setSent] = useState<SentDraft | null>(null);
@@ -746,17 +761,6 @@ export function EventMessages({
   const previewedLast = useRef<Previewing | null>(null);
 
   const again = useCallback(() => setFollowUpReads((was) => ({ ...was, ask: was.ask + 1 })), []);
-  useEffect(() => {
-    if (!reads) return;
-    const request = new AbortController();
-    api.conversations(event.id, { signal: request.signal }).then(
-      (found) => {
-        if (!request.signal.aborted) setInbox(found.conversations);
-      },
-      () => undefined,
-    );
-    return () => request.abort();
-  }, [reads, event.id, ask]);
   const [failing] = useState(() =>
     readAgainAfterFailing<'list' | 'open' | 'follows'>(again, READ_EVERY_MS),
   );
@@ -791,11 +795,16 @@ export function EventMessages({
     let current = true;
 
     gate(
-      (signal) => api.guestMessages(event.id, { signal }),
+      (signal) =>
+        Promise.all([
+          api.guestMessages(event.id, { signal }),
+          api.conversations(event.id, { signal }).then((answer) => answer.conversations),
+        ]),
       () => !current,
     ).then(
-      (found) => {
+      ([found, conversations]) => {
         if (!current) return;
+        setInbox(conversations);
         const previous = lastListed.current?.eventId === event.id ? lastListed.current.rows : null;
         const listed = new Map(found.messages.map((row) => [row.id, row.state]));
         lastListed.current = { eventId: event.id, rows: listed };
@@ -925,6 +934,7 @@ export function EventMessages({
     open?.kind === 'message' && draft?.follows?.id === openId && followRecipients !== 0;
   const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
   const followToFolded = phone && followCheck != null;
+  const pinsComposer = !composerInList && !followToFolded;
   const followIds =
     open?.kind === 'message'
       ? (openConversation?.messages.slice(1) ?? []).map((one) => one.id).join(' ')
@@ -1194,7 +1204,6 @@ export function EventMessages({
         setWaitingNews((was) => keepWaitingNew(was, { id, draft }));
       }
       setLater((was) => (was?.for === 'new' ? null : was));
-      setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
       setDraft(null);
     } else if (open?.kind === 'message' && draft.follows != null && draft.follows.id === openId) {
       const { id } = draft.follows;
@@ -1205,7 +1214,6 @@ export function EventMessages({
           cancelled: restored.current.get(id)?.cancelled ?? false,
         });
       else if (!waits(draft.step) && !draft.scheduling) restored.current.delete(id);
-      setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
       setDraft(null);
     }
   };
@@ -1856,10 +1864,11 @@ export function EventMessages({
     const was = missed;
     setMissed((one) => (one?.id === id ? null : one));
     const snapshot = sentSnapshot(message, id);
+    const isFollowUp = snapshot?.follows != null && message?.goes !== 'later';
     let stop = true;
 
     const cancel = gate.write(() => api.stopGuestMessageCountdown(event.id, id));
-    if (snapshot?.follows != null && message?.goes !== 'later') {
+    if (isFollowUp) {
       void cancel.catch((error: unknown) => {
         if (!waitingForOutcome.current.has(id) || !(error instanceof ApiError)) return;
         if (error.status === 404 || (error.status === 409 && error.problem.state === 'cancelled')) {
@@ -1872,18 +1881,18 @@ export function EventMessages({
       });
     }
 
-    cancelAnswered(cancel, () => countdownRunOut(counting), { late: () => stopped(message, id) })
+    cancelAnswered(cancel, () => countdownRunOut(counting), {
+      late: () => stopped(message, id, snapshot),
+      lateAfterShortWait: isFollowUp,
+    })
       .then(
         () => stopped(message, id),
         (error: unknown) => {
-          const after = afterRefusal(was, counting, error);
+          const after = afterRefusal(was, counting, error, backInTheBoxOnce.current);
+          if (after == null) return;
           stop = after.stopped;
           if (after.stopped) stopped(message, id);
-          else if (
-            snapshot?.follows != null &&
-            message?.goes !== 'later' &&
-            followUpCancelUnconfirmed(counting, error)
-          ) {
+          else if (isFollowUp && followUpCancelUnconfirmed(counting, error)) {
             cancelUnconfirmed(snapshot, after.missed.tries);
           } else setMissed(after.missed);
         },
@@ -2850,20 +2859,21 @@ export function EventMessages({
       inset: 52,
       selected,
       row: (
-        <Row
+        <ConversationListRow
           title={title}
-          titleLines={1}
+          titleMayBeAddress={composerInList && row.kind === 'sender'}
+          stacked={composerInList}
           weight={row.section === 'needsYou' ? 'semibold' : 'medium'}
           line={line}
           lead={
             <Avatar
               initials={row.kind === 'sender' ? '?' : conversationInitials(row.name)}
               side={40}
-              tone={0}
+              tone={row.section === 'done' ? 4 : 0}
             />
           }
-          value={rowWhen(row.at, now, locale, zone)}
-          tag={tag == null ? undefined : { kind: 'waiting', word: tag, wraps: true }}
+          time={rowWhen(row.at, now, locale, zone)}
+          tag={tag == null ? undefined : { kind: 'notyet', word: tag, wraps: true }}
           selected={selected}
           gutter={10}
           onPress={() => {
@@ -2936,7 +2946,6 @@ export function EventMessages({
   const besideBell = kind === 'tabletLandscape' && notice != null;
   // With the assistant on, an iPad on its side: Assistant counts in the row's fit, and where Messages, the round +, Assistant and the bell cannot share a line, the + and Assistant go under the title, the bell staying at its end; while Now working in shows, the bell stands alone beside it and the row fits without it (sc-3983, Decided 13 Dec).
   const pane = usePaneAssistant();
-  const { fontScale } = useWindowDimensions();
   const [titleRoom, setTitleRoom] = useState(0);
   const [titleWidth, setTitleWidth] = useState(0);
   const [assistantWidth, setAssistantWidth] = useState(0);
@@ -3215,7 +3224,12 @@ export function EventMessages({
 
   if (!reads || list.kind === 'forbidden')
     return (
-      <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+      <Screen
+        edges={bodyEdges(kind)}
+        scroll={false}
+        contentStyle={styles.bare}
+        style={{ paddingBottom: underTabs > 0 ? underTabs + tokens.spaceMd : 0 }}
+      >
         <View style={styles.bellRow}>
           <BellRow />
         </View>
@@ -3562,7 +3576,16 @@ export function EventMessages({
       sent.sendsAt != null
         ? sent
         : null;
-    const audience = shown == null ? null : followAudience(t, shown, followPeople, currentLocale());
+    const followCount = followRecipients ?? draft?.follows?.people ?? followPeople;
+    const audience =
+      shown == null
+        ? null
+        : followAudience(
+            t,
+            shown,
+            followRecipients === 0 ? 0 : followingOpen ? followCount : followPeople,
+            currentLocale(),
+          );
     const followTo = audience?.chip ?? (justSent != null ? chip(justSent.written.to) : '');
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const resending = open.kind === 'message' ? open.resend : undefined;
@@ -3756,7 +3779,7 @@ export function EventMessages({
           ))}
         {followingOpen && draft != null && (
           <>
-            <FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />
+            <FollowLine count={followCount} />
             {draft.cancelled === true && draft.step.kind === 'write' && (
               <StatusLine words={t('eventMessages.cancelledBack')} />
             )}
@@ -4282,11 +4305,25 @@ export function EventMessages({
   const toast =
     told != null ? (
       <View
-        style={[styles.topToast, { top: (navBottom ?? insets.top) + tokens.spaceXxs }]}
+        style={[
+          styles.topToast,
+          {
+            top:
+              (navBottom == null ? insets.top : navBottom + (pushedOpen ? 0 : bodyTop)) +
+              tokens.spaceXxs,
+          },
+        ]}
         pointerEvents="box-none"
         testID="messages.topToast"
       >
-        <Toast key={told.n} words={told.words} onClose={() => setTold(null)} />
+        <Toast
+          key={told.n}
+          words={told.words}
+          since={told.at}
+          resumed={told.shown}
+          onShown={() => setTold((was) => (was?.n === told.n ? { ...was, shown: true } : was))}
+          onClose={() => setTold(null)}
+        />
       </View>
     ) : null;
   const pushed = pushedOpen ? (
@@ -4301,17 +4338,34 @@ export function EventMessages({
         {insertMenu}
         {whenItGoes}
         {page != null && !pushedOpen ? (
-          page
+          <View style={[styles.fill, { paddingBottom: underTabs + tokens.spaceMd }]}>{page}</View>
         ) : (
           <View
             style={styles.fill}
             accessibilityElementsHidden={pushedOpen}
             importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}
           >
-            <ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.phoneList,
+                { paddingBottom: listEndRoom(underTabs, pinsComposer ? pinnedHeight : null) },
+              ]}
+            >
               {listColumn}
+              {composerInList && !followToFolded && (
+                <View style={styles.composerInList}>{mini}</View>
+              )}
             </ScrollView>
-            {!followToFolded && <View style={styles.phoneFoot}>{mini}</View>}
+            {pinsComposer && (
+              <View
+                style={[styles.phoneFoot, { bottom: underTabs + tokens.spaceXl }]}
+                onLayout={(event) => setPinnedHeight(event.nativeEvent.layout.height)}
+                testID="messages.composer.pinned"
+              >
+                {mini}
+              </View>
+            )}
           </View>
         )}
         {pushedOpen ? (
@@ -4320,10 +4374,7 @@ export function EventMessages({
             {toast}
           </OverFrame>
         ) : (
-          <>
-            {pushed}
-            {toast}
-          </>
+          <OverTabs>{toast}</OverTabs>
         )}
       </Screen>
     );
@@ -5203,8 +5254,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
   },
   refusalBody: { textAlign: 'center', maxWidth: 420 },
-  phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14, paddingBottom: tokens.space3xl },
-  phoneFoot: { paddingHorizontal: 14 },
+  phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
+  phoneFoot: { position: 'absolute', left: 14, right: 14 },
+  composerInList: {
+    marginHorizontal: 14 - tokens.spaceXxl,
+    marginTop: tokens.spaceLg,
+    paddingTop: tokens.spaceSm,
+  },
   phonePage: {
     gap: tokens.spaceLg,
     paddingHorizontal: tokens.spaceXxl,

@@ -4,7 +4,7 @@ import { BELL_BOARDS } from './BellStates.ts';
 import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
 import { CREDITS_BOARDS } from './CreditsWarning.ts';
 import { CANCELLED_AWAY_BOARDS, FOLLOW_UP_ON_REACHED_BOARD } from './CancelledAway.ts';
-import { FOLLOW_AUDIENCE_BOARDS } from './FollowAudience.ts';
+import { FOLLOW_AUDIENCE_BOARDS, FOLLOW_NOBODY_BOARDS } from './FollowAudience.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
@@ -14,6 +14,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...CANCELLED_AWAY_BOARDS,
   ...FOLLOW_UP_ON_REACHED_BOARD,
   ...FOLLOW_AUDIENCE_BOARDS,
+  ...FOLLOW_NOBODY_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   messagesStopped: [
     'stopped by Soirely',
@@ -71,12 +72,16 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'an automatic send by email and SMS',
     'Email and SMS in the head, each guest’s text beside their email',
   ],
+  automaticSentWhatsApp: [
+    'Reminders to answer by WhatsApp too',
+    'WhatsApp · Held: waiting for credits, and WhatsApp · Not sent: too late (sc-181859)',
+  ],
   inUse: ['in use', 'Needs you · 5, Scheduled · 1, Done'],
   conversation: ['a conversation', 'Inês Duarte asked on their page'],
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],
   answered: [
     'a reply answered',
-    'On their page, told by email, seen; in Done with neither Mark as done nor Mark as waiting',
+    'On the guest’s page, told by email, seen; in Done with neither Mark as done nor Mark as waiting',
   ],
   answeredWritesAgain: [
     'an answered guest writing again',
@@ -206,7 +211,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'The cancelled line alone over both messages’ words; the Not sent line is gone',
   ],
   cancelBesideNone: ['cancelled, nothing failed', 'The cancelled line alone, as sc-134137'],
-  sending: ['sending', 'Reached 38 of 96 so far'],
+  sending: ['sending', 'Reached 38 of 96 so far, Who it reached under it'],
   sentListFirst: [
     'sending here, already in Done',
     'The list has it in Done; the conversation keeps its subject and To line, sending, until its read lands',
@@ -368,7 +373,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   longSubject: ['a subject too long', 'Shorten the subject to 150 characters or fewer'],
   longMessage: ['a message too long', 'Shorten the message to 10,000 characters or fewer'],
   closedDraft: ['new unavailable, a draft', 'This event is a draft; New is off'],
-  closedEnded: ['new unavailable, long finished', 'Finished more than 30 days ago; New is off'],
+  closedDraftAnswer: [
+    'a draft, a guest wrote first',
+    'This event is a draft; Valentina wrote first, her answer off with the reason',
+  ],
+  closedEnded: [
+    'new unavailable, long finished',
+    'Finished more than 30 days ago; New and every answer off with the reason, no page line',
+  ],
   titleFr: [
     'the title row in French',
     'Messages whole at 26; + Nouveau goes round beside the bell',
@@ -469,6 +481,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noticeSpam: ['refused: reported as spam', 'Inês Duarte: Reported an earlier email as spam'],
   noticeUnsubscribed: ['refused: unsubscribed', 'Inês Duarte: Unsubscribed; no other channel'],
+  noticeUnsubscribedSms: [
+    'refused: unsubscribed, SMS can tell them',
+    'Kwame Mensah: Unsubscribed; tell them now by SMS',
+  ],
   noticeWindowClosed: [
     'the 24 hours ran out while writing',
     'Nothing was sent; Send again goes as the approved WhatsApp message',
@@ -512,6 +528,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'two alike senders, without guests.manage',
     'Tunde Bakare: Which sender? reads Email address 1 or Email address 2, each with the time of its last message',
   ],
+  severalSendersTimed: [
+    'an email and an SMS sender, each with a last message time, without guests.manage',
+    'Tunde Bakare: Which sender? reads Email address and Phone number, neither with a time, since channel tells them apart',
+  ],
+  severalSendersAlikeUntimed: [
+    'two alike SMS senders, one with no last message time, without guests.manage',
+    'Tunde Bakare: Which sender? reads Phone number 1 with the time of its last message, and Phone number 2 with none',
+  ],
   readOnly: [
     'a Read-only member',
     'Kofi Mensah, Read-only: Only someone who can change Messages can send; Who it reached without actions',
@@ -522,11 +546,11 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noChannelNotSeen: [
     'a guest no channel can tell, answered',
-    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Not seen yet, no notice line',
+    'Marta Silva: On the guest’s page · Folake Adeyemi · 09:20 · Not seen yet, no notice line; in Done with neither Mark as done nor Mark as waiting',
   ],
   noChannelSeen: [
     'a guest no channel can tell, answer seen',
-    'Marta Silva: On their page · Folake Adeyemi · 09:20 · Seen 09:31, no notice line',
+    'Marta Silva: On the guest’s page · Folake Adeyemi · 09:20 · Seen 09:31, no notice line; in Done with neither Mark as done nor Mark as waiting',
   ],
   unnamedGuest: [
     'a guest with no name',
@@ -543,6 +567,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   longName: [
     'a guest with a long name',
     'Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá: whole under the bar on a phone, wrapping beside Mark as done on a tablet',
+  ],
+  noChannelLongName: [
+    'a guest no channel can tell, a long name, answered',
+    'Olúwadámiláre Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá Àjàyí-Bámidélé, in Done: on a phone the name wraps under the bar and More actions keeps the bar’s end beside Messages',
+  ],
+  noChannelMediumName: [
+    'a guest no channel can tell, a name too wide to centre, answered',
+    'Chidinma Okonkwo, in Done: on a phone the name runs from Messages and stops before More actions, which keeps the bar’s end, on one row',
+  ],
+  noChannelLongNameCrowded: [
+    'the same long name where the actions cannot fit the bar',
+    'Olúwadámiláre Adébáyọ̀ Olúwaseun Ọlátúnjí-Fáṣọlá Àjàyí-Bámidélé, before it is done, in a 280 pt phone layout: Messages stays in the bar, and Mark as done with More actions go below the whole name',
   ],
   tapNotComing: [
     'A tap: Not coming, with companions',
@@ -738,6 +774,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     '4 guests by text alone; 1 waits, and no email line',
   ],
   tellQuiet: ['tell guests, quiet hours', 'Texts to 3 people wait until 09:00, their time'],
+  tellHeldQuiet: [
+    'tell guests, too few credits in quiet hours',
+    'The held line first, then the quiet-hours line, each with the clock',
+  ],
   tellMerged: [
     'tell guests, two changes',
     'The start time and the venue, one message, a line a field',

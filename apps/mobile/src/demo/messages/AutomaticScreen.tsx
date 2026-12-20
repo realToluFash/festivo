@@ -24,13 +24,16 @@ import { Glyph } from '../queue/QueueParts.tsx';
 import { Glyph as Mark } from '../../components/Glyph.tsx';
 import {
   AUTO_KEYS,
+  AUTO_VIEW_ONLY,
   AW,
+  footerOf,
   CLOCK,
   type AutoKey,
   type AutoState,
   type AutoStateName,
   EVENT,
   NO_SWITCH,
+  type PaidView,
   SAID_WORDS,
   autoStateOf,
   confirmOff,
@@ -40,12 +43,15 @@ import {
   press,
   pressPaid,
   pressRemindersSms,
+  pressWhatsApp,
   publish,
   rowOf,
 } from './AutomaticModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CreditsRowMark } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
+import { CUT, CopyCut, copyCutOf, cutDelivery, cutRow } from './CopyCut.ts';
+import { TipLine } from './CopyCutParts.tsx';
 
 const REPLY_BY = '/demo/events/evt-draft-4?state=replyByEmpty' as Href;
 
@@ -56,22 +62,22 @@ const COIN = [
 
 /** /demo/automatic-messages (sc-3974): the card opens from the Messages list's Automatic messages row (#107681), so this opens Messages there: on its own page under the event's ‹ Messages, bell and tabs on a phone and in tablet portrait, in the pane in landscape (#128920). */
 export function AutomaticRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; copy?: string }>();
 
-  return <Redirect href={automaticInMessages(autoStateOf(params.state))} />;
+  return <Redirect href={automaticInMessages(autoStateOf(params.state), copyCutOf(params.copy))} />;
 }
 
-export const automaticInMessages = (state: AutoStateName): Href =>
-  `/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=${AUTO_INBOX[state] ?? 'inUse'}&auto=${state}` as Href;
+export const automaticInMessages = (state: AutoStateName, cut = false): Href =>
+  `/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=${AUTO_INBOX[state] ?? 'inUse'}&auto=${state}${cut ? '&copy=cut' : ''}` as Href;
 
 /** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
 const AUTO_INBOX: Partial<Record<AutoStateName, string>> = {
   draft: 'closedDraft',
   publishLate: 'closedDraft',
-  viewOnly: 'noManage',
+  ...Object.fromEntries(AUTO_VIEW_ONLY.map((state) => [state, 'noManage'])),
 };
 
-type Focus = AutoKey | 'paid' | 'remindersSms';
+type Focus = AutoKey | 'paid' | 'remindersSms' | 'remindersWhatsApp';
 
 type Apply = (next: AutoState, focus?: Focus | null) => void;
 
@@ -99,6 +105,7 @@ export function AutomaticCard({
     before: useRef<ViewInstance | null>(null),
     paid: useRef<ViewInstance | null>(null),
     remindersSms: useRef<ViewInstance | null>(null),
+    remindersWhatsApp: useRef<ViewInstance | null>(null),
   };
   const focusTo = useRef<Focus | null>(null);
 
@@ -155,7 +162,7 @@ export function AutomaticCard({
           )}
           {draft != null && manage && (
             <SecondaryButton
-              label="Publish the event"
+              label="Make live"
               onPress={() => apply(publish(s), 'reminders')}
               testID="auto.publish"
             />
@@ -206,6 +213,7 @@ function Card({
   titled: boolean;
 }) {
   const draft = draftLine(s);
+  const cut = useContext(CopyCut);
 
   if (s.loading)
     return (
@@ -240,7 +248,10 @@ function Card({
           {AW.heading}
         </Text>
       )}
-      {!manage && (
+      {cut && (
+        <TipLine cut={cutDelivery(footerOf(s), manage ? null : NO_SWITCH)} testID="auto.delivery" />
+      )}
+      {!manage && !cut && (
         <View style={styles.why} testID="auto.why">
           <View style={styles.whyMark}>
             <Mark name="info" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
@@ -254,16 +265,18 @@ function Card({
         <View style={styles.inset}>
           <View style={styles.ring} />
           <Text size={14} weight="semibold" style={styles.grow}>
-            {draft}
+            {cut ? CUT.draft : draft}
           </Text>
         </View>
       )}
       {AUTO_KEYS.map((key) => (
         <Row key={key} s={s} k={key} apply={apply} switches={switches} manage={manage} />
       ))}
-      <Text size={14} style={styles.secondary}>
-        {AW.footer}
-      </Text>
+      {!cut && (
+        <Text size={14} style={styles.secondary}>
+          {footerOf(s)}
+        </Text>
+      )}
     </View>
   );
 }
@@ -283,6 +296,7 @@ function Row({
 }) {
   const row = rowOf(s, k);
   const short = useContext(CreditsMarks)[k];
+  const cut = useContext(CopyCut);
 
   return (
     <View style={styles.row} testID={`auto.row.${k}`}>
@@ -305,24 +319,41 @@ function Row({
           />
         </View>
       </View>
-      <Text size={14} style={styles.secondary}>
-        {row.when}
-      </Text>
-      {row.limit != null && (
-        <Text size={14} style={styles.secondary}>
-          {row.limit}
-        </Text>
+      {cut ? (
+        <TipLine cut={cutRow(row)} testID={`auto.when.${k}`} />
+      ) : (
+        <>
+          <Text size={14} style={styles.secondary}>
+            {row.when}
+          </Text>
+          {row.limit != null && (
+            <Text size={14} style={styles.secondary}>
+              {row.limit}
+            </Text>
+          )}
+          <Text size={14} style={styles.secondary}>
+            {row.time}
+          </Text>
+        </>
       )}
-      <Text size={14} style={styles.secondary}>
-        {row.time}
-      </Text>
       {row.paid != null && (
         <PaidInset
-          s={s}
-          k={k}
-          apply={apply}
+          paid={row.paid}
+          id={k === 'before' ? 'paid' : 'remindersSms'}
+          short={short}
           manage={manage}
           switchRef={k === 'before' ? switches.paid : switches.remindersSms}
+          onPress={(id) => apply(k === 'before' ? pressPaid(s) : pressRemindersSms(s), id)}
+        />
+      )}
+      {row.whatsApp != null && (
+        <PaidInset
+          paid={row.whatsApp}
+          id="remindersWhatsApp"
+          short={null}
+          manage={manage}
+          switchRef={switches.remindersWhatsApp}
+          onPress={(id) => apply(pressWhatsApp(s), id)}
         />
       )}
       {row.paid != null && short != null && <CreditsRowMark words={short} k={k} />}
@@ -342,7 +373,23 @@ function Row({
           </Text>
         </View>
       )}
-      {row.unavailable != null && (
+      {row.savedAsk != null && (
+        <View style={styles.inset} testID={`auto.savedAsk.${k}`}>
+          <Glyph paths={CLOCK} ink={tokens.colorInk} side={16} />
+          <Text size={14} weight="semibold" style={[styles.grow, styles.figures]}>
+            {row.savedAsk}
+          </Text>
+        </View>
+      )}
+      {row.unavailable != null && cut && !manage && (
+        <View style={styles.inset}>
+          <View style={styles.ring} />
+          <Text size={14} weight="semibold" style={styles.grow}>
+            {row.unavailable}
+          </Text>
+        </View>
+      )}
+      {row.unavailable != null && (!cut || manage) && (
         <View style={styles.inset}>
           <View style={styles.ring} />
           <Pressable
@@ -353,7 +400,7 @@ function Row({
             testID="auto.replyBy"
           >
             <Text size={14} weight="semibold" style={styles.accentText}>
-              {row.unavailable}
+              {cut ? CUT.replyBy : row.unavailable}
             </Text>
           </Pressable>
         </View>
@@ -362,30 +409,29 @@ function Row({
   );
 }
 
-/** A row's second switch with its figure beside it: Before you come's SMS and WhatsApp (sc-4329), Reminders to answer's SMS (sc-163997). */
+/** A row's paid switch with its figure beside it: Before you come's SMS and WhatsApp (sc-4329), Reminders to answer's SMS (sc-163997) and its WhatsApp (sc-181859). */
 function PaidInset({
-  s,
-  k,
-  apply,
+  paid,
+  id,
+  short,
   manage,
   switchRef,
+  onPress,
 }: {
-  s: AutoState;
-  k: AutoKey;
-  apply: Apply;
+  paid: PaidView;
+  id: 'paid' | 'remindersSms' | 'remindersWhatsApp';
+  short: string | null | undefined;
   manage: boolean;
   switchRef: RefObject<ViewInstance | null>;
+  onPress: (id: Focus) => void;
 }) {
-  const paid = rowOf(s, k).paid;
-  const short = useContext(CreditsMarks)[k];
   const [widths, setWidths] = useState<PaidRowWidths>({
     room: undefined,
     label: undefined,
     toggle: undefined,
     estimate: undefined,
   });
-  if (paid == null) return null;
-  const id = k === 'before' ? 'paid' : 'remindersSms';
+  const figure = paid.credits ?? paid.note ?? null;
   const keep = (key: keyof PaidRowWidths, width: number) =>
     setWidths((now) => (now[key] === width ? now : { ...now, [key]: width }));
   const measured = (key: keyof PaidRowWidths) => (event: LayoutChangeEvent) => {
@@ -393,7 +439,7 @@ function PaidInset({
     keep(key, key === 'room' ? width - 2 * (tokens.spaceMd + INSET_BORDER) : width);
   };
   const beside =
-    paid.credits != null &&
+    figure != null &&
     estimateBeside(widths, { label: tokens.spaceSm, estimate: tokens.spaceMd }, PixelRatio.get());
 
   return (
@@ -417,18 +463,29 @@ function PaidInset({
             on={paid.on}
             words={paid.words}
             label={paid.name}
-            hint={[manage ? null : NO_SWITCH, paid.credits, short].filter(Boolean).join(' ')}
+            hint={[manage ? null : NO_SWITCH, figure, short].filter(Boolean).join(' ')}
             disabled={!paid.live || !manage}
-            onChange={() => apply(k === 'before' ? pressPaid(s) : pressRemindersSms(s), id)}
+            onChange={() => onPress(id)}
             testID={`auto.switch.${id}`}
           />
         </View>
       </View>
       {paid.credits != null && (
-        <View style={styles.coinLine} onLayout={measured('estimate')} testID={`auto.${id}.credits`}>
+        <View
+          style={[styles.coinLine, !beside && styles.coinBelow]}
+          onLayout={measured('estimate')}
+          testID={`auto.${id}.credits`}
+        >
           <Glyph paths={COIN} ink={tokens.colorInk} side={16} />
           <Text size={14} weight="semibold" style={styles.figures}>
             {paid.credits}
+          </Text>
+        </View>
+      )}
+      {paid.credits == null && paid.note != null && (
+        <View style={styles.coinLine} onLayout={measured('estimate')} testID={`auto.${id}.note`}>
+          <Text size={14} weight="medium" style={styles.secondary}>
+            {paid.note}
           </Text>
         </View>
       )}
@@ -527,12 +584,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   paidName: { flexGrow: 1, flexShrink: 1 },
-  coinLine: {
-    flexDirection: 'row',
-    alignSelf: 'flex-start',
-    alignItems: 'center',
-    gap: tokens.spaceXs,
-  },
+  coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  coinBelow: { alignSelf: 'flex-start' },
   ring: {
     width: 12,
     height: 12,

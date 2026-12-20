@@ -218,6 +218,7 @@ describe('Make live’s offer to send the invitations (sc-3971)', () => {
     sending: false,
     failed: false,
     ticked: false,
+    whatsAppTicked: false,
   };
 
   it('asks for every guest Not yet invited, says the event is live and where later is', () => {

@@ -53,6 +53,7 @@ import {
   setCredits,
   textAll,
   textRoster,
+  textSummary,
 } from './StaffTextModel.ts';
 
 const RETRY_MS = 1200;
@@ -86,7 +87,7 @@ export function StaffRoster({
   const [people, setPeople] = useState<OnRoster[]>(() => {
     resetKept();
     setCredits(texts?.credits ?? BALANCE);
-    return state === 'empty' ? [] : rosterOrder(first());
+    return state === 'empty' || state === 'smsEmpty' ? [] : rosterOrder(first());
   });
   const [credits, setLeft] = useState(texts?.credits ?? BALANCE);
   const [checking, setChecking] = useState(texts?.checking ?? false);
@@ -109,7 +110,7 @@ export function StaffRoster({
   const counted = phase === 'ready' && people.length > 0;
 
   const reread = useCallback(() => {
-    if (state === 'empty') return;
+    if (state === 'empty' || state === 'smsEmpty') return;
     setPeople(rosterOrder(withKept(base)));
     setLeft(creditsNow());
   }, [state, base]);
@@ -129,6 +130,22 @@ export function StaffRoster({
     keep(LIVE_CHANGE.id, LIVE_CHANGE.status, LIVE_CHANGE.trail);
     reread();
   }, [reread]);
+
+  const [later] = useState(() => (shift == null ? null : shiftStart(shift).later));
+  const [moved, setMoved] = useState(false);
+
+  useEffect(() => {
+    if (later == null || moved || phase !== 'ready') return undefined;
+    const timer = setTimeout(() => setMoved(true), LIVE_MS);
+    return () => clearTimeout(timer);
+  }, [later, moved, phase]);
+
+  const timesOf = (person: OnRoster): OnRoster => {
+    const now = moved ? later?.people.find((one) => one.id === person.id) : undefined;
+    return now == null
+      ? person
+      : { ...person, shift: now.shift, more: now.more ?? [], spans: now.spans ?? [] };
+  };
 
   useEffect(() => {
     if (state !== 'live' || phase !== 'ready') return undefined;
@@ -159,10 +176,9 @@ export function StaffRoster({
   );
   const notices = useShiftNotices(shift, brief);
   const check = bulkCheck(people, credits);
-  const bulkShown =
-    sms && manage && !erased && opening?.finished !== true && phase === 'ready' && check.n > 0;
-  const allSent =
-    sms && manage && !erased && phase === 'ready' && people.length > 0 && check.n === 0;
+  const textsHere = sms && manage && !erased && opening?.finished !== true && phase === 'ready';
+  const bulkShown = textsHere && check.n > 0;
+  const summary = textsHere && check.n === 0 ? textSummary(people) : null;
 
   function hold(next: OnRoster[]): void {
     for (const p of next)
@@ -260,7 +276,7 @@ export function StaffRoster({
                           ? TW.stopped
                           : null;
             const word = note == null ? SHOWN_WORDS[shown] : `${SHOWN_WORDS[shown]} · ${note}`;
-            const line = rowLine(person);
+            const line = rowLine(timesOf(person));
             const briefed = brief?.row(person) ?? null;
             const named = briefed?.cant === true ? CM.chipName(person.name) : person.name;
 
@@ -352,9 +368,14 @@ export function StaffRoster({
             testID="staff.soirelyStop.refused"
           />
         )}
-        {allSent && (
-          <Text size={15} weight="medium" style={styles.secondary} testID="staff.allSent">
-            {TW.allSent}
+        {summary != null && (
+          <Text
+            size={15}
+            weight="medium"
+            style={styles.secondary}
+            testID={summary === 'pending' ? 'staff.pending' : 'staff.allSent'}
+          >
+            {summary === 'pending' ? TW.pending : TW.allSent}
           </Text>
         )}
         {body}
@@ -368,6 +389,13 @@ export function StaffRoster({
           onPress={webChange}
           testID="staff.demo.web"
         />
+        {later != null && (
+          <SecondaryButton
+            label={later.change}
+            onPress={() => setMoved(true)}
+            testID="staff.demo.span"
+          />
+        )}
         <SecondaryButton
           label="The roster fails to load"
           onPress={() => setPhase('failed')}
@@ -402,6 +430,7 @@ export function StaffRoster({
             setPeople(state === 'empty' ? [] : rosterOrder(people));
             brief?.restart();
             notices?.restart();
+            setMoved(false);
             setLeft(again?.credits ?? BALANCE);
             setCredits(again?.credits ?? BALANCE);
             setChecking(again?.checking ?? false);

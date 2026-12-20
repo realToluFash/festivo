@@ -38,6 +38,7 @@ import {
   needsLabel,
   needsLanding,
   needsWhen,
+  opensApp,
   overdueIn,
   sampleOf,
   showWords,
@@ -137,6 +138,7 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
       },
       reset: async () => LINKS[1]!,
       openInApp: async () => {
+        if (!opensApp(state)) throw new Error();
         setFeed(false);
         tell(CW.openApp);
       },

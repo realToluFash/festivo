@@ -67,6 +67,8 @@ export const GW = {
   emailLink: 'from the email link',
   whatsAppButton: 'from the WhatsApp button',
   whatsAppLink: 'from the WhatsApp link',
+  whatsAppReminderButton: 'from the WhatsApp reminder button',
+  whatsAppReminderLink: 'from the WhatsApp reminder link',
   askedOn: (date: string) => `asked to decide by ${date}`,
   willBeAskedAgain: (date: string) => `will be asked again ${date}`,
   askedAgain: (date: string) => `asked again ${date}`,
@@ -225,6 +227,9 @@ export const GW = {
   keepEditing: 'Keep editing',
   discard: 'Discard changes',
   notSaved: 'Not saved. Nothing was changed. Try again.',
+  erasedConflictLine:
+    'Use theirs puts their version of these in the form, and Keep mine keeps yours. Your other changes stay, and nothing is saved until you press Save.',
+  erasedPlacesWait: 'Places for companions show again once the latest version loads.',
   saved: 'Saved',
   justAdded: (name: string) => `${name} added.`,
   notAdded: 'Not added. Nothing was saved. Try again.',
@@ -294,6 +299,25 @@ export const REPLY_WORDS = {
   notYet: 'Not yet invited',
   walkIn: 'Walk-in',
 } as const;
+
+/** sc-187551: the reply row in Spanish, the longest of the four translations of its dated source. */
+export const REPLY_ES = {
+  reply: {
+    coming: 'Viene',
+    notSure: 'Por confirmar',
+    noReply: 'Sin respuesta',
+    notComing: 'No viene',
+    held: 'En espera',
+    notYet: 'Sin invitar',
+    walkIn: 'En la puerta',
+  } satisfies Record<keyof typeof REPLY_WORDS, string>,
+  repliedOn: (date: string) => `respondió el ${date}`,
+  emailLink: 'desde el enlace del correo',
+  whatsAppButton: 'desde el botón de WhatsApp',
+  whatsAppLink: 'desde el enlace de WhatsApp',
+  whatsAppReminderButton: 'desde el botón del recordatorio de WhatsApp',
+  whatsAppReminderLink: 'desde el enlace del recordatorio de WhatsApp',
+};
 
 export const CHOICE_WORDS = { all: 'All', invited: 'Invited', ...REPLY_WORDS } as const;
 

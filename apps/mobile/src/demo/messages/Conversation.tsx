@@ -11,7 +11,15 @@ import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { BigButton, CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
 import { sendWithout } from './CheckWaits.ts';
-import { AnswerBox, MiniComposer, NewComposer, PreviewBar, ToHead } from './Composers.tsx';
+import {
+  AnswerBox,
+  AnswerLines,
+  type AnswerLinesProps,
+  MiniComposer,
+  NewComposer,
+  PreviewBar,
+  ToHead,
+} from './Composers.tsx';
 import { HeldSentLine } from './HeldPage.tsx';
 import { GroupTile } from './MessagesList.tsx';
 import {
@@ -42,10 +50,11 @@ import {
   tellingBy,
   draftChip,
   followChip,
-  toChip,
+  followsUp,
 } from './MessagesModel.ts';
 import {
   type ResendTicks,
+  allFollowChip,
   followCountOf,
   inviteCardOf,
   inviteReceiptOf,
@@ -82,6 +91,7 @@ import {
 import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
+import type { KeptAsk } from './KeptAsk.ts';
 import { UNCONFIRMED_WORDS, unconfirmedShown } from './Unconfirmed.ts';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
@@ -152,6 +162,8 @@ export interface Talk {
   subjectRef: RefObject<TextInputInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
   answerRef: RefObject<TextInputInstance | null>;
+  /** Each guest's Ask an owner, so a press, a sent line or a limit survives the answer's lines moving with the keys (sc-190829). */
+  ownerAsks: RefObject<Map<GuestKey, KeptAsk>>;
   typed: string;
   onTyped: (text: string) => void;
   onAnswer: (key: GuestKey) => void;
@@ -189,13 +201,21 @@ export interface Parts {
   titleLines?: number;
   line?: string | undefined;
   right?: ReactNode;
+  /** On a phone, right sits under the head line and the name keeps the bar, as PersonConversation's does (sc-3978). */
+  rightBelow?: boolean;
   lead?: ReactNode;
   head?: ReactNode;
+  /** A follow-up's head, To alone, stays under the bar with the keys up, as the product's does (sc-188197). */
+  headPinned?: boolean | undefined;
   under?: ReactNode;
   stream: ReactNode;
   align: 'end' | 'start';
   bare?: boolean | undefined;
   foot?: ReactNode;
+  /** The answer's lines, which end the stream instead of the foot on a phone with the keys up (sc-190829). */
+  footLines?: ReactNode;
+  /** A WhatsApp tap ends the transcript, so the one scroll opens at the reply, as the product's does (sc-46343). */
+  openAtReply?: boolean;
 }
 
 const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
@@ -257,6 +277,7 @@ function unknownParts(talk: Talk): Parts {
           {doneOrWaiting}
         </View>
       ),
+    rightBelow: true,
     lead: <Avatar initials={matched == null ? '?' : initialsOf(matched)} side={44} tone={0} />,
     stream: (
       <>
@@ -291,7 +312,7 @@ function unknownParts(talk: Talk): Parts {
             text={answer.text}
             settles={answer.seen == null}
             bits={[
-              { word: W.onTheirPage, where: 'page' },
+              { word: W.onGuestPage, where: 'page' },
               { word: say.byAt(reader, answer.time) },
               { word: told('email'), mark: 'delivered' },
               { word: W.notSeenYet },
@@ -301,6 +322,10 @@ function unknownParts(talk: Talk): Parts {
       </>
     ),
     align: 'end',
+    footLines:
+      talk.stop.manage && matched != null && talk.closed == null ? (
+        <AnswerLines name={matched} channel="email" />
+      ) : undefined,
     foot: !talk.stop.manage ? (
       <NoManageCard />
     ) : matched == null ? undefined : (
@@ -404,7 +429,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
         text={HELD_TOO_LONG.answer}
         settles={false}
         bits={[
-          { word: W.onTheirPage, where: 'page' },
+          { word: W.onGuestPage, where: 'page' },
           { word: say.byAt(READER, HELD_TOO_LONG.answeredAt) },
           noticeBit({ by: 'wa', notice: 'tooLate' }),
           { word: W.notSeenYet },
@@ -438,7 +463,9 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     <>
       {history}
       {kase?.askedFirst !== true && tap?.first !== true && asked}
-      {key === 'kwame' && kase == null && <SystemLine text={W.cameBySms} mark="sms" />}
+      {key === 'kwame' && kase == null && talk.closed == null && (
+        <SystemLine text={W.cameBySms} mark="sms" />
+      )}
       {kase?.extras != null && noticeExtras(kase.extras, name)}
       {!doneLine && taps}
       {before != null && (
@@ -479,6 +506,14 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const change = movesSenders(kase) && (
     <TextAction label={W.changeGuest} onPress={talk.onMatch} testID="messages.changeGuest" />
   );
+  const lines: AnswerLinesProps = {
+    name,
+    channel: tellingBy(m, key),
+    cost: untold ? null : noticeCostOf(m, key),
+    others: untold ? [] : tellNowBy(m, key),
+    onTellBy: (channel) => talk.dispatch({ type: 'tellBy', key, channel }),
+    notice: kase == null ? {} : noticeOf(talk, key, kase),
+  };
   const right =
     head === 'none' ? undefined : head === 'doneAndMore' ? (
       <View style={styles.withMore}>
@@ -499,6 +534,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     title: name,
     line: headLine === '' ? undefined : headLine,
     right,
+    rightBelow: headLine !== '' || change !== false || doneOrWaiting != null,
     lead: (
       <Avatar
         initials={guest.initials}
@@ -521,24 +557,21 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       ),
     stream,
     align: 'end',
+    openAtReply: taps != null && (doneLine || (before == null && answer == null)),
+    footLines: stop.manage && talk.closed == null ? <AnswerLines {...lines} /> : undefined,
     foot: !stop.manage ? (
       <NoManageCard />
     ) : (
       stopFoot(
         m,
         <AnswerBox
-          name={name}
-          channel={tellingBy(m, key)}
-          cost={untold ? null : noticeCostOf(m, key)}
-          others={untold ? [] : tellNowBy(m, key)}
+          {...lines}
           value={talk.typed}
           reason={talk.closed}
           fieldRef={talk.answerRef}
           autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
           onChange={talk.onTyped}
-          onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
           onSend={() => talk.onAnswer(key)}
-          notice={kase == null ? {} : noticeOf(talk, key, kase)}
         />,
       )
     ),
@@ -606,7 +639,16 @@ function noticeOf(talk: Talk, key: GuestKey, kase: NoticeCase) {
         />
       ),
     quiet: refusal == null && kase.quiet != null ? quietLine(by, kase.quiet) : null,
-    ask: kase.ask == null ? undefined : <NoticeAsk start={kase.ask} />,
+    ask:
+      kase.ask == null ? undefined : (
+        <NoticeAsk
+          start={kase.ask}
+          keeper={{
+            was: talk.ownerAsks.current.get(key),
+            keep: (ask) => talk.ownerAsks.current.set(key, ask),
+          }}
+        />
+      ),
     ...lineOf(noticeLineOf(nameOf(guestOf(m, key)), kase, CHANNEL_IN_LINE[by])),
   };
 }
@@ -749,7 +791,11 @@ function SentMessage({
       )}
       {linesUnder(draft, last, held).map((line) =>
         line.kind === 'sending' ? (
-          <SendingLine key={line.kind} {...(sendingCount == null ? {} : { reach: sendingCount })} />
+          <SendingLine
+            key={line.kind}
+            {...(sendingCount == null ? {} : { reach: sendingCount })}
+            {...(last ? { onWho: talk.onWhoSent } : {})}
+          />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
         ) : line.kind === 'unconfirmed' ? (
@@ -795,6 +841,7 @@ function SentMessage({
 
 interface Own {
   head?: ReactNode;
+  headPinned?: boolean | undefined;
   line?: string | undefined;
   stream: ReactNode;
   bare?: boolean | undefined;
@@ -810,7 +857,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   const thread = m.thread;
   if (draft == null || thread == null)
     return { stream: null, align: 'end', foot: null, writing: false };
-  const locked = thread.base != null || thread.earlier.length > 0;
+  const locked = followsUp(thread);
   const toWord = say.toGroup(locked ? followChip(draft) : draftChip(draft));
   const earlier = [
     ...thread.earlier.map((one, index) => (
@@ -855,6 +902,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft.step === 'write')
     return {
       head,
+      headPinned: locked,
       stream: (
         <>
           {earlier}
@@ -897,6 +945,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft.step === 'check')
     return {
       head: talk.wide ? head : undefined,
+      headPinned: locked,
       line: talk.wide ? undefined : `${toWord} · ${toldBy(draft.channels, talk.locale)}`,
       stream: (
         <>
@@ -953,6 +1002,7 @@ function ownParts(talk: Talk, followUp: string): Own {
         locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
         follow={composerFollowOf(draft)}
+        kept={draft.followLeft === 0 ? talk.m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(thread.base)}
       />
     ),
@@ -1186,6 +1236,7 @@ function draftParts(talk: Talk): Parts {
     line: own.line,
     lead: <GroupTile side={44} />,
     head: own.head,
+    headPinned: own.headPinned,
     bare: own.bare,
     stream:
       own.bare === true || (own.writing && !sent) ? (
@@ -1248,15 +1299,16 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   const { m } = talk;
   const own = m.thread?.base === key && m.draft != null ? ownParts(talk, W.writeAFollowUp) : null;
   const gone = key === 'change' ? changeFollowOf(m) : null;
+  const follow = gone == null ? followCountOf(m, key) : gone.follow;
   const followUp = (placeholder: string) =>
     own?.foot ?? (
       <MiniComposer
-        to={gone?.to ?? toChip('all')}
+        to={gone?.to ?? allFollowChip(follow)}
         toWord={gone?.toWord}
         placeholder={placeholder}
         locked
         reason={talk.closed}
-        follow={gone == null ? followCountOf(m, key) : gone.follow}
+        follow={follow}
         kept={key === 'parking' ? m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(key)}
       />
@@ -1284,6 +1336,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
+      headPinned: own?.headPinned,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1338,6 +1391,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
+      headPinned: own?.headPinned,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1382,6 +1436,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           : `${W.toAllGuests} · ${ALL} · ${channelsWords(SAMPLE_CHANNELS, talk.locale)}`,
       lead: <GroupTile side={44} />,
       head: own?.writing === true ? own.head : undefined,
+      headPinned: own?.headPinned,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1429,7 +1484,7 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
   if (open.kind === 'guest') return guestParts(talk, open.key);
   if (open.kind === 'draft') return draftParts(talk);
   if (open.key === 'auto')
-    return autoSentParts(talk.m.autoSentLoading === true, talk.m.autoBoth === true);
+    return autoSentParts(talk.m.autoSentLoading === true, talk.m.autoBoth ?? false);
 
   return manyParts(talk, open.key);
 }

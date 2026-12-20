@@ -439,6 +439,7 @@ final readonly class GuestMessagesController
             'pressedAt' => Type\optional(Type\nullable(Type\string())),
             'rates' => Type\optional(Type\nullable(Type\string())),
             'remindersBySms' => Type\optional(Type\bool()),
+            'remindersByWhatsApp' => Type\optional(Type\bool()),
         ]));
         $event = $this->event($eventId);
         $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
@@ -446,7 +447,7 @@ final readonly class GuestMessagesController
         $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
         $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
         $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null), remindersBySms: $body['remindersBySms'] ?? false);
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null), remindersBySms: $body['remindersBySms'] ?? false, remindersByWhatsApp: $body['remindersByWhatsApp'] ?? false);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
@@ -493,9 +494,14 @@ final readonly class GuestMessagesController
         $noticeId = $body['noticeId'] ?? null;
 
         if (true !== ($body['confirm'] ?? false)) {
-            $plan = $this->changeNotices->check($event, $kind, $guestId, $noticeId);
+            $check = $this->changeNotices->check($event, $request->getLocale(), $kind, $guestId, $noticeId);
 
-            return new JsonResponse(null === $plan ? ['allTold' => true] : [...$this->guestMessageCheckSerialiser->of($event, $plan, GuestMessageKind::Change), ...$this->changeNotices->untold($event, $request->getLocale(), $kind, $guestId, $noticeId), 'allTold' => false]);
+            return new JsonResponse(null === $check ? ['allTold' => true] : [
+                ...$this->guestMessageCheckSerialiser->of($event, $check['plan'], GuestMessageKind::Change),
+                ...$check['preview'],
+                'emailAddsAddress' => $check['emailAddsAddress'],
+                'allTold' => false,
+            ]);
         }
 
         $key = $request->headers->get('Idempotency-Key');

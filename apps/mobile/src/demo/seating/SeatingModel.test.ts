@@ -3009,3 +3009,37 @@ describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', (
     expect(assistantFor(null)).toBeNull();
   });
 });
+
+describe('on its side with the keys up, Name stays put and Colour scrolls (sc-189648, #190126)', () => {
+  const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+  const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+  const seating = join(__dirname, '..', '..', 'components', 'seating');
+  const sidePanel = readFileSync(join(seating, 'SeatingSidePanel.tsx'), 'utf8');
+
+  it('keeps Name under the same side scroll whether or not the dock is visible', () => {
+    expect(tablet).toMatch(/<SeatingSidePanel[\s\S]*?\{panelBody\}\s*<\/SeatingSidePanel>/);
+    expect(tablet).toContain(
+      "const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;",
+    );
+    expect(sidePanel).toMatch(
+      /<ScrollView\s+ref=\{sideScroll\}\s+style=\{docked \? styles\.pinned : styles\.grow\}[\s\S]*?>\s*\{children\}\s*<\/ScrollView>/,
+    );
+  });
+
+  it('puts Colour and the buttons in the docked layout only while the keys cover the panel', () => {
+    expect(panel).toContain('{!docked && <SectionColour m={m} go={go} />}');
+    expect(tablet).toMatch(
+      /dock=\{\s*docks\s*\?[\s\S]*?colourField: <SectionColour m=\{m\} go=\{go\} \/>/,
+    );
+    expect(sidePanel).toMatch(
+      /\{docked && \(\s*<>\s*<ScrollView\s+style=\{styles\.colourScroll\}[^>]*>\s*\{dock\.colourField\}\s*<\/ScrollView>/,
+    );
+    expect(sidePanel).toContain('style={[styles.dock, { marginBottom: dock.keyboardCover }]}');
+  });
+
+  it('lets the pinned block give way and scroll before Colour or the dock do', () => {
+    expect(sidePanel).toContain('pinned: { flexGrow: 0, flexShrink: 1 },');
+    expect(sidePanel).toContain('colourScroll: { flex: 1, minHeight: tokens.sizeHit * 2 },');
+    expect(sidePanel).toContain('scrollEnabled={!docked || nameOverflow > 1}');
+  });
+});

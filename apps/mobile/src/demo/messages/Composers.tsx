@@ -2,6 +2,8 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -137,21 +139,28 @@ export function ToHead({
 }) {
   const lines = reachLines(draft);
   const instead = matchesNobody(draft) ? null : lines.instead;
-  const chip = locked ? followChip(draft) : draftChip(draft);
+  const toWord = (
+    <View style={styles.toWord}>
+      <Text size={14} weight="semibold" style={styles.secondary}>
+        {W.to}
+      </Text>
+    </View>
+  );
+
+  // A follow-up goes by email and chooses no channel, so its head is To alone, as the product's (sc-129290).
+  if (locked)
+    return (
+      <View style={styles.headRow}>
+        {toWord}
+        <ToChip ref={toRef} text={followChip(draft)} toWord={W.to} />
+      </View>
+    );
 
   return (
     <View style={styles.head}>
       <View style={styles.headRow}>
-        <View style={styles.toWord}>
-          <Text size={14} weight="semibold" style={styles.secondary}>
-            {W.to}
-          </Text>
-        </View>
-        {locked ? (
-          <ToChip ref={toRef} text={chip} toWord={W.to} />
-        ) : (
-          <ToChip ref={toRef} text={chip} toWord={W.to} onPress={onTo} open={picking} />
-        )}
+        {toWord}
+        <ToChip ref={toRef} text={draftChip(draft)} toWord={W.to} onPress={onTo} open={picking} />
         {matchesNobody(draft) && (
           <View style={styles.nobody} testID="messages.nobody">
             <Glyph name="info" size={15} ink={INK2} weight={2.2} />
@@ -474,21 +483,8 @@ function TokenField({
   );
 }
 
-/** Under a guest's conversation: where the answer goes, how they are told and what that costs, then the field and Send. */
-export function AnswerBox({
-  name,
-  channel,
-  cost = null,
-  others = [],
-  value,
-  autoFocus = false,
-  reason = null,
-  fieldRef,
-  onChange,
-  onTellBy,
-  onSend,
-  notice = {},
-}: {
+/** What goes over the answer field: where the answer goes, how the guest is told and what that costs, or why not. */
+export type AnswerLinesProps = {
   name: string;
   channel: ChannelKey;
   /** sc-3976: the 24 hours closed over the line, a refusal in its place, a quiet-hours wait under the cost, and Ask an owner for the app's line. */
@@ -501,21 +497,22 @@ export function AnswerBox({
   };
   cost?: NoticeCost | null;
   others?: readonly ChannelKey[];
-  value: string;
-  autoFocus?: boolean;
-  reason?: string | null | undefined;
-  fieldRef?: RefObject<TextInputInstance | null>;
-  onChange: (text: string) => void;
   onTellBy?: (channel: ChannelKey) => void;
-  onSend: () => void;
-}) {
-  const closed = reason != null;
-  const on = !closed && value.trim() !== '';
-  const [focused, setFocused] = useState(false);
+};
 
+/** True where the transcript draws the answer's lines, so the answer box leaves them out (sc-190829). */
+export const AnswerLinesInStream = createContext(false);
+
+export function AnswerLines({
+  name,
+  channel,
+  cost = null,
+  others = [],
+  onTellBy,
+  notice = {},
+}: AnswerLinesProps) {
   return (
-    <View style={styles.answer}>
-      {closed && <WhyNot words={reason} />}
+    <>
       {notice.closed}
       {notice.refused ?? (
         <View style={styles.answerLine}>
@@ -589,6 +586,35 @@ export function AnswerBox({
           )}
         </View>
       )}
+    </>
+  );
+}
+
+/** Under a guest's conversation: the answer's lines, then the field and Send. */
+export function AnswerBox({
+  value,
+  autoFocus = false,
+  reason = null,
+  fieldRef,
+  onChange,
+  onSend,
+  ...lines
+}: AnswerLinesProps & {
+  value: string;
+  autoFocus?: boolean;
+  reason?: string | null | undefined;
+  fieldRef?: RefObject<TextInputInstance | null>;
+  onChange: (text: string) => void;
+  onSend: () => void;
+}) {
+  const closed = reason != null;
+  const on = !closed && value.trim() !== '';
+  const [focused, setFocused] = useState(false);
+  const inStream = useContext(AnswerLinesInStream);
+
+  return (
+    <View style={styles.answer}>
+      {closed ? <WhyNot words={reason} /> : inStream ? null : <AnswerLines {...lines} />}
       <View style={styles.answerRow}>
         <TextField
           ref={fieldRef}

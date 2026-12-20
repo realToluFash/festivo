@@ -17,13 +17,17 @@ export function forwarder(target, name) {
       (answer) => {
         answer.pause();
         let released = false;
-        const release = setTimeout(() => {
+        let closed = false;
+        const pass = () => {
+          if (closed) return;
           released = true;
           res.writeHead(answer.statusCode ?? 502, answer.headers);
           answer.pipe(res);
-        }, hold);
+        };
+        const release = typeof hold === 'number' ? setTimeout(pass, hold) : hold.then(pass);
         res.on('close', () => {
-          clearTimeout(release);
+          closed = true;
+          if (typeof hold === 'number') clearTimeout(release);
           if (!released) answer.destroy();
         });
       },

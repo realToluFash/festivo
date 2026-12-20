@@ -70,11 +70,18 @@ function api(answers: Record<string, Answer[]>): { sent: { path: string; body: u
   return { sent };
 }
 
-function open(answer: string, fromWhatsApp = false) {
+function open(answer: string, fromWhatsApp: 'invitation' | 'reminder' | null = null) {
+  const path = {
+    invitation: `/i/whatsapp/${TOKEN}`,
+    reminder: `/i/whatsapp/reminder/${TOKEN}`,
+  };
+
   return render(
     <RouterProvider
       router={createMemoryRouter(routes, {
-        initialEntries: [fromWhatsApp ? `/i/whatsapp/${TOKEN}` : `/i/${TOKEN}?answer=${answer}`],
+        initialEntries: [
+          fromWhatsApp == null ? `/i/${TOKEN}?answer=${answer}` : path[fromWhatsApp],
+        ],
       })}
     />,
   );
@@ -159,7 +166,7 @@ describe('an answer link from the invitation (sc-1291)', () => {
       '/api/guest-links/page': [{ status: 200, body: PAGE }],
       '/api/guest-links/reply': [{ status: 200, body: answered('coming') }],
     });
-    open('coming', true);
+    open('coming', 'invitation');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Carry on' }));
     fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
@@ -169,6 +176,27 @@ describe('an answer link from the invitation (sc-1291)', () => {
 
     expect(await screen.findByRole('heading', { name: `See you there, ${ADAEZE}.` })).toBeDefined();
     expect(sent.at(-1)?.body).toEqual({ token: TOKEN, answer: 'coming', whatsAppLink: true });
+  });
+
+  it('records the WhatsApp reminder link source only after Send my answer (sc-187551)', async () => {
+    const { sent } = api({
+      '/api/guest-links/page': [{ status: 200, body: PAGE }],
+      '/api/guest-links/reply': [{ status: 200, body: answered('coming') }],
+    });
+    open('coming', 'reminder');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Carry on' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
+    expect(sent.map(({ path }) => path)).toEqual(['/api/guest-links/page']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    expect(await screen.findByRole('heading', { name: `See you there, ${ADAEZE}.` })).toBeDefined();
+    expect(sent.at(-1)?.body).toEqual({
+      token: TOKEN,
+      answer: 'coming',
+      whatsAppReminderLink: true,
+    });
   });
 
   it('shows the answer already given, and its date, above a different one', async () => {

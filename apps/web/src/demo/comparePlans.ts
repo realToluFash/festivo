@@ -1,6 +1,11 @@
 import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
+import { formatLongDate } from '@soirely/domain';
+
+import { shortDate } from '../routes/app/settings/planAndBilling.ts';
+import { freeMoveDate } from '../routes/app/settings/planChange.ts';
+import { browserZone, renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, money } from './billing.ts';
-import { writtenTime, zoneName } from './clock.ts';
+import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
@@ -229,6 +234,10 @@ export const NEXT_MONTH = '2026-12-28';
 export const NEXT_YEAR = '2027-11-28';
 /** A period half run, so the move up's prorated amount is visibly a part of the difference. */
 export const MID_PERIOD = '2026-12-13';
+/** sc-193875's fixtures, read on 18 Dec 2026: a month ending this year, a year ending next. */
+export const FREE_TODAY = '2026-12-18';
+export const FREE_MONTH_END = '2026-12-31';
+export const FREE_YEAR_END = '2027-12-19';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The provider's preview of a switch to yearly today, as a sample: the year, less what is left of the month. */
@@ -271,22 +280,50 @@ export function moveDue(
   return { due: Math.round((difference * Math.min(days, length)) / length) / 100, days };
 }
 
-const RENEWS_AT = 'T09:14:00Z';
-/** Paddle refuses subscription item changes from 30 minutes before a renewal (sc-181853, Decided 16 Dec, renewal cutoff). */
-const CUTOFF_MS = 30 * 60 * 1000;
-/** The sample viewer's time zone. The product shows the viewer's own; the demo fixes one so every frame reads the same. */
-export const SAMPLE_ZONE = 'Europe/London';
+/** Whose clock a Solo or Agency move is dated by (sc-191451): the viewer's browser zone, UTC when the browser gives none, and the UTC time of day the period ends. */
+export interface MoveClock {
+  zone: string;
+  /** HH:MM in UTC. */
+  renewsAt: string;
+}
 
-export function cutoffText(renews: string, locale: string, timeZone: string = SAMPLE_ZONE): string {
-  const at = new Date(Date.parse(`${renews}${RENEWS_AT}`) - CUTOFF_MS);
-  const day = new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    timeZone,
-  }).format(at);
+const SAMPLE_RENEWS_AT = '09:14';
+const RENEWS_AT_SHAPE = /^([01]\d|2[0-3]):[0-5]\d$/u;
 
-  return `${day}, ${writtenTime(at, locale, timeZone)} ${zoneName(at, timeZone)}`;
+function knownZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `&zone=` stands in for the browser's zone (`none` for a browser that gives none), and `&renewal=HH:MM` moves the period's end within its day; with neither, the demo dates moves as the product does in this browser. */
+export function moveClockOf(zone: string | null, renewsAt: string | null): MoveClock {
+  return {
+    zone: zone === 'none' ? 'UTC' : zone != null && knownZone(zone) ? zone : browserZone(),
+    renewsAt: renewsAt != null && RENEWS_AT_SHAPE.test(renewsAt) ? renewsAt : SAMPLE_RENEWS_AT,
+  };
+}
+
+function renewalInstant(renews: string, clock: MoveClock): string {
+  return `${renews}T${clock.renewsAt}:00Z`;
+}
+
+/** The long date a Solo or Agency move lands, a next payment falls, in the viewer's zone. */
+export function moveDate(renews: string, locale: string, clock: MoveClock): string {
+  return formatLongDate(renewalInstant(renews, clock), locale, clock.zone);
+}
+
+/** Your plan's renewal date (sc-191502): the same instant as a move's, in the plan's short date and the viewer's zone. */
+export function renewsOn(renews: string, locale: string, clock: MoveClock): string {
+  return shortDate(renewalInstant(renews, clock), locale, clock.zone);
+}
+
+export function cutoffText(renews: string, locale: string, clock: MoveClock): string {
+  return renewalCutoffText(renewalInstant(renews, clock), locale, clock.zone);
 }
 
 /** A sample sales tax for the United States buyer, whose catalogue prices are before tax: Paddle's preview adds it by the billing address. */
@@ -340,6 +377,20 @@ export function termsChanged(seen: MoveTerms, fresh: MoveTerms): TermChange[] {
   return changes;
 }
 
+export function termText(
+  change: TermChange,
+  terms: MoveTerms,
+  locale: string,
+  clock: MoveClock,
+): string {
+  if (change === 'currency') return terms.currency;
+  if (change === 'next_date') return moveDate(terms.nextDate, locale, clock);
+  if (change === 'tax') return money(terms.tax, terms.currency, locale);
+  if (change === 'next_price') return money(terms.nextPrice, terms.currency, locale);
+
+  return money(terms.total, terms.currency, locale);
+}
+
 export function renewalAfter(iso: string, period: Period): string {
   const at = new Date(`${iso}T00:00:00Z`);
   if (period === 'year') at.setUTCFullYear(at.getUTCFullYear() + 1);
@@ -353,12 +404,28 @@ export function upgradeDue(plan: PlanTerms, currency: Currency): number {
 }
 
 export function houseDate(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${iso}T00:00:00Z`));
+  return new Intl.DateTimeFormat(locale, HOUSE_DATE).format(new Date(`${iso}T00:00:00Z`));
+}
+
+const HOUSE_DATE: Intl.DateTimeFormatOptions = {
+  weekday: 'long',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+};
+
+/** The date a move takes effect: Solo's in the viewer's zone (sc-191451), Free's with its year, and the house date otherwise. */
+export function movesOn(
+  from: PlanKey,
+  to: PlanKey,
+  ends: string,
+  locale: string,
+  clock: MoveClock,
+): string {
+  if (to === 'solo') return moveDate(ends, locale, clock);
+  if (to === 'free' && from !== 'free') return freeMoveDate(ends, locale, 'UTC');
+
+  return houseDate(ends, locale);
 }
 
 export const TALK_WINDOW_MS = DAY_MS;
@@ -686,17 +753,17 @@ export const COMPARE_WORDS = {
       `Pay ${price} at the payment provider’s checkout. Your plan starts when payment is confirmed.`,
     elsewhere: 'Moving between paid plans is not offered here yet.',
     moveUp: (plan: string) => `Move to ${plan}…`,
-    moveUpLine: 'Shows the amount due today before anything is charged.',
+    moveUpLine: 'See what is due today before you confirm.',
     otherMonthly:
       'Your plan is billed monthly, so this plan is offered monthly. Choose Monthly above.',
     otherYearly: 'Your plan is billed yearly, so this plan is offered yearly. Choose Yearly above.',
     askMove: (plan: string) => `Move to ${plan}?`,
     moveDays: (days: number, shown: string, plan: string) =>
-      `${days === 1 ? 'The difference for the 1 day left' : `The difference for the ${shown} days left`} of this period. ${plan} starts at once, with its limits and features.`,
+      `Price difference for the remaining ${days === 1 ? '1 day' : `${shown} days`} of this billing period. ${plan} starts immediately, with its limits and features.`,
     moveNext: (date: string, price: string) => `Next payment ${date}: ${price}.`,
     goMove: (plan: string) => `Move to ${plan}`,
     moveRefused: (plan: string) =>
-      `The payment provider refused the charge. Nothing was charged, and ${ORG} stays on ${plan}. Update the payment method, then move again.`,
+      `The payment provider refused the charge. Nothing was charged and ${ORG} stays on ${plan}. Update the payment method, then try again.`,
     previewing: 'Getting today’s amount from the payment provider…',
     dueToday: 'Due today',
     newPeriod: (date: string) =>
@@ -758,8 +825,9 @@ export const COMPARE_WORDS = {
     unconfirmed: (plan: string) =>
       `We could not confirm the exact amount due today. Nothing was charged and ${ORG} stays on ${plan}. Try again or close this window and switch later.`,
     kept: (plan: string) => `Staying on ${plan}.`,
-    downgraded: (plan: string) =>
-      `Nothing was deleted. Everything over ${plan}’s limits is kept and reads as it did.`,
+    downgraded: 'Nothing was deleted. Everything over Free’s limits is kept and reads as it did.',
+    downgradedPaid: (plan: string) =>
+      `Nothing was deleted. You can still view anything that exceeds the limits of ${plan}.`,
     yearly: (price: string, date: string) => `${price} a year, renews ${date}`,
     monthlyLine: (price: string, date: string) => `${price} a month, renews ${date}`,
   },
@@ -913,9 +981,9 @@ export const COMPARE_WORDS = {
     updateMethod: 'Mettre à jour le moyen de paiement',
     moving: (plan: string, date: string) => `Passage à ${plan} le ${date}.`,
     keepUntil: (plan: string, at: string) =>
-      `Pour garder le forfait ${plan}, faites-en la demande avant ${at}.`,
+      `Pour garder le forfait ${plan}, faites-en la demande avant le ${at}.`,
     keepUntilAsk: (plan: string, at: string) =>
-      `Si vous changez d’avis, vous pouvez demander à garder le forfait ${plan} avant ${at}.`,
+      `Si vous changez d’avis, vous pouvez demander à garder le forfait ${plan} avant le ${at}.`,
     renewingGoesAhead: (plan: string, date: string) =>
       `Votre renouvellement est en cours. Le passage au forfait ${plan} aura lieu le ${date}.`,
     keepLate: (plan: string, target: string, date: string) =>
@@ -948,8 +1016,10 @@ export const COMPARE_WORDS = {
     unconfirmed: (plan: string) =>
       `Nous n’avons pas pu confirmer le montant exact à payer aujourd’hui. Rien n’a été débité et ${ORG} conserve le forfait ${plan}. Réessayez ou fermez cette fenêtre pour changer de forfait plus tard.`,
     kept: (plan: string) => `Vous restez sur ${plan}.`,
-    downgraded: (plan: string) =>
-      `Rien n’a été supprimé. Tout ce qui dépasse les limites de ${plan} est gardé et se lit comme avant.`,
+    downgraded:
+      'Rien n’a été supprimé. Tout ce qui dépasse les limites du forfait Gratuit est conservé et reste consultable comme avant.',
+    downgradedPaid: (plan: string) =>
+      `Rien n’a été supprimé. Tout ce qui dépasse les limites du forfait ${plan} reste consultable.`,
     yearly: (price: string, date: string) => `${price} par an, renouvelé le ${date}`,
     monthlyLine: (price: string, date: string) => `${price} par mois, renouvelé le ${date}`,
   },

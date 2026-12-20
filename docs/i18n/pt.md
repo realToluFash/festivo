@@ -50,6 +50,15 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **SMS pendentes com ligações da equipa** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). «Há SMS pendentes com ligações da equipa.» abrange os SMS à espera, retidos ou em envio. A linha de cada pessoa indica o motivo e a hora.
+
+- **Lembretes de resposta por WhatsApp** (sc-187570, sc-181859). Na revisão do envio,
+  «Enviar também lembretes de resposta por WhatsApp». A estimativa menciona o WhatsApp mesmo
+  com a opção já selecionada. Em Mensagens automáticas, «Também por WhatsApp» usa a estimativa
+  comum «Cerca de … créditos». Durante o cálculo, usar `briefing.working`. Se a estimativa
+  estiver indisponível, indicar esse estado. Se for zero, omitir a estimativa. O aviso
+  `savedAsk_*` indica a data no fuso horário do evento e aplica-se a todos os canais.
+
 - **Resposta individual em Mensagens** (sc-188083, `web|mobile:eventMessages.onGuestPage`). A etiqueta por baixo da resposta é «Na página do convidado». Nas mensagens de grupo mantém-se «Na página de cada um».
 
 - **Avisos registados em A quem chegou** (sc-187811). O estado vazio abrange os avisos pessoais
@@ -1172,3 +1181,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Comparar planos** (sc-183694). Os nomes **Solo** e **Agency** mantêm a grafia. Em Comparar planos, use «lugar de equipa», como no glossário. A forma `many` leva «de» antes do nome.
 
 - **17 dez. 2026. Interrupção dos SMS numa resposta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). A linha de entrega diz «Enviou STOP por SMS». No editor de resposta, o aviso indica a data e a hora no fuso do evento e explica que enviar START permite voltar a receber SMS. Os comandos mantêm-se em maiúsculas.
+
+- **18 dez. 2026. Retomar a edição após o apagamento de dados** (sc-189520).
+  Apagam-se os dados de um acompanhante e o respetivo lugar continua a contar para o total.
+  As alterações pendentes continuam «no formulário» até clicar em «Guardar».

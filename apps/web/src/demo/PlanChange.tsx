@@ -15,11 +15,13 @@ import {
   type PlanKey,
   catalogueOf,
   cutoffText,
-  houseDate,
+  moveDate,
+  movesOn,
   renewalAfter,
+  renewsOn,
 } from './comparePlans.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
-import { A_WORDS, shortDate } from './planBillingA.ts';
+import { A_WORDS } from './planBillingA.ts';
 import { type Buying, type PlanChangeStart, startFor } from './planChange.ts';
 import { priceDiffers, tierOf, tieredCatalogue } from './priceTier.ts';
 
@@ -37,7 +39,7 @@ export function PlanChange({
   manages: boolean;
   tell: Tell;
 }) {
-  const { currency, buyer, country } = from;
+  const { currency, buyer, country, clock } = from;
   const w = A_WORDS[lang];
   const cw = CREDITS_WORDS[lang];
   const pw = COMPARE_WORDS[lang];
@@ -87,7 +89,7 @@ export function PlanChange({
   const planLine = (on: Period = period, until = renews) =>
     (on === 'year' ? w.yearly : w.monthly)(
       money(catalogue[onPlan ?? 'enterprise'].prices[currency][on], currency, locale),
-      shortDate(until, locale),
+      renewsOn(until, locale, clock),
     );
 
   useEffect(() => {
@@ -147,7 +149,7 @@ export function PlanChange({
       setPlan(to);
       setDowngraded(false);
       setSaid(
-        `${cw.yourPlan}: ${pw.names[to]}. ${(period === 'year' ? w.yearly : w.monthly)(money(tieredCatalogue(listed, country)[to].prices[currency][period], currency, locale), shortDate(renews, locale))}.`,
+        `${cw.yourPlan}: ${pw.names[to]}. ${(period === 'year' ? w.yearly : w.monthly)(money(tieredCatalogue(listed, country)[to].prices[currency][period], currency, locale), renewsOn(renews, locale, clock))}.`,
       );
       focusLater(() => planName.current);
     } else if (kind === 'yearly') {
@@ -156,7 +158,7 @@ export function PlanChange({
       focusLater(() => planName.current);
     } else {
       setScheduled(true);
-      setSaid(pw.moving(pw.names[to], houseDate(renews, locale)));
+      setSaid(pw.moving(pw.names[to], movesOn(current, to, renews, locale, clock)));
       focusLater(() => keepPlan.current);
     }
   };
@@ -219,7 +221,7 @@ export function PlanChange({
     setPlanPaidAt(null);
     setDowngraded(false);
     setSaid(
-      `${cw.yourPlan}: ${bought === 'enterprise' ? W.enterprise : pw.names[bought]}. ${(on === 'year' ? w.yearly : w.monthly)(money(catalogue[bought].prices[currency][on], currency, locale), shortDate(until, locale))}.`,
+      `${cw.yourPlan}: ${bought === 'enterprise' ? W.enterprise : pw.names[bought]}. ${(on === 'year' ? w.yearly : w.monthly)(money(catalogue[bought].prices[currency][on], currency, locale), renewsOn(until, locale, clock))}.`,
     );
     focusLater(() => changePlan.current);
   };
@@ -251,12 +253,12 @@ export function PlanChange({
     if (to === 'free') {
       setPlan('free');
       setPeriod('month');
-      setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded(pw.names.free)}`);
+      setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded}`);
     } else {
       setPlan(to);
       setToday(renews);
       setRenews(renewalAfter(renews, period));
-      setSaid(`${cw.yourPlan}: ${pw.names[to]}. ${pw.downgraded(pw.names[to])}`);
+      setSaid(`${cw.yourPlan}: ${pw.names[to]}. ${pw.downgradedPaid(pw.names[to])}`);
     }
     focusLater(() => changePlan.current);
   };
@@ -288,21 +290,30 @@ export function PlanChange({
           </div>
           {onPlan != null && <OnCard>{planLine()}</OnCard>}
           {downgraded && plan !== 'confirming' && (
-            <OnCard>{pw.downgraded(pw.names[current])}</OnCard>
+            <OnCard>
+              {current === 'free' ? pw.downgraded : pw.downgradedPaid(pw.names[current])}
+            </OnCard>
           )}
           {onPlan != null && scheduled && (
             <div className="bl-inset cp-plan-inset">
               <Glyph name="clock" size={18} weight={2.2} />
               <div className="bl-inset-words">
-                <p>{pw.moving(pw.names[to], houseDate(renews, locale))}</p>
+                <p>{pw.moving(pw.names[to], movesOn(current, to, renews, locale, clock))}</p>
                 {manages && to !== 'free' && !renewing && (
-                  <p>{pw.keepUntil(onName, cutoffText(renews, locale))}</p>
+                  <p>{pw.keepUntil(onName, cutoffText(renews, locale, clock))}</p>
                 )}
                 {manages && to !== 'free' && renewing && !keepRefused && !start.late && (
-                  <p>{pw.renewingGoesAhead(pw.names[to], houseDate(renews, locale))}</p>
+                  <p>
+                    {pw.renewingGoesAhead(
+                      pw.names[to],
+                      movesOn(current, to, renews, locale, clock),
+                    )}
+                  </p>
                 )}
                 {keepRefused && (
-                  <p role="alert">{pw.keepLate(onName, pw.names[to], houseDate(renews, locale))}</p>
+                  <p role="alert">
+                    {pw.keepLate(onName, pw.names[to], movesOn(current, to, renews, locale, clock))}
+                  </p>
                 )}
               </div>
               {manages && !keepRefused && (!renewing || start.late) && (
@@ -366,12 +377,12 @@ export function PlanChange({
           {start.selfServe && <p>{W.sandbox}</p>}
           {scheduled && to !== 'free' && !renewing && (
             <button type="button" className="desk-text" onClick={() => setRenewing(true)}>
-              {cutoffText(renews, locale)}: the renewal cutoff starts
+              {cutoffText(renews, locale, clock)}: the renewal cutoff starts
             </button>
           )}
           {scheduled && (
             <button type="button" className="desk-text" onClick={periodEnds}>
-              {longDate(renews, locale)} comes
+              {to === 'solo' ? moveDate(renews, locale, clock) : longDate(renews, locale)} comes
             </button>
           )}
           {(planWaiting || yearPaidAt != null) && (
@@ -436,6 +447,7 @@ export function PlanChange({
           lang={lang}
           locale={locale}
           ends={renews}
+          clock={clock}
           today={today}
           period={period}
           to={to}

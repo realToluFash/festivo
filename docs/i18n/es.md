@@ -50,6 +50,15 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **SMS pendientes con enlaces para el personal** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). «Hay SMS pendientes con enlaces para el personal.» abarca los SMS en espera, retenidos y en curso de envío. El estado de cada persona indica el motivo y la hora.
+
+- **Recordatorios de respuesta por WhatsApp** (sc-187570, sc-181859). En la revisión del envío,
+  «Enviar también recordatorios de respuesta por WhatsApp». La estimación menciona WhatsApp
+  aunque la casilla ya esté marcada. En Mensajes automáticos, «También por WhatsApp» comparte
+  la estimación «Aproximadamente … créditos». Durante el cálculo se usa `briefing.working`.
+  Si falta la estimación, se indica que no está disponible. Si es cero, se omite. El aviso
+  `savedAsk_*` indica la fecha en el huso horario del evento y se aplica a todos los canales.
+
 - **Respuesta individual en Mensajes** (sc-188083, `web|mobile:eventMessages.onGuestPage`). La etiqueta bajo la respuesta es «En la página del invitado». En los justificantes de grupo se usa «En su página».
 
 - **Avisos registrados en A quién ha llegado** (sc-187811). El estado vacío abarca los avisos
@@ -1141,3 +1150,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Comparar planes** (sc-183694). Los nombres **Solo** y **Agency** conservan su grafía. En Comparar planes, «plaza de equipo» sigue el glosario y la forma `many` lleva «de» ante el sustantivo.
 
 - **17 dic. 2026. Baja de SMS en una respuesta** (sc-173030, `web|mobile:eventMessages.textedStop|textedStopOn`). La línea de entrega dice «Envió STOP por SMS». En el editor, la fecha y la hora locales van entre paréntesis y el texto explica que enviar START permite volver a recibir SMS. Se mantienen las palabras clave en mayúsculas.
+
+- **18 dic. 2026. Recuperar una edición tras el borrado de datos** (sc-189520).
+  Se borran los datos de un acompañante y su plaza sigue contando en el total.
+  Si se conservan cambios pendientes, siguen «en el formulario» hasta pulsar «Guardar».

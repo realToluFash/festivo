@@ -18,7 +18,7 @@ import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/M
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { refusalWords, stoppedWhen, useMessagesStop } from '../../../messagesStopped.ts';
-import { ChangeSheetItem } from './ChangeNoticeItems.tsx';
+import { ChangeMessagePanel, ChangeSheetItem } from './ChangeNoticeItems.tsx';
 import { SendCredits, SendPills, SmsWait } from './MessagesChannels.tsx';
 import './tellGuests.css';
 
@@ -288,27 +288,29 @@ export function TellSheet({
           {shown == null ? (
             <span className="skeleton-bar mg-tell-shape is-line" aria-hidden="true" />
           ) : (
-            <SendCredits
-              check={shown}
-              notice
-              email={shown.toldByEmail > 0}
-              sms={shown.toldByTexts > 0}
-              whatsApp={shown.toldByWhatsApp > 0}
-              heldLine={
-                hold != null ? (
-                  <p className="mg-tell-hint">
-                    {t(`tellGuests.${hold.key}`, { count: hold.count })}
-                  </p>
-                ) : undefined
-              }
-              wait={
-                <SmsWait
-                  check={shown}
-                  sms={shown.toldByTexts > 0}
-                  whatsApp={shown.toldByWhatsApp > 0}
-                />
-              }
-            />
+            <>
+              <SendCredits
+                check={shown}
+                notice
+                email={shown.toldByEmail > 0}
+                sms={shown.toldByTexts > 0}
+                whatsApp={shown.toldByWhatsApp > 0}
+                heldLine={
+                  hold != null ? (
+                    <p className="mg-sms-wait mg-tell-wait is-held">
+                      <Glyph name="clock" size={15} weight={2.2} />
+                      {t(`tellGuests.${hold.key}`, { count: hold.count })}
+                    </p>
+                  ) : undefined
+                }
+              />
+              <SmsWait
+                check={shown}
+                notice
+                sms={shown.toldByTexts > 0}
+                whatsApp={shown.toldByWhatsApp > 0}
+              />
+            </>
           )}
           {figures === 'failed' && line == null && (
             <p className="mg-tell-hint is-wrong" role="alert">
@@ -339,7 +341,7 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
-function TellMessage({ figures }: { figures: Pick<UntoldChanges, 'items' | 'guests'> | null }) {
+function TellMessage({ figures }: { figures: Figures | null }) {
   const { t } = useTranslation();
 
   return (
@@ -351,6 +353,9 @@ function TellMessage({ figures }: { figures: Pick<UntoldChanges, 'items' | 'gues
         <ChangeMessageLines figures={figures} />
       )}
       <p className="mg-tell-hint">{t('tellGuests.eachLanguage')}</p>
+      {figures?.emailAddsAddress === true && (
+        <p className="mg-tell-hint">{t('tellGuests.emailAddsAddress')}</p>
+      )}
       {figures?.items.some(({ kind }) => kind === 'tables') === true && (
         <p className="mg-tell-hint">{t('tellGuests.ownTable')}</p>
       )}
@@ -362,23 +367,21 @@ function ChangeMessageLines({ figures }: { figures: Pick<UntoldChanges, 'items' 
   const { t } = useTranslation();
   const { parts, mixed } = tellSheetParts(figures);
 
-  return parts.map((part) =>
-    mixed ? (
-      <ChangeSheetItem
-        key={part.item}
-        heading={t(part.item)}
-        audience={
-          part.who == null
-            ? changeAudienceCountWords(part.count ?? null, t)
-            : t(part.who, { name: part.name })
-        }
-      >
-        <p className="mg-tell-box">{part.line}</p>
-      </ChangeSheetItem>
-    ) : (
-      <p key={part.item} className="mg-tell-box">
-        {part.line}
-      </p>
-    ),
-  );
+  if (!mixed) {
+    return parts.length > 0 && <ChangeMessagePanel lines={parts.map(({ line }) => line)} />;
+  }
+
+  return parts.map((part) => (
+    <ChangeSheetItem
+      key={part.item}
+      heading={t(part.item)}
+      audience={
+        part.who == null
+          ? changeAudienceCountWords(part.count ?? null, t)
+          : t(part.who, { name: part.name })
+      }
+    >
+      <ChangeMessagePanel lines={[part.line]} />
+    </ChangeSheetItem>
+  ));
 }

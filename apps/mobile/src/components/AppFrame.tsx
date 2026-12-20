@@ -58,7 +58,7 @@ import { type Currencies, freshWalk } from '../kit/createWalk.ts';
 import { phonePillAlone } from '../kit/frameBand.ts';
 import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
-import type { ConversationBadge } from './messages/useConversationBadge.ts';
+import type { ConversationBadge } from '../kit/conversationBadge.ts';
 import { type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
 import { AssistantBeside } from './assistant/AssistantFrame.tsx';
 import { AssistantButton, AssistantUnavailableLine } from './assistant/AssistantParts.tsx';
@@ -166,7 +166,14 @@ import {
 import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
-import { OfflineBand } from './OfflineBand.tsx';
+import { useOfflineBand } from './OfflineBand.tsx';
+import {
+  BandTopControls,
+  OfflineBandMeasure,
+  OfflineBandOverlay,
+  useOfflineScrollInset,
+} from './OfflineScrollHold.tsx';
+import { measureOfflineBand } from './measureOfflineBand.ts';
 import { sideInsets } from './bodyEdges.ts';
 import { LIST_EDGES, useSideFrame } from './listFrame.ts';
 import { type Stale } from '../offline.ts';
@@ -261,6 +268,8 @@ export interface InsideEvent {
   hidden?: readonly EventPlace[] | undefined;
   /** Nothing above the body: held from outside at a reading level, Overview's card heads the page, as the demo's `more-in` draws it (sc-71). */
   bare?: boolean | undefined;
+  /** On a phone the area's list runs under the floating bar and ends its own scroll clear of it, as the Messages demo does (sc-196444). */
+  underTabs?: boolean | undefined;
 }
 
 interface NavEntry {
@@ -321,11 +330,13 @@ export function AppFrame({
   listUnderTabs = false,
   switchedAt,
   offline = null,
+  anchorOfflineRows = false,
   children,
 }: {
   current: Destination;
   /** What the screen loaded, once Soirely stops answering (sc-22586). */
   offline?: Stale | null;
+  anchorOfflineRows?: boolean;
   /** A line under the title, in the header band, as Events' summary. */
   underTitle?: ReactNode;
   /** At the end of the title's row, as Members' Refreshing… (sc-27046). */
@@ -400,6 +411,7 @@ export function AppFrame({
   );
   const [choosing, setChoosing] = useState(false);
   const [bodyTop, setBodyTop] = useState(0);
+  const [bandMeasure] = useState(measureOfflineBand);
   const [creating, setCreating] = useState(false);
   const pill = useRef<ViewInstance>(null);
   const ownTitle = useRef<TextHandle>(null);
@@ -669,8 +681,26 @@ export function AppFrame({
   const ownTop = framed && top != null && standIn == null;
   // A body that draws its own top, as Today's cover, starts under the band, and the band under the status bar (sc-93).
   const bandOnTop = !framed && offline != null;
+  const stale = standIn == null ? offline : null;
+  const offlineBand = useOfflineBand(stale, inFront);
+  const bandExpected = stale != null;
+  const scrollInset = useOfflineScrollInset(anchorOfflineRows && offlineBand.drawn);
+  const inset = anchorOfflineRows ? scrollInset.inset : undefined;
+  const bandDrawn = inset == null ? offlineBand.drawn : inset > 0;
+  const bandLayout = useMemo(
+    () => ({
+      measure: bandMeasure,
+      expected: bandExpected,
+      drawn: bandDrawn,
+      ...(inset != null && { inset }),
+    }),
+    [bandMeasure, bandExpected, bandDrawn, inset],
+  );
   const underTabs =
-    floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
+    ((floatingTabs && listUnderTabs) || (eventTabs && inEvent?.underTabs === true)) &&
+    standIn == null
+      ? phoneTabBarClearance(insets.bottom)
+      : 0;
   // A top that stays sits outside any Screen, so it and the body under it clear the side bars here, as a Screen does for Events (sc-52423).
   const sides = ownTop && top === 'stays' ? sideInsets(kind, insets) : null;
   // A phone's header sits outside the body's Screen, so its back, pill and bell clear the side bars here, where Events' do (sc-54891).
@@ -720,6 +750,7 @@ export function AppFrame({
     kind,
     entries,
     inEvent: inEvent != null,
+    eventArea: inEvent?.area,
     bare: inEvent?.bare === true,
     title,
     titleRef: frameTitle,
@@ -794,9 +825,19 @@ export function AppFrame({
                       <ScreenTop {...header} stays />
                     </View>
                   )}
-                  <View style={bandOnTop && { paddingTop: insets.top }}>
-                    <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
-                  </View>
+                  {!anchorOfflineRows && (
+                    <View
+                      style={bandOnTop && { paddingTop: insets.top }}
+                      collapsable={false}
+                      onLayout={(event) =>
+                        bandMeasure.resize(
+                          event.nativeEvent.layout.height - (bandOnTop ? insets.top : 0),
+                        )
+                      }
+                    >
+                      {offlineBand.band}
+                    </View>
+                  )}
                   {inEvent != null &&
                     inEvent.bare !== true &&
                     !(kind === 'tabletPortrait' && framed && !ownTop) && (
@@ -808,12 +849,16 @@ export function AppFrame({
                     style={[
                       styles.body,
                       sides,
-                      (eventTabs || (floatingTabs && underTabs === 0)) && {
-                        paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
-                      },
+                      (eventTabs || floatingTabs) &&
+                        underTabs === 0 && {
+                          paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
+                        },
                     ]}
                     onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                   >
+                    {anchorOfflineRows && (
+                      <OfflineBandOverlay {...scrollInset}>{offlineBand.band}</OfflineBandOverlay>
+                    )}
                     <SafeAreaInsetsContext.Provider
                       value={bandOnTop ? { ...insets, top: 0 } : insets}
                     >
@@ -857,7 +902,11 @@ export function AppFrame({
                                                       value={sidebar && untitled && !bareList}
                                                     >
                                                       <PausedCard.Provider value={pausedCard}>
-                                                        {children}
+                                                        <OfflineBandMeasure.Provider
+                                                          value={bandLayout}
+                                                        >
+                                                          {children}
+                                                        </OfflineBandMeasure.Provider>
                                                       </PausedCard.Provider>
                                                     </BellInPane.Provider>
                                                   </UnderTabsProvider>
@@ -1067,6 +1116,7 @@ interface FrameHeaderProps {
   besideBack: BesideBackNode;
   entries: readonly NavEntry[];
   inEvent: boolean;
+  eventArea: EventPlace | undefined;
   title: string;
   titleRef: RefObject<TextHandle | null> | undefined;
   /** A tapped switch of organisation, which takes screen reader focus to the title. */
@@ -1109,10 +1159,12 @@ const ScrolledTop = createContext<FrameHeaderProps | null>(null);
 export function FrameTop({
   style,
   rowStyle,
+  holdTopControls = false,
 }: {
   style?: StyleProp<ViewStyle>;
   /** The title's row, as Settings' column draws it shorter. */
   rowStyle?: StyleProp<ViewStyle>;
+  holdTopControls?: boolean;
 }) {
   const top = useContext(ScrolledTop);
 
@@ -1121,7 +1173,7 @@ export function FrameTop({
   // The pill and the bell keep their own sizes; ScreenTop caps Back and what is under the title (sc-67338, sc-67471).
   return (
     <TitleCap.Provider value={null}>
-      <ScreenTop {...top} style={style} rowStyle={rowStyle} />
+      <ScreenTop {...top} style={style} rowStyle={rowStyle} holdTopControls={holdTopControls} />
     </TitleCap.Provider>
   );
 }
@@ -1209,10 +1261,12 @@ function ScreenTop({
   stays = false,
   style,
   rowStyle,
+  holdTopControls,
 }: FrameHeaderProps & {
   stays?: boolean;
   style?: StyleProp<ViewStyle>;
   rowStyle?: StyleProp<ViewStyle>;
+  holdTopControls?: boolean;
 }) {
   const { read } = useFocusOnAnswer<TextHandle>(switchAnswer, titleRef);
   const page = back != null && back.overTop !== true;
@@ -1312,13 +1366,14 @@ function ScreenTop({
     </View>
   );
 
+  const TopControlsRow = holdTopControls ? BandTopControls : View;
   if (kind === 'phone')
     return (
       <View style={[staysStyle, style]}>
-        <View style={styles.titleRow}>
+        <TopControlsRow style={styles.titleRow}>
           <View style={styles.fill}>{backView}</View>
           <BellButton />
-        </View>
+        </TopControlsRow>
         {!untitled && titleRow}
         {under}
       </View>
@@ -1326,7 +1381,12 @@ function ScreenTop({
 
   return (
     <View style={[staysStyle, style]}>
-      {kind === 'tabletPortrait' && backView}
+      {kind === 'tabletPortrait' &&
+        (holdTopControls && backView != null ? (
+          <BandTopControls>{backView}</BandTopControls>
+        ) : (
+          backView
+        ))}
       {!untitled && titleRow}
       {under}
     </View>
@@ -1338,6 +1398,7 @@ function FrameHeader({
   kind,
   entries,
   inEvent,
+  eventArea,
   bare,
   title,
   titleRef,
@@ -1464,7 +1525,12 @@ function FrameHeader({
   }
 
   const eventBackAndBell = (
-    <EventHeaderRow back={backHidden ? undefined : back} cap={cap} beside={besideBack} />
+    <EventHeaderRow
+      key={eventArea}
+      back={backHidden ? undefined : back}
+      cap={cap}
+      beside={besideBack}
+    />
   );
 
   // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the assistant's unavailable line under it, then the area pills, no organisation pill (sc-30413, sc-3983).

@@ -30,10 +30,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SheetDragGuardView, type SheetDragEvent } from '../../modules/sheet-drag-guard/index.ts';
 import {
   DIALOG_WIDTH,
   DOCKED_SHEET_WIDTH,
   LAYER_WIDTH,
+  SHEET_DRAG_SLOP,
+  SHEET_DRAG_STRIP,
   sheetDragCloses,
   sheetDragSpeed,
   sheetDragRises,
@@ -50,8 +53,8 @@ import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
-import { pickerTookBack } from './earlyBack.ts';
-import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
+import { pickerTookBack } from './listPickerBack.ts';
+import { putKeysAway, useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveFocusBack, moveKeysBack } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
@@ -59,10 +62,12 @@ import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 type SheetProps = {
   open: boolean;
-  /** System back and VoiceOver's escape; the sheet's own buttons close it themselves. */
   onClose: () => void;
+  onBack?: () => void;
   /** Given, a tap on the scrim closes the sheet, and a screen reader names it so. */
   scrimLabel?: string;
+  /** On Android, a scrim tap with the keys up puts away only the keys, as Back does (sc-194920). */
+  scrimKeysFirst?: boolean;
   /** While a request that closing would not stop runs, back, the escape and the scrim do nothing (sc-25667). */
   held?: boolean;
   /** Where screen reader focus goes back to once the sheet has gone. */
@@ -142,7 +147,9 @@ export function Sheet(props: SheetProps) {
 function SheetFrame({
   open,
   onClose,
+  onBack = onClose,
   scrimLabel,
+  scrimKeysFirst = false,
   held = false,
   opener,
   keysBack = false,
@@ -155,14 +162,18 @@ function SheetFrame({
   const close = held ? () => undefined : onClose;
   // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
   useOpenSheet(open, onClose, held);
-  const back = ({ timeStamp }: { timeStamp: number }) => {
-    if (!pickerTookBack(timeStamp)) close();
+  const back = () => {
+    if (!held && !pickerTookBack()) onBack();
   };
   const { kind, height } = useLayout();
   const insets = useSafeAreaInsets();
   const phone = kind === 'phone';
   const docks = docked && kind === 'tabletLandscape';
   const keysUp = useKeysUp();
+  const scrimTap = () => {
+    if (scrimKeysFirst && Platform.OS === 'android' && keysUp) putKeysAway();
+    else close();
+  };
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
   const keysTop = useKeyboardTopAhead();
   const keysCover = sheetKeysCover({ keysUp, windowHeight, keysTop });
@@ -180,21 +191,34 @@ function SheetFrame({
   );
   const drags = phone && scrimLabel != null;
   const [stripHeld, setStripHeld] = useState(false);
+  const [scrolledAway, setScrolledAway] = useState(false);
   const drag = useSheetDrag({
     shift,
     fade,
     reduced,
     held,
     keysCover,
-    onClose,
+    onClose: () => {
+      if (Platform.OS === 'android' && keysUp) putKeysAway();
+      onClose();
+    },
     holdStrip: setStripHeld,
   });
+  const recordScroll = useCallback(
+    (away: boolean) => {
+      drag.scrolledAway(away);
+      setScrolledAway(away);
+    },
+    [drag],
+  );
+  const Guard = Platform.OS === 'android' && drags ? SheetDragGuardView : null;
   const fingers = useRef(0);
   const { shown, gone } = useWindowTurn(useModalOpen(present));
   const unnamed = useUnnamedWindow(
     Platform.OS === 'android' && headingTakesFocus && shown,
     onScreen,
   );
+  const content = <Revealed.Provider value={!unnamed}>{children}</Revealed.Provider>;
   if (!shown && (onScreen || laidOut)) {
     setOnScreen(false);
     setLaidOut(false);
@@ -258,7 +282,7 @@ function SheetFrame({
           {scrimLabel != null && (
             <Pressable
               style={StyleSheet.absoluteFill}
-              onPress={close}
+              onPress={scrimTap}
               disabled={held}
               accessibilityRole="button"
               accessibilityLabel={scrimLabel}
@@ -283,13 +307,26 @@ function SheetFrame({
             importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
             onAccessibilityEscape={close}
             onLayout={drag.onLayout}
-            {...(drags ? drag.handlers : {})}
+            {...(drags && Guard == null ? drag.handlers : {})}
             testID={testID}
           >
             <Drags.Provider value={drags}>
               <StripHeld.Provider value={drags && stripHeld}>
-                <ScrolledAway.Provider value={drag.scrolledAway}>
-                  <Revealed.Provider value={!unnamed}>{children}</Revealed.Provider>
+                <ScrolledAway.Provider value={recordScroll}>
+                  {Guard == null ? (
+                    content
+                  ) : (
+                    <Guard
+                      style={styles.dragGuard}
+                      stripHeight={open && !scrolledAway ? SHEET_DRAG_STRIP : 0}
+                      touchSlop={SHEET_DRAG_SLOP}
+                      onSheetDrag={({ nativeEvent }) => {
+                        if (open) drag.nativeDrag(nativeEvent);
+                      }}
+                    >
+                      {content}
+                    </Guard>
+                  )}
                 </ScrolledAway.Provider>
               </StripHeld.Provider>
             </Drags.Provider>
@@ -421,16 +458,30 @@ function sheetDrag(first: SheetDragNow) {
       glide(fade, 1, tokens.motionBase / 2).start();
     });
   };
+  const move = (dy: number) => now.shift.setValue(Math.max(0, dy));
+  const release = (dy: number, vy: number) => {
+    if (
+      sheetDragCloses({ dy, vy, height: frame.height, keysCover: now.keysCover, held: now.held })
+    ) {
+      now.onClose();
+    } else {
+      back();
+    }
+  };
   let rose = false;
   const rises = ({ pageX, pageY }: { pageX: number; pageY: number }) =>
     touch != null &&
     !touch.dragging &&
     sheetDragRises({ dx: pageX - touch.x0, dy: pageY - touch.y0 });
-  // Claimed once the drag is the sheet's, so the content under the strip does not also act on it. A finger that landed in the strip and rose is claimed too: the content's scroll was held when it landed, so it never scrolls, and its release would read the drag as a tap on empty space and close the keys (sc-138190). On Android that claim leaves the native scroll free; iOS ignores the flag.
+  const dragsDown = ({ pageX, pageY }: { pageX: number; pageY: number }) =>
+    touch != null &&
+    (touch.dragging ||
+      sheetDragStarts({ from: touch.from, dx: pageX - touch.x0, dy: pageY - touch.y0 }));
+  // Responder capture runs before onTouchMove can mark the first downward move as a drag (sc-195433).
   const { panHandlers } = PanResponder.create({
     onMoveShouldSetPanResponderCapture: ({ nativeEvent }) =>
-      touch?.dragging === true || rose || rises(nativeEvent),
-    onShouldBlockNativeResponder: () => touch?.dragging === true,
+      dragsDown(nativeEvent) || rose || rises(nativeEvent),
+    onShouldBlockNativeResponder: ({ nativeEvent }) => dragsDown(nativeEvent),
     onPanResponderTerminationRequest: () => false,
   });
 
@@ -456,7 +507,7 @@ function sheetDrag(first: SheetDragNow) {
       },
       onTouchMove: ({ nativeEvent }: GestureResponderEvent) => {
         if (touch == null) return;
-        const { pageX, pageY, timestamp } = nativeEvent;
+        const { pageY, timestamp } = nativeEvent;
         const dy = pageY - touch.y0;
         if (rises(nativeEvent)) {
           rose = true;
@@ -464,25 +515,21 @@ function sheetDrag(first: SheetDragNow) {
           now.holdStrip(false);
           return;
         }
-        touch.dragging ||= sheetDragStarts({ from: touch.from, dx: pageX - touch.x0, dy });
+        touch.dragging = dragsDown(nativeEvent);
         if (!touch.dragging) return;
         touch.samples = [...touch.samples, { y: pageY, t: timestamp }];
-        now.shift.setValue(Math.max(0, dy));
+        move(dy);
       },
       onTouchEnd: ({ nativeEvent }: GestureResponderEvent) => {
         const ended = touch;
+        const dragged = dragsDown(nativeEvent);
         touch = null;
         now.holdStrip(false);
-        if (!ended?.dragging) return;
-        const closes = sheetDragCloses({
-          dy: nativeEvent.pageY - ended.y0,
-          vy: sheetDragSpeed(ended.samples, { y: nativeEvent.pageY, t: nativeEvent.timestamp }),
-          height: frame.height,
-          keysCover: now.keysCover,
-          held: now.held,
-        });
-        if (closes) now.onClose();
-        else back();
+        if (ended == null || !dragged) return;
+        release(
+          nativeEvent.pageY - ended.y0,
+          sheetDragSpeed(ended.samples, { y: nativeEvent.pageY, t: nativeEvent.timestamp }),
+        );
       },
       onTouchCancel: () => {
         const cancelled = touch;
@@ -490,6 +537,18 @@ function sheetDrag(first: SheetDragNow) {
         now.holdStrip(false);
         if (cancelled?.dragging) back();
       },
+    },
+    nativeDrag: (event: SheetDragEvent) => {
+      switch (event.phase) {
+        case 'move':
+          move(event.dy);
+          break;
+        case 'end':
+          release(event.dy, event.vy);
+          break;
+        case 'cancel':
+          back();
+      }
     },
     onLayout: (event: LayoutChangeEvent) => {
       const { y, height } = event.nativeEvent.layout;
@@ -597,7 +656,8 @@ const StripHeld = createContext(false);
 
 const ScrolledAway = createContext<(scrolled: boolean) => void>(() => undefined);
 
-/** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
+/** The JS drag path pauses scrolling through StripHeld. Native Android uses SheetDragGuardView to intercept the strip gesture (sc-195433).
+ * With `holdsHeading`, the fixed grabber strip scrolls the content back to its top before it can drag the sheet (sc-95217). */
 export function SheetScrollView({
   holdsHeading = false,
   reveal = null,
@@ -705,6 +765,7 @@ export const SHEET_GRABBER_STRIP = tokens.spaceSm * 2 + GRABBER_HEIGHT;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  dragGuard: { flexShrink: 1 },
   // Above everything else in the window, so Android, which orders a window's texts top to bottom, takes it first.
   windowName: { position: 'absolute', top: -1, left: 0, width: 1, height: 1, opacity: 0 },
   scrim: { flex: 1 },

@@ -20,6 +20,7 @@ export const NOTICE_STATES = [
   { key: 'noticeBouncing', name: 'Refused: address bouncing, none left' },
   { key: 'noticeSpam', name: 'Refused: reported as spam' },
   { key: 'noticeUnsubscribed', name: 'Refused: unsubscribed' },
+  { key: 'noticeUnsubscribedSms', name: 'Refused: unsubscribed, SMS can tell them' },
   { key: 'noticeWindowClosed', name: 'The 24 hours ran out while writing' },
   { key: 'noticeWindowRefused', name: 'The 24 hours ran out, then refused' },
   { key: 'noticeQuiet', name: 'Quiet hours: the notice waits' },
@@ -33,6 +34,14 @@ export const NOTICE_STATES = [
   { key: 'severalSenders', name: 'Two senders Change guest can move' },
   { key: 'severalSendersNoAddresses', name: 'Two senders, without guests.manage' },
   { key: 'severalSendersAlike', name: 'Two alike senders, without guests.manage' },
+  {
+    key: 'severalSendersTimed',
+    name: 'Email and SMS senders, neither timed, without guests.manage',
+  },
+  {
+    key: 'severalSendersAlikeUntimed',
+    name: 'Two alike SMS senders, one with no time, without guests.manage',
+  },
   { key: 'longNames', name: 'A long name and address, with French actions' },
   { key: 'readOnly', name: 'Read-only member' },
   { key: 'noChannel', name: 'A guest no channel can tell' },
@@ -41,6 +50,7 @@ export const NOTICE_STATES = [
   { key: 'unnamedGuest', name: 'A guest with no name' },
   { key: 'unnamedNoChannel', name: 'A guest with no name no channel can tell' },
   { key: 'unnamedRefused', name: 'Refused: a guest with no name' },
+  { key: 'noticeChecking', name: 'Unsubscribed, before the check answers' },
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number]['key'];
@@ -106,6 +116,8 @@ export interface NoticeCase {
   noChannel?: boolean;
   /** The answer already on their page, with its page line: no time for Not seen yet. */
   answered?: { seen?: string };
+  /** The send check has not answered yet: no channel is named until it does (QA #194570). */
+  checking?: boolean;
   /** The header's actions in French, the longest of the four locales (QA #184371). */
   frenchActions?: boolean;
 }
@@ -115,15 +127,22 @@ export function movesSenders(kase: NoticeCase | null | undefined): kase is Notic
   return kase?.shared != null || (kase?.senders?.length ?? 0) > 1;
 }
 
+/** The number Change guest moves, under Who is this?; none without guests.manage (#193541). */
+export function movedNumberOf(kase: NoticeCase | null | undefined): string | undefined {
+  return addressesHidden(kase) ? undefined : kase?.shared?.number;
+}
+
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const ZONE = 'Europe/London';
 export const QUIET_UNTIL = '09:00';
 export const SHARED_NUMBER = '+44 7700 900412';
+export const KWAME_ADDRESS = 'kwame.mensah@gmail.com';
 export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
 export const LONG_NAME = 'Marie-Christine Delacroix-Beaumont de Saint-Exupéry';
 export const LONG_ADDRESS = 'marie-christine.delacroix-beaumont@cabinet-saintexupery-avocats.fr';
 export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
 export const ALIKE_TEXT = 'Sorry, writing from my work email. Can my brother bring his son too?';
+export const SMS_TEXT = 'Running ten minutes late. Could you keep two seats near the back?';
 const HAND_BY = 'Folake Adeyemi';
 
 const LANGUAGES: Partial<Record<GuestId, string>> = {
@@ -139,6 +158,14 @@ const KWAME_WHATSAPP: Partial<SampleGuest> = {
   row: 'Sun',
   toldBy: 'whatsApp',
   canAlso: ['email', 'sms'],
+};
+
+/** qa2's Wale (#192472): unsubscribed by email, with a number that never texted STOP. */
+const KWAME_EMAIL: Partial<SampleGuest> = {
+  where: 'email',
+  contact: KWAME_ADDRESS,
+  toldBy: 'email',
+  canAlso: ['sms'],
 };
 
 const LUCIA_YESTERDAY: Partial<SampleGuest> = {
@@ -178,6 +205,13 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { id: 'ines', blocks: { email: 'spam' }, parking: 'spam', typed: true };
     case 'noticeUnsubscribed':
       return { id: 'ines', blocks: { email: 'unsubscribed' }, typed: true };
+    case 'noticeUnsubscribedSms':
+      return {
+        id: 'kwame',
+        turn: KWAME_EMAIL,
+        blocks: { email: 'unsubscribed' },
+        typed: true,
+      };
     case 'noticeWindowClosed':
       return { id: 'lucia', turn: LUCIA_YESTERDAY, windowClosed: true, typed: true };
     case 'noticeWindowRefused':
@@ -269,6 +303,38 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         noAddresses: true,
       };
+    case 'severalSendersTimed':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'day', day: NW.today },
+          { kind: 'byHand', by: HAND_BY },
+          { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+          { kind: 'later', text: SMS_TEXT, at: '09:14', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand', last: '08:52' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2, last: '09:14' },
+        ],
+        noAddresses: true,
+      };
+    case 'severalSendersAlikeUntimed':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'day', day: NW.today },
+          { kind: 'later', text: SMS_TEXT, at: '09:14', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'sms', why: 'shared', count: 2, last: '09:14' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
+        ],
+        noAddresses: true,
+      };
     case 'longNames':
       return {
         id: 'kwame',
@@ -303,16 +369,28 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         turn: {
           name: NW.unnamedGuest,
           initials: '',
-          contact: '+57 310 555 0142 · valentina.r@gmail.com',
+          contact: 'valentina.r@gmail.com',
           canAlso: ['email'],
         },
         blocks: { whatsApp: 'notAgreed' },
         typed: true,
       };
+    case 'noticeChecking':
+      return {
+        id: 'kwame',
+        turn: KWAME_EMAIL,
+        blocks: { email: 'unsubscribed' },
+        typed: true,
+        checking: true,
+      };
     default:
       return null;
   }
 }
+
+/** The demo's send check answers the composer's channel first, then the channels it could offer instead (dev3, #194600). */
+export const CHECK_ANSWERS_MS = 2500;
+export const OTHERS_ANSWER_MS = 5000;
 
 export interface Reader {
   name: string;
@@ -342,6 +420,8 @@ export function readerOf(state: string | null): Reader | undefined {
       return { name: 'Kofi Mensah', initials: 'KM', role: 'Read-only' };
     case 'severalSendersNoAddresses':
     case 'severalSendersAlike':
+    case 'severalSendersTimed':
+    case 'severalSendersAlikeUntimed':
       return { name: 'Tunde Bakare', initials: 'TB', role: 'Messages' };
     default:
       return undefined;

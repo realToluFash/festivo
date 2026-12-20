@@ -23,7 +23,7 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     expect(block(card, 'SeatBar')).toMatch(
       /t\('seatAssist\.bar', \{ count: assistant\.seats\.people \}\)/u,
     );
-    expect(block(card, 'SeatBar')).toMatch(/onPress=\{assistant\.seats\.review\}/u);
+    expect(block(card, 'SeatBar')).toMatch(/onReview=\{assistant\.seats\.review\}/u);
   });
 
   it('floats the bar above Seating’s own bar and the tab bar, and leaves the room it measures at the foot', () => {
@@ -31,7 +31,7 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
       /<SeatBar\s+bottom=\{\s*phoneTabBarClearance\(insets\.bottom\) \+\s*tokens\.spaceSm \+\s*\(bar == null \? 0/u,
     );
     expect(seating).toMatch(
-      /\{seatBar\.room > 0 && <View style=\{\{ height: seatBar\.room \}\} \/>\}/u,
+      /\{!barInPage && seatBar\.room > 0 && <View style=\{\{ height: seatBar\.room \}\} \/>\}/u,
     );
     expect(seating).toMatch(/measured=\{seatBar\.measured\}/u);
     expect(tablet).toMatch(
@@ -39,20 +39,40 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     );
     expect(tablet).toMatch(/paddingBottom: UPRIGHT_PANEL_END \+ barRoom/u);
     expect(tablet).toMatch(/measured=\{seatBar\.measured\}/u);
-    expect(block(card, 'SeatBar')).toMatch(
-      /onLayout=\{\(e\) => measured\(Math\.ceil\(e\.nativeEvent\.layout\.height\)\)\}/u,
-    );
   });
 
   it('insets the closed Assistant bar by 20 points on each side on a phone', () => {
-    const phoneBar = /<SeatBar\b[\s\S]*?\/>/u.exec(seating)?.[0];
+    const phoneBar = /<SeatBar\s+bottom=[\s\S]*?\/>/u.exec(seating)?.[0];
     expect(phoneBar).toContain('side={tokens.spaceXxl}');
   });
 
-  it('opens the sheet on Review and scrolls it to the card', () => {
+  it('shows the large-text phone bar in the scroll view after the refresh status and before the seating body', () => {
+    expect(seating).toContain("const barInPage = kind === 'phone' && grown;");
+    expect(seating).toContain('const grown = useAccessibilitySizes();');
+    expect(seating).toMatch(
+      /\{event\.name\}[\s\S]*?\{refreshStatus\}\s*\{barInPage && <SeatBar inPage \/>\}\s*\{switched\}\s*\{body\}[\s\S]*?<\/Screen>/u,
+    );
+    expect(seating).toMatch(/\{!barInPage && \(\s*<SeatBar\s+bottom=/u);
+  });
+
+  it('opens the sheet at the latest proposal’s card foot and clears Review after one attempt', () => {
     expect(state).toMatch(/review: \(\) => \{\s*setToCard\(true\);\s*setOpen\(true\);/u);
-    expect(block(parts, 'AssistantBody')).toMatch(
-      /if \(!toCard\) return undefined;[\s\S]*?scrollToEnd\(\{ animated: false \}\)/u,
+    const body = block(parts, 'AssistantBody');
+    expect(body).toContain('const reviewedCard = toCard ? latestSeatCard(turns) : null;');
+    expect(body).toContain('proposalRef={turn.seats === reviewedCard ? proposal : undefined}');
+    expect(block(parts, 'TurnView')).toMatch(/<SeatCardView\s+ref=\{proposalRef\}/u);
+    expect(block(card, 'SeatCardView')).toMatch(
+      /<View\s+ref=\{ref\}\s+collapsable=\{false\}\s+style=\{styles\.card\}[\s\S]*?testID="seat\.card"/u,
+    );
+    expect(body).toMatch(
+      /if \(scroller == null \|\| content == null \|\| card == null \|\| inSight\.current === 0\) \{\s*atCard\(\);\s*return;/u,
+    );
+    expect(body).toMatch(
+      /card\.measureLayout\(\s*content,\s*\(_x, y, _width, height\) => \{\s*if \(scroll\.current === scroller && proposal\.current === card\) \{\s*scroller\.scrollTo\(\{\s*y: bottomScrollOffset\(y \+ height, inSight\.current\),\s*animated: false,?\s*\}\);\s*\}\s*atCard\(\);\s*\},\s*atCard,/u,
+    );
+    expect(body).not.toContain('scrollToEnd({ animated: false })');
+    expect(body).toMatch(
+      /if \(!toCard\) return undefined;\s*const later = setTimeout\(\(\) => scrollToProposal\(\), FOCUS_AFTER_MS\);\s*return \(\) => clearTimeout\(later\);\s*\}, \[toCard\]\);/u,
     );
   });
 

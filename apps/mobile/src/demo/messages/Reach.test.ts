@@ -179,7 +179,7 @@ describe('told in person', () => {
     expect(view.head).toBe('Marked as told · 1');
     expect(view.groups[0]?.people[0]?.lines.at(-1)).toEqual({
       mark: 'delivered',
-      word: 'Marked as told by Folake Adeyemi at 09:44',
+      word: 'Marked as told by Folake Adeyemi · 09:44',
     });
     expect(view.groups[0]?.people[0]?.fixes).toEqual(['Undo']);
     expect(view.resend).toBe(10);
@@ -243,7 +243,7 @@ describe('the filter', () => {
     const m = startOf('filtered', false);
     expect(reachViewOf(run(m, { type: 'filter', filter: 'told' }), 'parking')).toMatchObject({
       head: 'Marked as told · 0',
-      empty: 'Nobody is marked as told yet.',
+      empty: 'No notices recorded yet.',
     });
     expect(
       reachViewOf(run(m, ...told(...ELEVEN), { type: 'filter', filter: 'notReached' }), 'parking'),
@@ -251,7 +251,7 @@ describe('the filter', () => {
     expect(EMPTY_LINE).toEqual({
       notReached: 'Nobody is left to reach.',
       reached: 'Nobody has been reached yet.',
-      told: 'Nobody is marked as told yet.',
+      told: 'No notices recorded yet.',
     });
   });
 

@@ -57,7 +57,7 @@ export function ReachMark({ mark, held, side }: { mark: MarkKey; held: boolean; 
   return <DeliveryMark mark={mark} side={side} />;
 }
 
-export function ReachLineRow({ line }: { line: WhoReachLine }) {
+export function ReachLineRow({ line }: { line: Omit<WhoReachLine, 'channel'> }) {
   const reason = line.details.length > 0 ? line.details.join(' · ') : null;
 
   return (
@@ -445,7 +445,6 @@ function Person({
           {person.told != null && (
             <ReachLineRow
               line={{
-                channel: 'email',
                 mark: 'delivered',
                 held: false,
                 word: t('eventMessages.who.markedToldLine', {
@@ -457,13 +456,20 @@ function Person({
             />
           )}
           {person.pageSeenAt !== undefined && (
-            <Text size={13} wholeLines={1.4}>
-              {person.pageSeenAt === null
-                ? t('eventMessages.pageNotSeen')
-                : t('eventMessages.pageSeenAt', {
-                    time: formatEventClock(person.pageSeenAt, timeZone, currentLocale()),
-                  })}
-            </Text>
+            <ReachLineRow
+              line={{
+                mark: person.pageSeenAt === null ? 'none' : 'delivered',
+                held: false,
+                word: t('guestList.conversationTheirPage'),
+                details: [
+                  person.pageSeenAt === null
+                    ? t('eventMessages.pageNotSeen')
+                    : t('eventMessages.pageSeenAt', {
+                        time: formatEventClock(person.pageSeenAt, timeZone, currentLocale()),
+                      }),
+                ],
+              }}
+            />
           )}
         </View>
         {person.updated.length > 0 && <UpdatedLine person={person} />}
@@ -552,6 +558,7 @@ function GroupHead({ word, count }: { word: string; count: number }) {
 export function WhoReached({
   view,
   noRecipientsLeft,
+  sending = false,
   head,
   headRef,
   filterRef,
@@ -572,6 +579,8 @@ export function WhoReached({
 }: {
   view: WhoView;
   noRecipientsLeft: boolean;
+  /** While the message reads as Sending…, the heading says so far. */
+  sending?: boolean;
   head: ReactNode;
   headRef: Ref<TextHandle>;
   filterRef: Ref<ViewInstance>;
@@ -594,7 +603,10 @@ export function WhoReached({
   const { t } = useTranslation();
   const title = noRecipientsLeft
     ? t('eventMessages.noRecipientsLeft')
-    : t('eventMessages.reached', { count: view.reached, total: view.of });
+    : t(sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', {
+        count: view.reached,
+        total: view.of,
+      });
   const line = sumLine(t, view, currentLocale());
   const listHead = showHead(t, view, currentLocale());
   const empty = view.sections.length === 0 ? EMPTY_SHOW[view.show] : undefined;

@@ -1,3 +1,4 @@
+import { asksBeforeLeaving as asksAboutDraft } from '../../kit/enquiryDraft.ts';
 import { phoneFields } from '@soirely/domain';
 
 import { type Enquiry, NOW, PEOPLE, type Person } from './EnquiriesModel.ts';
@@ -33,6 +34,8 @@ export const NEW_STATES = [
   'member',
   'saving',
   'keyboardSe',
+  'leaving',
+  'countryOnly',
 ] as const;
 export type NewState = (typeof NEW_STATES)[number];
 
@@ -76,6 +79,8 @@ export interface NewStart {
   saving: boolean;
   /** iPhone SE with the keys up: the first field takes focus as the form opens. */
   keys: boolean;
+  /** Leave without saving? already open over what was typed (sc-194703). */
+  leaving: boolean;
 }
 
 export function newStartOf(state: NewState): NewStart {
@@ -92,6 +97,7 @@ export function newStartOf(state: NewState): NewStart {
     offline: false,
     saving: false,
     keys: state === 'keyboardSe',
+    leaving: false,
   };
   const refused = (typed: Partial<EnquiryTyped>, field: FormField): NewStart => ({
     ...start,
@@ -138,9 +144,17 @@ export function newStartOf(state: NewState): NewStart {
       return { ...start, typed: ama, offline: true };
     case 'saving':
       return { ...start, typed: ama, saving: true };
+    case 'leaving':
+      return { ...start, typed: { ...ama, country: 'NG', number: '0803 123 4567' }, leaving: true };
+    case 'countryOnly':
+      return { ...start, typed: { ...blank, country: 'NG' } };
     default:
       return start;
   }
+}
+
+export function asksBeforeLeaving(typed: EnquiryTyped, editing: Enquiry | null): boolean {
+  return asksAboutDraft({ ...typed, clientName: typed.name, phone: typed.number }, editing != null);
 }
 
 /** The enquiry's own values as Edit opens them; its notes stay in Notes. */

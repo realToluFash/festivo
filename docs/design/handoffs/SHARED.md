@@ -88,10 +88,13 @@ building anything.**
 
 ## Step two: build the missing screens
 
-**Every new board goes in one artifact, Soirely — Redesign 3:
-https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB**, one page per epic. Add your boards to your own epic's page, and add that page first when
-the epic has none. The owner set one artifact for every epic on 30 Oct 2026, and the
-work has been in this one since 8 Dec 2026.
+**Every new board goes in [Soirely — Redesign 4](https://claude.ai/artifact/JgN5ZJqGmvp7rEw9Mxfqn8)**, one page per epic. Add your boards to your epic's page, creating the
+page if the epic has none. The owner approved this publishing destination on 19 Dec 2026.
+
+[Soirely — Redesign 3](https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB) is closed to
+new boards because its canvas reached the 512-file limit. Keep existing links to boards
+there. Publish revisions in Redesign 4 and link the revised boards in the story's Design
+section.
 
 The one before it, "Soirely Settings · Summary first"
 (https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW), took new boards from 22 Nov 2026 and is

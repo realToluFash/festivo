@@ -13,8 +13,8 @@ import { Ask } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { money } from './planAndBilling.ts';
-import { changeLines, longDay, planName } from './planChange.ts';
-import { isRenewalConflict, renewalCutoffText } from './renewal.ts';
+import { changeLines, longDay, planChangeDate, planName } from './planChange.ts';
+import { browserZone, isRenewalConflict, renewalCutoffText } from './renewal.ts';
 import './comparePlans.css';
 
 interface Organisation {
@@ -213,6 +213,7 @@ export function YearlyAsk({
 export function DowngradeAsk({
   organisation,
   comparison,
+  current,
   target,
   cancels,
   ends,
@@ -223,6 +224,7 @@ export function DowngradeAsk({
 }: {
   organisation: Organisation;
   comparison: PlanComparison | 'failed' | null;
+  current: Plan;
   target: Plan;
   cancels: boolean;
   ends: string;
@@ -237,7 +239,9 @@ export function DowngradeAsk({
   const [failed, setFailed] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const ready = comparison != null && comparison !== 'failed';
-  const current: Plan = ready ? comparison.current : 'enterprise';
+  const locale = dateLocale();
+  const timeZone = browserZone();
+  const date = planChangeDate(target, ends, locale, timeZone);
   const title = cancels
     ? t('planAndBilling.compare.askCancel', { plan: planName(current, t) })
     : t('planAndBilling.compare.askDowngrade', { plan: planName(target, t) });
@@ -252,7 +256,7 @@ export function DowngradeAsk({
             : t('planAndBilling.compare.downgradeLate', {
                 organisation: organisation.name,
                 plan: planName(current, t),
-                date: longDay(ends, dateLocale()),
+                date,
               })
         }
         told
@@ -289,7 +293,7 @@ export function DowngradeAsk({
         organisation: organisation.name,
         current: planName(current, t),
         target: planName(target, t),
-        date: longDay(ends, dateLocale()),
+        date,
       })}
       keep={t('planAndBilling.compare.keep', { plan: planName(current, t) })}
       go={verb}
@@ -312,7 +316,7 @@ export function DowngradeAsk({
           <p>
             {t('planAndBilling.compare.keepUntilAsk', {
               plan: planName(current, t),
-              at: renewalCutoffText(ends, dateLocale()),
+              at: renewalCutoffText(ends, locale, timeZone),
             })}
           </p>
         )}

@@ -45,6 +45,7 @@ import {
   offerCostOf,
   remindersFigure,
   remindersTextsOffer,
+  remindersWhatsAppOffer,
 } from './makeLiveOffer.ts';
 import { RemindersTick } from './RemindersTick.tsx';
 import { inPlace } from './openInPlace.ts';
@@ -89,6 +90,8 @@ interface Offering {
   stopRefusals: number;
   /** Also send Reminders to answer by SMS (sc-163997). */
   ticked: boolean;
+  /** Also send Reminders to answer by WhatsApp (sc-181859). */
+  whatsAppTicked: boolean;
 }
 
 /** The offer's place taken by why nothing can be sent: nobody a channel reaches, a role that no longer sends, or an event the member no longer sees. */
@@ -194,6 +197,7 @@ export function useMakeLive({
           failed: false,
           stopRefusals: 0,
           ticked: false,
+          whatsAppTicked: false,
         });
       }
       return;
@@ -270,6 +274,8 @@ export function useMakeLive({
       offer.check.rates,
       offer.ticked &&
         remindersTextsOffer(offer.check, offerCostOf(offer.check).kind !== 'none') != null,
+      offer.whatsAppTicked &&
+        remindersWhatsAppOffer(offer.check, offerCostOf(offer.check).kind !== 'none')?.on === false,
     );
 
     if (stopped) {
@@ -325,6 +331,9 @@ export function useMakeLive({
           onSend={() => asking.kind === 'offer' && void send(asking)}
           onTick={(ticked) =>
             asking.kind === 'offer' && !asking.sending && setAsking({ ...asking, ticked })
+          }
+          onWhatsAppTick={(whatsAppTicked) =>
+            asking.kind === 'offer' && !asking.sending && setAsking({ ...asking, whatsAppTicked })
           }
           onClose={() => {
             if (asking.kind === 'offer' && asking.sending) return;
@@ -419,6 +428,7 @@ function InvitationOffer({
   timeZone,
   onSend,
   onTick,
+  onWhatsAppTick,
   onClose,
 }: {
   asking: Offering | Stopped;
@@ -426,6 +436,7 @@ function InvitationOffer({
   timeZone: string;
   onSend: () => void;
   onTick: (ticked: boolean) => void;
+  onWhatsAppTick: (ticked: boolean) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -458,6 +469,7 @@ function InvitationOffer({
   const cost = offerCostOf(asking.check);
   const reminders = remindersFigure(asking.check, cost.kind !== 'none');
   const offer = remindersTextsOffer(asking.check, cost.kind !== 'none');
+  const whatsAppOffer = remindersWhatsAppOffer(asking.check, cost.kind !== 'none');
 
   return (
     <Ask
@@ -518,6 +530,15 @@ function InvitationOffer({
               ticked={asking.ticked}
               onTick={onTick}
               disabled={asking.sending}
+            />
+          )}
+          {whatsAppOffer?.on === false && (
+            <RemindersTick
+              offer={whatsAppOffer}
+              ticked={asking.whatsAppTicked}
+              onTick={onWhatsAppTick}
+              disabled={asking.sending}
+              channel="whatsapp"
             />
           )}
         </div>

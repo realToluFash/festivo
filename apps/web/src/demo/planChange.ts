@@ -6,7 +6,11 @@ import {
   ENTERPRISE_METER,
   MID_PERIOD,
   FREE_METER,
+  FREE_MONTH_END,
+  FREE_TODAY,
+  FREE_YEAR_END,
   type Meter,
+  type MoveClock,
   NEXT_MONTH,
   NEXT_YEAR,
   type PaidKey,
@@ -43,6 +47,7 @@ export const PLAN_CHANGE_STATES = [
   'buy_checkout',
   'buy_confirming',
   'on_solo',
+  'on_solo_yearly',
   'compare_solo',
   'compare_solo_before_move',
   'compare_elsewhere',
@@ -50,6 +55,7 @@ export const PLAN_CHANGE_STATES = [
   'compare_lookup_failed',
   'buy_elsewhere',
   'on_agency',
+  'on_agency_yearly',
   'compare_agency',
   'compare_agency_before_move',
   'move_up_ask',
@@ -71,6 +77,24 @@ export const PLAN_CHANGE_STATES = [
   'cancel_late',
   'free_downgrade_late',
   'moved_down',
+  'free_cancel_solo',
+  'free_cancel_solo_yearly',
+  'free_cancel_agency',
+  'free_cancel_agency_yearly',
+  'free_downgrade_solo',
+  'free_downgrade_solo_yearly',
+  'free_downgrade_agency',
+  'free_downgrade_agency_yearly',
+  'free_scheduled_solo',
+  'free_scheduled_solo_yearly',
+  'free_scheduled_agency',
+  'free_scheduled_agency_yearly',
+  'free_cancel_enterprise',
+  'free_cancel_enterprise_yearly',
+  'free_downgrade_enterprise',
+  'free_downgrade_enterprise_yearly',
+  'free_scheduled_enterprise',
+  'free_scheduled_enterprise_yearly',
 ] as const satisfies readonly BillingState[];
 
 export type PlanChangeState = (typeof PLAN_CHANGE_STATES)[number];
@@ -87,6 +111,8 @@ export interface PlanChangeStart {
   country: string;
   /** The country Compare plans' picker shows when it opens, where the buyer browsed another. */
   shown: string | null;
+  /** The viewer's zone and the period end's time of day, which date a move between Solo and Agency (sc-191451). */
+  clock: MoveClock;
 }
 
 export type Plan = 'free' | 'confirming' | PaidKey;
@@ -185,12 +211,26 @@ function startOf(state: PlanChangeState, now: number): Start {
     to: 'solo',
   };
   const agencyYearly: Start = { ...onAgency, period: 'year', renews: NEXT_YEAR };
+  /** sc-193875's fixtures: Solo, Agency or Enterprise, read on 18 Dec 2026, its period ending 31 Dec 2026 or, yearly, 19 Dec 2027. */
+  const toFree = (on: Start, period: Period): Start => ({
+    ...on,
+    period,
+    renews: period === 'year' ? FREE_YEAR_END : FREE_MONTH_END,
+    today: FREE_TODAY,
+    to: 'free',
+  });
+  const freeSolo = toFree(onSolo, 'month');
+  const freeSoloYearly = toFree(onSolo, 'year');
+  const freeAgency = toFree(onAgency, 'month');
+  const freeAgencyYearly = toFree(onAgency, 'year');
   const onEnterprise: Start = {
     ...selfServe,
     plan: 'enterprise',
     renews: PERIOD_END,
     meter: ENTERPRISE_METER,
   };
+  const freeEnterprise = toFree(onEnterprise, 'month');
+  const freeEnterpriseYearly = toFree(onEnterprise, 'year');
 
   switch (state) {
     case 'compare':
@@ -239,6 +279,8 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...base, plan: 'confirming', paidAgo: 4000, buying: buyingSolo };
     case 'on_solo':
       return onSolo;
+    case 'on_solo_yearly':
+      return { ...onSolo, period: 'year', renews: NEXT_YEAR };
     case 'compare_solo':
       return { ...soloMid, compare: true };
     case 'compare_solo_before_move':
@@ -267,6 +309,8 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...soloMid, plan: 'agency' };
     case 'on_agency':
       return onAgency;
+    case 'on_agency_yearly':
+      return agencyYearly;
     case 'compare_agency':
       return { ...onAgency, compare: true };
     case 'compare_agency_before_move':
@@ -316,6 +360,42 @@ function startOf(state: PlanChangeState, now: number): Start {
         today: MID_PERIOD,
         renews: renewalAfter(MID_PERIOD, 'month'),
       };
+    case 'free_cancel_solo':
+      return { ...freeSolo, ask: 'cancel' };
+    case 'free_cancel_solo_yearly':
+      return { ...freeSoloYearly, ask: 'cancel' };
+    case 'free_cancel_agency':
+      return { ...freeAgency, ask: 'cancel' };
+    case 'free_cancel_agency_yearly':
+      return { ...freeAgencyYearly, ask: 'cancel' };
+    case 'free_downgrade_solo':
+      return { ...freeSolo, compare: true, ask: 'downgrade' };
+    case 'free_downgrade_solo_yearly':
+      return { ...freeSoloYearly, compare: true, ask: 'downgrade' };
+    case 'free_downgrade_agency':
+      return { ...freeAgency, compare: true, ask: 'downgrade' };
+    case 'free_downgrade_agency_yearly':
+      return { ...freeAgencyYearly, compare: true, ask: 'downgrade' };
+    case 'free_scheduled_solo':
+      return { ...freeSolo, scheduled: true };
+    case 'free_scheduled_solo_yearly':
+      return { ...freeSoloYearly, scheduled: true };
+    case 'free_scheduled_agency':
+      return { ...freeAgency, scheduled: true };
+    case 'free_scheduled_agency_yearly':
+      return { ...freeAgencyYearly, scheduled: true };
+    case 'free_cancel_enterprise':
+      return { ...freeEnterprise, ask: 'cancel' };
+    case 'free_cancel_enterprise_yearly':
+      return { ...freeEnterpriseYearly, ask: 'cancel' };
+    case 'free_downgrade_enterprise':
+      return { ...freeEnterprise, compare: true, ask: 'downgrade' };
+    case 'free_downgrade_enterprise_yearly':
+      return { ...freeEnterpriseYearly, compare: true, ask: 'downgrade' };
+    case 'free_scheduled_enterprise':
+      return { ...freeEnterprise, scheduled: true };
+    case 'free_scheduled_enterprise_yearly':
+      return { ...freeEnterpriseYearly, scheduled: true };
     case 'compare_elsewhere':
       return { ...base, compare: true, browsed: 'GB' };
     case 'compare_lookup':

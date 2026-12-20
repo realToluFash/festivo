@@ -67,7 +67,7 @@ import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
 import { afterFailedRead, keepPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';
-import { useOffline, usePullToRefresh } from '../../offline.ts';
+import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
@@ -155,6 +155,7 @@ export function EventSeating({
   titleRef,
   opens,
   onOpened,
+  onOffline,
   refreshStatus,
   switched = null,
 }: {
@@ -164,6 +165,7 @@ export function EventSeating({
   titleRef: RefObject<TextHandle | null>;
   opens: SeatingOpens | null;
   onOpened: () => void;
+  onOffline: (offline: ScreenOffline) => void;
   refreshStatus?: ReactNode;
   /** Now working in ‹name›. under the title, once a link from another organisation moved the account here (sc-133431). */
   switched?: ReactNode;
@@ -173,6 +175,7 @@ export function EventSeating({
   const grown = useAccessibilitySizes();
   const manages = event.permissions.includes('seating.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const writeVersion = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [start] = useState(() => seatingOpening(opens, manages));
   const [{ picked, panel }, setPick] = useState<SeatingPick>({
@@ -194,6 +197,7 @@ export function EventSeating({
   const printOpener = useRef<ViewInstance>(null);
   const [printing, setPrinting] = useState(false);
   const organisation = useSignedIn().organisation;
+  const barInPage = kind === 'phone' && grown;
   const seatBar = useSeatBarRoom();
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
@@ -203,6 +207,7 @@ export function EventSeating({
     focusTitle: () => undefined,
   });
   const pull = usePullToRefresh(refreshing, stale?.retry ?? freshen);
+  useHandOffline(onOffline, { stale, refreshing });
   const offline = stale != null;
   const editable = manages && !offline;
   const asOf = useOfflineAsOf(stale?.at ?? null);
@@ -221,17 +226,19 @@ export function EventSeating({
 
   useEffect(() => {
     let live = true;
+    const version = writeVersion.current;
+    const isCurrent = () => live && version === writeVersion.current;
 
     watch(
       Promise.all([api.seating(event.id), api.seatingNumbers(event.id).catch(() => null)]),
     ).then(
       ([seating, numbers]) => {
-        if (!live) return;
+        if (!isCurrent()) return;
         keepPlan(event.id, { seating, numbers });
         setLoad({ kind: 'loaded', seating, numbers });
       },
       (error: unknown) => {
-        if (!live) return;
+        if (!isCurrent()) return;
         const kept = afterFailedRead(error, event.id);
 
         if (kept != null) keep(kept.at);
@@ -257,9 +264,13 @@ export function EventSeating({
 
   /** The write's own plan shows at once; the summary's figures are the API's, read again. */
   const adopt = (seating: Seating) => {
+    const version = ++writeVersion.current;
     setLoad((was) => (was.kind === 'loaded' ? { ...was, seating } : was));
     api.seatingNumbers(event.id).then(
-      (numbers) => setLoad((was) => (was.kind === 'loaded' ? { ...was, numbers } : was)),
+      (numbers) => {
+        if (version !== writeVersion.current) return;
+        setLoad((was) => (was.kind === 'loaded' ? { ...was, numbers } : was));
+      },
       () => undefined,
     );
   };
@@ -1073,6 +1084,7 @@ export function EventSeating({
             </Text>
           </View>
           {refreshStatus}
+          {barInPage && <SeatBar inPage />}
           {switched}
           {body}
           {bar != null && (
@@ -1080,7 +1092,7 @@ export function EventSeating({
               style={[styles.barSpace, { height: Math.max(BAR_SPACE, barHeight + tokens.spaceSm) }]}
             />
           )}
-          {seatBar.room > 0 && <View style={{ height: seatBar.room }} />}
+          {!barInPage && seatBar.room > 0 && <View style={{ height: seatBar.room }} />}
         </Screen>
         <OverTabs>
           {bar != null && (
@@ -1096,15 +1108,17 @@ export function EventSeating({
               {barInside}
             </View>
           )}
-          <SeatBar
-            bottom={
-              phoneTabBarClearance(insets.bottom) +
-              tokens.spaceSm +
-              (bar == null ? 0 : Math.max(BAR_SPACE, barHeight + tokens.spaceSm))
-            }
-            side={tokens.spaceXxl}
-            measured={seatBar.measured}
-          />
+          {!barInPage && (
+            <SeatBar
+              bottom={
+                phoneTabBarClearance(insets.bottom) +
+                tokens.spaceSm +
+                (bar == null ? 0 : Math.max(BAR_SPACE, barHeight + tokens.spaceSm))
+              }
+              side={tokens.spaceXxl}
+              measured={seatBar.measured}
+            />
+          )}
         </OverTabs>
         {sheetsWith(NO_ROOM_RINGS)}
         {printSheet}

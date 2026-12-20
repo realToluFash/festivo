@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
+import { ReachProvider, reachBack } from '../bandHolds/Reach.tsx';
 import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
 import { EnquiriesWayIn } from '../../components/EnquiriesWayIn.tsx';
 import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
@@ -27,6 +28,7 @@ import { EventLinkPage } from './EventLinkPage.tsx';
 import { eventStateBeside, listStateOf } from './EventsModel.ts';
 import { AT_READ, refusedStartOf } from './DeleteRefusal.ts';
 import { autoStateOf } from '../messages/AutomaticModel.ts';
+import { CopyCut, copyCutOf } from '../messages/CopyCut.ts';
 import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
@@ -68,6 +70,7 @@ export function EventsShell({
 }) {
   const layout = layoutOf(useLayout().kind);
   const insets = useSafeAreaInsets();
+  const back = reachBack(useLocalSearchParams<{ reach?: string }>().reach);
   const [told, setTold] = useState(start);
   const tell = useCallback<Tell>((words) => setTold(words), []);
 
@@ -80,12 +83,12 @@ export function EventsShell({
   const toSettings = useCallback(() => router.push(settingsHref('owner', null)), []);
   const onTab = useCallback(
     (tab: Tab) => {
-      if (tab === 'Today') router.replace('/demo/today');
+      if (tab === 'Today') router.replace(`/demo/today${back}` as Href);
       else if (tab === 'Settings') toSettings();
       else if (tab === 'Events') backToEvents();
       else router.replace('/demo/calendar');
     },
-    [toSettings],
+    [toSettings, back],
   );
   const shell = useMemo<Shell>(
     () => ({
@@ -107,7 +110,7 @@ export function EventsShell({
     <ShellContext.Provider value={shell}>
       <OrgSwitcherProvider state={switcherStateOf(switcher)} place={place} tell={tell}>
         <View style={styles.fill}>
-          {children}
+          <ReachProvider>{children}</ReachProvider>
           {told != null && (
             <PageToast
               words={told}
@@ -211,6 +214,7 @@ export function EventRoute() {
     refreshing?: string;
     bell?: string;
     auto?: string;
+    copy?: string;
   }>();
   const linksTo = params.area === 'messages' ? 'messages' : null;
   const link = linksTo == null ? linkStateOf(params.link) : areaLinkStateOf(params.link);
@@ -302,7 +306,9 @@ export function EventRoute() {
 
   // Messages heads with Assistant beside its bell, closed, as the app's event top bar has it since sc-3983 (sc-182578, #185139).
   return area === 'messages' ? (
-    <AssistantProvider start={startOf('titleMessages')}>{page}</AssistantProvider>
+    <CopyCut.Provider value={copyCutOf(params.copy)}>
+      <AssistantProvider start={startOf('titleMessages')}>{page}</AssistantProvider>
+    </CopyCut.Provider>
   ) : (
     page
   );

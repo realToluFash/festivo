@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { type Entry, sample } from './roster.ts';
+import { briefingRosterStart } from './briefing.ts';
+import { type Entry, rosterStart, sample } from './roster.ts';
 import { ISSUE_MS } from './staffLink.ts';
 import {
   SENT_MS,
@@ -16,6 +17,7 @@ import {
   owed,
   staffSmsOf,
   textSome,
+  textSummary,
   texting,
 } from './staffText.ts';
 
@@ -128,7 +130,11 @@ describe('texting staff links on the web roster (sc-77904)', () => {
     expect(said('Sending to 5 people.')).toBe(true);
     expect(within(table()).getAllByText('Sending text…')).toHaveLength(5);
     expect(screen.queryByRole('button', { name: /^Text links to/ })).toBeNull();
+    expect(screen.getByText(TW.pending)).toBeTruthy();
+    expect(screen.queryByText(TW.allSent)).toBeNull();
+    await wait(SENT_MS);
     expect(screen.getByText(TW.allSent)).toBeTruthy();
+    expect(screen.queryByText(TW.pending)).toBeNull();
   });
 
   it('says what waits for credits, with Add credits', async () => {
@@ -255,5 +261,49 @@ describe('the result after Text links to {n}', () => {
   it('counts in the locale’s plural forms', () => {
     expect(TW.smsWaits(1)).toBe('1 SMS message will wait for credits.');
     expect(TEXT_WORDS.fr.noMobile(0)).toBe('[0 n’a pas de numéro de portable.]');
+  });
+});
+
+describe('the roster summary at Text links to 0 (sc-194008)', () => {
+  const at = (state: string) => (briefingRosterStart(state) ?? rosterStart(state)).entries;
+  const summaryOf = (entries: Entry[]) =>
+    bulkCheck(entries, texting()).n > 0 ? 'bulk' : textSummary(entries);
+
+  it('says the links are pending while a roster text is sending, held or waiting', () => {
+    expect(summaryOf(at('bulkSending'))).toBe('pending');
+    expect(summaryOf(at('bulkHeld'))).toBe('pending');
+    expect(summaryOf(at('bulkQuiet'))).toBe('pending');
+    expect(summaryOf(at('bulkNone'))).toBe('allSent');
+  });
+
+  it('counts a Briefing text with the link, and not a resend to someone who has theirs', () => {
+    expect(summaryOf(at('briefingWaitingRowAllSent'))).toBe('pending');
+    expect(summaryOf(at('briefingResendWaits'))).toBe('allSent');
+  });
+
+  it('shows neither with a stopped number still owed, no numbers, or nobody', () => {
+    expect(summaryOf(at('stoppedOwed'))).toBeNull();
+    expect(summaryOf(at('noMobiles'))).toBeNull();
+    expect(summaryOf(at('smsEmpty'))).toBeNull();
+  });
+
+  it('counts only who can be texted now, with no texting line beside the button', async () => {
+    await open('pendingMixed');
+    expect(button('Text links to 1')).toBeTruthy();
+    expect(screen.queryByText(TW.pending)).toBeNull();
+    expect(screen.queryByText(TW.allSent)).toBeNull();
+  });
+
+  it('keeps the pending line on the roster while a Briefing text with the link waits', async () => {
+    await open('briefingWaitingRowAllSent');
+    expect(screen.queryByRole('button', { name: /^Text links to/ })).toBeNull();
+    expect(screen.getByText(TW.pending)).toBeTruthy();
+  });
+
+  it('shows neither line with staff.read alone', async () => {
+    await open('smsReadOnly');
+    expect(screen.queryByRole('button', { name: /^Text links to/ })).toBeNull();
+    expect(screen.queryByText(TW.pending)).toBeNull();
+    expect(screen.queryByText(TW.allSent)).toBeNull();
   });
 });

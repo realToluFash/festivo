@@ -118,6 +118,8 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
         cost: 'Up to about 124 credits if nobody answers.',
         missed: 'Without SMS, 1 guest with no email address will miss these reminders.',
       },
+      whatsAppReminders: null,
+      whatsAppTick: null,
     });
   });
 
@@ -329,5 +331,61 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
       if (key.endsWith('_one')) expect(IW, key).toHaveProperty(key.replace(/_one$/u, '_other'));
       if (key.endsWith('_other')) expect(IW, key).toHaveProperty(key.replace(/_other$/u, '_one'));
     }
+  });
+});
+
+describe('the check’s own WhatsApp checkbox for Reminders to answer (sc-181859)', () => {
+  const seeded = (state: string) => {
+    const seed = inviteSeedOf(state);
+    if (seed?.kind !== 'draft') throw new Error(`${state} is no draft`);
+    const out = inviteCheck(
+      { to: seed.to, ticks: seed.ticks ?? INVITE_TICKS, invite: seed.invite },
+      seed.balance ?? BALANCE,
+      GROUPS,
+    );
+    if (out.kind !== 'check') throw new Error(`${state} refused`);
+
+    return out;
+  };
+
+  it('shows both checkboxes with a mixed send, each with its own figure and its own guests with no email', () => {
+    const mixed = seeded('inviteCheckWhatsApp');
+
+    expect(mixed.tick?.label).toBe('Also send Reminders to answer by SMS');
+    expect(mixed.whatsAppTick).toEqual({
+      label: 'Also send Reminders to answer by WhatsApp',
+      cost: 'Up to about 20 credits for WhatsApp reminders.',
+      missed: 'Without WhatsApp, 1 guest with no usable email address will miss these reminders.',
+    });
+  });
+
+  it('counts an earlier send’s WhatsApp guests and a saved ask still due with this send’s, once a guest a day', () => {
+    const on = seeded('inviteCheckRemindersWhatsApp');
+    const figure = (text: string | null) => Number(/about (\d+)/u.exec(text ?? '')?.[1]);
+
+    // Dr Emeka Nwosu, invited by WhatsApp on 9 Oct and yet to reply, at GB's 5, and Nnamdi Uzor's saved ask on 4 Nov at NG's 2.
+    expect(figure(on.whatsAppReminders)).toBe(15 + 5 + 2);
+  });
+
+  it('shows WhatsApp’s alone with no SMS in the send', () => {
+    const only = seeded('inviteCheckWhatsAppOnly');
+
+    expect(only.tick).toBeNull();
+    expect(only.whatsAppTick?.label).toBe('Also send Reminders to answer by WhatsApp');
+  });
+
+  it('shows its line in place of its checkbox once WhatsApp is on, SMS’s checkbox unchanged', () => {
+    const on = seeded('inviteCheckRemindersWhatsApp');
+
+    expect(on.whatsAppTick).toBeNull();
+    expect(on.whatsAppReminders).toBe('Up to about 22 credits for WhatsApp reminders.');
+    expect(on.tick?.label).toBe('Also send Reminders to answer by SMS');
+    expect(seeded('inviteCheckRemindersBoth').tick).toBeNull();
+    expect(seeded('inviteCheckRemindersBoth').reminders).not.toBeNull();
+  });
+
+  it('has neither with nobody by WhatsApp in the send', () => {
+    expect(seeded('inviteCheck').whatsAppTick).toBeNull();
+    expect(seeded('inviteCheck').whatsAppReminders).toBeNull();
   });
 });

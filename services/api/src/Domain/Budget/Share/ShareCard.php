@@ -36,14 +36,12 @@ final readonly class ShareCard
         }
 
         $language = $link->getLanguage();
-        $title = Html\encode_special_characters($this->translator->trans('budget_share_card.title', ['event' => $link->getEvent()->getName()], 'messages', $language));
-        $description = Html\encode_special_characters($this->translator->trans('budget_share_card.description', [], 'messages', $language));
+        $title = $this->translator->trans('budget_share_card.title', ['event' => $link->getEvent()->getName()], 'messages', $language);
 
-        return Str\format(
-            '<title>%s</title><meta property="og:title" content="%s"><meta property="og:description" content="%s">',
-            $title,
-            $title,
-            $description,
-        );
+        return Str\join([
+            '<title>' . Html\encode_special_characters($title) . '</title>',
+            LinkHead::meta('og:title', $title),
+            LinkHead::meta('og:description', $this->translator->trans('budget_share_card.description', [], 'messages', $language)),
+        ], '');
     }
 }

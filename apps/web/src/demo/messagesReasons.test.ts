@@ -56,9 +56,7 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
     const { reach, line } = who(reasons);
 
     expect(reach.reached).toBe(133);
-    expect(line).toBe(
-      'Seen by 87 on their page · 2 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone',
-    );
+    expect(line).toBe('2 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone');
   });
 
   it('words each reason as sc-3942 does', () => {
@@ -204,7 +202,7 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
     ]);
     expect(sent.balance).toBe(1438);
     expect(who(sent).line).toBe(
-      'Seen by 87 on their page · 1 in progress · 1 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone',
+      '1 in progress · 1 bounced · 2 failed · 1 opted out · 2 skipped · 2 no email or phone',
     );
     expect(who(sent).waiting).toHaveLength(8);
     expect(resendOf(sent, 'parking', TICKS, GROUPS).waiting).toBe(8);

@@ -451,6 +451,8 @@ export const ASSISTANT_STATES = [
   'titleSeating',
   'titleBudget',
   'closedFr',
+  'closedOverview',
+  'closedOverviewFr',
   'promptFr',
   'knowsLongWord',
   'budget',
@@ -501,6 +503,8 @@ export interface Start {
   promptIn: 'en' | 'fr';
   /** sc-178918, #178945: the event's name in the knows line, where the demo shows one longer than the event's own. */
   eventName: string | null;
+  /** sc-3983, Clarified 18 Dec: a phone tab root's ‹ as the product has it today, Overview opening the same event's Overview; else the opener's (sc-190507). */
+  tabBack: 'opener' | 'overview';
 }
 
 const CLOSED: Start = {
@@ -522,6 +526,7 @@ const CLOSED: Start = {
   titleIn: 'en',
   promptIn: 'en',
   eventName: null,
+  tabBack: 'opener',
 };
 
 export function turnOf(question: string, reply: BudgetReply): Turn {
@@ -619,6 +624,10 @@ export function startOf(state: AssistantState): Start {
       return inBudget(LINES, null);
     case 'closedFr':
       return { ...CLOSED, titleIn: 'fr' };
+    case 'closedOverview':
+      return { ...CLOSED, tabBack: 'overview' };
+    case 'closedOverviewFr':
+      return { ...CLOSED, titleIn: 'fr', tabBack: 'overview' };
     case 'promptFr':
       return { ...open, promptIn: 'fr' };
     case 'knowsLongWord':

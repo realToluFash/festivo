@@ -137,7 +137,12 @@ import {
 } from './messagesTell.ts';
 import { TELL_ON_MESSAGES, isTellState } from './messagesTellStates.ts';
 import { MessagesPage } from './Messages.tsx';
-import { AUTO_DRAFTS, type AutoStateName, autoStateOf } from './automaticMessages.ts';
+import {
+  AUTO_DRAFTS,
+  AUTO_VIEW_ONLY,
+  type AutoStateName,
+  autoStateOf,
+} from './automaticMessages.ts';
 import { isHeldState } from './messagesHeld.ts';
 import { isCreditsWarningState } from './creditsWarning.ts';
 
@@ -145,7 +150,7 @@ import { isCreditsWarningState } from './creditsWarning.ts';
 function autoInboxState(auto: AutoStateName): string | null {
   if (AUTO_DRAFTS.includes(auto)) return 'closedDraft';
 
-  return auto === 'viewOnly' ? 'noManage' : null;
+  return AUTO_VIEW_ONLY.includes(auto) ? 'noManage' : null;
 }
 import { DOOR_EVENT_ID } from './doorCode.ts';
 import { repliesOpen } from './replyClose.ts';

@@ -9,6 +9,13 @@ export const AUTO_STATES = [
   'bycPaidOnEs',
   'bycPaidOnFr',
   'bycPaidOnPt',
+  'remindersPaidBothEs',
+  'remindersPaidBothFr',
+  'remindersPaidBothPt',
+  'remindersWhatsAppLoadingEs',
+  'remindersWhatsAppUnavailableEs',
+  'remindersFollowUpEs',
+  'remindersFollowUpViewOnlyEs',
   'alreadyGone',
   'alreadyGonePaid',
   'alreadyGoneRecovery',
@@ -28,6 +35,14 @@ export const AUTO_STATES = [
   'viewOnly',
   'remindersSmsOn',
   'remindersSmsNone',
+  'remindersWhatsAppOn',
+  'remindersPaidBoth',
+  'remindersWhatsAppNone',
+  'remindersWhatsAppLoading',
+  'remindersWhatsAppUnavailable',
+  'remindersWhatsAppUnavailableOn',
+  'remindersFollowUp',
+  'remindersFollowUpViewOnly',
 ] as const;
 
 export type AutoStateName = (typeof AUTO_STATES)[number];
@@ -65,6 +80,32 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   viewOnly: 'Without messages.manage: the switches show On or Off and cannot be pressed',
   remindersSmsOn: 'Reminders to answer also by SMS: its credits beside the switch',
   remindersSmsNone: 'Also by SMS with nothing to count: no figure, the switch still shows',
+  remindersWhatsAppOn:
+    'Reminders to answer also by WhatsApp: its spend beside the switch (sc-181859)',
+  remindersPaidBoth: 'Reminders to answer by SMS and by WhatsApp, each with its own figure',
+  remindersPaidBothEs:
+    'The same in Spanish: También por SMS, También por WhatsApp, Aproximadamente 256 créditos, and the footer at phone width',
+  remindersPaidBothFr:
+    'The same in French: Aussi par SMS, Aussi par WhatsApp, Environ 256 crédits, and the longest footer',
+  remindersPaidBothPt:
+    'The same in Portuguese: Também por SMS, Também por WhatsApp, Cerca de 256 créditos, and the footer',
+  remindersWhatsAppLoadingEs:
+    'WhatsApp’s figure loading, in Spanish: Calculando el coste… beside También por WhatsApp at phone width',
+  remindersWhatsAppUnavailableEs:
+    'WhatsApp’s figure not worked out, in Spanish: Estimación de créditos no disponible.',
+  remindersFollowUpEs:
+    'A saved ask still due, in Spanish: the dated notice, sábado, 5 de diciembre, at phone width',
+  remindersFollowUpViewOnlyEs:
+    'The same in Spanish, without messages.manage: También por WhatsApp read-only, at phone width',
+  remindersWhatsAppNone: 'Also by WhatsApp with nothing to count: the switch, no figure',
+  remindersWhatsAppLoading: 'WhatsApp’s figure loading: Also by WhatsApp cannot be turned on yet',
+  remindersWhatsAppUnavailable:
+    'WhatsApp’s figure not worked out: Also by WhatsApp cannot be turned on',
+  remindersWhatsAppUnavailableOn:
+    'WhatsApp on, its figure not worked out: it can still be turned off',
+  remindersFollowUp:
+    'Reminders to answer off, a saved ask still due: Also by WhatsApp stays, to withdraw it',
+  remindersFollowUpViewOnly: 'The same, without messages.manage: Also by WhatsApp read-only',
 };
 
 export function autoStateOf(raw: string | null | undefined): AutoStateName {
@@ -110,42 +151,67 @@ export type AutoState = {
   paid: boolean;
   /** Reminders to answer's own SMS setting, off by default: the invitation's checkbox, and the row's second switch (sc-163997). */
   remindersSms: boolean;
+  remindersWhatsApp: boolean;
+  /** WhatsApp's figure while it loads or cannot be worked out: switched off, it cannot be turned on; switched on, it can always be turned off. */
+  whatsAppFigure?: 'loading' | 'unavailable';
+  /** sc-1363's saved ask still due, which goes on its own date with Reminders to answer off: the WhatsApp switch stays so the host can withdraw it. */
+  savedAsk?: { day: string; guest: number };
   loading: boolean;
   confirm: AutoKey | null;
   said: string;
   /** Before you come's recovery texts and WhatsApps still waiting from Who it reached (sc-172092): Turn off counts and cancels them. */
   recovering?: number;
-  /** The paid-texts row in another locale, for its narrow layout (sc-183125): the rest of the card stays English. */
   lang?: PaidLang;
 };
 
 export type PaidLang = 'es' | 'fr' | 'pt';
 
-/** eventMessages.automatic's beforeTexts, credits and on/off, word for word from the app's catalogues. */
+/** eventMessages.automatic's beforeTexts, remindersTexts, credits and on/off, word for word from the app's catalogues; the WhatsApp switch and the footer in [l10n]'s settled words (#188510). */
 const PAID_WORDS: Record<
   PaidLang,
-  { name: string; one: string; other: string; on: string; off: string }
+  {
+    name: string;
+    sms: string;
+    whatsApp: string;
+    one: string;
+    other: string;
+    on: string;
+    off: string;
+    footer: string;
+  }
 > = {
   es: {
     name: 'Por SMS y WhatsApp',
+    sms: 'También por SMS',
+    whatsApp: 'También por WhatsApp',
     one: 'Aproximadamente {count} crédito',
     other: 'Aproximadamente {count} créditos',
     on: 'Activado',
     off: 'Desactivado',
+    footer:
+      'El envío automático depende de cómo se invitó a cada persona. Solo se usa SMS o WhatsApp si esa opción está activada para el mensaje. El correo electrónico puede servir de alternativa. En Todos los mensajes puede ver a quién llegó cada mensaje.',
   },
   fr: {
     name: 'Par SMS et WhatsApp',
+    sms: 'Aussi par SMS',
+    whatsApp: 'Aussi par WhatsApp',
     one: 'Environ {count} crédit',
     other: 'Environ {count} crédits',
     on: 'Activé',
     off: 'Désactivé',
+    footer:
+      'L’envoi automatique dépend de la façon dont chaque invité a été convié. Le SMS et WhatsApp ne sont utilisés que si l’option correspondante est activée pour le message. L’e-mail peut prendre le relais. Dans Tous les messages, vous pouvez voir qui a reçu chaque message.',
   },
   pt: {
     name: 'Por SMS e WhatsApp',
+    sms: 'Também por SMS',
+    whatsApp: 'Também por WhatsApp',
     one: 'Cerca de {count} crédito',
     other: 'Cerca de {count} créditos',
     on: 'Ativado',
     off: 'Desativado',
+    footer:
+      'O envio automático depende da forma como cada convidado recebeu o convite. Cada mensagem só segue por SMS ou WhatsApp se a opção correspondente estiver ativa. O e-mail pode servir de alternativa. Em Todas as mensagens, pode ver a quem chegou cada mensagem.',
   },
 };
 
@@ -164,7 +230,7 @@ export const AW = {
   heading: 'Automatic messages',
   draft: 'These are off while the event is a draft, and turn on when you publish it.',
   footer:
-    'Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.',
+    'Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.',
   reminders: 'Reminders to answer',
   before: 'Before you come',
   remindersWhen:
@@ -192,7 +258,9 @@ export const AW = {
   keepOn: 'Keep it on',
   paid: 'Also by SMS and WhatsApp',
   remindersPaid: 'Also by SMS',
+  remindersWhatsApp: 'Also by WhatsApp',
   tick: 'Also send Reminders to answer by SMS',
+  tickWhatsApp: 'Also send Reminders to answer by WhatsApp',
   tickCost_one: 'Up to about {count} credit if nobody answers.',
   tickCost_other: 'Up to about {count} credits if nobody answers.',
   tickMissed_one: 'Without SMS, {n} guest with no email address will miss these reminders.',
@@ -239,6 +307,175 @@ export const THEIR_LINK = '[their own link]';
 /** The card's own view-only reason (pm, 29 Nov, #107780), in [en]'s words (#107785). */
 export const NO_SWITCH = 'Only someone who can change Messages can turn these on or off.';
 
+export const WA_WORDS = {
+  tickMissed_one:
+    'Without WhatsApp, {n} guest with no usable email address will miss these reminders.',
+  tickMissed_other:
+    'Without WhatsApp, {n} guests with no usable email address will miss these reminders.',
+  estimate_one: 'Up to about {count} credit for WhatsApp reminders.',
+  estimate_other: 'Up to about {count} credits for WhatsApp reminders.',
+  figureLoading: 'Working out the cost…',
+  figureUnavailable: 'Credit estimate unavailable.',
+  savedAsk_one: 'The reminder requested by {count} guest is still scheduled for {date}.',
+  savedAsk_other: 'The reminder requested by {count} guests is still scheduled for {date}.',
+} as const;
+
+export type WaLang = 'es' | 'fr' | 'pt';
+
+type WaPlural = { one: string; other: string; many: string };
+
+export const WA_LOCAL: Record<
+  WaLang,
+  {
+    tick: string;
+    estimate: WaPlural;
+    tickMissed: WaPlural;
+    figureLoading: string;
+    figureUnavailable: string;
+    savedAsk: WaPlural;
+  }
+> = {
+  es: {
+    tick: 'Enviar también recordatorios de respuesta por WhatsApp',
+    estimate: {
+      one: 'Hasta aproximadamente {count} crédito para los recordatorios por WhatsApp.',
+      other: 'Hasta aproximadamente {count} créditos para los recordatorios por WhatsApp.',
+      many: 'Hasta aproximadamente {count} de créditos para los recordatorios por WhatsApp.',
+    },
+    tickMissed: {
+      one: 'Sin WhatsApp, {n} invitado sin una dirección de correo válida para el envío se quedará sin estos recordatorios.',
+      other:
+        'Sin WhatsApp, {n} invitados sin una dirección de correo válida para el envío se quedarán sin estos recordatorios.',
+      many: 'Sin WhatsApp, {n} de invitados sin una dirección de correo válida para el envío se quedarán sin estos recordatorios.',
+    },
+    figureLoading: 'Calculando el coste…',
+    figureUnavailable: 'Estimación de créditos no disponible.',
+    savedAsk: {
+      one: 'El recordatorio que pidió {count} invitado sigue previsto para el {date}.',
+      other: 'El recordatorio que pidieron {count} invitados sigue previsto para el {date}.',
+      many: 'El recordatorio que pidieron {count} de invitados sigue previsto para el {date}.',
+    },
+  },
+  fr: {
+    tick: 'Envoyer aussi les rappels de réponse par WhatsApp',
+    estimate: {
+      one: 'Jusqu’à environ {count} crédit pour les rappels par WhatsApp.',
+      other: 'Jusqu’à environ {count} crédits pour les rappels par WhatsApp.',
+      many: 'Jusqu’à environ {count} de crédits pour les rappels par WhatsApp.',
+    },
+    tickMissed: {
+      one: 'Sans WhatsApp, {n} invité sans adresse e-mail utilisable ne recevra pas ces rappels.',
+      other:
+        'Sans WhatsApp, {n} invités sans adresse e-mail utilisable ne recevront pas ces rappels.',
+      many: 'Sans WhatsApp, {n} d’invités sans adresse e-mail utilisable ne recevront pas ces rappels.',
+    },
+    figureLoading: 'Calcul du coût…',
+    figureUnavailable: 'Estimation des crédits indisponible.',
+    savedAsk: {
+      one: 'Le rappel demandé par {count} invité reste prévu le {date}.',
+      other: 'Le rappel demandé par {count} invités reste prévu le {date}.',
+      many: 'Le rappel demandé par {count} d’invités reste prévu le {date}.',
+    },
+  },
+  pt: {
+    tick: 'Enviar também lembretes de resposta por WhatsApp',
+    estimate: {
+      one: 'Até cerca de {count} crédito para os lembretes por WhatsApp.',
+      other: 'Até cerca de {count} créditos para os lembretes por WhatsApp.',
+      many: 'Até cerca de {count} de créditos para os lembretes por WhatsApp.',
+    },
+    tickMissed: {
+      one: 'Sem WhatsApp, {n} convidado sem um endereço de e-mail utilizável ficará sem estes lembretes.',
+      other:
+        'Sem WhatsApp, {n} convidados sem um endereço de e-mail utilizável ficarão sem estes lembretes.',
+      many: 'Sem WhatsApp, {n} de convidados sem um endereço de e-mail utilizável ficarão sem estes lembretes.',
+    },
+    figureLoading: 'A calcular o custo…',
+    figureUnavailable: 'Estimativa de créditos indisponível.',
+    savedAsk: {
+      one: 'O lembrete pedido por {count} convidado continua marcado para {date}.',
+      other: 'O lembrete pedido por {count} convidados continua marcado para {date}.',
+      many: 'O lembrete pedido por {count} de convidados continua marcado para {date}.',
+    },
+  },
+};
+
+const WA_LOCALE: Record<WaLang, string> = { es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' };
+
+function waPlural(
+  lang: WaLang | undefined,
+  en: { one: string; other: string },
+  local: (words: (typeof WA_LOCAL)[WaLang]) => WaPlural,
+  slot: 'count' | 'n',
+  count: number,
+  extra: Record<string, string> = {},
+): string {
+  if (lang == null)
+    return fill(count === 1 ? en.one : en.other, {
+      [slot]: count.toLocaleString('en-US'),
+      ...extra,
+    });
+  const locale = WA_LOCALE[lang];
+  const form = new Intl.PluralRules(locale).select(count);
+  const family = local(WA_LOCAL[lang]);
+
+  return fill(form === 'one' ? family.one : form === 'many' ? family.many : family.other, {
+    [slot]: new Intl.NumberFormat(locale).format(count),
+    ...extra,
+  });
+}
+
+/** A saved ask's date, its weekday in the locale, in the event's own days, with no article or preposition before it; English reads en-GB, Saturday 5 Dec (l10n #188804). */
+export function savedAskDay(day: string, lang?: WaLang): string {
+  return new Intl.DateTimeFormat(lang == null ? 'en-GB' : WA_LOCALE[lang], {
+    weekday: 'long',
+    month: lang == null ? 'short' : 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
+export function savedAskWords(count: number, day: string, lang?: WaLang): string | null {
+  if (count <= 0) return null;
+
+  return waPlural(
+    lang,
+    { one: WA_WORDS.savedAsk_one, other: WA_WORDS.savedAsk_other },
+    (w) => w.savedAsk,
+    'count',
+    count,
+    {
+      date: savedAskDay(day, lang),
+    },
+  );
+}
+
+export function waEstimateWords(count: number, lang?: WaLang): string {
+  return waPlural(
+    lang,
+    { one: WA_WORDS.estimate_one, other: WA_WORDS.estimate_other },
+    (w) => w.estimate,
+    'count',
+    count,
+  );
+}
+
+export function waMissedWords(count: number, lang?: WaLang): string {
+  return waPlural(
+    lang,
+    { one: WA_WORDS.tickMissed_one, other: WA_WORDS.tickMissed_other },
+    (w) => w.tickMissed,
+    'n',
+    count,
+  );
+}
+
+export function waFigureWords(figure: 'loading' | 'unavailable', lang?: WaLang): string {
+  const words = lang == null ? WA_WORDS : WA_LOCAL[lang];
+
+  return figure === 'loading' ? words.figureLoading : words.figureUnavailable;
+}
+
 export const CLOCK = ['M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z', 'M12 7v5l3 2'];
 
 const fill = (words: string, values: Record<string, string | number>): string =>
@@ -252,7 +489,7 @@ export function shifted(day: string, by: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
 }
 
-const DAY_WORDS = new Intl.DateTimeFormat('en-US', {
+const DAY_WORDS = new Intl.DateTimeFormat('en-GB', {
   weekday: 'long',
   month: 'short',
   day: 'numeric',
@@ -469,6 +706,32 @@ export function remindersCredits(plan: Plan, about: ReminderAbout, paid = false)
   }, 0);
 }
 
+export function reminderWhatsAppCredits(guest: Guest): number {
+  return guest.phone?.by === 'whatsApp' ? WHATSAPP_CREDITS[guest.phone.country] : 0;
+}
+
+/** sc-181859's figure: one Utility message a guest a day after sc-3974's caps, with sc-1363's saved ask on its own date even while Reminders to answer is off. A day Before you come sends a coming guest a paid message is counted under Before you come. */
+export function remindersWhatsAppCredits(
+  plan: Plan,
+  paid = false,
+  on = true,
+  savedAsk: AutoState['savedAsk'] = undefined,
+): number {
+  const byId = new Map(plan.guests.map((one) => [one.id, one]));
+  const bycDay = shifted(plan.eventDay, -1);
+  const sends: { day: string; guest: number }[] = on ? waiting(plan, 'reminders') : [];
+  if (savedAsk != null && !sends.some((s) => s.day === savedAsk.day && s.guest === savedAsk.guest))
+    sends.push(savedAsk);
+
+  return sends.reduce((sum, send) => {
+    const guest = byId.get(send.guest);
+    if (guest == null) return sum;
+    if (paid && send.day === bycDay && guest.answer === 'coming' && guest.phone != null) return sum;
+
+    return sum + reminderWhatsAppCredits(guest);
+  }, 0);
+}
+
 export function invitedPlan(
   clock: Date,
   eventDay: string,
@@ -537,6 +800,29 @@ export function remindersTick(
   };
 }
 
+/** sc-181859's own checkbox or line for WhatsApp, shown by its own conditions beside SMS's: neither at 0, with Reminders to answer off, or without messages.manage. */
+export function whatsAppCheck(
+  count: number,
+  missed: number,
+  remindersOn: boolean,
+  whatsAppOn: boolean,
+  manage = true,
+  lang?: WaLang,
+): { line: string | null; tick: RemindersTick | null } {
+  if (!remindersOn || !manage || count <= 0) return { line: null, tick: null };
+  const estimate = waEstimateWords(count, lang);
+  if (whatsAppOn) return { line: estimate, tick: null };
+
+  return {
+    line: null,
+    tick: {
+      label: lang == null ? AW.tickWhatsApp : WA_LOCAL[lang].tick,
+      cost: estimate,
+      missed: missed <= 0 ? null : waMissedWords(missed, lang),
+    },
+  };
+}
+
 export function smsDateOf(at: Date, timeZone = 'UTC'): string {
   return new Intl.DateTimeFormat('en-US', {
     year: 'numeric',
@@ -567,6 +853,7 @@ export type PaidView = {
   live: boolean;
   credits: string | null;
   words: { on: string; off: string };
+  note?: string;
 };
 
 export type RowView = {
@@ -581,6 +868,9 @@ export type RowView = {
   gone: string | null;
   unavailable: string | null;
   paid: PaidView | null;
+  /** Reminders to answer's third switch (sc-181859): shown while the row is on, while a saved ask is still due, or while it is on. */
+  whatsApp: PaidView | null;
+  savedAsk: string | null;
 };
 
 export function rowOf(s: AutoState, key: AutoKey): RowView {
@@ -605,35 +895,73 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
     gone: shownOn && key === 'before' ? goneLine(plan, s.paid) : null,
     unavailable: gone ? AW.unavailable : null,
     paid: !shownOn ? null : key === 'before' ? paidOf(s) : remindersPaidOf(s),
+    whatsApp:
+      key === 'reminders' &&
+      plan.published &&
+      !gone &&
+      (shownOn || s.savedAsk != null || s.remindersWhatsApp)
+        ? whatsAppOf(s, shownOn)
+        : null,
+    savedAsk:
+      key === 'reminders' && plan.published && !shownOn && s.savedAsk != null
+        ? savedAskWords(1, s.savedAsk.day, s.lang)
+        : null,
+  };
+}
+
+function whatsAppOf(s: AutoState, on: boolean): PaidView {
+  const credits = remindersWhatsAppCredits(s.plan, s.on.before && s.paid, on, s.savedAsk);
+  const figure = s.whatsAppFigure;
+  const words = s.lang == null ? null : PAID_WORDS[s.lang];
+
+  return {
+    name: words?.whatsApp ?? AW.remindersWhatsApp,
+    on: s.remindersWhatsApp,
+    live: s.remindersWhatsApp || figure == null,
+    credits: figure == null && credits > 0 ? localCredits(credits, words) : null,
+    words: words ?? { on: AW.on, off: AW.off },
+    ...(figure == null ? {} : { note: waFigureWords(figure, s.lang) }),
   };
 }
 
 /** Switched on, the row's figure; off, what switching it on would add, which is the same count (sc-163997). */
 function remindersPaidOf(s: AutoState): PaidView {
   const credits = remindersCredits(s.plan, cardAbout(s.plan), s.on.before && s.paid);
+  const words = s.lang == null ? null : PAID_WORDS[s.lang];
 
   return {
-    name: AW.remindersPaid,
+    name: words?.sms ?? AW.remindersPaid,
     on: s.remindersSms,
     live: s.plan.published,
-    credits: credits > 0 ? creditsWords(credits) : null,
-    words: { on: AW.on, off: AW.off },
+    credits: credits > 0 ? localCredits(credits, words) : null,
+    words: words ?? { on: AW.on, off: AW.off },
   };
+}
+
+function localCredits(count: number, words: { one: string; other: string } | null): string {
+  return words == null
+    ? creditsWords(count)
+    : fill(count === 1 ? words.one : words.other, { count });
+}
+
+export function footerOf(s: AutoState): string {
+  return s.lang == null ? AW.footer : PAID_WORDS[s.lang].footer;
 }
 
 /** Switched off, the difference switching it on makes: its texts, less the eve reminders a working Reminders to answer would then stop counting. */
 function paidOf(s: AutoState): PaidView {
   const about = cardAbout(s.plan);
+  const both = !s.paid && s.on.reminders && !unavailable(s.plan, 'reminders');
   const overlap =
-    s.paid || !s.on.reminders || !s.remindersSms || unavailable(s.plan, 'reminders')
-      ? 0
-      : remindersCredits(s.plan, about, false) - remindersCredits(s.plan, about, true);
+    (both && s.remindersSms
+      ? remindersCredits(s.plan, about, false) - remindersCredits(s.plan, about, true)
+      : 0) +
+    (both && s.remindersWhatsApp
+      ? remindersWhatsAppCredits(s.plan, false) - remindersWhatsAppCredits(s.plan, true)
+      : 0);
   const credits = paidCredits(s.plan, s.paid) - overlap;
   const words = s.lang == null ? null : PAID_WORDS[s.lang];
-  const figure =
-    words == null
-      ? creditsWords(credits)
-      : fill(credits === 1 ? words.one : words.other, { count: credits });
+  const figure = localCredits(credits, words);
 
   return {
     name: words?.name ?? AW.paid,
@@ -666,6 +994,18 @@ export function pressRemindersSms(s: AutoState): AutoState {
   };
 }
 
+export function pressWhatsApp(s: AutoState): AutoState {
+  const row = rowOf(s, 'reminders').whatsApp;
+  if (row?.live !== true) return s;
+  const remindersWhatsApp = !s.remindersWhatsApp;
+
+  return {
+    ...s,
+    remindersWhatsApp,
+    said: fill(remindersWhatsApp ? SAID_WORDS.isOn : SAID_WORDS.isOff, { name: row.name }),
+  };
+}
+
 export const draftLine = (s: AutoState): string | null => (s.plan.published ? null : AW.draft);
 
 /** The Messages list's Automatic messages row (#107681): the two switches in the card's own words, or the card's draft line. */
@@ -681,6 +1021,12 @@ export function entryLine(s: AutoState): string {
 
 /** The pane and the row stand for the same draft as Messages' own draft state. */
 export const AUTO_DRAFTS: readonly AutoStateName[] = ['draft', 'publishLate'];
+
+export const AUTO_VIEW_ONLY: readonly AutoStateName[] = [
+  'viewOnly',
+  'remindersFollowUpViewOnly',
+  'remindersFollowUpViewOnlyEs',
+];
 
 export function press(s: AutoState, key: AutoKey): AutoState {
   if (!rowOf(s, key).live) return s;
@@ -767,6 +1113,8 @@ const TEXTED: readonly [Guest['answer'], number, Partial<Guest>?][] = [
   ['notSure', 2],
 ];
 
+const FEMI = TEXTED.slice(0, 4).reduce((sum, [, count]) => sum + count, 0) + 1;
+
 /** 80 invited: 61 still to reply, 3 Not sure yet, 4 not coming, 12 coming, 2 of whom still owe their party's names. */
 const GUESTS = guests([...TEXTED, ['notComing', 4], ...COMING]);
 
@@ -786,6 +1134,7 @@ export function seed(name: AutoStateName): AutoState {
     on: { reminders: true, before: true },
     paid: false,
     remindersSms: false,
+    remindersWhatsApp: false,
     loading: false,
     confirm: null,
     said: '',
@@ -900,6 +1249,40 @@ export function seed(name: AutoStateName): AutoState {
       return { ...base, remindersSms: true };
     case 'remindersSmsNone':
       return { ...seed('nextNone'), remindersSms: true };
+    case 'remindersWhatsAppOn':
+      return { ...base, remindersWhatsApp: true };
+    case 'remindersPaidBoth':
+      return { ...base, remindersSms: true, remindersWhatsApp: true };
+    case 'remindersPaidBothEs':
+      return { ...seed('remindersPaidBoth'), lang: 'es' };
+    case 'remindersPaidBothFr':
+      return { ...seed('remindersPaidBoth'), lang: 'fr' };
+    case 'remindersPaidBothPt':
+      return { ...seed('remindersPaidBoth'), lang: 'pt' };
+    case 'remindersWhatsAppLoadingEs':
+      return { ...seed('remindersWhatsAppLoading'), lang: 'es' };
+    case 'remindersWhatsAppUnavailableEs':
+      return { ...seed('remindersWhatsAppUnavailable'), lang: 'es' };
+    case 'remindersFollowUpEs':
+      return { ...seed('remindersFollowUp'), lang: 'es' };
+    case 'remindersFollowUpViewOnlyEs':
+      return { ...seed('remindersFollowUpViewOnly'), lang: 'es' };
+    case 'remindersWhatsAppNone':
+      return seed('nextNone');
+    case 'remindersWhatsAppLoading':
+      return { ...base, whatsAppFigure: 'loading' };
+    case 'remindersWhatsAppUnavailable':
+      return { ...base, whatsAppFigure: 'unavailable' };
+    case 'remindersWhatsAppUnavailableOn':
+      return { ...base, remindersWhatsApp: true, whatsAppFigure: 'unavailable' };
+    case 'remindersFollowUp':
+    case 'remindersFollowUpViewOnly':
+      return {
+        ...base,
+        on: { reminders: false, before: true },
+        remindersWhatsApp: true,
+        savedAsk: { day: '2026-12-05', guest: FEMI },
+      };
     case 'viewOnly':
     case 'live':
     case 'bycEmailOnly':

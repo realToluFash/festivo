@@ -1,3 +1,10 @@
+.mg-tell-box {
+  padding: 14px var(--spaceXl);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: 500 16px/1.5 var(--fontFamily);
+}
+
 .mg-tell-change {
   display: flex;
   flex-direction: column;

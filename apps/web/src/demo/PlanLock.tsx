@@ -2,7 +2,15 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { PlanLockCard as Card } from '../components/FeatureLock.tsx';
-import { CardStep, type Tell, TitleRow } from '../components/SettingsParts.tsx';
+import {
+  Card as SettingsCard,
+  CardStep,
+  OnCard,
+  Says,
+  type Tell,
+  TitleRow,
+} from '../components/SettingsParts.tsx';
+import { ORGANISATION } from './events.ts';
 import { EventsShell } from './EventParts.tsx';
 import { AskOwner, AskSwitches } from './LimitAsk.tsx';
 import type { Owners } from './limitReached.ts';
@@ -63,6 +71,19 @@ export function PlanLockCard({ feature, on, role, sold, tell }: LockState & { te
   const lifter = featureLifterOf(feature, on);
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>('several');
+
+  if (feature === 'audit_log' && lifter === 'Enterprise') {
+    return (
+      <SettingsCard>
+        <Says>{lockedLine(lifter)}</Says>
+        <OnCard>See who did what in {ORGANISATION}, for 365 days, and export it.</OnCard>
+        <CardStep
+          label={CONTACT_ENTERPRISE}
+          onClick={() => tell('Compare plans opens with Enterprise’s Talk to us, as today.')}
+        />
+      </SettingsCard>
+    );
+  }
 
   return (
     <Card title={FEATURE_NAME[feature]} line={lifter == null ? null : lockedLine(lifter)}>

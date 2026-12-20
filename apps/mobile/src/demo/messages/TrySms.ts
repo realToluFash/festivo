@@ -91,8 +91,13 @@ export function balanceAfterText(mobile: Mobile, balance: number): number {
 
 export const TEXTED_LINE: Record<Texted, ReachLine> = {
   sent: { mark: 'sent', word: say.where(CHANNEL_WORD.sms, W.sent), reason: NOW },
-  waiting: { mark: 'sending', word: CHANNEL_WORD.sms, reason: sayNotice.waitingUntil(QUIET_UNTIL) },
-  held: { mark: 'sending', word: say.where(CHANNEL_WORD.sms, W.held) },
+  waiting: {
+    mark: 'sending',
+    waits: true,
+    word: CHANNEL_WORD.sms,
+    reason: sayNotice.waitingUntil(QUIET_UNTIL),
+  },
+  held: { mark: 'sending', held: true, word: say.where(CHANNEL_WORD.sms, W.held) },
 };
 
 /** The text's line goes above their page's; a person the message reached on no channel has the text's line alone. */

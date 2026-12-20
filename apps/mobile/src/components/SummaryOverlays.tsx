@@ -73,12 +73,12 @@ import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { Glyph } from './Glyph.tsx';
 import { AskLayer, type AskProps } from './AskLayer.tsx';
-import { pickerTookBack } from './earlyBack.ts';
+import { pickerTookBack } from './listPickerBack.ts';
 import { TextAction } from './SummaryRows.tsx';
 import { menuFigure } from './menuFigure.ts';
 import { FocusNav, type FocusVerb } from './FocusNav.tsx';
 import { useShellLayout } from './settingsShell.ts';
-import { EscapeAsBack } from './EscapeAsBack.tsx';
+import { EscapeAsBack, type KeysBackAsk } from './EscapeAsBack.tsx';
 
 export { AskLayer, type AskProps } from './AskLayer.tsx';
 
@@ -121,19 +121,23 @@ function useArriving(up: boolean): boolean {
 function Window({
   open,
   onClose,
+  onBack = onClose,
   opener,
   slides = false,
   waitsAway = false,
   onShow,
   origin,
+  keysBack,
   children,
 }: {
   open: boolean;
   onClose: () => void;
+  onBack?: () => void;
   opener: Opener;
   slides?: boolean;
   waitsAway?: boolean;
   onShow?: () => void;
+  keysBack?: KeysBackAsk | undefined;
   /** Kept at where this window's top measures, as `useWindowOrigin` reads it inside. */
   origin?: RefObject<number> | undefined;
   children: ReactNode;
@@ -169,8 +173,8 @@ function Window({
       supportedOrientations={TURNS_WITH_THE_APP}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={({ timeStamp }) => {
-        if (!pickerTookBack(timeStamp)) onClose();
+      onRequestClose={() => {
+        if (!pickerTookBack()) onBack();
       }}
       onShow={onShow}
       onDismiss={gone}
@@ -178,10 +182,14 @@ function Window({
       {Platform.OS === 'android' && <SilentWindowName />}
       <WindowArriving.Provider value={windowArrival(slidesIn, arriving)}>
         <OwnWindowOrigin arrived={shown && !arriving} originRef={origin}>
-          {children}
+          {keysBack == null ? (
+            children
+          ) : (
+            <EscapeAsBack keysBack={keysBack}>{children}</EscapeAsBack>
+          )}
         </OwnWindowOrigin>
       </WindowArriving.Provider>
-      <EscapeAsBack />
+      {keysBack == null && <EscapeAsBack />}
     </Modal>
   );
 }
@@ -261,6 +269,7 @@ export function FocusedScreen({
   fills = false,
   docked = false,
   gap = tokens.spaceLg,
+  keysBack,
   children,
   testID,
 }: {
@@ -289,6 +298,7 @@ export function FocusedScreen({
   fills?: boolean;
   docked?: boolean;
   gap?: number;
+  keysBack?: KeysBackAsk | undefined;
   children: ReactNode;
   testID?: string;
 }) {
@@ -308,6 +318,8 @@ export function FocusedScreen({
   const pinnedBottom = keysUp ? 0 : bottom;
   const cancel = waits ? stay : onCancel;
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
+  const pickerWindowBack = !asking && keysBack?.asks ? keysBack.onWindowBack : undefined;
+  const backFromWindow = pickerWindowBack == null ? close : () => pickerWindowBack(close);
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const origin = useRef(0);
@@ -355,11 +367,13 @@ export function FocusedScreen({
     <Window
       open={open}
       onClose={close}
+      onBack={backFromWindow}
       opener={opener}
       slides={phone}
       waitsAway
       onShow={() => setOnScreen(true)}
       origin={origin}
+      keysBack={keysBack}
     >
       {/* Whatever the keys take from the bottom stays the screen's white, or the dimmed page on an iPad. */}
       <KeyboardAvoidingView

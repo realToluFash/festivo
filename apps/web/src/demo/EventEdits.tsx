@@ -126,7 +126,7 @@ export function DatesPart({
   onLatest,
   replyBy = null,
 }: PartProps) {
-  const moved = state !== 'dates';
+  const moved = state !== 'dates' && state !== 'datesUtc';
   const startWall = wallOf(event.startsAt, event.timeZone);
   const endWall = wallOf(event.endsAt, event.timeZone);
   const [first] = useState(() => {

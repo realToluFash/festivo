@@ -26,6 +26,7 @@ import {
   parkingOf,
   reachedOfThread,
   whoOf,
+  withMarks,
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
@@ -162,7 +163,7 @@ function ChangeCard({ change, bits }: { change: ChangeOut; bits: readonly Bit[] 
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
   const { inbox, act, focus, to } = useInbox();
   const ownWords = useOwnWords();
-  const reach = outReach(out, to.book.groups);
+  const reach = outReach(withMarks(inbox, out, to.book.groups), to.book.groups);
   const of = reachedOfThread(out.thread, inbox);
   const pageOnly =
     of === 'pageOnly' && outsIn(inbox, out.thread).at(-1) === out
@@ -170,6 +171,10 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
       : null;
   const note = out.invite?.note.trim() ?? '';
   const bare = (out.invite != null && note === '') || (out.change != null && out.body.length === 0);
+  const openWho = () => {
+    act({ kind: 'reached', of: pageOnly == null ? 'new' : of, thread: out.thread });
+    focus('heading');
+  };
 
   return (
     <>
@@ -200,10 +205,16 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
           />
         )}
         {out.stage === 'sending' && (
-          <p className="mg-sending">
-            <span className="mg-spin" aria-hidden="true" />
-            {MW.sending} · {filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count })}
-          </p>
+          <div className="mg-receipt">
+            <p className="mg-sending">
+              <span className="mg-spin" aria-hidden="true" />
+              {MW.sending} · {filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count })}
+            </p>
+            <button type="button" className="desk-text mg-who" onClick={openWho}>
+              {MW.whoItReached}
+              <Glyph name="chevron" size={15} weight={2.4} />
+            </button>
+          </div>
         )}
         {out.notCancelled != null && <NotCancelledLine line={out.notCancelled} />}
         {out.stage === 'sent' && !compact && (
@@ -225,10 +236,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
               : out.change != null
                 ? { line: null }
                 : {})}
-            onWho={() => {
-              act({ kind: 'reached', of: pageOnly == null ? 'new' : of, thread: out.thread });
-              focus('heading');
-            }}
+            onWho={openWho}
           />
         )}
         {out.stage === 'failed' && (

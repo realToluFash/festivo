@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  type RefObject,
   createContext,
   useCallback,
   useContext,
@@ -9,9 +10,16 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  type HostInstance,
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
+import { SeatBarView, type SeatBarPlace } from '../../components/assistant/SeatBarView.tsx';
 import { SeatReceipt } from '../../components/assistant/SeatReceipt.tsx';
 import {
   SEAT_SMALL_LINE_HEIGHT,
@@ -30,32 +38,29 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { costLine } from '../enquiries/AssistantDraftModel.ts';
 import type { BesideBackStatus } from '../events/EventFrame.tsx';
-import type { Party } from '../seating/SeatingSample.ts';
-import { planningOf } from '../seating/SeatingStart.ts';
 import { StateMark } from '../seating/SeatingParts.tsx';
+import { type Held, type Said, type Seated, opened, step } from './seatHeld.ts';
 import { useAssistant } from './AssistantState.tsx';
 import { AA, workingLine } from './assistantModel.ts';
 import {
   type Card,
+  type CardWords,
   type Chip,
   LEFT_OUT,
   LEFT_OUT_FR,
   SP_FR,
-  type ReceiptWords,
   type Mark,
   type Offer,
   type Plan,
   type Row,
   SP,
+  sideBySide,
   type SeatStart,
-  accept,
   acceptable,
   chipWords,
   chipsOf,
-  colleagueSeats,
   comingWithout,
   discard,
-  endedByAuto,
   liveMarks,
   lookedAt,
   namesOf,
@@ -65,28 +70,14 @@ import {
   planLine,
   proposalFor,
   seatAsked,
-  seatedOn,
+  seatRefreshPlace,
   undone,
 } from './seatProposal.ts';
 
+export type { Said, Seated };
+
 const LOCALE = 'en-GB';
 const ANSWER_AFTER_S = 4;
-/** The closed bar's words grow to twice their size and no further, as the app's other words over a screen (sc-147449, QA #178116). */
-const BAR_TEXT_CAP = 2;
-
-/** Seats that stand on the plan: the card's accepted rows, or a colleague's, each undone as one. */
-export interface Seated {
-  key: string;
-  marks: readonly Mark[];
-  parties: readonly Party[];
-}
-
-export interface Said {
-  words: string;
-  key: string | null;
-  tables: readonly string[];
-}
-
 export interface SeatAssist {
   start: SeatStart;
   plan: Plan;
@@ -104,6 +95,10 @@ export interface SeatAssist {
   offline: boolean;
   barHeight: number;
   setBarHeight: (height: number) => void;
+  /** Review asked for the card: the sheet or panel opens scrolled to its foot, then clears it. */
+  toCard: boolean;
+  review: () => void;
+  atCard: () => void;
   report: (plan: Plan, offline: boolean) => void;
   ask: (chip: Chip, words?: string) => void;
   typedAsk: (words: string) => boolean;
@@ -121,89 +116,6 @@ export function useSeatAssist(): SeatAssist | null {
   return useContext(SeatAt);
 }
 
-interface Held {
-  plan: Plan;
-  card: Card | null;
-  seated: Seated[];
-  said: Said | null;
-  autoProposal: boolean;
-  serial: number;
-}
-
-const partiesOf = (plan: Plan, marks: readonly Mark[]): Party[] =>
-  plan.tray.filter((party) => marks.some((mark) => mark.party === party.id));
-
-function opened(start: SeatStart): Held {
-  const m = planningOf(start.seating, 'landscape');
-  let held: Held = {
-    plan: { items: m.items, tray: m.tray },
-    card: null,
-    seated: [],
-    said: null,
-    autoProposal: start.autoProposal,
-    serial: 0,
-  };
-  if (start.chip != null) {
-    const card = proposalFor(held.plan, start.chip, start.over);
-    held = {
-      ...held,
-      card: start.fr ? { ...card, leftOut: [{ party: 'kwame', reason: 'outOfReach' }] } : card,
-    };
-  }
-  for (const then of start.then) held = step(held, then, start.fr ? SP_FR : SP);
-  return held;
-}
-
-function step(held: Held, then: SeatStart['then'][number], said: ReceiptWords = SP): Held {
-  const serial = held.serial + 1;
-  if (then.kind === 'colleague') {
-    const marks = colleagueSeats(held.plan, then.at);
-    return {
-      ...held,
-      plan: seatedOn(held.plan, marks),
-      seated: [
-        ...held.seated,
-        { key: `colleague-${serial}`, marks, parties: partiesOf(held.plan, marks) },
-      ],
-      serial,
-    };
-  }
-  if (then.kind === 'auto')
-    return {
-      ...held,
-      card: endedByAuto(held.plan, held.card),
-      autoProposal: true,
-      said: null,
-      serial,
-    };
-  if (held.card == null) return held;
-  if (then.kind === 'discard') {
-    const gone = discard(held.plan, held.card, then.table);
-    return gone == null ? held : { ...held, card: gone.card, said: null, serial };
-  }
-  const done = accept(held.plan, held.card, then.table, said);
-  if (done == null) return held;
-  const key = `card-${serial}`;
-  const tables = done.card.rows
-    .filter(
-      (row) =>
-        row.at === 'accepted' &&
-        held.card?.rows.find((r) => r.table === row.table)?.at === 'pending',
-    )
-    .map((row) => row.table);
-  return {
-    ...held,
-    card: done.card,
-    plan: seatedOn(held.plan, done.seat),
-    seated:
-      done.seat.length === 0
-        ? held.seated
-        : [...held.seated, { key, marks: done.seat, parties: partiesOf(held.plan, done.seat) }],
-    said: { words: done.words, key: done.seat.length === 0 ? null : key, tables },
-    serial,
-  };
-}
-
 /** Held above the event's areas with sc-3983's conversation, so closing the sheet, turning the tablet and moving between areas keep the card and its chairs. */
 export function SeatAssistProvider({ start, children }: { start: SeatStart; children: ReactNode }) {
   const [held, setHeld] = useState<Held>(() => opened(start));
@@ -215,6 +127,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
   const [elapsed, setElapsed] = useState(0);
   const [offline, setOffline] = useState(start.seating === 'offline');
   const [barHeight, setBarHeight] = useState(0);
+  const [toCard, setToCard] = useState(false);
 
   const deliver = useEffectEvent((chip: Chip) => {
     setAnswering(null);
@@ -259,15 +172,16 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
     };
     const act = (then: SeatStart['then'][number]) => {
       if (offline) return;
-      const next = step(held, then, start.fr ? SP_FR : SP);
+      const words = start.fr ? SP_FR : SP;
+      const next = step(held, then, words);
       setHeld(next);
       const said =
         then.kind === 'accept'
           ? next.said?.words
           : then.kind === 'discard' && held.card != null
-            ? discard(held.plan, held.card, then.table)?.words
+            ? discard(held.plan, held.card, then.table, words)?.words
             : then.kind === 'auto' && next.card?.phase === 'ended'
-              ? SP.autoEnded
+              ? words.autoEnded
               : null;
       if (said != null) readOut(said);
     };
@@ -289,6 +203,9 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
       offline,
       barHeight,
       setBarHeight,
+      toCard,
+      review: () => setToCard(true),
+      atCard: () => setToCard(false),
       report,
       ask,
       typedAsk: (words) => {
@@ -317,7 +234,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
       colleague: (at) => setHeld((now) => step(now, { kind: 'colleague', at })),
       auto: () => act({ kind: 'auto' }),
     };
-  }, [start, held, asked, askedWords, answering, elapsed, offline, barHeight, report]);
+  }, [start, held, asked, askedWords, answering, elapsed, offline, barHeight, toCard, report]);
 
   return <SeatAt.Provider value={value}>{children}</SeatAt.Provider>;
 }
@@ -402,14 +319,14 @@ function Line({
 function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean }) {
   const live = liveMarks(seat.plan, row);
   const people = row.at === 'pending' || row.at === 'stale' ? live.length : row.people;
+  const words: CardWords = seat.start.fr ? SP_FR : SP;
   if (row.at === 'discarded')
     return (
       <View style={styles.row} testID={`seat.row.${row.table}`}>
-        <Line glyph="info" words={SP.discardedRow(row.name, row.people)} tone="plain" />
+        <Line glyph="info" words={words.discardedRow(row.name, row.people)} tone="plain" />
       </View>
     );
   const names = namesOf(row.at === 'accepted' ? row.marks : live);
-  const words = seat.start.fr ? SP_FR : SP;
 
   return (
     <View
@@ -429,18 +346,18 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
         <View style={styles.acts}>
           {row.at === 'pending' && (
             <TextAction
-              label={SP.accept}
+              label={words.accept}
               off={off}
-              accessibilityLabel={SP.acceptAt(row.name)}
+              accessibilityLabel={words.acceptAt(row.name)}
               onPress={() => seat.accept(row.table)}
               testID={`seat.accept.${row.table}`}
             />
           )}
           <TextAction
-            label={SP.discard}
+            label={words.discard}
             plain
             off={off}
-            accessibilityLabel={SP.discardAt(row.name)}
+            accessibilityLabel={words.discardAt(row.name)}
             onPress={() => seat.discard(row.table)}
             testID={`seat.discard.${row.table}`}
           />
@@ -451,6 +368,7 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
 }
 
 function Out({ card, fr }: { card: Card; fr: boolean }) {
+  const words: CardWords = fr ? SP_FR : SP;
   return (
     <>
       {card.notPlaced.length > 0 && (
@@ -461,14 +379,14 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
             accessibilityRole="header"
             style={[styles.small, styles.secondary]}
           >
-            {SP.notPlaced}
+            {words.notPlaced}
           </Text>
           {card.notPlaced.map((one) => (
             <View key={one.party} style={styles.outLine}>
               <Small strong>{partyName(card, one.party)}</Small>
               <View style={styles.reason}>
                 <Glyph name="alert" size={16} ink={tokens.colorAttention} weight={2.2} />
-                <Labelled label={SP.notPlacedLine} words={one.why} />
+                <Labelled label={words.notPlacedLine} words={one.why} />
               </View>
             </View>
           ))}
@@ -476,16 +394,14 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
       )}
       {card.leftOut.length > 0 && (
         <View style={styles.out} testID="seat.leftOut">
-          {!fr && (
-            <Text
-              size={SEAT_SMALL_TEXT_SIZE}
-              weight="bold"
-              accessibilityRole="header"
-              style={[styles.small, styles.secondary]}
-            >
-              {SP.leftOut}
-            </Text>
-          )}
+          <Text
+            size={SEAT_SMALL_TEXT_SIZE}
+            weight="bold"
+            accessibilityRole="header"
+            style={[styles.small, styles.secondary]}
+          >
+            {words.leftOut}
+          </Text>
           {card.leftOut.map((one) => (
             <View key={one.party} style={styles.outLine}>
               <Small strong>{partyName(card, one.party)}</Small>
@@ -513,17 +429,21 @@ function CardView({
   card,
   seat,
   off,
-  wide,
+  at,
 }: {
   card: Card;
   seat: SeatAssist;
   off: boolean;
-  wide: boolean;
+  at: RefObject<HostInstance | null> | undefined;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const [cardWidth, setCardWidth] = useState(0);
+  const wide = sideBySide(cardWidth, fontScale);
+  const words: CardWords = seat.start.fr ? SP_FR : SP;
   if (card.phase === 'ended')
     return (
-      <View style={styles.card} testID="seat.card">
-        <Line glyph="info" words={SP.autoEnded} tone="plain" />
+      <View ref={at} collapsable={false} style={styles.card} testID="seat.card">
+        <Line glyph="info" words={words.autoEnded} tone="plain" />
       </View>
     );
   const rows = card.rows.filter(
@@ -535,12 +455,18 @@ function CardView({
   const guests = acceptable(seat.plan, card);
 
   return (
-    <View style={styles.card} testID="seat.card">
+    <View
+      ref={at}
+      collapsable={false}
+      style={styles.card}
+      onLayout={(e: LayoutChangeEvent) => setCardWidth(e.nativeEvent.layout.width)}
+      testID="seat.card"
+    >
       <View style={styles.cardTop}>
         <Text size={17} weight="bold" accessibilityRole="header" style={[styles.title, styles.ink]}>
-          {planLine(card)}
+          {planLine(card, words)}
         </Text>
-        {card.over != null && <Small muted>{SP.askRest}</Small>}
+        {card.over != null && <Small muted>{words.askRest}</Small>}
       </View>
       {rows.map((row) => (
         <RowView key={row.table} row={row} seat={seat} off={off} />
@@ -551,7 +477,7 @@ function CardView({
         <View style={[styles.cardActs, wide ? styles.cardActsRow : styles.cardActsStack]}>
           {guests > 0 && (
             <Pill
-              label={SP.acceptAll(guests)}
+              label={words.acceptAll(guests)}
               kind={off ? 'off' : 'primary'}
               full={!wide}
               grows
@@ -561,7 +487,7 @@ function CardView({
             />
           )}
           <Pill
-            label={SP.discard}
+            label={words.discard}
             kind={off ? 'off' : 'secondary'}
             full={!wide}
             grows
@@ -571,13 +497,18 @@ function CardView({
           />
         </View>
       )}
-      {off && open && <Line glyph="info" words={SP.offline} tone="plain" />}
+      {off && open && <Line glyph="info" words={words.offline} tone="plain" />}
     </View>
   );
 }
 
-export function SeatTalk({ seat }: { seat: SeatAssist }) {
-  const { width } = useWindowDimensions();
+export function SeatTalk({
+  seat,
+  cardAt,
+}: {
+  seat: SeatAssist;
+  cardAt?: RefObject<HostInstance | null> | undefined;
+}) {
   const assistant = useAssistant();
   if (seat.asked == null) return null;
   const off = seat.offline || assistant?.offline === true;
@@ -593,7 +524,7 @@ export function SeatTalk({ seat }: { seat: SeatAssist }) {
         ? seat.working !== '' && <Small muted>{seat.working}</Small>
         : seat.card != null && (
             <View style={styles.answer}>
-              <CardView card={seat.card} seat={seat} off={off} wide={width >= 600} />
+              <CardView card={seat.card} seat={seat} off={off} at={cardAt} />
               {seat.said != null && (
                 <SeatReceipt
                   words={seat.said.words}
@@ -675,7 +606,7 @@ export function SeatDemo({ seat }: { seat: SeatAssist }) {
 
 const REFRESH_SHOWN_MS = 4000;
 
-/** sc-3983 #187603: on the closed Seating states, a control that reloads the plan: Refreshing… beside Back for four seconds, then idle again, so QA can see Back hold its place at the largest text sizes. Where it will not sit whole beside Back it takes its own line under the heading, as Guests' does (sc-71821). */
+/** sc-3983 #187603: on the closed Seating states, a control that reloads the plan: Refreshing… beside Back for four seconds, then idle again, so QA can see Back hold its place at the largest text sizes. Where it will not sit whole beside Back it takes its own line under the heading, as Guests' does (sc-71821). Where the plan's bar is stacked over all but its top edge (qa3's #194481), that edge starts it too, and it steps aside while the plan reloads so the heading and Refreshing… sit where the app has them. */
 export function useSeatRefresh(): {
   besideBack: BesideBackStatus | undefined;
   ownLine: ReactNode;
@@ -683,6 +614,8 @@ export function useSeatRefresh(): {
 } {
   const seat = useSeatAssist();
   const { i18n } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const barShown = useSeatBar();
   const [refreshing, setRefreshing] = useState(false);
   const [beside, setBeside] = useState(true);
 
@@ -702,63 +635,47 @@ export function useSeatRefresh(): {
   return {
     besideBack: refreshing ? { node: status('beside'), onPlaced: setBeside } : undefined,
     ownLine: refreshing && !beside ? status('line') : null,
-    control: (
-      <DemoOnly title={SP.demoRefreshTitle}>
-        <TextAction
-          label={SP.demoRefresh}
-          off={refreshing}
+    control:
+      seatRefreshPlace(refreshing, barShown && atAccessibilitySizes(fontScale)) ===
+      'aside' ? null : (
+        <Pressable
+          accessible={false}
+          disabled={refreshing}
           onPress={() => setRefreshing(true)}
-          testID="seat.demo.refresh"
-        />
-      </DemoOnly>
-    ),
+          testID="seat.demo.refreshBlock"
+        >
+          <DemoOnly title={SP.demoRefreshTitle}>
+            <TextAction
+              label={SP.demoRefresh}
+              off={refreshing}
+              onPress={() => setRefreshing(true)}
+              testID="seat.demo.refresh"
+            />
+          </DemoOnly>
+        </Pressable>
+      ),
   };
 }
 
-/** One row by default; from the accessibility sizes, the two lines across the bar and Review full width under them (sc-147449, QA #178116). */
-export function SeatBar({ bottom, side }: { bottom: number; side: number }) {
+export function SeatBar(place: SeatBarPlace) {
   const seat = useSeatAssist();
   const assistant = useAssistant();
   const shown = useSeatBar();
-  const { fontScale } = useWindowDimensions();
   if (!shown || seat == null || assistant == null) return null;
-  const stacked = atAccessibilitySizes(fontScale);
   const words = seat.start.fr ? SP_FR : SP;
-  const measured = (event: LayoutChangeEvent) =>
-    seat.setBarHeight(Math.ceil(event.nativeEvent.layout.height));
 
   return (
-    <View
-      style={[styles.bar, stacked && styles.barStacked, { bottom, left: side, right: side }]}
-      onLayout={measured}
-      testID="seat.bar"
-    >
-      <View style={[styles.barWords, stacked ? styles.barWordsStacked : styles.grow]}>
-        <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
-        <View style={styles.grow}>
-          <Text size={15} weight="semibold" maxFontSizeMultiplier={BAR_TEXT_CAP} style={styles.ink}>
-            {words.bar(seat.people)}
-          </Text>
-          <Text
-            size={SEAT_SMALL_TEXT_SIZE}
-            weight="medium"
-            maxFontSizeMultiplier={BAR_TEXT_CAP}
-            style={[styles.small, styles.secondary]}
-          >
-            {words.barLine}
-          </Text>
-        </View>
-      </View>
-      <Pill
-        label={words.review}
-        kind="secondary"
-        full={stacked}
-        grows={stacked}
-        height={tokens.sizeHit}
-        onPress={() => assistant.setOpen(true)}
-        testID="seat.review"
-      />
-    </View>
+    <SeatBarView
+      {...place}
+      title={words.bar(seat.people)}
+      line={words.barLine}
+      review={words.review}
+      onReview={() => {
+        seat.review();
+        assistant.setOpen(true);
+      }}
+      measured={seat.setBarHeight}
+    />
   );
 }
 
@@ -774,18 +691,17 @@ export const SEAT_BAR_ROOM = 96;
 
 export function SeatBanner() {
   const seat = useSeatAssist();
-  const insets = useSafeAreaInsets();
   if (seat == null || seat.people === 0) return null;
 
   return (
-    <View style={[styles.banner, { marginRight: insets.right }]} testID="seat.banner">
+    <View style={styles.banner} testID="seat.banner">
       <StateMark state="proposed" side={18} />
       <Text
         size={SEAT_SMALL_TEXT_SIZE}
         weight="semibold"
         style={[styles.small, styles.ink, styles.grow]}
       >
-        {SP.banner}
+        {(seat.start.fr ? SP_FR : SP).banner}
       </Text>
     </View>
   );
@@ -854,30 +770,9 @@ const styles = StyleSheet.create({
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardActsStack: { flexDirection: 'column' },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
-  bar: {
-    position: 'absolute',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingVertical: tokens.spaceSm,
-    paddingLeft: tokens.spaceXl,
-    paddingRight: tokens.spaceSm,
-    borderRadius: tokens.radiusRow,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-    ...tokens.elevationNative.raised.ios,
-    elevation: tokens.elevationNative.raised.android.elevation,
-  },
-  barStacked: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    paddingRight: tokens.spaceXl,
-    paddingVertical: tokens.spaceMd,
-  },
-  barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  barWordsStacked: { alignItems: 'flex-start' },
   banner: {
+    marginHorizontal: tokens.space3xl,
+    marginBottom: tokens.spaceSm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceSm,
