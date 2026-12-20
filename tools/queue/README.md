@@ -40,6 +40,7 @@ Every read goes through a ledger of what the role has already been shown.
 | `checks N [--names] [--wait [--head SHA] [--timeout M]]`    | failing checks with the last 40 lines of each failed log; `--wait` returns once none is pending, exits 1 unless every check passed, when none appear, or after M minutes (20) |
 | `runs`, `find "<query>"`, `epics`, `epic N`, `history sc-N` | one line per run, story, epic or state change                                                                                                                                 |
 | `states sc-N sc-M … [--body DIR]`                           | one line per id, read fresh: state, epic, name; a missing id says so and the rest still print; `--body` saves each description as `DIR/sc-N.md`                               |
+| `attachments sc-N [--get ID\|NAME… \| all] [--to DIR]`      | one line per file on the story: id, name, size, when; `--get` saves those files in `DIR`, or the run's scratch folder, and refuses a name the story lacks                     |
 
 ### Payloads by kind
 

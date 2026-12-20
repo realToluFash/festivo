@@ -35,6 +35,24 @@ class OutOfTime(ShortcutError):
 WAIT_SLICE_SECONDS = 0.25
 
 
+def shortcut_host(url):
+    host = urllib.parse.urlsplit(url).hostname or ""
+    return host == "shortcut.com" or host.endswith(".shortcut.com")
+
+
+class TokenStaysWithShortcut(urllib.request.HTTPRedirectHandler):
+    """A redirect away from Shortcut, to a storage host say, is followed without the token."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        follow = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if follow is not None and not shortcut_host(newurl):
+            follow.remove_header("Shortcut-token")
+        return follow
+
+
+FILES = urllib.request.build_opener(TokenStaysWithShortcut)
+
+
 class Shortcut:
     def __init__(self, token=None, deadline=None, clock=time.monotonic):
         self.token = token or os.environ.get("SHORTCUT_API_TOKEN")
@@ -187,6 +205,21 @@ class Shortcut:
 
     def unrelate(self, link_id):
         return self.call("DELETE", f"/api/v3/story-links/{link_id}")
+
+    def download(self, url):
+        """A story file's bytes. Its url answers only with the token, which goes to no host
+        but Shortcut's."""
+        if not shortcut_host(url):
+            raise ShortcutError(f"a story file is served by Shortcut, not "
+                                f"{urllib.parse.urlsplit(url).hostname or url}")
+        request = urllib.request.Request(url, headers={"Shortcut-Token": self.token})
+        try:
+            with FILES.open(request, timeout=self.time_left("download")) as answer:
+                return answer.read()
+        except urllib.error.HTTPError as error:
+            raise ShortcutError(f"Shortcut {error.code} on a file download") from error
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            raise ShortcutError(f"Shortcut unreachable on a file download: {error}") from error
 
     def upload(self, story_id, paths):
         boundary = uuid.uuid4().hex

@@ -10,6 +10,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 from . import (actions, agents, controls, dashboard, digests, github, launchd, logins, machine,
@@ -483,6 +484,43 @@ def cmd_history(s, a):
                   f"{''.join(f' · {part}' for part in history_source(entry))}")
 
 
+def cmd_attachments(s, a):
+    story_id = actions.story_number(a.story)
+    shortcut = Shortcut()
+    files = shortcut.story(story_id).get("files") or []
+    if not a.get:
+        for each in files:
+            print(f"{each['id']} {each['name']} · {each.get('size') or 0} bytes · "
+                  f"{(each.get('created_at') or '')[:16].replace('T', ' ')}")
+        if not files:
+            print(f"sc-{story_id} has no files")
+        return
+    wanted = set(a.get)
+    chosen = files if "all" in wanted else [
+        each for each in files if str(each["id"]) in wanted or each["name"] in wanted]
+    missing = sorted(wanted - {"all"} - {str(each["id"]) for each in chosen}
+                     - {each["name"] for each in chosen})
+    if missing:
+        raise actions.Refused(f"sc-{story_id} has no file {', '.join(missing)}: "
+                              f"`sq <role> attachments sc-{story_id}` lists them")
+    folder = pathlib.Path(a.to) if a.to else attachments_folder(story_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    names = [pathlib.Path(each["name"]).name.lstrip(".") or str(each["id"]) for each in chosen]
+    for each, name in zip(chosen, names):
+        path = folder / (name if names.count(name) == 1 else f"{each['id']}-{name}")
+        data = shortcut.download(each["url"])
+        path.write_bytes(data)
+        print(f"saved {path} ({len(data)} bytes)")
+
+
+def attachments_folder(story_id):
+    """The run's scratch folder, which a sandboxed worker may write to and which goes when
+    the run ends; outside a run, the system's temporary folder."""
+    run = os.environ.get("SQ_RUN_DIR")
+    base = pathlib.Path(run) if run else pathlib.Path(tempfile.gettempdir()) / "sq"
+    return base / "attachments" / f"sc-{story_id}"
+
+
 VCS_LABELS = {"pull-request": "PR", "branch": "branch", "commit": "commit"}
 
 
@@ -577,6 +615,12 @@ READS = [
      lambda p: (p.add_argument("stories", nargs="+"), p.add_argument("--body", metavar="DIR"))),
     ("history", cmd_history, "a story's state changes",
      lambda p: (p.add_argument("story"), p.add_argument("--limit", type=int, default=30))),
+    ("attachments", cmd_attachments, "a story's files, one line each; --get saves them",
+     lambda p: (p.add_argument("story"),
+                p.add_argument("--get", nargs="+", metavar="FILE",
+                               help="ids or names from the list, or all"),
+                p.add_argument("--to", metavar="DIR",
+                               help="where --get saves; the run's scratch folder otherwise"))),
 ]
 
 DETAILS = {
