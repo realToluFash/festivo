@@ -5,7 +5,8 @@ appId: com.soirely.app
     appId: com.soirely.app
     stopApp: true
 - extendedWaitUntil:
-    visible: 'Email|Sign in with email|.*Change Guest QA.*|.*Sender Picker QA.*|Events'
+    visible:
+      id: '(welcome\.email|signIn\.email|home\.openSettings)'
     timeout: 60000
     optional: true
 - runFlow:

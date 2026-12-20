@@ -5,8 +5,10 @@ appId: com.soirely.app
     id: 'messages.match.search'
 - inputText: ${QUERY}
 - waitForAnimationToEnd
+- assertVisible: '.*Inês Élodie Núñez de Sá.*'
 - takeScreenshot: search-typed
 - hideKeyboard
 - tapOn: '.*Inês Élodie Núñez de Sá.*'
 - waitForAnimationToEnd
+- assertVisible: '{{t:eventMessages.whichSender}}'
 - takeScreenshot: picked

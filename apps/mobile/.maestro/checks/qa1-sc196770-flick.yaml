@@ -11,16 +11,20 @@ appId: com.soirely.app
     id: 'messages.match.search'
 - inputText: ${QUERY}
 - waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.match.search'
 - takeScreenshot: before
 - swipe:
     start: 300, 190
     end: 300, 590
     duration: 100
+- assertVisible:
+    id: 'messages.match.search'
+    optional: true
 - takeScreenshot: at-release
-- waitForAnimationToEnd
-- takeScreenshot: after
 - extendedWaitUntil:
     notVisible:
       id: 'messages.match.search'
     timeout: 5000
 - assertVisible: '.*Alba Silva.*'
+- takeScreenshot: after
