@@ -263,7 +263,9 @@ export function noMobileFor(people: readonly Person[], target: Target): number {
     return people.filter((one) => one.shift != null && one.mobile == null && one.brief === 'none')
       .length;
   if (target === 'changed')
-    return people.filter((one) => one.brief === 'changed' && one.mobile == null).length;
+    return people.filter(
+      (one) => one.shift != null && one.brief === 'changed' && one.mobile == null,
+    ).length;
 
   return 0;
 }
