@@ -24,6 +24,7 @@ import {
   noteOf,
   onShift,
   resultLines,
+  sendsAgain,
   stoppedFor,
   sendTo,
 } from './briefing.ts';
@@ -746,7 +747,7 @@ function BriefCell({
       )}
       {changedActs && (
         <span className="rs-link-acts">
-          {sends && !one.heldText && !one.waitText && one.stopped !== true && (
+          {sends && sendsAgain(one) && (
             <button
               id={place === 'fact' ? `bf-fact-again-${one.id}` : `bf-again-${one.id}`}
               type="button"

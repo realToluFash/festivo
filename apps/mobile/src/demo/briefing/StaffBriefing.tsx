@@ -56,6 +56,7 @@ import {
   pressBriefingSend,
   QUIET_ENDS,
   resultLines,
+  sendsAgain,
   sendTo,
   stoppedFor,
 } from './briefingModel.ts';
@@ -450,7 +451,7 @@ export function useBriefing(
       <>
         {rowActs && (
           <View style={styles.rowActs}>
-            {sends && !one.heldText && !one.waitText && one.stopped !== true && (
+            {sends && sendsAgain(one) && (
               <SecondaryButton
                 label={BW.sendAgain}
                 accessibilityLabel={BW.forBriefing(BW.sendAgain, one.name)}

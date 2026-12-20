@@ -182,8 +182,12 @@ export function dueAll(people: readonly Person[]): Person[] {
   return people.filter((one) => textable(one) && one.shift != null && one.brief === 'none');
 }
 
+/** Send again, and Send to {n} changed, text nobody with no shift left: there is nothing to send (staffRules' sendsAgain). */
+export const sendsAgain = (one: Person) =>
+  one.brief === 'changed' && one.shift != null && textable(one);
+
 export function dueChanged(people: readonly Person[]): Person[] {
-  return people.filter((one) => textable(one) && one.brief === 'changed');
+  return people.filter(sendsAgain);
 }
 
 export function tallyOf(people: readonly Person[]): Record<Brief, number> {
