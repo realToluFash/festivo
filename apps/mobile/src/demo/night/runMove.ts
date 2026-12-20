@@ -327,7 +327,7 @@ export function choose(
     kind: 'changes',
     place,
     changes,
-    collisions: addedCollisions(track, applied(track, changes)),
+    collisions: addedCollisions(track, reorder(applied(track, changes), id, place, track)),
     stale,
   };
 }

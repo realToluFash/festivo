@@ -358,4 +358,23 @@ describe('the collisions a move previews (pm, 20 Dec)', () => {
       collisions: [{ before: 'Cake', fixed: 'First dance', at: h(20, 30) }],
     });
   });
+
+  it('names Cake and First dance when Cake after Speeches lands on First dance’s fixed start', () => {
+    const step = choose(
+      [
+        slot('Dinner', h(19), 60),
+        slot('Speeches', h(20), 30),
+        slot('First dance', h(20, 30), 15, { fixed: true }),
+        slot('Cake', h(20, 45), 15),
+      ],
+      'Cake',
+      { kind: 'after', id: 'Speeches', title: 'Speeches' },
+      () => true,
+    );
+
+    expect(step).toMatchObject({
+      kind: 'changes',
+      collisions: [{ before: 'Cake', fixed: 'First dance', at: h(20, 30) }],
+    });
+  });
 });
