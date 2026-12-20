@@ -237,6 +237,21 @@ describe('The event’s Schedule (sc-3893)', () => {
     expect(main.textContent).toContain('Shown to guests');
   });
 
+  it('keeps items that start together in the order the API lists them, not by title (sc-3894)', async () => {
+    const toast = item('it_toast', 'Toast', '2030-11-15T18:00:00+00:00', '2030-11-15');
+    const bouquet = item('it_bouquet', 'Bouquet', '2030-11-15T18:00:00+00:00', '2030-11-15');
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([toast, bouquet]) }),
+    });
+
+    const main = await screen.findByRole('table', { name: 'Main' });
+    const rows = within(main).getAllByRole('row').slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Toast'),
+      expect.stringContaining('Bouquet'),
+    ]);
+  });
+
   it('keeps each word of an owner whole, wrapping at its spaces only, on the column and the line under the title (sc-63743)', async () => {
     const SEATED = item('it_seated', 'Guests seated', '2030-11-15T20:00:00+00:00', '2030-11-15', {
       ownerName: 'Chief Mrs Folasade Okonkwo-Williams',
