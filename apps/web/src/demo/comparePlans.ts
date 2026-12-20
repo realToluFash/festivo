@@ -739,9 +739,9 @@ export const COMPARE_WORDS = {
     country: 'Country',
     billingLine: 'Prices depend on the country of your billing address.',
     notSold: (country: string) => `Soirely’s plans are not sold in ${country}.`,
-    pricesLoading: (country: string) => `Loading the prices for ${country}…`,
+    pricesLoading: (country: string) => `Loading prices (${country})…`,
     pricesFailed: (country: string) =>
-      `The prices for ${country} did not load. Try again, or choose another country.`,
+      `Prices did not load (${country}). Try again or choose another country.`,
     tryAgain: 'Try again',
     priceFor: 'The price for your billing address',
     priceForLine: (billing: string, shown: string) =>
