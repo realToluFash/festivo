@@ -268,6 +268,8 @@ export interface InsideEvent {
   hidden?: readonly EventPlace[] | undefined;
   /** Nothing above the body: held from outside at a reading level, Overview's card heads the page, as the demo's `more-in` draws it (sc-71). */
   bare?: boolean | undefined;
+  /** On a phone the area's list runs under the floating bar and ends its own scroll clear of it, as the Messages demo does (sc-196444). */
+  underTabs?: boolean | undefined;
 }
 
 interface NavEntry {
@@ -695,7 +697,10 @@ export function AppFrame({
     [bandMeasure, bandExpected, bandDrawn, inset],
   );
   const underTabs =
-    floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
+    ((floatingTabs && listUnderTabs) || (eventTabs && inEvent?.underTabs === true)) &&
+    standIn == null
+      ? phoneTabBarClearance(insets.bottom)
+      : 0;
   // A top that stays sits outside any Screen, so it and the body under it clear the side bars here, as a Screen does for Events (sc-52423).
   const sides = ownTop && top === 'stays' ? sideInsets(kind, insets) : null;
   // A phone's header sits outside the body's Screen, so its back, pill and bell clear the side bars here, where Events' do (sc-54891).
@@ -844,9 +849,10 @@ export function AppFrame({
                     style={[
                       styles.body,
                       sides,
-                      (eventTabs || (floatingTabs && underTabs === 0)) && {
-                        paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
-                      },
+                      (eventTabs || floatingTabs) &&
+                        underTabs === 0 && {
+                          paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
+                        },
                     ]}
                     onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                   >

@@ -163,9 +163,8 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toMatch(
       /\{composerInList && !followToFolded && \(\s*<View style=\{styles\.composerInList\}>\{mini\}<\/View>\s*\)\}/u,
     );
-    expect(page).toContain(
-      '{!composerInList && !followToFolded && <View style={styles.phoneFoot}>{mini}</View>}',
-    );
+    expect(page).toContain('const pinsComposer = !composerInList && !followToFolded;');
+    expect(page).toMatch(/\{pinsComposer && \(\s*<View\s+style=\{\[styles\.phoneFoot,/u);
     expect(opened).toMatch(/detail=\{\s*followCheck != null\s*\? null\s*:/);
   });
 
