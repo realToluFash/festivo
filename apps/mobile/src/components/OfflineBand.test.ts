@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 import { __freshConnection, connection } from '@soirely/domain';
-import { act, createElement, type ReactNode, useEffect } from 'react';
+import { act, createElement, type ReactNode, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Platform } from 'react-native';
+import { Platform, type ScrollViewInstance } from 'react-native';
 import { expect, it, vi } from 'vitest';
 
 import { type Stale, useOffline } from '../offline.ts';
 import { SearchRow } from './EventsSearch.tsx';
+import { measureOfflineBand } from './measureOfflineBand.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
 import {
   OfflineBandMeasure,
+  useBandHold,
   useOfflineRowsAnchor,
   useOfflineScrollInset,
 } from './OfflineScrollHold.tsx';
@@ -170,6 +172,53 @@ it('dates reopened Events from its retained list and clears the band on automati
   }
 });
 
+it.each([
+  [0, 57],
+  [60, 0],
+])('restores the iOS Settings offset at clear with controls ending at %i', async (end, offset) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.createElement('div'));
+  const measure = measureOfflineBand();
+  const scrollTo = vi.fn();
+
+  function Settings() {
+    const scroll = useRef({ scrollTo } as unknown as ScrollViewInstance);
+    const { topControls } = useBandHold(scroll, true);
+    useEffect(() => topControls.setControlsEnd(end), [topControls]);
+    return null;
+  }
+
+  const render = (expected: boolean) =>
+    act(() =>
+      root.render(
+        createElement(
+          OfflineBandMeasure.Provider,
+          { value: { measure, expected, drawn: expected } },
+          createElement(Settings),
+        ),
+      ),
+    );
+
+  try {
+    await render(false);
+    await render(true);
+    await act(() => measure.resize(57));
+    if (offset > 0) expect(scrollTo).toHaveBeenLastCalledWith({ y: offset, animated: false });
+    else expect(scrollTo).not.toHaveBeenCalled();
+    scrollTo.mockClear();
+
+    await render(false);
+    if (offset > 0) expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 0, animated: false });
+    else expect(scrollTo).not.toHaveBeenCalled();
+
+    await act(() => measure.resize(0));
+    expect(scrollTo).toHaveBeenCalledTimes(offset > 0 ? 1 : 0);
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', async (os) => {
   const previousOS = Platform.OS;
   Platform.OS = os;
@@ -206,9 +255,9 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       };
       anchor().onScroll(event as Parameters<ReturnType<typeof anchor>['onScroll']>[0]);
     });
-  const rowsAt = (y: number) =>
+  const rowsAt = (y: number, height = 700) =>
     act(() =>
-      anchor().onRowsLayout?.({ nativeEvent: { layout: { x: 0, y, width: 402, height: 700 } } }),
+      anchor().onRowsLayout?.({ nativeEvent: { layout: { x: 0, y, width: 402, height } } }),
     );
   const runFrame = () =>
     act(() => {
@@ -275,8 +324,17 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       await rowsAt(200);
       await runFrame();
       await runFrame();
-      expect(anchor().minHeight).toBe(730);
       await runFrame();
+      expect(anchor().minHeight).toBe(730);
+      await rowsAt(200, 400);
+      expect(anchor().minHeight).toBeUndefined();
+
+      await render(57);
+      await rowsAt(283, 400);
+      await scroll(120, 730);
+      await render(0);
+      expect(anchor().minHeight).toBe(730);
+      await act(() => anchor().onScrollBeginDrag());
       expect(anchor().minHeight).toBeUndefined();
     }
 

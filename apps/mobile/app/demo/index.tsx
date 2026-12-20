@@ -91,7 +91,10 @@ import {
   PHONE_BELL_TOP_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
-import { BAND_HOLDS_BOARDS } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
+import {
+  BAND_CLEARED_BOARDS,
+  BAND_HOLDS_BOARDS,
+} from '../../src/demo/bandHolds/BandHoldsBoards.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -400,6 +403,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Offline band · what you were using stays in place as the band comes and goes (sc-188919)',
     boards: BAND_HOLDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Offline band · a tap meant for Try again opens nothing the band uncovered as it goes (sc-197443)',
+    boards: BAND_CLEARED_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
