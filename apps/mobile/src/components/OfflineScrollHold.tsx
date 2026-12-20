@@ -69,49 +69,44 @@ const overlayStyles = StyleSheet.create({
 
 const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
 
-type ScrollLimit = { rowsTop: number; maxOffset: number };
+type ScrollLayout = { offset: number; viewport: number };
 
-export function useOfflineRowsAnchor(inset: number, bandExpected: boolean) {
+export function useOfflineRowsAnchor(inset: number) {
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
+  const [rowsTop, setRowsTop] = useState<number>();
   const [previousInset, setPreviousInset] = useState(inset);
-  const [recovery, setRecovery] = useState<{ height: number; limit: ScrollLimit | undefined }>();
-  const [clampRisk, setClampRisk] = useState<ScrollLimit>();
-  const rowsHeight = useRef<number | undefined>(undefined);
-  const position = useRef({ onlineRowsTop: 0, rowsTop: 0, remaining: Infinity, offset: 0 });
+  const [recovery, setRecovery] = useState<{ height: number; rowsTop: number | undefined }>();
+  const rowsLayout = useRef<{ top: number; height: number }>(undefined);
+  const scrollLayout = useRef<ScrollLayout>(undefined);
+  const scrollBeforeRecovery = useRef<ScrollLayout>(undefined);
   const android = Platform.OS === 'android';
-
-  const updateClamp = () => {
-    const { onlineRowsTop, rowsTop, remaining, offset } = position.current;
-    const maxOffset = offset + remaining;
-    setClampRisk((previous) => {
-      if (remaining >= Math.max(inset, rowsTop - onlineRowsTop)) return undefined;
-      if (previous?.rowsTop === rowsTop && previous.maxOffset === maxOffset) return previous;
-      return { rowsTop, maxOffset };
-    });
-  };
 
   if (previousInset !== inset) {
     setPreviousInset(inset);
-    // Android clamps a shrinking scroll range before applying the native anchor delta.
-    if (scrolled && previousInset > inset && (!android || clampRisk != null)) {
-      setRecovery({ height, limit: clampRisk });
-    } else setRecovery(undefined);
+    // A scroll event from before the native anchor moved can overstate the remaining range.
+    setRecovery(scrolled && previousInset > inset ? { height, rowsTop } : undefined);
   }
 
   useLayoutEffect(() => {
-    if (android || recovery == null) return;
+    if (recovery == null) return;
+    if (android) {
+      scrollBeforeRecovery.current = scrollLayout.current;
+      return;
+    }
     const frame = requestAnimationFrame(() => setRecovery(undefined));
     return () => cancelAnimationFrame(frame);
   }, [android, recovery]);
 
   const releaseIfWithinRange = () => {
-    const limit = recovery?.limit;
-    if (limit == null) return;
-    const { rowsTop, offset } = position.current;
-    const removed = limit.rowsTop - rowsTop;
-    // A JS frame can elapse before Fabric applies the native offset for this layout.
-    const maxOffset = Math.max(0, limit.maxOffset - removed);
+    const rows = rowsLayout.current;
+    const scroll = scrollLayout.current;
+    if (recovery?.rowsTop == null || rows == null || scroll == null) return;
+    // Fabric can report the new row layout before the scroll view applies the anchor.
+    if (scroll === scrollBeforeRecovery.current) return;
+    const removed = recovery.rowsTop - rows.top;
+    const maxOffset = Math.max(0, recovery.height - scroll.viewport - removed);
+    const { offset } = scroll;
     if (removed > 0 && offset <= maxOffset + 0.5 / PixelRatio.get()) {
       setRecovery(undefined);
     }
@@ -125,11 +120,10 @@ export function useOfflineRowsAnchor(inset: number, bandExpected: boolean) {
     onRowsLayout: android
       ? ({ nativeEvent }: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
           const { y, height: nextHeight } = nativeEvent.layout;
-          const rowsResized = rowsHeight.current != null && rowsHeight.current !== nextHeight;
-          rowsHeight.current = nextHeight;
-          position.current.rowsTop = y;
-          if (!bandExpected) position.current.onlineRowsTop = y;
-          updateClamp();
+          const previous = rowsLayout.current;
+          rowsLayout.current = { top: y, height: nextHeight };
+          setRowsTop(y);
+          const rowsResized = previous != null && previous.height !== nextHeight;
           if (rowsResized) setRecovery(undefined);
           else releaseIfWithinRange();
         }
@@ -138,10 +132,8 @@ export function useOfflineRowsAnchor(inset: number, bandExpected: boolean) {
       const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
       setScrolled(contentOffset.y > 0);
       if (android) {
-        position.current.offset = contentOffset.y;
-        position.current.remaining =
-          contentSize.height - layoutMeasurement.height - contentOffset.y;
-        updateClamp();
+        scrollLayout.current = { offset: contentOffset.y, viewport: layoutMeasurement.height };
+        if (inset > 0) setHeight((measured) => Math.max(measured, contentSize.height));
         releaseIfWithinRange();
       }
     },
