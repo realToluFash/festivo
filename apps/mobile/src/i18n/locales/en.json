@@ -7433,6 +7433,11 @@
   "tellGuests": {
     "toName": "To {{name}}",
     "goneAudience": "A guest no longer on the guest list",
+    "chipInvited": "Invited guests, except those not coming",
+    "chipPaused": "Everyone told about the pause",
+    "chipTables": "Coming guests who have a table",
+    "chipMenu": "Guests who need to choose again",
+    "chipEach": "The guests affected by each change",
     "toGone": "To a guest no longer on the guest list",
     "toInvited": "To invited guests, except those not coming",
     "toEveryone": "To all guests",

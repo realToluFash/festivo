@@ -84,6 +84,7 @@ import { entersVerb } from '../../../entersVerb.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { dateLocale } from '../../../i18n/index.ts';
+import { focusWhenFree, LayersContext, useDeskLayers } from '../../../layers.ts';
 import { useZoneCity } from '../../../zoneCities.ts';
 import { canOn, outsideOn, useSession } from '../../../session.ts';
 import {
@@ -231,6 +232,7 @@ type Refusal =
 /** /app/events/:id/menu (sc-3902): the event's courses in order with the dishes on each, as its demo draws it. */
 export function MenuArea({ event }: { event: OrganisationEvent }) {
   const { t } = useTranslation();
+  const { layers, covered, setHost } = useDeskLayers();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
@@ -289,57 +291,60 @@ export function MenuArea({ event }: { event: OrganisationEvent }) {
   );
 
   return (
-    <div className="desk ev desk-page ev-page gs mn mc">
-      <div className="ev-wide mn-page">
-        <Crumbs event={event} />
-        {load.kind === 'loaded' ? (
-          <MenuPicksProvider value={picks}>
-            <Courses
-              event={event}
-              menu={load.menu}
-              title={title}
-              refreshing={refreshing}
-              onMenu={(menu) => setLoad({ kind: 'loaded', menu })}
-            />
-          </MenuPicksProvider>
-        ) : (
-          <>
-            <header className="gs-top">
-              <div className="mn-head">
-                <h1 className="gs-title" ref={title} tabIndex={-1}>
-                  {t('eventMenu.title')}
-                </h1>
-              </div>
-            </header>
-            {load.kind === 'loading' ? (
-              <div className="lib-loading" aria-busy="true">
-                <p className="lib-loading-words" role="status">
-                  {t('eventMenu.loading')}
-                </p>
-                {[0, 1, 2].map((one) => (
-                  <div key={one} className="lib-bone mc-bone" aria-hidden="true" />
-                ))}
-              </div>
-            ) : (
-              <div className="desk-card mc-refusal" role="alert">
-                <h2>{t('eventMenu.cannotReach')}</h2>
-                <p className="mn-quiet">{t('eventMenu.cannotReachBody')}</p>
-                <button
-                  type="button"
-                  className="gs-pill is-primary"
-                  onClick={() => {
-                    setLoad({ kind: 'loading' });
-                    setAttempt((n) => n + 1);
-                  }}
-                >
-                  {t('eventMenu.tryAgain')}
-                </button>
-              </div>
-            )}
-          </>
-        )}
+    <LayersContext value={layers}>
+      <div className="desk ev desk-page ev-page gs mn mc">
+        <div className="ev-wide mn-page" inert={covered}>
+          <Crumbs event={event} />
+          {load.kind === 'loaded' ? (
+            <MenuPicksProvider value={picks}>
+              <Courses
+                event={event}
+                menu={load.menu}
+                title={title}
+                refreshing={refreshing}
+                onMenu={(menu) => setLoad({ kind: 'loaded', menu })}
+              />
+            </MenuPicksProvider>
+          ) : (
+            <>
+              <header className="gs-top">
+                <div className="mn-head">
+                  <h1 className="gs-title" ref={title} tabIndex={-1}>
+                    {t('eventMenu.title')}
+                  </h1>
+                </div>
+              </header>
+              {load.kind === 'loading' ? (
+                <div className="lib-loading" aria-busy="true">
+                  <p className="lib-loading-words" role="status">
+                    {t('eventMenu.loading')}
+                  </p>
+                  {[0, 1, 2].map((one) => (
+                    <div key={one} className="lib-bone mc-bone" aria-hidden="true" />
+                  ))}
+                </div>
+              ) : (
+                <div className="desk-card mc-refusal" role="alert">
+                  <h2>{t('eventMenu.cannotReach')}</h2>
+                  <p className="mn-quiet">{t('eventMenu.cannotReachBody')}</p>
+                  <button
+                    type="button"
+                    className="gs-pill is-primary"
+                    onClick={() => {
+                      setLoad({ kind: 'loading' });
+                      setAttempt((n) => n + 1);
+                    }}
+                  >
+                    {t('eventMenu.tryAgain')}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <div ref={setHost} className="desk-layers" />
       </div>
-    </div>
+    </LayersContext>
   );
 }
 
@@ -2469,7 +2474,7 @@ function Courses({
           timeZone={event.timeZone}
           scope={telling.scope}
           onClose={(words) => {
-            focusAfter.current = telling.back;
+            focusWhenFree(() => document.getElementById(telling.back));
             setTelling(null);
             if (words != null) setSaid({ words });
           }}

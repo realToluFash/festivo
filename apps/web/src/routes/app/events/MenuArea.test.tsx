@@ -373,9 +373,24 @@ describe('The event’s Menu (sc-3902)', () => {
     ).toBeDefined();
   });
 
-  it('asks the host first to remove a dish guests have picked, naming who and the course', async () => {
+  it.each(['Not now', 'Send'])('handles %s after a confirmed menu change', async (action) => {
     const sent = await onMenu({
       'GET /api/events/ev_1/menu': menuOf(MAIN),
+      'GET /api/events/ev_1/notices': () => json({ guests: 10, items: [], name: null }),
+      'POST /api/events/ev_1/notices': () =>
+        json({
+          people: 10,
+          guests: 10,
+          toldByEmail: 10,
+          cantBeTold: [],
+          toldByTexts: 0,
+          toldByWhatsApp: 0,
+          textsHeld: 0,
+          whatsAppHeld: 0,
+          peopleWaiting: 0,
+          name: null,
+          items: [{ kind: 'menu', guests: 10, line: 'Please choose again.' }],
+        }),
       'DELETE /api/events/ev_1/menu/dishes/d_jollof': asksFirst(
         { count: 10, course: { id: 'c_main', name: 'Main' }, whom: 'picked' },
         { menu: { courses: [course('c_main', 'Main', [dish('d_asun', 'Asun')])] } },
@@ -413,12 +428,29 @@ describe('The event’s Menu (sc-3902)', () => {
       ),
     ).toBeDefined();
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    const confirmed = confirmedChange(sent, 'DELETE /api/events/ev_1/menu/dishes/d_jollof');
-    expect(confirmed).toBeDefined();
+    const noticeId = confirmedChange(
+      sent,
+      'DELETE /api/events/ev_1/menu/dishes/d_jollof',
+    )?.noticeId;
+    expect(noticeId).toBeDefined();
     await waitFor(() =>
       expect(sent.map((one) => one.line)).toContain(
-        `GET /api/events/ev_1/notices?kind=menu&noticeId=${confirmed?.noticeId}`,
+        `GET /api/events/ev_1/notices?kind=menu&noticeId=${noticeId}`,
       ),
+    );
+    const tell = await screen.findByRole('dialog', { name: 'Tell 10 guests?' });
+    expect(within(tell).getByText('Please choose again.')).toBeDefined();
+    expect(tell.closest('.desk-layers')).not.toBeNull();
+    expect(document.querySelector('.mn-page')?.hasAttribute('inert')).toBe(true);
+    fireEvent.click(within(tell).getByRole('button', { name: action }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement?.id).toBe('mc-c-c_main'));
+    const bodies = sent
+      .filter((one) => one.line === 'POST /api/events/ev_1/notices')
+      .map((one) => one.body);
+    const check = { confirm: false, kind: 'menu', noticeId };
+    expect(bodies).toEqual(
+      action === 'Send' ? [check, { ...check, confirm: true, note: '' }] : [check],
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Asun…' }));

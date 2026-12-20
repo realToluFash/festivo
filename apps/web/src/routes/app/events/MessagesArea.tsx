@@ -60,6 +60,7 @@ import {
   beforeLineOf,
   changeAudienceWords,
   changeAudienceCountWords,
+  changeFollowUpChip,
   changeItemAudience,
   beforeLines,
   SUBJECT_MAXIMUM,
@@ -1219,6 +1220,7 @@ export function MessagesArea({
     onCover?: (covered: boolean) => void,
     followCount?: number,
     cancelHeld?: () => boolean,
+    followChip?: string,
   ): ReactNode {
     const follows = first.follows?.id;
     const isOpen = () => visible.current === first;
@@ -1229,6 +1231,7 @@ export function MessagesArea({
         desk={desk}
         first={first}
         followCount={followCount}
+        followChip={followChip}
         onWords={first === pane && !automatic ? rememberWords : undefined}
         cancelHeld={cancelHeld}
         end={end}
@@ -1695,8 +1698,8 @@ export function MessagesArea({
               followRefusal={refusedFollowUps.get(conversation)}
               follow={
                 pane.kind === 'compose'
-                  ? (end, onCover, count, cancelHeld) =>
-                      composer(pane, end, onCover, count, cancelHeld)
+                  ? (end, onCover, count, cancelHeld, followChip) =>
+                      composer(pane, end, onCover, count, cancelHeld, followChip)
                   : undefined
               }
               resend={
@@ -2471,6 +2474,7 @@ function allGuestsChip(t: TFunction, guests: readonly PickableGuest[] | null): s
 function MiniComposer({
   desk,
   chip,
+  lockedChip,
   placeholder,
   follows,
   kept,
@@ -2479,6 +2483,7 @@ function MiniComposer({
 }: {
   desk: Desk;
   chip: string;
+  lockedChip?: string | undefined;
   placeholder: string;
   follows?: number;
   kept?: string | undefined;
@@ -2513,6 +2518,7 @@ function MiniComposer({
           {refusal}
         </p>
       )}
+      {lockedChip != null && <LockedTo chip={lockedChip} />}
       {follows == null && (
         <div className="mg-mini-to">
           <span>{t('eventMessages.to')}</span>
@@ -2563,6 +2569,17 @@ function MiniComposer({
         </button>
       </div>
       {follows != null && <FollowLine count={follows} nobodyId={nobody ? nobodyId : undefined} />}
+    </div>
+  );
+}
+
+function LockedTo({ chip }: { chip: string }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="mg-mini-to">
+      <span>{t('eventMessages.to')}</span>
+      <span className="mg-to-chip is-locked">{chip}</span>
     </div>
   );
 }
@@ -2647,6 +2664,7 @@ function ComposePane({
   desk,
   first,
   followCount,
+  followChip,
   end,
   onCover,
   onWho,
@@ -2662,6 +2680,7 @@ function ComposePane({
   desk: Desk;
   first: Draft;
   followCount?: number | undefined;
+  followChip?: string | undefined;
   /** A follow-up's place at the end of its conversation, where its check goes (sc-131925). */
   end?: HTMLElement | null | undefined;
   onCover?: ((covered: boolean) => void) | undefined;
@@ -3165,6 +3184,11 @@ function ComposePane({
   return (
     <div className={root}>
       {!follows && <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>}
+      {followChip != null && (
+        <header className="mg-to-head">
+          <LockedTo chip={followChip} />
+        </header>
+      )}
       {first.follows == null && (
         <header className="mg-to-head">
           <ToRow pill={chipWords}>
@@ -5036,6 +5060,7 @@ function MessagePane({
         onCover: (covered: boolean) => void,
         count: number,
         cancelHeld: () => boolean,
+        followChip: string | undefined,
       ) => ReactNode)
     | undefined;
   resend?: ReactNode;
@@ -5299,7 +5324,15 @@ function MessagePane({
   const title = titleOf(message, t);
   const changePreview = message.changePreview;
   const people = message.people ?? reachedOf(message).of;
-  const followRecipients = followRefusal == null ? followUpRecipientCount(message, people) : 0;
+  const followRecipients =
+    followRefusal != null || message.changeAudience?.gone === true
+      ? 0
+      : followUpRecipientCount(message, people);
+  const followChip =
+    message.kind === 'change'
+      ? changeFollowUpChip(message.changeAudience, followRecipients, currentLocale(), t) ||
+        undefined
+      : undefined;
   const writingFollow = followRecipients === 0 ? undefined : follow;
   const covered = writingFollow != null && cover;
   const shown = [message, ...rest.filter((one) => one != null && one !== 'failed')];
@@ -5472,17 +5505,26 @@ function MessagePane({
           onSaved={(version) => setEditing({ ...editing, version })}
         />
       )}
-      {writingFollow?.(end, setCover, followRecipients, () =>
-        rest.some(
-          (one) =>
-            one != null && one !== 'failed' && one.goes !== 'later' && stopping.current.has(one.id),
-        ),
+      {writingFollow?.(
+        end,
+        setCover,
+        followRecipients,
+        () =>
+          rest.some(
+            (one) =>
+              one != null &&
+              one !== 'failed' &&
+              one.goes !== 'later' &&
+              stopping.current.has(one.id),
+          ),
+        followChip,
       )}
       {resend}
       {writingFollow == null && resend == null && !unsent(message.state) && (
         <MiniComposer
           desk={desk}
           chip={audienceWords(message, t)}
+          lockedChip={followChip}
           placeholder={t('eventMessages.writeFollowUp')}
           follows={followRecipients}
           kept={followRefusal?.body ?? (followRecipients === 0 ? kept : undefined)}

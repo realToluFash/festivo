@@ -6,6 +6,8 @@ import {
   type UntoldChange,
 } from '@soirely/api-client';
 
+import { numberFormat } from './locales.ts';
+
 const WHO: Record<ChangeKind, keyof typeof AUDIENCE | null> = {
   date: 'whoChange',
   startTime: 'whoChange',
@@ -68,6 +70,36 @@ export function changeAudienceWords(
   if (audience?.mixed === true) return t('tellGuests.toMixed', {});
   const group = audience?.kind == null ? null : WHO[audience.kind];
   return group == null ? '' : t(AUDIENCE[group], {});
+}
+
+const FOLLOW_UP_AUDIENCE = {
+  whoChange: 'tellGuests.chipInvited',
+  whoEveryone: 'eventMessages.allGuests',
+  whoPaused: 'tellGuests.chipPaused',
+  whoTables: 'tellGuests.chipTables',
+  whoMenu: 'tellGuests.chipMenu',
+} satisfies Record<keyof typeof AUDIENCE, string>;
+
+function changeFollowUpAudience(
+  audience: ChangeMessageAudience | undefined,
+  t: (key: string) => string,
+): string {
+  if (audience?.gone === true) return t('tellGuests.goneAudience');
+  if (audience?.name != null) return audience.name;
+  if (audience?.mixed === true) return t('tellGuests.chipEach');
+  const group = audience?.kind == null ? null : WHO[audience.kind];
+  return group == null ? '' : t(FOLLOW_UP_AUDIENCE[group]);
+}
+
+export function changeFollowUpChip(
+  audience: ChangeMessageAudience | undefined,
+  remaining: number,
+  locale: string,
+  t: (key: string) => string,
+): string {
+  const label = changeFollowUpAudience(audience, t);
+  if (label === '' || audience?.gone === true || remaining === 0) return label;
+  return `${label} · ${numberFormat(locale).format(remaining)}`;
 }
 
 const LIFECYCLE_CHANGES: Partial<Record<EventStatus, readonly ChangeKind[]>> = {
