@@ -2,7 +2,13 @@ import { PHONE_EVENT_TABS } from '@soirely/domain';
 import { router, type Href } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
@@ -166,7 +172,7 @@ function MessagesList({
   const titleCap = useTitleCap(`${kind}|${area}`, titleSize);
   const shown = shownList(count, language, size, sender);
   const clearance = phoneTabBarClearance(insets.bottom) + tokens.spaceXl;
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const toEnd = useRef(at === 'end');
 
   const composer = (
