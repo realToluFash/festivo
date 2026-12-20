@@ -1,4 +1,4 @@
-# sc-3894 (qa1): on EV's night at ORIENT, choose ITEM in Later, open Move, choose PLACE (start, end or after.<id>), wait for Move's confirm and shoot the preview as P-list, then leave it.
+# sc-3894 (qa1): on EV's night at ORIENT, choose ITEM in Later, open Move, choose PLACE (start, end, or the id of the item it goes after), wait for Move's confirm and shoot the preview as P-list, then leave it.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
