@@ -32,7 +32,7 @@ function cardOn(state: NeedsState | null) {
   const shown = shownEvent(found, NOW);
   const reader = readerOf(state);
   const m = messagesOn(state);
-  const rows = needRows(datesOf(shown, NOW), reader, NOW, shown.timeZone, 'en-US');
+  const rows = needRows(datesOf(shown, NOW), reader, NOW, shown.timeZone, 'en-US', demoT);
 
   const messages = canActOnMessages(reader, m)
     ? messagesReadOf(m, true, messagesLoadOf(state))

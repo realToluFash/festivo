@@ -1,8 +1,9 @@
 import { type Milestone, wallDay } from '@soirely/domain';
-import { init } from 'i18next';
+import { getFixedT, init } from 'i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import fr from '../../i18n/locales/fr.json';
 import { needsSummary } from '../../kit/eventNeeds.ts';
 import { demoT } from '../today/needsYou.ts';
 
@@ -18,7 +19,7 @@ const NOW = new Date(CLOCKS.reader);
 beforeAll(() =>
   init({
     lng: 'en',
-    resources: { en: { translation: en } },
+    resources: { en: { translation: en }, fr: { translation: fr } },
     interpolation: { escapeValue: false },
   }),
 );
@@ -49,7 +50,7 @@ function rowsOn(id: string, state: string | null) {
   const shown = shownOn(id, state);
   const reader = readerOf(needsStateOf(state as NeedsState | null));
 
-  return needRows(datesOf(shown, NOW), reader, NOW, shown.timeZone, LOCALE);
+  return needRows(datesOf(shown, NOW), reader, NOW, shown.timeZone, LOCALE, demoT);
 }
 
 afterEach(() => {
@@ -63,14 +64,27 @@ describe('the rows (sc-32801)', () => {
   it('lists a You milestone only for a reader who manages its area', () => {
     const one = [milestone({})];
 
-    expect(needRows(one, manages, NOW, LONDON, LOCALE)).toHaveLength(1);
-    expect(needRows(one, ['menu.read'], NOW, LONDON, LOCALE)).toEqual([]);
+    expect(needRows(one, manages, NOW, LONDON, LOCALE, demoT)).toHaveLength(1);
+    expect(needRows(one, ['menu.read'], NOW, LONDON, LOCALE, demoT)).toEqual([]);
+  });
+
+  it('reads relative and dated deadlines in the selected language', () => {
+    const rows = needRows(
+      [milestone({}), milestone({ at: '2026-11-07T23:59:00Z' })],
+      manages,
+      NOW,
+      LONDON,
+      'fr',
+      getFixedT('fr'),
+    );
+
+    expect(rows.map((row) => row.due)).toEqual(['Pour demain', 'Pour le sam. 7 nov.']);
   });
 
   it('leaves out Automatic and Event milestones', () => {
     const others = [milestone({ owner: 'automatic' }), milestone({ owner: 'event' })];
 
-    expect(needRows(others, manages, NOW, LONDON, LOCALE)).toEqual([]);
+    expect(needRows(others, manages, NOW, LONDON, LOCALE, demoT)).toEqual([]);
   });
 
   it('lists the kitchen milestone the wedding’s dates give, as Next up does, and no other event’s', () => {
@@ -128,7 +142,9 @@ describe('the rows (sc-32801)', () => {
       milestone({ title: 'Pay the balance', area: 'budget', at: '2026-11-04T09:00:00Z' }),
       milestone({ title: 'Pay the balance', area: 'budget', at: '2026-11-04T23:59:00Z' }),
     ];
-    const keys = needRows(twice, ['budget.manage'], NOW, LONDON, LOCALE).map((row) => row.key);
+    const keys = needRows(twice, ['budget.manage'], NOW, LONDON, LOCALE, demoT).map(
+      (row) => row.key,
+    );
 
     expect(new Set(keys).size).toBe(2);
   });
@@ -145,6 +161,7 @@ describe('a device in another zone than the event', () => {
       acrossMidnight,
       lagos,
       LOCALE,
+      demoT,
     );
 
     expect(acrossMidnight.getDate()).toBe(3);

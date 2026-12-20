@@ -33,7 +33,6 @@ import {
 } from '../../components/EventOverview.tsx';
 import { EventNeedsCard } from '../../components/EventNeeds.tsx';
 import type { DatesLoad } from '../../kit/eventNeeds.ts';
-import { demoT } from '../today/needsYou.ts';
 import {
   AreaPage,
   AreaTitle,
@@ -343,6 +342,7 @@ export function EventScreen({
   reader?: boolean;
 }) {
   const shell = useShell();
+  const { t } = useTranslation();
   const run = useRun();
   const top = useBehind(openedOver);
   const tabBack = useAssistant()?.tabBack ?? 'opener';
@@ -682,7 +682,7 @@ export function EventScreen({
       dates={needsDates}
       rows={
         needsDates === 'loaded'
-          ? needRows(datesOf(shown, now), needsReader, now, event.timeZone, locale)
+          ? needRows(datesOf(shown, now), needsReader, now, event.timeZone, dateLocale(), t)
           : []
       }
       messages={
@@ -691,7 +691,7 @@ export function EventScreen({
       onRetryDates={() => setNeedsDates('loaded')}
       onRetryMessages={() => setMessagesLoad('loaded')}
       onOpenMessages={() => setAt('messages')}
-      t={demoT}
+      t={t}
     />
   );
   const thankYou = shown.phase === 'finished' && !shown.calledOff && cardShown(thanks) && (
