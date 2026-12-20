@@ -25,7 +25,9 @@ describe('Tell guests? in the app (sc-4330)', () => {
     expect(screen.match(/told\.banner/g)).toHaveLength(2);
     expect(page).toMatch(/left=\{\s*<>\s*\{untold\}/);
     expect(page).toMatch(/stacked=\{\s*<>\s*\{untold\}/);
-    expect(messages).toMatch(/\{phone && notice\}\s*\{untold\}/);
+    expect(messages).toMatch(
+      /\{notice != null && <View style=\{styles\.aboveRows\}>\{notice\}<\/View>\}\s*<\/HeldAbove>\s*\)\}\s*\{untold\}/,
+    );
   });
 
   it('sends nothing while the figures load, and says so once they show', () => {
