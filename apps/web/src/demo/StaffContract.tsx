@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Choices, Field } from '../components/SettingsParts.tsx';
-import type { Currency } from './billing.ts';
+import { StaffContractOffer } from '../routes/support/StaffContractOffer.tsx';
+import { money } from './billing.ts';
 import {
   CONTRACT_WORDS as W,
   type ContractForm,
@@ -22,7 +23,6 @@ import {
 } from './contract.ts';
 import {
   CURRENCY_NAMES,
-  FOUNDING_WORDS as F,
   type Founding,
   STAFF_SAMPLES,
   type StaffSample,
@@ -194,7 +194,13 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
               error={errors.end ?? null}
             />
           </div>
-          <FoundingBox founding={founding} currency={currency} lastStart={sample.lastStart} />
+          <StaffContractOffer
+            founding={founding}
+            organisation={ORGANISATION}
+            lastStart={sample.lastStart}
+            locale="en-GB"
+            priceWords={(amount) => money(amount, currency, 'en-GB')}
+          />
           <Field
             label={`Price for the term, in ${currency}`}
             value={form.price}
@@ -304,48 +310,6 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
         )}
       </main>
     </div>
-  );
-}
-
-/** sc-197107: read-only, beside the dates it judges, and polite so a changed date is read out once. */
-function FoundingBox({
-  founding,
-  currency,
-  lastStart,
-}: {
-  founding: Founding;
-  currency: Currency;
-  lastStart: string | null;
-}) {
-  return (
-    <section className="ct-offer" aria-label={F.title} aria-live="polite">
-      {founding.kind === 'no_dates' ? (
-        <p className="ct-offer-line">{F.noDates}</p>
-      ) : (
-        <>
-          <p className={founding.kind === 'applies' ? 'ct-offer-mark is-yes' : 'ct-offer-mark'}>
-            <Glyph name={founding.kind === 'applies' ? 'tick' : 'minus'} size={16} weight={2.6} />
-            {founding.kind === 'applies' ? F.applies : F.not}
-          </p>
-          {founding.kind === 'applies' ? (
-            <>
-              {lastStart != null && <p className="ct-offer-line">{F.rule(lastStart)}</p>}
-              <p className="ct-offer-line">{F.record}</p>
-            </>
-          ) : (
-            founding.reasons.map((reason) => (
-              <p key={reason} className="ct-offer-line">
-                {F.reasons[reason](ORGANISATION, lastStart)}
-              </p>
-            ))
-          )}
-          <dl className="ct-offer-facts">
-            <dt>{F.catalogueLabel}</dt>
-            <dd>{F.catalogue(founding.catalogue, currency)}</dd>
-          </dl>
-        </>
-      )}
-    </section>
   );
 }
 

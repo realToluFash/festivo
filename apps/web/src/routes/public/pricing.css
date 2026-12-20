@@ -221,7 +221,7 @@
 .pr-offer {
   display: flex;
   flex-direction: column;
-  gap: var(--spaceXxs);
+  gap: var(--spaceXs);
   padding: var(--spaceLg) var(--spaceXl);
   border: 1px solid var(--colorAccentTintBorder);
   border-radius: var(--radiusInset);
@@ -239,9 +239,12 @@
   color: var(--colorAccentText);
 }
 
-.pr-offer-price {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.pr-offer .pr-price {
+  margin-block: var(--spaceXxs);
+}
+
+.pr-offer-after {
+  color: var(--colorInkSecondary);
 }
 
 .pr-talk {

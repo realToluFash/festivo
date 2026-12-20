@@ -454,6 +454,7 @@ import {
   type Plan,
   asPlanComparison,
   asPublicPricing,
+  asPublicPricingOffer,
   asUpgradePreview,
   isPlan,
 } from './planChange.ts';
@@ -9874,6 +9875,17 @@ export class ApiClient {
     if (!response.ok) throw new ApiError(await toProblem(response), response);
 
     return asPublicPricing(await response.json().catch(() => null));
+  }
+
+  async publicPricingOffer(country: string, signal?: AbortSignal) {
+    const response = await this.send(`/api/pricing/offer?country=${encodeURIComponent(country)}`, {
+      method: 'GET',
+      anonymous: true,
+      ...(signal == null ? {} : { signal }),
+    });
+    if (!response.ok) throw new ApiError(await toProblem(response), response);
+
+    return asPublicPricingOffer(await response.json().catch(() => null));
   }
 
   /** Signed out too. Throws on a failed answer or a shape it does not know, so the caller can carry on without it. */

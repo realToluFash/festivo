@@ -43,6 +43,11 @@ framework:
             limit: 60
             rate: { interval: '1 minute', amount: 30 }
 
+        pricing_offer:
+            policy: token_bucket
+            limit: 60
+            rate: { interval: '1 minute', amount: 30 }
+
         provider_app_attempt:
             # Per IP: an Android run at Apple, or Google's Confirm it's you, starts here, and each start is a row
             # until it is spent or runs out.

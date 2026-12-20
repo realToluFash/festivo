@@ -14,6 +14,8 @@ import { Choices, Field } from '../../components/SettingsParts.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { NotFound } from '../public/NotFound.tsx';
 import { money } from '../app/settings/planAndBilling.ts';
+import { StaffContractOffer } from './StaffContractOffer.tsx';
+import { foundingFor } from './foundingOffer.ts';
 import '../../components/SettingsParts.css';
 import '../app/settings/contract.css';
 import './staffContract.css';
@@ -135,6 +137,14 @@ function StaffForm({ details }: { details: StaffContractForm }) {
   const [sent, setSent] = useState<Sent>('none');
   const [key, setKey] = useState(() => crypto.randomUUID());
   const name = details.organisation.name;
+  const offer = details.foundingOffer;
+  const founding = foundingFor({
+    start: form.startsOn,
+    end: form.endsOn,
+    lastStart: offer.lastStart,
+    hadContract: offer.hadContract,
+    prices: offer,
+  });
   const currencyName =
     new Intl.DisplayNames([locale], { type: 'currency' }).of(details.currency) ?? details.currency;
 
@@ -272,18 +282,19 @@ function StaffForm({ details }: { details: StaffContractForm }) {
               error={errors.endsOn ?? null}
             />
           </div>
+          <StaffContractOffer
+            founding={founding}
+            organisation={name}
+            lastStart={offer.lastStart}
+            locale={locale}
+            priceWords={(amount) => money(amount, details.currency, locale)}
+          />
           <Field
             label={t('support.contract.price', { currency: details.currency })}
             value={form.price}
             onChange={set('price')}
             inputMode="numeric"
-            {...(details.listPrice == null
-              ? {}
-              : {
-                  help: t('support.contract.priceHelp', {
-                    price: money(details.listPrice, details.currency, locale),
-                  }),
-                })}
+            help={t('support.contract.priceHelp')}
             error={errors.price ?? null}
           />
           <div className="ct-pair">

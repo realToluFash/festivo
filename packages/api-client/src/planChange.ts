@@ -80,13 +80,43 @@ export interface FoundingOffer {
   lastStart: string;
 }
 
+export interface PublicPrice {
+  month: number | null;
+  year: number | null;
+}
+
+export function asPublicPricingOffer(raw: unknown): FoundingOffer | null {
+  if (raw != null && typeof raw === 'object' && 'offer' in raw) {
+    const { offer } = raw;
+    if (offer === null) return null;
+    if (
+      offer != null &&
+      typeof offer === 'object' &&
+      'discountBasisPoints' in offer &&
+      typeof offer.discountBasisPoints === 'number' &&
+      'months' in offer &&
+      typeof offer.months === 'number' &&
+      'lastStart' in offer &&
+      typeof offer.lastStart === 'string'
+    ) {
+      return {
+        discountBasisPoints: offer.discountBasisPoints,
+        months: offer.months,
+        lastStart: offer.lastStart,
+      };
+    }
+  }
+
+  throw new Error('The API answered /api/pricing/offer in a shape this client does not know.');
+}
+
 export interface PricedPlan {
   plan: Plan;
   sales: 'self_serve' | 'contract';
   /** In the currency's minor unit, in the form `tax.shown` says; null where the plans are not sold or the catalogue withholds the list price. */
-  price: { month: number; year: number } | null;
+  price: PublicPrice | null;
   /** The price less the founding offer's discount, in the same form; only on the plan the offer is for, while it shows. */
-  foundingPrice: { month: number; year: number } | null;
+  foundingPrice: PublicPrice | null;
   limits: PlanLimits;
   features: string[];
 }

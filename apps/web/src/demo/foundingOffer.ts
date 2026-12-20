@@ -1,4 +1,11 @@
-import { type Currency, money } from './billing.ts';
+import {
+  catalogueFor as catalogueForPrices,
+  foundingFor as foundingForPrices,
+  type Catalogue,
+  type Founding,
+  type FoundingNo,
+} from '../routes/support/foundingOffer.ts';
+import type { Currency } from './billing.ts';
 import { CATALOGUE } from './comparePlans.ts';
 import {
   BLANK_FORM,
@@ -6,9 +13,10 @@ import {
   FILLED_FORM,
   INVALID_FORM,
   type StaffState,
-  addDays,
 } from './contract.ts';
 import { OFFER } from './pricing.ts';
+
+export { addMonths, termEnd, type Founding } from '../routes/support/foundingOffer.ts';
 
 /** sc-197107: the staff form judges the founding offer from the proposed start, the term and the organisation's history, and names the catalogue price only for exactly one month or 12 months (pm, #197499). */
 export const FOUNDING_REASON = 'Founding customer';
@@ -16,71 +24,20 @@ export const FOUNDING_REASON = 'Founding customer';
 /** The fixture's inclusive last start date, from the same constant the public Pricing page reads. */
 export const LAST_START = new Date(OFFER.lastStart).toISOString().slice(0, 10);
 
-function monthsOn(iso: string, months: number): { date: string; clamped: boolean } {
-  const [year, month, day] = iso.split('-').map(Number) as [number, number, number];
-  const target = new Date(Date.UTC(year, month - 1 + months, 1));
-  const last = new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  target.setUTCDate(Math.min(day, last));
-
-  return { date: target.toISOString().slice(0, 10), clamped: day > last };
+function cataloguePrices(currency: Currency) {
+  const { month, year } = CATALOGUE.enterprise.prices[currency];
+  return { monthlyPrice: month, annualPrice: year };
 }
-
-export function addMonths(iso: string, months: number): string {
-  return monthsOn(iso, months).date;
-}
-
-/** The last day of a term of whole months, inclusive as sc-613 saves it: the day before the same date, or the target month's last day when that month has no such date (31 January to 28 February). */
-export function termEnd(start: string, months: number): string {
-  const { date, clamped } = monthsOn(start, months);
-
-  return clamped ? date : addDays(date, -1);
-}
-
-export type Catalogue = { months: 1 | 12; amount: number } | null;
-
-export type FoundingNo = 'no_cutoff' | 'after_cutoff' | 'too_long' | 'had_contract';
-
-export type Founding =
-  | { kind: 'no_dates' }
-  | { kind: 'applies'; catalogue: Catalogue }
-  | { kind: 'not'; reasons: readonly FoundingNo[]; catalogue: Catalogue };
-
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export function catalogueFor(start: string, end: string, currency: Currency): Catalogue {
-  const prices = CATALOGUE.enterprise.prices[currency];
-  if (end === termEnd(start, 1)) return { months: 1, amount: prices.month };
-  if (end === termEnd(start, 12)) return { months: 12, amount: prices.year };
-
-  return null;
+  return catalogueForPrices(start, end, cataloguePrices(currency));
 }
 
 export function foundingFor({
-  start,
-  end,
   currency,
-  hadContract,
-  lastStart,
-}: {
-  start: string;
-  end: string;
-  currency: Currency;
-  hadContract: boolean;
-  lastStart: string | null;
-}): Founding {
-  if (!ISO.test(start) || !ISO.test(end) || end <= start) return { kind: 'no_dates' };
-  const catalogue = catalogueFor(start, end, currency);
-  const reasons: FoundingNo[] = [];
-  if (lastStart == null) reasons.push('no_cutoff');
-  if (lastStart != null && start > lastStart) reasons.push('after_cutoff');
-  if (end > termEnd(start, 12)) reasons.push('too_long');
-  if (hadContract) reasons.push('had_contract');
-
-  return reasons.length === 0
-    ? { kind: 'applies', catalogue }
-    : { kind: 'not', reasons, catalogue };
+  ...term
+}: Omit<Parameters<typeof foundingForPrices>[0], 'prices'> & { currency: Currency }): Founding {
+  return foundingForPrices({ ...term, prices: cataloguePrices(currency) });
 }
 
 export function isFoundingReason(reason: string): boolean {
@@ -117,13 +74,6 @@ export function dayWords(iso: string): string {
 }
 
 export const FOUNDING_WORDS = {
-  title: 'Founding offer',
-  noDates: 'Enter when the term starts and ends to see the catalogue price and the founding offer.',
-  applies: 'Founding offer applies',
-  not: 'No founding offer',
-  rule: (lastStart: string) =>
-    `A first Enterprise contract of 12 months or less, starting on or before ${dayWords(lastStart)}.`,
-  record: `Record ${FOUNDING_PERCENT}% in Discount, with the reason ${FOUNDING_REASON}. It comes off the whole-term standard price, once.`,
   reasons: {
     had_contract: (organisation: string) => `${organisation} has had an Enterprise contract.`,
     too_long: () => 'The term is longer than 12 months.',
@@ -131,14 +81,9 @@ export const FOUNDING_WORDS = {
       `It starts after ${dayWords(lastStart ?? '')}, the last start date for the founding offer.`,
     no_cutoff: () => 'No last start date is set for the founding offer here.',
   } satisfies Record<FoundingNo, (organisation: string, lastStart: string | null) => string>,
-  catalogueLabel: 'Standard catalogue price',
   refused: (why: string) =>
     `The founding offer does not apply, so ${FOUNDING_REASON} cannot be the reason. ${why}`,
   notForty: `The founding offer is ${FOUNDING_PERCENT}% off. Enter ${FOUNDING_PERCENT} in Discount, or give this discount another reason.`,
-  catalogue: (catalogue: Catalogue, currency: Currency) =>
-    catalogue == null
-      ? 'None for this term. Enter the approved whole-term standard price.'
-      : `${money(catalogue.amount, currency, 'en-GB')} for ${catalogue.months === 1 ? '1 month' : '12 months'}, before invoice tax.`,
 };
 
 export interface StaffSample {
