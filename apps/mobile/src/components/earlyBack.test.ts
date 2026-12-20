@@ -208,7 +208,10 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
     expect(module()).toMatch(/override fun onDetachedFromWindow\(\) \{[^}]*forgetTap\(\)/);
     expect(module()).toMatch(/if \(pressed\) forgetTap\(\)/);
-    expect(module()).toMatch(/MotionEvent\.ACTION_DOWN\) \{\s*forgetTap\(\)\s*keysAsked = false/);
+    expect(module()).toMatch(/MotionEvent\.ACTION_DOWN\) startPress\(\)/);
+    expect(module()).toMatch(
+      /private fun startPress\(\) \{\s*forgetTap\(\)\s*keysAsked = false\s*pickerKeysBackAt = NEVER/,
+    );
   });
 
   it('reads keys whose field has gone as already going', () => {
@@ -354,6 +357,15 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     expect(module()).toMatch(
       /window\.callback = BackKeyBeneath\(window\.callback\)\.also \{ backKey = it \}/,
     );
+  });
+
+  it('uses a TalkBack click as the picker press when no touch reaches the window (qa2 #197781)', () => {
+    const native = module();
+    expect(native).toContain('override fun requestSendAccessibilityEvent(');
+    expect(native).toMatch(
+      /if \(asksOnKeys && event\.eventType == AccessibilityEvent\.TYPE_VIEW_CLICKED\) \{\s*startPress\(\)\s*lastTap = SystemClock\.uptimeMillis\(\)\s*\}/,
+    );
+    expect(native).toContain('return super.requestSendAccessibilityEvent(child, event)');
   });
 
   it('wraps the window round its field when the screen asks, and stays out of touch and sight otherwise', () => {
