@@ -1,6 +1,6 @@
 import { PHONE_EVENT_TABS } from '@soirely/domain';
 import { router, type Href } from 'expo-router';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,6 +45,7 @@ import {
   shownList,
   type ListedRow,
   type ListArrangement,
+  type ListAt,
   type ListCount,
   type ListLanguage,
   type ListSender,
@@ -57,6 +58,7 @@ export interface MessagesTextSizeStart {
   arrangement: ListArrangement;
   sender: ListSender;
   count: ListCount;
+  at: ListAt;
 }
 
 type EventTab = (typeof PHONE_EVENT_TABS)[number] | 'more';
@@ -87,8 +89,9 @@ export function MessagesTextSizeScreen({ start }: { start: MessagesTextSizeStart
         arrangement={arrangement}
         sender={sender}
         count={count}
+        at={start.at}
       >
-        <DemoOnly title="Stand in for the language, the list and where the composer sits. The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Automatic messages, To’s All guests · 142 and the Messages tab’s badge are drawn as the product draws them, the badge counting the rows above. Messages tab count, when set, sets the rows too, over List and Unmatched sender, and with nothing waiting Needs you is left out, as the product leaves it. Each guest’s row opens their conversation, whose Messages comes back here; Automatic messages opens its demo, and the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
+        <DemoOnly title="Stand in for the language, the list and where the composer sits. These choices sit above the title so the list ends where the product’s ends: the last row, then the composer when it is in the scroll, then the room the pinned composer and the tab bar take (sc-196444). The event’s ‹ Overview, Assistant and the bell stay pinned above the list as today, and are left out here; the Messages demo draws them. Automatic messages, To’s All guests · 142 and the Messages tab’s badge are drawn as the product draws them, the badge counting the rows above. Messages tab count, when set, sets the rows too, over List and Unmatched sender, and with nothing waiting Needs you is left out, as the product leaves it. Each guest’s row opens their conversation, whose Messages comes back here; Automatic messages opens its demo, and the unmatched sender’s row and Write to your guests open the Messages demo. Nothing is sent.">
           <Choices
             heading="Language"
             options={LIST_LANGUAGES}
@@ -141,6 +144,7 @@ function MessagesList({
   arrangement,
   sender,
   count,
+  at,
   children,
 }: {
   language: ListLanguage;
@@ -148,6 +152,7 @@ function MessagesList({
   arrangement: ListArrangement;
   sender: ListSender;
   count: ListCount;
+  at: ListAt;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -161,6 +166,8 @@ function MessagesList({
   const titleCap = useTitleCap(`${kind}|${area}`, titleSize);
   const shown = shownList(count, language, size, sender);
   const clearance = phoneTabBarClearance(insets.bottom) + tokens.spaceXl;
+  const scroll = useRef<ScrollView>(null);
+  const toEnd = useRef(at === 'end');
 
   const composer = (
     <MiniComposer
@@ -320,9 +327,15 @@ function MessagesList({
               paddingBottom: clearance + (pinned ? composerHeight + tokens.spaceXl : 0),
             },
           ]}
+          ref={scroll}
+          onContentSizeChange={() => {
+            if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          }}
+          onScrollBeginDrag={() => {
+            toEnd.current = false;
+          }}
           testID="demo.messagesTextSize.scroll"
         >
-          {body}
           <View style={styles.controls}>
             {children}
             <Text size={tokens.typeSmall.size} testID="demo.messagesTextSize.arrangement">
@@ -331,6 +344,7 @@ function MessagesList({
               }`}
             </Text>
           </View>
+          {body}
         </ScrollView>
         {pinned && (
           <View
@@ -364,5 +378,5 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   inScroll: { marginHorizontal: 14 - tokens.spaceXxl, paddingTop: tokens.spaceSm },
   pinned: { position: 'absolute', left: 14, right: 14 },
-  controls: { gap: tokens.spaceSm, paddingTop: tokens.space3xl },
+  controls: { gap: tokens.spaceSm, paddingBottom: tokens.spaceXl },
 });

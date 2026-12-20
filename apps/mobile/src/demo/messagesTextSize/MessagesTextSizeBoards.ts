@@ -76,3 +76,32 @@ export const MESSAGES_BADGE_SIZE_BOARDS: readonly MessagesTextSizeBoard[] = [
     href: '/demo/messages-text-size?lang=en&count=none',
   },
 ];
+
+/** sc-196444's states: the last two rows of a long Messages list on an iPhone in portrait, keyboard down, each opened from the middle with one tap. Each opens at the end of the list; set the system text size first. */
+export const MESSAGES_LAST_ROWS_BOARDS: readonly MessagesTextSizeBoard[] = [
+  {
+    title: 'Default size · the end of the list, composer pinned',
+    what: 'At the default iOS text size: Zainab Bello and Élodie Martin, the last two rows, sit whole above the pinned To · All guests · 142 and Write to your guests, with 16 between the last row and the composer and 16 between the composer and the tab bar; tap the middle of each once to open it, Messages brings you back here at the end',
+    href: '/demo/messages-text-size?lang=en&list=many&at=end',
+  },
+  {
+    title: 'Accessibility Medium · the end of the list, composer in the scroll',
+    what: 'At iOS accessibility Medium: the last two rows, then the composer under them, scroll whole above the tab bar with 16 to spare; tap the middle of each row once to open it, Messages brings you back here at the end',
+    href: '/demo/messages-text-size?lang=en&list=many&at=end',
+  },
+  {
+    title: 'French · the end of the list',
+    what: 'The same in French at the system’s own text size: Écrire à vos invités, pinned or in the scroll by the size',
+    href: '/demo/messages-text-size?lang=fr&list=many&at=end',
+  },
+  {
+    title: 'iPhone SE at XXXL · the end of the list (regression)',
+    what: 'In English and French at iOS accessibility XXXL: the last row comes whole above the tab bar and opens with one tap; Write to your guests follows it inside the scroll',
+    href: '/demo/messages-text-size?lang=en&list=many&at=end',
+  },
+  {
+    title: 'Default size · Write to your guests (regression)',
+    what: 'At the default size the pinned Write to your guests still opens New message',
+    href: '/demo/messages-text-size?lang=en&list=many&arrangement=pinned&at=end',
+  },
+];

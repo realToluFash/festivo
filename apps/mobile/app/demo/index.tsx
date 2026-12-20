@@ -29,6 +29,7 @@ import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeN
 import { CONVERSATION_TEXT_SIZE_BOARDS } from '../../src/demo/conversationTextSize/ConversationTextSizeBoards.ts';
 import {
   MESSAGES_BADGE_SIZE_BOARDS,
+  MESSAGES_LAST_ROWS_BOARDS,
   MESSAGES_TEXT_SIZE_BOARDS,
 } from '../../src/demo/messagesTextSize/MessagesTextSizeBoards.ts';
 import { GROWING_FIELD_BOARDS } from '../../src/demo/growingField/GrowingFieldBoards.ts';
@@ -3476,6 +3477,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Messages at the largest text sizes: every guest’s row in reach (sc-193351)',
     boards: MESSAGES_TEXT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'The last Messages rows clear of the composer and the tab bar (sc-196444)',
+    boards: MESSAGES_LAST_ROWS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
