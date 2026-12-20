@@ -346,6 +346,11 @@ describe('sc-4330: tell guests about a change', () => {
     expect(quietWords(sheet('tellLink'))).toBeNull();
   });
 
+  it('too few credits in quiet hours draws both lines (#197263)', () => {
+    expect(heldWords(sheet('tellHeldQuiet'), t)).toBe(heldWords(sheet('tellHeld'), t));
+    expect(quietWords(sheet('tellHeldQuiet'))).toBe(quietWords(sheet('tellQuiet')));
+  });
+
   it('Send says who it is sending to', () => {
     expect(sendingWords(sheet('tellSeeWho'))).toBe('Sending to 130 guests.');
     expect(sendingWords(sheet('tellCallOff'))).toBe('Sending to 142 guests.');

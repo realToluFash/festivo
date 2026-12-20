@@ -774,6 +774,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     '4 guests by text alone; 1 waits, and no email line',
   ],
   tellQuiet: ['tell guests, quiet hours', 'Texts to 3 people wait until 09:00, their time'],
+  tellHeldQuiet: [
+    'tell guests, too few credits in quiet hours',
+    'The held line first, then the quiet-hours line, each with the clock',
+  ],
   tellMerged: [
     'tell guests, two changes',
     'The start time and the venue, one message, a line a field',

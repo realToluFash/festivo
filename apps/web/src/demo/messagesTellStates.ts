@@ -21,6 +21,7 @@ export const TELL_STATES = [
   { key: 'tellHeldTexts', name: 'Tell guests, too few credits, texts only' },
   { key: 'tellHeldTextsNoEmail', name: 'Tell guests, too few credits, texts only, no email' },
   { key: 'tellQuiet', name: 'Tell guests, quiet hours' },
+  { key: 'tellHeldQuiet', name: 'Tell guests, too few credits in quiet hours' },
   { key: 'tellMerged', name: 'Tell guests, two changes' },
   { key: 'tellMixed', name: 'Tell guests, the days for 2 guests and the venue for all 3' },
   { key: 'tellMixedOne', name: 'Tell guests, the days for 1 guest and the venue for all 3' },

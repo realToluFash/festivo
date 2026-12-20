@@ -230,8 +230,18 @@ export function TellDialog({
               </p>
             )
           )}
-          {shown && held != null && <p className="mg-tell-hint">{held}</p>}
-          {shown && waits != null && <p className="mg-tell-hint">{waits}</p>}
+          {shown && held != null && (
+            <p className="mg-tell-wait is-held">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {held}
+            </p>
+          )}
+          {shown && waits != null && (
+            <p className="mg-tell-wait">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {waits}
+            </p>
+          )}
           {flow.line === 'early' && (
             <p key={flow.presses} className="mg-tell-hint" role="status">
               {lineWords(flow.line)}

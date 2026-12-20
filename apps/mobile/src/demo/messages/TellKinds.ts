@@ -30,6 +30,7 @@ export const TELL_KINDS = [
   'tellHeldTexts',
   'tellHeldTextsNoEmail',
   'tellQuiet',
+  'tellHeldQuiet',
   'tellMerged',
   'tellMixed',
   'tellMixedOne',
@@ -222,6 +223,7 @@ const STARTS_LATER: readonly string[] = [
   'tellHeldTexts',
   'tellHeldTextsNoEmail',
   'tellQuiet',
+  'tellHeldQuiet',
   'untoldEvent',
   'changeSending',
   'changeRow',
@@ -327,6 +329,8 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
       return { ...field, figures: FIGURES.heldTextsNoEmail, held: 1 };
     case 'tellQuiet':
       return { ...field, quiet: { count: 3, time: '09:00' } };
+    case 'tellHeldQuiet':
+      return { ...field, figures: FIGURES.held, held: 14, quiet: { count: 3, time: '09:00' } };
     case 'tellMixed':
     case 'tellMixedOne': {
       const [dates = '', venue = ''] = field.lines;
