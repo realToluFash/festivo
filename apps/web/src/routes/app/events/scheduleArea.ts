@@ -75,11 +75,12 @@ export function placeOf(one: ScheduleItem, main: string): string {
   return one.place ?? main;
 }
 
+/** Items that start together keep the order the API lists them in, which is the order Move put them in (sc-3894). */
 const byStart = (a: ScheduleItem, b: ScheduleItem): number => {
   const one = startOf(a);
   const other = startOf(b);
 
-  return one === other ? a.title.localeCompare(b.title) : one < other ? -1 : 1;
+  return one === other ? 0 : one < other ? -1 : 1;
 };
 
 export function itemsOn(items: readonly ScheduleItem[], day: string): ScheduleItem[] {
