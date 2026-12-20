@@ -148,6 +148,7 @@ import { MOVED_BOARDS, TEAM_BOARDS } from '../../src/demo/team/TeamBoards.ts';
 import {
   STAFF_LINK_BOARDS,
   STAFF_ROSTER_BOARDS,
+  STAFF_TOP_BOARDS,
   STAFF_STOP_BOARDS,
   STAFF_TEXT_BOARDS,
 } from '../../src/demo/staffLink/StaffLinkBoards.ts';
@@ -3611,6 +3612,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Staffing · the event’s Staff, its roster in the app (sc-77903) · phone, tablet portrait and landscape',
     boards: STAFF_ROSTER_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Staffing · the Staff top on a phone: the event’s controls stay, the title scrolls with the roster (sc-198028) · phone',
+    boards: STAFF_TOP_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

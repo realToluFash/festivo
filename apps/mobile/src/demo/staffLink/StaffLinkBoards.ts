@@ -119,3 +119,29 @@ export const STAFF_ROSTER_BOARDS = ROSTER.map(([title, what, state]) => ({
   what,
   href: `/demo/events/evt-wed-4?area=staff&staff=${state}`,
 }));
+
+const STAFF_AT = '/demo/events/evt-wed-4?area=staff';
+
+/** sc-198028: on a phone, ‹ Overview, Assistant and the bell stay fixed, and the Staff title scrolls with everything under it. */
+export const STAFF_TOP_BOARDS = [
+  {
+    title: 'Staff top · populated, several shifts',
+    what: '‹ Overview, Assistant and the bell stay; the Staff title, the event’s row, the notices, Hours, Who’s here and the Roster scroll together. At 320 dp with large text Assistant takes its own row, and both rows stay',
+    href: `${STAFF_AT}&staff=smsOn&shift=several_shifts`,
+  },
+  {
+    title: 'Staff top · in French',
+    what: 'The same, its top row in French: ‹ Aperçu falls to ‹ Retour where it will not sit whole',
+    href: `${STAFF_AT}&staff=smsOn&shift=several_shifts&lang=fr`,
+  },
+  {
+    title: 'Staff top · empty',
+    what: 'Nobody on the staff yet, under the same fixed top',
+    href: `${STAFF_AT}&staff=empty`,
+  },
+  {
+    title: 'Staff top · cannot load',
+    what: 'The roster says so with Try again, under the same fixed top',
+    href: `${STAFF_AT}&staff=failed`,
+  },
+];

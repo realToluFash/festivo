@@ -193,7 +193,7 @@ function ListRoute({
   );
 }
 
-/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), with ?area=messages opening Messages (sc-133431), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?state= is Messages' and ?auto= opens Automatic messages at that state (sc-3974). */
+/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), with ?area=messages opening Messages (sc-133431), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), ?lang=fr for Staff's top in French (sc-198028), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?state= is Messages' and ?auto= opens Automatic messages at that state (sc-3974). */
 export function EventRoute() {
   const params = useLocalSearchParams<{
     id?: string;
@@ -305,13 +305,27 @@ export function EventRoute() {
   );
 
   // Messages heads with Assistant beside its bell, closed, as the app's event top bar has it since sc-3983 (sc-182578, #185139).
-  return area === 'messages' ? (
-    <CopyCut.Provider value={copyCutOf(params.copy)}>
-      <AssistantProvider start={startOf('titleMessages')}>{page}</AssistantProvider>
-    </CopyCut.Provider>
-  ) : (
-    page
-  );
+  if (area === 'messages')
+    return (
+      <CopyCut.Provider value={copyCutOf(params.copy)}>
+        <AssistantProvider start={startOf('titleMessages')}>{page}</AssistantProvider>
+      </CopyCut.Provider>
+    );
+
+  // Staff heads with ‹ Overview, Assistant and the bell, fixed above the title that scrolls with the roster; ?lang=fr draws that top in French (sc-198028).
+  if (area === 'staff' && !noStaff)
+    return (
+      <AssistantProvider
+        start={{
+          ...startOf(params.lang === 'fr' ? 'closedOverviewFr' : 'closedOverview'),
+          area: 'staff',
+        }}
+      >
+        {page}
+      </AssistantProvider>
+    );
+
+  return page;
 }
 
 const styles = StyleSheet.create({
