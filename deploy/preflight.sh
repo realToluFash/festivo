@@ -179,6 +179,12 @@ fi
   && ok "the Mercure publisher and subscriber keys differ" \
   || fail "MERCURE_PUBLISHER_KEY and MERCURE_SUBSCRIBER_KEY are the same value"
 
+# lcobucci/jwt 5.7 refuses an HMAC key under 256 bits, which makes every live-screen token a 500 (sc-197564).
+for key in MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY; do
+  value="$(value_of "$key")"
+  [ "${#value}" -ge 32 ] && ok "$key is at least 32 bytes" || fail "$key is ${#value} bytes, under the 32 a signing key needs"
+done
+
 bytes="$(printf '%s' "$(value_of TWO_FACTOR_KEY)" | base64 -d 2>/dev/null | wc -c)"
 [ "$bytes" = 32 ] && ok "TWO_FACTOR_KEY is 32 bytes, base64" || fail "TWO_FACTOR_KEY decodes to $bytes bytes, not 32"
 
