@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 
+import { OfflineBandGuardView } from '../../modules/offline-band-guard/index.ts';
 import {
   type Bounds,
   CLEARED_GUARD_MS,
@@ -31,15 +32,16 @@ export function useOfflineBandGuard(
   }
 
   const current = enabled ? guard : null;
-  const guarding = current != null && !current.open;
+  const trackExpiry =
+    (OfflineBandGuardView == null || countTaps) && current != null && !current.open;
   useLayoutEffect(() => {
-    if (!guarding) return;
+    if (!trackExpiry) return;
     const timer = setTimeout(
       () => setGuard((previous) => (previous == null ? null : { ...previous, open: true })),
       CLEARED_GUARD_MS,
     );
     return () => clearTimeout(timer);
-  }, [guarding]);
+  }, [trackExpiry]);
 
   useLayoutEffect(
     () => () => {
@@ -70,7 +72,9 @@ export function useOfflineBandGuard(
             countTaps
               ? () =>
                   setGuard((previous) =>
-                    previous == null ? null : { ...previous, held: previous.held + 1 },
+                    previous?.at === current.at
+                      ? { ...previous, held: previous.held + 1 }
+                      : previous,
                   )
               : undefined
           }
@@ -119,15 +123,43 @@ function GuardedArea({
   open: boolean;
   onHeld?: (() => void) | undefined;
 }) {
+  const style = [
+    styles.area,
+    { left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height },
+  ];
+
+  if (OfflineBandGuardView != null) {
+    return (
+      <OfflineBandGuardView
+        style={style}
+        durationMillis={CLEARED_GUARD_MS}
+        countTaps={onHeld != null}
+        onTouchHeld={onHeld}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        testID="offline.guard"
+      />
+    );
+  }
+
+  return <FallbackGuardedArea style={style} open={open} onHeld={onHeld} />;
+}
+
+function FallbackGuardedArea({
+  style,
+  open,
+  onHeld,
+}: {
+  style: React.ComponentProps<typeof View>['style'];
+  open: boolean;
+  onHeld: (() => void) | undefined;
+}) {
   const [holding, setHolding] = useState(false);
   if (open && !holding) return null;
 
   return (
     <View
-      style={[
-        styles.area,
-        { left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height },
-      ]}
+      style={style}
       pointerEvents={open ? 'none' : 'auto'}
       onStartShouldSetResponder={() => !open}
       onResponderGrant={() => {
