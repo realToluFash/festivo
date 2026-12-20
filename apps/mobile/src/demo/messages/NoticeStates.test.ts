@@ -37,6 +37,7 @@ import {
   noticeLineOf,
   noticeSmsOf,
   notSentWhy,
+  openingSearch,
   quietLine,
   reasonOf,
   refusalOf,
@@ -479,6 +480,16 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(one.senders).toEqual([]);
     expect(unmanaged.number).toBeNull();
     expect(two.number).toBeNull();
+  });
+
+  it('opens Who is this? from a tap with an empty search, as the product does, and only the matchPicker board with its drawn one (#196536)', () => {
+    const m = startOf('severalSendersNoAddresses', false);
+    const feed = matchFeedOf({ ...m, open: { kind: 'guest', key: 'kwame' } });
+    const board = matchFeedOf(startOf('matchPicker', false));
+
+    expect(openingSearch(feed, false)).toBe('');
+    expect(openingSearch(board, false)).toBe('');
+    expect(openingSearch(board, true)).toBe('Dubois');
   });
 
   it('names the senders by channel, never by address, without guests.manage', () => {

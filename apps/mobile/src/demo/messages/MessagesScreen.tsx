@@ -231,6 +231,8 @@ export function MessagesScreen({
   const phone = shell.layout === 'phone';
   const wide = !phone;
   const sheetSettled = useSheetSettles(phone);
+  const [matchSeeded, setMatchSeeded] = useState(m.matching);
+  if (matchSeeded && !m.matching) setMatchSeeded(false);
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const toHeadRef = useRef<(() => void) | null>(null);
@@ -1035,6 +1037,7 @@ export function MessagesScreen({
         open={m.matching}
         phone={phone}
         feed={matchFeedOf(m)}
+        seeded={matchSeeded}
         opener={openerRef}
         onClose={() => dispatch({ type: 'matching', open: false })}
         onMatch={(name) => {
