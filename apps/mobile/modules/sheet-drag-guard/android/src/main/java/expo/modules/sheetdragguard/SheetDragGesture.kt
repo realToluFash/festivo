@@ -16,6 +16,9 @@ internal class SheetDragGesture(val x: Float, val y: Float, time: Long) {
 
   private val samples = ArrayDeque<Sample>().apply { add(Sample(y, time)) }
 
+  fun traceSamples(): String =
+    samples.joinToString(" ") { "${it.time}:${it.y - y}" }
+
   fun record(y: Float, time: Long) {
     if (samples.last().time > time) return
     if (samples.last().time == time) samples.removeLast()

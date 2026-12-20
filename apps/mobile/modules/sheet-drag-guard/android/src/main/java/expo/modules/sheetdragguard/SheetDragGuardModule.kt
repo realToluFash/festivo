@@ -2,6 +2,7 @@ package expo.modules.sheetdragguard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.util.Log
 import android.view.MotionEvent
 import com.facebook.react.uimanager.events.NativeGestureUtil
 import expo.modules.kotlin.AppContext
@@ -9,6 +10,8 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
+
+private const val DRAG_TRACE_TAG = "SoirelySheetDrag"
 
 class SheetDragGuardView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   var stripHeight = 0f
@@ -20,6 +23,7 @@ class SheetDragGuardView(context: Context, appContext: AppContext) : ExpoView(co
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
     val density = resources.displayMetrics.density
     val action = event.actionMasked
+    val downTime = event.downTime
     when (action) {
       MotionEvent.ACTION_DOWN -> {
         intercepting = false
@@ -28,6 +32,10 @@ class SheetDragGuardView(context: Context, appContext: AppContext) : ExpoView(co
         } else {
           null
         }
+        Log.d(
+          DRAG_TRACE_TAG,
+          "down=$downTime stripHit=${gesture != null} fromDp=${(event.y + top) / density} stripDp=$stripHeight",
+        )
       }
       MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> gesture?.let { drag ->
         val dy = event.rawY - drag.y
@@ -49,6 +57,10 @@ class SheetDragGuardView(context: Context, appContext: AppContext) : ExpoView(co
             if (action == MotionEvent.ACTION_UP) {
               val vy = drag.releaseSpeed(event.rawY, event.eventTime) / density
               onSheetDrag(mapOf("phase" to "end", "dy" to dy / density, "vy" to vy))
+              Log.d(
+                DRAG_TRACE_TAG,
+                "down=$downTime release travelDp=${dy / density} speedDpPerSec=${vy * 1000} samplesMsPx=${drag.traceSamples()}",
+              )
             } else {
               onSheetDrag(mapOf("phase" to "move", "dy" to dy / density))
             }
@@ -64,6 +76,9 @@ class SheetDragGuardView(context: Context, appContext: AppContext) : ExpoView(co
     val handled = super.dispatchTouchEvent(event)
     when (action) {
       MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+        if (action == MotionEvent.ACTION_CANCEL || !intercepting) {
+          Log.d(DRAG_TRACE_TAG, "down=$downTime action=$action intercepted=$intercepting")
+        }
         if (intercepting) NativeGestureUtil.notifyNativeGestureEnded(this, event)
         gesture = null
         intercepting = false
