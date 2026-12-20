@@ -269,7 +269,7 @@ export function EventScreen({
       });
     },
     signedIn.organisations,
-    phone && area === 'staff',
+    area === 'staff',
   );
   if (moved != null && (area !== moved.area || moved.into !== organisationId)) setMoved(null);
   const switched = moved == null ? null : <SwitchedNotice said={moved} />;
