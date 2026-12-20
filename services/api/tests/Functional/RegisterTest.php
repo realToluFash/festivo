@@ -141,6 +141,61 @@ final class RegisterTest extends ApiTestCase
     }
 
     #[Test]
+    #[DataProvider('registrationSources')]
+    public function onlyTheFirstOrganisationGetsAnAllowedSource(mixed $source, ?string $expected): void
+    {
+        $email = 'source@example.com';
+        $registration = $this->register($email, 'Ada', self::GOOD_PASSWORD, $source);
+        self::assertSame(202, $this->statusCode());
+        self::assertArrayNotHasKey('source', $registration);
+
+        $signedIn = $this->confirm(Type\string()->coerce($registration['registration']), $this->codeSentTo($email));
+        self::assertSame(201, $this->statusCode());
+        $account = Type\dict(Type\string(), Type\mixed())->coerce($signedIn['account']);
+        self::assertArrayNotHasKey('registrationSource', $account);
+        $userId = Type\string()->coerce($account['id']);
+        $connection = self::em()->getConnection();
+        self::assertSame($expected, $connection->fetchOne('SELECT registration_source FROM users WHERE id = ?', [$userId]));
+
+        $server = [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . Type\string()->coerce($signedIn['accessToken']),
+        ];
+        $this->client->request('PATCH', '/api/auth/complete-profile', server: $server, content: Json\encode([
+            'name' => 'Ada',
+            'organisationName' => 'First Events',
+            'countryCode' => 'GB',
+            'timezone' => 'Europe/London',
+        ]));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame($expected, $connection->fetchOne('SELECT first_source FROM organisations WHERE name = ?', ['First Events']));
+        self::assertNull($connection->fetchOne('SELECT registration_source FROM users WHERE id = ?', [$userId]));
+
+        $this->client->request('POST', '/api/orgs', server: $server, content: Json\encode([
+            'name' => 'Second Events',
+            'countryCode' => 'GB',
+            'timezone' => 'Europe/London',
+        ]));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertNull($connection->fetchOne('SELECT first_source FROM organisations WHERE name = ?', ['Second Events']));
+        $organisation = Type\dict(Type\string(), Type\mixed())->coerce($this->last()['organisation']);
+        self::assertArrayNotHasKey('first_source', $organisation);
+        self::assertArrayNotHasKey('firstSource', $organisation);
+    }
+
+    /** @return iterable<string, array{mixed, ?string}> */
+    public static function registrationSources(): iterable
+    {
+        foreach (['meta-a', 'meta-b', 'meta-c', 'meta', 'referral', 'email', 'email-co'] as $source) {
+            yield $source => [Str\uppercase($source), $source];
+        }
+
+        yield 'unknown source' => ['email-co-acme', null];
+        yield 'malformed source' => [['meta'], null];
+        yield 'no source' => [null, null];
+    }
+
+    #[Test]
     public function aTakenAddressGetsNoCodeAndItsOwnerAnEmailAtMostHourly(): void
     {
         self::mockTime('2026-10-17 12:00:00');
@@ -600,7 +655,7 @@ final class RegisterTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function register(string $email, string $name, #[SensitiveParameter] string $password): array
+    private function register(string $email, string $name, #[SensitiveParameter] string $password, mixed $source = null): array
     {
         $this->client->request('POST', '/api/auth/register', server: [
             'CONTENT_TYPE' => 'application/json',
@@ -608,6 +663,7 @@ final class RegisterTest extends ApiTestCase
             'email' => $email,
             'name' => $name,
             'password' => $password,
+            ...null === $source ? [] : ['source' => $source],
         ]));
 
         return Json\typed(

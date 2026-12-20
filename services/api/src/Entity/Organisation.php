@@ -7,6 +7,7 @@ namespace App\Entity;
 use App\Doctrine\Interfaces\SoftDeletableInterface;
 use App\Doctrine\Traits\SoftDeletable;
 use App\Doctrine\Traits\Timestampable;
+use App\Enum\RegistrationSource;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -95,6 +96,9 @@ class Organisation implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $assistantOn = true;
 
+    #[ORM\Column(type: Types::STRING, length: 8, nullable: true, enumType: RegistrationSource::class)]
+    private readonly ?RegistrationSource $firstSource;
+
     public function __construct(
         string $name,
         string $countryCode,
@@ -102,8 +106,10 @@ class Organisation implements SoftDeletableInterface
         string $timezone,
         string $contactAddress,
         string $locale,
+        ?RegistrationSource $firstSource = null,
     ) {
         $this->id = Uuid::v7();
+        $this->firstSource = $firstSource;
         $this->name = $name;
         $this->countryCode = $countryCode;
         $this->currency = $currency;

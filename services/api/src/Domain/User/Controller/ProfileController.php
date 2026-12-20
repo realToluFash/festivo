@@ -6,11 +6,14 @@ namespace App\Domain\User\Controller;
 
 use App\Domain\User\Http\AccountSerialiser;
 use App\Domain\User\Onboarding\DetailsSaver;
+use App\Entity\PhoneNumber;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Http\Access\Policy\Authenticated;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 use Psl\Type;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -24,6 +27,7 @@ final readonly class ProfileController
         private Security $security,
         private DetailsSaver $detailsSaver,
         private AccountSerialiser $accountSerialiser,
+        private EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -50,17 +54,29 @@ final readonly class ProfileController
             'termsAccepted' => Type\optional(Type\nullable(Type\string())),
         ]));
 
-        $texted = $this->detailsSaver->save(
-            $user,
-            $body['name'],
-            $body['organisationName'] ?? null,
-            $body['countryCode'] ?? null,
-            $body['timezone'] ?? null,
-            $body['phoneCountryCode'] ?? null,
-            $body['phoneNumber'] ?? null,
-            $body['askToJoin'] ?? null,
-            $body['termsAccepted'] ?? null,
-        );
+        $texted = $this->entityManager->getConnection()->transactional(function () use ($user, $body): PhoneNumber|ApiException|null {
+            $this->entityManager->refresh($user, LockMode::PESSIMISTIC_WRITE);
+
+            try {
+                return $this->detailsSaver->save(
+                    $user,
+                    $body['name'],
+                    $body['organisationName'] ?? null,
+                    $body['countryCode'] ?? null,
+                    $body['timezone'] ?? null,
+                    $body['phoneCountryCode'] ?? null,
+                    $body['phoneNumber'] ?? null,
+                    $body['askToJoin'] ?? null,
+                    $body['termsAccepted'] ?? null,
+                );
+            } catch (ApiException $refusal) {
+                return $refusal;
+            }
+        });
+
+        if ($texted instanceof ApiException) {
+            throw $texted;
+        }
 
         return new JsonResponse([
             'account' => $this->accountSerialiser->serialise($user),

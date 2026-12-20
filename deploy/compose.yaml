@@ -9,6 +9,7 @@ name: soirely
 
 x-api-environment: &api-environment
   APP_ENV: prod
+  SIGNUP_SOURCE_NOTICE_PUBLISHED: ${SIGNUP_SOURCE_NOTICE_PUBLISHED:-0}
   PHP_MEMORY_LIMIT: ${PHP_MEMORY_LIMIT:-128M}
   LOCALES_FILE: /locales.json
   EVENT_STATES_FILE: /event-states.json

@@ -24,6 +24,10 @@ framework:
             cache.rate_limiter:
                 adapter: cache.adapter.redis
                 provider: Redis
+            cache.provider_registration_sources:
+                adapter: cache.adapter.redis
+                provider: Redis
+                default_lifetime: 900
             # The pick and the save can reach different containers, and the save
             # reads only what the pick cached.
             cache.address:
@@ -62,6 +66,9 @@ when@test:
                 # Rate-limit budgets in memory, so each kernel boot starts with a
                 # full one.
                 #
+                cache.provider_registration_sources:
+                    adapter: cache.adapter.filesystem
+                    provider: ~
                 # On the filesystem they survive both the test and the run: a
                 # suite that exercises a limited endpoint enough times exhausts
                 # the budget partway through and every later test gets a 429 —

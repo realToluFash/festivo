@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router';
 import { chooseLanguage } from '../accountLanguage.ts';
 import { DemoLink } from '../demo/DemoEntry.tsx';
 import { currentLocale } from '../i18n/index.ts';
+import { useRegistrationSource, withRegistrationSource } from '../registrationSource.ts';
 import { useSessionState } from '../session.ts';
 import { Brand } from './Brand.tsx';
 import { LanguageMenu } from './LanguageMenu.tsx';
@@ -26,6 +27,7 @@ export function AuthPage({
 }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const source = useRegistrationSource();
   const status = useSessionState().status;
   const signedIn = status === 'signedIn';
   const kept = lang === undefined || currentLocale() !== lang ? '' : `?lang=${lang}`;
@@ -44,7 +46,10 @@ export function AuthPage({
             ) : (
               <div className="auth-new">
                 <span>{t('auth.newTo')}</span>
-                <Link className="button auth-new-button" to="/register">
+                <Link
+                  className="button auth-new-button"
+                  to={withRegistrationSource('/register', source)}
+                >
                   {t('signIn.createAccount')}
                 </Link>
               </div>

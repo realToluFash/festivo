@@ -57,6 +57,7 @@ describe('a single-surface change runs that surface and no other', () => {
     ['the domain refusals the cards read', 'services/api/src/Enum/DomainRefusal.php'],
     ['the event types the domain lists', 'services/api/src/Enum/EventType.php'],
     ['the topics the api-client copy is generated from', 'services/api/src/Enum/RealtimeTopic.php'],
+    ['the sources the web carries through sign-up', 'services/api/src/Enum/RegistrationSource.php'],
   ])('%s runs the packages', (_name, path) => {
     expect(changedSurfaces([path]).packages).toBe(true);
   });

@@ -18,6 +18,7 @@ import { offButton } from '../../offButton.ts';
 import { focusWhereSent, offField } from '../../offField.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { emailMessage, useFormChecks } from '../../formChecks.ts';
+import { useRegistrationSource } from '../../registrationSource.ts';
 import { holdRegistration } from '../../pendingRegistration.ts';
 import { useShownAfter } from '../../shownAfter.ts';
 
@@ -48,6 +49,7 @@ export function Register() {
   const [short, setShort] = useState(false);
   const passwordInput = useRef<HTMLInputElement>(null);
   const location = useLocation();
+  const source = useRegistrationSource();
   const carried = location.state as Carried | null;
   const timedOut = carried?.timedOut === true;
 
@@ -123,7 +125,9 @@ export function Register() {
 
     try {
       // Every address gets this same answer, so where it goes next says nothing either.
-      holdRegistration(await api.register(values.email.trim(), values.name.trim(), password));
+      holdRegistration(
+        await api.register(values.email.trim(), values.name.trim(), password, source),
+      );
       navigate('/verify-email', { state: { name: values.name } satisfies Carried });
     } catch (error) {
       const refusal = refusalFrom(error);
