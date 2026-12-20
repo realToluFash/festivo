@@ -163,7 +163,7 @@ function Plans({
 
   if (load === 'failed') {
     const offer =
-      state.offerLoaded === true &&
+      state.offer === 'loaded' &&
       offerShows(
         country,
         state.today ?? SAMPLE_TODAY,
@@ -361,12 +361,7 @@ function Plan({
             )}
           </div>
           {enterprise ? (
-            <div className="pr-talk">
-              <a className="button pr-go" href={talkHref(offer, lang, country)}>
-                {t(`${COMPARE}.talk`)}
-              </a>
-              <p className="pr-support">{SUPPORT}</p>
-            </div>
+            <TalkToUs offer={offer} lang={lang} country={country} />
           ) : (
             <Link className="button button-primary pr-go" to="/demo/create-account">
               {t('public.getStarted')}
@@ -424,13 +419,36 @@ function OfferWithoutPrices({
         terms={<Written text={w.offerTerm(AMOUNT)} amount={lastStartDate(dateLocale)} />}
         after={null}
       />
-      <div className="pr-talk">
-        <a className="button pr-go" href={talkHref(true, lang, country)}>
+      <TalkToUs offer lang={lang} country={country} />
+    </section>
+  );
+}
+
+/** Enterprise's Talk to us and the support address, in every card that has them; pending draws both as bars. */
+function TalkToUs({
+  offer,
+  lang,
+  country,
+  pending = false,
+}: {
+  offer: boolean;
+  lang: PricingLang;
+  country: string;
+  pending?: boolean;
+}) {
+  const t = i18next.getFixedT(lang);
+
+  return (
+    <div className="pr-talk">
+      {pending ? (
+        <span className="pr-bar pr-bar-go" />
+      ) : (
+        <a className="button pr-go" href={talkHref(offer, lang, country)}>
           {t(`${COMPARE}.talk`)}
         </a>
-        <p className="pr-support">{SUPPORT}</p>
-      </div>
-    </section>
+      )}
+      <p className="pr-support">{pending ? <Bar text={SUPPORT} /> : SUPPORT}</p>
+    </div>
   );
 }
 
@@ -590,12 +608,7 @@ function LoadingPlan({
         )}
       </div>
       {enterprise ? (
-        <div className="pr-talk">
-          <span className="pr-bar pr-bar-go" />
-          <p className="pr-support">
-            <Bar text={SUPPORT} />
-          </p>
-        </div>
+        <TalkToUs offer={offer} lang={lang} country={country} pending />
       ) : (
         <span className="pr-bar pr-bar-go" />
       )}

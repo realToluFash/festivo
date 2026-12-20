@@ -429,6 +429,37 @@ describe('Pricing (sc-131639)', () => {
       `${SUBJECT}Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20Kingdom`,
     );
   });
+
+  it('leaves the alert alone when the prices failed and an unsold country is chosen (sc-197107, lead #7941)', async () => {
+    await open('/demo/pricing?state=failed-offer');
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'Iraq' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'The plans did not load. Reload the page to try again.',
+    );
+    expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Talk to us' })).toBeNull();
+  });
+
+  it('shows no earlier country’s offer while the chosen country’s offer is pending (sc-197107, lead #7941)', async () => {
+    await open('/demo/pricing?state=failed-offer-pending');
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'France' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'The plans did not load. Reload the page to try again.',
+    );
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+    expect(screen.queryByText(/Introductory offer/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Talk to us' })).toBeNull();
+  });
 });
 
 describe('The front page’s header with Pricing (sc-131639)', () => {

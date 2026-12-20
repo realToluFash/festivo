@@ -405,7 +405,8 @@ export interface PricingState {
   missing?: readonly Period[];
   unreleased?: boolean;
   picker?: boolean;
-  offerLoaded?: boolean;
+  /** The offer's own request when the prices failed: answered, or still pending for the chosen country. */
+  offer?: 'loaded' | 'pending';
 }
 
 export const PRICING_STATES: readonly PricingState[] = [
@@ -508,7 +509,14 @@ export const PRICING_STATES: readonly PricingState[] = [
     name: 'en-GB, the plans did not load but the offer did (prices 429): Enterprise’s offer terms and Talk to us under the alert, no amounts',
     browser: 'en-GB',
     load: 'failed',
-    offerLoaded: true,
+    offer: 'loaded',
+  },
+  {
+    key: 'failed-offer-pending',
+    name: 'en-GB, the plans did not load and the chosen country’s offer is still pending (after a country change): the alert alone, no earlier country’s offer, until the offer answers',
+    browser: 'en-GB',
+    load: 'failed',
+    offer: 'pending',
   },
   { key: 'picker', name: 'The Country picker open', browser: 'en-GB', picker: true },
 ];
