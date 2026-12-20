@@ -44,10 +44,11 @@ class SheetDragGuardView(context: Context, appContext: AppContext) : ExpoView(co
           for (index in 0 until event.historySize) {
             drag.record(event.getHistoricalY(index) + screenOffset, event.getHistoricalEventTime(index))
           }
-          drag.record(event.rawY, event.eventTime)
+          if (action == MotionEvent.ACTION_MOVE) drag.record(event.rawY, event.eventTime)
           if (intercepting) {
             if (action == MotionEvent.ACTION_UP) {
-              onSheetDrag(mapOf("phase" to "end", "dy" to dy / density, "vy" to drag.speed() / density))
+              val vy = drag.releaseSpeed(event.rawY, event.eventTime) / density
+              onSheetDrag(mapOf("phase" to "end", "dy" to dy / density, "vy" to vy))
             } else {
               onSheetDrag(mapOf("phase" to "move", "dy" to dy / density))
             }
