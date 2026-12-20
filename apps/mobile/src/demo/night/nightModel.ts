@@ -97,6 +97,7 @@ export const NW = {
   readOutNote: 'Read out, polite',
   demoOnly:
     'Demo only: each press moves the sample clock on a minute, so elapsed and expected times move.',
+  tenLater: 'Ten minutes later',
 } as const;
 
 const DAY = 24 * 60;
@@ -694,6 +695,10 @@ export interface Scene {
   undoFails?: 'offline';
   /** With changedSince: that item was deleted since the move. */
   deleted?: boolean;
+  /** The AC's overdue Dinner (#198385): Dinner still running past its 30 minutes, First dance fixed at 20:00. */
+  late?: boolean;
+  /** The clock the open Move's list was worked out at, when the night's clock has moved on since. */
+  read?: string;
 }
 
 const CAKE_AFTER_SPEECHES: Place = { kind: 'after', id: 'speeches', title: 'Speeches' };
@@ -704,7 +709,18 @@ const CUES: readonly Plan[] = [
   ['sparklers', '21:05', 'Sparklers out', 0, 'Sade Lawal'],
 ];
 
+/** sc-3894's clock case (pm, 20 Dec): Dinner 19:00 for 30 minutes, started on time and still running. */
+const LATE: readonly Plan[] = [
+  ['dinner', '19:00', 'Dinner', 30, 'Ronke Alade'],
+  ['speeches', '19:30', 'Speeches', 10, 'Ifeoma Nduka'],
+  ['dance', '20:00', 'First dance', 15, null],
+  ['cake', '20:15', 'Cake', 10, 'Ada Nnaji'],
+];
+const DINNER_LATE: Marks = { dinner: ['19:00'] };
+const CAKE_AFTER_DINNER: Place = { kind: 'after', id: 'dinner', title: 'Dinner' };
+
 function hallPlan(scene: Scene): readonly Plan[] {
+  if (scene.late === true) return LATE;
   if (scene.cues !== true) return BALLROOM;
   const at = BALLROOM.findIndex(([id]) => id === 'set');
 
@@ -956,6 +972,34 @@ export const NIGHT_STATES = {
     move: CAKE_AFTER_SPEECHES,
     fixed: ['dance'],
   },
+  move_clock: {
+    name: 'At 19:40, Dinner running over: Cake After Dinner, no flag',
+    clock: '19:40',
+    hall: DINNER_LATE,
+    late: true,
+    chosen: 'cake',
+    move: CAKE_AFTER_DINNER,
+    fixed: ['dance'],
+  },
+  move_clock_held: {
+    name: 'The same list still open at 19:50: still no flag, the clock read at 19:40 holds',
+    clock: '19:50',
+    read: '19:40',
+    hall: DINNER_LATE,
+    late: true,
+    chosen: 'cake',
+    move: CAKE_AFTER_DINNER,
+    fixed: ['dance'],
+  },
+  move_clock_again: {
+    name: 'At 19:50, Cake After Dinner chosen again: Speeches would run into First dance at 20:00',
+    clock: '19:50',
+    hall: DINNER_LATE,
+    late: true,
+    chosen: 'cake',
+    move: CAKE_AFTER_DINNER,
+    fixed: ['dance'],
+  },
   move_no_times: {
     name: 'Lights down After Sparklers out: No times change, Move and Cancel',
     clock: '20:02',
@@ -1004,6 +1048,8 @@ export function isNightState(raw: string | null | undefined): raw is NightState 
 export interface NightMove {
   place: Place | null;
   stale: boolean;
+  /** The clock as the place was chosen, or as a 412 or live update refreshed the list: the flag holds to it (pm, 20 Dec). */
+  read?: number;
   changed: boolean;
   offline: boolean;
   gone?: { title: string; back: string | null };
@@ -1099,6 +1145,7 @@ export function nightAt(
           place: scene.move === 'places' ? null : scene.move,
           stale: scene.stale === 'shown',
           changed: scene.changed === true,
+          read: at(scene.read ?? scene.clock, day),
           offline: scene.offline === true,
           ...(deleted == null ? {} : { gone: deleted }),
         };

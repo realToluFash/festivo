@@ -220,7 +220,14 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
         : moving.place == null
           ? { kind: 'places', changed: moving.changed }
           : withOffline(
-              choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale),
+              choose(
+                slots,
+                chosen,
+                moving.place,
+                fitsDay(track.day),
+                moving.stale,
+                moving.read ?? night.clock,
+              ),
               moving.offline,
             );
   const leaveMove = () => (moving?.gone != null ? close() : setMoving(null));
@@ -244,7 +251,12 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
       setNight(next);
       setStaleNext(false);
       setGoneNext(false);
-      if (now != null) setMoving({ ...afterChange(now, chosen, moveStep.place), offline: false });
+      if (now != null)
+        setMoving({
+          ...afterChange(now, chosen, moveStep.place),
+          offline: false,
+          read: next.clock,
+        });
       return;
     }
     setMoved({
@@ -283,7 +295,8 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     step: moveStep,
     time: (minutes) => timeIn(locale, minutes),
     onOpen: () => setMoving({ place: null, stale: false, changed: false, offline: false }),
-    onPlace: (place) => setMoving({ place, stale: false, changed: false, offline: false }),
+    onPlace: (place) =>
+      setMoving({ place, stale: false, changed: false, offline: false, read: night.clock }),
     onMove: applyMove,
     onLeave: leaveMove,
   };
@@ -457,6 +470,11 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
                 testID="night.offline"
               />
             )}
+            <SecondaryButton
+              label={NW.tenLater}
+              onPress={() => setNight({ ...night, clock: night.clock + 10 })}
+              testID="night.tenLater"
+            />
           </DemoOnly>
           {night.manage && (
             <DemoOnly title={CARD_NOTE}>

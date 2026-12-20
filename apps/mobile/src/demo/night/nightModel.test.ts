@@ -462,6 +462,29 @@ describe('Move on the night (sc-3894)', () => {
     expect(nightAt('move_offline_next').offlineNext).toBe(true);
   });
 
+  it('judges the move at the clock read as the place was chosen, and holds it (#198385)', () => {
+    const flags = (state: string) => {
+      const start = nightAt(state);
+      const step = choose(
+        slotsOf(track(state)),
+        'cake',
+        { kind: 'after', id: 'dinner', title: 'Dinner' },
+        fitsDay(0),
+        false,
+        start.moving?.read,
+      );
+
+      return step.kind === 'changes' ? step.collisions : null;
+    };
+
+    expect(flags('move_clock')).toEqual([]);
+    expect(flags('move_clock_held')).toEqual([]);
+    expect(nightAt('move_clock_held').night.clock).toBe(at('19:50'));
+    expect(flags('move_clock_again')).toEqual([
+      { before: 'Speeches', fixed: 'First dance', at: at('20:00') },
+    ]);
+  });
+
   it('keeps First dance at its fixed time and flags the collision', () => {
     const step = choose(
       slotsOf(track('move_collision')),
