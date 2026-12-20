@@ -92,11 +92,11 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
       </footer>
       <div className="fp-demo-only">
         <p>
-          Demo only. Every word comes from the production catalogue, the keys / reads, in each
-          language as it stands. The language pill is drawn here so each state can hold its own
-          language; the product keeps the header’s LanguagePicker pill as it is, Automatic first.
-          Automatic follows the sample browser ({browser}), and the founding date is written as
-          Pricing writes it for that browser.
+          Demo only. Every word comes from the production catalogue, the keys the front page (/)
+          reads, in each language as it stands. The language pill is drawn here so each state can
+          hold its own language; the product keeps the header’s LanguagePicker pill as it is,
+          Automatic first. Automatic follows the sample browser ({browser}), and the founding date
+          is written as Pricing writes it for that browser.
         </p>
         <Link className="link-button" to="/demo">
           All states in the demo

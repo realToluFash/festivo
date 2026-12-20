@@ -23,7 +23,7 @@ export interface FrontWords {
   automatic: string;
 }
 
-/** The production catalogue's words, the same keys Home.tsx reads, so the demo shows l10n's es, fr and pt as they land. */
+/** The production catalogue's words, the same keys the front page (/) reads in Home.tsx, so the demo shows l10n's es, fr and pt as they land. */
 export function frontWords(lang: PricingLang): FrontWords {
   const t = i18next.getFixedT(lang);
   return {

@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import { setLanguage } from '../i18n/index.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
 import { frontWords } from './frontPage.ts';
@@ -251,5 +252,36 @@ describe('the front page (sc-166422)', () => {
     expect(said).not.toMatch(/first|premiers|primeros|primeiros|\btap|\bclick|two presses/iu);
     expect(JSON.stringify(frontWords('en')).match(/press/gu)).toHaveLength(1);
     expect(frontWords('en').line.split(/(?<=\.)\s/u)).toHaveLength(2);
+  });
+});
+
+describe('the demo against the front page it stands for (#7924)', () => {
+  /** The words FrontPageContent prints, in reading order, the founding line aside. */
+  function words(): string[] {
+    const main = document.getElementById('content')!;
+    return [...main.querySelectorAll('h1, .fp-line, h2, .fp-support p, li, .fp-ask-button')]
+      .map((one) => one.textContent ?? '')
+      .sort();
+  }
+
+  async function wordsAt(path: string): Promise<string[]> {
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
+    await screen.findByRole('heading', { level: 1 });
+    return words();
+  }
+
+  it.each(LANGS)('prints what / prints in %s', async (lang) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ currency: 'GBP', sold: false, plans: [], offer: null }),
+    );
+    await setLanguage(lang);
+    try {
+      const home = await wordsAt('/');
+      cleanup();
+
+      expect(await wordsAt(`/demo/front-page?state=${lang}`)).toEqual(home);
+    } finally {
+      await setLanguage(null);
+    }
   });
 });
