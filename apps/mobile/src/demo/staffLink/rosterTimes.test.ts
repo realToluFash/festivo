@@ -1,10 +1,17 @@
+import { type StaffTimes, rangeWords, staffTimes } from '@soirely/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { datedShifts, personShifts, rosterTimes, shiftWords } from './rosterTimes.ts';
+import { type Span, datedShifts } from './rosterTimes.ts';
 
 const LAGOS = 'Africa/Lagos';
 const LONDON = 'Europe/London';
-const span = (startsAt: string, endsAt: string) => ({ startsAt, endsAt });
+const span = (startsAt: string, endsAt: string): Span => ({ startsAt, endsAt });
+const rosterTimes = (event: Span, shifts: Span[], timeZone: string) =>
+  staffTimes({ ...event, timeZone }, shifts, 'en-GB');
+const shiftWords = (shift: Span, times: StaffTimes) =>
+  rangeWords(shift.startsAt, shift.endsAt, times, (key, values) =>
+    key === 'jobs.range' ? `${values.start} to ${values.end}` : `${values.day}, ${values.time}`,
+  );
 
 describe('the phone roster’s shift times (sc-197123, as sc-3908)', () => {
   it('writes clock times alone under 24 hours, an overnight shift too', () => {
@@ -75,16 +82,17 @@ describe('the phone roster’s shift times (sc-197123, as sc-3908)', () => {
   });
 
   it('puts the earliest shift first and the rest for +{n} more; no shift is null', () => {
-    const times = rosterTimes(span('2026-11-05T18:00:00Z', '2026-11-07T15:00:00Z'), [], LONDON);
+    const event = span('2026-11-05T18:00:00Z', '2026-11-07T15:00:00Z');
     const later = span('2026-11-07T10:00:00Z', '2026-11-07T15:00:00Z');
     const earlier = span('2026-11-06T17:00:00Z', '2026-11-06T23:00:00Z');
 
-    expect(personShifts([later, earlier], times)).toEqual({
+    const shifts = datedShifts(event, { tope: [later, earlier], yusuf: [] }, [], LONDON);
+    expect(shifts.tope).toEqual({
       shift: 'Fri 6 Nov, 17:00 to 23:00',
       more: ['Sat 7 Nov, 10:00 to 15:00'],
       spans: [earlier, later],
     });
-    expect(personShifts([], times)).toEqual({ shift: null, more: [], spans: [] });
+    expect(shifts.yusuf).toEqual({ shift: null, more: [], spans: [] });
   });
 });
 
