@@ -197,6 +197,11 @@ final class ContractTest extends ApiTestCase
     #[TestWith(['2027-04-15', '2027-04-15', '2027-04-27', null, 4000, null])]
     #[TestWith(['2027-04-15', '2027-04-15', '2028-05-14', null, null, 'term_too_long'])]
     #[TestWith(['', '2027-04-15', '2028-04-14', 249000, null, 'unconfigured'])]
+    #[TestWith(['2027-04-15', '2027-01-28', '2027-02-27', 24900, 4000, null])]
+    #[TestWith(['2027-04-15', '2027-01-31', '2027-02-27', null, 4000, null])]
+    #[TestWith(['2027-04-15', '2027-01-31', '2027-02-28', 24900, 4000, null])]
+    #[TestWith(['2028-04-15', '2028-02-29', '2029-02-28', 249000, 4000, null])]
+    #[TestWith(['2028-04-15', '2028-02-29', '2029-03-01', null, null, 'term_too_long'])]
     public function theProposedTermReceivesItsCatalogueReferenceAndEligibility(
         string $cutoff,
         string $starts,
@@ -248,6 +253,48 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['', '2027-04-15', '2028-04-14', 'No last start date is set for the founding offer here.'])]
+    #[TestWith(['2027-04-15', '2027-04-16', '2028-04-15', 'The contract starts after the last start date for the founding offer.'])]
+    #[TestWith(['2027-04-15', '2027-04-15', '2028-04-15', 'The contract term is longer than 12 months.'])]
+    public function anIneligibleFoundingDiscountIsRefusedBesideItsReason(string $cutoff, string $starts, string $ends, string $why): void
+    {
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer($cutoff));
+        $sent = $this->paddle();
+
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form([
+            'startsOn' => $starts,
+            'endsOn' => $ends,
+            'discount' => '40',
+            'discountReason' => '  fOuNdInG cUsToMeR  ',
+        ]));
+
+        self::assertSame(422, $this->statusCode(), Json\encode($body));
+        self::assertSame([
+            'discountReason' => 'The founding offer does not apply, so Founding customer cannot be the reason. ' . $why,
+        ], $this->violations($body));
+        self::assertSame([], $sent->value);
+        $this->assertNothingSaved();
+    }
+
+    #[Test]
+    public function anEligibleFoundingDiscountStillRequiresFortyPercent(): void
+    {
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer('2027-04-15'));
+        $sent = $this->paddle();
+
+        $body = $this->as($this->staff, 'POST', $this->contractsPath(), $this->form([
+            'startsOn' => '2027-04-15',
+            'endsOn' => '2027-05-14',
+            'discount' => '35',
+            'discountReason' => 'Founding customer',
+        ]));
+
+        self::assertSame(422, $this->statusCode(), Json\encode($body));
+        self::assertSame(['discount' => 'The founding discount is 40%.'], $this->violations($body));
+        self::assertSame([], $sent->value);
+    }
+
+    #[Test]
     public function theFirstFoundingContractKeepsItsPriceAndARepeatCannotUseTheDiscount(): void
     {
         self::getContainer()->set(FoundingOffer::class, new FoundingOffer('2027-04-15'));
@@ -272,10 +319,11 @@ final class ContractTest extends ApiTestCase
             'ineligibleReason' => 'repeat_contract',
         ], $repeat['quote']);
 
-        $this->as($this->staff, 'POST', $this->contractsPath(), [...$partial, 'startsOn' => '2027-04-14']);
-        self::assertSame(422, $this->statusCode(), Json\encode($this->last()));
-        $this->as($this->staff, 'POST', $this->contractsPath(), [...$partial, 'startsOn' => '2027-04-16']);
-        self::assertSame(422, $this->statusCode(), Json\encode($this->last()));
+        $repeatRefusal = $this->as($this->staff, 'POST', $this->contractsPath(), [...$partial, 'startsOn' => '2027-04-14']);
+        self::assertSame(422, $this->statusCode(), Json\encode($repeatRefusal));
+        self::assertSame([
+            'discountReason' => 'The founding offer does not apply, so Founding customer cannot be the reason. This organisation has already had an Enterprise contract.',
+        ], $this->violations($repeatRefusal));
         self::mockTime(new DateTimeImmutable('2027-04-16T00:00:00Z'));
         self::assertSame(
             [[60000, 4000, 'Founding customer', '2027-04-15', '2027-04-27']],

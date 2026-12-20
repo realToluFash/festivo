@@ -53,8 +53,6 @@ final class ContractRules
         if ('' !== $discountTyped) {
             if (null === $discount || $discount <= 0 || $discount >= 10_000) {
                 $violations[] = self::violation('discount', 'validation.contract_discount_range');
-            } elseif (ContractOffer::REASON === $discountReason && FoundingOffer::DISCOUNT_BASIS_POINTS !== $discount) {
-                $violations[] = self::violation('discount', 'validation.contract_founding_discount');
             } elseif (null === $discountReason) {
                 $violations[] = self::violation('discountReason', 'validation.contract_discount_reason');
             }
@@ -130,9 +128,23 @@ final class ContractRules
         return [$startsOn, $endsOn];
     }
 
-    public static function foundingIneligible(): ApiException
+    public static function checkFounding(?string $ineligibleReason, ?int $discount): void
     {
-        return ApiException::validation([self::violation('discount', 'validation.contract_founding_ineligible')]);
+        if (null !== $ineligibleReason) {
+            $key = match ($ineligibleReason) {
+                'unconfigured' => 'validation.contract_founding_unconfigured',
+                'starts_after_cutoff' => 'validation.contract_founding_starts_after_cutoff',
+                'term_too_long' => 'validation.contract_founding_term_too_long',
+                'repeat_contract' => 'validation.contract_founding_repeat_contract',
+                default => 'validation.contract_founding_ineligible',
+            };
+
+            throw ApiException::validation([self::violation('discountReason', $key)]);
+        }
+
+        if (FoundingOffer::DISCOUNT_BASIS_POINTS !== $discount) {
+            throw ApiException::validation([self::violation('discount', 'validation.contract_founding_discount')]);
+        }
     }
 
     /** @return array{?DateTimeImmutable, ?DateTimeImmutable, list<array{propertyPath: string, message: string, code: string, parameters: array<string, int|string>}>} */

@@ -66,10 +66,11 @@ final readonly class ContractRecorder
      */
     public function record(Organisation $organisation, User $staff, ContractDetails $details, IdempotencyKey $sent): Contract
     {
-        if (ContractOffer::REASON === $details->discountReason
-            && null !== $this->contractOffer->ineligibleReason($organisation, $details->startsOn, $details->endsOn)
-        ) {
-            throw ContractRules::foundingIneligible();
+        if (ContractOffer::REASON === $details->discountReason) {
+            ContractRules::checkFounding(
+                $this->contractOffer->ineligibleReason($organisation, $details->startsOn, $details->endsOn),
+                $details->discountBasisPoints,
+            );
         }
 
         $account = $this->subscriptionRepository->findCurrentOf($organisation->getId())->getBillingAccount();
