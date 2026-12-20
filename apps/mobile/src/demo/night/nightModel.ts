@@ -443,6 +443,9 @@ export function slotsOf(track: NightTrack): Slot[] {
     length: item.length,
     fixed: item.fixed === true,
     started: item.phase !== 'waiting',
+    ...(item.phase === 'now' ? { since: item.started ?? item.planned } : {}),
+    ...(item.phase === 'done' && item.ended != null ? { ended: item.ended } : {}),
+    ...(item.phase === 'skipped' ? { skipped: true } : {}),
   }));
 }
 

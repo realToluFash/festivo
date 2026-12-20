@@ -237,6 +237,31 @@ describe('Move on the night at a desk (sc-3894)', () => {
     expect(screen.getByText('Cake cutting would run into First dance at 20:30')).toBeDefined();
   });
 
+  it(
+    'judges the move at the clock read as the place is chosen, and holds it (#198385)',
+    SLOW,
+    async () => {
+      await open('move_clock');
+      expect(screen.getByText('Moves 2 items:')).toBeDefined();
+      expect(document.querySelector('.mv-collision')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Ten minutes later' }));
+      expect(document.querySelector('.mv-collision')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel · Esc' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Move: Cake' }));
+      fireEvent.click(screen.getByRole('button', { name: 'After Dinner' }));
+      expect(screen.getByText('Speeches would run into First dance at 20:00')).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Move' })).toBeDefined();
+    },
+  );
+
+  it('draws the list held at 19:40 and chosen again at 19:50', SLOW, async () => {
+    await open('move_clock_held');
+    expect(document.querySelector('.mv-collision')).toBeNull();
+    cleanup();
+    await open('move_clock_again');
+    expect(screen.getByText('Speeches would run into First dance at 20:00')).toBeDefined();
+  });
+
   it('moves a cue with no length among cues at its start, no time changing', SLOW, async () => {
     await open('move_no_times');
     expect(screen.getByText('No times change.')).toBeDefined();
