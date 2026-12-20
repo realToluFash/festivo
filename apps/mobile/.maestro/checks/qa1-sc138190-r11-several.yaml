@@ -1,0 +1,126 @@
+# sc-138190 (qa1, r11): a briefed roster with waiting change notices, product then the demo's shift=several_shifts, top to foot.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-product-1
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-product-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-product-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-product-4
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-product-5
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-product-6
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=several_shifts
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-demo-1
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-demo-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-demo-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-demo-4
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-demo-5
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-several-demo-6

@@ -1,0 +1,38 @@
+# sc-138190 (qa1, r11): the Staff area with nobody on the staff, product then demo, top to foot.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: r11-empty-product-1
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-empty-product-2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=empty&shift=empty
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card|briefing\..*|staff\..*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: r11-empty-demo-1
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: r11-empty-demo-2
