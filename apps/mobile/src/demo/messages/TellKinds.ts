@@ -129,7 +129,7 @@ export function changeCardOf(m: Pick<Messages, 'changeRow'>): {
   };
 }
 
-/** The opened change's follow-up: To beside the audience alone and its count, the same guests said under it, off once nobody it reached is left (sc-179346, pm on #182573; ux on qa's #198210). */
+/** The opened change's follow-up: To beside the audience alone and its count, the same guests said under it, off once nobody it reached is left (sc-179346, pm on #182573; ux on qa's #198210). At zero the audience alone, no count (pm on #198276, as sc-188197). */
 export function changeFollowOf(m: Pick<Messages, 'changeRow'>): {
   to: string;
   toWord: string;
@@ -140,7 +140,7 @@ export function changeFollowOf(m: Pick<Messages, 'changeRow'>): {
   const toWord = row.toWord ?? W.to;
   const chip = row.chip ?? row.to;
 
-  return row.gone === true
+  return row.gone === true || row.of === 0
     ? { to: chip, toWord, follow: 0 }
     : { to: say.chip(chip, row.of), toWord, follow: row.of };
 }

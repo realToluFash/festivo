@@ -170,6 +170,17 @@ describe('the opened change’s follow-up names its own guests (qa’s #198210)'
     expect(changeFollowOf(startOf('changeSentCallOff', false))?.to).toMatch(/^All guests · /);
   });
 
+  it('drops the count and its separator once nobody it reached is left, keeping the audience (pm on #198276)', () => {
+    const sent = startOf('changeSent', false);
+    const row = sent.changeRow;
+
+    expect(row == null ? null : changeFollowOf({ changeRow: { ...row, of: 0 } })).toEqual({
+      to: 'Invited guests, except those not coming',
+      toWord: 'To',
+      follow: 0,
+    });
+  });
+
   it('keeps that chip once Write a follow-up opens the composer, never All guests', () => {
     const opened = reduce(startOf('changeSent', false), { type: 'followUp', base: 'change' });
 
