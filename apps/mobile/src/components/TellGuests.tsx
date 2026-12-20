@@ -168,23 +168,24 @@ export function useTellGuests({
     [heading, toTitle],
   );
 
-  const banner = (
-    <UntoldBanner
-      untold={untold}
-      tellRef={opener}
-      onTell={() => tell(true)}
-      onDismiss={() =>
-        void api.dismissChanges(eventId).then(
-          () => {
-            setUntold(NO_CHANGES);
-            say(t('tellGuests.dismissed'));
-            moveScreenReaderFocus(heading.current);
-          },
-          () => undefined,
-        )
-      }
-    />
-  );
+  const banner =
+    untold != null && untold.items.length > 0 ? (
+      <UntoldBanner
+        untold={untold}
+        tellRef={opener}
+        onTell={() => tell(true)}
+        onDismiss={() =>
+          void api.dismissChanges(eventId).then(
+            () => {
+              setUntold(NO_CHANGES);
+              say(t('tellGuests.dismissed'));
+              moveScreenReaderFocus(heading.current);
+            },
+            () => undefined,
+          )
+        }
+      />
+    ) : null;
 
   const sheet = telling != null && event != null && (
     <TellSheet

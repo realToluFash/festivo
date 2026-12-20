@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest';
 const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
 
 describe('the phone Messages list’s place as content lands above its rows (sc-196444)', () => {
-  it('holds the credits banners and the switched notice above the rows', () => {
+  it('holds the credits banners, the switched notice and Tell guests? above the rows', () => {
     expect(messages).toMatch(
-      /\{phone && \(\s*<HeldAbove style=\{styles\.heldAbove\}>[\s\S]{0,200}?\{creditsBanners\}[\s\S]{0,120}?\{notice\}[\s\S]{0,40}?<\/HeldAbove>/u,
+      /\{phone && \(\s*<HeldAbove style=\{styles\.heldAbove\}>[\s\S]{0,200}?\{creditsBanners\}[\s\S]{0,120}?\{notice\}[\s\S]{0,80}?\{untold\}[\s\S]{0,40}?<\/HeldAbove>/u,
     );
   });
 

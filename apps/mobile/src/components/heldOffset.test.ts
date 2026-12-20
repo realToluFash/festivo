@@ -156,6 +156,14 @@ describe('what stays in place as the page changes above its rows with the band',
     expect(heldAcross(cleared.y, shown, 'above', 168).y).toBe(640);
   });
 
+  it('leaves a list still at its top there as a banner loads above its rows (sc-196444)', () => {
+    const shown = heights();
+    heldAcross(0, shown, 'above', 0);
+
+    expect(heldAcross(0, shown, 'above', 53).y).toBe(0);
+    expect(heldAcross(0, shown, 'above', 0).y).toBe(0);
+  });
+
   it('keeps a list read to its end at its end as a banner lands above its rows (sc-196444)', () => {
     const shown = heights();
     heldAcross(900, shown, 'above', 0);

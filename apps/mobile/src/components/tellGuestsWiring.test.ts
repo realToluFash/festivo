@@ -26,7 +26,7 @@ describe('Tell guests? in the app (sc-4330)', () => {
     expect(page).toMatch(/left=\{\s*<>\s*\{untold\}/);
     expect(page).toMatch(/stacked=\{\s*<>\s*\{untold\}/);
     expect(messages).toMatch(
-      /\{notice != null && <View style=\{styles\.aboveRows\}>\{notice\}<\/View>\}\s*<\/HeldAbove>\s*\)\}\s*\{untold\}/,
+      /\{untold != null && <View style=\{styles\.aboveRows\}>\{untold\}<\/View>\}\s*<\/HeldAbove>\s*\)\}\s*\{!phone && untold\}/,
     );
   });
 

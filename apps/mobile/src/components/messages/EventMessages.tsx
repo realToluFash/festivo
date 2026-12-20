@@ -3085,9 +3085,10 @@ export function EventMessages({
         <HeldAbove style={styles.heldAbove}>
           {credits.shown.length > 0 && <View style={styles.aboveRows}>{creditsBanners}</View>}
           {notice != null && <View style={styles.aboveRows}>{notice}</View>}
+          {untold != null && <View style={styles.aboveRows}>{untold}</View>}
         </HeldAbove>
       )}
-      {untold}
+      {!phone && untold}
       <View style={styles.bleed}>
         <RowList
           gutter={10}
