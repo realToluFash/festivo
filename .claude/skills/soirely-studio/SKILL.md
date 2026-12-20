@@ -105,6 +105,8 @@ missing, in one comment, and stop.
 **Work outside the repository.** Each job has a folder of its own under
 `~/.config/soirely/studio/sc-N/`: `src/` for what you write, `out/` for what you render.
 Nothing is committed, so nothing rendered ever reaches git.
+A brief's files are on its story: `sq studio attachments sc-N` lists them, and
+`--get all --to <job folder>/brief` saves them.
 
 **A still is a web page, rendered.** Write one self-contained HTML file per asset family:
 the brand's CSS variables copied in from the token files, the marks inline as SVG, the type
