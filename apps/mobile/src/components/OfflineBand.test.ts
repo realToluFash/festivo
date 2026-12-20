@@ -200,7 +200,36 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       expect(anchor().minHeight).toBe(os === 'ios' || holdsFloor ? height : undefined);
       expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
       expect(anchor()).not.toHaveProperty('contentOffset');
+      const offlineOffset = height - 600 - remaining;
+      const anchorScrollsFirst = os === 'android' && remaining === 70;
+      if (anchorScrollsFirst) {
+        await scroll(offlineOffset - added, height);
+        expect(anchor().minHeight).toBe(height);
+      }
+      if (!anchorScrollsFirst) await rowsAt(200);
+      await runFrame();
+      if (os === 'android' && holdsFloor) {
+        expect(anchor().minHeight).toBe(height);
+        if (anchorScrollsFirst) await rowsAt(200);
+        else {
+          await scroll(offlineOffset, height);
+          expect(anchor().minHeight).toBe(height);
+          await scroll(offlineOffset - added, height);
+        }
+      }
+      expect(anchor().minHeight).toBeUndefined();
+    }
+
+    if (os === 'android') {
+      await render(57);
+      await rowsAt(283);
+      await scroll(120, 730);
+      await act(() => anchor().onContentSizeChange(402, 730));
+      await render(0);
       await rowsAt(200);
+      await runFrame();
+      await runFrame();
+      expect(anchor().minHeight).toBe(730);
       await runFrame();
       expect(anchor().minHeight).toBeUndefined();
     }
