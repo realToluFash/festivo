@@ -68,7 +68,6 @@ const overlayStyles = StyleSheet.create({
 });
 
 const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
-const ANDROID_ANCHOR_FRAMES = 3;
 
 type ScrollLimit = { rowsTop: number; maxOffset: number };
 
@@ -78,6 +77,7 @@ export function useOfflineRowsAnchor(inset: number, bandExpected: boolean) {
   const [previousInset, setPreviousInset] = useState(inset);
   const [recovery, setRecovery] = useState<{ height: number; limit: ScrollLimit | undefined }>();
   const [clampRisk, setClampRisk] = useState<ScrollLimit>();
+  const rowsHeight = useRef<number | undefined>(undefined);
   const position = useRef({ onlineRowsTop: 0, rowsTop: 0, remaining: Infinity, offset: 0 });
   const android = Platform.OS === 'android';
 
@@ -100,14 +100,8 @@ export function useOfflineRowsAnchor(inset: number, bandExpected: boolean) {
   }
 
   useLayoutEffect(() => {
-    if (recovery == null) return;
-    // The header can stay visible and leave Android without an eligible row to anchor.
-    let framesLeft = android ? ANDROID_ANCHOR_FRAMES : 1;
-    let frame = requestAnimationFrame(function release() {
-      framesLeft -= 1;
-      if (framesLeft === 0) setRecovery(undefined);
-      else frame = requestAnimationFrame(release);
-    });
+    if (android || recovery == null) return;
+    const frame = requestAnimationFrame(() => setRecovery(undefined));
     return () => cancelAnimationFrame(frame);
   }, [android, recovery]);
 
@@ -126,14 +120,18 @@ export function useOfflineRowsAnchor(inset: number, bandExpected: boolean) {
   return {
     maintainVisibleContentPosition: scrolled ? OFFLINE_ROWS_ANCHOR : undefined,
     minHeight: recovery?.height,
+    onScrollBeginDrag: () => setRecovery(undefined),
     onContentSizeChange: (_width: number, nextHeight: number) => setHeight(nextHeight),
     onRowsLayout: android
       ? ({ nativeEvent }: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
-          const y = nativeEvent.layout.y;
+          const { y, height: nextHeight } = nativeEvent.layout;
+          const rowsResized = rowsHeight.current != null && rowsHeight.current !== nextHeight;
+          rowsHeight.current = nextHeight;
           position.current.rowsTop = y;
           if (!bandExpected) position.current.onlineRowsTop = y;
           updateClamp();
-          releaseIfWithinRange();
+          if (rowsResized) setRecovery(undefined);
+          else releaseIfWithinRange();
         }
       : undefined,
     onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -237,6 +235,11 @@ export function useBandHold(
     updateFloor();
     return measure.subscribe(onBandHeight);
   }, [measure, onBandHeight, updateFloor]);
+
+  useLayoutEffect(() => {
+    // The iOS viewport can draw at its new origin before the empty slot emits onLayout.
+    if (Platform.OS === 'ios' && bandVisible === false) onBandHeight(0);
+  }, [bandVisible, onBandHeight]);
 
   const onBand = useCallback(
     (event: LayoutChangeEvent) => onBandHeight(event.nativeEvent.layout.height),

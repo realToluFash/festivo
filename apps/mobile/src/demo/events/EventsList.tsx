@@ -606,6 +606,7 @@ export function ListFrame({
   const scroll = {
     maintainVisibleContentPosition: reaching ? anchor.maintainVisibleContentPosition : undefined,
     onContentSizeChange: reaching ? anchor.onContentSizeChange : undefined,
+    onScrollBeginDrag: reaching ? anchor.onScrollBeginDrag : undefined,
     onScroll: reaching ? anchor.onScroll : undefined,
     scrollEventThrottle: 16,
     refreshControl: reaching ? (
