@@ -37,6 +37,8 @@ final class RequestLocaleTest extends ApiTestCase
         // A quality that is not a number used to cast to 0.0, which ranked the
         // language the client asked for below the one it offered as a fallback.
         yield 'malformed quality keeps its tag' => ['fr;q=abc,es;q=0.1', 'avons pas trouvé'];
+        yield 'zero quality is never chosen' => ['fr;q=0', 'could not find'];
+        yield 'spaced quality keeps its weight' => ['fr;q=0.2, es ; q=0.3', 'No hemos encontrado'];
     }
 
     /**
