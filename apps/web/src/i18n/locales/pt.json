@@ -605,19 +605,19 @@
     "follows": "O seu idioma mantém-se em todos os seus dispositivos."
   },
   "frontPage": {
-    "headline": "The guest list that keeps up",
-    "line": "Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don't retype their replies.",
-    "answersHeading": "The answers come to you",
-    "answersProof": "Bring in the spreadsheet you already have, and fix problem rows before anything is created. One press opens your own WhatsApp on the guest's chat, with the invitation already written. Guests answer on their own page, with no account, and can change their mind. You save places, and the guest names who fills them.",
-    "seatingHeading": "The seating plan and the kitchen sheet keep up",
-    "seatingProof": "Auto-seat by group and accept it table by table, checked against two of the access needs guests give: a seat near an exit, and space for a wheelchair. Allergies that guests or you enter go to the top of the kitchen sheet, and the sheet holds what was entered. Soirely reminds you when final numbers are due, keeps the copy you gave the kitchen, and lists every change since.",
-    "doorHeading": "The night runs from the same list",
-    "doorProof": "Scan a guest's code at the door. Print door lists and table cards. The person on the microphone sees only their own cues, and a waiter knows what to do next.",
-    "founding": "Founding offer for planners whose contract starts on or before {{date}}.",
-    "secondHeading": "Around the guest list",
-    "budget": "The budget shows the margin left after what the vendors actually cost.",
-    "returningClient": "A returning client's enquiry opens with what they said last time.",
-    "languages": "Soirely is in English, Spanish, French and Portuguese, for you and for each guest."
+    "headline": "A sua lista de convidados em dia",
+    "line": "Até ao dia do evento, as alterações aparecem na sua lista de convidados, no plano de mesas, na folha da cozinha e no registo de entradas à porta. Os convidados respondem na sua própria página, sem que tenha de voltar a escrever as respostas.",
+    "answersHeading": "As respostas chegam diretamente a si",
+    "answersProof": "Importe a folha de cálculo que já tem e corrija as linhas com problemas antes de criar qualquer registo. Um toque abre a conversa do convidado no seu WhatsApp, com o convite já escrito. Os convidados respondem na sua própria página, sem precisar de conta, e podem mudar de ideias. Pode reservar os lugares e cada convidado indica quem os ocupa.",
+    "seatingHeading": "O plano de mesas e a folha da cozinha em dia",
+    "seatingProof": "A Soirely propõe automaticamente lugares por grupos. Pode aceitar a proposta mesa a mesa. Ao distribuir os lugares, a Soirely verifica duas das necessidades de acessibilidade indicadas pelos convidados: um lugar perto de uma saída e espaço para uma cadeira de rodas. As alergias que indicar ou que os convidados indicarem aparecem no topo da folha da cozinha, tal como foram registadas. A Soirely recorda-lhe quando deve entregar os números finais à cozinha, guarda a cópia que entregou e enumera todas as alterações desde então.",
+    "doorHeading": "A mesma lista no dia do evento",
+    "doorProof": "Para registar a chegada, leia o código do convidado à porta. Imprima as listas de entrada e os cartões de mesa. Quem está ao microfone só vê as indicações que lhe dizem respeito e o pessoal de sala sabe o que fazer a seguir.",
+    "founding": "Oferta de lançamento para organizadores cujo contrato comece até {{date}}, inclusive.",
+    "secondHeading": "Para lá da lista de convidados",
+    "budget": "O orçamento mostra a margem que resta depois de descontar o custo real dos fornecedores.",
+    "returningClient": "Ao abrir o pedido de um cliente que regressa, pode consultar o que o cliente lhe contou da última vez.",
+    "languages": "A Soirely está disponível em inglês, espanhol, francês e português, para si e para cada convidado."
   },
   "public": {
     "tagline": "Planeie o evento. Conduza o dia.",

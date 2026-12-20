@@ -605,19 +605,19 @@
     "follows": "Votre langue vous suit sur tous vos appareils."
   },
   "frontPage": {
-    "headline": "The guest list that keeps up",
-    "line": "Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don't retype their replies.",
-    "answersHeading": "The answers come to you",
-    "answersProof": "Bring in the spreadsheet you already have, and fix problem rows before anything is created. One press opens your own WhatsApp on the guest's chat, with the invitation already written. Guests answer on their own page, with no account, and can change their mind. You save places, and the guest names who fills them.",
-    "seatingHeading": "The seating plan and the kitchen sheet keep up",
-    "seatingProof": "Auto-seat by group and accept it table by table, checked against two of the access needs guests give: a seat near an exit, and space for a wheelchair. Allergies that guests or you enter go to the top of the kitchen sheet, and the sheet holds what was entered. Soirely reminds you when final numbers are due, keeps the copy you gave the kitchen, and lists every change since.",
-    "doorHeading": "The night runs from the same list",
-    "doorProof": "Scan a guest's code at the door. Print door lists and table cards. The person on the microphone sees only their own cues, and a waiter knows what to do next.",
-    "founding": "Founding offer for planners whose contract starts on or before {{date}}.",
-    "secondHeading": "Around the guest list",
-    "budget": "The budget shows the margin left after what the vendors actually cost.",
-    "returningClient": "A returning client's enquiry opens with what they said last time.",
-    "languages": "Soirely is in English, Spanish, French and Portuguese, for you and for each guest."
+    "headline": "La liste d’invités qui reste à jour",
+    "line": "Jusqu’au jour J, les changements se répercutent sur votre liste d’invités, votre plan de table, votre fiche cuisine et l’accueil à l’entrée. Les invités répondent sur leur propre page, ce qui vous évite de ressaisir leurs réponses.",
+    "answersHeading": "Les réponses vous parviennent directement",
+    "answersProof": "Importez votre feuille de calcul et corrigez les lignes qui posent problème avant de créer les fiches. D’un geste, vous ouvrez la conversation de l’invité dans votre WhatsApp, avec l’invitation déjà rédigée. Les invités répondent sur leur propre page, sans compte, et peuvent changer d’avis. Vous réservez des places et chaque invité indique qui les occupera.",
+    "seatingHeading": "Le plan de table et la fiche cuisine restent à jour",
+    "seatingProof": "Soirely propose automatiquement un placement par groupes, que vous validez table par table. Pour placer les invités, Soirely vérifie deux des besoins d’accessibilité qu’ils signalent : une place près d’une sortie et un espace pour un fauteuil roulant. Les allergies que vous ou vos invités signalez figurent en tête de la fiche cuisine, telles qu’elles ont été saisies. Soirely vous rappelle quand donner les chiffres définitifs à la cuisine, conserve la copie remise à la cuisine et liste tous les changements depuis.",
+    "doorHeading": "La même liste le jour J",
+    "doorProof": "Scannez le code de l’invité à l’entrée. Imprimez les listes d’accueil et les cartes de table. La personne au micro ne voit que les consignes qui la concernent, et le personnel de salle sait quoi faire ensuite.",
+    "founding": "Offre de lancement pour les organisateurs dont le contrat commence au plus tard le {{date}}.",
+    "secondHeading": "Au-delà de la liste d’invités",
+    "budget": "Le budget indique la marge restante après déduction du coût réel des prestataires.",
+    "returningClient": "Lorsqu’un client revient, sa demande s’ouvre avec ce qu’il vous a dit la dernière fois.",
+    "languages": "Soirely est disponible en anglais, en espagnol, en français et en portugais, pour vous et pour chaque invité."
   },
   "public": {
     "tagline": "Préparez l’événement. Pilotez le jour J.",
