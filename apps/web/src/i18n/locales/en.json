@@ -9660,8 +9660,8 @@
     "changePlan": "Change plan",
     "compare": {
       "priceFor": "The price for your billing address",
-      "pricesLoading": "Loading the prices for {{country}}…",
-      "pricesFailed": "The prices for {{country}} did not load. Try again, or choose another country.",
+      "pricesLoading": "Loading prices ({{country}})…",
+      "pricesFailed": "Prices did not load ({{country}}). Try again or choose another country.",
       "pricesRetry": "Try again",
       "priceForLine": "{{billing}} is the country of your billing address. The prices you were looking at were for another country: {{shown}}.",
       "youPay": "You pay: {{plan}}",
