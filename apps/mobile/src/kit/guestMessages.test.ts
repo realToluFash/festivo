@@ -13,6 +13,7 @@ import {
   formatEventClock,
   formatEventMoment,
   formatReceiptMoment,
+  numberFormat,
   rowWhen,
 } from '@soirely/domain';
 import { createInstance, type TFunction } from 'i18next';
@@ -1242,6 +1243,48 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
 
     expect(followAudience(translate, change, 1, 'en').chip).toBe('tellGuests.goneAudience');
     expect(translate).toHaveBeenCalledWith('tellGuests.goneAudience');
+  });
+
+  describe.each(['en', 'es', 'fr', 'pt'] as const)('locked change follow-ups in %s', (locale) => {
+    it.each([
+      ['startTime', 'tellGuests.chipInvited', null, false, false],
+      ['calledOff', 'eventMessages.allGuests', null, false, false],
+      ['resumed', 'tellGuests.chipPaused', null, false, false],
+      ['tables', 'tellGuests.chipTables', null, false, false],
+      ['menu', 'tellGuests.chipMenu', null, false, false],
+      ['venue', 'tellGuests.chipEach', null, true, false],
+      ['link', null, 'Dr. Ada Obi', false, false],
+      ['link', 'tellGuests.goneAudience', null, false, true],
+    ] as const)(
+      'keeps the original %s audience (%s) as recipients leave',
+      async (kind, key, name, mixed, gone) => {
+        const translations = { en, es, fr, pt };
+        const words = createInstance();
+        await words.init({
+          lng: locale,
+          fallbackLng: false,
+          resources: { [locale]: { translation: translations[locale] } },
+        });
+        if (key != null) expect(words.exists(key)).toBe(true);
+        expect(words.exists('eventMessages.toAudience')).toBe(true);
+        const label = key == null ? name : words.t(key);
+        const change = {
+          ...first,
+          kind: 'change',
+          changeAudience: { kind, name, mixed, ...(gone ? { gone: true as const } : {}) },
+        } as const;
+        const remaining = kind === 'link' ? 1 : 12_345;
+
+        for (const count of [remaining, 0]) {
+          const chip =
+            gone || count === 0 ? label : `${label} · ${numberFormat(locale).format(count)}`;
+          expect(followAudience(words.t, change, count, locale)).toEqual({
+            chip,
+            to: words.t('eventMessages.toAudience', { audience: chip }),
+          });
+        }
+      },
+    );
   });
 });
 

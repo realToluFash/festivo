@@ -3595,7 +3595,9 @@ export function EventMessages({
         : followAudience(
             t,
             shown,
-            followRecipients === 0 ? 0 : followingOpen ? followCount : followPeople,
+            shown.kind === 'change' || followingOpen || followRecipients === 0
+              ? followCount
+              : followPeople,
             currentLocale(),
           );
     const followTo = audience?.chip ?? (justSent != null ? chip(justSent.written.to) : '');
