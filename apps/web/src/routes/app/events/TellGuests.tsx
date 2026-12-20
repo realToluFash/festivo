@@ -288,27 +288,29 @@ export function TellSheet({
           {shown == null ? (
             <span className="skeleton-bar mg-tell-shape is-line" aria-hidden="true" />
           ) : (
-            <SendCredits
-              check={shown}
-              notice
-              email={shown.toldByEmail > 0}
-              sms={shown.toldByTexts > 0}
-              whatsApp={shown.toldByWhatsApp > 0}
-              heldLine={
-                hold != null ? (
-                  <p className="mg-tell-hint">
-                    {t(`tellGuests.${hold.key}`, { count: hold.count })}
-                  </p>
-                ) : undefined
-              }
-              wait={
-                <SmsWait
-                  check={shown}
-                  sms={shown.toldByTexts > 0}
-                  whatsApp={shown.toldByWhatsApp > 0}
-                />
-              }
-            />
+            <>
+              <SendCredits
+                check={shown}
+                notice
+                email={shown.toldByEmail > 0}
+                sms={shown.toldByTexts > 0}
+                whatsApp={shown.toldByWhatsApp > 0}
+                heldLine={
+                  hold != null ? (
+                    <p className="mg-sms-wait mg-tell-wait is-held">
+                      <Glyph name="clock" size={15} weight={2.2} />
+                      {t(`tellGuests.${hold.key}`, { count: hold.count })}
+                    </p>
+                  ) : undefined
+                }
+              />
+              <SmsWait
+                check={shown}
+                notice
+                sms={shown.toldByTexts > 0}
+                whatsApp={shown.toldByWhatsApp > 0}
+              />
+            </>
           )}
           {figures === 'failed' && line == null && (
             <p className="mg-tell-hint is-wrong" role="alert">
