@@ -60,14 +60,14 @@ export function Pricing() {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), PRICES_WAIT_MS);
 
-    void api.publicPricingOffer(country, controller.signal).then(
+    const offerRequest = api.publicPricingOffer(country, controller.signal).then(
       (offer) => {
         if (live) setLoadingOffer(offer);
       },
       () => {},
     );
 
-    api
+    const pricesRequest = api
       .publicPricing(country, controller.signal)
       .then((pricing) => {
         if (!live) return;
@@ -77,11 +77,9 @@ export function Pricing() {
       })
       .catch(() => {
         if (live) setLoad({ kind: 'failed' });
-      })
-      .finally(() => {
-        window.clearTimeout(timer);
-        controller.abort();
       });
+
+    void Promise.all([offerRequest, pricesRequest]).finally(() => window.clearTimeout(timer));
 
     return () => {
       live = false;
@@ -116,10 +114,17 @@ export function Pricing() {
           <p className="pr-billing-line">{t('pricing.billingAddress')}</p>
         </div>
         {load.kind === 'failed' && (
-          <div className="pr-failed" role="alert">
-            <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
-            <p>{t('pricing.failed')}</p>
-          </div>
+          <>
+            <div className="pr-failed" role="alert">
+              <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
+              <p>{t('pricing.failed')}</p>
+            </div>
+            {offer != null && (
+              <div className="pr-plans pr-four-plans">
+                <OfferWithoutPrices countryCode={country} offer={offer} />
+              </div>
+            )}
+          </>
         )}
         {load.kind === 'loading' && (
           <div className="pr-plans pr-four-plans" aria-busy="true">
@@ -152,6 +157,43 @@ export function Pricing() {
         )}
       </div>
     </AuthPage>
+  );
+}
+
+function EnterpriseContact({ country, offer }: { country: string; offer: FoundingOffer | null }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="pr-talk">
+      <a
+        className="button pr-go"
+        href={talkHref(t(offer == null ? 'pricing.subject' : 'pricing.subjectOffer', { country }))}
+      >
+        {t(`${COMPARE}.talk`)}
+      </a>
+      <p className="pr-support">{SUPPORT}</p>
+    </div>
+  );
+}
+
+function OfferWithoutPrices({ countryCode, offer }: { countryCode: string; offer: FoundingOffer }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const date = lastStartWords(offer.lastStart, dateLocale());
+
+  return (
+    <section className="pr-plan pr-plan-enterprise" aria-labelledby={id}>
+      <h2 id={id} className="pr-plan-name">
+        {t('plan.name.enterprise')}
+      </h2>
+      <EnterpriseOfferBlock
+        heading={t('pricing.offerTitle')}
+        price={null}
+        terms={<Written text={offerTerms(offer, t, AMOUNT)} amount={date} />}
+        after={null}
+      />
+      <EnterpriseContact country={countryName(countryCode, currentLocale())} offer={offer} />
+    </section>
   );
 }
 
@@ -234,9 +276,12 @@ function offerWords(offer: FoundingOffer, t: TFunction) {
         offer.discountBasisPoints / 10000,
       ),
     }),
-    terms: (date: string) =>
-      t('pricing.offerTerm', { date, months: numberFormat(dateLocale()).format(offer.months) }),
+    terms: (date: string) => offerTerms(offer, t, date),
   };
+}
+
+function offerTerms(offer: FoundingOffer, t: TFunction, date: string) {
+  return t('pricing.offerTerm', { date, months: numberFormat(dateLocale()).format(offer.months) });
 }
 
 function EnterpriseOffer({
@@ -343,17 +388,7 @@ function Plan({
             )}
           </div>
           {contract ? (
-            <div className="pr-talk">
-              <a
-                className="button pr-go"
-                href={talkHref(
-                  t(offer == null ? 'pricing.subject' : 'pricing.subjectOffer', { country }),
-                )}
-              >
-                {t(`${COMPARE}.talk`)}
-              </a>
-              <p className="pr-support">{SUPPORT}</p>
-            </div>
+            <EnterpriseContact country={country} offer={offer} />
           ) : (
             <Link
               className="button button-primary pr-go"
