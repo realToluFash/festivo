@@ -228,7 +228,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /if \(keysToScreen\) \{\s*askScreen\(event\.eventTime\)\s*\} else if \(leaving\) \{\s*passBack\(\)\s*\} else if \(event\.isCanceled\) \{\s*forgetTap\(\)/,
     );
     expect(module()).toMatch(
-      /if \(keysUp\(\)\) \{\s*val now = SystemClock\.uptimeMillis\(\)\s*if \(screenAsks\(now\)\) askScreen\(now\) else hideKeys\(\)/,
+      /val keysVisible = keysUp\(\)[^]*?if \(keysVisible\) \{\s*val now = SystemClock\.uptimeMillis\(\)\s*if \(screenAsks\(now\)\) askScreen\(now\) else hideKeys\(\)/,
     );
     expect(module()).toMatch(
       /private fun askScreen\(at: Long\) \{\s*hideKeys\(\)\s*keysAsked = true\s*pickerKeysBackAt = at\s*if \(!asksOnKeys\) finishPickerKeysBack\(\)\s*\}/,
@@ -237,7 +237,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /var asksOnKeys = false\s*set\(value\) \{\s*field = value\s*if \(!value\) finishPickerKeysBack\(\)\s*\}/,
     );
     expect(module()).toMatch(
-      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[\s\S]*?if \(heldBackDue\(at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)/,
+      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[\s\S]*?val due = heldBackDue\(at, SystemClock\.uptimeMillis\(\)\)[\s\S]*?if \(due\) onKeysBack\(mapOf\(\)\)/,
     );
     expect(module()).toMatch(/Prop\("asksOnKeys"\)[^\n]*\n\s*Events\("onKeysBack"\)/);
   });
