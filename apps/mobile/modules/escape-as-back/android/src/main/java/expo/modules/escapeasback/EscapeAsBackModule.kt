@@ -2,6 +2,7 @@ package expo.modules.escapeasback
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -79,6 +80,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     val at = pickerKeysBackAt
     pickerKeysBackAt = NEVER
     // The native prop is updated after JS commits the choice. The key event can beat the tap to JS.
+    if (tracesBack()) traceBack("check held Back at=$at pickerOpen=$asksOnKeys")
     if (heldBackDue(at, SystemClock.uptimeMillis())) onKeysBack(mapOf())
   }
 
@@ -104,7 +106,9 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
           asks = asksOnKeys,
           lastTap = lastTap,
           takenToScreen = keysBack && keysToScreen,
-      )
+      ).also { taken ->
+        if (tracesBack()) traceKey("preIme taken=$taken", event)
+      }
 
   private val passing =
       object : OnBackPressedCallback(false) {
@@ -115,6 +119,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private val keysAway =
       object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+          if (tracesBack()) traceBack("dispatcher keysUp=${keysUp()} asksOnKeys=$asksOnKeys")
           pickerKeysBackAt = NEVER
           if (keysUp()) {
             val now = SystemClock.uptimeMillis()
@@ -274,6 +279,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
+      if (back && tracesBack()) traceKey("window", event)
       val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
       // The keys it hides are still in the insets until the next layout, and the key is the next layer's.
       val keysHidden = pressed && hideWaiting()
@@ -323,7 +329,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-      if (event.actionMasked == MotionEvent.ACTION_UP) lastTap = event.eventTime
+      if (event.actionMasked == MotionEvent.ACTION_UP) {
+        lastTap = event.eventTime
+        if (tracesBack() && asksOnKeys) traceBack("touch up at=$lastTap keysUp=${keysUp()}")
+      }
       if (event.actionMasked == MotionEvent.ACTION_DOWN) {
         forgetTap()
         keysAsked = false
@@ -333,8 +342,19 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     }
   }
 
+  private fun tracesBack() = Log.isLoggable(TRACE_TAG, Log.DEBUG)
+
+  private fun traceKey(source: String, event: KeyEvent) {
+    traceBack("$source action=${event.action} down=${event.downTime} at=${event.eventTime} canceled=${event.isCanceled} keysUp=${keysUp()} asksOnKeys=$asksOnKeys leaving=$leaving lastTap=$lastTap")
+  }
+
+  private fun traceBack(message: String) {
+    Log.d(TRACE_TAG, "view=$id now=${SystemClock.uptimeMillis()} $message")
+  }
+
   private companion object {
     const val SETTLE = 200L
+    const val TRACE_TAG = "SoirelyPickerBack"
   }
 }
 
