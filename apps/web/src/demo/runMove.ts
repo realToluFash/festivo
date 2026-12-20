@@ -262,13 +262,45 @@ export function undone(changes: readonly Change[]): Change[] {
 
 /** sc-1404's flag on the planned times: a fixed-time item the item before it would still be running at. */
 export function collisionsOf(track: readonly Slot[]): Collision[] {
+  return overrunsOf(track).map(flagOf);
+}
+
+interface Overrun {
+  before: Slot;
+  fixed: Slot;
+  overrun: number;
+}
+
+function overrunsOf(track: readonly Slot[]): Overrun[] {
   return track.flatMap((slot, at) => {
     const before = track[at - 1];
+    const overrun = before == null ? 0 : endOf(before) - slot.start;
 
-    return slot.fixed && before != null && endOf(before) > slot.start
-      ? [{ before: before.title, fixed: slot.title, at: slot.start }]
-      : [];
+    return slot.fixed && before != null && overrun > 0 ? [{ before, fixed: slot, overrun }] : [];
   });
+}
+
+const flagOf = ({ before, fixed }: Overrun): Collision => ({
+  before: before.title,
+  fixed: fixed.title,
+  at: fixed.start,
+});
+
+/** pm, 20 Dec: only the collisions a move brings or makes longer; one the track already has, as long or longer, is left to the run view. */
+export function addedCollisions(track: readonly Slot[], moved: readonly Slot[]): Collision[] {
+  const already = overrunsOf([...track].sort((a, b) => a.start - b.start));
+
+  return overrunsOf(moved)
+    .filter(
+      (one) =>
+        !already.some(
+          (was) =>
+            was.before.id === one.before.id &&
+            was.fixed.id === one.fixed.id &&
+            was.overrun >= one.overrun,
+        ),
+    )
+    .map(flagOf);
 }
 
 /** What choosing a place shows: the list of changes, or, when a start would fall where `fits` refuses it, the refusal naming each item. */
@@ -288,7 +320,7 @@ export function choose(
     kind: 'changes',
     place,
     changes,
-    collisions: collisionsOf(applied(track, changes)),
+    collisions: addedCollisions(track, applied(track, changes)),
     stale,
   };
 }

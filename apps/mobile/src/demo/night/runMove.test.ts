@@ -266,3 +266,35 @@ describe('what an Undo after a move counts as changed since (sc-3894)', () => {
     expect(moveKey(first)).not.toBe(moveKey({ ...first, id: 'sparklers' }));
   });
 });
+
+describe('the collisions a move previews (pm, 20 Dec)', () => {
+  /** Speeches already runs 15 minutes into First dance's fixed 20:30. */
+  const late = (): Slot[] => [
+    slot('Dinner', h(19), 60),
+    slot('Speeches', h(20), 45),
+    slot('First dance', h(20, 30), 15, { fixed: true }),
+    slot('Toasts', h(20, 45), 10),
+    slot('Cake', h(20, 55), 15),
+  ];
+
+  it('leaves out a collision the track already has and the move does not lengthen', () => {
+    const step = choose(
+      late(),
+      'Cake',
+      { kind: 'after', id: 'First dance', title: 'First dance' },
+      () => true,
+    );
+
+    expect(collisionsOf(late())).toHaveLength(1);
+    expect(step).toMatchObject({ kind: 'changes', collisions: [] });
+  });
+
+  it('lists a collision the move makes longer', () => {
+    const step = choose(late(), 'Cake', { kind: 'start' }, () => true);
+
+    expect(step).toMatchObject({
+      kind: 'changes',
+      collisions: [{ before: 'Speeches', fixed: 'First dance', at: h(20, 30) }],
+    });
+  });
+});
