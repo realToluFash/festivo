@@ -57,10 +57,19 @@ export function needRows(
     });
 }
 
-const MANAGES = ['menu.manage', 'budget.manage', 'seating.manage', 'vendors.manage'];
-const ONLY_READS = ['menu.read', 'budget.read', 'seating.read', 'vendors.read'];
+const MANAGES = [
+  'menu.manage',
+  'budget.manage',
+  'seating.manage',
+  'vendors.manage',
+  'messages.manage',
+];
+const ONLY_READS = ['menu.read', 'budget.read', 'seating.read', 'vendors.read', 'messages.read'];
+const MENU_ONLY = ['menu.manage', 'budget.read', 'seating.read', 'vendors.read', 'messages.read'];
 
-/** The reader's permissions on the wedding: one who only reads, or one who changes every area. Its rows are the event's dates (datesOf). */
+/** The reader's permissions on the wedding: one who only reads, one who changes the menu alone, or one who changes every area. Its rows are the event's dates (datesOf). */
 export function readerOf(state: NeedsState | null): readonly string[] {
-  return state === 'needsYouReadOnly' ? ONLY_READS : MANAGES;
+  if (state === 'needsYouReadOnly') return ONLY_READS;
+
+  return state === 'needsYouNoMessages' ? MENU_ONLY : MANAGES;
 }
