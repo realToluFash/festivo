@@ -25,8 +25,9 @@ import {
   FOUNDING_WORDS as F,
   type Founding,
   STAFF_SAMPLES,
-  afterDiscount,
+  type StaffSample,
   foundingFor,
+  foundingRefusal,
 } from './foundingOffer.ts';
 import './billing.css';
 import './contract.css';
@@ -42,28 +43,43 @@ export function StaffContract() {
   return <StaffForm key={`${state}:${lang}`} state={state} lang={lang} />;
 }
 
+function foundingOf(form: ContractForm, sample: StaffSample): Founding {
+  return foundingFor({
+    start: form.start,
+    end: form.end,
+    currency: sample.currency,
+    hadContract: sample.hadContract,
+    lastStart: sample.lastStart,
+  });
+}
+
+/** sc-613's checks, then sc-197107's: a founding discount on a contract the offer does not cover is refused on its reason. */
+function checkStaff(form: ContractForm, sample: StaffSample): FormErrors {
+  const errors = checkContract(form);
+  const refusal = foundingRefusal(form, foundingOf(form, sample), ORGANISATION, sample.lastStart);
+  if (refusal != null && errors.discount == null && errors.discountReason == null) {
+    errors.discountReason = refusal;
+  }
+
+  return errors;
+}
+
 type Sent = 'none' | 'asking' | 'refused' | 'failed' | 'cancelled' | 'saved';
 
 function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
   const sample = STAFF_SAMPLES[state];
   const { currency } = sample;
   const [form, setForm] = useState<ContractForm>(sample.form);
-  const [pressed, setPressed] = useState(state === 'invalid');
+  const shownChecked = state === 'invalid' || state === 'founding_refused';
+  const [pressed, setPressed] = useState(shownChecked);
   const [errors, setErrors] = useState<FormErrors>(() =>
-    state === 'invalid' ? checkContract(sample.form) : {},
+    shownChecked ? checkStaff(sample.form, sample) : {},
   );
   const [focusFirst, setFocusFirst] = useState(0);
   const [sent, setSent] = useState<Sent>(
     state === 'refused' || state === 'failed' || state === 'cancelled' ? state : 'none',
   );
-  const founding = foundingFor({
-    start: form.start,
-    end: form.end,
-    currency,
-    hadContract: sample.hadContract,
-    lastStart: sample.lastStart,
-  });
-  const invoiced = afterDiscount(form.price, form.discount);
+  const founding = foundingOf(form, sample);
 
   useEffect(() => {
     if (focusFirst === 0) return;
@@ -74,7 +90,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
     setForm(next);
     setSent((now) => (now === 'saved' ? now : 'none'));
     if (!pressed) return;
-    const now = checkContract(next);
+    const now = checkStaff(next, sample);
     setErrors((shown) => {
       const kept: FormErrors = {};
       for (const key of Object.keys(now) as FormField[]) {
@@ -90,7 +106,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
     change({ ...form, [field]: value });
 
   const save = () => {
-    const found = checkContract(form);
+    const found = checkStaff(form, sample);
     setPressed(true);
     setErrors(found);
     if (Object.keys(found).length > 0) {
@@ -205,11 +221,6 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
               error={errors.discountReason ?? null}
             />
           </div>
-          {invoiced != null && (
-            <p className="ct-invoiced" aria-live="polite">
-              {F.invoiced(invoiced, currency)}
-            </p>
-          )}
           <Choices
             legend={W.paymentTerms}
             choices={PAYMENT_TERMS.map((terms) => ({ id: terms, name: TERMS_NAMES[terms] }))}

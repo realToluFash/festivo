@@ -437,6 +437,7 @@ export const STAFF_STATES = [
   'founding_partial',
   'founding_13',
   'founding_repeat',
+  'founding_refused',
   'founding_none',
 ] as const;
 
@@ -494,6 +495,8 @@ const STAFF_NAMES: Record<StaffState, string> = {
     'Founding offer: a partial month, no catalogue price; enter the base, 40% recorded',
   founding_13: 'No founding offer: 13 months from 15 April',
   founding_repeat: 'No founding offer: a repeat contract from 15 April',
+  founding_refused:
+    'No founding offer: a repeat contract saved with 40% as Founding customer, refused',
   founding_none: 'No founding offer: no last start date set (a test environment)',
 };
 

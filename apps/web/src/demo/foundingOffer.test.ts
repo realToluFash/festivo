@@ -5,9 +5,9 @@ import {
   LAST_START,
   STAFF_SAMPLES,
   addMonths,
-  afterDiscount,
   catalogueFor,
   foundingFor,
+  foundingRefusal,
   termEnd,
 } from './foundingOffer.ts';
 
@@ -68,9 +68,17 @@ describe('the founding offer in the staff form (sc-197107)', () => {
     );
   });
 
-  it('ends a term of whole months the day before, clamping short months', () => {
+  it('ends a term of whole months the day before, or on the last day of a month too short for the date', () => {
     expect(addMonths('2027-01-31', 1)).toBe('2027-02-28');
     expect(termEnd('2027-04-15', 12)).toBe('2028-04-14');
+    expect(termEnd('2027-01-28', 1)).toBe('2027-02-27');
+    expect(termEnd('2027-01-29', 1)).toBe('2027-02-28');
+    expect(termEnd('2027-01-31', 1)).toBe('2027-02-28');
+    expect(termEnd('2027-03-31', 1)).toBe('2027-04-30');
+    expect(termEnd('2027-04-30', 1)).toBe('2027-05-29');
+    expect(termEnd('2028-02-29', 12)).toBe('2029-02-28');
+    expect(catalogueFor('2027-01-31', '2027-02-28', 'GBP')).toEqual({ months: 1, amount: 199 });
+    expect(catalogueFor('2027-01-31', '2027-02-27', 'GBP')).toBeNull();
   });
 
   it('waits for both dates', () => {
@@ -92,20 +100,54 @@ describe('the founding offer in the staff form (sc-197107)', () => {
     expect(kind('founding_after')).toBe('not');
     expect(kind('founding_13')).toBe('not');
     expect(kind('founding_repeat')).toBe('not');
+    expect(kind('founding_refused')).toBe('not');
     expect(kind('founding_none')).toBe('not');
     expect(kind('filled')).toBe('not');
     expect(kind('blank')).toBe('no_dates');
   });
 
-  it('works the discount through the whole-term base, to the cent', () => {
-    expect(afterDiscount('199', '40')).toBe(119.4);
-    expect(afterDiscount('1,990', '40')).toBe(1194);
-    expect(afterDiscount('2490', '')).toBe(2490);
-    expect(afterDiscount('', '40')).toBeNull();
-    expect(afterDiscount('199', '100')).toBeNull();
-    expect(FOUNDING_WORDS.invoiced(119.4, 'GBP')).toBe(
-      'Invoiced for the term: £119.40, before invoice tax.',
+  it('refuses Founding customer as the reason when the offer does not apply, naming why', () => {
+    const { form, currency, hadContract, lastStart } = STAFF_SAMPLES.founding_refused;
+    const founding = foundingFor({
+      start: form.start,
+      end: form.end,
+      currency,
+      hadContract,
+      lastStart,
+    });
+    expect(foundingRefusal(form, founding, 'Ire Events', lastStart)).toBe(
+      'The founding offer does not apply, so Founding customer cannot be the reason. Ire Events has had an Enterprise contract.',
     );
+    expect(
+      foundingRefusal(
+        { ...form, discountReason: ' founding customer ' },
+        founding,
+        'Ire Events',
+        lastStart,
+      ),
+    ).not.toBeNull();
+  });
+
+  it('accepts a negotiated discount with another reason, and Founding customer where the offer applies', () => {
+    const { form, currency, hadContract, lastStart } = STAFF_SAMPLES.founding_refused;
+    const not = foundingFor({ start: form.start, end: form.end, currency, hadContract, lastStart });
+    expect(
+      foundingRefusal(
+        { ...form, discountReason: 'Agreed by Folake, 2 April' },
+        not,
+        'Ire Events',
+        lastStart,
+      ),
+    ).toBeNull();
+    expect(foundingRefusal({ ...form, discount: '' }, not, 'Ire Events', lastStart)).toBeNull();
+    const yes = foundingFor({
+      start: form.start,
+      end: form.end,
+      currency,
+      hadContract: false,
+      lastStart,
+    });
+    expect(foundingRefusal(form, yes, 'Ire Events', lastStart)).toBeNull();
   });
 
   it('leaves the partial term’s base to enter, with the one founding discount already recorded', () => {

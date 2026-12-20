@@ -7,7 +7,6 @@ import {
   INVALID_FORM,
   type StaffState,
   addDays,
-  amountOf,
 } from './contract.ts';
 import { OFFER } from './pricing.ts';
 
@@ -17,7 +16,7 @@ export const FOUNDING_REASON = 'Founding customer';
 /** The fixture's inclusive last start date, from the same constant the public Pricing page reads. */
 export const LAST_START = new Date(OFFER.lastStart).toISOString().slice(0, 10);
 
-export function addMonths(iso: string, months: number): string {
+function monthsOn(iso: string, months: number): { date: string; clamped: boolean } {
   const [year, month, day] = iso.split('-').map(Number) as [number, number, number];
   const target = new Date(Date.UTC(year, month - 1 + months, 1));
   const last = new Date(
@@ -25,12 +24,18 @@ export function addMonths(iso: string, months: number): string {
   ).getUTCDate();
   target.setUTCDate(Math.min(day, last));
 
-  return target.toISOString().slice(0, 10);
+  return { date: target.toISOString().slice(0, 10), clamped: day > last };
 }
 
-/** The last day of a term of whole months, the end inclusive as sc-613 saves it. */
+export function addMonths(iso: string, months: number): string {
+  return monthsOn(iso, months).date;
+}
+
+/** The last day of a term of whole months, inclusive as sc-613 saves it: the day before the same date, or the target month's last day when that month has no such date (31 January to 28 February). */
 export function termEnd(start: string, months: number): string {
-  return addDays(addMonths(start, months), -1);
+  const { date, clamped } = monthsOn(start, months);
+
+  return clamped ? date : addDays(date, -1);
 }
 
 export type Catalogue = { months: 1 | 12; amount: number } | null;
@@ -78,13 +83,23 @@ export function foundingFor({
     : { kind: 'not', reasons, catalogue };
 }
 
-/** The whole-term amount once the discount comes off, to the cent, before invoice tax; null until both are valid. */
-export function afterDiscount(price: string, discount: string): number | null {
-  const base = amountOf(price);
-  const off = discount.trim() === '' ? 0 : amountOf(discount);
-  if (base == null || base <= 0 || off == null || off < 0 || off >= 100) return null;
+export function isFoundingReason(reason: string): boolean {
+  return reason.trim().toLowerCase() === FOUNDING_REASON.toLowerCase();
+}
 
-  return Math.round(base * (100 - off)) / 100;
+/** The staff API refuses a founding discount the box says does not apply (dev3, #197500); a discount with any other reason stays a separately approved one. */
+export function foundingRefusal(
+  form: ContractForm,
+  founding: Founding,
+  organisation: string,
+  lastStart: string | null,
+): string | null {
+  if (founding.kind !== 'not' || form.discount.trim() === '') return null;
+  if (!isFoundingReason(form.discountReason)) return null;
+
+  return FOUNDING_WORDS.refused(
+    founding.reasons.map((reason) => FOUNDING_WORDS.reasons[reason](organisation, lastStart)),
+  );
 }
 
 export function dayWords(iso: string): string {
@@ -109,8 +124,8 @@ export const FOUNDING_WORDS = {
     no_cutoff: () => 'No last start date is set for the founding offer here.',
   } satisfies Record<FoundingNo, (organisation: string, lastStart: string | null) => string>,
   catalogueLabel: 'Standard catalogue price',
-  invoiced: (amount: number, currency: Currency) =>
-    `Invoiced for the term: ${money(amount, currency, 'en-GB')}, before invoice tax.`,
+  refused: (why: readonly string[]) =>
+    `The founding offer does not apply, so ${FOUNDING_REASON} cannot be the reason. ${why.join(' ')}`,
   catalogue: (catalogue: Catalogue, currency: Currency) =>
     catalogue == null
       ? 'None for this term. Enter the approved whole-term standard price.'
@@ -159,6 +174,7 @@ export const STAFF_SAMPLES: Record<StaffState, StaffSample> = {
   founding_partial: sample({ ...FOUNDING, end: '2027-05-31', price: '' }),
   founding_13: sample({ ...FIRST, end: '2028-05-14', price: '' }),
   founding_repeat: sample(FIRST, RENEWAL),
+  founding_refused: sample(FOUNDING, RENEWAL),
   founding_none: sample(FIRST, { lastStart: null }),
 };
 
