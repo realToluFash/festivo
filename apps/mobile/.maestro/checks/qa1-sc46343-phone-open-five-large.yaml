@@ -1,0 +1,28 @@
+# sc-46343: on the phone, opens five WhatsApp tap conversations of event ${EV} in turn, each from the Messages list the last one went back to (warm opens): Valentina ${G1}, Kunle ${G2}, Chidi ${G3}, Kunle again and Valentina again, each shot as qa1-sc46343-phone-open-find-large shoots it (for text sizes where a row is too tall to centre), under ${SHOT}-<n>. Needs ${EV}, ${G1}, ${G2}, ${G3}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: qa1-sc46343-phone-open-find-large.yaml
+    env:
+      GID: ${G1}
+      SHOT: ${SHOT}-1
+- runFlow:
+    file: qa1-sc46343-phone-open-find-large.yaml
+    env:
+      GID: ${G2}
+      SHOT: ${SHOT}-2
+- runFlow:
+    file: qa1-sc46343-phone-open-find-large.yaml
+    env:
+      GID: ${G3}
+      SHOT: ${SHOT}-3
+- runFlow:
+    file: qa1-sc46343-phone-open-find-large.yaml
+    env:
+      GID: ${G2}
+      SHOT: ${SHOT}-4
+- runFlow:
+    file: qa1-sc46343-phone-open-find-large.yaml
+    env:
+      GID: ${G1}
+      SHOT: ${SHOT}-5
