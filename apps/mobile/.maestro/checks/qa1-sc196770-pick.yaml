@@ -1,0 +1,12 @@
+# sc-196770: with Who is this? open on Alba's conversation, search ${QUERY}, choose Inês Élodie Núñez de Sá and shoot Which sender? with the keyboard put away.
+appId: com.soirely.app
+---
+- tapOn:
+    id: 'messages.match.search'
+- inputText: ${QUERY}
+- waitForAnimationToEnd
+- takeScreenshot: search-typed
+- hideKeyboard
+- tapOn: '.*Inês Élodie Núñez de Sá.*'
+- waitForAnimationToEnd
+- takeScreenshot: picked

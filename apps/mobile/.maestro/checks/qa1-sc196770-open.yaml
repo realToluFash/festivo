@@ -1,0 +1,57 @@
+# sc-196770: on the Android release build, sign in as ${EMAIL} if the sign-in screen shows, open Sender Picker QA's Messages, Alba's conversation, then ${CHANGE} (the account language's Change guest). Needs EMAIL, PASSWORD, CHANGE.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: true
+- extendedWaitUntil:
+    visible: 'Email|Sign in with email|.*Change Guest QA.*|.*Sender Picker QA.*|Events'
+    timeout: 60000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: 'welcome.email'
+    commands:
+      - tapOn:
+          id: 'welcome.email'
+- runFlow:
+    when:
+      visible:
+        id: 'signIn.email'
+    commands:
+      - tapOn:
+          id: 'signIn.email'
+      - eraseText: 120
+      - inputText: ${EMAIL}
+      - tapOn:
+          id: 'signIn.password'
+      - eraseText: 120
+      - inputText: ${PASSWORD}
+      - hideKeyboard
+      - tapOn:
+          id: 'signIn.submit'
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: 'signIn.submit'
+    timeout: 30000
+- openLink: soirely://events/19241004-0000-4000-8000-000000000001?area=messages
+- extendedWaitUntil:
+    visible: '.*Alba Silva.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: messages-list
+- tapOn: '.*Alba Silva.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${CHANGE}'
+    timeout: 15000
+- takeScreenshot: alba-conversation
+- tapOn: '${CHANGE}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.match.search'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: who-is-this
