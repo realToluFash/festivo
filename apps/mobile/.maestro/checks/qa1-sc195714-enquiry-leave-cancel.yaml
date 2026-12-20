@@ -1,0 +1,47 @@
+# sc-195714 (qa1): New enquiry with a client name typed; Cancel asks before leaving with the enquiry body, Keep editing keeps the name, Leave without saving closes the form, and New enquiry opened again is blank.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: { id: 'enquiries.new' }
+- extendedWaitUntil: { visible: { id: 'enquiry.form.name' }, timeout: 15000 }
+- tapOn: { id: 'enquiry.form.name' }
+- inputText: 'Adaeze Okafor'
+- hideKeyboard
+- runFlow:
+    when: { visible: { id: 'enquiry.form.cancel' } }
+    commands:
+      - tapOn: { id: 'enquiry.form.cancel' }
+- runFlow:
+    when: { notVisible: { id: 'enquiry.form.leave.keep' } }
+    commands:
+      - runFlow:
+          when: { visible: { id: 'frame.back' } }
+          commands:
+            - tapOn: { id: 'frame.back' }
+- extendedWaitUntil: { visible: { id: 'enquiry.form.leave.keep' }, timeout: 10000 }
+- takeScreenshot: enqcancel-asks
+- tapOn: { id: 'enquiry.form.leave.keep' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'enquiry.form.name', text: '.*Adaeze Okafor.*' }
+- takeScreenshot: enqcancel-kept
+- runFlow:
+    when: { visible: { id: 'enquiry.form.cancel' } }
+    commands:
+      - tapOn: { id: 'enquiry.form.cancel' }
+- runFlow:
+    when: { notVisible: { id: 'enquiry.form.leave.go' } }
+    commands:
+      - runFlow:
+          when: { visible: { id: 'frame.back' } }
+          commands:
+            - tapOn: { id: 'frame.back' }
+- extendedWaitUntil: { visible: { id: 'enquiry.form.leave.go' }, timeout: 10000 }
+- tapOn: { id: 'enquiry.form.leave.go' }
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 10000 }
+- assertNotVisible: { id: 'enquiry.form.name' }
+- takeScreenshot: enqcancel-left
+- tapOn: { id: 'enquiries.new' }
+- extendedWaitUntil: { visible: { id: 'enquiry.form.name' }, timeout: 15000 }
+- assertNotVisible: { id: 'enquiry.form.name', text: '.*Adaeze.*' }
+- takeScreenshot: enqcancel-reopened-blank

@@ -1,0 +1,27 @@
+# sc-195714 (qa1), Android: New enquiry with a client name typed; system Back asks before leaving with the enquiry body, Keep editing keeps the name, Back then Leave without saving closes the form, and New enquiry opened again is blank.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: { id: 'enquiries.new' }
+- extendedWaitUntil: { visible: { id: 'enquiry.form.name' }, timeout: 15000 }
+- tapOn: { id: 'enquiry.form.name' }
+- inputText: 'Adaeze Okafor'
+- hideKeyboard
+- assertNotVisible: { id: 'enquiry.form.leave.keep' }
+- back
+- extendedWaitUntil: { visible: { id: 'enquiry.form.leave.keep' }, timeout: 10000 }
+- takeScreenshot: enqback-asks
+- tapOn: { id: 'enquiry.form.leave.keep' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'enquiry.form.name', text: '.*Adaeze Okafor.*' }
+- takeScreenshot: enqback-kept
+- back
+- extendedWaitUntil: { visible: { id: 'enquiry.form.leave.go' }, timeout: 10000 }
+- tapOn: { id: 'enquiry.form.leave.go' }
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 10000 }
+- takeScreenshot: enqback-left
+- tapOn: { id: 'enquiries.new' }
+- extendedWaitUntil: { visible: { id: 'enquiry.form.name' }, timeout: 15000 }
+- assertNotVisible: { id: 'enquiry.form.name', text: '.*Adaeze.*' }
+- takeScreenshot: enqback-reopened-blank

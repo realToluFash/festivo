@@ -1,0 +1,13 @@
+# sc-195714 (qa1), tablet on its side: qa1-sc195714-enquiry-leave-cancel in landscape, then upright again.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow: qa1-sc195714-enquiry-leave-cancel.yaml
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /portrait

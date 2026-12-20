@@ -1,0 +1,6 @@
+# sc-195714 (qa1): the design demo's New enquiry leaving state, for the side-by-side with the product's prompt.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/enquiries/new?state=leaving
+- extendedWaitUntil: { visible: { id: 'enquiry.form.leave.keep' }, timeout: 30000 }
+- takeScreenshot: demo-leaving
