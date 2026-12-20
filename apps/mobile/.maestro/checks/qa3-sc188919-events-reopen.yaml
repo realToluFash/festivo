@@ -1,0 +1,45 @@
+# sc-188919 (qa3): Events › Drafts loaded and scrolled to ROW, Today, Soirely made unreachable (device connected), back to Events: the loaded drafts stay under the band; scrolled to ROW while the band is up; Soirely back, the band clears with no Try again, pull or navigation. Frames are read from a recording taken outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, ROW (a title regex).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'events.tab.drafts' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'events.tab.drafts' }
+- scrollUntilVisible:
+    { element: { text: '${ROW}' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: '${ROW}'
+- takeScreenshot: a-loaded
+- tapOn: { id: 'frame.home' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'events.summary' }
+- takeScreenshot: b-today
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+# Offline, Today leaves no hierarchy Maestro can read on Android, so the Events tab is tapped by its place on a phone upright.
+- tapOn: { point: '39%,88%' }
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 90000 }
+- waitForAnimationToEnd
+- takeScreenshot: c-reopened-band
+- scrollUntilVisible:
+    { element: { text: '${ROW}' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: c2-reopened-scrolled
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 120000 }
+- waitForAnimationToEnd
+- takeScreenshot: d-recovered

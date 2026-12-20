@@ -1,0 +1,34 @@
+# sc-188919 (qa3): loaded Events, Soirely unreachable with the device connected, pull to refresh brings the band; Try again while still unreachable keeps the band and its time; Soirely back, Try again clears it. Vars: METRO_URL, HELPER_URL, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }
+- takeScreenshot: a-loaded
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- swipe: { start: '50%,35%', end: '50%,80%', duration: 600 }
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 90000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-band
+- tapOn: { id: 'offline.retry' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 90000 }
+- takeScreenshot: c-retry-unanswered
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- tapOn: { id: 'offline.retry' }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: d-retry-answered
