@@ -5430,6 +5430,10 @@
     "askLimited": "No se ha enviado. Inténtelo de nuevo a partir de esta hora: {{time}}.",
     "askNotSent": "No se ha enviado. Vuelva a intentarlo en un momento."
   },
+  "jobs": {
+    "range": "{{start}} a {{end}}",
+    "moment": "{{day}}, {{time}}"
+  },
   "staffRoster": {
     "roster": "Lista del personal",
     "people_one": "{{count, number}} persona",
