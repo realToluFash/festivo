@@ -490,6 +490,19 @@ export function quietWords(change: TellChange): string | null {
   );
 }
 
+export type TellWait = { words: string; ink: 'attention' | 'secondary' };
+
+/** The held line above the quiet-hours line, each with its own ink (#197263). */
+export function waitLinesOf(change: TellChange, t: Translate): TellWait[] {
+  const held = heldWords(change, t);
+  const quiet = quietWords(change);
+
+  return [
+    ...(held == null ? [] : [{ words: held, ink: 'attention' as const }]),
+    ...(quiet == null ? [] : [{ words: quiet, ink: 'secondary' as const }]),
+  ];
+}
+
 export function changeTitle(what: readonly string[]): string {
   return say.change(what.length === 1 ? (what[0] ?? '') : say.changes(what.length));
 }
