@@ -15,7 +15,7 @@ describe('the phone Messages list’s place as content lands above its rows (sc-
   it('moves the phone list’s own scroll by what grew there', () => {
     expect(messages).toContain('const listHold = useBandHold(listScroll);');
     expect(messages).toMatch(
-      /ref=\{listScroll\}\s+onScroll=\{listHold\.onScroll\}\s+scrollEventThrottle=\{16\}\s*>\s*<HoldsAbove value=\{listHold\.onAbove\}>\{listColumn\}<\/HoldsAbove>/u,
+      /ref=\{listScroll\}\s+onScroll=\{listHold\.onScroll\}\s+scrollEventThrottle=\{16\}\s+onLayout=\{listHold\.onFrame\}\s+onContentSizeChange=\{listHold\.onContentSize\}\s*>\s*<HoldsAbove value=\{listHold\.onAbove\}>\{listColumn\}<\/HoldsAbove>/u,
     );
   });
 });

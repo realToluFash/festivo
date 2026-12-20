@@ -2,6 +2,11 @@ export function heldOffset(offset: number, was: number, now: number): number {
   return Math.max(0, offset + now - was);
 }
 
+export function endKept(offset: number, content: number, was: number, now: number): number | null {
+  if (now >= was || content <= now || offset < content - was - 1) return null;
+  return content - now;
+}
+
 export function viewportFloor(
   viewport: number | undefined,
   band: number,

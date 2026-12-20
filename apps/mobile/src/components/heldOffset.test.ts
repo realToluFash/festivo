@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { heldAcross, heldOffset, viewportFloor } from './heldOffset.ts';
+import { endKept, heldAcross, heldOffset, viewportFloor } from './heldOffset.ts';
 
 describe('scroll room for a page shorter than its viewport', () => {
   it('preserves the prior floor when a short page resizes before the band is measured', () => {
@@ -182,5 +182,23 @@ describe('what stays in place as the page changes above its rows with the band',
     const shown = new Map([['above', 96]]);
 
     expect(heldAcross(640, shown, 'above', 96).y).toBe(640);
+  });
+});
+
+describe('a list at its end as something outside it takes height (sc-196444)', () => {
+  it('keeps the end in view when the header above grows', () => {
+    expect(endKept(1200, 1900, 700, 656)).toBe(1244);
+  });
+
+  it('leaves a reader above the end where they are', () => {
+    expect(endKept(900, 1900, 700, 656)).toBeNull();
+  });
+
+  it('leaves the list alone when its frame grows', () => {
+    expect(endKept(1200, 1900, 656, 700)).toBeNull();
+  });
+
+  it('keeps a list shorter than its frame at its top', () => {
+    expect(endKept(0, 500, 700, 656)).toBeNull();
   });
 });

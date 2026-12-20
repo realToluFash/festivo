@@ -4369,6 +4369,8 @@ export function EventMessages({
               ref={listScroll}
               onScroll={listHold.onScroll}
               scrollEventThrottle={16}
+              onLayout={listHold.onFrame}
+              onContentSizeChange={listHold.onContentSize}
             >
               <HoldsAbove value={listHold.onAbove}>{listColumn}</HoldsAbove>
               {composerInList && !followToFolded && (
