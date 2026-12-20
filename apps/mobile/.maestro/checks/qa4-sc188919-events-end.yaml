@@ -1,4 +1,4 @@
-# sc-188919 (qa4): Events › Drafts scrolled to the list's end (END=yes) or to ROW, Soirely made unreachable with the device connected, the band and Search needs a connection come; no scrolling, Soirely back, the band clears on its own. Then (PR #7902 risk) Upcoming, a shorter tab, is opened at once. Frames are read from adb screenrecord outside Maestro. Vars: METRO_URL, HELPER_URL, ROW (a title regex), END.
+# sc-188919 (qa4): Events › Drafts scrolled to the list's end (END=yes) or to ROW, Soirely made unreachable with the device connected, the band comes; no scrolling, Soirely back, the band clears on its own with ROW still in view. Frames are read from adb screenrecord outside Maestro. Vars: METRO_URL, HELPER_URL, END, ROW (a title regex, required in both modes; with END=yes, the last draft's title).
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
