@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Seguimento de uma alteração enviada** (sc-198316, `web|mobile:tellGuests.chip*`). Junto de «Para», a linha de seguimento e o editor mostram o mesmo grupo original. O número indica quantos destinatários ainda estão na lista e é omitido se for zero.
+
 - **SMS pendentes com ligações da equipa** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). «Há SMS pendentes com ligações da equipa.» abrange os SMS à espera, retidos ou em envio. A linha de cada pessoa indica o motivo e a hora.
 
 - **Lembretes de resposta por WhatsApp** (sc-187570, sc-181859). Na revisão do envio,
