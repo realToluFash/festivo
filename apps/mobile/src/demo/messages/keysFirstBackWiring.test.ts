@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(join('src', 'demo', 'messages', 'MessagesOverlays.tsx'), 'utf8');
-const picker = source.slice(source.indexOf('export function MatchPicker('));
+const pickerStart = source.indexOf('export function MatchPicker(');
+const nextExport = source.indexOf('export function ', pickerStart + 1);
+const picker = source.slice(pickerStart, nextExport === -1 ? undefined : nextExport);
 const sheet = /<Sheet\b[^>]*>/u.exec(picker)?.[0];
 
 describe("Who is this?'s sheet runs keys-first Back (sc-194920)", () => {
