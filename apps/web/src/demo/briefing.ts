@@ -274,7 +274,8 @@ export function stoppedFor(people: readonly Person[], target: Target): number {
   );
   if (target === 'all')
     return stopped.filter((one) => one.shift != null && one.brief === 'none').length;
-  if (target === 'changed') return stopped.filter((one) => one.brief === 'changed').length;
+  if (target === 'changed')
+    return stopped.filter((one) => one.shift != null && one.brief === 'changed').length;
 
   return 0;
 }

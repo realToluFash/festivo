@@ -48,6 +48,7 @@ describe('the briefing’s counts (sc-3917)', () => {
     expect(sendsAgain(one('sade'))).toBe(true);
     expect(sendsAgain(offShift)).toBe(false);
     expect(dueChanged([offShift])).toHaveLength(0);
+    expect(stoppedFor([{ ...offShift, stopped: true }], 'changed')).toBe(0);
   });
 
   it('says why a person gets nothing', () => {
