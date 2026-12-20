@@ -184,6 +184,7 @@ function Plans({
             dateLocale={dateLocale}
             country={country}
             today={state.today ?? SAMPLE_TODAY}
+            release={state.unreleased === true ? null : OFFER.release}
           />
         ))}
       </div>
@@ -470,12 +471,14 @@ function LoadingPlan({
   dateLocale,
   country,
   today,
+  release,
 }: {
   plan: PlanKey;
   lang: PricingLang;
   dateLocale: string;
   country: string;
   today: number;
+  release: number | null;
 }) {
   const t = i18next.getFixedT(lang);
   const w = PRICING_WORDS[lang];
@@ -488,7 +491,7 @@ function LoadingPlan({
       : t(`${COMPARE}.plusTax`, { price: AMOUNT, tax: t(`planAndBilling.taxNames.${plus}`) });
   const month = t(`${COMPARE}.perMonth`, { price: frame });
   const year = t(`${COMPARE}.orYear`, { price: frame });
-  const offer = enterprise && offerShows(country, today);
+  const offer = enterprise && offerShows(country, today, release);
   const priceBars = (
     <>
       <p className="pr-month">

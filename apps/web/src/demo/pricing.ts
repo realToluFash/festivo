@@ -232,15 +232,15 @@ export function planPrice(
   return { month: shown(price.month, buyer), year: shown(price.year, buyer) };
 }
 
-export function founding(shown: Shown): Shown {
+export function introductory(shown: Shown): Shown {
   return {
     value: Math.round(Math.round(shown.value * 100) * (1 - OFFER.off)) / 100,
     plus: shown.plus,
   };
 }
 
-export function foundingPrice(price: PlanPrice): PlanPrice {
-  return { month: founding(price.month), year: founding(price.year) };
+export function introductoryPrice(price: PlanPrice): PlanPrice {
+  return { month: introductory(price.month), year: introductory(price.year) };
 }
 
 export type Period = 'month' | 'year';
@@ -284,7 +284,7 @@ export function enterpriseView({
 
   return {
     offer: periods.length === PERIODS.length ? 'percent' : 'standalone',
-    now: only(price == null ? null : foundingPrice(price), periods),
+    now: only(price == null ? null : introductoryPrice(price), periods),
     after: only(price, periods),
   };
 }

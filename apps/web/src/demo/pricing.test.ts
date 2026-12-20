@@ -9,7 +9,7 @@ import {
   amountText,
   countryOptions,
   enterpriseView,
-  foundingPrice,
+  introductoryPrice,
   lastStartFrom,
   lastStartDate,
   offerShows,
@@ -132,17 +132,17 @@ describe('The introductory offer (sc-127912, sc-197107)', () => {
   });
 
   it('is 60% of the standard price, to the cent, in the same form', () => {
-    expect(written(foundingPrice(enterprise('GB')), 'GB')).toEqual({
+    expect(written(introductoryPrice(enterprise('GB')), 'GB')).toEqual({
       month: '£143.28',
       year: '£1,432.80',
       plus: null,
     });
-    expect(written(foundingPrice(enterprise('NG')), 'NG')).toEqual({
+    expect(written(introductoryPrice(enterprise('NG')), 'NG')).toEqual({
       month: '$160.61',
       year: '$1,606.05',
       plus: null,
     });
-    expect(written(foundingPrice(enterprise('GB', false)), 'GB')).toEqual({
+    expect(written(introductoryPrice(enterprise('GB', false)), 'GB')).toEqual({
       month: '£119.40',
       year: '£1,194',
       plus: 'vat',
