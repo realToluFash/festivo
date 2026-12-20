@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
-import { ReachProvider } from '../bandHolds/Reach.tsx';
+import { ReachProvider, reachBack } from '../bandHolds/Reach.tsx';
 import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
 import { EnquiriesWayIn } from '../../components/EnquiriesWayIn.tsx';
 import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
@@ -70,6 +70,7 @@ export function EventsShell({
 }) {
   const layout = layoutOf(useLayout().kind);
   const insets = useSafeAreaInsets();
+  const back = reachBack(useLocalSearchParams<{ reach?: string }>().reach);
   const [told, setTold] = useState(start);
   const tell = useCallback<Tell>((words) => setTold(words), []);
 
@@ -82,12 +83,12 @@ export function EventsShell({
   const toSettings = useCallback(() => router.push(settingsHref('owner', null)), []);
   const onTab = useCallback(
     (tab: Tab) => {
-      if (tab === 'Today') router.replace('/demo/today');
+      if (tab === 'Today') router.replace(`/demo/today${back}` as Href);
       else if (tab === 'Settings') toSettings();
       else if (tab === 'Events') backToEvents();
       else router.replace('/demo/calendar');
     },
-    [toSettings],
+    [toSettings, back],
   );
   const shell = useMemo<Shell>(
     () => ({

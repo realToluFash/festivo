@@ -7,8 +7,11 @@ import {
   REACHED,
   answers,
   callTakes,
+  reachModeOf,
   reachOn,
+  recoversByItself,
   reloaded,
+  sessionOf,
   triedAgain,
   unanswered,
 } from './bandHold.ts';
@@ -28,10 +31,55 @@ describe('the connection', () => {
     expect(callTakes({ device: true, soirely: false })).toBe(NO_ANSWER_STAND_IN_MS);
   });
 
-  it('opens only with ?reach=on', () => {
+  it('opens only with ?reach=on, ?reach=reopen or ?reach=back', () => {
     expect(reachOn('on')).toBe(true);
+    expect(reachModeOf('reopen')).toBe('reopen');
+    expect(reachModeOf('back')).toBe('back');
     expect(reachOn(undefined)).toBe(false);
     expect(reachOn('off')).toBe(false);
+  });
+
+  it('reloads by itself when Soirely answers again only on the journey through Today', () => {
+    expect(recoversByItself('on')).toBe(false);
+    expect(recoversByItself('reopen')).toBe(true);
+  });
+});
+
+describe('the session through Today', () => {
+  const silent = {
+    board: 'reopen' as const,
+    reach: { device: true, soirely: false },
+    loadedAt: LOADED,
+  };
+  const now = new Date(2026, 11, 18, 9, 40);
+
+  it('carries the connection and the last load back to Events', () => {
+    expect(sessionOf(silent, 'back', now)).toBe(silent);
+  });
+
+  it('keeps the board it was opened on, so the Try again board stays manual after a trip through Today', () => {
+    const onBoard = sessionOf(null, 'on', LOADED);
+    const back = sessionOf(onBoard, 'back', now);
+
+    expect(back.board).toBe('on');
+    expect(recoversByItself(back.board)).toBe(false);
+  });
+
+  it('starts afresh, loaded now, when a board is opened', () => {
+    expect(sessionOf(silent, 'reopen', now)).toEqual({
+      board: 'reopen',
+      reach: REACHED,
+      loadedAt: now,
+    });
+    expect(sessionOf(silent, 'on', now)).toEqual({ board: 'on', reach: REACHED, loadedAt: now });
+  });
+
+  it('starts afresh on the journey through Today coming back with no session to carry', () => {
+    expect(sessionOf(null, 'back', now)).toEqual({
+      board: 'reopen',
+      reach: REACHED,
+      loadedAt: now,
+    });
   });
 });
 
@@ -66,6 +114,10 @@ describe('a load of the page coming back', () => {
     expect(reloaded(band, true, 'pressed', LOADED)).toBeNull();
     expect(reloaded(band, true, 'pulled', LOADED)).toBeNull();
     expect(reloaded(band, true, 'itself', LOADED)).toBeNull();
+  });
+
+  it('brings the band as of the last load when the page opened again goes unanswered', () => {
+    expect(reloaded(null, false, 'reopened', LOADED)).toEqual(band);
   });
 
   it('brings the band when a pull to refresh goes unanswered', () => {

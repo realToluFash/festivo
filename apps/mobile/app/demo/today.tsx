@@ -1,6 +1,12 @@
 import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
-import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import {
+  type Href,
+  router,
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+} from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
@@ -14,6 +20,7 @@ import { createStateOf } from '../../src/demo/createOrg/CreateWalk.ts';
 import { termsOf } from '../../src/demo/termsAtFounding/terms.ts';
 import { notAvailableStateOf } from '../../src/demo/countryNotAvailable/rules.ts';
 import { NoOrganisation } from '../../src/demo/createOrg/NoOrganisation.tsx';
+import { CarriedReachDock, reachBack } from '../../src/demo/bandHolds/Reach.tsx';
 import { noOrgBoardOf } from '../../src/demo/settings/fromNone.ts';
 import { OrgSwitcherProvider, useCurrentPlace } from '../../src/demo/OrgSwitcher.tsx';
 import { switcherStateOf } from '../../src/demo/OrgSwitcherModel.ts';
@@ -51,8 +58,8 @@ import { tokens } from '../../src/theme/tokens.ts';
 import { SwitchedNotice } from '../../src/components/SwitchedNotice.tsx';
 import { DemoLinkedNotice } from '../../src/demo/googleChooser/DemoLinkedNotice.tsx';
 
-function toEvents() {
-  router.replace('/demo/events');
+function toEvents(back = '') {
+  router.replace(`/demo/events${back}` as Href);
 }
 
 function toCalendar() {
@@ -108,6 +115,7 @@ function DemoTodayScreen() {
     retry?: string;
     linked?: string;
     terms?: string;
+    reach?: string;
   }>();
   const place = useCurrentPlace();
   // An organisation made in the walk has no events yet.
@@ -163,15 +171,16 @@ function DemoTodayScreen() {
   const cover = useMemo(() => waitingCover(moment), [moment]);
   const [told, setTold] = useState(params.toast);
   const tell = useCallback<Tell>((words) => setTold(words), []);
+  const back = reachBack(params.reach);
   const shell = useMemo(
     () =>
       demoShell(tell, {
-        events: toEvents,
+        events: () => toEvents(back),
         calendar: toCalendar,
         event: (key) => openEvent(EVENT_OF_KEY[key], openedOver('today')),
         search: openSearch,
       }),
-    [tell],
+    [tell, back],
   );
   const toList = useCallback(() => router.dismissTo('/demo'), []);
   const navigation = useNavigation();
@@ -201,11 +210,14 @@ function DemoTodayScreen() {
     </>
   );
 
-  const onTab = useCallback((tab: Tab) => {
-    if (tab === 'Settings') router.replace('/demo/settings');
-    else if (tab === 'Events') toEvents();
-    else if (tab === 'Calendar') toCalendar();
-  }, []);
+  const onTab = useCallback(
+    (tab: Tab) => {
+      if (tab === 'Settings') router.replace('/demo/settings');
+      else if (tab === 'Events') toEvents(back);
+      else if (tab === 'Calendar') toCalendar();
+    },
+    [back],
+  );
 
   return (
     <OrgSwitcherProvider
@@ -251,6 +263,7 @@ function DemoTodayScreen() {
           ) : (
             <TodayScreen moment={drawn} onTab={onTab} notices={notices} />
           )}
+          <CarriedReachDock />
           {told != null && (
             <Told
               words={told}
