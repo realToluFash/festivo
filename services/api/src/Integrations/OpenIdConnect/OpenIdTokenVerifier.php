@@ -17,7 +17,7 @@ use Lcobucci\JWT\Signer\Rsa\Sha256;
 use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 use Lcobucci\JWT\Validation\Constraint\IssuedBy;
-use Lcobucci\JWT\Validation\Constraint\LooseValidAt;
+use Lcobucci\JWT\Validation\Constraint\PermissiveValidAt;
 use Lcobucci\JWT\Validation\Constraint\PermittedFor;
 use Lcobucci\JWT\Validation\Constraint\SignedWith;
 use Lcobucci\JWT\Validation\Validator;
@@ -55,7 +55,7 @@ final readonly class OpenIdTokenVerifier implements IdTokenVerifierInterface
 
         $this->verifySignature($provider, $token, $validator);
 
-        $checked = $validator->validate($token, new IssuedBy(...$issuers), new LooseValidAt($this->clock, new DateInterval(self::LEEWAY)))
+        $checked = $validator->validate($token, new IssuedBy(...$issuers), new PermissiveValidAt($this->clock, new DateInterval(self::LEEWAY)))
             && $token->claims()->has('exp')
             && $this->permittedForOneOf($token, $validator, $audiences);
 
