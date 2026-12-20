@@ -1,0 +1,67 @@
+# sc-46343: on the phone, finds guest ${GID}'s row in event ${EV}'s Messages list wherever the list was left (scrolling up, then down, and centring the row clear of the composer), opens it with one tap, waits up to 20 seconds for the composer, shoots it as it opens and 4 seconds later, then scrolls back and shoots it at once and 4 seconds later. Needs ${EV}, ${GID}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- tapOn:
+    id: 'messages.conversation.back'
+    optional: true
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- repeat:
+    times: 6
+    commands:
+      - swipe:
+          start: '15%, 35%'
+          end: '15%, 80%'
+          duration: 400
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${GID}'
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.guest:${GID}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+    optional: true
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: ${SHOT}-product
+- extendedWaitUntil:
+    visible:
+      id: 'qa1.never.there'
+    timeout: 4000
+    optional: true
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: ${SHOT}-later
+- swipe:
+    start: '50%, 40%'
+    end: '50%, 75%'
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 1000
+    optional: true
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: ${SHOT}-scrolledback
+- extendedWaitUntil:
+    visible:
+      id: 'qa1.never.there'
+    timeout: 4000
+    optional: true
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: ${SHOT}-scrolledback-later
