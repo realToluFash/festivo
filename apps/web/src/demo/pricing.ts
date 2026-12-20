@@ -488,6 +488,12 @@ export const PRICING_STATES: readonly PricingState[] = [
     missing: ['year'],
   },
   {
+    key: 'no-rate-month',
+    name: 'en-GB, no monthly total with VAT: Introductory offer, the annual amounts only',
+    browser: 'en-GB',
+    missing: ['month'],
+  },
+  {
     key: 'no-rate-after',
     name: 'en-GB on 16 Apr 2027, no total with VAT: the standard card with no Enterprise amounts',
     browser: 'en-GB',

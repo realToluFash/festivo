@@ -117,6 +117,20 @@ describe('Pricing (sc-131639)', () => {
     ]);
   });
 
+  it('keeps the year’s amounts, with no “or”, when only the monthly total with VAT is missing (sc-197107)', async () => {
+    await open('/demo/pricing?state=no-rate-month');
+
+    expect(lines('Enterprise')).toEqual([
+      'Introductory offer',
+      '£1,432.80 a year',
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 15 April 2027.',
+      'After 15 April 2027, new contracts are £2,388 a year.',
+      'Sold by contract',
+      'Prices include VAT.',
+      'support@soirely.com',
+    ]);
+  });
+
   it('shows the standard card with no Enterprise amount after the offer in GB with no total with VAT', async () => {
     await open('/demo/pricing?state=no-rate-after');
 
