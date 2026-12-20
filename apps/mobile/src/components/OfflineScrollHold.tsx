@@ -23,7 +23,13 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { heldAcross, viewportFloor, type BandTopHold, type ViewportClamp } from './heldOffset.ts';
+import {
+  endKept,
+  heldAcross,
+  viewportFloor,
+  type BandTopHold,
+  type ViewportClamp,
+} from './heldOffset.ts';
 import { type measureOfflineBand } from './measureOfflineBand.ts';
 
 export const OfflineBandMeasure = createContext<{
@@ -166,6 +172,8 @@ export function useBandHold(
   const heights = useRef(new Map([['band', 0]]));
   const viewport = useRef<number | undefined>(undefined);
   const lastScrollViewport = useRef<number | undefined>(undefined);
+  const content = useRef(0);
+  const listFrame = useRef<number | undefined>(undefined);
   const clamp = useRef<ViewportClamp | null>(null);
   const bandTop = useRef<BandTopHold>({ controlsEnd: null, skippedHeight: 0 });
   const floorFrame = useRef<number | undefined>(undefined);
@@ -275,13 +283,41 @@ export function useBandHold(
     offset.current = y;
   }, []);
 
+  const onContentSize = useCallback((_width: number, height: number) => {
+    content.current = height;
+  }, []);
+
+  // A reader at the end stays there when something outside the list takes height from it.
+  const onFrame = useCallback(
+    (event: LayoutChangeEvent) => {
+      const now = event.nativeEvent.layout.height;
+      const was = listFrame.current;
+      listFrame.current = now;
+      if (was == null || scroll.current == null) return;
+      const y = endKept(offset.current, content.current, was, now);
+      if (y == null || y === offset.current) return;
+      offset.current = y;
+      scroll.current.scrollTo({ y, animated: false });
+    },
+    [scroll],
+  );
+
   const setControlsEnd = useCallback((end: number | null) => {
     bandTop.current.controlsEnd = end;
   }, []);
 
   const topControls = useMemo(() => ({ scroll, setControlsEnd }), [scroll, setControlsEnd]);
 
-  return { onScroll, onBand, onAbove, onViewport, viewportFloor: floor, topControls };
+  return {
+    onScroll,
+    onBand,
+    onAbove,
+    onViewport,
+    onContentSize,
+    onFrame,
+    viewportFloor: floor,
+    topControls,
+  };
 }
 
 const TopControls = createContext<{
