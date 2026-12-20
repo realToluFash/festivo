@@ -44,7 +44,7 @@ vi.mock('../afterMount.ts', () => ({
   afterMount: (land: () => void) => {
     native.pending = land;
     return () => {
-      native.pending = undefined;
+      if (native.pending === land) native.pending = undefined;
     };
   },
 }));
@@ -71,7 +71,9 @@ function scrollToOffset(y: number, contentHeight = 1500) {
 
 function openConversation(
   whole: boolean,
-  options?: Pick<Parameters<typeof ConversationScroll>[0], 'openAtReply' | 'typing' | 'viewport'>,
+  options?: Partial<
+    Pick<Parameters<typeof ConversationScroll>[0], 'openAtReply' | 'reply' | 'typing' | 'viewport'>
+  >,
 ) {
   native.views = 0;
   renderToStaticMarkup(
@@ -219,6 +221,38 @@ describe('ConversationScroll', () => {
       [{ y: 820, animated: false }],
     ]);
     expect(native.scrollToEnd).not.toHaveBeenCalled();
+  });
+
+  it('waits for the tap composer and retries an opening scroll the native view missed', () => {
+    openConversation(true, { openAtReply: true, reply: 'Write your answer' });
+    native.scroll.onContentSizeChange?.(375, 1500);
+    finishFrame();
+    expect(native.scrollTo).not.toHaveBeenCalled();
+
+    native.composer.onLayout?.(layout(1300, 200));
+    finishFrame();
+    scrollToOffset(0);
+    finishFrame();
+    scrollToOffset(1000);
+    finishFrame();
+
+    expect(native.scrollTo.mock.calls).toEqual([
+      [{ y: 1000, animated: false }],
+      [{ y: 1000, animated: false }],
+    ]);
+  });
+
+  it('cancels a pending opening retry when the host starts scrolling back', () => {
+    openConversation(true, { openAtReply: true, reply: 'Write your answer' });
+    native.scroll.onContentSizeChange?.(375, 1500);
+    native.composer.onLayout?.(layout(1300, 200));
+    finishFrame();
+
+    native.scroll.onScrollBeginDrag?.(
+      {} as Parameters<NonNullable<ScrollViewProps['onScrollBeginDrag']>>[0],
+    );
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 1000, animated: false });
   });
 
   it('keeps settling when a conversation without a reply clamps the landing offset', () => {

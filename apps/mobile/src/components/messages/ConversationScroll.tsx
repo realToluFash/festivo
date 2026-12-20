@@ -42,12 +42,14 @@ export function ConversationScroll({
   const landed = useRef(false);
   const initialPositionKept = useRef(false);
   const cancelLanding = useRef<(() => void) | null>(null);
+  const cancelLandingRetry = useRef<(() => void) | null>(null);
   const cancelKeep = useRef<(() => void) | null>(null);
   const typingNow = useRef(typing);
 
   useEffect(
     () => () => {
       cancelLanding.current?.();
+      cancelLandingRetry.current?.();
       cancelKeep.current?.();
     },
     [],
@@ -75,13 +77,23 @@ export function ConversationScroll({
     landingOffset.current = null;
     cancelLanding.current?.();
     cancelLanding.current = null;
+    cancelLandingRetry.current?.();
+    cancelLandingRetry.current = null;
   };
 
+  const waitForComposer = whole && openAtReply && reply != null;
   const land = useCallback(() => {
-    if (initialPositionKept.current || cancelLanding.current != null || viewport.current === 0)
+    if (
+      initialPositionKept.current ||
+      cancelLanding.current != null ||
+      viewport.current === 0 ||
+      (waitForComposer && composer.current == null)
+    )
       return;
     const landAtEnd = !whole || openAtReply;
     if (landAtEnd ? contentHeight.current === 0 : transcriptFoot.current == null) return;
+    cancelLandingRetry.current?.();
+    cancelLandingRetry.current = null;
     cancelLanding.current = afterMount(() => {
       cancelLanding.current = null;
       if (initialPositionKept.current || scroll.current == null) return;
@@ -94,8 +106,14 @@ export function ConversationScroll({
         landingOffset.current = y;
       }
       scroll.current.scrollTo({ y, animated: false });
+      if (whole && openAtReply && y > 0 && !landed.current) {
+        cancelLandingRetry.current = afterMount(() => {
+          cancelLandingRetry.current = null;
+          if (!landed.current) scroll.current?.scrollTo({ y, animated: false });
+        });
+      }
     });
-  }, [openAtReply, whole]);
+  }, [openAtReply, waitForComposer, whole]);
 
   const linesInTranscript = replyLines != null;
   useLayoutEffect(() => {
@@ -139,8 +157,11 @@ export function ConversationScroll({
                   return;
                 const maxOffset = Math.max(0, contentSize.height - layoutMeasurement.height);
                 const target = openAtReply ? maxOffset : Math.min(landingOffset.current, maxOffset);
-                if (scrollAsked(target, contentOffset.y)) landed.current = true;
-                else if (!openAtReply || landed.current) keepPosition();
+                if (scrollAsked(target, contentOffset.y)) {
+                  landed.current = true;
+                  cancelLandingRetry.current?.();
+                  cancelLandingRetry.current = null;
+                } else if (!openAtReply || landed.current) keepPosition();
               }
             : undefined
         }
@@ -169,6 +190,7 @@ export function ConversationScroll({
               const { y, height } = event.nativeEvent.layout;
               const resized = composer.current?.height !== height;
               composer.current = { y, height };
+              if (openAtReply && !typingNow.current) land();
               if (resized) keep();
             }}
           >
