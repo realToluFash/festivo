@@ -85,7 +85,7 @@ export const NW = {
   tryNow: 'Try now',
   dismiss: 'Dismiss',
   viewOnly: 'View only',
-  viewOnlyLine: 'You can follow the night here, not change it.',
+  viewOnlyLine: 'You can follow the run of show here, but not change it.',
   loading: 'Loading the run of show',
   nothingToday: '[Nothing is planned for today.]',
   openSchedule: '[Open the Schedule]',

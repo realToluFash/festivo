@@ -220,6 +220,34 @@ final class GoogleSignInTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function aTaggedWebCallbackRecordsASourceOnlyForANewAccount(bool $existing): void
+    {
+        $email = 'tagged@example.com';
+        if ($existing) {
+            $this->registered($email, verified: true);
+        }
+
+        $state = Str\repeat('a', 43);
+        $this->client->request('POST', '/api/auth/oauth/google/registration-source', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
+            'state' => $state,
+            'source' => 'referral',
+        ]));
+        self::assertSame(204, $this->statusCode());
+        $this->redeemer()->issue('tagged-code', 'the-verifier', $this->token(['sub' => 'g-tagged', 'email' => $email]));
+
+        $body = $this->signInWithCode('tagged-code', 'the-verifier', null, $state);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+        self::assertStringNotContainsString('referral', Json\encode($body));
+        self::assertSame(
+            $existing ? null : 'referral',
+            self::em()->getConnection()->fetchOne('SELECT registration_source FROM users WHERE id = ?', [$this->accountId($body)]),
+        );
+    }
+
+    #[Test]
     public function aCodeWithTheWrongVerifierIsRefused(): void
     {
         $this->redeemer()->issue('the-code', 'the-verifier', $this->token(['sub' => 'g-web']));
@@ -293,13 +321,14 @@ final class GoogleSignInTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function signInWithCode(string $code, #[SensitiveParameter] string $verifier, #[SensitiveParameter] ?string $nonce): array
+    private function signInWithCode(string $code, #[SensitiveParameter] string $verifier, #[SensitiveParameter] ?string $nonce, ?string $state = null): array
     {
         $this->client->request('POST', '/api/auth/oauth/google', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
             'code' => $code,
             'codeVerifier' => $verifier,
             'redirectUri' => 'http://localhost:5173/oauth/google',
             'nonce' => $nonce,
+            'state' => $state,
         ]));
 
         $raw = (string) $this->client->getResponse()->getContent();

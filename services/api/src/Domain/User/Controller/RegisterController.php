@@ -46,6 +46,7 @@ final class RegisterController
             'email' => Type\string(),
             'name' => Type\string(),
             'password' => Type\string(),
+            'source' => Type\optional(Type\mixed()),
             'invitationToken' => Type\optional(Type\string()),
             'refreshTokenIn' => Type\optional(Type\backed_enum(RefreshTokenDelivery::class)),
         ]));
@@ -62,7 +63,7 @@ final class RegisterController
             );
         }
 
-        $handle = $this->pendingRegistrations->start($body['email'], $body['name'], $body['password'], AccountLanguage::askedIn($request));
+        $handle = $this->pendingRegistrations->start($body['email'], $body['name'], $body['password'], AccountLanguage::askedIn($request), $body['source'] ?? null);
 
         return new JsonResponse(
             ['registration' => $handle, 'email' => EmailAddressNormaliser::normalise($body['email'])],

@@ -20,8 +20,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open() {
-  return render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
+function open(path = '/') {
+  return render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
 }
 
 describe('The front page signed out (sc-23145)', () => {
@@ -37,6 +37,25 @@ describe('The front page signed out (sc-23145)', () => {
     expect(
       language.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it.each([
+    ['?utm_source=META-B&utm_source=email&fbclid=abc&utm_campaign=x', '?utm_source=meta-b'],
+    ['?utm_source=facebook&utm_source=meta', ''],
+    ['?utm_source=&utm_source=email', ''],
+  ])('keeps only the first allowed source from %s', (search, expected) => {
+    open(`/${search}`);
+
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe(
+      `/pricing${expected}`,
+    );
+    expect(within(header).getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
+      `/sign-in${expected}`,
+    );
+    expect(screen.getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
+      `/register${expected}`,
+    );
   });
 
   it('keeps Get started as its only primary button', () => {

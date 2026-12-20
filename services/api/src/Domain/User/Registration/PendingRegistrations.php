@@ -36,11 +36,12 @@ final readonly class PendingRegistrations
         private SignInRules $signInRules,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private RegistrationAttribution $registrationAttribution,
     ) {
     }
 
     /** @return string the handle for "Check your email", the same in shape for every address */
-    public function start(string $email, string $name, #[SensitiveParameter] string $password, ?string $locale): string
+    public function start(string $email, string $name, #[SensitiveParameter] string $password, ?string $locale, mixed $source = null): string
     {
         $address = $this->userRegistrar->validated($email, $name, $password);
         // Alike for every address at the domain, account or not.
@@ -51,7 +52,7 @@ final readonly class PendingRegistrations
         $now = $this->clock->now();
 
         $handle = \bin2hex(SecureRandom\bytes(self::HANDLE_BYTES));
-        $pending = new PendingRegistration(TokenIssuer::hash($handle), $address, Str\trim($name), $taken ? null : $passwordHash, $locale, $taken, $now);
+        $pending = new PendingRegistration(TokenIssuer::hash($handle), $address, Str\trim($name), $taken ? null : $passwordHash, $locale, $taken, $now, $taken ? null : $this->registrationAttribution->source($source));
         $this->entityManager->persist($pending);
         $this->sendCode($pending);
 
@@ -71,7 +72,7 @@ final readonly class PendingRegistrations
             $this->check($pending, $code);
             $this->signInRules->refuseUnderSingleSignOn($pending->getEmail(), null);
 
-            $result = $this->userRegistrar->registerConfirmed($pending->getEmail(), $pending->getName(), (string) $pending->getPasswordHash(), $request, $pending->getLocale());
+            $result = $this->userRegistrar->registerConfirmed($pending->getEmail(), $pending->getName(), (string) $pending->getPasswordHash(), $request, $pending->getLocale(), $pending->getRegistrationSource());
             $this->entityManager->remove($pending);
             $this->entityManager->flush();
             $connection->commit();

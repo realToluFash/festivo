@@ -8,6 +8,7 @@ use App\Doctrine\Traits\SoftDeletable;
 use App\Doctrine\Traits\Timestampable;
 use App\Enum\AccountOrigin;
 use App\Enum\ColourScheme;
+use App\Enum\RegistrationSource;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -73,17 +74,30 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: PhoneNumber::class, mappedBy: 'user', cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $phoneNumbers;
 
+    #[ORM\Column(type: Types::STRING, length: 8, nullable: true, enumType: RegistrationSource::class)]
+    private ?RegistrationSource $registrationSource;
+
     public function __construct(
         string $name,
         ?string $passwordHash = null,
         AccountOrigin $origin = AccountOrigin::SelfRegistered,
+        ?RegistrationSource $registrationSource = null,
     ) {
         $this->id = Uuid::v7();
+        $this->registrationSource = $registrationSource;
         $this->origin = $origin;
         $this->name = $name;
         $this->passwordHash = $passwordHash;
         $this->emailAddresses = new ArrayCollection();
         $this->phoneNumbers = new ArrayCollection();
+    }
+
+    public function takeRegistrationSource(): ?RegistrationSource
+    {
+        $source = $this->registrationSource;
+        $this->registrationSource = null;
+
+        return $source;
     }
 
     public function getId(): Uuid

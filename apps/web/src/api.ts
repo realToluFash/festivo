@@ -35,7 +35,7 @@ export const api = new ApiClient({
   },
   // Every request tells the offline band whether Soirely answered (sc-22586).
   fetch: (input, init) => {
-    const answer = fetch(input, init);
+    const answer = fetch(input, { ...init, referrerPolicy: 'strict-origin' });
     connection.observe(answer, init);
 
     return answer;
