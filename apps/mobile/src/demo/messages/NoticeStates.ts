@@ -744,6 +744,16 @@ function moveHintOf(sender: Sender, guest: string): string {
     : sayNotice.moveHintNumber(guest);
 }
 
+/** A tap opens Who is this? with an empty search, as the product does; only a board state opened straight into the picker shows its drawn search. */
+export function openingSearch(feed: MatchFeed, seeded: boolean): string {
+  return seeded ? feed.first.search : '';
+}
+
+/** A board's drawn search lasts until the picker first closes; every open after that is a tap. */
+export function stillSeeded(seeded: boolean, matching: boolean): boolean {
+  return seeded && matching;
+}
+
 /** Every word Who is this? shows for a feed, the sender and guest picked: the picker renders these and nothing else. */
 export function matchWords(feed: MatchFeed, sender: number, picked: string) {
   const several = feed.senders.length > 1;
