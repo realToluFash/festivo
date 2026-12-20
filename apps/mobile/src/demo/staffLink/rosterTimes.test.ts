@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { datedShifts, personShifts, rosterTimes, shiftWords } from './rosterTimes.ts';
 
@@ -74,14 +74,6 @@ describe('the phone roster’s shift times (sc-197123, as sc-3908)', () => {
     expect(times.long).toBe(true);
   });
 
-  it('reads the event’s clock with the phone in another zone', () => {
-    const times = rosterTimes(span('2026-11-05T18:00:00Z', '2026-11-07T15:00:00Z'), [], LONDON);
-
-    expect(shiftWords(span('2026-11-06T23:30:00Z', '2026-11-07T01:00:00Z'), times)).toBe(
-      'Fri 6 Nov, 23:30 to Sat 7 Nov, 01:00',
-    );
-  });
-
   it('puts the earliest shift first and the rest for +{n} more; no shift is null', () => {
     const times = rosterTimes(span('2026-11-05T18:00:00Z', '2026-11-07T15:00:00Z'), [], LONDON);
     const later = span('2026-11-07T10:00:00Z', '2026-11-07T15:00:00Z');
@@ -90,7 +82,41 @@ describe('the phone roster’s shift times (sc-197123, as sc-3908)', () => {
     expect(personShifts([later, earlier], times)).toEqual({
       shift: 'Fri 6 Nov, 17:00 to 23:00',
       more: ['Sat 7 Nov, 10:00 to 15:00'],
+      spans: [earlier, later],
     });
-    expect(personShifts([], times)).toEqual({ shift: null, more: [] });
+    expect(personShifts([], times)).toEqual({ shift: null, more: [], spans: [] });
+  });
+});
+
+describe('the phone roster’s shift times on a phone in Auckland, for events in Lagos and London (sc-197123)', () => {
+  const was = process.env.TZ;
+
+  beforeAll(() => {
+    process.env.TZ = 'Pacific/Auckland';
+  });
+
+  afterAll(() => {
+    if (was == null) delete process.env.TZ;
+    else process.env.TZ = was;
+  });
+
+  it('names the day and the end’s date on the event’s clock, not the phone’s', () => {
+    const times = rosterTimes(span('2026-11-05T18:00:00Z', '2026-11-07T15:00:00Z'), [], LAGOS);
+
+    expect(shiftWords(span('2026-11-06T23:15:00Z', '2026-11-07T02:00:00Z'), times)).toBe(
+      'Sat 7 Nov, 00:15 to 03:00',
+    );
+    expect(shiftWords(span('2026-11-06T22:30:00Z', '2026-11-07T00:30:00Z'), times)).toBe(
+      'Fri 6 Nov, 23:30 to Sat 7 Nov, 01:30',
+    );
+  });
+
+  it('measures the 24 hours on the event’s clock across London’s spring change', () => {
+    expect(rosterTimes(span('2027-03-27T10:00:00Z', '2027-03-28T09:59:00Z'), [], LONDON).long).toBe(
+      true,
+    );
+    expect(rosterTimes(span('2027-03-27T10:00:00Z', '2027-03-28T08:59:00Z'), [], LONDON).long).toBe(
+      false,
+    );
   });
 });

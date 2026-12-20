@@ -142,7 +142,9 @@ export function StaffRoster({
 
   const timesOf = (person: OnRoster): OnRoster => {
     const now = moved ? later?.people.find((one) => one.id === person.id) : undefined;
-    return now == null ? person : { ...person, shift: now.shift, more: now.more ?? [] };
+    return now == null
+      ? person
+      : { ...person, shift: now.shift, more: now.more ?? [], spans: now.spans ?? [] };
   };
 
   useEffect(() => {

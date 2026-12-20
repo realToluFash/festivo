@@ -8,6 +8,7 @@ import { ORGANISER_LINE } from '../cantMakeIt/cantMakeItModel.ts';
 import {
   type Dated,
   exactlyADay,
+  fromSaturday,
   justUnder,
   longSpan,
   shortSpan,
@@ -319,12 +320,19 @@ export function endBySms(one: Pick<Person, 'reach' | 'mobile' | 'stopped'>): boo
   return one.reach !== 'push' && one.mobile != null && one.stopped !== true;
 }
 
+/** Each of a person's end-of-shift reminder times; a row carrying its moments (sc-197123) is read from them, not its words. */
+function remindersOf(one: Person): (number | null)[] {
+  if (one.spans != null) return one.spans.map((span) => fromSaturday(span.endsAt) + AFTER_THE_END);
+
+  return (one.shift == null ? [] : [one.shift, ...(one.more ?? [])]).map(endReminderAt);
+}
+
 /** The ceiling line's {count}: one per shift whose reminder is still to come, for each person it would reach by SMS, briefed or not. */
 export function ceilingOf(people: readonly Person[], now: number | null = null): number {
   return people
     .filter(endBySms)
-    .flatMap((one) => (one.shift == null ? [] : [one.shift, ...(one.more ?? [])]))
-    .filter((shift) => now == null || (endReminderAt(shift) ?? Infinity) > now).length;
+    .flatMap(remindersOf)
+    .filter((at) => now == null || (at ?? Infinity) > now).length;
 }
 
 export function cardOf(input: CardInput): CardView {
@@ -517,7 +525,9 @@ export function shiftPeople(): Person[] {
   }));
 }
 
-type Edit = Partial<Pick<Person, 'brief' | 'notice' | 'ended' | 'shift' | 'more' | 'cant'>>;
+type Edit = Partial<
+  Pick<Person, 'brief' | 'notice' | 'ended' | 'shift' | 'more' | 'spans' | 'cant'>
+>;
 
 function edited(edits: Record<string, Edit>, base: Person[] = shiftPeople()): Person[] {
   return base.map((one) => ({ ...one, ...edits[one.id] }));

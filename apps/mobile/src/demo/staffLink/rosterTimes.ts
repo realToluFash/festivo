@@ -56,16 +56,21 @@ export function shiftWords(shift: Span, times: RosterTimes): string {
   return `${moment(shift.startsAt)} to ${sameDay ? clock(shift.endsAt) : moment(shift.endsAt)}`;
 }
 
+/** A row's words, and the moments they were written from, first shift first, so nothing reads the words back. */
+export interface Shifts {
+  shift: string | null;
+  more: string[];
+  spans: Span[];
+}
+
 /** A person's earliest shift, and their others for "+{n} more"; no shift is null. */
-export function personShifts(
-  own: readonly Span[],
-  times: RosterTimes,
-): { shift: string | null; more: string[] } {
-  const [first, ...rest] = [...own].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+export function personShifts(own: readonly Span[], times: RosterTimes): Shifts {
+  const spans = [...own].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const [first, ...rest] = spans;
 
   return first == null
-    ? { shift: null, more: [] }
-    : { shift: shiftWords(first, times), more: rest.map((one) => shiftWords(one, times)) };
+    ? { shift: null, more: [], spans }
+    : { shift: shiftWords(first, times), more: rest.map((one) => shiftWords(one, times)), spans };
 }
 
 /** Each person's shifts as their row writes them, over the span every shift on the event makes. */
@@ -74,7 +79,7 @@ export function datedShifts(
   assigned: Readonly<Record<string, readonly Span[]>>,
   unassigned: readonly Span[],
   timeZone: string,
-): Record<string, { shift: string | null; more: string[] }> {
+): Record<string, Shifts> {
   const times = rosterTimes(event, [...Object.values(assigned).flat(), ...unassigned], timeZone);
 
   return Object.fromEntries(

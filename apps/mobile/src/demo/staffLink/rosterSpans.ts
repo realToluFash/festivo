@@ -1,4 +1,4 @@
-import { type Span, datedShifts } from './rosterTimes.ts';
+import { type Shifts, type Span, datedShifts } from './rosterTimes.ts';
 
 /** The shift notices' Saturday, as moments on the event's clock (sc-197123). */
 const ZONE = 'Europe/London';
@@ -37,7 +37,11 @@ const WEEKEND: Record<string, readonly Span[]> = {
 const UNASSIGNED_SHORT = span(SUN, '12:00', SUN, '13:59');
 const UNASSIGNED_DAY = span(SUN, '12:00', SUN, '14:00');
 
-export type Dated = Record<string, { shift: string | null; more: string[] }>;
+export type Dated = Record<string, Shifts>;
+
+/** A moment as the shift notices count it, in minutes from Saturday's midnight on the event's clock. */
+export const fromSaturday = (at: string): number =>
+  (Date.parse(at) - Date.parse(`${SAT}T00:00:00+01:00`)) / 60_000;
 
 /** Under 24 hours: Kelechi's overnight 22:00 to 02:00 with times alone. */
 export const shortSpan = (): Dated => datedShifts(EVENT, SATURDAY, [], ZONE);

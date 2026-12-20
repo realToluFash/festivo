@@ -374,6 +374,16 @@ describe('the end-of-shift reminder on the card (sc-12923)', () => {
     expect(ceilingOf(late, 24 * 60 + 20)).toBe(0);
   });
 
+  it('reads a dated row’s reminders from its moments, not its words (sc-197123)', () => {
+    const dayo = shiftStart('several_shifts').people.find((one) => one.id === 'dayo')!;
+    const sms = { ...dayo, reach: 'sms' as const, mobile: '+447700900001', stopped: false };
+
+    expect(sms.shift).toBe('Sat 17 Oct, 15:00 to 23:00');
+    expect(ceilingOf([sms], 23 * 60 + 14)).toBe(2);
+    expect(ceilingOf([sms], 23 * 60 + 15)).toBe(1);
+    expect(ceilingOf([sms], 24 * 60 + 18 * 60 + 15)).toBe(0);
+  });
+
   it('checks each later shift against its own reminder time, as the web does', () => {
     const two = [on('Saturday 15:00 to 23:00', { more: ['Sunday 12:00 to 18:00'] })];
     expect(ceilingOf(two, 23 * 60 + 20)).toBe(1);
