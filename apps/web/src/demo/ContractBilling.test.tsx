@@ -123,6 +123,19 @@ describe('the staff contract form (sc-613)', () => {
     expect(screen.getByRole('button', { name: 'Paddle accepts the invoice' })).toBeDefined();
   });
 
+  it('refuses Founding customer at 30% on a contract the offer covers, and saves it at 40% (sc-197107)', async () => {
+    await open('support/contract?state=founding_not_forty', 'Put Ire Events on Enterprise');
+
+    expect(screen.getByLabelText('Reason for the discount').getAttribute('aria-invalid')).toBe(
+      'true',
+    );
+    expect(screen.getByText(/The founding offer is 40% off/u)).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Discount, %'), { target: { value: '40' } });
+    expect(screen.queryByText(/The founding offer is 40% off/u)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));
+    expect(screen.getByRole('button', { name: 'Paddle accepts the invoice' })).toBeDefined();
+  });
+
   it('shows Paddle’s refusal with nothing saved', async () => {
     await open('support/contract?state=filled', 'Put Ire Events on Enterprise');
     fireEvent.click(screen.getByRole('button', { name: 'Save the contract' }));

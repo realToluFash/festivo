@@ -150,6 +150,44 @@ describe('the founding offer in the staff form (sc-197107)', () => {
     expect(foundingRefusal(form, yes, 'Ire Events', lastStart)).toBeNull();
   });
 
+  it('names only the first reason, in the staff API’s order: no cutoff, late start, too long, repeat', () => {
+    const repeatLate = foundingFor({
+      start: '2027-04-16',
+      end: '2028-05-15',
+      currency: 'USD',
+      hadContract: true,
+      lastStart: LAST_START,
+    });
+    expect(repeatLate.kind === 'not' && repeatLate.reasons).toEqual([
+      'after_cutoff',
+      'too_long',
+      'had_contract',
+    ]);
+    const form = { ...STAFF_SAMPLES.founding_refused.form, start: '2027-04-16', end: '2028-05-15' };
+    expect(foundingRefusal(form, repeatLate, 'Ire Events', LAST_START)).toBe(
+      'The founding offer does not apply, so Founding customer cannot be the reason. It starts after 15 April 2027, the last start date for the founding offer.',
+    );
+  });
+
+  it('refuses Founding customer at any percentage but 40 on a contract the offer covers', () => {
+    const { form, lastStart } = STAFF_SAMPLES.founding_not_forty;
+    const yes = first(form.start, form.end);
+    expect(form.discount).toBe('30');
+    expect(foundingRefusal(form, yes, 'Ire Events', lastStart)).toBe(FOUNDING_WORDS.notForty);
+    expect(foundingRefusal({ ...form, discount: '60' }, yes, 'Ire Events', lastStart)).toBe(
+      FOUNDING_WORDS.notForty,
+    );
+    expect(foundingRefusal({ ...form, discount: '40' }, yes, 'Ire Events', lastStart)).toBeNull();
+    expect(
+      foundingRefusal(
+        { ...form, discountReason: 'Agreed by Folake, 2 April' },
+        yes,
+        'Ire Events',
+        lastStart,
+      ),
+    ).toBeNull();
+  });
+
   it('leaves the partial term’s base to enter, with the one founding discount already recorded', () => {
     const { form } = STAFF_SAMPLES.founding_partial;
     expect(form.price).toBe('');

@@ -340,7 +340,7 @@ export function fieldOrder(form: ContractForm): readonly FormField[] {
   ];
 }
 
-export function amountOf(typed: string): number | null {
+function amountOf(typed: string): number | null {
   const plain = typed.trim().replace(/,/g, '');
   if (!/^\d+(\.\d+)?$/u.test(plain)) return null;
 
@@ -438,6 +438,7 @@ export const STAFF_STATES = [
   'founding_13',
   'founding_repeat',
   'founding_refused',
+  'founding_not_forty',
   'founding_none',
 ] as const;
 
@@ -497,6 +498,8 @@ const STAFF_NAMES: Record<StaffState, string> = {
   founding_repeat: 'No founding offer: a repeat contract from 15 April',
   founding_refused:
     'No founding offer: a repeat contract saved with 40% as Founding customer, refused',
+  founding_not_forty:
+    'Founding offer: 30% saved as Founding customer, refused because the offer is 40%',
   founding_none: 'No founding offer: no last start date set (a test environment)',
 };
 

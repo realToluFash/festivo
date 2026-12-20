@@ -53,7 +53,7 @@ function foundingOf(form: ContractForm, sample: StaffSample): Founding {
   });
 }
 
-/** sc-613's checks, then sc-197107's: a founding discount on a contract the offer does not cover is refused on its reason. */
+/** sc-613's checks, then sc-197107's: a founding discount the offer does not give, on a contract it does not cover or at a percentage other than 40, is refused on its reason. */
 function checkStaff(form: ContractForm, sample: StaffSample): FormErrors {
   const errors = checkContract(form);
   const refusal = foundingRefusal(form, foundingOf(form, sample), ORGANISATION, sample.lastStart);
@@ -70,7 +70,8 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
   const sample = STAFF_SAMPLES[state];
   const { currency } = sample;
   const [form, setForm] = useState<ContractForm>(sample.form);
-  const shownChecked = state === 'invalid' || state === 'founding_refused';
+  const shownChecked =
+    state === 'invalid' || state === 'founding_refused' || state === 'founding_not_forty';
   const [pressed, setPressed] = useState(shownChecked);
   const [errors, setErrors] = useState<FormErrors>(() =>
     shownChecked ? checkStaff(sample.form, sample) : {},

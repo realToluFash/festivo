@@ -40,7 +40,7 @@ export function termEnd(start: string, months: number): string {
 
 export type Catalogue = { months: 1 | 12; amount: number } | null;
 
-export type FoundingNo = 'had_contract' | 'too_long' | 'after_cutoff' | 'no_cutoff';
+export type FoundingNo = 'no_cutoff' | 'after_cutoff' | 'too_long' | 'had_contract';
 
 export type Founding =
   | { kind: 'no_dates' }
@@ -74,9 +74,9 @@ export function foundingFor({
   const catalogue = catalogueFor(start, end, currency);
   const reasons: FoundingNo[] = [];
   if (lastStart == null) reasons.push('no_cutoff');
-  if (hadContract) reasons.push('had_contract');
-  if (end > termEnd(start, 12)) reasons.push('too_long');
   if (lastStart != null && start > lastStart) reasons.push('after_cutoff');
+  if (end > termEnd(start, 12)) reasons.push('too_long');
+  if (hadContract) reasons.push('had_contract');
 
   return reasons.length === 0
     ? { kind: 'applies', catalogue }
@@ -87,19 +87,27 @@ export function isFoundingReason(reason: string): boolean {
   return reason.trim().toLowerCase() === FOUNDING_REASON.toLowerCase();
 }
 
-/** The staff API refuses a founding discount the box says does not apply (dev3, #197500); a discount with any other reason stays a separately approved one. */
+export const FOUNDING_PERCENT = '40';
+
+/** The staff API refuses a founding discount the box says does not apply, naming only the first reason in its order (dev3, #197500, #197567); on a contract it covers, the founding discount is 40% and nothing else. A discount with any other reason stays a separately approved one. */
 export function foundingRefusal(
   form: ContractForm,
   founding: Founding,
   organisation: string,
   lastStart: string | null,
 ): string | null {
-  if (founding.kind !== 'not' || form.discount.trim() === '') return null;
+  if (founding.kind === 'no_dates' || form.discount.trim() === '') return null;
   if (!isFoundingReason(form.discountReason)) return null;
+  if (founding.kind === 'applies') {
+    return Number(form.discount.trim()) === Number(FOUNDING_PERCENT)
+      ? null
+      : FOUNDING_WORDS.notForty;
+  }
+  const [first] = founding.reasons;
 
-  return FOUNDING_WORDS.refused(
-    founding.reasons.map((reason) => FOUNDING_WORDS.reasons[reason](organisation, lastStart)),
-  );
+  return first == null
+    ? null
+    : FOUNDING_WORDS.refused(FOUNDING_WORDS.reasons[first](organisation, lastStart));
 }
 
 export function dayWords(iso: string): string {
@@ -115,7 +123,7 @@ export const FOUNDING_WORDS = {
   not: 'No founding offer',
   rule: (lastStart: string) =>
     `A first Enterprise contract of 12 months or less, starting on or before ${dayWords(lastStart)}.`,
-  record: `Record 40% in Discount, with the reason ${FOUNDING_REASON}. It comes off the whole-term standard price, once.`,
+  record: `Record ${FOUNDING_PERCENT}% in Discount, with the reason ${FOUNDING_REASON}. It comes off the whole-term standard price, once.`,
   reasons: {
     had_contract: (organisation: string) => `${organisation} has had an Enterprise contract.`,
     too_long: () => 'The term is longer than 12 months.',
@@ -124,8 +132,9 @@ export const FOUNDING_WORDS = {
     no_cutoff: () => 'No last start date is set for the founding offer here.',
   } satisfies Record<FoundingNo, (organisation: string, lastStart: string | null) => string>,
   catalogueLabel: 'Standard catalogue price',
-  refused: (why: readonly string[]) =>
-    `The founding offer does not apply, so ${FOUNDING_REASON} cannot be the reason. ${why.join(' ')}`,
+  refused: (why: string) =>
+    `The founding offer does not apply, so ${FOUNDING_REASON} cannot be the reason. ${why}`,
+  notForty: `The founding offer is ${FOUNDING_PERCENT}% off. Enter ${FOUNDING_PERCENT} in Discount, or give this discount another reason.`,
   catalogue: (catalogue: Catalogue, currency: Currency) =>
     catalogue == null
       ? 'None for this term. Enter the approved whole-term standard price.'
@@ -175,6 +184,7 @@ export const STAFF_SAMPLES: Record<StaffState, StaffSample> = {
   founding_13: sample({ ...FIRST, end: '2028-05-14', price: '' }),
   founding_repeat: sample(FIRST, RENEWAL),
   founding_refused: sample(FOUNDING, RENEWAL),
+  founding_not_forty: sample({ ...FOUNDING, discount: '30' }),
   founding_none: sample(FIRST, { lastStart: null }),
 };
 
