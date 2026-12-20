@@ -104,7 +104,9 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       expect(preflight(`${key}=${'a'.repeat(31)}\n`)).toContain(
         `FAIL  ${key} is 31 bytes, under the 32 a signing key needs`,
       );
-      expect(preflight(`${key}=${'a'.repeat(32)}\n`)).toContain(`ok    ${key} is at least 32 bytes`);
+      expect(preflight(`${key}=${'a'.repeat(32)}\n`)).toContain(
+        `ok    ${key} is at least 32 bytes`,
+      );
     },
   );
 
