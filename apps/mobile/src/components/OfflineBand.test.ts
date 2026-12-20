@@ -276,6 +276,7 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       [57, 26, 0],
       [57, 26, 70],
       [191, 52, 220],
+      [191, 52, 0],
       [57, 26, 150],
     ] as const) {
       const added = inset + search;
@@ -289,10 +290,21 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       await act(() => anchor().onContentSizeChange(402, height));
 
       await render(0);
-      expect(anchor().minHeight).toBe(height);
-      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      const clampsAtEnd = os === 'android' && remaining === 0;
+      expect(anchor().minHeight).toBe(clampsAtEnd ? undefined : height);
+      expect(anchor().maintainVisibleContentPosition).toEqual(
+        clampsAtEnd ? undefined : { minIndexForVisible: 1 },
+      );
       expect(anchor()).not.toHaveProperty('contentOffset');
       const offlineOffset = height - 600 - remaining;
+      if (clampsAtEnd) {
+        await rowsAt(200);
+        expect(anchor().maintainVisibleContentPosition).toBeUndefined();
+        await scroll(offlineOffset - added, height - added);
+        expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+        expect(anchor().minHeight).toBeUndefined();
+        continue;
+      }
       const anchorScrollsFirst = os === 'android' && remaining === 70;
       if (anchorScrollsFirst) {
         await scroll(offlineOffset - added, height);
@@ -315,6 +327,14 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
     }
 
     if (os === 'android') {
+      await render(57);
+      await scroll(600, 1200);
+      await act(() => anchor().onContentSizeChange(402, 1226));
+      await render(0);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor().minHeight).toBe(1226);
+      await act(() => anchor().onScrollBeginDrag());
+
       await act(() => anchor().onContentSizeChange(402, 1117));
       await render(57);
       await rowsAt(283);

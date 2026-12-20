@@ -74,18 +74,25 @@ type ScrollLayout = { offset: number; viewport: number };
 export function useOfflineRowsAnchor(inset: number) {
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
+  const [heightAtEnd, setHeightAtEnd] = useState<number>();
   const [rowsTop, setRowsTop] = useState<number>();
   const [previousInset, setPreviousInset] = useState(inset);
-  const [recovery, setRecovery] = useState<{ height: number; rowsTop: number | undefined }>();
+  const [recovery, setRecovery] = useState<{
+    height: number;
+    rowsTop: number | undefined;
+    clampAtEnd: boolean;
+  }>();
   const rowsLayout = useRef<{ top: number; height: number }>(undefined);
   const scrollLayout = useRef<ScrollLayout>(undefined);
   const scrollBeforeRecovery = useRef<ScrollLayout>(undefined);
   const android = Platform.OS === 'android';
+  const halfPixel = 0.5 / PixelRatio.get();
 
   if (previousInset !== inset) {
     setPreviousInset(inset);
-    // A scroll event from before the native anchor moved can overstate the remaining range.
-    setRecovery(scrolled && previousInset > inset ? { height, rowsTop } : undefined);
+    const clampAtEnd =
+      android && inset === 0 && heightAtEnd != null && Math.abs(heightAtEnd - height) <= halfPixel;
+    setRecovery(scrolled && previousInset > inset ? { height, rowsTop, clampAtEnd } : undefined);
   }
 
   useLayoutEffect(() => {
@@ -107,14 +114,16 @@ export function useOfflineRowsAnchor(inset: number) {
     const removed = recovery.rowsTop - rows.top;
     const maxOffset = Math.max(0, recovery.height - scroll.viewport - removed);
     const { offset } = scroll;
-    if (removed > 0 && offset <= maxOffset + 0.5 / PixelRatio.get()) {
+    if (removed > 0 && offset <= maxOffset + halfPixel) {
       setRecovery(undefined);
     }
   };
 
   return {
-    maintainVisibleContentPosition: scrolled ? OFFLINE_ROWS_ANCHOR : undefined,
-    minHeight: recovery?.height,
+    // At the end Android's layout clamp already moves by the full height removed above the rows.
+    maintainVisibleContentPosition:
+      scrolled && !recovery?.clampAtEnd ? OFFLINE_ROWS_ANCHOR : undefined,
+    minHeight: recovery?.clampAtEnd ? undefined : recovery?.height,
     onScrollBeginDrag: () => setRecovery(undefined),
     onContentSizeChange: (_width: number, nextHeight: number) => setHeight(nextHeight),
     onRowsLayout: android
@@ -132,7 +141,11 @@ export function useOfflineRowsAnchor(inset: number) {
       const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
       setScrolled(contentOffset.y > 0);
       if (android) {
-        scrollLayout.current = { offset: contentOffset.y, viewport: layoutMeasurement.height };
+        const { y } = contentOffset;
+        const viewport = layoutMeasurement.height;
+        const remaining = contentSize.height - viewport - y;
+        setHeightAtEnd(Math.abs(remaining) <= halfPixel ? contentSize.height : undefined);
+        scrollLayout.current = { offset: y, viewport };
         if (inset > 0) setHeight((measured) => Math.max(measured, contentSize.height));
         releaseIfWithinRange();
       }
