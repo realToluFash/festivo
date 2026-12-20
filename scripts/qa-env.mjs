@@ -4294,9 +4294,8 @@ const PORTRAIT_TABLET_MIN_WIDTH = 1200;
 export function talkbackConsoleRotation(wmSize, rotation) {
   const size = physicalSize(wmSize);
   if (!size) return 0;
-  // A portrait-native tablet turned to rotation 1 also takes native-frame points, measured on a
-  // 1600x2560 tablet (sc-179395). Rotation 3 is the same turn the other way, so it is mapped the
-  // opposite way (sc-164665; still to be measured on the tablet AVD). A phone stays upright.
+  // A portrait-native tablet turned to rotation 1 or 3 also takes native-frame points, measured
+  // on a 1600x2560 tablet (sc-179395, sc-164665). A phone stays upright.
   if (size.width <= size.height) {
     const turned = rotation === 1 || rotation === 3;
     return turned && size.width >= PORTRAIT_TABLET_MIN_WIDTH ? rotation : 0;
