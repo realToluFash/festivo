@@ -1217,9 +1217,10 @@ export function ScrollColumn<Item>({
     topControls,
   } = useScreenScrollView(0, holdsBand, holdsBand && rows == null);
   const docked = useContext(Dock)?.docked ?? false;
-  const bandInset = useContext(OfflineBandMeasure)?.inset ?? 0;
+  const band = useContext(OfflineBandMeasure);
+  const bandInset = band?.inset ?? 0;
   const anchorsRows = offlineAnchoredRows !== undefined;
-  const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0);
+  const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0, band?.expected ?? false);
   const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
   const restore = () => {
@@ -1318,7 +1319,9 @@ export function ScrollColumn<Item>({
           <View collapsable={false} style={{ gap, rowGap }}>
             {children}
           </View>
-          <View collapsable={false}>{offlineAnchoredRows}</View>
+          <View collapsable={false} onLayout={rowAnchor.onRowsLayout}>
+            {offlineAnchoredRows}
+          </View>
           {tabsGap}
         </ScrollView>
       </ScreenScroll.Provider>
