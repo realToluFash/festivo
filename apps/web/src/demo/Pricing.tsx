@@ -324,12 +324,14 @@ function Plan({
                 {view.offer === 'percent' ? w.offerTitleOff(percentOff(locale)) : w.offerTitle}
               </p>
               {anyAmount && <div className="pr-price">{amounts}</div>}
-              <p>{w.offerTerm(date)}</p>
+              <p>
+                <Written text={w.offerTerm(AMOUNT)} amount={date} />
+              </p>
               {afterPrices !== '' && (
                 <p className="pr-offer-after">
                   <WrittenAll
-                    text={w.offerAfter(date, afterPrices)}
-                    amounts={[afterMonth?.amount, afterYear?.amount].filter(
+                    text={w.offerAfter(AMOUNT, afterPrices)}
+                    amounts={[date, afterMonth?.amount, afterYear?.amount].filter(
                       (one): one is string => one != null,
                     )}
                   />
