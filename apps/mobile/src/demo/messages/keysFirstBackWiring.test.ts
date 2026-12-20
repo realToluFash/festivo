@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(join('src', 'demo', 'messages', 'MessagesOverlays.tsx'), 'utf8');
-const picker = source.slice(source.indexOf('export function MatchPicker('));
+const pickerStart = source.indexOf('export function MatchPicker(');
+const nextExport = source.indexOf('export function ', pickerStart + 1);
+const picker = source.slice(pickerStart, nextExport === -1 ? undefined : nextExport);
 const sheet = /<Sheet\b[^>]*>/u.exec(picker)?.[0];
 
 describe("Who is this?'s sheet runs keys-first Back (sc-194920)", () => {
@@ -20,5 +22,12 @@ describe("Who is this?'s sheet runs keys-first Back (sc-194920)", () => {
     expect(picker).toMatch(
       /if \(keysOnly\) \{\s+searchRef\.current\?\.blur\(\);\s+Keyboard\.dismiss\(\);\s+return;/,
     );
+  });
+});
+
+describe('Who is this? opens with the keys down, as the product does (sc-195433)', () => {
+  it('never focuses the search on its own', () => {
+    expect(picker.slice(0, picker.indexOf('const body = ('))).not.toContain('.focus()');
+    expect(picker).not.toContain('onLayout');
   });
 });
