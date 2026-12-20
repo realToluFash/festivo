@@ -308,13 +308,54 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     open('changeSentGone');
 
     expect(
-      await screen.findByText('No recipients remain on the guest list', {}, WAIT),
-    ).toBeDefined();
+      (await screen.findAllByText('No recipients remain on the guest list', {}, WAIT)).length,
+    ).toBeGreaterThan(0);
     expect(screen.getAllByText(/To a guest no longer on the guest list/u).length).toBeGreaterThan(
       0,
     );
     expect(screen.queryByText(/To Kwame Mensah/u)).toBeNull();
     expect(screen.queryByText(/To a guest no longer on the guest list · 1 ·/u)).toBeNull();
+  });
+
+  it.each([
+    ['changeSent', 'Invited guests, except those not coming · 130'],
+    ['changeSentCallOff', 'All guests · 130'],
+    ['changeSentLink', 'Kwame Mensah · 1'],
+    ['changeMixed', 'The guests affected by each change'],
+  ] as const)(
+    'puts To once beside %s’s locked audience, under it and in the composer it opens (pm on #198276)',
+    SLOW,
+    async (state, chip) => {
+      open(state);
+      const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
+      const row = field.closest('.mg-mini');
+
+      expect(row?.querySelector('.mg-to-chip.is-locked')?.textContent).toMatch(
+        new RegExp(`^${chip}`, 'u'),
+      );
+      expect(row?.querySelector('.mg-mini-to > span')?.textContent).toBe('To');
+      expect(row?.querySelector('button.mg-to-chip')).toBeNull();
+
+      fireEvent.change(field, { target: { value: 'One more thing' } });
+      const head = document.querySelector('.mg-to-head');
+
+      expect(head?.querySelector('.mg-to-chip.is-locked')?.textContent).toMatch(
+        new RegExp(`^${chip}`, 'u'),
+      );
+      expect(head?.querySelectorAll('.mg-mini-to > span:first-child').length).toBe(1);
+      expect(screen.queryByRole('button', { name: /^All guests/u })).toBeNull();
+    },
+  );
+
+  it('keeps the audience and drops the count once nobody it reached is left', SLOW, async () => {
+    open('changeSentGone');
+    const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
+    const row = field.closest('.mg-mini');
+
+    expect(row?.querySelector('.mg-to-chip.is-locked')?.textContent).toBe(
+      'A guest no longer on the guest list',
+    );
+    expect((field as HTMLInputElement).disabled).toBe(true);
   });
 
   it('opens Tell Kwame Mensah over Guests after Replace link', SLOW, async () => {

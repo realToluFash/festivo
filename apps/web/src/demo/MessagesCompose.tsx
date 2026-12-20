@@ -70,7 +70,7 @@ import { FollowLine, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { Preview } from './MessagesPreview.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
-import { FollowHead } from './MessagesThread.tsx';
+import { FollowHead, LockedTo } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsWait } from './MessagesSms.tsx';
@@ -203,6 +203,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
       )}
       {draft.step !== 'preview' && (
         <header className="mg-to-head">
+          {draft.followTo != null && <LockedTo words={draft.followTo} />}
           {draft.follows == null && (
             <>
               <div

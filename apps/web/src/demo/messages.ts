@@ -3721,6 +3721,8 @@ export interface ChangeOut {
   items: readonly string[];
   /** Who it went to, by kind, in place of the To line (sc-4330, pm on #178572). */
   to: string;
+  /** The same audience without its To, for the follow-up's locked chip (pm on #198276). */
+  chip: string;
   /** The guest's email subject, by kind, as the opened card's title (sc-4330, ux on #179093). */
   subject: string;
   lines: readonly string[];
@@ -3758,6 +3760,8 @@ export interface Draft {
   hour?: Hour;
   invite?: InviteDraft;
   follows?: number | undefined;
+  /** A change's follow-up: its locked chip beside To, since a change's audience is no To group (pm on #198276). */
+  followTo?: string | undefined;
   /** sc-178356: the first message's guests still on the list, whom this follow-up goes to. */
   listed?: number | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
@@ -4337,6 +4341,37 @@ export function changeToOf(changes: readonly Told[]): string {
   }
 }
 
+/** The change's audience without its To, for its follow-up's locked chip (pm on #198276). */
+export function changeChipOf(changes: readonly Told[], gone = false): string {
+  if (gone) return MW.chipGone;
+  const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
+  const names = [...new Set(changes.map((told) => told.name))];
+  const groups = new Set(changes.map((told) => told.guests?.join('|')));
+  const [kind] = kinds;
+  const [name] = names;
+
+  if (kinds.length > 1 || names.length > 1 || groups.size > 1) return MW.chipEach;
+  if (name != null) return name;
+
+  switch (kind) {
+    case 'callOff':
+      return MW.allGuests;
+    case 'resume':
+      return MW.chipPaused;
+    case 'tables':
+      return MW.chipTables;
+    case 'menu':
+      return MW.chipMenu;
+    default:
+      return MW.chipInvited;
+  }
+}
+
+/** The locked chip under a sent change: its audience and the count still on the list, the audience alone at zero (pm on #198276). */
+export function changeFollowChip(change: ChangeOut, left: number): string {
+  return left === 0 ? change.chip : `${change.chip} · ${left}`;
+}
+
 const SUBJECT_OF: Record<TellKind, string> = {
   fields: MW.changedEvent,
   pause: MW.pausedEvent,
@@ -4386,6 +4421,7 @@ export function changeOutOf(
     change: {
       items: changes.map((told) => told.item),
       to: gone ? MW.changeToGone : changeToOf(changes),
+      chip: changeChipOf(changes, gone),
       subject: changeSubjectOf(changes),
       ...(gone ? { gone } : {}),
       lines: changes.map((told) => told.line),
