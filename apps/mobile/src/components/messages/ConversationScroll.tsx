@@ -87,19 +87,21 @@ export function ConversationScroll({
 
   const wholeReply = whole && openAtReply;
   const waitForComposer = wholeReply && reply != null;
-  const land = useCallback(() => {
+  const conversationEnd = useCallback(() => {
+    // The composer can report its new bottom before the scroll content reports its new height.
     const box = composer.current;
+    return Math.max(contentHeight.current, wholeReply && box != null ? box.y + box.height : 0);
+  }, [wholeReply]);
+  const land = useCallback(() => {
     if (
       initialPositionKept.current ||
       cancelLanding.current != null ||
       viewport.current === 0 ||
-      (wholeReply &&
-        (!pushFinished ||
-          (waitForComposer && (box == null || contentHeight.current < box.y + box.height))))
+      (waitForComposer && (composer.current?.height ?? 0) === 0)
     )
       return;
     const landAtEnd = !whole || openAtReply;
-    if (landAtEnd ? contentHeight.current === 0 : transcriptFoot.current == null) return;
+    if (landAtEnd ? conversationEnd() === 0 : transcriptFoot.current == null) return;
     cancelLandingRetry.current?.();
     cancelLandingRetry.current = null;
     cancelLanding.current = afterMount(() => {
@@ -107,14 +109,14 @@ export function ConversationScroll({
       if (initialPositionKept.current || scroll.current == null) return;
 
       const y = landAtEnd
-        ? Math.max(0, contentHeight.current - viewport.current)
+        ? Math.max(0, conversationEnd() - viewport.current)
         : bottomScrollOffset(transcriptFoot.current ?? 0, viewport.current);
       if (whole) {
         if (landingOffset.current !== y) landed.current = false;
         landingOffset.current = y;
       }
       scroll.current.scrollTo({ y, animated: false });
-      if (wholeReply && scrollAsked(y, shown.current)) onReplyVisible?.();
+      if (wholeReply && pushFinished && scrollAsked(y, shown.current)) onReplyVisible?.();
       if (wholeReply && y > 0 && !landed.current) {
         cancelLandingRetry.current = afterMount(() => {
           cancelLandingRetry.current = null;
@@ -122,10 +124,21 @@ export function ConversationScroll({
         });
       }
     });
-  }, [onReplyVisible, openAtReply, pushFinished, waitForComposer, whole, wholeReply]);
+  }, [
+    conversationEnd,
+    onReplyVisible,
+    openAtReply,
+    pushFinished,
+    waitForComposer,
+    whole,
+    wholeReply,
+  ]);
 
   useLayoutEffect(() => {
-    if (wholeReply && pushFinished) land();
+    if (!wholeReply || !pushFinished) return;
+    cancelLanding.current?.();
+    cancelLanding.current = null;
+    land();
   }, [land, pushFinished, wholeReply]);
 
   const linesInTranscript = replyLines != null;
@@ -154,7 +167,13 @@ export function ConversationScroll({
           contentHeight.current = height;
           land();
         }}
-        onTouchStart={whole ? keepPosition : undefined}
+        onTouchStart={
+          whole
+            ? () => {
+                if (!wholeReply || landed.current) keepPosition();
+              }
+            : undefined
+        }
         onScrollBeginDrag={keepPosition}
         onScroll={
           whole
@@ -164,17 +183,17 @@ export function ConversationScroll({
                 if (
                   openAtReply &&
                   (cancelLanding.current != null ||
-                    !scrollAsked(contentHeight.current, contentSize.height) ||
+                    contentSize.height < conversationEnd() - 1 ||
                     !scrollAsked(viewport.current, layoutMeasurement.height))
                 )
                   return;
                 const maxOffset = Math.max(0, contentSize.height - layoutMeasurement.height);
-                const target = openAtReply ? maxOffset : Math.min(landingOffset.current, maxOffset);
+                const target = Math.min(landingOffset.current, maxOffset);
                 if (scrollAsked(target, contentOffset.y)) {
                   landed.current = true;
                   cancelLandingRetry.current?.();
                   cancelLandingRetry.current = null;
-                  if (openAtReply) onReplyVisible?.();
+                  if (openAtReply && pushFinished) onReplyVisible?.();
                 } else if (!openAtReply || landed.current) keepPosition();
               }
             : undefined
