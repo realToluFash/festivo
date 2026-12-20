@@ -10,6 +10,7 @@ import {
   type ScheduleItemDetails,
 } from '@soirely/api-client';
 import {
+  byPlannedStart,
   eventDayOf,
   eventDaysBetween,
   formatWallClock,
@@ -75,16 +76,8 @@ export function placeOf(one: ScheduleItem, main: string): string {
   return one.place ?? main;
 }
 
-/** Items that start together keep the order the API lists them in, which is the order Move put them in (sc-3894). */
-const byStart = (a: ScheduleItem, b: ScheduleItem): number => {
-  const one = startOf(a);
-  const other = startOf(b);
-
-  return one === other ? 0 : one < other ? -1 : 1;
-};
-
 export function itemsOn(items: readonly ScheduleItem[], day: string): ScheduleItem[] {
-  return items.filter((one) => one.day === day).sort(byStart);
+  return items.filter((one) => one.day === day).sort(byPlannedStart);
 }
 
 export interface Table {
@@ -101,7 +94,7 @@ export function tablesOn(items: readonly ScheduleItem[], day: string, main: stri
 
   return [...tables.entries()]
     .map(([place, rows]) => ({ place, items: rows }))
-    .sort((a, b) => byStart(a.items[0] as ScheduleItem, b.items[0] as ScheduleItem));
+    .sort((a, b) => byPlannedStart(a.items[0] as ScheduleItem, b.items[0] as ScheduleItem));
 }
 
 export function placesOn(items: readonly ScheduleItem[], day: string, main: string): string[] {

@@ -20,6 +20,14 @@ export function isStarted(item: ScheduleItem): boolean {
   return item.startedAt != null || item.skipped;
 }
 
+/** By planned start; items that start together keep the order the API lists them in, which is the order Move put them in. */
+export function byPlannedStart(a: ScheduleItem, b: ScheduleItem): number {
+  const one = wallOfZoned(a.startsAt);
+  const other = wallOfZoned(b.startsAt);
+
+  return one === other ? 0 : one < other ? -1 : 1;
+}
+
 /** The item's track (its place, on its event day) in the order the API keeps it: by planned start, then as the API lists those that start together. */
 export function moveTrack(items: readonly ScheduleItem[], id: string): ScheduleItem[] {
   const item = items.find((one) => one.id === id);
@@ -27,15 +35,7 @@ export function moveTrack(items: readonly ScheduleItem[], id: string): ScheduleI
   if (item == null) return [];
   const key = trackKey(item);
 
-  return items
-    .filter((one) => trackKey(one) === key)
-    .sort((a, b) =>
-      wallOfZoned(a.startsAt) === wallOfZoned(b.startsAt)
-        ? 0
-        : wallOfZoned(a.startsAt) < wallOfZoned(b.startsAt)
-          ? -1
-          : 1,
-    );
+  return items.filter((one) => trackKey(one) === key).sort(byPlannedStart);
 }
 
 /** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last; never a place where nothing would change. An item an out-of-order start passed over has none. */
