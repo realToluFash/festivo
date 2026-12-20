@@ -4,6 +4,7 @@ import {
   SHIFT_MESSAGE_BOARDS,
 } from '../../src/demo/shiftNotices/shiftMessagesModel.ts';
 import { SHIFT_NOTICE_BOARDS } from '../../src/demo/shiftNotices/shiftNoticesModel.ts';
+import { STAFF_TOP_BOARDS } from '../../src/demo/events/staffTop.ts';
 import { type Href, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -3611,6 +3612,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Staffing · the event’s Staff, its roster in the app (sc-77903) · phone, tablet portrait and landscape',
     boards: STAFF_ROSTER_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Staffing · on a phone, the event controls stay fixed and the Staff title scrolls with the roster (sc-198028) · phone, tablet portrait and landscape',
+    boards: STAFF_TOP_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

@@ -955,11 +955,12 @@ export function AreaTitle({ area }: { area: Exclude<AreaKey, 'overview'> }) {
   const { layout } = useShell();
   const { width, height } = useWindowDimensions();
   const phoneTitle = frameTitleSize(false, Math.min(width, height));
+  const frameWord = useFrameWord();
   return (
     <BellRow>
       {layout === 'phone' ? (
         <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
-          {AREA_WORDS[area]}
+          {frameWord(area)}
         </Title>
       ) : (
         <Text
@@ -968,7 +969,7 @@ export function AreaTitle({ area }: { area: Exclude<AreaKey, 'overview'> }) {
           accessibilityRole="header"
           style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
         >
-          {AREA_WORDS[area]}
+          {frameWord(area)}
         </Text>
       )}
     </BellRow>
