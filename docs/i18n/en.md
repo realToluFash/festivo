@@ -95,7 +95,13 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 - **17 Dec 2026. Guest counts for individual changes** (sc-184419). Use “1 guest affected” or “{count} guests affected” under each change in Tell guests and in the opened receipt. “Audience count unavailable” means the count is unknown. Delivery outcomes appear in Who it reached.
 
-- **16 Dec 2026. Opened change receipts** (sc-182576). Use “on their page” for one guest and for a group. Add “· told by {{channels}}” when channels were used. The mobile follow-up chip says “A guest no longer on the guest list” beside the separate “To” label.
+- **16 Dec 2026. Opened change receipts** (sc-182576). Use “on their page” for one guest and for a group. Add “· told by {{channels}}” when channels were used. The follow-up chip says “A guest no longer on the guest list” beside the separate “To” label on web and in the app (sc-198316).
+
+- **20 Dec 2026. Follow-ups to sent changes** (sc-198316, `web|mobile:tellGuests.chip*`).
+  Use the same original audience label in the follow-up row and the locked composer chip.
+  The separate “To” introduces the label. The count shows how many original recipients
+  are still on the guest list and is omitted at zero. Use the full name, including any
+  title, for a single guest who is still on the list.
 
 - **15 Dec 2026. Guest conversations in Messages** (sc-173030 for sc-3976). Use the existing Needs you label when a new reply brings a conversation back. Matching an email routes future emails to the guest’s conversation. Change guest moves existing and future messages in this event. The guest’s contact details stay the same in both cases. Say “receiving SMS” on the stop and restart lines. Keep the WhatsApp expiry explanation identical in the app, web and API.
 
