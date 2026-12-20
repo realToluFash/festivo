@@ -79,6 +79,12 @@ final readonly class Grants
         return new self($this->everything, $this->permissions, $this->withheld, $this->readOnly, $this->heldForTwoFactor, $this->eventRole, $unlocks);
     }
 
+    /** @param list<Permission> $permissions */
+    public function alsoHolding(array $permissions): self
+    {
+        return new self($this->everything, Vec\unique([...$this->permissions, ...$permissions]), $this->withheld, $this->readOnly, $this->heldForTwoFactor, $this->eventRole, $this->unlocks);
+    }
+
     public function alsoUnlocking(PlanFeature $feature): self
     {
         return $this->onPlan(Vec\unique([...$this->unlocks, $feature]));

@@ -61,7 +61,7 @@ VALUES ('19241004-0000-4000-8000-000000000001', '19241002-0000-4000-8000-0000000
 
 INSERT INTO event_people (id, event_id, membership_id, role, created_at, updated_at)
 SELECT gen_random_uuid(), '19241004-0000-4000-8000-000000000001', memberships.id,
-       CASE WHEN accounts.locale = 'en' THEN 'can_view' ELSE 'can_edit' END, now(), now()
+       'can_view', now(), now()
 FROM memberships
 JOIN fixture_accounts accounts ON accounts.id = memberships.user_id
 WHERE memberships.organisation_id = '19241002-0000-4000-8000-000000000001'
