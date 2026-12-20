@@ -23,6 +23,72 @@ const run = (env) => {
 
 const json = (root, file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
 
+const logMap = (conf, source, target) => {
+  const start = conf.indexOf(`map ${source} ${target} {\n`);
+  expect(start).toBeGreaterThanOrEqual(0);
+
+  const rules = conf.slice(start, conf.indexOf('\n}', start)).split('\n').slice(1);
+  const fallback = rules.find((rule) => rule.trimStart().startsWith('default '));
+  expect(fallback?.trim()).toBe(`default ${source};`);
+
+  const patterns = rules
+    .filter((rule) => rule !== fallback)
+    .map((rule) => {
+      const [, insensitive, pattern, value] = rule.trim().match(/^~(\*?)(\S+)\s+(\S+);$/);
+      return [new RegExp(pattern, insensitive ? 'i' : ''), value];
+    });
+
+  return (input) => {
+    for (const [pattern, value] of patterns) {
+      const match = pattern.exec(input);
+      if (match) {
+        return value.startsWith('$') ? match.groups[value.slice(1)] : value;
+      }
+    }
+    return input;
+  };
+};
+
+describe('the web access log', () => {
+  const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+  const origin = 'https://soirely.example';
+  const query = '?utm_source=meta&fbclid=x&gclid=z&utm_campaign=launch&unlisted=y';
+
+  it('uses the redacted request target and referrer in the access log', () => {
+    expect(conf).toMatch(
+      /log_format soirely [^\n]*"\$request_method \$soirely_logged_uri \$server_protocol"[^;]*\$status[^;]*"\$soirely_logged_referer"[^;]*;/,
+    );
+    expect(conf).toMatch(/access_log \S+ soirely;/);
+  });
+
+  it.each([
+    '/',
+    '/pricing',
+    '/register',
+    '/sign-in',
+    '/pricing/',
+    '/Pricing',
+    '/REGISTER/',
+    '/Sign-In/',
+  ])('drops the entire query from %s as a request target and as a referrer', (path) => {
+    const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
+    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+
+    expect(loggedUri(path + query)).toBe(path);
+    expect(loggedReferer(origin + path + query)).toBe(origin + path);
+  });
+
+  it('preserves a bare path and continues masking invitation tokens', () => {
+    const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
+    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+
+    expect(loggedUri('/pricing')).toBe('/pricing');
+    expect(loggedReferer(origin + '/pricing')).toBe(origin + '/pricing');
+    expect(loggedUri('/i/sample-token')).toBe('/i/-');
+    expect(loggedReferer(origin + '/i/sample-token')).toBe('-');
+  });
+});
+
 describe('the web entrypoint', () => {
   it('names the API inside the network for a guest link card, resolved when asked', () => {
     expect(readFileSync(join(run({}), 'api.conf'), 'utf8')).toBe(
