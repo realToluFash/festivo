@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  type RefObject,
   createContext,
   useCallback,
   useContext,
@@ -10,6 +11,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  type HostInstance,
   type LayoutChangeEvent,
   Pressable,
   StyleSheet,
@@ -93,6 +95,10 @@ export interface SeatAssist {
   offline: boolean;
   barHeight: number;
   setBarHeight: (height: number) => void;
+  /** Review asked for the card: the sheet or panel opens scrolled to its foot, then clears it. */
+  toCard: boolean;
+  review: () => void;
+  atCard: () => void;
   report: (plan: Plan, offline: boolean) => void;
   ask: (chip: Chip, words?: string) => void;
   typedAsk: (words: string) => boolean;
@@ -121,6 +127,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
   const [elapsed, setElapsed] = useState(0);
   const [offline, setOffline] = useState(start.seating === 'offline');
   const [barHeight, setBarHeight] = useState(0);
+  const [toCard, setToCard] = useState(false);
 
   const deliver = useEffectEvent((chip: Chip) => {
     setAnswering(null);
@@ -196,6 +203,9 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
       offline,
       barHeight,
       setBarHeight,
+      toCard,
+      review: () => setToCard(true),
+      atCard: () => setToCard(false),
       report,
       ask,
       typedAsk: (words) => {
@@ -224,7 +234,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
       colleague: (at) => setHeld((now) => step(now, { kind: 'colleague', at })),
       auto: () => act({ kind: 'auto' }),
     };
-  }, [start, held, asked, askedWords, answering, elapsed, offline, barHeight, report]);
+  }, [start, held, asked, askedWords, answering, elapsed, offline, barHeight, toCard, report]);
 
   return <SeatAt.Provider value={value}>{children}</SeatAt.Provider>;
 }
@@ -415,14 +425,24 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
   );
 }
 
-function CardView({ card, seat, off }: { card: Card; seat: SeatAssist; off: boolean }) {
+function CardView({
+  card,
+  seat,
+  off,
+  at,
+}: {
+  card: Card;
+  seat: SeatAssist;
+  off: boolean;
+  at: RefObject<HostInstance | null> | undefined;
+}) {
   const { fontScale } = useWindowDimensions();
   const [cardWidth, setCardWidth] = useState(0);
   const wide = sideBySide(cardWidth, fontScale);
   const words: CardWords = seat.start.fr ? SP_FR : SP;
   if (card.phase === 'ended')
     return (
-      <View style={styles.card} testID="seat.card">
+      <View ref={at} collapsable={false} style={styles.card} testID="seat.card">
         <Line glyph="info" words={words.autoEnded} tone="plain" />
       </View>
     );
@@ -436,6 +456,8 @@ function CardView({ card, seat, off }: { card: Card; seat: SeatAssist; off: bool
 
   return (
     <View
+      ref={at}
+      collapsable={false}
       style={styles.card}
       onLayout={(e: LayoutChangeEvent) => setCardWidth(e.nativeEvent.layout.width)}
       testID="seat.card"
@@ -480,7 +502,13 @@ function CardView({ card, seat, off }: { card: Card; seat: SeatAssist; off: bool
   );
 }
 
-export function SeatTalk({ seat }: { seat: SeatAssist }) {
+export function SeatTalk({
+  seat,
+  cardAt,
+}: {
+  seat: SeatAssist;
+  cardAt?: RefObject<HostInstance | null> | undefined;
+}) {
   const assistant = useAssistant();
   if (seat.asked == null) return null;
   const off = seat.offline || assistant?.offline === true;
@@ -496,7 +524,7 @@ export function SeatTalk({ seat }: { seat: SeatAssist }) {
         ? seat.working !== '' && <Small muted>{seat.working}</Small>
         : seat.card != null && (
             <View style={styles.answer}>
-              <CardView card={seat.card} seat={seat} off={off} />
+              <CardView card={seat.card} seat={seat} off={off} at={cardAt} />
               {seat.said != null && (
                 <SeatReceipt
                   words={seat.said.words}
@@ -642,7 +670,10 @@ export function SeatBar(place: SeatBarPlace) {
       title={words.bar(seat.people)}
       line={words.barLine}
       review={words.review}
-      onReview={() => assistant.setOpen(true)}
+      onReview={() => {
+        seat.review();
+        assistant.setOpen(true);
+      }}
       measured={seat.setBarHeight}
     />
   );
