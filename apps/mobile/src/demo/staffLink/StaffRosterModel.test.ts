@@ -35,6 +35,22 @@ describe('the event’s Staff in the app (sc-77903)', () => {
     expect(names.at(-1)).toBe('Chinedu Eze');
   });
 
+  it('sorts a row that names its day by its first start, across a new year too (sc-197123)', () => {
+    const at = (id: string, startsAt: string) => ({
+      ...sampleRoster()[0]!,
+      id,
+      name: id,
+      shift: 'words the order does not read',
+      spans: [{ startsAt, endsAt: startsAt }],
+    });
+    const ids = rosterOrder([
+      at('jan', '2027-01-01T01:00:00Z'),
+      at('late', '2026-12-31T22:00:00Z'),
+      at('early', '2026-12-31T15:00:00Z'),
+    ]).map((one) => one.id);
+    expect(ids).toEqual(['early', 'late', 'jan']);
+  });
+
   it('reads a person with no number as Add a mobile number, and everyone after the erasure as removed', () => {
     const ada = sampleRoster().find((one) => one.id === 'ada');
     const kunle = sampleRoster().find((one) => one.id === 'kunle');
