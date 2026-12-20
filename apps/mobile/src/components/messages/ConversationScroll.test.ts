@@ -246,7 +246,7 @@ describe('ConversationScroll', () => {
     ]);
   });
 
-  it('opens at the reply after the push and after the scroll content includes the composer', () => {
+  it('lands on the measured composer during a warm push and hands off focus afterwards', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const root = createRoot(document.createElement('div'));
     const onReplyVisible = vi.fn();
@@ -272,27 +272,43 @@ describe('ConversationScroll', () => {
       render(false);
       native.scroll.onLayout?.(layout(0, 500));
       native.scroll.onContentSizeChange?.(375, 1300);
+      native.scroll.onTouchStart?.(
+        {} as Parameters<NonNullable<ScrollViewProps['onTouchStart']>>[0],
+      );
       native.composer.onLayout?.(layout(1300, 200));
       finishFrame();
-      expect(native.scrollTo).not.toHaveBeenCalled();
-      expect(onReplyVisible).not.toHaveBeenCalled();
-
-      render(true);
-      finishFrame();
-      expect(native.scrollTo).not.toHaveBeenCalled();
+      expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 1000, animated: false });
+      scrollToOffset(800, 1300);
+      scrollToOffset(1000);
       expect(onReplyVisible).not.toHaveBeenCalled();
 
       native.scroll.onContentSizeChange?.(375, 1500);
       finishFrame();
-      expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 1000, animated: false });
-      scrollToOffset(800, 1300);
       expect(onReplyVisible).not.toHaveBeenCalled();
-      scrollToOffset(1000);
+
+      render(true);
+      finishFrame();
+      expect(native.scrollTo).toHaveBeenCalledTimes(3);
       expect(onReplyVisible).toHaveBeenCalledTimes(1);
     } finally {
       act(() => root.unmount());
       vi.unstubAllGlobals();
     }
+  });
+
+  it('reaches a composer that grows before another scroll content-size event arrives', () => {
+    const onReplyVisible = vi.fn();
+    openConversation(true, { openAtReply: true, reply: 'Write your answer', onReplyVisible });
+    native.scroll.onContentSizeChange?.(375, 1500);
+    native.composer.onLayout?.(layout(1300, 200));
+    finishFrame();
+    native.composer.onLayout?.(layout(1300, 320));
+    scrollToOffset(1000);
+    expect(onReplyVisible).not.toHaveBeenCalled();
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenLastCalledWith({ y: 1120, animated: false });
+    scrollToOffset(1120, 1620);
+    expect(onReplyVisible).toHaveBeenCalledTimes(1);
   });
 
   it('hands off focus when the whole reply fits without a scroll event', () => {
