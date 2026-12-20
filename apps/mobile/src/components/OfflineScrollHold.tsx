@@ -236,6 +236,11 @@ export function useBandHold(
     return measure.subscribe(onBandHeight);
   }, [measure, onBandHeight, updateFloor]);
 
+  useLayoutEffect(() => {
+    // The iOS viewport can draw at its new origin before the empty slot emits onLayout.
+    if (Platform.OS === 'ios' && bandVisible === false) onBandHeight(0);
+  }, [bandVisible, onBandHeight]);
+
   const onBand = useCallback(
     (event: LayoutChangeEvent) => onBandHeight(event.nativeEvent.layout.height),
     [onBandHeight],
