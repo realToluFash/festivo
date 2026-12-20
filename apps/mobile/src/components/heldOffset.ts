@@ -36,6 +36,8 @@ export function heldAcross(
   const skippedHeight = bandTop?.skippedHeight ?? 0;
 
   if (before == null || before === height) return { y: offset, skippedHeight };
+  // A list still at its top shows what lands above its rows rather than scrolling past it.
+  if (slot !== 'band' && offset <= 0) return { y: offset, skippedHeight };
   const from =
     slot === 'band' && clamp != null && Math.abs(clamp.growth - (before - height)) < 1
       ? clamp.offset

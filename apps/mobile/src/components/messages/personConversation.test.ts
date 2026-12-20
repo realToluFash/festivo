@@ -18,7 +18,7 @@ describe('person conversations', () => {
 
     expect(page).toContain('const composerInList = conversationScrollsWhole(phone, fontScale);');
     expect(list).toMatch(
-      /\{listColumn\}\s*\{composerInList && !followToFolded && \(\s*<View style=\{styles\.composerInList\}>\{mini\}<\/View>\s*\)\}\s*<\/ScrollView>\s*\{pinsComposer && \(\s*<View\s+style=\{\[styles\.phoneFoot,/u,
+      /<HoldsAbove value=\{listHold\.onAbove\}>\{listColumn\}<\/HoldsAbove>\s*\{composerInList && !followToFolded && \(\s*<View style=\{styles\.composerInList\}>\{mini\}<\/View>\s*\)\}\s*<\/ScrollView>\s*\{pinsComposer && \(\s*<View\s+style=\{\[styles\.phoneFoot,/u,
     );
   });
 

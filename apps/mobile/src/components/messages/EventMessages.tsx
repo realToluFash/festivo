@@ -226,6 +226,7 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { TellMessage } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { OfflineBandBounds, useOfflineBandGuard } from '../OfflineBandGuard.tsx';
+import { HeldAbove, HoldsAbove, useBandHold } from '../OfflineScrollHold.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
@@ -647,6 +648,8 @@ export function EventMessages({
   const insets = useSafeAreaInsets();
   const underTabs = useUnderTabs();
   const [pinnedHeight, setPinnedHeight] = useState(0);
+  const listScroll = useRef<ScrollViewInstance>(null);
+  const listHold = useBandHold(listScroll);
   const inFront = useContext(ReadsAloud);
   const conversationGuard = useOfflineBandGuard(offline != null, {
     enabled: inFront && phone && open?.kind === 'message',
@@ -3077,10 +3080,15 @@ export function EventMessages({
       ) : (
         titleRow
       )}
-      {phone && creditsBanners}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
-      {phone && notice}
-      {untold}
+      {phone && (
+        <HeldAbove style={styles.heldAbove}>
+          {credits.shown.length > 0 && <View style={styles.aboveRows}>{creditsBanners}</View>}
+          {notice != null && <View style={styles.aboveRows}>{notice}</View>}
+          {untold != null && <View style={styles.aboveRows}>{untold}</View>}
+        </HeldAbove>
+      )}
+      {!phone && untold}
       <View style={styles.bleed}>
         <RowList
           gutter={10}
@@ -4358,8 +4366,11 @@ export function EventMessages({
                 styles.phoneList,
                 { paddingBottom: listEndRoom(underTabs, pinsComposer ? pinnedHeight : null) },
               ]}
+              ref={listScroll}
+              onScroll={listHold.onScroll}
+              scrollEventThrottle={16}
             >
-              {listColumn}
+              <HoldsAbove value={listHold.onAbove}>{listColumn}</HoldsAbove>
               {composerInList && !followToFolded && (
                 <View style={styles.composerInList}>{mini}</View>
               )}
@@ -5224,6 +5235,8 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },
   bare: { padding: 0, gap: 0 },
+  heldAbove: { marginTop: -tokens.spaceLg },
+  aboveRows: { marginTop: tokens.spaceLg },
   list: { gap: tokens.spaceLg },
   titleRow: {
     minHeight: tokens.sizeHit,
