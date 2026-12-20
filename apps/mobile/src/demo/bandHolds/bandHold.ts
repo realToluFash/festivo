@@ -41,9 +41,9 @@ export function triedAgain(band: Band | null, answered: boolean): Band | null {
   return { ...band, unanswered: band.unanswered + 1 };
 }
 
-export type Reload = 'pressed' | 'pulled' | 'itself';
+export type Reload = 'pressed' | 'pulled' | 'reopened' | 'itself';
 
-/** A load of the page came back: answered, the band goes; unanswered, a press is said again, a pull brings the band, and a load of its own leaves the band as it was. */
+/** A load of the page came back: answered, the band goes; unanswered, a press is said again, a pull or the page opened again brings the band, and a load of its own leaves the band as it was. */
 export function reloaded(
   band: Band | null,
   cameIn: boolean,
@@ -52,11 +52,36 @@ export function reloaded(
 ): Band | null {
   if (cameIn) return null;
   if (how === 'pressed') return triedAgain(band, false);
-  if (how === 'pulled') return unanswered(band, lastAnswered);
+  if (how === 'pulled' || how === 'reopened') return unanswered(band, lastAnswered);
 
   return band;
 }
 
+/** `on` opens a board afresh; `reopen` does too, for the journey through Today, where Soirely answering again reloads the page by itself; `back` is that journey coming back to the page, carrying its connection on. */
+export type ReachMode = 'on' | 'reopen' | 'back';
+
+export function reachModeOf(given: string | undefined): ReachMode | null {
+  return given === 'on' || given === 'reopen' || given === 'back' ? given : null;
+}
+
 export function reachOn(given: string | undefined): boolean {
-  return given === 'on';
+  return reachModeOf(given) != null;
+}
+
+/** What the signed-in session keeps while Today replaces the page: the connection, and when the page last loaded (sc-188919, 20 Dec). */
+export interface ReachSession {
+  reach: Reach;
+  loadedAt: Date;
+}
+
+/** A board opened afresh starts a session, loaded now; coming `back` carries the one it left, and starts one only if there is none. */
+export function sessionOf(held: ReachSession | null, mode: ReachMode, now: Date): ReachSession {
+  if (mode === 'back' && held != null) return held;
+
+  return { reach: REACHED, loadedAt: now };
+}
+
+/** Soirely answering again is the recovery signal only on the journey through Today: on the other boards the API comes back with its live connection still up, so Try again has a band to clear. */
+export function recoversByItself(mode: ReachMode): boolean {
+  return mode !== 'on';
 }

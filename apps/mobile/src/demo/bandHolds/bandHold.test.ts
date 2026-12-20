@@ -7,8 +7,11 @@ import {
   REACHED,
   answers,
   callTakes,
+  reachModeOf,
   reachOn,
+  recoversByItself,
   reloaded,
+  sessionOf,
   triedAgain,
   unanswered,
 } from './bandHold.ts';
@@ -28,10 +31,36 @@ describe('the connection', () => {
     expect(callTakes({ device: true, soirely: false })).toBe(NO_ANSWER_STAND_IN_MS);
   });
 
-  it('opens only with ?reach=on', () => {
+  it('opens only with ?reach=on, ?reach=reopen or ?reach=back', () => {
     expect(reachOn('on')).toBe(true);
+    expect(reachModeOf('reopen')).toBe('reopen');
+    expect(reachModeOf('back')).toBe('back');
     expect(reachOn(undefined)).toBe(false);
     expect(reachOn('off')).toBe(false);
+  });
+
+  it('reloads by itself when Soirely answers again only on the journey through Today', () => {
+    expect(recoversByItself('on')).toBe(false);
+    expect(recoversByItself('reopen')).toBe(true);
+    expect(recoversByItself('back')).toBe(true);
+  });
+});
+
+describe('the session through Today', () => {
+  const silent = { reach: { device: true, soirely: false }, loadedAt: LOADED };
+  const now = new Date(2026, 11, 18, 9, 40);
+
+  it('carries the connection and the last load back to Events', () => {
+    expect(sessionOf(silent, 'back', now)).toBe(silent);
+  });
+
+  it('starts afresh, loaded now, when a board is opened', () => {
+    expect(sessionOf(silent, 'reopen', now)).toEqual({ reach: REACHED, loadedAt: now });
+    expect(sessionOf(silent, 'on', now)).toEqual({ reach: REACHED, loadedAt: now });
+  });
+
+  it('starts afresh coming back with no session to carry', () => {
+    expect(sessionOf(null, 'back', now)).toEqual({ reach: REACHED, loadedAt: now });
   });
 });
 
@@ -66,6 +95,10 @@ describe('a load of the page coming back', () => {
     expect(reloaded(band, true, 'pressed', LOADED)).toBeNull();
     expect(reloaded(band, true, 'pulled', LOADED)).toBeNull();
     expect(reloaded(band, true, 'itself', LOADED)).toBeNull();
+  });
+
+  it('brings the band as of the last load when the page opened again goes unanswered', () => {
+    expect(reloaded(null, false, 'reopened', LOADED)).toEqual(band);
   });
 
   it('brings the band when a pull to refresh goes unanswered', () => {
