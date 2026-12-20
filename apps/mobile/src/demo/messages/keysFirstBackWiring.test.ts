@@ -22,3 +22,10 @@ describe("Who is this?'s sheet runs keys-first Back (sc-194920)", () => {
     );
   });
 });
+
+describe('Who is this? opens with the keys down, as the product does (sc-195433)', () => {
+  it('never focuses the search on its own', () => {
+    expect(picker.slice(0, picker.indexOf('const body = ('))).not.toContain('.focus()');
+    expect(picker).not.toContain('onLayout');
+  });
+});

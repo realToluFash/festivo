@@ -22,7 +22,6 @@ import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
-import { SETTLED_MS } from '../../components/Screen.tsx';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx';
@@ -625,15 +624,6 @@ export function MatchPicker({
   const [search, setSearch] = useState(() => openingSearch(feed, seeded));
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);
-  const [laidOut, setLaidOut] = useState(false);
-  if (!open && laidOut) setLaidOut(false);
-  // Focus waits for the sheet's first layout, then SETTLED_MS, not a fixed delay from open (qa3 #83800).
-  useEffect(() => {
-    if (!open || !laidOut) return;
-    const later = setTimeout(() => searchRef.current?.focus(), SETTLED_MS);
-
-    return () => clearTimeout(later);
-  }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
   const words = matchWords(feed, sender, picked);
   const back = () => {
@@ -689,11 +679,7 @@ export function MatchPicker({
         label={W.searchGuests}
         testID="messages.match.search"
       />
-      <View
-        key={open ? 'open' : 'shut'}
-        accessibilityRole="radiogroup"
-        onLayout={() => setLaidOut(true)}
-      >
+      <View accessibilityRole="radiogroup">
         {shown.map((one) => (
           <Row
             key={one.name}
