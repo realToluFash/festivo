@@ -14,9 +14,8 @@ import {
   moveStepOf,
   moveUpdated,
   refusedChanges,
+  scheduleNow,
   seenAgain,
-  serverClock,
-  zonedAt,
 } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -66,19 +65,19 @@ export function useRunMove({
     openNow.current = moving;
   }, [moving]);
   const shown = pressed != null && pressed.moving === moving ? pressed.on : schedule;
-  const clockOn = (on: Schedule) => zonedAt(serverClock.now(), on.timeZone);
-  const updated = moving == null ? null : moveUpdated(shown, moving, clockOn(shown));
+  const updated = moving == null ? null : moveUpdated(shown, moving, scheduleNow(shown));
 
   if (updated !== moving) setMoving(updated);
   const step = updated == null ? null : moveStepOf(shown, updated);
 
   function open(item: ScheduleItem, place: MovePlace | null) {
-    setMoving(moveOpened(schedule.items, item.id, place, clockOn(schedule)));
+    setMoving(moveOpened(schedule.items, item.id, place, scheduleNow(schedule)));
     setNotUndone(null);
   }
 
   function choose(place: MovePlace) {
-    if (moving != null) setMoving(moveOpened(schedule.items, moving.id, place, clockOn(schedule)));
+    if (moving != null)
+      setMoving(moveOpened(schedule.items, moving.id, place, scheduleNow(schedule)));
   }
 
   function cancel() {
@@ -134,7 +133,7 @@ export function useRunMove({
       }
       onSchedule(again);
       settle({
-        ...seenAgain(again.items, was, clockOn(again)),
+        ...seenAgain(again.items, was, scheduleNow(again)),
         stale: true,
         offline: false,
         seen: moveSeen(again.items, was.id),

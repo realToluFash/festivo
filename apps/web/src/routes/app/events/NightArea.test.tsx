@@ -837,6 +837,38 @@ describe('Move on the night (sc-3894)', () => {
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 
+  it('judges the move at the time its place was chosen while Dinner runs past its length', async () => {
+    const late = [
+      item('it_dinner', 'Dinner', '19:00', { lengthMinutes: 30, startedAt: at('19:00') }),
+      item('it_speeches', 'Speeches', '19:30', { lengthMinutes: 10 }),
+      item('it_dance', 'First dance', '20:00', { lengthMinutes: 15, fixedTime: true }),
+      item('it_cake', 'Cake cutting', '20:15', { lengthMinutes: 10 }),
+    ];
+    const flags = () =>
+      [...panel().querySelectorAll('.mv-collision')].map((one) => one.textContent);
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date(at('19:40')));
+    await onNight(late, { now: '19:40' });
+    fireEvent.click(await screen.findByRole('button', { name: /Cake cutting/ }));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Move: Cake cutting' }));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'After Dinner' }));
+
+    expect(flags()).toEqual([]);
+
+    vi.setSystemTime(new Date(at('19:50')));
+    clock = '19:50';
+    act(() => connection.deviceOffline());
+    act(() => connection.deviceOnline());
+
+    expect(flags()).toEqual([]);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Move: Cake cutting' }));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'After Dinner' }));
+
+    expect(flags()).toEqual(['Speeches would run into First dance at 20:00']);
+  });
+
   it('names only the 05:00 limit when the API refuses a start outside the day', async () => {
     await cakeAfterSpeeches({
       [MOVES]: () =>
