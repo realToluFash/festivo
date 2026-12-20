@@ -432,6 +432,10 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
 
 ## Writing one
 
+- **Before adding a `qaN-` check, look for one that already shoots that screen** and run it
+  with its variables. `checks/qa2-sc197123-roster` with `N=<state>` shoots any seeded event's
+  phone roster; a second near-copy with other variables and other scrolling only leaves the
+  next tester two flows to choose between.
 - **Target `testID`, never prose.** A flow that taps `"Sign in"` taps whichever "Sign in"
   it finds first and breaks in Spanish. Add a `testID` to the control instead and tap that.
 - **Take a screenshot at every state worth reporting**, named and nothing else:
@@ -572,9 +576,6 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   roster from the Roster heading down. `pair` (`ROUTE`, an event's or the demo's path after
   `/--/`, `END`, the text of the row to end on, and `P` and `K` for the shots' names) shoots the
   heading and that row.
-- **`checks/qa3-sc198025-roster` is sc-198025's qa3 phone roster check.** `EVENT` is a seeded
-  event and `STATE` labels the shots: it scrolls to the first staff row and shoots three screens
-  down the roster.
 - **`checks/sc4029-how-service-went` opens How service went from Overview's row.** `EVENT` is an
   event whose service has ended: End service on it, or its close has passed while service was on.
 - **On iOS, set a large text size only after the batch has signed in.** With
