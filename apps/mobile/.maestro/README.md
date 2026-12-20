@@ -432,6 +432,10 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
 
 ## Writing one
 
+- **Before adding a `qaN-` check, look for one that already shoots that screen** and run it
+  with its variables. `checks/qa2-sc197123-roster` with `N=<state>` shoots any seeded event's
+  phone roster; a second near-copy with other variables and other scrolling only leaves the
+  next tester two flows to choose between.
 - **Target `testID`, never prose.** A flow that taps `"Sign in"` taps whichever "Sign in"
   it finds first and breaks in Spanish. Add a `testID` to the control instead and tap that.
 - **Take a screenshot at every state worth reporting**, named and nothing else:
