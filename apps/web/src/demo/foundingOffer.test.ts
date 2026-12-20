@@ -60,12 +60,6 @@ describe('the founding offer in the staff form (sc-197107)', () => {
     expect(catalogueFor('2027-04-15', '2027-05-14', 'GBP')).toEqual({ months: 1, amount: 199 });
     expect(catalogueFor('2027-04-15', '2028-04-14', 'GBP')).toEqual({ months: 12, amount: 1990 });
     expect(first('2027-04-15', '2027-05-31')).toEqual({ kind: 'applies', catalogue: null });
-    expect(FOUNDING_WORDS.catalogue(null, 'USD')).toBe(
-      'None for this term. Enter the approved whole-term standard price.',
-    );
-    expect(FOUNDING_WORDS.catalogue({ months: 12, amount: 1990 }, 'GBP')).toBe(
-      '£1,990 for 12 months, before invoice tax.',
-    );
   });
 
   it('ends a term of whole months the day before, or on the last day of a month too short for the date', () => {

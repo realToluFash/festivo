@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Contract;
 
 use App\Domain\Billing\Catalogue\Model\Price;
+use App\Domain\Billing\Contract\Model\ContractDetails;
 use App\Domain\Billing\Pricing\FoundingOffer;
 use App\Entity\Organisation;
+use App\Enum\ErrorCode;
+use App\Http\Exception\ApiException;
+use App\Locale\SupportedLocales;
 use App\Repository\ContractRepository;
 use DateTimeImmutable;
+use IntlDateFormatter;
 use Psl\Str;
 
 final readonly class ContractOffer
@@ -21,37 +26,75 @@ final readonly class ContractOffer
     ) {
     }
 
-    /** @return array{lastStart: ?string, standardPrice: ?int, discountBasisPoints: ?int, ineligibleReason: ?string} */
-    public function quote(Organisation $organisation, DateTimeImmutable $starts, DateTimeImmutable $ends, ?Price $price): array
+    /** @return array{lastStart: ?string, hadContract: bool, monthlyPrice: ?int, annualPrice: ?int} */
+    public function forForm(Organisation $organisation, ?Price $price): array
     {
-        $ineligible = $this->ineligibleReason($organisation, $starts, $ends);
-
         return [
             'lastStart' => $this->offer->lastStart?->format('Y-m-d'),
-            'standardPrice' => match (true) {
-                $ends->getTimestamp() === self::lastDayOfTerm($starts, 1)->getTimestamp() => $price?->monthly,
-                $ends->getTimestamp() === self::lastDayOfTerm($starts, FoundingOffer::MONTHS)->getTimestamp() => $price?->yearly,
-                default => null,
-            },
-            'discountBasisPoints' => null === $ineligible ? FoundingOffer::DISCOUNT_BASIS_POINTS : null,
-            'ineligibleReason' => $ineligible,
+            'hadContract' => $this->hasContract($organisation),
+            'monthlyPrice' => $price?->monthly,
+            'annualPrice' => $price?->yearly,
         ];
     }
 
-    public function ineligibleReason(Organisation $organisation, DateTimeImmutable $starts, DateTimeImmutable $ends): ?string
+    public function checkDiscount(Organisation $organisation, ContractDetails $details, string $locale): void
+    {
+        if (self::REASON !== $details->discountReason) {
+            return;
+        }
+
+        $reason = $this->ineligibleReason($organisation, $details->startsOn, $details->endsOn);
+        if (null === $reason && FoundingOffer::DISCOUNT_BASIS_POINTS === $details->discountBasisPoints) {
+            return;
+        }
+
+        [$message, $parameters] = match ($reason) {
+            'unconfigured' => ['validation.contract_founding_unconfigured', []],
+            'starts_after_cutoff' => ['validation.contract_founding_starts_after_cutoff', ['%date%' => $this->cutoffWords($locale)]],
+            'term_too_long' => ['validation.contract_founding_term_too_long', []],
+            'repeat_contract' => ['validation.contract_founding_repeat_contract', ['%organisation%' => $organisation->getName()]],
+            default => ['validation.contract_founding_discount', []],
+        };
+
+        throw ApiException::validation([[
+            'propertyPath' => 'discountReason',
+            'message' => $message,
+            'code' => ErrorCode::ValidationFailed->value,
+            'parameters' => $parameters,
+        ]]);
+    }
+
+    private function cutoffWords(string $locale): string
+    {
+        $date = $this->offer->lastStart;
+        if (null === $date) {
+            return '';
+        }
+
+        $formatter = new IntlDateFormatter(SupportedLocales::dates($locale), IntlDateFormatter::LONG, IntlDateFormatter::NONE, 'UTC');
+
+        return $formatter->format($date) ?: $date->format('Y-m-d');
+    }
+
+    private function ineligibleReason(Organisation $organisation, DateTimeImmutable $starts, DateTimeImmutable $ends): ?string
     {
         return match (true) {
             null === $this->offer->lastStart => 'unconfigured',
             $starts > $this->offer->lastStart => 'starts_after_cutoff',
-            $ends > self::lastDayOfTerm($starts, FoundingOffer::MONTHS) => 'term_too_long',
-            null !== $this->contracts->findOneBy(['organisation' => $organisation]) => 'repeat_contract',
+            $ends > self::lastDayOfTerm($starts) => 'term_too_long',
+            $this->hasContract($organisation) => 'repeat_contract',
             default => null,
         };
     }
 
-    private static function lastDayOfTerm(DateTimeImmutable $starts, int $months): DateTimeImmutable
+    private function hasContract(Organisation $organisation): bool
     {
-        $month = $starts->modify(Str\format('first day of +%d months', $months));
+        return null !== $this->contracts->findOneBy(['organisation' => $organisation]);
+    }
+
+    private static function lastDayOfTerm(DateTimeImmutable $starts): DateTimeImmutable
+    {
+        $month = $starts->modify(Str\format('first day of +%d months', FoundingOffer::MONTHS));
         $day = (int) $starts->format('j');
 
         return $day > (int) $month->format('t')

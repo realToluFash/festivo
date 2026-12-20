@@ -25,7 +25,6 @@ use App\Repository\SubscriptionRepository;
 use App\Repository\SupportGrantRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
-use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -61,30 +60,19 @@ final readonly class StaffContractController
 
     #[Route('/api/support/organisations/{organisationId}/contract', name: 'support_contract_form', methods: ['GET'])]
     #[SupportStaff(SupportPermission::Billing)]
-    public function form(Request $request, string $organisationId): JsonResponse
+    public function form(string $organisationId): JsonResponse
     {
         $organisation = $this->organisation($organisationId);
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $currency = $subscription->getBillingAccount()->getCurrency();
         $catalogue = $this->catalogue->inForce();
         $price = $catalogue->plan(Plan::Enterprise)->price($currency);
-        $input = Input::query($request, Type\shape([
-            'startsOn' => Type\optional(Type\string()),
-            'endsOn' => Type\optional(Type\string()),
-        ]));
-        $quote = null;
-
-        if (isset($input['startsOn']) || isset($input['endsOn'])) {
-            [$startsOn, $endsOn] = ContractRules::quoteTerm($input['startsOn'] ?? '', $input['endsOn'] ?? '');
-            $quote = $this->contractOffer->quote($organisation, $startsOn, $endsOn, $price);
-        }
 
         return new JsonResponse([
             'organisation' => ['id' => $organisation->getId()->toRfc4122(), 'name' => $organisation->getName()],
             'currency' => $currency,
             'catalogueVersion' => $catalogue->name,
-            'listPrice' => $price?->yearly,
-            'quote' => $quote,
+            'foundingOffer' => $this->contractOffer->forForm($organisation, $price),
             'staff' => $this->staff()->getName(),
         ]);
     }
@@ -101,7 +89,7 @@ final readonly class StaffContractController
             $details = ContractRules::check(Input::body($request, ContractRules::shape()));
 
             try {
-                return $this->contractRecorder->record($organisation, $staff, $details, $sent);
+                return $this->contractRecorder->record($organisation, $staff, $details, $sent, $request->getLocale());
             } catch (InvoiceRefused $refused) {
                 throw new ApiException(ErrorCode::Conflict, $refused->getMessage(), members: ['reason' => $refused->getMessage()]);
             } catch (InvoiceCancelled $cancelled) {

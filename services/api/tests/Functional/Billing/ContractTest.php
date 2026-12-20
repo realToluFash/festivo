@@ -189,60 +189,27 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
-    #[TestWith(['2027-05-16', '2027-05-16', '2028-05-15', 249000, 4000, null])]
-    #[TestWith(['2027-05-16', '2027-05-17', '2028-05-16', 249000, null, 'starts_after_cutoff'])]
-    #[TestWith(['2027-04-15', '2027-04-14', '2028-04-13', 249000, 4000, null])]
-    #[TestWith(['2027-04-15', '2027-04-15', '2027-05-14', 24900, 4000, null])]
-    #[TestWith(['2027-04-15', '2027-04-15', '2028-04-14', 249000, 4000, null])]
-    #[TestWith(['2027-04-15', '2027-04-16', '2028-04-15', 249000, null, 'starts_after_cutoff'])]
-    #[TestWith(['2027-04-15', '2027-04-15', '2027-04-27', null, 4000, null])]
-    #[TestWith(['2027-04-15', '2027-04-15', '2028-05-14', null, null, 'term_too_long'])]
-    #[TestWith(['', '2027-04-15', '2028-04-14', 249000, null, 'unconfigured'])]
-    #[TestWith(['2027-04-15', '2027-01-28', '2027-02-27', 24900, 4000, null])]
-    #[TestWith(['2027-04-15', '2027-01-31', '2027-02-27', null, 4000, null])]
-    #[TestWith(['2027-04-15', '2027-01-31', '2027-02-28', 24900, 4000, null])]
-    #[TestWith(['2028-04-15', '2028-02-29', '2029-02-28', 249000, 4000, null])]
-    #[TestWith(['2028-04-15', '2028-02-29', '2029-03-01', null, null, 'term_too_long'])]
-    public function theProposedTermReceivesItsCatalogueReferenceAndEligibility(
-        string $cutoff,
-        string $starts,
-        string $ends,
-        ?int $standardPrice,
-        ?int $discount,
-        ?string $ineligible,
-    ): void {
-        self::getContainer()->set(FoundingOffer::class, new FoundingOffer($cutoff));
-        $answer = $this->as($this->staff, 'GET', $this->contractFormPath() . '?startsOn=' . $starts . '&endsOn=' . $ends);
-        self::assertSame(200, $this->statusCode(), Json\encode($answer));
-        self::assertSame([
-            'lastStart' => '' === $cutoff ? null : $cutoff,
-            'standardPrice' => $standardPrice,
-            'discountBasisPoints' => $discount,
-            'ineligibleReason' => $ineligible,
-        ], $answer['quote']);
-    }
-
-    #[Test]
-    #[TestWith(['2027-06-15', 19900, 11940])]
-    #[TestWith(['2028-05-15', 199000, 119400])]
-    public function staffCanRecordAFirstGbContractAtTheQuotedFoundingPrice(string $ends, int $base, int $introductory): void
+    #[TestWith(['2027-05-16', '2027-05-16', '2027-06-15', 19900, 11940])]
+    #[TestWith(['2027-05-16', '2027-05-16', '2028-05-15', 199000, 119400])]
+    #[TestWith(['2028-04-15', '2028-02-29', '2029-02-28', 199000, 119400])]
+    public function staffCanRecordAFirstGbContractAtTheFoundingPrice(string $cutoff, string $starts, string $ends, int $base, int $introductory): void
     {
-        self::getContainer()->set(FoundingOffer::class, new FoundingOffer('2027-05-16'));
+        self::getContainer()->set(FoundingOffer::class, new FoundingOffer($cutoff));
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'London Events', 'GB', 'Europe/London');
         $sent = $this->paddle(...self::issued('txn_1', (string) $introductory, 'GBP'));
 
-        $answer = $this->as($this->staff, 'GET', $this->contractFormPath() . '?startsOn=2027-05-16&endsOn=' . $ends);
+        $answer = $this->as($this->staff, 'GET', $this->contractFormPath());
         self::assertSame(200, $this->statusCode(), Json\encode($answer));
         self::assertSame('GBP', $answer['currency']);
         self::assertSame([
-            'lastStart' => '2027-05-16',
-            'standardPrice' => $base,
-            'discountBasisPoints' => 4000,
-            'ineligibleReason' => null,
-        ], $answer['quote']);
+            'lastStart' => $cutoff,
+            'hadContract' => false,
+            'monthlyPrice' => 19900,
+            'annualPrice' => 199000,
+        ], $answer['foundingOffer']);
 
         $this->as($this->staff, 'POST', $this->contractsPath(), $this->form([
-            'startsOn' => '2027-05-16',
+            'startsOn' => $starts,
             'endsOn' => $ends,
             'price' => (string) Math\div($base, 100),
             'discount' => '40',
@@ -254,10 +221,12 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
-    #[TestWith(['', '2027-04-15', '2028-04-14', 'No last start date is set for the founding offer here.'])]
-    #[TestWith(['2027-04-15', '2027-04-16', '2028-04-15', 'The contract starts after the last start date for the founding offer.'])]
-    #[TestWith(['2027-04-15', '2027-04-15', '2028-04-15', 'The contract term is longer than 12 months.'])]
-    public function anIneligibleFoundingDiscountIsRefusedBesideItsReason(string $cutoff, string $starts, string $ends, string $why): void
+    #[TestWith(['', '2027-04-15', '2028-04-14', 'validation.contract_founding_unconfigured', []])]
+    #[TestWith(['2027-04-15', '2027-04-16', '2028-04-15', 'validation.contract_founding_starts_after_cutoff', ['%date%' => '15 April 2027']])]
+    #[TestWith(['2027-04-15', '2027-04-15', '2028-04-15', 'validation.contract_founding_term_too_long', []])]
+    #[TestWith(['2028-04-15', '2028-02-29', '2029-03-01', 'validation.contract_founding_term_too_long', []])]
+    /** @param array<string, string> $parameters */
+    public function anIneligibleFoundingDiscountIsRefusedBesideItsReason(string $cutoff, string $starts, string $ends, string $key, array $parameters): void
     {
         self::getContainer()->set(FoundingOffer::class, new FoundingOffer($cutoff));
         $sent = $this->paddle();
@@ -271,7 +240,7 @@ final class ContractTest extends ApiTestCase
 
         self::assertSame(422, $this->statusCode(), Json\encode($body));
         self::assertSame([
-            'discountReason' => 'The founding offer does not apply, so Founding customer cannot be the reason. ' . $why,
+            'discountReason' => self::service(TranslatorInterface::class)->trans($key, $parameters, locale: 'en'),
         ], $this->violations($body));
         self::assertSame([], $sent->value);
         $this->assertNothingSaved();
@@ -315,18 +284,13 @@ final class ContractTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         self::assertStringContainsString('"amount":"36000"', Json\encode(Iter\last($sent->value)[1] ?? null));
 
-        $repeat = $this->as($this->staff, 'GET', $this->contractFormPath() . '?startsOn=2027-04-10&endsOn=2027-05-09');
-        self::assertSame([
-            'lastStart' => '2027-04-15',
-            'standardPrice' => 24900,
-            'discountBasisPoints' => null,
-            'ineligibleReason' => 'repeat_contract',
-        ], $repeat['quote']);
+        $repeat = $this->as($this->staff, 'GET', $this->contractFormPath());
+        self::assertTrue($repeat['foundingOffer']['hadContract']);
 
         $repeatRefusal = $this->as($this->staff, 'POST', $this->contractsPath(), [...$partial, 'startsOn' => '2027-04-14']);
         self::assertSame(422, $this->statusCode(), Json\encode($repeatRefusal));
         self::assertSame([
-            'discountReason' => 'The founding offer does not apply, so Founding customer cannot be the reason. This organisation has already had an Enterprise contract.',
+            'discountReason' => self::service(TranslatorInterface::class)->trans('validation.contract_founding_repeat_contract', ['%organisation%' => $this->organisation->getName()], locale: 'en'),
         ], $this->violations($repeatRefusal));
         self::mockTime(new DateTimeImmutable('2027-04-16T00:00:00Z'));
         self::assertSame(

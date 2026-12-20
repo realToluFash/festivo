@@ -10092,7 +10092,25 @@
       "starts": "Term starts",
       "ends": "Term ends",
       "price": "Price for the term, in {{currency}}",
-      "priceHelp": "List price: {{price}} a year.",
+      "priceHelp": "The whole-term price before invoice tax.",
+      "founding": {
+        "title": "Founding offer",
+        "noDates": "Enter when the term starts and ends to see the catalogue price and the founding offer.",
+        "applies": "Founding offer applies",
+        "not": "No founding offer",
+        "rule": "A first Enterprise contract of 12 months or less, starting on or before {{date}}.",
+        "record": "Record 40% in Discount, with the reason Founding customer. It comes off the whole-term standard price, once.",
+        "reasons": {
+          "had_contract": "{{organisation}} has had an Enterprise contract.",
+          "too_long": "The term is longer than 12 months.",
+          "after_cutoff": "It starts after {{date}}, the last start date for the founding offer.",
+          "no_cutoff": "No last start date is set for the founding offer here."
+        },
+        "catalogueLabel": "Standard catalogue price",
+        "noCatalogue": "None for this term. Enter the approved whole-term standard price.",
+        "catalogueMonth": "{{price}} for 1 month, before invoice tax.",
+        "catalogueYear": "{{price}} for 12 months, before invoice tax."
+      },
       "discount": "Discount, %",
       "discountHelp": "Above 0 and below 100. Leave it empty for no discount.",
       "discountReason": "Reason for the discount",

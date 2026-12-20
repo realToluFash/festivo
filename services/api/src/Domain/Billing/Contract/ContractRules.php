@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Contract;
 
 use App\Domain\Billing\Contract\Model\ContractDetails;
-use App\Domain\Billing\Pricing\FoundingOffer;
 use App\Enum\ErrorCode;
 use App\Enum\PaymentTerms;
 use App\Http\Exception\ApiException;
@@ -114,37 +113,6 @@ final class ContractRules
             'billingContacts' => Type\vec(Type\string()),
             'reason' => Type\string(),
         ]);
-    }
-
-    /** @return array{DateTimeImmutable, DateTimeImmutable} */
-    public static function quoteTerm(string $starts, string $ends): array
-    {
-        [$startsOn, $endsOn, $violations] = self::term($starts, $ends);
-
-        if ([] !== $violations || null === $startsOn || null === $endsOn) {
-            throw ApiException::validation($violations);
-        }
-
-        return [$startsOn, $endsOn];
-    }
-
-    public static function checkFounding(?string $ineligibleReason, ?int $discount): void
-    {
-        if (null !== $ineligibleReason) {
-            $key = match ($ineligibleReason) {
-                'unconfigured' => 'validation.contract_founding_unconfigured',
-                'starts_after_cutoff' => 'validation.contract_founding_starts_after_cutoff',
-                'term_too_long' => 'validation.contract_founding_term_too_long',
-                'repeat_contract' => 'validation.contract_founding_repeat_contract',
-                default => 'validation.contract_founding_ineligible',
-            };
-
-            throw ApiException::validation([self::violation('discountReason', $key)]);
-        }
-
-        if (FoundingOffer::DISCOUNT_BASIS_POINTS !== $discount) {
-            throw ApiException::validation([self::violation('discountReason', 'validation.contract_founding_discount')]);
-        }
     }
 
     /** @return array{?DateTimeImmutable, ?DateTimeImmutable, list<array{propertyPath: string, message: string, code: string, parameters: array<string, int|string>}>} */

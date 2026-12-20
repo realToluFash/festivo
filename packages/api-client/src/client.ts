@@ -2788,14 +2788,10 @@ export class ApiClient {
   }
 
   /** The staff contract form (sc-613): staff with the billing permission only; anybody else is answered 404. */
-  async staffContractForm(
-    organisationId: string,
-    term?: { startsOn: string; endsOn: string },
-  ): Promise<StaffContractForm> {
-    const query = term == null ? '' : `?${new URLSearchParams(term)}`;
+  async staffContractForm(organisationId: string): Promise<StaffContractForm> {
     return asStaffContractForm(
       await this.get<unknown>(
-        `/api/support/organisations/${encodeURIComponent(organisationId)}/contract${query}`,
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/contract`,
       ),
     );
   }
