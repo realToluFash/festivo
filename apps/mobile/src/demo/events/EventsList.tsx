@@ -102,7 +102,6 @@ import { openEvent } from './openEvent.ts';
 import {
   OfflineBandMeasure,
   OfflineBandOverlay,
-  OfflineSearchMessageLayout,
   useOfflineRowsAnchor,
   useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
@@ -593,20 +592,15 @@ export function ListFrame({
       ) : (
         <>
           <View collapsable={false} style={styles.blocks}>
-            <OfflineSearchMessageLayout.Provider value={anchor.onMessageLayout}>
-              {children}
-            </OfflineSearchMessageLayout.Provider>
+            {children}
           </View>
-          <View collapsable={false} onLayout={anchor.onRowsLayout}>
-            {rows}
-          </View>
+          <View collapsable={false}>{rows}</View>
         </>
       )}
     </OfflineBandMeasure.Provider>
   );
   const scroll = {
     maintainVisibleContentPosition: reaching ? anchor.maintainVisibleContentPosition : undefined,
-    contentOffset: reaching ? anchor.contentOffset : undefined,
     onContentSizeChange: reaching ? anchor.onContentSizeChange : undefined,
     onScroll: reaching ? anchor.onScroll : undefined,
     scrollEventThrottle: 16,
