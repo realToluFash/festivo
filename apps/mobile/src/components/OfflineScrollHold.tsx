@@ -68,16 +68,24 @@ const overlayStyles = StyleSheet.create({
 
 const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
 
-export function useOfflineRowsAnchor(inset: number) {
+export function useOfflineRowsAnchor(inset: number, bandExpected: boolean) {
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
   const [previousInset, setPreviousInset] = useState(inset);
   const [heldHeight, setHeldHeight] = useState<number>();
+  const [canClamp, setCanClamp] = useState(false);
+  const position = useRef({ onlineRowsTop: 0, rowsTop: 0, remaining: Infinity });
+  const android = Platform.OS === 'android';
+
+  const updateClamp = () => {
+    const { onlineRowsTop, rowsTop, remaining } = position.current;
+    setCanClamp(remaining < Math.max(inset, rowsTop - onlineRowsTop));
+  };
 
   if (previousInset !== inset) {
     setPreviousInset(inset);
-    // Holding the old height delays Android's native recovery by a frame (sc-188919).
-    if (Platform.OS !== 'android' && scrolled && previousInset > inset) setHeldHeight(height);
+    // Android clamps a shrinking scroll range before applying the native anchor delta.
+    if (scrolled && previousInset > inset && (!android || canClamp)) setHeldHeight(height);
     else setHeldHeight(undefined);
   }
 
@@ -91,8 +99,23 @@ export function useOfflineRowsAnchor(inset: number) {
     maintainVisibleContentPosition: scrolled ? OFFLINE_ROWS_ANCHOR : undefined,
     minHeight: heldHeight,
     onContentSizeChange: (_width: number, nextHeight: number) => setHeight(nextHeight),
-    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) =>
-      setScrolled(event.nativeEvent.contentOffset.y > 0),
+    onRowsLayout: android
+      ? ({ nativeEvent }: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
+          const y = nativeEvent.layout.y;
+          position.current.rowsTop = y;
+          if (!bandExpected) position.current.onlineRowsTop = y;
+          updateClamp();
+        }
+      : undefined,
+    onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+      setScrolled(contentOffset.y > 0);
+      if (android) {
+        position.current.remaining =
+          contentSize.height - layoutMeasurement.height - contentOffset.y;
+        updateClamp();
+      }
+    },
   };
 }
 

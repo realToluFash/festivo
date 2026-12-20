@@ -573,8 +573,8 @@ export function ListFrame({
         : null;
   const offlineBand = useOfflineBand(stale, true);
   const scrollInset = useOfflineScrollInset(reaching && offlineBand.drawn);
-  const anchor = useOfflineRowsAnchor(scrollInset.inset);
   const bandExpected = stale != null;
+  const anchor = useOfflineRowsAnchor(scrollInset.inset, bandExpected);
   const bandDrawn = reaching ? scrollInset.inset > 0 : offlineBand.drawn;
   const bandLayout = useMemo(
     () => ({ expected: bandExpected, drawn: bandDrawn }),
@@ -594,7 +594,9 @@ export function ListFrame({
           <View collapsable={false} style={styles.blocks}>
             {children}
           </View>
-          <View collapsable={false}>{rows}</View>
+          <View collapsable={false} onLayout={reaching ? anchor.onRowsLayout : undefined}>
+            {rows}
+          </View>
         </>
       )}
     </OfflineBandMeasure.Provider>
