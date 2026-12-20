@@ -1,0 +1,107 @@
+# sc-147449 (qa1, PR #7884): with a pending plan, Review lands on the card; the Assistant button afterwards does not jump to it; after a later question, Review still lands on the card. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 40000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd:
+    timeout: 3000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 40%
+    duration: 700
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: seat.review
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 15000
+- takeScreenshot: ${SHOT}-review1
+- scrollUntilVisible:
+    element:
+      id: assistant.close
+    direction: UP
+    timeout: 20000
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: assistant.button
+    direction: UP
+    timeout: 15000
+- tapOn:
+    id: assistant.button
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 15000
+- takeScreenshot: ${SHOT}-button-open
+- scrollUntilVisible:
+    element:
+      id: assistant.input
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: 'How many tables are there?'
+- tapOn:
+    id: assistant.ask
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      text: '.*Scripted reply.*'
+    timeout: 30000
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /keys?to=on
+- assertVisible:
+    text: '.*Scripted reply.*'
+- takeScreenshot: ${SHOT}-later-turn
+- scrollUntilVisible:
+    element:
+      id: assistant.close
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 15000
+- takeScreenshot: ${SHOT}-bar2
+- tapOn:
+    id: seat.review
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 15000
+- takeScreenshot: ${SHOT}-review2
