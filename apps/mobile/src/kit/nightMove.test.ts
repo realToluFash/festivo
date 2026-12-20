@@ -76,6 +76,9 @@ const dance = (marks = {}) => item('dance', 'First dance', '2030-11-15T20:25', 1
 const cake = (marks = {}) => item('cake', 'Cake cutting', '2030-11-15T20:40', 20, marks);
 const toast = (marks = {}) => item('toast', 'Toasts', '2030-11-15T21:00', 10, marks);
 
+/** While Speeches runs, inside its length. */
+const NOW = at('2030-11-15T19:50');
+
 const night = () =>
   schedule([speeches({ startedAt: '2030-11-15T19:46' }), dance(), cake({ version: 3 }), toast()]);
 
@@ -124,6 +127,7 @@ describe('Move on a chosen Later item', () => {
         title: '',
         track: [],
         seen: '',
+        now: NOW,
       }),
     ).toMatchObject({ kind: 'places' });
     const step = moveStepOf(night(), {
@@ -135,6 +139,7 @@ describe('Move on a chosen Later item', () => {
       title: '',
       track: [],
       seen: '',
+      now: NOW,
     });
 
     expect(step).toEqual({
@@ -167,6 +172,7 @@ describe('Move on a chosen Later item', () => {
       title: '',
       track: [],
       seen: '',
+      now: NOW,
     });
 
     expect(step?.kind === 'changes' && step.collisions.map((one) => one.fixed.id)).toEqual([
@@ -184,6 +190,7 @@ describe('Move on a chosen Later item', () => {
       title: '',
       track: [],
       seen: '',
+      now: NOW,
     };
 
     expect(moveStepOf(night(), chosen)).toMatchObject({ kind: 'changes' });
@@ -217,6 +224,7 @@ describe('Move on a chosen Later item', () => {
       title: '',
       track: [],
       seen: '',
+      now: NOW,
     };
     const noneLeft = schedule([
       speeches({ startedAt: '2030-11-15T19:46' }),
@@ -242,7 +250,7 @@ describe('Move on a chosen Later item', () => {
     const after = { kind: 'after', id: 'dance', title: 'First dance' } as const;
 
     expect(nightMovePlaces(tied.items, 'cue', true)).toContainEqual(after);
-    expect(moveStepOf(tied, moveOpened(tied.items, 'cue', after))).toMatchObject({
+    expect(moveStepOf(tied, moveOpened(tied.items, 'cue', after, NOW))).toMatchObject({
       kind: 'changes',
       changes: [],
     });
@@ -274,6 +282,7 @@ describe('Move on a chosen Later item', () => {
       title: '',
       track: [],
       seen: '',
+      now: NOW,
     });
 
     expect(step).toMatchObject({ kind: 'outside', outside: [{ id: 'rolls' }] });
@@ -319,6 +328,7 @@ describe('what a refused move shows', () => {
         title: '',
         track: [],
         seen: '',
+        now: NOW,
       }),
     ).toMatchObject({
       kind: 'changes',
@@ -350,11 +360,17 @@ describe('what a refused move shows', () => {
         title: '',
         track: [],
         seen: '',
+        now: NOW,
       }),
     ).toMatchObject({ kind: 'outside', outside: refusal.outside });
     expect(
       moveStepOf(night(), {
-        ...moveOpened(night().items, 'cake', { kind: 'after', id: 'speeches', title: 'Speeches' }),
+        ...moveOpened(
+          night().items,
+          'cake',
+          { kind: 'after', id: 'speeches', title: 'Speeches' },
+          NOW,
+        ),
         refused: [],
       }),
     ).toMatchObject({ kind: 'changes' });
@@ -367,7 +383,12 @@ describe('what a refused move shows', () => {
     expect(moveRefusalOf(new Error('offline'), night())).toEqual({ kind: 'offline' });
     expect(
       moveStepOf(night(), {
-        ...moveOpened(night().items, 'cake', { kind: 'after', id: 'speeches', title: 'Speeches' }),
+        ...moveOpened(
+          night().items,
+          'cake',
+          { kind: 'after', id: 'speeches', title: 'Speeches' },
+          NOW,
+        ),
         offline: true,
       }),
     ).toMatchObject({ kind: 'changes', offline: true });
@@ -429,7 +450,7 @@ describe('the chosen panel while Move is open (sc-3894)', () => {
     const now = at('2030-11-15T20:30');
     const [track] = nightTracks(shown, now);
     const view = nightView(track!, now, 'Europe/London');
-    const moving = open ? moveOpened(night().items, 'cake', null) : null;
+    const moving = open ? moveOpened(night().items, 'cake', null, NOW) : null;
 
     return nightChosenRow(view, shown, 'cake', moving)?.item.id ?? null;
   };
@@ -451,7 +472,7 @@ describe('the chosen panel while Move is open (sc-3894)', () => {
     const view = nightView(track!, now, 'Europe/London');
 
     expect(
-      nightChosenRow(view, shown, 'cake', moveOpened(night().items, 'cake', null))?.item.id,
+      nightChosenRow(view, shown, 'cake', moveOpened(night().items, 'cake', null, NOW))?.item.id,
     ).toBe('cake');
   });
 
@@ -473,7 +494,7 @@ describe('Move on an item deleted under it (sc-3894, #154583)', () => {
 
   it('says so on its own title, and leaves to the item that followed it in Later', () => {
     const left = night().items.filter((one) => one.id !== 'cake');
-    const step = moveStepOf(schedule(left), moveOpened(night().items, 'cake', null));
+    const step = moveStepOf(schedule(left), moveOpened(night().items, 'cake', null, NOW));
 
     expect(step).toEqual({ kind: 'deleted', title: 'Cake cutting', back: 'toast' });
     expect(nightMoveShown(step!)).toBe('deleted');
@@ -482,7 +503,7 @@ describe('Move on an item deleted under it (sc-3894, #154583)', () => {
 
   it('leaves to Later’s heading when the item beside it has no row in Later', () => {
     const left = night().items.filter((one) => one.id !== 'cake' && one.id !== 'toast');
-    const step = moveStepOf(schedule(left), moveOpened(night().items, 'cake', null));
+    const step = moveStepOf(schedule(left), moveOpened(night().items, 'cake', null, NOW));
 
     expect(step).toMatchObject({ kind: 'deleted', back: 'dance' });
     expect(goneLandsOn(laterOf(left), 'dance')).toBeNull();

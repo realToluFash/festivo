@@ -18,6 +18,7 @@ import {
   nightTracks,
   nightView,
   roleHolds,
+  scheduleNow,
   seenAgain,
   serverClock,
   timeSlot,
@@ -405,7 +406,7 @@ function Shown({
   const moveUpdate =
     moveShown == null || moving == null || moving.id !== chosen
       ? moving
-      : moveUpdated(moveShown, moving);
+      : moveUpdated(moveShown, moving, scheduleNow(moveShown));
 
   if (moveUpdate !== moving) setMoving(moveUpdate);
   const moveStep =
@@ -519,7 +520,7 @@ function Shown({
         const stale = (now: Schedule) => {
           night.took(now);
           settle({
-            ...seenAgain(now.items, was),
+            ...seenAgain(now.items, was, scheduleNow(now)),
             stale: true,
             refused: null,
             offline: false,
@@ -575,10 +576,12 @@ function Shown({
     step: moveStep,
     busy: moveBusy,
     onOpen: () => {
-      if (chosen != null && shown != null) setMoving(moveOpened(shown.items, chosen, null));
+      if (chosen != null && shown != null)
+        setMoving(moveOpened(shown.items, chosen, null, scheduleNow(shown)));
     },
     onPlace: (place) => {
-      if (chosen != null && shown != null) setMoving(moveOpened(shown.items, chosen, place));
+      if (chosen != null && shown != null)
+        setMoving(moveOpened(shown.items, chosen, place, scheduleNow(shown)));
     },
     onMove: applyMove,
     onLeave: () => (inLater ? setMoving(null) : close()),

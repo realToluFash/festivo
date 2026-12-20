@@ -1,4 +1,5 @@
 import { eventDayOf, trackKeyOf, wallOfZoned } from './runOfShow.ts';
+import { serverClock } from './serverClock.ts';
 
 /** One schedule item as the run view reads it: every time RFC 3339 in the event zone's offset, as the API writes it, so a length is added to real time across a change of clocks. */
 export interface RunTimesItem {
@@ -62,6 +63,11 @@ export function zonedAt(moment: Date, timeZone: string): string {
   const zone = `${sign}${pad2(Math.floor(Math.abs(offset) / 60))}:${pad2(Math.abs(offset) % 60)}`;
 
   return `${new Date(wall).toISOString().slice(0, 16)}:00${zone}`;
+}
+
+/** The corrected clock in the schedule's zone: what an open Move is judged at (sc-3894). */
+export function scheduleNow(schedule: { timeZone: string }): string {
+  return zonedAt(serverClock.now(), schedule.timeZone);
 }
 
 function minutesOf(rfc3339: string): number {

@@ -182,15 +182,16 @@ export function movedTrack(
   return moveTrack(withChanges([...rest.slice(0, to), moved, ...rest.slice(to)], changes), id);
 }
 
-/** The fixed-time collisions the move brings or makes longer, by fixed item and overrun: one no longer than the track already has is left to the run view, whichever item now runs into it. */
+/** The fixed-time collisions the move brings or makes longer at `now`, by fixed item and overrun: one no longer than the track already has is left to the run view, whichever item now runs into it. */
 export function moveCollisions(
   schedule: Schedule,
   id: string,
   place: MovePlace,
   changes: readonly MoveChange[],
+  now: string,
 ): RunCollision<ScheduleItem & { planned: string }>[] {
   const collisionsOf = (track: readonly ScheduleItem[]) =>
-    runTrack(track.map(runItemOf), schedule.earliest, schedule.timeZone).collisions;
+    runTrack(track.map(runItemOf), now, schedule.timeZone).collisions;
   const already = collisionsOf(moveTrack(schedule.items, id));
 
   return collisionsOf(movedTrack(schedule.items, id, place, changes)).filter(
@@ -248,6 +249,8 @@ export interface MoveOpen {
   refused: MoveChange[] | null;
   offline: boolean;
   seen: string;
+  /** The clock reading the preview is judged at, taken when the place was chosen or the schedule last refreshed it, so the warning holds while it is read. */
+  now: string;
 }
 
 export type MoveStep =
@@ -267,6 +270,7 @@ export function moveOpened(
   items: readonly ScheduleItem[],
   id: string,
   place: MovePlace | null,
+  now: string,
 ): MoveOpen {
   return {
     id,
@@ -277,6 +281,7 @@ export function moveOpened(
     refused: null,
     offline: false,
     seen: moveSeen(items, id),
+    now,
   };
 }
 
@@ -292,21 +297,26 @@ export function refusedChanges(
   }));
 }
 
-export function moveUpdated(schedule: Schedule, moving: MoveOpen): MoveOpen | null {
+export function moveUpdated(schedule: Schedule, moving: MoveOpen, now: string): MoveOpen | null {
   const seen = moveSeen(schedule.items, moving.id);
 
   if (moving.seen !== seen)
-    return { ...seenAgain(schedule.items, moving), seen, stale: true, offline: false };
+    return { ...seenAgain(schedule.items, moving, now), seen, stale: true, offline: false };
 
   return moveStepOf(schedule, moving) == null ? null : moving;
 }
 
-export function seenAgain(items: readonly ScheduleItem[], moving: MoveOpen): MoveOpen {
+export function seenAgain(items: readonly ScheduleItem[], moving: MoveOpen, now: string): MoveOpen {
   const item = items.find((one) => one.id === moving.id);
 
   return item == null
-    ? moving
-    : { ...moving, title: item.title, track: moveTrack(items, item.id).map((one) => one.id) };
+    ? { ...moving, now }
+    : {
+        ...moving,
+        title: item.title,
+        track: moveTrack(items, item.id).map((one) => one.id),
+        now,
+      };
 }
 
 function backOf(items: readonly ScheduleItem[], moving: MoveOpen): string | null {
@@ -346,7 +356,7 @@ export function moveStepOf(schedule: Schedule, moving: MoveOpen): MoveStep | nul
         kind: 'changes',
         place,
         changes,
-        collisions: moveCollisions(schedule, item.id, place, changes),
+        collisions: moveCollisions(schedule, item.id, place, changes, moving.now),
         stale: moving.stale,
         offline: moving.offline,
       };
