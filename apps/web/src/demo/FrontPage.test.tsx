@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
-import { FRONT_WORDS } from './frontPage.ts';
+import { frontWords } from './frontPage.ts';
 import { OFFER, foundingLineShows, lastStartDate } from './pricing.ts';
 
+const LANGS = ['en', 'es', 'fr', 'pt'] as const;
 const tested = config();
 const windowHeight = window.innerHeight;
 
@@ -28,7 +29,7 @@ afterEach(() => {
   __setConfig(tested);
 });
 
-async function open(state: string, headline = FRONT_WORDS.en.headline) {
+async function open(state: string, headline = frontWords('en').headline) {
   render(
     <RouterProvider
       router={createMemoryRouter(routes, {
@@ -53,8 +54,8 @@ describe('the front page (sc-166422)', () => {
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent)).toEqual([
-      ...FRONT_WORDS.en.supports.map((one) => one.heading),
-      FRONT_WORDS.en.secondHeading,
+      ...frontWords('en').supports.map((one) => one.heading),
+      frontWords('en').secondHeading,
     ]);
     expect(document.title).toBe('Soirely');
   });
@@ -74,7 +75,7 @@ describe('the front page (sc-166422)', () => {
   });
 
   it('moves the ask up at a desk’s width where the supports do not fit (#166522)', async () => {
-    await open('no-room', FRONT_WORDS.fr.headline);
+    await open('no-room', frontWords('fr').headline);
 
     expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
   });
@@ -190,19 +191,20 @@ describe('the front page (sc-166422)', () => {
     await open('en&browser=en-US');
 
     expect(screen.getByText(/Founding offer/u).textContent).toBe(
-      FRONT_WORDS.en.founding(lastStartDate('en-US')),
+      frontWords('en').founding(lastStartDate('en-US')),
     );
     expect(screen.getByText(/Founding offer/u).textContent).toContain('April 15, 2027');
     cleanup();
 
-    await open('fr', FRONT_WORDS.fr.headline);
-    expect(screen.getByText(/Offre fondateurs/u).textContent).toContain('15 avril 2027');
+    await open('fr', frontWords('fr').headline);
+    expect(screen.getByText(frontWords('fr').founding(lastStartDate('fr-FR')))).toBeTruthy();
+    expect(lastStartDate('fr-FR')).toBe('15 avril 2027');
     expect(foundingLineShows(OFFER.endsBefore - 1)).toBe(true);
     expect(foundingLineShows(OFFER.endsBefore)).toBe(false);
   });
 
   it('opens on Automatic, in the browser’s language, and comes back to it from a chosen one', async () => {
-    await open('fr', FRONT_WORDS.fr.headline);
+    await open('fr', frontWords('fr').headline);
     const pill = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Langue' });
 
     expect(pill.value).toBe('');
@@ -212,12 +214,12 @@ describe('the front page (sc-166422)', () => {
     ]);
 
     fireEvent.change(pill, { target: { value: 'en' } });
-    expect(screen.getByRole('heading', { level: 1, name: FRONT_WORDS.en.headline })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: frontWords('en').headline })).toBeTruthy();
 
     fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
       target: { value: '' },
     });
-    expect(screen.getByRole('heading', { level: 1, name: FRONT_WORDS.fr.headline })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: frontWords('fr').headline })).toBeTruthy();
   });
 
   it('switches its words through the language pill', async () => {
@@ -227,24 +229,27 @@ describe('the front page (sc-166422)', () => {
       target: { value: 'pt' },
     });
 
-    expect(screen.getByRole('heading', { level: 1, name: FRONT_WORDS.pt.headline })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: frontWords('pt').headline })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Começar' })).toBeTruthy();
   });
 
   it('says nothing the AC rules out, in any language', () => {
     const said = JSON.stringify(
-      Object.values(FRONT_WORDS).map((w) => ({ ...w, founding: w.founding('15 April 2027') })),
+      LANGS.map((lang) => frontWords(lang)).map((w) => ({
+        ...w,
+        founding: w.founding('15 April 2027'),
+      })),
     );
 
     expect(said).not.toMatch(/!/u);
     expect(said).not.toMatch(
       /\bUK\b|United Kingdom|Nigeria|£|€|\$|%|\btrial|\bessai|\bprueba|\bteste\b|couple|venue|corporate|\bAI\b|assistant|trusted/iu,
     );
-    for (const w of Object.values(FRONT_WORDS))
+    for (const w of LANGS.map((lang) => frontWords(lang)))
       expect(w.headline.split(/\s+/u).length, w.headline).toBeLessThanOrEqual(12);
-    expect(FRONT_WORDS.en.headline.split(/\s+/u).length).toBeLessThanOrEqual(8);
+    expect(frontWords('en').headline.split(/\s+/u).length).toBeLessThanOrEqual(8);
     expect(said).not.toMatch(/first|premiers|primeros|primeiros|\btap|\bclick|two presses/iu);
-    expect(JSON.stringify(FRONT_WORDS.en).match(/press/gu)).toHaveLength(1);
-    expect(FRONT_WORDS.en.line.split(/(?<=\.)\s/u)).toHaveLength(2);
+    expect(JSON.stringify(frontWords('en')).match(/press/gu)).toHaveLength(1);
+    expect(frontWords('en').line.split(/(?<=\.)\s/u)).toHaveLength(2);
   });
 });
