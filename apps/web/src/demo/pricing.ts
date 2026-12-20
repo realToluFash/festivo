@@ -405,6 +405,7 @@ export interface PricingState {
   missing?: readonly Period[];
   unreleased?: boolean;
   picker?: boolean;
+  offerLoaded?: boolean;
 }
 
 export const PRICING_STATES: readonly PricingState[] = [
@@ -502,6 +503,13 @@ export const PRICING_STATES: readonly PricingState[] = [
   },
   { key: 'loading', name: 'Loading, the Country picker usable', browser: 'en-GB', load: 'loading' },
   { key: 'failed', name: 'The plans did not load', browser: 'en-GB', load: 'failed' },
+  {
+    key: 'failed-offer',
+    name: 'en-GB, the plans did not load but the offer did (prices 429): Enterprise’s offer terms and Talk to us under the alert, no amounts',
+    browser: 'en-GB',
+    load: 'failed',
+    offerLoaded: true,
+  },
   { key: 'picker', name: 'The Country picker open', browser: 'en-GB', picker: true },
 ];
 

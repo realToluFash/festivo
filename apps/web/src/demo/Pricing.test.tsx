@@ -408,6 +408,27 @@ describe('Pricing (sc-131639)', () => {
     );
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   });
+
+  it('keeps Enterprise’s offer terms and Talk to us under the alert when only the prices failed (sc-197107, lead #197752)', async () => {
+    await open('/demo/pricing?state=failed-offer');
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe('The plans did not load. Reload the page to try again.');
+    expect(screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent)).toEqual([
+      'Enterprise',
+    ]);
+    const card = screen.getByRole('region', { name: 'Enterprise' });
+    expect(alert.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(lines('Enterprise')).toEqual([
+      'Introductory offer',
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 15 April 2027.',
+      'support@soirely.com',
+    ]);
+    expect(card.textContent).not.toMatch(/%|£|Sold by contract/u);
+    expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      `${SUBJECT}Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20Kingdom`,
+    );
+  });
 });
 
 describe('The front page’s header with Pricing (sc-131639)', () => {

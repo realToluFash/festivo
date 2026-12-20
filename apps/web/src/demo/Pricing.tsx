@@ -162,11 +162,26 @@ function Plans({
   const load = state.load ?? 'loaded';
 
   if (load === 'failed') {
+    const offer =
+      state.offerLoaded === true &&
+      offerShows(
+        country,
+        state.today ?? SAMPLE_TODAY,
+        state.unreleased === true ? null : OFFER.release,
+      );
+
     return (
-      <div className="pr-failed" role="alert">
-        <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
-        <p>{w.failed}</p>
-      </div>
+      <>
+        <div className="pr-failed" role="alert">
+          <Glyph name="alert" size={20} weight={2.2} className="pr-failed-mark" />
+          <p>{w.failed}</p>
+        </div>
+        {offer && (
+          <div className="pr-plans pr-four-plans">
+            <OfferWithoutPrices lang={lang} dateLocale={dateLocale} country={country} />
+          </div>
+        )}
+      </>
     );
   }
 
@@ -380,6 +395,41 @@ function Plan({
           </div>
         ))}
       </dl>
+    </section>
+  );
+}
+
+/** Enterprise when the prices failed and the offer's own request did not (lead #197752): only what the offer answers, its terms and Talk to us. */
+function OfferWithoutPrices({
+  lang,
+  dateLocale,
+  country,
+}: {
+  lang: PricingLang;
+  dateLocale: string;
+  country: string;
+}) {
+  const t = i18next.getFixedT(lang);
+  const w = PRICING_WORDS[lang];
+  const id = useId();
+
+  return (
+    <section className="pr-plan pr-plan-enterprise" aria-labelledby={id}>
+      <h2 id={id} className="pr-plan-name">
+        {NAMED_PLANS.enterprise ?? t('plan.name.enterprise')}
+      </h2>
+      <EnterpriseOfferBlock
+        heading={w.offerTitle}
+        price={null}
+        terms={<Written text={w.offerTerm(AMOUNT)} amount={lastStartDate(dateLocale)} />}
+        after={null}
+      />
+      <div className="pr-talk">
+        <a className="button pr-go" href={talkHref(true, lang, country)}>
+          {t(`${COMPARE}.talk`)}
+        </a>
+        <p className="pr-support">{SUPPORT}</p>
+      </div>
     </section>
   );
 }
