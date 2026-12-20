@@ -233,8 +233,8 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
   const root = createRoot(document.createElement('div'));
   const capture = vi.fn<(anchor: ReturnType<typeof useOfflineRowsAnchor>) => void>();
 
-  function Rows({ inset, expected }: { inset: number; expected: boolean }) {
-    const anchor = useOfflineRowsAnchor(inset, expected);
+  function Rows({ inset }: { inset: number }) {
+    const anchor = useOfflineRowsAnchor(inset);
     useEffect(() => {
       capture(anchor);
     }, [anchor]);
@@ -242,8 +242,7 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
   }
 
   const anchor = () => capture.mock.lastCall![0];
-  const render = (inset: number, expected = inset > 0) =>
-    act(() => root.render(createElement(Rows, { inset, expected })));
+  const render = (inset: number) => act(() => root.render(createElement(Rows, { inset })));
   const scroll = (y: number, height: number) =>
     act(() => {
       const event = {
@@ -272,17 +271,15 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
     await rowsAt(200);
     await scroll(150, 1117);
 
-    for (const [inset, search, remaining, holdsFloor] of [
-      [57, 26, 150, false],
-      [57, 26, 0, true],
-      [57, 26, 70, true],
-      [191, 52, 220, true],
-      [57, 26, 150, false],
+    for (const [inset, search, remaining] of [
+      [57, 26, 150],
+      [57, 26, 0],
+      [57, 26, 70],
+      [191, 52, 220],
+      [57, 26, 150],
     ] as const) {
       const added = inset + search;
       const height = 1117 + added;
-      await render(0, true);
-      await rowsAt(200 + search);
       await render(inset);
       await rowsAt(200 + added);
       await scroll(height - 600 - remaining, height);
@@ -292,7 +289,7 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       await act(() => anchor().onContentSizeChange(402, height));
 
       await render(0);
-      expect(anchor().minHeight).toBe(os === 'ios' || holdsFloor ? height : undefined);
+      expect(anchor().minHeight).toBe(height);
       expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
       expect(anchor()).not.toHaveProperty('contentOffset');
       const offlineOffset = height - 600 - remaining;
@@ -303,12 +300,14 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
       }
       if (!anchorScrollsFirst) await rowsAt(200);
       await runFrame();
-      if (os === 'android' && holdsFloor) {
+      if (os === 'android') {
         expect(anchor().minHeight).toBe(height);
         if (anchorScrollsFirst) await rowsAt(200);
         else {
-          await scroll(offlineOffset, height);
-          expect(anchor().minHeight).toBe(height);
+          if (remaining < added) {
+            await scroll(offlineOffset, height);
+            expect(anchor().minHeight).toBe(height);
+          }
           await scroll(offlineOffset - added, height);
         }
       }
@@ -316,6 +315,18 @@ it.each(['ios', 'android'] as const)('keeps the Events anchor active on %s', asy
     }
 
     if (os === 'android') {
+      await act(() => anchor().onContentSizeChange(402, 1117));
+      await render(57);
+      await rowsAt(283);
+      // The scroll event can carry the grown content with the offset from before native anchoring.
+      await scroll(517, 1200);
+      await render(0);
+      expect(anchor().minHeight).toBe(1200);
+      await rowsAt(200);
+      expect(anchor().minHeight).toBe(1200);
+      await scroll(517, 1200);
+      expect(anchor().minHeight).toBeUndefined();
+
       await render(57);
       await rowsAt(283);
       await scroll(120, 730);
