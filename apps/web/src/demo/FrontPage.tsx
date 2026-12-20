@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Brand } from '../components/Brand.tsx';
 import { usePageTitle } from '../pageTitle.ts';
 import { FrontPageContent } from '../routes/public/FrontPageContent.tsx';
-import { FRONT_WORDS, type FrontState, frontStateOf } from './frontPage.ts';
+import { type FrontState, frontStateOf, frontWords } from './frontPage.ts';
 import {
   PRICING_PATH,
   type PricingLang,
@@ -27,7 +27,7 @@ export function FrontPage() {
 function FrontPageBoard({ state, browser }: { state: FrontState; browser: string }) {
   const [chosen, setChosen] = useState<PricingLang | null>(null);
   const lang = chosen ?? pageLangOf(browser);
-  const w = FRONT_WORDS[lang];
+  const w = frontWords(lang);
   usePageTitle('Soirely');
 
   const founding = foundingLineShows(state.today)
@@ -35,7 +35,7 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
     : null;
 
   return (
-    <div className={lang === 'en' ? 'front' : 'front fp-working-copy'} lang={lang}>
+    <div className="front" lang={lang}>
       <header className="front-header">
         <Brand />
         <label className="button language-pill">
@@ -92,12 +92,11 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
       </footer>
       <div className="fp-demo-only">
         <p>
-          Demo only. The English is sc-166422’s Words section, word for word. Spanish, French and
-          Portuguese are the demo’s own, outlined dashed, until l10n’s translation ticket. The
-          language pill is drawn here so each state can hold its own language; the product keeps the
-          header’s LanguagePicker pill as it is, Automatic first. Automatic follows the sample
-          browser ({browser}), and the founding date is written as Pricing writes it for that
-          browser.
+          Demo only. Every word comes from the production catalogue, the keys the front page (/)
+          reads, in each language as it stands. The language pill is drawn here so each state can
+          hold its own language; the product keeps the header’s LanguagePicker pill as it is,
+          Automatic first. Automatic follows the sample browser ({browser}), and the founding date
+          is written as Pricing writes it for that browser.
         </p>
         <Link className="link-button" to="/demo">
           All states in the demo
