@@ -780,6 +780,80 @@ describe('Pricing (sc-131639)', () => {
     expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
   });
 
+  it('shows only the confirmed Enterprise offer and contact when prices are rate-limited', async () => {
+    let answerOffer: (response: Response) => void = () => undefined;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = new URL(String(input), 'http://api.test');
+      if (url.pathname === '/api/pricing/offer') {
+        return new Promise<Response>((resolve, reject) => {
+          answerOffer = resolve;
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        });
+      }
+
+      return Promise.resolve(new Response(null, { status: 429 }));
+    });
+    open(['en-GB']);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('The plans did not load. Reload the page to try again.');
+    expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
+
+    await act(() => {
+      answerOffer(Response.json({ offer: pricing('GB').offer }));
+    });
+
+    const enterprise = screen.getByRole('region', { name: 'Enterprise' });
+    expect(
+      alert.compareDocumentPosition(enterprise) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['Enterprise']);
+    expect(within(enterprise).getByText('Introductory offer')).toBeDefined();
+    expect(enterprise.textContent).toContain(
+      'For an organisation’s first Enterprise contract, of up to 12 months, that starts on or before 16 May 2027.',
+    );
+    expect(enterprise.textContent).not.toMatch(/%|£|After|Sold by contract|Prices include/u);
+    expect(enterprise.querySelector('dl')).toBeNull();
+    expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20introductory%20offer%2C%20United%20Kingdom',
+    );
+
+    function chooseCountry(name: string) {
+      const field = screen.getByRole('combobox', { name: 'Country' });
+      fireEvent.click(field);
+      fireEvent.change(field, { target: { value: name } });
+      fireEvent.click(screen.getByRole('option', { name }));
+    }
+
+    chooseCountry('France');
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Talk to us' })).toBeNull();
+    await act(() => {
+      answerOffer(Response.json({ offer: pricing('FR').offer }));
+    });
+
+    expect(screen.getByRole('alert').textContent).toBe(alert.textContent);
+    const franceEnterprise = screen.getByRole('region', { name: 'Enterprise' });
+    expect(within(franceEnterprise).getByText('Introductory offer')).toBeDefined();
+    expect(
+      within(franceEnterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href'),
+    ).toBe(
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20introductory%20offer%2C%20France',
+    );
+
+    chooseCountry('Iraq');
+    await screen.findByRole('alert');
+    await act(() => {
+      answerOffer(Response.json({ offer: null }));
+    });
+    expect(screen.getByRole('alert')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Talk to us' })).toBeNull();
+  });
+
   it.each([
     [
       { month: 23880, year: null },
