@@ -19,7 +19,7 @@ describe('the phone Messages list’s top (sc-141291)', () => {
 
   it('is the scrolling list’s own padding, so it scrolls away with the title', () => {
     expect(messages).toMatch(
-      /contentContainerStyle=\{\[\s*styles\.phoneList,[\s\S]{0,140}?\]\}\s*>\s*\{listColumn\}/,
+      /contentContainerStyle=\{\[\s*styles\.phoneList,[\s\S]{0,140}?\]\}[^<>]*>\s*\{listColumn\}/,
     );
   });
 
