@@ -11,6 +11,7 @@ import { dateLocale, useShownLanguage } from '../../i18n/index.ts';
 import { usePageTitle } from '../../pageTitle.ts';
 
 import { FrontPageContent } from './FrontPageContent.tsx';
+import { frontPageWords } from './frontPageWords.ts';
 import {
   PRICES_WAIT_MS,
   browserPricingCountry,
@@ -68,23 +69,7 @@ export function Home() {
             ? null
             : t('frontPage.founding', { date: lastStartWords(activeOffer.lastStart, dateLocale()) })
         }
-        words={{
-          headline: t('frontPage.headline'),
-          line: t('frontPage.line'),
-          supports: [
-            { heading: t('frontPage.answersHeading'), proof: t('frontPage.answersProof') },
-            { heading: t('frontPage.seatingHeading'), proof: t('frontPage.seatingProof') },
-            { heading: t('frontPage.doorHeading'), proof: t('frontPage.doorProof') },
-          ],
-          getStarted: t('public.getStarted'),
-          pricing: t('public.pricing'),
-          secondHeading: t('frontPage.secondHeading'),
-          secondOrder: [
-            t('frontPage.budget'),
-            t('frontPage.returningClient'),
-            t('frontPage.languages'),
-          ],
-        }}
+        words={frontPageWords(t)}
       />
       <footer className="front-footer">
         <Link className="link-button link-button-quiet" to="/status">
