@@ -1,0 +1,36 @@
+#!/bin/sh
+# LocalStack runs this on every start of the store, including a restart by
+# Docker, which comes back with no buckets (persistence is a Pro feature).
+set -eu
+
+awslocal s3 mb "s3://${BUCKET_PRIVATE}" 2>/dev/null || true
+awslocal s3 mb "s3://${BUCKET_PUBLIC}" 2>/dev/null || true
+
+# Deny anonymous reads on the private bucket EXPLICITLY. Relying on a
+# default is how a local environment ends up more permissive than
+# production, and the difference stays invisible until something
+# private turns out to be readable by anybody holding the URL.
+awslocal s3api put-public-access-block \
+  --bucket "${BUCKET_PRIVATE}" \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+
+# A cover photo's original carries its EXIF and GPS until the API
+# re-encodes and deletes it. One a closed tab never confirmed or
+# cancelled is deleted after a day (sc-3590).
+awslocal s3api put-bucket-lifecycle-configuration \
+  --bucket "${BUCKET_PRIVATE}" --lifecycle-configuration \
+  '{"Rules":[{"ID":"event-cover-uploads","Status":"Enabled","Filter":{"Prefix":"event_cover/"},"Expiration":{"Days":1}}]}'
+
+# The web client PUTs a cover straight to the private bucket, so the
+# store must answer that preflight for the web origin alone. A
+# deployed store needs the same rule (docs/architecture/sessions.md).
+awslocal s3api put-bucket-cors --bucket "${BUCKET_PRIVATE}" --cors-configuration \
+  '{"CORSRules":[{"AllowedOrigins":["'"${CORS_WEB_ORIGIN}"'"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"]}]}'
+
+# The public bucket is public on purpose: an invitation page is read by
+# a guest with no account and no credentials.
+awslocal s3api put-bucket-policy --bucket "${BUCKET_PUBLIC}" --policy \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::'"${BUCKET_PUBLIC}"'/*"}]}'
+
+echo "buckets ready"

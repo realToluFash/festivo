@@ -1,0 +1,10 @@
+# sc-181860: the app's Design demo, /demo/limit-reached at ${STATE}, for its side-by-side with the product. Needs ${METRO_URL}, ${STATE}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=${STATE}
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'demo.limit.wayBack' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: top
+- assertVisible: { id: 'demo.limit.wayBack' }
+- takeScreenshot: end

@@ -1,0 +1,90 @@
+# sc-185392 (qa1) early Cancel (more than 5 s left): Cancel reaches Soirely, its 204 held, rereads failing: the unconfirmed status in the conversation and its list row, kept through failed rereads and leaving/reopening; then the 204 released: one banner, the words back once. PROXY_URL is QA_API_URL pointed at node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0; /__qa/reads fails the event's messages and conversations GETs (its default --reads).
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
+---
+- evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/holds/held')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reads/status:503')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 300
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- hideKeyboard
+- waitForAnimationToEnd
+- tapOn:
+    point: ${GO_AT}
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- evalScript: ${http.get(PROXY_URL + '/__qa/sleep/1200')}
+- tapOn:
+    point: ${CANCEL_AT}
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: messages.cancelUnconfirmed
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: early-cancel-unconfirmed
+- assertNotVisible:
+    id: messages.countdown.cancel
+- assertNotVisible: '{{t:eventMessages.notCancelledWent}}'
+- assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+- evalScript: ${http.get(PROXY_URL + '/__qa/sleep/14000')}
+- assertVisible:
+    id: messages.cancelUnconfirmed
+- takeScreenshot: early-cancel-unconfirmed-after-failed-rereads
+- tapOn:
+    point: 18%,10%
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.followUp}} · {{t:eventMessages.cancelUnconfirmed}}.*'
+    timeout: 10000
+- takeScreenshot: early-cancel-list-row
+- tapOn: '.*{{t:eventMessages.followUp}} · {{t:eventMessages.cancelUnconfirmed}}.*'
+- extendedWaitUntil:
+    visible:
+      id: messages.cancelUnconfirmed
+    timeout: 10000
+- takeScreenshot: early-cancel-reopened
+- evalScript: ${http.get(PROXY_URL + '/__qa/release')}
+- extendedWaitUntil:
+    notVisible:
+      id: messages.cancelUnconfirmed
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+    text: '.*${TAG}.*'
+- assertNotVisible: '.*${TAG}.*${TAG}.*'
+- assertNotVisible:
+    text: '.*${TAG}.*'
+    index: 1
+- takeScreenshot: early-cancel-settled
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: early-cancel-banner
+- tapOn:
+    point: 18%,10%
+- extendedWaitUntil:
+    visible: '.*Dinner starts at seven.*'
+    timeout: 10000
+- assertNotVisible: '.*{{t:eventMessages.cancelUnconfirmed}}.*'
+- takeScreenshot: early-cancel-list-after
