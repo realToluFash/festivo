@@ -414,6 +414,7 @@ when@dev:
         App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Integrations\SingleSignOn\SandboxProviderDocuments'
         # The redacted members of scripts/qa-fixtures/change-guest: Can view on Sender Picker QA, and Manage messages with it (sc-196770).
         App\Domain\Organisation\FixtureMembershipDirectory:
+            autowire: true
             arguments:
                 $added:
                     19241004-0000-4000-8000-000000000001:
