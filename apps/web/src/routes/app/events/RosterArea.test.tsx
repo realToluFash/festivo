@@ -1485,6 +1485,72 @@ describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
   const roster = (staff: unknown[]) => () =>
     json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules: null });
 
+  it('takes send controls away when the staff topic delivers an End update', async () => {
+    signedIn();
+    const before = config();
+    const sources = new Map<string, EndSource>();
+    class EndSource {
+      onmessage?: (event: MessageEvent<string>) => void;
+      close = vi.fn();
+
+      constructor(url: URL) {
+        sources.set(url.searchParams.get('topic') ?? '', this);
+      }
+    }
+    const plan = {
+      staff: [
+        entry('st_1', 'Amaka Eze', {
+          mobile: '+2348031234567',
+          briefing: 'changed',
+          shifts: [SHIFT],
+        }),
+      ],
+      jobs: [],
+      shifts: [],
+      stations: NO_STATIONS,
+      rules: null,
+    };
+    let ended = false;
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    vi.stubGlobal('EventSource', EndSource);
+
+    try {
+      await onRoster({
+        'GET /api/events/ev_1': () =>
+          json({
+            event: { ...EVENT, permissions: OWNER_PERMISSIONS, phase: ended ? 'finished' : 'live' },
+          }),
+        'GET /api/events/ev_1/staff': () => json(plan),
+        'GET /api/events/ev_1/staff/reminder': () =>
+          json({ ...REMINDER, concluded: ended ? 'ended' : null }),
+        'POST /api/events/ev_1/staff/subscriptions': () =>
+          json({ token: 'staff', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+      });
+      const sendChanged = { name: 'Send to 1 changed' };
+      const sendAgain = { name: 'Send again: Amaka Eze' };
+      expect(await screen.findByRole('button', sendChanged)).toBeDefined();
+      expect(screen.getByRole('button', sendAgain)).toBeDefined();
+      const topic = realtimeTopic('EventStaff', 'ev_1');
+      await waitFor(() => expect(sources.get(topic)?.onmessage).toBeTypeOf('function'));
+
+      ended = true;
+      act(() =>
+        sources
+          .get(topic)
+          ?.onmessage?.(new MessageEvent('message', { data: JSON.stringify(plan) })),
+      );
+
+      expect(
+        await screen.findByText('No reminder will be sent: the event has ended.'),
+      ).toBeDefined();
+      await waitFor(() => expect(screen.queryByRole('button', sendChanged)).toBeNull());
+      expect(screen.queryByRole('button', sendAgain)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      __setConfig(before);
+    }
+  });
+
   it('adds the last-message line to the removal question once their briefing went and a push reaches them', async () => {
     signedIn();
     await onRoster({

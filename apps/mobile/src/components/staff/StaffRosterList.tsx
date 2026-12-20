@@ -17,6 +17,7 @@ import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
+import { staffSendState } from '../../kit/staffNotices.ts';
 import {
   briefingDue,
   staffLinkTextSummary,
@@ -57,7 +58,7 @@ import {
   useBriefingCopy,
 } from './BriefingCopy.tsx';
 import { BriefingPanel, type BriefingSide } from './BriefingPanel.tsx';
-import { NoticeLines, ReminderCard, UnreachableMark } from './StaffNotices.tsx';
+import { NoticeLines, ReminderCard, UnreachableMark, useStaffReminder } from './StaffNotices.tsx';
 import { LinkMark } from './StaffParts.tsx';
 import { StaffTextCheck } from './StaffTextCheck.tsx';
 import { openedFrom } from './openedEntry.ts';
@@ -81,7 +82,8 @@ export function StaffRosterList({
   eventId,
   when,
   manages,
-  finished = false,
+  eventFinished,
+  reloadEvent,
   entries,
   tell,
 }: {
@@ -89,7 +91,8 @@ export function StaffRosterList({
   /** The event's own days and zone, which every time on a notice line is read in. */
   when: { startsAt: string; endsAt: string; timeZone: string };
   manages: boolean;
-  finished?: boolean;
+  eventFinished: boolean;
+  reloadEvent: () => void;
   /** Hours and Who's here: after the briefing card where it shows, and above the Roster heading in every state. */
   entries: ReactNode;
   tell: (words: string | null) => void;
@@ -100,12 +103,22 @@ export function StaffRosterList({
   const phone = kind === 'phone';
   const dock = briefingDock(kind, height);
   const clock = noticeClock(when, locale);
-  const acts = manages && !finished;
   const [side, setSide] = useState<BriefingSide | null>(null);
   const copyOpener = useRef<ViewInstance | null>(null);
   const rulesOpener = useRef<ViewInstance | null>(null);
   const previewOpener = useRef<ViewInstance | null>(null);
   const [seen, setSeen] = useState<Seen>({ kind: 'loading' });
+  const staff = seen.kind === 'shown' ? seen.staff : null;
+  const reminder = useStaffReminder(eventId, staff);
+  const [openedFinished] = useState(eventFinished);
+  const [refusedAsFinished, setRefusedAsFinished] = useState(false);
+  const { finished, acts, over } = staffSendState({
+    manages,
+    eventFinished,
+    concluded: reminder.card?.concluded,
+    refused: refusedAsFinished,
+    openedFinished,
+  });
   const [answer, setAnswer] = useState(0);
   const [round, setRound] = useState(0);
   const ticket = useRef(0);
@@ -149,6 +162,14 @@ export function StaffRosterList({
       },
     );
   }, [eventId, setSeen]);
+
+  useEffect(() => {
+    if (finished && !openedFinished) read();
+  }, [finished, openedFinished, read]);
+
+  useEffect(() => {
+    if (finished && !eventFinished) reloadEvent();
+  }, [finished, eventFinished, reloadEvent]);
 
   useEffect(() => {
     read();
@@ -203,6 +224,13 @@ export function StaffRosterList({
     readOut(words);
   }
 
+  function finishAfterRefusal(): void {
+    setBrief(null);
+    setBulkCheck(null);
+    setRefusedAsFinished(true);
+    reminder.read();
+  }
+
   /** Where the stop refused a send: `bulk`, a briefing scope, or `row.{id}` for one person's Send again. */
   function refuse(at: string): void {
     setStopped((was) => ({ at, press: (was?.press ?? 0) + 1 }));
@@ -217,7 +245,7 @@ export function StaffRosterList({
     ) : null;
 
   async function askBulk(): Promise<void> {
-    if (bulkBusy != null) return;
+    if (!acts || bulkBusy != null) return;
     if (stop != null) {
       refuse('bulk');
       return;
@@ -230,6 +258,10 @@ export function StaffRosterList({
       else if (check.unpriced > 0) tookAll((await api.textStaffLinks(eventId, null, true)).staff);
       else read();
     } catch (error) {
+      if (concluded(error)) {
+        finishAfterRefusal();
+        return;
+      }
       if (refusedByStop(error)) refuse('bulk');
       else said(t('staffLink.notIssued'));
       read();
@@ -239,7 +271,7 @@ export function StaffRosterList({
   }
 
   async function textAll(): Promise<void> {
-    if (bulkBusy != null) return;
+    if (!acts || bulkBusy != null) return;
     setBulkBusy('text');
     setBulkFailed(false);
     try {
@@ -249,6 +281,10 @@ export function StaffRosterList({
       const lines = resultLines(t, answer.result);
       if (lines.length > 0) said(lines.join(' '));
     } catch (error) {
+      if (concluded(error)) {
+        finishAfterRefusal();
+        return;
+      }
       if (refusedByStop(error)) {
         setBulkCheck(null);
         refuse('bulk');
@@ -269,7 +305,7 @@ export function StaffRosterList({
   }
 
   async function askBrief(scope: BriefingTextScope | StaffEntry): Promise<void> {
-    if (briefBusy != null) return;
+    if (!acts || briefBusy != null) return;
     if (stop != null) {
       refuse(stopAt(scope));
       return;
@@ -298,9 +334,7 @@ export function StaffRosterList({
         return;
       }
       if (concluded(error)) {
-        setBrief(null);
-        said(t('eventEnd.alreadyOver'));
-        read();
+        finishAfterRefusal();
         return;
       }
       setCostFailed(true);
@@ -310,7 +344,7 @@ export function StaffRosterList({
   }
 
   async function sendBrief(): Promise<void> {
-    if (brief == null || briefBusy != null) return;
+    if (!acts || brief == null || briefBusy != null) return;
     setBriefBusy('text');
     setBriefFailed(false);
     try {
@@ -339,9 +373,7 @@ export function StaffRosterList({
         return;
       }
       if (concluded(error)) {
-        setBrief(null);
-        said(t('eventEnd.alreadyOver'));
-        read();
+        finishAfterRefusal();
         return;
       }
       setBriefFailed(true);
@@ -358,7 +390,6 @@ export function StaffRosterList({
     setTimeout(() => moveScreenReaderFocus(back.current ?? head.current), BACK_FOCUS_MS);
   }
 
-  const staff = seen.kind === 'shown' ? seen.staff : null;
   const counted = staff != null && staff.length > 0;
   const people = counted ? t('staffRoster.people', { count: staff.length }) : null;
   const owed = staff == null ? 0 : owedCount(staff);
@@ -599,7 +630,7 @@ export function StaffRosterList({
       one={false}
       title={t('staffText.checkMany', { count: bulkCheck?.people ?? 0 })}
       goLabel={t('staffText.bulk', { count: bulkCheck?.people ?? 0 })}
-      open={bulkCheck != null}
+      open={acts && bulkCheck != null}
       opener={bulkOpener}
       phone={phone}
       sending={bulkBusy === 'text'}
@@ -624,13 +655,16 @@ export function StaffRosterList({
       </View>
     );
 
-  const reminder = (
+  const reminderCard = (
     <ReminderCard
       eventId={eventId}
+      reminder={reminder}
+      finished={finished}
       manages={manages}
       billing={organisation != null && roleHolds(organisation, 'billing.manage')}
       organisationId={organisation?.id ?? null}
-      roster={seen.staff}
+      over={over}
+      onRefused={finishAfterRefusal}
     />
   );
   const card = (
@@ -649,7 +683,7 @@ export function StaffRosterList({
       openSendRef={sendOpener}
       openChangedRef={changedOpener}
       result={
-        briefResult == null
+        finished || briefResult == null
           ? null
           : {
               lines: briefResult.lines,
@@ -719,7 +753,7 @@ export function StaffRosterList({
                 briefingDue(seen.staff, brief?.scope === 'changed' ? 'changed' : 'unsent').length,
             })
       }
-      open={brief != null}
+      open={acts && brief != null}
       countsStopped={false}
       perChannel
       cost={{
@@ -763,7 +797,7 @@ export function StaffRosterList({
   return (
     <View style={styles.page}>
       {card}
-      {reminder}
+      {reminderCard}
       {entries}
       {roster}
       {textCheck}
