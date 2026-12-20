@@ -56,7 +56,7 @@ import {
   UNREACHABLE,
   figuresArrive,
   heldWords,
-  quietWords,
+  waitLinesOf,
   tellTitle,
 } from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
@@ -188,7 +188,6 @@ export function TellGuests({
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
   const loadingFigures = run.figures === 'loading';
-  const waits = quietWords(change);
   const held = heldWords(change, t);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
@@ -345,8 +344,10 @@ export function TellGuests({
           <View style={[styles.shapeLine, styles.shapeShort]} />
         </View>
       )}
-      {shown && held != null && <WaitLine words={held} ink={tokens.colorAttentionText} />}
-      {shown && waits != null && <WaitLine words={waits} ink={tokens.colorInkSecondary} />}
+      {shown &&
+        waitLinesOf(change, t).map((line) => (
+          <WaitLine key={line.ink} words={line.words} ink={WAIT_INK[line.ink]} />
+        ))}
       {run.line != null &&
         (run.line.alert ? (
           <AlertLine key={run.tries} text={run.line.words} />
@@ -405,6 +406,8 @@ export function TellGuests({
 }
 
 const ARRIVE_MS = 1000;
+
+const WAIT_INK = { attention: tokens.colorAttentionText, secondary: tokens.colorInkSecondary };
 
 function WaitLine({ words, ink }: { words: string; ink: string }) {
   return (

@@ -140,6 +140,18 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     }
   });
 
+  it('puts the held line above the quiet-hours line, each with the clock (#197263)', async () => {
+    const dialog = await sheet('tellHeldQuiet');
+    const lines = [...dialog.querySelectorAll('.mg-tell-wait')];
+
+    expect(lines.map((one) => one.textContent)).toEqual([
+      expect.stringContaining('will wait until you top up'),
+      expect.stringContaining('wait until 09:00'),
+    ]);
+    expect(lines.map((one) => one.querySelector('svg') != null)).toEqual([true, true]);
+    expect(lines[0]?.classList.contains('is-held')).toBe(true);
+  });
+
   it.each([
     ['tellHeld', 'Tell 130 guests?', false],
     ['tellDates', 'Tell 130 guests?', true],
