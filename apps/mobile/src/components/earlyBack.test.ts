@@ -110,7 +110,7 @@ describe('Back while a list picker owns the screen', () => {
   it('passes Back natively while the ListPicker window is open and while it leaves', () => {
     const picker = readFileSync(join(import.meta.dirname, 'ListPicker.tsx'), 'utf8');
     expect(picker).toMatch(
-      /<EscapeAsBack\s+backBeneath\s+keysBack=[^\n]+\s+leaving=\{!open && !readerOn\}/,
+      /<EscapeAsBack\s+backBeneath\s+keysBack=\{onBackAfterPicker == null \? undefined : back\}\s+leaving=\{!open && !readerOn\}/,
     );
     expect(picker).toContain('heldBack.current?.handOff(back.onBack)');
   });
@@ -128,7 +128,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
 
   it('hides the keys on the Back key before any layer hears it, and leaves Escape alone', () => {
     expect(module()).toMatch(
-      /if \(back && pressed\) keysBack = !keysHidden && keysUp\(\)\s*if \(pressed\) keysAsked = false\s*if \(back && pressed\) keysToScreen = [^\n]*\n\s*if \(back && pressed && keysBack[^\n]*\n\s*if \(back && keysBack\) \{/,
+      /if \(back && pressed\) keysBack = !keysHidden && keysUp\(\)\s*if \(pressed\) \{\s*keysAsked = false\s*pickerKeysBackAt = NEVER\s*\}\s*if \(back && pressed\) keysToScreen = [^\n]*\n\s*if \(back && pressed && keysBack[^\n]*\n\s*if \(back && keysBack\) \{/,
     );
     expect(module().match(/.*keysBack = .*keysUp\(\)/g)).toEqual([
       '      if (back && pressed) keysBack = !keysHidden && keysUp()',
@@ -217,7 +217,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
   });
 
-  it('hands a Back pressed hard after a tap to a screen that asks, judged as it goes down (qa2 #194674)', () => {
+  it('holds a Back that beats the picker selection until the picker commits its close (qa5 #196507)', () => {
     expect(module()).toMatch(
       /private fun screenAsks\(at: Long\) = asksAfterTap\(asksOnKeys, at, lastTap\)/,
     );
@@ -225,13 +225,19 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /if \(back && pressed\) keysToScreen = keysBack && screenAsks\(event\.downTime\)/,
     );
     expect(module()).toMatch(
-      /else if \(event\.isCanceled\) \{\s*forgetTap\(\)\s*\} else if \(keysToScreen\) \{\s*askScreen\(\)\s*\}/,
+      /if \(keysToScreen && \(!event\.isCanceled \|\| !asksOnKeys\)\) \{\s*askScreen\(event\.eventTime\)\s*\}/,
     );
     expect(module()).toMatch(
-      /if \(keysUp\(\)\) \{\s*if \(screenAsks\(SystemClock\.uptimeMillis\(\)\)\) askScreen\(\) else hideKeys\(\)/,
+      /if \(keysUp\(\)\) \{\s*val now = SystemClock\.uptimeMillis\(\)\s*if \(screenAsks\(now\)\) askScreen\(now\) else hideKeys\(\)/,
     );
     expect(module()).toMatch(
-      /private fun askScreen\(\) \{\s*hideKeys\(\)\s*keysAsked = true\s*onKeysBack\(mapOf\(\)\)\s*\}/,
+      /private fun askScreen\(at: Long\) \{\s*hideKeys\(\)\s*keysAsked = true\s*pickerKeysBackAt = at\s*if \(!asksOnKeys\) finishPickerKeysBack\(\)\s*\}/,
+    );
+    expect(module()).toMatch(
+      /var asksOnKeys = false\s*set\(value\) \{\s*field = value\s*if \(!value\) finishPickerKeysBack\(\)\s*\}/,
+    );
+    expect(module()).toMatch(
+      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[\s\S]*?if \(heldBackDue\(at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)/,
     );
     expect(module()).toMatch(/Prop\("asksOnKeys"\)[^\n]*\n\s*Events\("onKeysBack"\)/);
   });

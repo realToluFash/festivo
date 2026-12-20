@@ -50,12 +50,13 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       forgetTap()
     }
 
-  /**
-   * Set while the screen is told of a Back that put the keys away hard after a tap: the tap may have left
-   * the page they were up on, and only the screen, which reads the tap first, knows whether that Back was
-   * the next page's (qa2 #194674). Each guess made here at when the page goes lost that Back.
-   */
+  private var pickerKeysBackAt = NEVER
+
   var asksOnKeys = false
+    set(value) {
+      field = value
+      if (!value) finishPickerKeysBack()
+    }
 
   private val onKeysBack by EventDispatcher()
 
@@ -67,10 +68,18 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private fun screenAsks(at: Long) = asksAfterTap(asksOnKeys, at, lastTap)
 
-  private fun askScreen() {
+  private fun askScreen(at: Long) {
     hideKeys()
     keysAsked = true
-    onKeysBack(mapOf())
+    pickerKeysBackAt = at
+    if (!asksOnKeys) finishPickerKeysBack()
+  }
+
+  private fun finishPickerKeysBack() {
+    val at = pickerKeysBackAt
+    pickerKeysBackAt = NEVER
+    // The native prop is updated after JS commits the choice. The key event can beat the tap to JS.
+    if (heldBackDue(at, SystemClock.uptimeMillis())) onKeysBack(mapOf())
   }
 
   private fun passes() = backBeneath || leaving
@@ -106,8 +115,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private val keysAway =
       object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+          pickerKeysBackAt = NEVER
           if (keysUp()) {
-            if (screenAsks(SystemClock.uptimeMillis())) askScreen() else hideKeys()
+            val now = SystemClock.uptimeMillis()
+            if (screenAsks(now)) askScreen(now) else hideKeys()
             return
           }
           // The keys went without a layout to say so: this Back is the next layer's.
@@ -218,6 +229,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   override fun onDetachedFromWindow() {
     dialog?.window?.decorView?.viewTreeObserver?.removeOnGlobalLayoutListener(keysWatch)
+    pickerKeysBackAt = NEVER
     forgetTap()
     super.onDetachedFromWindow()
   }
@@ -268,7 +280,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       if (pressed) forgetTap()
       if (back && pressed) passingBack = passes() && (keysHidden || !keysUp())
       if (back && pressed) keysBack = !keysHidden && keysUp()
-      if (pressed) keysAsked = false
+      if (pressed) {
+        keysAsked = false
+        pickerKeysBackAt = NEVER
+      }
       if (back && pressed) keysToScreen = keysBack && screenAsks(event.downTime)
       if (back && pressed && keysBack && !keysToScreen && event.downTime - lastTap < LATE) holdField()
       if (back && keysBack) {
@@ -276,12 +291,12 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
           keysBack = false
           val held = keysField
           // Leaving takes the window's focus, so a Back held across it is released here cancelled.
-          if (leaving) {
+          if (keysToScreen && (!event.isCanceled || !asksOnKeys)) {
+            askScreen(event.eventTime)
+          } else if (leaving) {
             passBack()
           } else if (event.isCanceled) {
             forgetTap()
-          } else if (keysToScreen) {
-            askScreen()
           } else if (held != null && !held.isAttachedToWindow) {
             // The tap swapped the page while the Back was held: the keys are going with their field.
             backAgain()
@@ -312,13 +327,13 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       if (event.actionMasked == MotionEvent.ACTION_DOWN) {
         forgetTap()
         keysAsked = false
+        pickerKeysBackAt = NEVER
       }
       return inner.dispatchTouchEvent(event)
     }
   }
 
   private companion object {
-    const val NEVER = Long.MIN_VALUE / 2
     const val SETTLE = 200L
   }
 }
