@@ -572,6 +572,9 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   roster from the Roster heading down. `pair` (`ROUTE`, an event's or the demo's path after
   `/--/`, `END`, the text of the row to end on, and `P` and `K` for the shots' names) shoots the
   heading and that row.
+- **`checks/qa3-sc198025-roster` is sc-198025's qa3 phone roster check.** `EVENT` is a seeded
+  event and `STATE` labels the shots: it scrolls to the first staff row and shoots three screens
+  down the roster.
 - **`checks/sc4029-how-service-went` opens How service went from Overview's row.** `EVENT` is an
   event whose service has ended: End service on it, or its close has passed while service was on.
 - **On iOS, set a large text size only after the batch has signed in.** With
