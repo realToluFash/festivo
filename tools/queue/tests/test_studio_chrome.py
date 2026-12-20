@@ -16,6 +16,7 @@ loader.exec_module(studio_chrome)
 
 
 TEMP = pathlib.Path("/private/var/folders/z6/x/T")
+BUNDLE = pathlib.Path("/Applications/Google Chrome.app")
 
 
 class Arguments(unittest.TestCase):
@@ -33,12 +34,27 @@ class Arguments(unittest.TestCase):
         self.assertEqual(self.refused(["start", "--port", "70000"]), 2)
 
 
-class Binary(unittest.TestCase):
-    def test_the_newest_headless_shell_comes_before_chrome(self):
-        shells = ["/c/chromium_headless_shell-999/chrome-mac/headless_shell",
-                  "/c/chromium_headless_shell-1194/chrome-mac/headless_shell"]
-        with mock.patch("glob.glob", side_effect=[shells, ["/Applications/Chrome"]]):
-            self.assertEqual(studio_chrome.binary(), shells[1])
+class GoogleChrome(unittest.TestCase):
+    def check(self, code):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(studio_chrome, "BUNDLE", pathlib.Path(folder)), \
+                mock.patch("subprocess.run", return_value=subprocess.CompletedProcess(
+                    [], code)) as run:
+            return studio_chrome.google_chrome(), run.call_args.args[0], pathlib.Path(folder)
+
+    def test_only_a_bundle_google_signed_in_every_part_is_run(self):
+        found, argv, bundle = self.check(0)
+        self.assertEqual(found, bundle.resolve())
+        self.assertEqual(argv, ["/usr/bin/codesign", "--verify", "--deep",
+                                f"-R={studio_chrome.GOOGLE}", str(bundle)])
+        self.assertIn('leaf[subject.OU] = "EQHXZ8M8AV"', studio_chrome.GOOGLE)
+
+    def test_a_bundle_that_fails_the_signature_is_not_run(self):
+        self.assertIsNone(self.check(3)[0])
+
+    def test_no_chrome_is_looked_for_in_a_folder_a_worker_writes(self):
+        self.assertEqual(studio_chrome.BUNDLE, pathlib.Path("/Applications/Google Chrome.app"))
+        self.assertNotIn("ms-playwright", PATH.read_text())
 
 
 class Start(unittest.TestCase):
@@ -71,7 +87,7 @@ class Start(unittest.TestCase):
         answers = iter([None, None, {"webSocketDebuggerUrl": "ws://x"}])
         with redirect_stdout(io.StringIO()), \
                 mock.patch.object(studio_chrome, "endpoint", side_effect=lambda port: next(answers)), \
-                mock.patch.object(studio_chrome, "binary", return_value="/c/headless_shell"), \
+                mock.patch.object(studio_chrome, "google_chrome", return_value=BUNDLE), \
                 mock.patch.object(studio_chrome, "user_temp", return_value=TEMP), \
                 mock.patch("os.access", return_value=True), \
                 mock.patch("subprocess.Popen") as popen, mock.patch("time.sleep"):
@@ -81,8 +97,8 @@ class Start(unittest.TestCase):
         argv = popen.call_args.args[0]
         data = (studio_chrome.PROFILES / "18791" / "data").resolve()
         self.assertEqual(argv[:2], ["/usr/bin/sandbox-exec", "-p"])
-        self.assertEqual(argv[2], studio_chrome.confinement(data, TEMP))
-        self.assertEqual(argv[3], "/c/headless_shell")
+        self.assertEqual(argv[2], studio_chrome.confinement(data, TEMP, BUNDLE))
+        self.assertEqual(argv[3], f"{BUNDLE}/Contents/MacOS/Google Chrome")
         self.assertIn("--remote-debugging-address=127.0.0.1", argv)
         self.assertIn("--remote-debugging-port=18791", argv)
         self.assertIn(f"--user-data-dir={data}", argv)
@@ -115,17 +131,24 @@ class Environment(unittest.TestCase):
 class Confinement(unittest.TestCase):
     def test_chrome_may_write_only_its_profile_the_user_s_temporary_folder_and_devices(self):
         profile = studio_chrome.confinement(pathlib.Path("/Users/me/Library/Caches/s/18790/data"),
-                                            TEMP)
+                                            TEMP, BUNDLE)
         self.assertIn("(deny file-write*)", profile)
         self.assertIn('(allow file-write* (subpath "/Users/me/Library/Caches/s/18790/data") '
                       f'(subpath "{TEMP}") (regex #"^/dev/"))', profile)
 
+    def test_chrome_may_run_no_program_but_its_own_and_send_no_apple_event(self):
+        profile = studio_chrome.confinement(TEMP, TEMP, BUNDLE)
+        self.assertIn(f'(deny process-exec*)(allow process-exec* (subpath "{BUNDLE}"))', profile)
+        self.assertIn("(deny appleevent-send)", profile)
+
     def test_a_path_that_could_end_the_profile_s_string_is_refused(self):
         for path in ('/Users/a"b/data', "/Users/a\\b/data"):
             with self.assertRaises(SystemExit):
-                studio_chrome.confinement(pathlib.Path(path), TEMP)
+                studio_chrome.confinement(pathlib.Path(path), TEMP, BUNDLE)
             with self.assertRaises(SystemExit):
-                studio_chrome.confinement(TEMP, pathlib.Path(path))
+                studio_chrome.confinement(TEMP, pathlib.Path(path), BUNDLE)
+            with self.assertRaises(SystemExit):
+                studio_chrome.confinement(TEMP, TEMP, pathlib.Path(path))
 
 
 class Stop(unittest.TestCase):
@@ -139,17 +162,23 @@ class Stop(unittest.TestCase):
         (studio_chrome.PROFILES / "18790" / "pid").write_text("4321\n")
 
     def stop_with(self, command):
-        with redirect_stdout(io.StringIO()), mock.patch("os.kill") as kill, \
+        with redirect_stdout(io.StringIO()) as out, mock.patch("os.kill") as kill, \
                 mock.patch("subprocess.run", return_value=subprocess.CompletedProcess(
-                    [], 0, stdout=command)):
-            studio_chrome.main(["stop"])
+                    [], 0, stdout=command)) as run:
+            self.code = studio_chrome.main(["stop"])
+        self.said = out.getvalue()
+        self.assertEqual(run.call_args.args[0][0], "/bin/ps")
         return kill
 
     def test_only_the_process_running_this_profile_is_signalled(self):
         data = (studio_chrome.PROFILES / "18790" / "data").resolve()
         self.stop_with(f"/c/headless_shell --user-data-dir={data} about:blank\n") \
             .assert_called_once_with(4321, studio_chrome.signal.SIGTERM)
+        self.assertEqual(self.code, 0)
+        self.assertIn("stopped the studio Chrome", self.said)
 
     def test_a_pid_reused_by_another_process_is_left_alone(self):
         self.stop_with("/usr/bin/some-other-program\n").assert_not_called()
+        self.assertEqual(self.code, 1)
+        self.assertIn("nothing stopped", self.said)
         self.assertFalse((studio_chrome.PROFILES / "18790" / "pid").exists())

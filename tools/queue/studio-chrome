@@ -5,27 +5,25 @@ script to drive over the DevTools protocol (Playwright's `connectOverCDP`).
 Codex's macOS sandbox stops Chrome from starting, so this one command is granted outside it
 (ask #197377 on sc-4992). It takes no Chrome flag, path or environment variable, since a Chrome
 flag such as --renderer-cmd-prefix runs any program. Whoever drives Chrome over the protocol
-drives it fully, so Chrome runs in a sandbox of the launcher's own that refuses every write
-but its profile's and the user's temporary folder's: a download or a saved file cannot land in the
-home folder. Chrome's own sandbox cannot start inside another, hence --no-sandbox. Install it
-where no worker writes: `install -m 755 tools/queue/studio-chrome ~/.local/bin/`."""
+drives it fully. So the Chrome it runs is only Google's, its signature checked at each start,
+never one from a folder a worker writes; and it runs in a sandbox of the launcher's own that
+refuses every write but its profile's and the user's temporary folder's, every program but
+Chrome's own, and every Apple Event. Chrome's own sandbox cannot start inside another, hence
+--no-sandbox. Install it where no worker writes:
+`install -m 755 tools/queue/studio-chrome ~/.local/bin/`."""
 
 import argparse
-import glob
 import json
 import os
 import pathlib
-import re
 import signal
 import subprocess
 import sys
 import time
 import urllib.request
 
-BINARIES = (
-    "~/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-mac*/headless_shell",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-)
+BUNDLE = pathlib.Path("/Applications/Google Chrome.app")
+GOOGLE = 'anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV"'
 PROFILES = pathlib.Path("~/Library/Caches/soirely-studio-chrome").expanduser()
 DEFAULT_PORT = 18790
 START_SECONDS = 20
@@ -40,13 +38,13 @@ def port_number(text):
     return port
 
 
-def binary():
-    for pattern in BINARIES:
-        found = sorted(glob.glob(os.path.expanduser(pattern)), reverse=True,
-                       key=lambda path: [int(n) for n in re.findall(r"-(\d+)/", path)])
-        if found:
-            return found[0]
-    return None
+def google_chrome():
+    """Chrome's bundle when Google signed every part of it, or None."""
+    if not BUNDLE.is_dir():
+        return None
+    checked = subprocess.run(["/usr/bin/codesign", "--verify", "--deep", f"-R={GOOGLE}",
+                              str(BUNDLE)], capture_output=True)
+    return BUNDLE.resolve() if checked.returncode == 0 else None
 
 
 def endpoint(port):
@@ -70,15 +68,18 @@ def user_temp():
     return pathlib.Path(named).resolve()
 
 
-def confinement(data, temp):
-    """The sandbox profile Chrome runs in: it reads and connects as it likes, and writes only
-    its profile, the user's temporary folder and devices."""
-    for path in (data, temp):
+def confinement(data, temp, bundle):
+    """The sandbox profile Chrome runs in: it reads and connects as it likes, writes only its
+    profile, the user's temporary folder and devices, runs only the programs in its own bundle,
+    and sends no Apple Event."""
+    for path in (data, temp, bundle):
         if any(mark in str(path) for mark in '"\\'):
             raise SystemExit(f"studio-chrome: a path with a quote or a backslash: {path}")
     return ("(version 1)(allow default)(deny file-write*)"
             f'(allow file-write* (subpath "{data}") (subpath "{temp}")'
-            ' (regex #"^/dev/"))')
+            ' (regex #"^/dev/"))'
+            f'(deny process-exec*)(allow process-exec* (subpath "{bundle}"))'
+            "(deny appleevent-send)")
 
 
 def chrome_environment(temp):
@@ -98,9 +99,9 @@ def start(port):
         print(f"no {SANDBOX_EXEC} here: studio-chrome runs on macOS, and never runs Chrome "
               "unconfined")
         return 1
-    chrome = binary()
-    if not chrome:
-        print("no Chrome here: install Playwright's chromium-headless-shell or Google Chrome")
+    bundle = google_chrome()
+    if not bundle:
+        print(f"no Chrome signed by Google at {BUNDLE}: install Google Chrome there")
         return 1
     folder = profile(port)
     data = (folder / "data").resolve()
@@ -109,8 +110,8 @@ def start(port):
     log = folder / "chrome.log"
     with log.open("w") as out:
         process = subprocess.Popen(
-            [SANDBOX_EXEC, "-p", confinement(data, temp),
-             chrome, "--headless", "--no-sandbox", f"--remote-debugging-port={port}",
+            [SANDBOX_EXEC, "-p", confinement(data, temp, bundle),
+             str(bundle / "Contents" / "MacOS" / "Google Chrome"), "--headless", "--no-sandbox", f"--remote-debugging-port={port}",
              "--remote-debugging-address=127.0.0.1", f"--user-data-dir={data}",
              "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio",
              "about:blank"],
@@ -146,11 +147,13 @@ def stop(port):
     except (OSError, ValueError):
         print(f"no studio Chrome was started on port {port}")
         return 1
-    command = subprocess.run(["ps", "-p", str(pid), "-o", "command="],
+    command = subprocess.run(["/bin/ps", "-p", str(pid), "-o", "command="],
                              capture_output=True, text=True).stdout
-    if f"--user-data-dir={(profile(port) / 'data').resolve()}" in command:
-        os.kill(pid, signal.SIGTERM)
     pid_file.unlink(missing_ok=True)
+    if f"--user-data-dir={(profile(port) / 'data').resolve()}" not in command:
+        print(f"the studio Chrome on port {port} (pid {pid}) had already ended; nothing stopped")
+        return 1
+    os.kill(pid, signal.SIGTERM)
     print(f"stopped the studio Chrome on port {port} (pid {pid})")
     return 0
 
