@@ -68,20 +68,24 @@ export function reachOn(given: string | undefined): boolean {
   return reachModeOf(given) != null;
 }
 
-/** What the signed-in session keeps while Today replaces the page: the connection, and when the page last loaded (sc-188919, 20 Dec). */
+/** The board a session was opened on: coming `back` keeps it, so a trip through Today leaves the board as it was. */
+export type ReachBoard = Exclude<ReachMode, 'back'>;
+
+/** What the signed-in session keeps while Today replaces the page: its board, the connection, and when the page last loaded (sc-188919, 20 Dec). */
 export interface ReachSession {
+  board: ReachBoard;
   reach: Reach;
   loadedAt: Date;
 }
 
-/** A board opened afresh starts a session, loaded now; coming `back` carries the one it left, and starts one only if there is none. */
+/** A board opened afresh starts a session, loaded now; coming `back` carries the one it left, and starts a `reopen` one only if there is none. */
 export function sessionOf(held: ReachSession | null, mode: ReachMode, now: Date): ReachSession {
   if (mode === 'back' && held != null) return held;
 
-  return { reach: REACHED, loadedAt: now };
+  return { board: mode === 'back' ? 'reopen' : mode, reach: REACHED, loadedAt: now };
 }
 
-/** Soirely answering again is the recovery signal only on the journey through Today: on the other boards the API comes back with its live connection still up, so Try again has a band to clear. */
-export function recoversByItself(mode: ReachMode): boolean {
-  return mode !== 'on';
+/** Soirely answering again is the recovery signal only on the journey through Today: on the `on` board the API comes back with its live connection still up, so Try again has a band to clear, even after a trip through Today. */
+export function recoversByItself(board: ReachBoard): boolean {
+  return board === 'reopen';
 }

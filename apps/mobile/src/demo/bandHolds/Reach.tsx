@@ -100,10 +100,13 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
     timers.current.add(timer);
   }, []);
 
-  const setReach = useCallback((next: Reach) => {
-    held = { reach: next, loadedAt: loadedAt.current };
-    setReachNow(next);
-  }, []);
+  const setReach = useCallback(
+    (next: Reach) => {
+      held = { board: session.start.board, reach: next, loadedAt: loadedAt.current };
+      setReachNow(next);
+    },
+    [session],
+  );
 
   const lost = useCallback(() => setBand((was) => unanswered(was, loadedAt.current)), []);
 
@@ -114,14 +117,14 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
         // The band's time is always the last load Soirely answered (sc-188919, 20 Dec).
         if (cameIn) {
           loadedAt.current = new Date();
-          held = { reach: now.current, loadedAt: loadedAt.current };
+          held = { board: session.start.board, reach: now.current, loadedAt: loadedAt.current };
         }
         const since = loadedAt.current;
         setBand((was) => reloaded(was, cameIn, how, since));
         done(cameIn);
       }, callTakes(reach));
     },
-    [later],
+    [later, session],
   );
 
   // Back from Today, the page loads again with the last list kept on screen: unanswered, the band comes as of that list.
@@ -162,7 +165,8 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
     const next = { ...reach, soirely };
     setReach(next);
     // On the journey through Today, Soirely and its live connection come back together, and the page loads again by itself.
-    if (soirely && band != null && recoversByItself(mode)) reload('itself', () => undefined, next);
+    if (soirely && band != null && recoversByItself(session.start.board))
+      reload('itself', () => undefined, next);
   };
 
   return (

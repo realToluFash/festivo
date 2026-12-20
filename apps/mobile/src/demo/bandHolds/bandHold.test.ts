@@ -42,25 +42,44 @@ describe('the connection', () => {
   it('reloads by itself when Soirely answers again only on the journey through Today', () => {
     expect(recoversByItself('on')).toBe(false);
     expect(recoversByItself('reopen')).toBe(true);
-    expect(recoversByItself('back')).toBe(true);
   });
 });
 
 describe('the session through Today', () => {
-  const silent = { reach: { device: true, soirely: false }, loadedAt: LOADED };
+  const silent = {
+    board: 'reopen' as const,
+    reach: { device: true, soirely: false },
+    loadedAt: LOADED,
+  };
   const now = new Date(2026, 11, 18, 9, 40);
 
   it('carries the connection and the last load back to Events', () => {
     expect(sessionOf(silent, 'back', now)).toBe(silent);
   });
 
-  it('starts afresh, loaded now, when a board is opened', () => {
-    expect(sessionOf(silent, 'reopen', now)).toEqual({ reach: REACHED, loadedAt: now });
-    expect(sessionOf(silent, 'on', now)).toEqual({ reach: REACHED, loadedAt: now });
+  it('keeps the board it was opened on, so the Try again board stays manual after a trip through Today', () => {
+    const onBoard = sessionOf(null, 'on', LOADED);
+    const back = sessionOf(onBoard, 'back', now);
+
+    expect(back.board).toBe('on');
+    expect(recoversByItself(back.board)).toBe(false);
   });
 
-  it('starts afresh coming back with no session to carry', () => {
-    expect(sessionOf(null, 'back', now)).toEqual({ reach: REACHED, loadedAt: now });
+  it('starts afresh, loaded now, when a board is opened', () => {
+    expect(sessionOf(silent, 'reopen', now)).toEqual({
+      board: 'reopen',
+      reach: REACHED,
+      loadedAt: now,
+    });
+    expect(sessionOf(silent, 'on', now)).toEqual({ board: 'on', reach: REACHED, loadedAt: now });
+  });
+
+  it('starts afresh on the journey through Today coming back with no session to carry', () => {
+    expect(sessionOf(null, 'back', now)).toEqual({
+      board: 'reopen',
+      reach: REACHED,
+      loadedAt: now,
+    });
   });
 });
 

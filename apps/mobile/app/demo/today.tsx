@@ -171,15 +171,16 @@ function DemoTodayScreen() {
   const cover = useMemo(() => waitingCover(moment), [moment]);
   const [told, setTold] = useState(params.toast);
   const tell = useCallback<Tell>((words) => setTold(words), []);
+  const back = reachBack(params.reach);
   const shell = useMemo(
     () =>
       demoShell(tell, {
-        events: () => toEvents(),
+        events: () => toEvents(back),
         calendar: toCalendar,
         event: (key) => openEvent(EVENT_OF_KEY[key], openedOver('today')),
         search: openSearch,
       }),
-    [tell],
+    [tell, back],
   );
   const toList = useCallback(() => router.dismissTo('/demo'), []);
   const navigation = useNavigation();
@@ -209,7 +210,6 @@ function DemoTodayScreen() {
     </>
   );
 
-  const back = reachBack(params.reach);
   const onTab = useCallback(
     (tab: Tab) => {
       if (tab === 'Settings') router.replace('/demo/settings');
