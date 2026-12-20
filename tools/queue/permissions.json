@@ -47,6 +47,12 @@
       "rule": "Bash(sq lead review:*)",
       "roles": ["lead"],
       "ask": 72264
+    },
+    {
+      "rule": "Bash(studio-chrome:*)",
+      "roles": ["studio"],
+      "ask": 197377,
+      "codex": true
     }
   ]
 }
