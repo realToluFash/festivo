@@ -9,7 +9,10 @@ const screen = readFileSync(join(here, 'EventScreen.tsx'), 'utf8');
 const page = readFileSync(join(here, 'EventPage.tsx'), 'utf8');
 const messages = readFileSync(join(here, 'messages', 'EventMessages.tsx'), 'utf8');
 const sheet = tell.slice(tell.indexOf('function TellSheet('), tell.indexOf('function TellCost('));
-const message = tell.slice(tell.indexOf('function TellMessage('), tell.indexOf('function quiet('));
+const message = tell.slice(
+  tell.indexOf('function TellMessage('),
+  tell.indexOf('function ChangeReceiptLines('),
+);
 const cost = tell.slice(tell.indexOf('function TellCost('), tell.indexOf('const styles ='));
 
 describe('Tell guests? in the app (sc-4330)', () => {
@@ -68,8 +71,19 @@ describe('Tell guests? in the app (sc-4330)', () => {
 
   it('puts every shared-audience change line in one message panel', () => {
     expect(message).toMatch(
-      /\)\)\s*\) : \(\s*sheet\.parts\.length > 0 && <ChangeMessagePanel lines=\{sheet\.parts\.map\(\(\{ line \}\) => line\)\} \/>\s*\)\}/u,
+      /sheet\.parts\.length > 0 && <ChangeMessagePanel lines=\{sheet\.parts\.map\(\(\{ line \}\) => line\)\} \/>/u,
     );
+  });
+
+  it('shows the opened change lines in the receipt with the language caption under its card', () => {
+    const receipt = messages.slice(
+      messages.indexOf('{shown.changePreview != null'),
+      messages.indexOf("{shown.kind === 'change' && shown.message.trim()"),
+    );
+    expect(receipt).toMatch(
+      /<ChangeReceiptLines[\s\S]*?\/>\s*<\/View>\s*<\/View>\s*<Text[^>]*>\s*\{t\('eventMessages\.invite\.soirelysOwn'\)\}/u,
+    );
+    expect(receipt).not.toContain('<TellMessage');
   });
 
   it('puts the planned email address hint after the language hint', () => {

@@ -223,7 +223,7 @@ import {
 } from '../keyboardWatch.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
-import { TellMessage } from '../TellGuests.tsx';
+import { ChangeReceiptLines } from '../TellGuests.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { OfflineBandBounds, useOfflineBandGuard } from '../OfflineBandGuard.tsx';
 import { HeldAbove, HoldsAbove, useBandHold } from '../OfflineScrollHold.tsx';
@@ -3959,15 +3959,24 @@ export function EventMessages({
       ) : open.kind === 'message' ? (
         <>
           {shown.changePreview != null && (
-            <View style={styles.changePreview}>
-              <Glyph name="mail" size={16} ink={tokens.colorInkSecondary} />
-              <View style={styles.changeWords}>
-                <Text size={15} weight="semibold">
-                  {shown.changePreview.title}
-                </Text>
-                <TellMessage figures={shown.changePreview} receipt={shown.changeAudience} />
-                <Text size={14}>{shown.changePreview.openYourPage}</Text>
+            <View style={styles.changeReceipt}>
+              <View style={styles.changePreview}>
+                <View style={styles.changeMark}>
+                  <Glyph name="mail" size={16} ink={tokens.colorInkSecondary} />
+                </View>
+                <View style={styles.changeWords}>
+                  <Text size={15} weight="semibold" style={styles.changeTitle}>
+                    {shown.changePreview.title}
+                  </Text>
+                  <ChangeReceiptLines
+                    preview={shown.changePreview}
+                    audience={shown.changeAudience}
+                  />
+                </View>
               </View>
+              <Text size={13} weight="medium" style={styles.changeCaption}>
+                {t('eventMessages.invite.soirelysOwn')}
+              </Text>
             </View>
           )}
           {shown.kind === 'change' && shown.message.trim() === '' ? (
@@ -5197,8 +5206,8 @@ function NewPage({
 }
 
 const styles = StyleSheet.create({
+  changeReceipt: { alignItems: 'flex-end', gap: 5 },
   changePreview: {
-    alignSelf: 'flex-end',
     flexDirection: 'row',
     gap: tokens.spaceMd,
     paddingVertical: tokens.spaceLg,
@@ -5209,7 +5218,10 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     maxWidth: '86%',
   },
-  changeWords: { flexShrink: 1, minWidth: 0, gap: 3 },
+  changeMark: { paddingTop: tokens.spaceHair },
+  changeWords: { flex: 1, minWidth: 0, gap: 3 },
+  changeTitle: { lineHeight: 15 * 1.35 },
+  changeCaption: { color: tokens.colorInkSecondary, textAlign: 'right' },
   topToast: {
     position: 'absolute',
     left: tokens.spaceXl,

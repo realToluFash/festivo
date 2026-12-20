@@ -639,17 +639,15 @@ function TellSheet({
   );
 }
 
-export function TellMessage({
+function TellMessage({
   figures,
   emailAddsAddress,
-  receipt,
 }: {
   figures: Parameters<typeof tellSheetParts>[0] | null;
   emailAddsAddress?: boolean;
-  receipt?: Parameters<typeof tellSheetParts>[1];
 }) {
   const { t } = useTranslation();
-  const sheet = figures == null ? null : tellSheetParts(figures, receipt);
+  const sheet = figures == null ? null : tellSheetParts(figures);
 
   return (
     <View style={styles.block}>
@@ -659,19 +657,7 @@ export function TellMessage({
       {sheet == null ? (
         <ChangeMessagePanel lines={null} />
       ) : sheet.mixed ? (
-        sheet.parts.map((part) => (
-          <ChangeSheetItem
-            key={part.item}
-            heading={t(part.item)}
-            audience={
-              part.who == null
-                ? changeAudienceCountWords(part.count ?? null, t)
-                : t(part.who, { name: part.name })
-            }
-          >
-            <ChangeMessagePanel lines={[part.line]} />
-          </ChangeSheetItem>
-        ))
+        <ChangeMessageGroups parts={sheet.parts} />
       ) : (
         sheet.parts.length > 0 && <ChangeMessagePanel lines={sheet.parts.map(({ line }) => line)} />
       )}
@@ -681,6 +667,46 @@ export function TellMessage({
         quiet(t('tellGuests.ownTable'))}
     </View>
   );
+}
+
+export function ChangeReceiptLines({
+  preview,
+  audience,
+}: {
+  preview: Parameters<typeof tellSheetParts>[0] & { openYourPage: string };
+  audience: Parameters<typeof tellSheetParts>[1];
+}) {
+  const { mixed, parts } = tellSheetParts(preview, audience);
+  const lines = mixed ? [] : parts.map(({ line }) => line);
+
+  return (
+    <>
+      {mixed && <ChangeMessageGroups parts={parts} />}
+      {[...lines, preview.openYourPage].map((line, index) => (
+        <Text key={index} size={14} weight="medium" style={[styles.secondary, styles.receiptLine]}>
+          {line}
+        </Text>
+      ))}
+    </>
+  );
+}
+
+function ChangeMessageGroups({ parts }: { parts: ReturnType<typeof tellSheetParts>['parts'] }) {
+  const { t } = useTranslation();
+
+  return parts.map((part) => (
+    <ChangeSheetItem
+      key={part.item}
+      heading={t(part.item)}
+      audience={
+        part.who == null
+          ? changeAudienceCountWords(part.count ?? null, t)
+          : t(part.who, { name: part.name })
+      }
+    >
+      <ChangeMessagePanel lines={[part.line]} />
+    </ChangeSheetItem>
+  ));
 }
 
 function quiet(words: string) {
@@ -742,6 +768,7 @@ function TellCost({ figures }: { figures: Figures }) {
 }
 
 const styles = StyleSheet.create({
+  receiptLine: { lineHeight: 14 * 1.45 },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
