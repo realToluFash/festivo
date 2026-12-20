@@ -10,8 +10,10 @@ import pt from '../../i18n/locales/pt.json';
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import {
-  changeToOf,
+  changeAudienceOf,
   channelsWords,
+  checkOf,
+  composerFollowOf,
   followChip,
   reduce,
   sectionsOf,
@@ -62,7 +64,7 @@ const sheet = (state: (typeof TELL_KINDS)[number]) => {
 
 describe('sc-4330: the change row names who it went to, by kind (pm on #178572)', () => {
   it('says each kind’s audience, one guest by name, and a mixed send as each change’s', () => {
-    const to = (state: (typeof TELL_KINDS)[number]) => changeToOf(sheet(state));
+    const to = (state: (typeof TELL_KINDS)[number]) => changeAudienceOf(sheet(state)).to;
 
     expect(to('tellPause')).toBe('To invited guests, except those not coming');
     expect(to('tellEndNow')).toBe('To invited guests, except those not coming');
@@ -180,6 +182,29 @@ describe('the opened change’s follow-up names its own guests (qa’s #198210)'
       follow: 0,
     });
   });
+
+  it.each([
+    ['changeSentLink', 'Kwame Mensah · 1', 1],
+    ['changeSent', 'Invited guests, except those not coming · 130', 130],
+    ['changeDone', 'Guests who need to choose again · 6', 6],
+  ] as const)(
+    'counts %s’s follow-up as its chip in the check, its Send and the next follow-up (lead on #7940)',
+    (state, chip, count) => {
+      const opened = reduce(startOf(state, false), { type: 'followUp', base: 'change' });
+      const draft = opened.draft;
+      if (draft == null) throw new Error('Write a follow-up opens a draft.');
+      const check = checkOf(draft);
+      const sent = { ...draft, step: 'sent' as const };
+
+      expect(followChip(draft)).toBe(chip);
+      expect(check.count).toBe(count);
+      expect(check.cantTell).toBeLessThanOrEqual(count);
+      expect(check.told.every((one) => one.count <= count)).toBe(true);
+      expect(say.sendTo(check.count)).toBe(say.sendTo(count));
+      expect(followChip(sent)).toBe(chip);
+      expect(composerFollowOf(sent)).toBe(count);
+    },
+  );
 
   it('keeps that chip once Write a follow-up opens the composer, never All guests', () => {
     const opened = reduce(startOf('changeSent', false), { type: 'followUp', base: 'change' });
