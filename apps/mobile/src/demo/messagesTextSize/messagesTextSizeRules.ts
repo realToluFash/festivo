@@ -15,6 +15,7 @@ export type ListSize = 'one' | 'many';
 export type ListArrangement = 'auto' | 'whole' | 'pinned';
 export type ListSender = 'none' | 'shown';
 export type ListCount = 'list' | 'none' | 'one' | 'ten' | 'mixed';
+export type ListAt = 'top' | 'end';
 
 export const LIST_LANGUAGES: readonly { key: ListLanguage; label: string }[] = [
   { key: 'en', label: 'English' },
@@ -39,6 +40,11 @@ export const LIST_COUNTS: readonly { key: ListCount; label: string }[] = [
   { key: 'mixed', label: '10 waiting, 2 not matched' },
 ];
 
+export const LIST_ATS: readonly { key: ListAt; label: string }[] = [
+  { key: 'top', label: 'The top' },
+  { key: 'end', label: 'The end of the list' },
+];
+
 export const LIST_ARRANGEMENTS: readonly { key: ListArrangement; label: string }[] = [
   { key: 'auto', label: 'By this phone’s text size' },
   { key: 'whole', label: 'Composer in the scroll' },
@@ -58,6 +64,7 @@ export const listSizeOf = (raw?: string) => oneOf(LIST_SIZES, raw, 'one');
 export const listArrangementOf = (raw?: string) => oneOf(LIST_ARRANGEMENTS, raw, 'auto');
 export const listSenderOf = (raw?: string) => oneOf(LIST_SENDERS, raw, 'none');
 export const listCountOf = (raw?: string) => oneOf(LIST_COUNTS, raw, 'list');
+export const listAtOf = (raw?: string) => oneOf(LIST_ATS, raw, 'top');
 
 const COUNTS: Readonly<Record<Exclude<ListCount, 'list'>, ConversationCounts>> = {
   none: { waiting: 0, notMatched: 0 },

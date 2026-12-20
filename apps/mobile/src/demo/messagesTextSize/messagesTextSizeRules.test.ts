@@ -9,6 +9,7 @@ import {
   UNMATCHED_SENDER,
   listCounts,
   listArrangementOf,
+  listAtOf,
   listCountOf,
   listLanguageOf,
   listSenderOf,
@@ -117,5 +118,31 @@ describe('the Messages tab’s badge figure at XXXL (sc-195847)', () => {
     expect(eventFrame).toMatch(
       /<Text\s+size=\{BADGE_FIGURE\}\s+weight="bold"\s+allowFontScaling=\{false\}\s+numberOfLines=\{1\}/u,
     );
+  });
+});
+
+describe('listAtOf', () => {
+  it('opens at the top unless the end is asked for', () => {
+    expect(listAtOf(undefined)).toBe('top');
+    expect(listAtOf('middle')).toBe('top');
+    expect(listAtOf('end')).toBe('end');
+  });
+
+  it('ends the twelve guests on Zainab Bello then Élodie Martin, the two rows sc-196444 opens', () => {
+    const rows = newestFirst(shownList('list', 'en', 'many', 'none'));
+    const names = rows.slice(-2).map((row) => (row.kind === 'guest' ? row.guest.name : ''));
+
+    expect(names).toEqual(['Zainab Bello', 'Élodie Martin']);
+  });
+});
+
+describe('the Messages text-size screen', () => {
+  const screen = readFileSync(
+    join('src', 'demo', 'messagesTextSize', 'MessagesTextSizeScreen.tsx'),
+    'utf8',
+  );
+
+  it('ends its scroll with the list, its choices above the title', () => {
+    expect(screen.indexOf('{children}')).toBeLessThan(screen.indexOf('{body}'));
   });
 });
