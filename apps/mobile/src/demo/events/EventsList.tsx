@@ -574,7 +574,7 @@ export function ListFrame({
   const offlineBand = useOfflineBand(stale, true);
   const scrollInset = useOfflineScrollInset(reaching && offlineBand.drawn);
   const bandExpected = stale != null;
-  const anchor = useOfflineRowsAnchor(scrollInset.inset, bandExpected);
+  const anchor = useOfflineRowsAnchor(scrollInset.inset);
   const bandDrawn = reaching ? scrollInset.inset > 0 : offlineBand.drawn;
   const bandLayout = useMemo(
     () => ({ expected: bandExpected, drawn: bandDrawn }),
