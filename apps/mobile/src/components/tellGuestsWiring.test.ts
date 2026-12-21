@@ -86,6 +86,11 @@ describe('Tell guests? in the app (sc-4330)', () => {
     expect(receipt).not.toContain('<TellMessage');
   });
 
+  it('left-aligns wrapped caption text in the right-aligned receipt', () => {
+    expect(messages).toMatch(/changeReceipt: \{[^}]*alignItems: 'flex-end'/u);
+    expect(messages).toMatch(/changeCaption: \{[^}]*textAlign: 'left'/u);
+  });
+
   it('puts the planned email address hint after the language hint', () => {
     expect(sheet).toContain('emailAddsAddress={shown?.emailAddsAddress === true}');
     expect(message).toMatch(
