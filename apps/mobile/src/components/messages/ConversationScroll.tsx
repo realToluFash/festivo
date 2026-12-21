@@ -8,6 +8,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
 import { composerInView } from './conversationScrollRules.ts';
 import { PushFinished } from './pushFinished.ts';
+import { traceConversationLanding } from './traceConversationLanding.ts';
 
 export const CONVERSATION_SIDE = tokens.spaceXxl;
 
@@ -79,7 +80,19 @@ export function ConversationScroll({
     keep();
   }, [typing, keep]);
 
-  const keepPosition = () => {
+  const keepPosition = (event: 'onTouchStart' | 'onScrollBeginDrag' | 'onScroll') => {
+    if (whole && openAtReply) {
+      traceConversationLanding(event, {
+        pushFinished,
+        keptPosition: true,
+        cancelledPendingLanding:
+          cancelLanding.current != null ||
+          cancelLandingRetry.current != null ||
+          openingCheck.current != null,
+        previousTarget: landingOffset.current,
+        reportedY: shown.current,
+      });
+    }
     initialPositionKept.current = true;
     landingOffset.current = null;
     cancelLanding.current?.();
@@ -103,12 +116,23 @@ export function ConversationScroll({
       cancelLanding.current != null ||
       viewport.current === 0 ||
       (waitForComposer && (composer.current?.height ?? 0) === 0)
-    )
+    ) {
+      if (wholeReply) {
+        traceConversationLanding('land.skip', {
+          positionKept: initialPositionKept.current,
+          pending: cancelLanding.current != null,
+          viewport: viewport.current,
+          composerHeight: composer.current?.height ?? 0,
+        });
+      }
       return;
+    }
     const landAtEnd = !whole || openAtReply;
     if (landAtEnd ? conversationEnd() === 0 : transcriptFoot.current == null) return;
     cancelLandingRetry.current?.();
     cancelLandingRetry.current = null;
+    if (wholeReply)
+      traceConversationLanding('land.schedule', { pushFinished, end: conversationEnd() });
     cancelLanding.current = afterMount(() => {
       cancelLanding.current = null;
       if (initialPositionKept.current || scroll.current == null) return;
@@ -120,6 +144,13 @@ export function ConversationScroll({
         if (landingOffset.current !== y) landed.current = false;
         landingOffset.current = y;
       }
+      if (wholeReply) {
+        traceConversationLanding('scrollTo.land', {
+          requestedY: y,
+          reportedY: shown.current,
+          pushFinished,
+        });
+      }
       scroll.current.scrollTo({ y, animated: false });
       if (!wholeReply) return;
       if (pushFinished && y > 0 && openingCheck.current == null) {
@@ -127,7 +158,13 @@ export function ConversationScroll({
           openingCheck.current = null;
           const target = landingOffset.current;
           // The native view can reset after its last reported offset.
-          if (target != null) scroll.current?.scrollTo({ y: target, animated: false });
+          if (target != null) {
+            traceConversationLanding('scrollTo.openingCheck', {
+              requestedY: target,
+              reportedY: shown.current,
+            });
+            scroll.current?.scrollTo({ y: target, animated: false });
+          }
         }, SETTLED_MS);
       }
       if (y === 0 && scrollAsked(y, shown.current)) {
@@ -142,6 +179,11 @@ export function ConversationScroll({
           if (pushFinished) onReplyVisible?.();
           return;
         }
+        traceConversationLanding('scrollTo.retry', {
+          requestedY: y,
+          reportedY: shown.current,
+          pushFinished,
+        });
         scroll.current?.scrollTo({ y, animated: false });
         if (!pushFinished) return;
         cancelLandingRetry.current = afterMount(() => {
@@ -185,12 +227,14 @@ export function ConversationScroll({
         keyboardDismissMode={whole ? 'interactive' : 'none'}
         onLayout={(event) => {
           viewport.current = event.nativeEvent.layout.height;
+          if (wholeReply) traceConversationLanding('viewport.layout', { height: viewport.current });
           heardViewport?.(viewport.current);
           land();
           keep();
         }}
         onContentSizeChange={(_, height) => {
           contentHeight.current = height;
+          if (wholeReply) traceConversationLanding('content.layout', { height });
           land();
         }}
         onTouchStart={
@@ -199,16 +243,35 @@ export function ConversationScroll({
                 if (
                   !wholeReply ||
                   (pushFinished && landed.current && cancelLandingRetry.current == null)
-                )
-                  keepPosition();
+                ) {
+                  keepPosition('onTouchStart');
+                } else {
+                  traceConversationLanding('onTouchStart', {
+                    pushFinished,
+                    landed: landed.current,
+                    retryPending: cancelLandingRetry.current != null,
+                    keptPosition: false,
+                    cancelledPendingLanding: false,
+                    reportedY: shown.current,
+                  });
+                }
               }
             : undefined
         }
-        onScrollBeginDrag={keepPosition}
+        onScrollBeginDrag={() => keepPosition('onScrollBeginDrag')}
         onScroll={
           whole
             ? ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
                 shown.current = contentOffset.y;
+                if (wholeReply) {
+                  traceConversationLanding('scroll.report', {
+                    reportedY: contentOffset.y,
+                    nativeContentHeight: contentSize.height,
+                    nativeViewportHeight: layoutMeasurement.height,
+                    target: landingOffset.current,
+                    pending: cancelLanding.current != null,
+                  });
+                }
                 if (landingOffset.current == null) return;
                 if (
                   openAtReply &&
@@ -234,7 +297,7 @@ export function ConversationScroll({
                   !openAtReply ||
                   (pushFinished && landed.current && cancelLandingRetry.current == null)
                 ) {
-                  keepPosition();
+                  keepPosition('onScroll');
                 } else landed.current = false;
               }
             : undefined
@@ -264,6 +327,7 @@ export function ConversationScroll({
               const { y, height } = event.nativeEvent.layout;
               const resized = composer.current?.height !== height;
               composer.current = { y, height };
+              if (wholeReply) traceConversationLanding('composer.layout', { y, height });
               if (openAtReply && !typingNow.current) land();
               if (resized) keep();
             }}

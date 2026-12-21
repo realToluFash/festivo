@@ -4,6 +4,7 @@ import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native'
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PushFinished } from './pushFinished.ts';
+import { traceConversationLanding } from './traceConversationLanding.ts';
 
 /** A page pushed over the list, which stays where it was left under it: the platform's push, or a cross-fade with Reduce Motion. */
 export function Pushed({
@@ -28,7 +29,9 @@ export function Pushed({
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         });
+    traceConversationLanding('push.start', { reduced });
     run.start(({ finished: completed }) => {
+      traceConversationLanding('push.complete', { completed });
       if (completed) setFinished(true);
     });
 
