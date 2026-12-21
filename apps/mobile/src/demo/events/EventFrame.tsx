@@ -89,6 +89,14 @@ export function useFrameWord(): (key: FrameKey) => string {
   return frameWordOf(frameIn, frameIn === 'en' ? String : i18n.getFixedT(frameIn));
 }
 
+/** The frame's language as an i18n instance, for the kit's parts that word themselves, as the sidebar's card and the bell (qa3's #193484, sc-199588). */
+function useFrameI18n() {
+  const { i18n } = useTranslation();
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+
+  return useMemo(() => i18n.cloneInstance({ lng: frameIn, initAsync: false }), [i18n, frameIn]);
+}
+
 export function backToEvents(): void {
   router.dismissTo('/demo/events');
 }
@@ -225,6 +233,7 @@ export function EventFrame({
   const phone = shell.layout === 'phone';
   const assistant = useAssistant();
   const frameWord = useFrameWord();
+  const frameI18n = useFrameI18n();
   const [room, setRoom] = useState(0);
   const [backWidth, setBackWidth] = useState(0);
   const [assistantWidth, setAssistantWidth] = useState(0);
@@ -262,7 +271,12 @@ export function EventFrame({
     );
 
   if (shell.layout === 'landscape') {
-    const paneBell = <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />;
+    // The bell is heard in the frame's language, as the sidebar beside it (qa's #199975).
+    const paneBell = (
+      <I18nextProvider i18n={frameI18n}>
+        <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+      </I18nextProvider>
+    );
     const paneAssistant =
       assistant == null || assistant.off ? null : (
         <AssistantButton
@@ -865,13 +879,8 @@ function EventSidebar({
 }) {
   const shell = useShell();
   const frameWord = useFrameWord();
-  const { i18n } = useTranslation();
-  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
   // The kit's card and Settings follow the frame's words, not the simulator's language (qa3's #193484).
-  const words = useMemo(
-    () => i18n.cloneInstance({ lng: frameIn, initAsync: false }),
-    [i18n, frameIn],
-  );
+  const words = useFrameI18n();
   return (
     <TodayShellProvider value={{ ...demoShell(shell.tell), person: shell.looking }}>
       <I18nextProvider i18n={words}>

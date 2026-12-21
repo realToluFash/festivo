@@ -67,6 +67,7 @@ import {
   inViewOf,
   refreshingAt,
   draftNoticeOf,
+  guestsHeaderIn,
   titleRowOf,
   chooseChanged,
 } from './GuestsModel.ts';
@@ -195,14 +196,14 @@ export function GuestsScreen({
   const { t, i18n } = useTranslation();
   const titleRow = titleRowOf(state);
   const inPortuguese = titleRow.locale === 'pt';
-  // sc-3983, qa3's #187391: closedFr draws Guests' header, Back and the tab bar in French.
-  const inFrench = useAssistant()?.titleIn === 'fr';
   const draftNotice = draftNoticeOf(state);
-  const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
-  const exportWords = exportWordsFor(
-    draftNotice?.locale === 'fr' || inFrench ? 'fr' : inPortuguese ? 'pt' : 'en',
-    (lng) => i18n.getFixedT(lng),
+  const headerIn = guestsHeaderIn(
+    useAssistant()?.titleIn ?? 'en',
+    titleRow.locale,
+    draftNotice?.locale ?? null,
   );
+  const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
+  const exportWords = exportWordsFor(headerIn.header, (lng) => i18n.getFixedT(lng));
   // sc-71821: on the phone Refreshing… keeps main's place beside Back where the pill stays whole, else it takes its own line under the heading.
   const [besideBack, setBesideBack] = useState(false);
   const refreshing = refreshingAt(state) ? (
@@ -499,18 +500,10 @@ export function GuestsScreen({
       <GuestsTitle
         layout={layout}
         title={
-          draftNotice?.locale === 'fr' || inFrench
-            ? i18n.getFixedT('fr')('eventNav.guests')
-            : inPortuguese
-              ? portuguese('eventNav.guests')
-              : W.guests
+          headerIn.header === 'en' ? W.guests : i18n.getFixedT(headerIn.header)('eventNav.guests')
         }
         plusLabel={
-          inFrench
-            ? i18n.getFixedT('fr')('guestList.addGuest')
-            : inPortuguese
-              ? portuguese('guestList.addGuest')
-              : W.addGuest
+          headerIn.plus === 'en' ? W.addGuest : i18n.getFixedT(headerIn.plus)('guestList.addGuest')
         }
         plus={owner && phase !== 'loading' && !empty}
         onPlus={() => show('add', 'plus')}
