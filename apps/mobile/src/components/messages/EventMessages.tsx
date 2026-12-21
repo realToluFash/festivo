@@ -5230,7 +5230,7 @@ const styles = StyleSheet.create({
   changeMark: { paddingTop: tokens.spaceHair },
   changeWords: { flex: 1, minWidth: 0, gap: 3 },
   changeTitle: { lineHeight: 15 * 1.35 },
-  changeCaption: { color: tokens.colorInkSecondary, textAlign: 'right' },
+  changeCaption: { color: tokens.colorInkSecondary, textAlign: 'left' },
   topToast: {
     position: 'absolute',
     left: tokens.spaceXl,
