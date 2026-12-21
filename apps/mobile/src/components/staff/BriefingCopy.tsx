@@ -1,10 +1,10 @@
 import { ApiError, type StaffEntry } from '@soirely/api-client';
+import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
-import { dateLocale } from '../../i18n/index.ts';
 import { clockAt } from '../../kit/myNight.ts';
 import { copies, offersMark } from '../../kit/staffBriefing.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -98,20 +98,30 @@ export function offersCopy(one: StaffEntry, acts: boolean, state: BriefingCopy):
   return acts && !state.over && copies(one, true);
 }
 
-/** Copied by or Marked as sent by, with the time. */
-export function CopiedTrail({ one }: { one: StaffEntry }) {
-  const { t } = useTranslation();
-  const copied = one.briefingCopy;
+type CopyTrail = { marked: boolean; words: string };
+
+export function copyTrail(
+  t: TFunction,
+  copied: StaffEntry['briefingCopy'],
+  locale: string,
+): CopyTrail | null {
   if (copied == null) return null;
 
+  return {
+    marked: copied.marked,
+    words: t(copied.marked ? 'staffLink.trailSent' : 'staffLink.trailCopied', {
+      name: copied.by ?? '',
+      time: clockAt(copied.at, locale),
+    }),
+  };
+}
+
+export function CopiedTrail({ trail, accessible }: { trail: CopyTrail; accessible?: boolean }) {
   return (
     <View style={styles.inline}>
-      <LinkMark link={copied.marked ? 'sent' : 'copied'} side={14} />
-      <Text size={14} style={[styles.secondary, styles.shrink]}>
-        {t(copied.marked ? 'staffLink.trailSent' : 'staffLink.trailCopied', {
-          name: copied.by ?? '',
-          time: clockAt(copied.at, dateLocale()),
-        })}
+      <LinkMark link={trail.marked ? 'sent' : 'copied'} side={14} />
+      <Text size={14} accessible={accessible} style={[styles.secondary, styles.shrink]}>
+        {trail.words}
       </Text>
     </View>
   );
