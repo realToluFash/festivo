@@ -308,13 +308,132 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     open('changeSentGone');
 
     expect(
-      await screen.findByText('No recipients remain on the guest list', {}, WAIT),
-    ).toBeDefined();
+      (await screen.findAllByText('No recipients remain on the guest list', {}, WAIT)).length,
+    ).toBeGreaterThan(0);
     expect(screen.getAllByText(/To a guest no longer on the guest list/u).length).toBeGreaterThan(
       0,
     );
     expect(screen.queryByText(/To Kwame Mensah/u)).toBeNull();
     expect(screen.queryByText(/To a guest no longer on the guest list · 1 ·/u)).toBeNull();
+  });
+
+  it.each([
+    ['changeSent', 'Invited guests, except those not coming · 130'],
+    ['changeSentCallOff', 'All guests · 142'],
+    ['changeSentLink', 'Kwame Mensah · 1'],
+    ['changeMixed', 'The guests affected by each change'],
+  ] as const)(
+    'puts To once beside %s’s locked audience, under it and in the composer it opens (pm on #198276)',
+    SLOW,
+    async (state, chip) => {
+      open(state);
+      const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
+      const row = field.closest('.mg-mini');
+
+      expect(row?.querySelector('.mg-to-chip.is-locked')?.textContent).toMatch(
+        new RegExp(`^${chip}`, 'u'),
+      );
+      expect(row?.querySelector('.mg-mini-to > span')?.textContent).toBe('To');
+      expect(row?.querySelector('button.mg-to-chip')).toBeNull();
+
+      fireEvent.change(field, { target: { value: 'One more thing' } });
+      const head = document.querySelector('.mg-to-head');
+
+      expect(head?.querySelector('.mg-to-chip.is-locked')?.textContent).toMatch(
+        new RegExp(`^${chip}`, 'u'),
+      );
+      expect(head?.querySelectorAll('.mg-mini-to > span:first-child').length).toBe(1);
+      expect(screen.queryByRole('button', { name: /^All guests/u })).toBeNull();
+    },
+  );
+
+  it.each([
+    ['changeSentLink', 'Send to 1 person', 'Sending to 1 person cannot be undone.'],
+    ['changeSent', 'Send to 130 people', 'Sending to 130 people cannot be undone.'],
+  ] as const)(
+    'counts %s’s follow-up check as its chip, not every guest (lead on #7940)',
+    SLOW,
+    async (state, send, undo) => {
+      open(state);
+      const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
+      fireEvent.change(field, { target: { value: 'One more thing' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      expect(await screen.findByRole('button', { name: send }, WAIT)).toBeDefined();
+      expect(screen.getByText(undo)).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Send to 142 people' })).toBeNull();
+    },
+  );
+
+  it.each([
+    [
+      'changeSentLink',
+      ['Email · 1', 'SMS · 1'],
+      null,
+      'Texts use 1 credit. Credits after sending: 1,499.',
+    ],
+    [
+      'changeSent',
+      ['Email · 124', 'SMS · 39'],
+      '2 can’t be told · it is on their page if they open it',
+      'Texts use 39 credits. Credits after sending: 1,461.',
+    ],
+    [
+      'changeSentCallOff',
+      ['Email · 124', 'SMS · 39'],
+      '9 can’t be told · it is on their page if they open it',
+      'Texts use 39 credits. Credits after sending: 1,461.',
+    ],
+  ] as const)(
+    'checks %s’s follow-up on the change’s guests: its pills, its untold and its credits (lead on #7940)',
+    SLOW,
+    async (state, pills, cant, credits) => {
+      open(state);
+      const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
+      fireEvent.change(field, { target: { value: 'One more thing' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const check = await screen.findByRole(
+        'alertdialog',
+        { name: 'Check it before it goes' },
+        WAIT,
+      );
+
+      expect([...check.querySelectorAll('.mg-pills > li')].map((pill) => pill.textContent)).toEqual(
+        pills,
+      );
+      expect(check.querySelector('.mg-cant-head')?.textContent ?? null).toBe(cant);
+      expect(check.querySelector('.mg-credits')?.textContent).toBe(credits);
+      expect(check.querySelectorAll('.mg-cant > p:not(.mg-cant-head)').length).toBe(
+        cant == null ? 0 : 2,
+      );
+      expect(within(check).queryByRole('button', { name: /^See all/u }) != null).toBe(
+        state === 'changeSentCallOff',
+      );
+    },
+  );
+
+  it('names the change’s guest on its sent follow-up’s row (lead on #7940)', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open('changeSentLink');
+    const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
+    fireEvent.change(field, { target: { value: 'One more thing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to 1 person' }, WAIT));
+    for (let second = 0; second < 20; second += 1) await act(() => vi.advanceTimersByTime(1000));
+
+    expect(screen.getAllByText(/^To Kwame Mensah · .* · Reached \d+ of 1$/u).length).toBe(1);
+    expect(screen.queryByText(/^To all guests · .* of 1$/u)).toBeNull();
+  });
+
+  it('keeps the audience and drops the count once nobody it reached is left', SLOW, async () => {
+    open('changeSentGone');
+    const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
+    const row = field.closest('.mg-mini');
+
+    expect(row?.querySelector('.mg-to-chip.is-locked')?.textContent).toBe(
+      'A guest no longer on the guest list',
+    );
+    expect((field as HTMLInputElement).disabled).toBe(true);
   });
 
   it('opens Tell Kwame Mensah over Guests after Replace link', SLOW, async () => {

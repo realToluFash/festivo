@@ -29,7 +29,7 @@ import {
   MW,
   blank,
   channelWord,
-  checkOf,
+  followCheckOf,
   countOf,
   dayWords,
   notSentWords,
@@ -70,7 +70,7 @@ import { FollowLine, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { Preview } from './MessagesPreview.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
-import { FollowHead } from './MessagesThread.tsx';
+import { FollowHead, LockedTo } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsWait } from './MessagesSms.tsx';
@@ -203,6 +203,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
       )}
       {draft.step !== 'preview' && (
         <header className="mg-to-head">
+          {draft.followTo != null && <LockedTo words={draft.followTo} />}
           {draft.follows == null && (
             <>
               <div
@@ -771,8 +772,7 @@ export function CheckCard({
   onGo?: () => void;
 }) {
   const { inbox, act, focus, to } = useInbox();
-  const all = checkOf(draft.to, draft.ticks, to.book.groups, draft.hour);
-  const counted = draft.listed == null ? all : { ...all, count: draft.listed };
+  const counted = followCheckOf(draft, to.book.groups);
   const check = inbox.balance === 0 ? waitsCheckOf(counted, draft.to, draft.ticks) : counted;
   const waits = inbox.balance === 0 ? waitsOf(check, draft.ticks) : null;
   const sentenceId = useId();

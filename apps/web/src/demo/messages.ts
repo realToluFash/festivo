@@ -1461,7 +1461,6 @@ export function checkOf(
   const by = on.map((channel) =>
     channel === 'email' ? MW.byEmail : channel === 'sms' ? MW.bySms : MW.byWhatsApp,
   );
-  const after = filled(MW.creditsAfter, { count: BALANCE - credits });
 
   return {
     count,
@@ -1471,16 +1470,61 @@ export function checkOf(
     cantTell,
     cant: names.slice(0, 2),
     untold: names,
-    credits:
-      on.length === 0
-        ? null
-        : credits === 0
-          ? MW.emailNoCredits
-          : `${ticks.whatsApp ? many('textsAndWhatsAppUse', credits) : many('textsUse', credits)} ${after}`,
+    credits: checkCredits(ticks, credits),
     sms: ticks.sms ? smsReachLine(smsSampleOf(audience)) : null,
     whatsApp: ticks.whatsApp ? whatsAppLine(audience) : null,
     instead: insteadOf(audience, ticks),
     wait: waitLine(ticks, hour),
+  };
+}
+
+function checkCredits(ticks: Ticks, credits: number): string | null {
+  if (channelsOf(ticks).length === 0) return null;
+  if (credits === 0) return MW.emailNoCredits;
+  const after = filled(MW.creditsAfter, { count: BALANCE - credits });
+
+  return `${ticks.whatsApp ? many('textsAndWhatsAppUse', credits) : many('textsUse', credits)} ${after}`;
+}
+
+/** A follow-up's check: its first message's guests still on the list. Under a change, only the change's guests (lead on #7940, as the app's `changeCheckOf`): those it could not tell stay untold, each ticked channel tells at most the rest, the credits scale with them, and the To group's reach lines go, since they count other guests. */
+export function followCheckOf(
+  draft: Pick<Draft, 'to' | 'ticks' | 'hour' | 'listed' | 'followCannot'>,
+  groups: readonly Group[],
+): Check {
+  const all = checkOf(draft.to, draft.ticks, groups, draft.hour);
+  if (draft.listed == null) return all;
+  if (draft.followCannot == null) return { ...all, count: draft.listed };
+
+  const count = draft.listed;
+  const reach = Math.max(0, count - draft.followCannot);
+  const pills = all.pills.map((pill) => ({ ...pill, count: Math.min(pill.count, reach) }));
+  const countOn = (channel: Channel, of: Check['pills']) =>
+    of.find((pill) => pill.channel === channel)?.count ?? 0;
+  const wa = countOn('whatsApp', pills);
+  const waCredits =
+    wa === 0
+      ? 0
+      : Math.ceil(
+          (whatsAppOf(draft.to).credits * wa) / Math.max(1, countOn('whatsApp', all.pills)),
+        );
+  const untold = all.untold.slice(0, pills.length === 0 ? count : draft.followCannot);
+  const smsOff =
+    draft.ticks.email && !draft.ticks.sms
+      ? untold.filter((one) => one.why.includes(MW.smsIsOff)).length
+      : 0;
+
+  return {
+    ...all,
+    count,
+    pills,
+    smsOff: smsOff > 0 ? many('smsOff', smsOff) : null,
+    cantTell: untold.length,
+    cant: untold.slice(0, 2),
+    untold,
+    credits: checkCredits(draft.ticks, countOn('sms', pills) + waCredits),
+    sms: null,
+    whatsApp: null,
+    instead: draft.ticks.sms && wa > 0 ? many('insteadOfSms', wa) : null,
   };
 }
 
@@ -3721,6 +3765,8 @@ export interface ChangeOut {
   items: readonly string[];
   /** Who it went to, by kind, in place of the To line (sc-4330, pm on #178572). */
   to: string;
+  /** The same audience without its To, for the follow-up's locked chip (pm on #198276). */
+  chip: string;
   /** The guest's email subject, by kind, as the opened card's title (sc-4330, ux on #179093). */
   subject: string;
   lines: readonly string[];
@@ -3758,8 +3804,12 @@ export interface Draft {
   hour?: Hour;
   invite?: InviteDraft;
   follows?: number | undefined;
+  /** A change's follow-up: its locked chip beside To, since a change's audience is no To group (pm on #198276). */
+  followTo?: string | undefined;
   /** sc-178356: the first message's guests still on the list, whom this follow-up goes to. */
   listed?: number | undefined;
+  /** Under a change, those among `listed` the change could not tell, which its follow-up's check keeps untold (lead on #7940). */
+  followCannot?: number | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused' | undefined;
   /** sc-3981: who Send reminder left out, said while To is still the guests it chose. */
@@ -4283,6 +4333,9 @@ const CHANGE_REACH = {
   note: CHANGE_NOTE,
 } as const;
 
+/** A call-off goes to all guests, so it counts the whole list, as the app's demo does (lead on #7940). */
+const CALL_OFF_REACH = { ...CHANGE_REACH, count: 142, reached: 133 } as const;
+
 const ON_EVENT = { event: EVENT_NAME };
 
 const CALLED_OFF: Told = {
@@ -4312,29 +4365,33 @@ const SMS_REACH = { count: 2, reached: 2, channels: ['sms'], note: CHANGE_NOTE }
 /** An older notice whose recorded send cannot establish its channels. */
 const NO_CHANNEL_REACH = { count: 130, reached: 128, channels: [], note: CHANGE_NOTE } as const;
 
-/** The change row's audience, by kind: one guest by name, a send for different guests says so (sc-4330, pm on #178572). */
-export function changeToOf(changes: readonly Told[]): string {
+/** A change's audience by kind: the row's To line, and the follow-up's locked chip, the same guests without the To (sc-4330, pm on #178572 and #198276). */
+const CHANGE_AUDIENCES: Partial<Record<TellKind, { to: string; chip: string }>> = {
+  callOff: { to: MW.toAll, chip: MW.allGuests },
+  resume: { to: MW.changeToPaused, chip: MW.chipPaused },
+  tables: { to: MW.changeToTables, chip: MW.chipTables },
+  menu: { to: MW.changeToMenu, chip: MW.chipMenu },
+};
+
+const INVITED_AUDIENCE = { to: MW.changeToInvited, chip: MW.chipInvited };
+
+export function changeAudienceOf(changes: readonly Told[]): { to: string; chip: string } {
   const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
   const names = [...new Set(changes.map((told) => told.name))];
   const groups = new Set(changes.map((told) => told.guests?.join('|')));
   const [kind] = kinds;
   const [name] = names;
 
-  if (kinds.length > 1 || names.length > 1 || groups.size > 1) return MW.changeToEach;
-  if (name != null) return filled(MW.changeToGuest, { name });
+  if (kinds.length > 1 || names.length > 1 || groups.size > 1)
+    return { to: MW.changeToEach, chip: MW.chipEach };
+  if (name != null) return { to: filled(MW.changeToGuest, { name }), chip: name };
 
-  switch (kind) {
-    case 'callOff':
-      return MW.toAll;
-    case 'resume':
-      return MW.changeToPaused;
-    case 'tables':
-      return MW.changeToTables;
-    case 'menu':
-      return MW.changeToMenu;
-    default:
-      return MW.changeToInvited;
-  }
+  return (kind == null ? undefined : CHANGE_AUDIENCES[kind]) ?? INVITED_AUDIENCE;
+}
+
+/** The locked chip under a sent change: its audience and the count still on the list, the audience alone at zero (pm on #198276). */
+export function changeFollowChip(change: ChangeOut, left: number): string {
+  return left === 0 ? change.chip : `${change.chip} · ${left}`;
 }
 
 const SUBJECT_OF: Record<TellKind, string> = {
@@ -4385,7 +4442,7 @@ export function changeOutOf(
     }),
     change: {
       items: changes.map((told) => told.item),
-      to: gone ? MW.changeToGone : changeToOf(changes),
+      ...(gone ? { to: MW.changeToGone, chip: MW.chipGone } : changeAudienceOf(changes)),
       subject: changeSubjectOf(changes),
       ...(gone ? { gone } : {}),
       lines: changes.map((told) => told.line),
@@ -4870,7 +4927,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         outs: [changeOutOf([STARTS_LATER], NO_CHANNEL_REACH)],
       };
     case 'changeSentCallOff':
-      return { ...base, pane: open('change'), outs: [changeOutOf([CALLED_OFF], CHANGE_REACH)] };
+      return { ...base, pane: open('change'), outs: [changeOutOf([CALLED_OFF], CALL_OFF_REACH)] };
     case 'changeSentEndNow':
       return { ...base, pane: open('change'), outs: [changeOutOf([ENDED_EARLY], CHANGE_REACH)] };
     case 'changeSentLink':
@@ -5295,8 +5352,12 @@ export function earlierReachLine(out: Out, groups: readonly Group[]): string {
     : `${reached} · ${filled(MW.seenBy, { count: reach.seen })}`;
 }
 
-/** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
-export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
+/** A sending or sent row names its audience (the conversation's first message; a change's own To words), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
+export function outLine(
+  out: Out,
+  groups: readonly Group[],
+  to: Audience | string = out.to,
+): string {
   const reach = outReach(out, groups);
   const channels =
     out.change == null ? channelsOf(out.ticks).map(channelWord) : changeToldBy(out.change.channels);
@@ -5551,20 +5612,21 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
   }
 
   const title = first.change == null ? outTitle(first) : changeTitle(first.change);
+  const named = first.change?.to ?? first.to;
   const reach = last.invite ?? last.change;
   const missed =
     reach == null ? figuresOf(last.to, last.ticks).cantTell : reach.count - reach.reached;
 
   if (last.stage === 'sent' && (litOf(inbox) !== id || last.change != null) && missed > 0)
-    return manyRow(id, title, outLine(last, groups, first.to), last.at, {
+    return manyRow(id, title, outLine(last, groups, named), last.at, {
       kind: 'waiting',
       word: filled(MW.notReached, { count: missed }),
     });
 
   const line =
     outs.length > 1 && busy(last)
-      ? `${MW.followUp} · ${outLine(withMarks(inbox, last, groups), groups, first.to)}`
-      : outLine(withMarks(inbox, last, groups), groups, first.to);
+      ? `${MW.followUp} · ${outLine(withMarks(inbox, last, groups), groups, named)}`
+      : outLine(withMarks(inbox, last, groups), groups, named);
 
   return manyRow(
     id,

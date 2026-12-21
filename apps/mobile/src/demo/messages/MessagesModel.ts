@@ -69,6 +69,7 @@ import {
   type TellKind,
   type TellRun,
   GONE_PT,
+  changeFollowOf,
   isTellKind,
   runOf,
   sheetOf,
@@ -448,6 +449,8 @@ export interface Draft {
   going?: 'waiting' | 'offline' | 'refused';
   /** sc-178356: on a follow-up's own draft, the first message's guests since removed or erased, whom it leaves out; `checkOf` subtracts them. On a sent message, see `followLeft`. */
   gone?: number;
+  /** A change's follow-up: its locked chip, and the change's guests still on the list with those it could not tell, which `checkOf` counts since a change's audience is no To group (ux on qa's #198210, lead on #7940). */
+  followChange?: FollowChange;
   /** sc-191106: on a sent message, its guests still on the guest list, which only the follow-up under it counts (`followChip`, `composerFollowOf`); its receipts do not. Not `gone`, which counts the removed on the follow-up's own draft. */
   followLeft?: number;
   /** sc-178072: the Send or Schedule that failed while an earlier Cancel was held, said under the cancelled line once that Cancel answers. */
@@ -544,6 +547,12 @@ export interface TellChange {
 }
 
 /** The row Send leaves in Messages (pm, 7 Nov, #32026): Needs you while anyone is unreached, Done once all are. */
+export interface FollowChange {
+  chip: string;
+  count: number;
+  cannot: number;
+}
+
 export interface ChangeRow {
   what: readonly string[];
   /** Who it went to, by kind (sc-4330, pm on #178572). */
@@ -796,6 +805,7 @@ export function draftChip(draft: Draft): string {
 
 /** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. With nobody left, the audience alone (sc-191106). */
 export function followChip(draft: Draft): string {
+  if (draft.followChange != null) return draft.followChange.chip;
   const audience = draft.audience;
   if (audience == null || !isRich(draft) || audience.kind !== 'who' || audience.pick === 'chosen')
     return draftChip(draft);
@@ -1041,6 +1051,7 @@ function soirelyStopStart(state: SoirelyStopState, wide: boolean): Messages {
 const START_ROW: ChangeRow = {
   what: [W.newStartTime],
   to: W.changeToInvited,
+  chip: W.chipInvited,
   reached: TELL.count - TELL.cannot,
   of: TELL.count,
 };
@@ -1115,7 +1126,7 @@ function tellStart(state: TellKind, open: Open): Messages {
     case 'changeDone':
       return {
         ...BASE,
-        changeRow: { what: [W.menuAgain], to: W.changeToMenu, reached: 6, of: 6 },
+        changeRow: { what: [W.menuAgain], to: W.changeToMenu, chip: W.chipMenu, reached: 6, of: 6 },
         open,
       };
     default:
@@ -2286,10 +2297,23 @@ function fresh(
 function followedUp(m: Messages, base: ManyKey | null): Messages {
   const next = writtenAfter(m, base);
   const gone = base === 'parking' ? m.parkingGone : undefined;
+  const change = base === 'change' ? followChangeOf(m) : null;
+  if (change != null && next.draft != null && next !== m)
+    return { ...next, draft: { ...next.draft, followChange: change } };
 
   return gone == null || next.draft == null || next === m
     ? next
     : { ...next, draft: { ...next.draft, gone } };
+}
+
+/** The opened change's guests for its follow-up: the chip's count, and those the change could not tell among them. */
+function followChangeOf(m: Pick<Messages, 'changeRow'>): FollowChange | null {
+  const row = m.changeRow;
+  const follow = changeFollowOf(m);
+  if (row == null || follow == null) return null;
+  const count = follow.follow ?? 0;
+
+  return { chip: follow.to, count, cannot: Math.min(count, row.of - row.reached) };
 }
 
 function writtenAfter(m: Messages, base: ManyKey | null): Messages {
@@ -3107,6 +3131,7 @@ function lessGone<T extends { count: number; email: number }>(figures: T, gone: 
 /** Each phone is told once: with WhatsApp ticked, those who agreed to it leave SMS (sc-3954, pm #36950). */
 export function checkOf(draft: Draft): Check {
   if (draft.audience != null && isRich(draft)) return richCheckOf(draft, draft.audience);
+  if (draft.followChange != null) return changeCheckOf(draft, draft.followChange);
   const figures = matchesNobody(draft)
     ? { count: 0, email: 0, sms: 0, wa: 0, cantTell: 0 }
     : lessGone(TO_FIGURES[draft.to], draft.gone ?? 0);
@@ -3135,6 +3160,35 @@ export function checkOf(draft: Draft): Check {
     ...(draft.channels.sms && !nobody ? { smsReach: smsLine(draft.to) } : {}),
     ...(draft.channels.wa ? { reach: whatsAppLine(draft.to) } : {}),
     ...(instead == null ? {} : { instead }),
+  };
+}
+
+/** A change's follow-up counts the change's guests, not its To group's: those the change could not tell stay untold, each ticked channel tells at most the rest, and WhatsApp's credits shrink with its share. The To group's reach lines are left out, since they count other guests. */
+function changeCheckOf(draft: Draft, change: FollowChange): Check {
+  const { followChange: _change, ...rest } = draft;
+  const group = checkOf(rest);
+  const reach = change.count - change.cannot;
+  const told = group.told.map((one) => ({ ...one, count: Math.min(one.count, reach) }));
+  const countOn = (key: ChannelKey, of: readonly { key: ChannelKey; count: number }[]) =>
+    of.find((one) => one.key === key)?.count ?? 0;
+  const wa = countOn('wa', told);
+  const groupWa = countOn('wa', group.told);
+  const credits =
+    countOn('sms', told) +
+    (wa === 0 ? 0 : Math.ceil((whatsAppOf(draft.to).credits * wa) / Math.max(1, groupWa)));
+  const cantTell = told.length === 0 ? 0 : change.cannot;
+  const names = CANT_TELL[draft.to].slice(0, Math.min(2, cantTell));
+
+  return {
+    count: change.count,
+    told,
+    cantTell,
+    smsOff: 0,
+    names,
+    seeAll: cantTell > names.length,
+    credits,
+    after: formatCount(BALANCE - credits),
+    whatsApp: draft.channels.wa,
   };
 }
 
@@ -3510,28 +3564,27 @@ function rowOf(change: TellChange): ChangeRow {
 
   return {
     what: change.what,
-    to: changeToOf(change),
+    ...changeAudienceOf(change),
     reached: figures.count - figures.cannot,
     of: figures.count,
     ...(change.subject == null ? {} : { subject: change.subject }),
   };
 }
 
-/** The change row's audience: one guest by name, each kind its own, a send for different guests says so (sc-4330, pm on #178572). */
-export function changeToOf(change: TellChange): string {
-  if ((change.parts?.length ?? 0) > 1) return W.changeToEach;
-  if (change.name != null) return say.changeToName(change.name);
+/** A change's audience by kind: the row's To line, and the follow-up's chip, the same guests without the To (sc-4330, pm on #178572 and #182573, ux on qa's #198210). */
+const CHANGE_AUDIENCES: Readonly<Record<string, { to: string; chip: string }>> = {
+  [W.everyoneInvited]: { to: W.toAllGuests, chip: W.allGuests },
+  [W.toldItPaused]: { to: W.changeToPaused, chip: W.chipPaused },
+  [W.comingWithTable]: { to: W.changeToTables, chip: W.chipTables },
+  [W.chooseAgain]: { to: W.changeToMenu, chip: W.chipMenu },
+};
 
-  switch (change.who) {
-    case W.everyoneInvited:
-      return W.toAllGuests;
-    case W.toldItPaused:
-      return W.changeToPaused;
-    case W.comingWithTable:
-      return W.changeToTables;
-    case W.chooseAgain:
-      return W.changeToMenu;
-    default:
-      return W.changeToInvited;
-  }
+const INVITED_AUDIENCE = { to: W.changeToInvited, chip: W.chipInvited };
+
+/** One guest by name, each kind its own, a send for different guests says so. */
+export function changeAudienceOf(change: TellChange): { to: string; chip: string } {
+  if ((change.parts?.length ?? 0) > 1) return { to: W.changeToEach, chip: W.chipEach };
+  if (change.name != null) return { to: say.changeToName(change.name), chip: change.name };
+
+  return (change.who == null ? undefined : CHANGE_AUDIENCES[change.who]) ?? INVITED_AUDIENCE;
 }

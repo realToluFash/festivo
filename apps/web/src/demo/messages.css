@@ -1095,6 +1095,15 @@
   text-align: start;
 }
 
+.mg-to-chip.is-locked {
+  flex: 0 1 auto;
+  height: auto;
+  min-height: var(--sizeHit);
+  padding: var(--spaceSm) 14px;
+  line-height: 1.3;
+  white-space: normal;
+}
+
 .mg-to-chip > svg {
   flex: none;
 }

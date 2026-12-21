@@ -61,6 +61,7 @@ import {
   wentOnOf,
   whoOf,
   FOLLOW_REFUSED_FOCUS,
+  changeFollowChip,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
@@ -195,12 +196,15 @@ export function MiniComposer({
   thread,
   world,
   follows,
+  locked,
 }: {
   to: Audience;
   placeholder: string;
   thread: ConvoId;
   world?: World;
   follows?: number | undefined;
+  /** A sent change's audience and count, beside To and not a control (pm on #198276), and those among them it could not tell. */
+  locked?: { words: string; cannot: number } | undefined;
 }) {
   const { act, focus, inbox, whyOff: closed, to: event } = useInbox();
   const nobody = follows === 0;
@@ -218,6 +222,10 @@ export function MiniComposer({
         seed: (inbox.draft?.seed ?? 0) + 1,
         openTo: toPick,
         follows,
+        ...(locked == null ? {} : { followTo: locked.words }),
+        ...(locked != null && follows != null
+          ? { listed: follows, followCannot: Math.min(follows, locked.cannot) }
+          : {}),
         ...(thread === 'parking' && inbox.parkingGone != null
           ? { listed: parkingLeft(inbox) }
           : {}),
@@ -239,6 +247,7 @@ export function MiniComposer({
           {MW.noFollowUpRecipients}
         </p>
       )}
+      {locked != null && <LockedTo words={locked.words} />}
       {follows == null && (
         <div className="mg-mini-to">
           <span>{MW.to}</span>
@@ -297,6 +306,16 @@ export function MiniComposer({
       ) : (
         follows != null && <FollowLine count={follows} />
       )}
+    </div>
+  );
+}
+
+/** A sent change's follow-up: To once, beside its audience and count, which nothing here can change (pm on #198276). */
+export function LockedTo({ words }: { words: string }) {
+  return (
+    <div className="mg-mini-to">
+      <span>{MW.to}</span>
+      <span className="mg-to-chip is-locked">{words}</span>
     </div>
   );
 }
@@ -952,6 +971,7 @@ function followsOf(
   groups: readonly Group[],
   left: number,
 ): number | undefined {
+  if (first?.change?.gone === true) return 0;
   if (first != null) return outReach(first, groups).count;
 
   return fixed ? left : undefined;
@@ -1056,6 +1076,10 @@ function ManyThread({
   const { first, fixed, to, world, title } = manyOf(inbox, id);
   const resending = inbox.resend?.thread === id;
   const toThem = id === 'invite' || first?.invite != null;
+  const follows = toThem
+    ? undefined
+    : followsOf(first, fixed, event.book.groups, parkingLeft(inbox));
+  const change = first?.change;
 
   return (
     <div className="mg-in">
@@ -1079,8 +1103,14 @@ function ManyThread({
           placeholder={toThem ? MW.writeToThem : MW.writeFollowUp}
           thread={id}
           world={world}
-          follows={
-            toThem ? undefined : followsOf(first, fixed, event.book.groups, parkingLeft(inbox))
+          follows={follows}
+          locked={
+            change == null
+              ? undefined
+              : {
+                  words: changeFollowChip(change, follows ?? 0),
+                  cannot: change.count - change.reached,
+                }
           }
         />
       )}
