@@ -1,4 +1,4 @@
-# sc-188919 (qa2): loaded Events, the API stopped with the device connected, pull to refresh brings the band; Try again with the API still stopped keeps the band and its time; with the API back, Try again clears it. Vars: METRO_URL, HELPER_URL, ORIENT. Taps Try again on its left half, clear of Expo Go's Tools button (portrait phone only).
+# sc-188919 (qa2): loaded Events, the API stopped with the device connected, pull to refresh brings the band; Try again with the API still stopped keeps the band and its time; with the API back, Try again clears it. Vars: METRO_URL, HELPER_URL. Portrait phone only: it sets PORTRAIT itself and taps Try again on its left half, clear of Expo Go's Tools button.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -6,7 +6,7 @@ onFlowComplete:
       env:
         ASK: /api?to=up
 ---
-- setOrientation: ${ORIENT}
+- setOrientation: PORTRAIT
 - waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }

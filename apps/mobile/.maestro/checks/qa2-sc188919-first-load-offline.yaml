@@ -20,6 +20,6 @@ onFlowComplete:
 - assertNotVisible: { id: 'offline.band' }
 - takeScreenshot: events-first-load-failed
 - openLink: ${METRO_URL}/--/calendar
-- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 40000, optional: true }
+- extendedWaitUntil: { visible: '{{t:calendar.failed}}', timeout: 40000 }
 - waitForAnimationToEnd
 - takeScreenshot: calendar-first-load-failed
