@@ -141,6 +141,7 @@ export function Pill({
   full = true,
   height = tokens.sizeHitPhoneHero,
   grows = false,
+  fitWidth,
   accessibilityLabel,
   testID,
   ref,
@@ -156,6 +157,8 @@ export function Pill({
   height?: number;
   /** At least `height`, and as tall as its words: the label grows with the text size, each word whole (sc-66900). */
   grows?: boolean;
+  /** The available width for a growing pill, or null to draw at its natural size. */
+  fitWidth?: number | null | undefined;
   accessibilityLabel?: string;
   testID?: string;
   ref?: Ref<ViewInstance> | undefined;
@@ -178,6 +181,7 @@ export function Pill({
     chrome: 2 * ((quiet ?? shape).paddingHorizontal + ring),
     pad: grownPad(height, textSize, ring) + ring,
     ring,
+    fitWidth,
   });
 
   return (
@@ -185,7 +189,11 @@ export function Pill({
       ref={ref}
       onPress={off ? undefined : onPress}
       disabled={off}
-      onLayout={grows ? (event) => grown.room(event.nativeEvent.layout.width) : undefined}
+      onLayout={
+        grows && fitWidth === undefined
+          ? (event) => grown.room(event.nativeEvent.layout.width)
+          : undefined
+      }
       style={({ pressed }) => [
         styles.pill,
         grows
@@ -238,6 +246,7 @@ export function useGrownLabel({
   chrome,
   pad,
   ring,
+  fitWidth,
 }: {
   on: boolean;
   label: string;
@@ -253,6 +262,7 @@ export function useGrownLabel({
   /** Its padding and ring above and below the words. */
   pad: number;
   ring: number;
+  fitWidth?: number | null | undefined;
 }) {
   const { fontScale } = useWindowDimensions();
   const cap = useContext(TitleCap);
@@ -264,6 +274,7 @@ export function useGrownLabel({
     widths: {},
   });
   const [width, setWidth] = useState<number | null>(null);
+  const available = fitWidth === undefined ? width : fitWidth;
   const widths = measured.key === key ? measured.widths : {};
   const whole = widths[`\n${label}`];
   const known = whole != null && words.every((word) => widths[word] != null);
@@ -276,7 +287,7 @@ export function useGrownLabel({
         : { key, widths: { ...kept, [name]: measuredWidth } };
     });
   const drawn =
-    !on || width == null || !known
+    !on || available == null || !known
       ? start
       : besideGlyphInPill({
           size,
@@ -284,33 +295,34 @@ export function useGrownLabel({
           wrap: wrapOf(label, widths, whole, Platform.OS),
           glyph,
           beside,
-          width,
+          width: available,
           sides: chrome / 2,
           pad,
           ring,
         });
 
   return {
-    measure: on ? (
-      <>
-        <MeasuredWords
-          words={words.filter((word) => widths[word] == null)}
-          size={size}
-          weight={weight}
-          family={family}
-          maxFontSizeMultiplier={start / size}
-          onWidth={keep}
-        />
-        <MeasuredWords
-          words={whole == null ? [label] : []}
-          size={size}
-          weight={weight}
-          family={family}
-          maxFontSizeMultiplier={start / size}
-          onWidth={(_, measuredWidth) => keep(`\n${label}`, measuredWidth)}
-        />
-      </>
-    ) : null,
+    measure:
+      on && fitWidth !== null ? (
+        <>
+          <MeasuredWords
+            words={words.filter((word) => widths[word] == null)}
+            size={size}
+            weight={weight}
+            family={family}
+            maxFontSizeMultiplier={start / size}
+            onWidth={keep}
+          />
+          <MeasuredWords
+            words={whole == null ? [label] : []}
+            size={size}
+            weight={weight}
+            family={family}
+            maxFontSizeMultiplier={start / size}
+            onWidth={(_, measuredWidth) => keep(`\n${label}`, measuredWidth)}
+          />
+        </>
+      ) : null,
     multiplier: drawn / size,
     glyphScale: on ? Math.max(1, Math.min(drawn / size, fontScale)) : 1,
     room: (next: number) => setWidth((now) => (now === next ? now : next)),
