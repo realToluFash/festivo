@@ -49,6 +49,7 @@ import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { stripRest } from '../../components/stripRest.ts';
 import { demoShell } from '../demoShell.ts';
 import { Bell, Landscape } from '../settings/Frame.tsx';
+import { PinHost, PinProvider, Pinned, useHoldsRow, usePinStore } from './PanePin.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
 import { type Shown, rowLine } from './EventsModel.ts';
 import { AREAS, type AreaKey, MORE_AREAS, PHONE_TABS } from './EventsSample.ts';
@@ -236,6 +237,8 @@ export function EventFrame({
     onDates: () => router.push(`/demo/all-dates?event=${event.id}` as Href),
   };
   const titleCap = useTitleCap(`${shell.layout}|${area}`, PAGE_TITLE);
+  const pin = usePinStore();
+  const holds = useHoldsRow(pin);
   // As the product's frame: an area is capped only once its body's title says the size it drew at (sc-67338, sc-67659).
   const capped = (node: ReactNode) => (
     <PageTitleDrawn.Provider value={titleCap.onDrawn}>
@@ -273,15 +276,18 @@ export function EventFrame({
       fill ? (
         <View style={styles.grow}>{children}</View>
       ) : (
-        <ScrollView
-          ref={scrollRef}
-          style={styles.grow}
-          contentContainerStyle={styles.pane}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {children}
-        </ScrollView>
+        <View style={styles.grow}>
+          <PinHost store={pin} style={styles.paneTop} />
+          <ScrollView
+            ref={scrollRef}
+            style={styles.grow}
+            contentContainerStyle={[styles.pane, holds && styles.paneUnder]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <PinProvider value={pin}>{children}</PinProvider>
+          </ScrollView>
+        </View>
       ),
     );
 
@@ -960,22 +966,24 @@ export function AreaTitle({ area }: { area: Exclude<AreaKey, 'overview'> }) {
   if (layout === 'phone' && area === 'staff') return <PhoneAreaTitle label={frameWord(area)} />;
 
   return (
-    <BellRow>
-      {layout === 'phone' ? (
-        <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
-          {frameWord(area)}
-        </Title>
-      ) : (
-        <Text
-          size={30}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
-        >
-          {frameWord(area)}
-        </Text>
-      )}
-    </BellRow>
+    <Pinned>
+      <BellRow>
+        {layout === 'phone' ? (
+          <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
+            {frameWord(area)}
+          </Title>
+        ) : (
+          <Text
+            size={30}
+            weight="bold"
+            accessibilityRole="header"
+            style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
+          >
+            {frameWord(area)}
+          </Text>
+        )}
+      </BellRow>
+    </Pinned>
   );
 }
 
@@ -1154,6 +1162,8 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space6xl * 2,
     gap: 18,
   },
+  paneTop: { paddingTop: 26, paddingHorizontal: PANE_SIDE, paddingBottom: 18 },
+  paneUnder: { paddingTop: 0 },
   more: { gap: tokens.spaceXl, paddingHorizontal: tokens.spaceXxl, paddingTop: 31 },
   moreTitle: { letterSpacing: 22 * -0.015, lineHeight: 22 * 1.2 },
   moreHead: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },

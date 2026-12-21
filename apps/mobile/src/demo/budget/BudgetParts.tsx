@@ -10,6 +10,7 @@ import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneTitleRow } from '../events/PaneTitleRow.tsx';
+import { Pinned } from '../events/PanePin.tsx';
 import { type BudgetModel, type CeilingState, staleOf } from './BudgetModel.ts';
 import { W, say } from './BudgetWords.ts';
 
@@ -410,24 +411,31 @@ export function PageTitle({
   right?: ReactNode;
 }) {
   return (
-    <View style={styles.title}>
-      <PaneTitleRow
-        title={
-          <Title size={30} line={1.12} accessibilityRole="header" style={[styles.grow, styles.big]}>
-            {title}
-          </Title>
-        }
-        beside={right}
-        gap={tokens.spaceMd}
-        rowStyle={styles.headRow}
-        testID="budget.titleRow"
-      />
-      {line != null && (
-        <Text size={15} weight="medium" style={styles.secondary}>
-          {line}
-        </Text>
-      )}
-    </View>
+    <Pinned>
+      <View style={styles.title}>
+        <PaneTitleRow
+          title={
+            <Title
+              size={30}
+              line={1.12}
+              accessibilityRole="header"
+              style={[styles.grow, styles.big]}
+            >
+              {title}
+            </Title>
+          }
+          beside={right}
+          gap={tokens.spaceMd}
+          rowStyle={styles.headRow}
+          testID="budget.titleRow"
+        />
+        {line != null && (
+          <Text size={15} weight="medium" style={styles.secondary}>
+            {line}
+          </Text>
+        )}
+      </View>
+    </Pinned>
   );
 }
 

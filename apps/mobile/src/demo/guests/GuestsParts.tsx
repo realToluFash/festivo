@@ -45,6 +45,7 @@ import { W, say } from './GuestsWords.ts';
 import { type MarkKind, ReplyMark } from '../../components/ReplyMark.tsx';
 import { DoneLine } from '../../components/FormLayers.tsx';
 import { PaneBell, useBellInPane, usePaneAssistant } from '../events/EventFrame.tsx';
+import { Pinned } from '../events/PanePin.tsx';
 import {
   actionsUnder,
   brokeOn,
@@ -523,51 +524,53 @@ export function GuestsTitle({
   );
 
   return (
-    <View
-      style={under || line ? styles.titleStack : styles.titleRow}
-      onLayout={widthOf(setRoom)}
-      testID="guests.titleRow"
-    >
-      <MeasuredWords
-        words={[title]}
-        size={size}
-        weight="bold"
-        style={titleStyle}
-        maxFontSizeMultiplier={1}
-        onWidth={(_, width) => setTitleWidth(Math.ceil(width))}
-      />
-      {status}
-      {measureWidest}
-      {under ? (
-        <>
+    <Pinned>
+      <View
+        style={under || line ? styles.titleStack : styles.titleRow}
+        onLayout={widthOf(setRoom)}
+        testID="guests.titleRow"
+      >
+        <MeasuredWords
+          words={[title]}
+          size={size}
+          weight="bold"
+          style={titleStyle}
+          maxFontSizeMultiplier={1}
+          onWidth={(_, width) => setTitleWidth(Math.ceil(width))}
+        />
+        {status}
+        {measureWidest}
+        {under ? (
+          <>
+            <View style={styles.titleRow}>
+              {heading}
+              {pane == null ? <PaneBell /> : pane.bell}
+            </View>
+            <View
+              style={[styles.actionsRow, pane != null && styles.actionsWrap]}
+              testID="guests.actionsRow"
+            >
+              {actions}
+              {assistant}
+            </View>
+          </>
+        ) : line ? (
           <View style={styles.titleRow}>
             {heading}
-            {pane == null ? <PaneBell /> : pane.bell}
-          </View>
-          <View
-            style={[styles.actionsRow, pane != null && styles.actionsWrap]}
-            testID="guests.actionsRow"
-          >
             {actions}
-            {assistant}
+            {rowEnd}
           </View>
-        </>
-      ) : line ? (
-        <View style={styles.titleRow}>
-          {heading}
-          {actions}
-          {rowEnd}
-        </View>
-      ) : (
-        <>
-          {heading}
-          {onRow && refreshing?.node}
-          {actions}
-          {rowEnd}
-        </>
-      )}
-      {ownLine}
-    </View>
+        ) : (
+          <>
+            {heading}
+            {onRow && refreshing?.node}
+            {actions}
+            {rowEnd}
+          </>
+        )}
+        {ownLine}
+      </View>
+    </Pinned>
   );
 }
 

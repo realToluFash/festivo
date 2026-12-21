@@ -9,6 +9,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Bell, PortraitTop } from '../settings/Frame.tsx';
 import { EVENT } from './PeopleSample.ts';
 import { BellRow, EventFrame } from '../events/EventFrame.tsx';
+import { Pinned } from '../events/PanePin.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { PageToast, type PageToastProps } from '../../components/Summary.tsx';
@@ -54,14 +55,16 @@ export function PeoplePage({
   const { cap, onDrawn } = useTitleCap(`${PAGE_TITLE}|People`, PAGE_TITLE);
   const inEvent = useContext(PeopleInEvent);
   const head = (
-    <View style={inEvent == null || phone ? styles.title : styles.titleInEvent}>
-      <BellRow>
-        <PeopleTitle onDrawn={onDrawn} />
-      </BellRow>
-      <Text size={15} weight="medium" style={styles.secondary}>
-        {inEvent == null ? event : inEvent.event.name}
-      </Text>
-    </View>
+    <Pinned host={styles.heldOwnGap}>
+      <View style={inEvent == null || phone ? styles.title : styles.titleInEvent}>
+        <BellRow>
+          <PeopleTitle onDrawn={onDrawn} />
+        </BellRow>
+        <Text size={15} weight="medium" style={styles.secondary}>
+          {inEvent == null ? event : inEvent.event.name}
+        </Text>
+      </View>
+    </Pinned>
   );
 
   if (inEvent != null)
@@ -148,6 +151,7 @@ const styles = StyleSheet.create({
   title: { gap: tokens.spaceXxs, paddingTop: 14, paddingBottom: tokens.spaceXl },
   titleInEvent: { gap: tokens.spaceXxs, paddingBottom: tokens.spaceXl },
   blocks: { gap: 18 },
+  heldOwnGap: { paddingBottom: 0 },
   statusStrip: {
     position: 'absolute',
     top: 0,
