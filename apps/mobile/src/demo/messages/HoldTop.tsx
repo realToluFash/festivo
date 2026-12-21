@@ -71,7 +71,7 @@ export function useHeldStream(
     [settle],
   );
 
-  return { hold, onLayout, onContentSizeChange };
+  return { hold, onLayout, onContentSizeChange, settle };
 }
 
 const styles = StyleSheet.create({
