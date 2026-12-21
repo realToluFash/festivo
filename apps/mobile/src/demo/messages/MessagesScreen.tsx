@@ -1516,19 +1516,23 @@ function PhoneConversation({
     pageView.current.toFoot = toFoot;
   }, [toFoot]);
 
-  // The page keeps its offset as it stops scrolling, so a check opened with the keys up on a phone on its side showed
-  // its actions with its top off screen; the product puts the page back and opens the check at its top (sc-199878).
-  const { settle: settleHeld } = held;
   useLayoutEffect(() => {
     pageView.current.on = onePage;
     pageView.current.refusedAt = pageView.current.refusedNow;
     pageView.current.kept = false;
+    settlePage();
+  }, [onePage, refusals, settlePage]);
+
+  // The page keeps its offset as it stops scrolling, so a check opened with the keys up on a phone on its side showed
+  // its actions with its top off screen; the product puts the page back and opens the check at its top (sc-199878).
+  // Its own effect, so a change to toEnd re-settles the held block and never resets the page (#8012).
+  const { settle: settleHeld } = held;
+  useLayoutEffect(() => {
     if (!onePage) {
       page.current?.scrollTo({ y: 0, animated: false });
       settleHeld();
     }
-    settlePage();
-  }, [onePage, refusals, settlePage, settleHeld]);
+  }, [onePage, settleHeld]);
 
   useLayoutEffect(() => {
     if (wholeTyping) {
