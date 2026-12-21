@@ -1248,9 +1248,9 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
   );
 
   it('keeps all guests’ and chosen guests’ counts with their dot (sc-199213)', () => {
-    expect(followAudience(t, { audience: 'chosen', conditions: null }, 3, 'en').chip).toBe(
-      'eventMessages.toChosen\u00a0·\u00a03',
-    );
+    const chosen = followAudience(t, { audience: 'chosen', conditions: null }, 3, 'en');
+    expect(chosen.chip).toBe('eventMessages.chooseGuests\u00a0·\u00a03');
+    expect(chosen.to).toBe('eventMessages.toAudience eventMessages.chooseGuests\u00a0·\u00a03');
     expect(followAudience(t, first, 142, 'en').chip).toBe(
       'eventMessages.allGuests\u00a0·\u00a0142',
     );

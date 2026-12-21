@@ -955,11 +955,8 @@ export function followAudience(
     };
   }
 
-  if (first.audience === 'all') {
-    const chip = counted(t('eventMessages.allGuests'));
-    return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
-  }
-
-  const chip = counted(toWords(t, first));
-  return { chip, to: chip };
+  const chip = counted(
+    t(first.audience === 'all' ? 'eventMessages.allGuests' : 'eventMessages.chooseGuests'),
+  );
+  return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
 }
