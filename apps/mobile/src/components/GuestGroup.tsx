@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { tokens } from '../theme/tokens.ts';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
+import { PICKER_CHOICE } from './pickerChoice.ts';
 import { useShellLayout } from './settingsShell.ts';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
@@ -243,6 +244,7 @@ function PickRow({
       accessibilityState={{ selected: on }}
       aria-current={on}
       accessibilityLabel={count == null ? word : `${word}, ${count}`}
+      nativeID={PICKER_CHOICE}
       testID={testID}
     >
       {create && <Glyph name="plus" size={17} ink={tokens.colorAccentText} weight={2.4} />}

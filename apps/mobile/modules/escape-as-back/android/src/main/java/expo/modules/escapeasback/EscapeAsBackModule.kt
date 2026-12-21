@@ -1,10 +1,13 @@
 package expo.modules.escapeasback
 
 import android.content.Context
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
@@ -16,6 +19,7 @@ import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.facebook.react.R
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -102,6 +106,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     if (asksOnKeys && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
       startPress()
       lastTap = SystemClock.uptimeMillis()
+      // A double-tap clicks the row TalkBack has focused, with no touch for the window to hear.
+      if (keysUp() && focusedChoice()) hideKeys()
     }
     return super.requestSendAccessibilityEvent(child, event)
   }
@@ -281,6 +287,56 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
   }
 
+  private val choiceTap = ChoiceTap(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
+
+  private val bounds = Rect()
+
+  private val rootAt = IntArray(2)
+
+  private fun hideKeysOnChoice(event: MotionEvent) {
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        val keys = keysUp()
+        choiceTap.down(event.x, event.y, asksOnKeys && keys && choiceAt(event), keys, asksOnKeys)
+      }
+      MotionEvent.ACTION_MOVE -> {
+        for (i in 0 until event.historySize) choiceTap.moved(event.getHistoricalX(i), event.getHistoricalY(i))
+        choiceTap.moved(event.x, event.y)
+      }
+      MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> choiceTap.drop()
+      MotionEvent.ACTION_UP -> {
+        val keys = keysUp()
+        if (choiceTap.up(event.x, event.y, asksOnKeys && keys && choiceAt(event), keys, asksOnKeys)) hideKeys()
+      }
+    }
+  }
+
+  private fun choiceAt(event: MotionEvent): Boolean {
+    val root = dialog?.window?.decorView ?: return false
+    root.getLocationOnScreen(rootAt)
+    return choiceUnder(root, (event.rawX - rootAt[0]).toInt(), (event.rawY - rootAt[1]).toInt())
+  }
+
+  private fun choiceUnder(view: View, x: Int, y: Int): Boolean {
+    if (!view.isShown || !view.getGlobalVisibleRect(bounds) || !bounds.contains(x, y)) return false
+    if (isChoice(view)) return true
+    return view is ViewGroup && (0 until view.childCount).any { choiceUnder(view.getChildAt(it), x, y) }
+  }
+
+  private fun focusedChoice(): Boolean {
+    val root = dialog?.window?.decorView ?: return false
+    val focused = accessibilityFocused(root) ?: return false
+    return generateSequence(focused) { it.parent as? View }.takeWhile { it !== root }.any(::isChoice)
+  }
+
+  private fun accessibilityFocused(view: View): View? {
+    if (view.isAccessibilityFocused) return view
+    if (view !is ViewGroup) return null
+    return (0 until view.childCount).firstNotNullOfOrNull { accessibilityFocused(view.getChildAt(it)) }
+  }
+
+  private fun isChoice(view: View) = view.isEnabled && view.getTag(R.id.view_tag_native_id) == PICKER_CHOICE
+
   private fun passBack() {
     // Not the activity's dispatcher: React Native adds its callback there only on Android 16, so on
     // Android 15 and below the dispatcher's fallback sent the app to the background (sc-104924).
@@ -341,6 +397,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
       if (event.actionMasked == MotionEvent.ACTION_UP) lastTap = event.eventTime
       if (event.actionMasked == MotionEvent.ACTION_DOWN) startPress()
+      hideKeysOnChoice(event)
       return inner.dispatchTouchEvent(event)
     }
   }
