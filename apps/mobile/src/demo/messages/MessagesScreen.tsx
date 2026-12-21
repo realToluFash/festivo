@@ -80,6 +80,7 @@ import {
   draftTitle,
   bookOf,
   matchesNobody,
+  canSend,
   overOf,
   resendRefusedOff,
   resultOf,
@@ -716,8 +717,8 @@ export function MessagesScreen({
         moveScreenReaderFocus(refs.current.to ?? null);
         return;
       }
-      // sc-199878: the check, or the refusal that keeps the draft, opens with the keys down.
-      Keyboard.dismiss();
+      // sc-199878: Send ends typing, whether it opens the check or is refused; Change it resumes it in the body.
+      if (canSend(draft)) Keyboard.dismiss();
       const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
       if (toRefused != null) {
         dispatch({ type: 'send' });
