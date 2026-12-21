@@ -346,9 +346,20 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
    */
   private fun passBackAfterChoice() {
     val now = SystemClock.uptimeMillis()
-    if (!asksAfterTap(asksOnKeys, now, choseAt)) return passBack()
+    if (backAfterChoice(asksOnKeys, now, choseAt) == AfterChoice.PASS) return passBack()
     choseAt = NEVER
     pickerKeysBackAt = now
+    dialog?.window?.decorView?.postDelayed({ choiceBackLate(now) }, LATE)
+  }
+
+  /**
+   * A tap React Native never pressed, such as one that stops a flung list, leaves the picker open: the Back
+   * goes on late rather than not at all.
+   */
+  private fun choiceBackLate(at: Long) {
+    if (pickerKeysBackAt != at || !asksOnKeys) return
+    pickerKeysBackAt = NEVER
+    passBack()
   }
 
   private fun passBack() {

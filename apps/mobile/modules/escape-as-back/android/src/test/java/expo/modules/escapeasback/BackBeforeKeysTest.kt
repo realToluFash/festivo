@@ -1,5 +1,6 @@
 package expo.modules.escapeasback
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,5 +59,25 @@ class BackBeforeKeysTest {
   @Test
   fun `delivers nothing when no Back was held`() {
     assertFalse(heldBackDue(at = NEVER, now = tap))
+  }
+
+  @Test
+  fun `holds a Back that comes within the window after a choice while the screen asks`() {
+    assertEquals(AfterChoice.HOLD, backAfterChoice(asks = true, at = tap + LATE - 1, choseAt = tap))
+  }
+
+  @Test
+  fun `passes on a Back that comes at the end of the window after a choice`() {
+    assertEquals(AfterChoice.PASS, backAfterChoice(asks = true, at = tap + LATE, choseAt = tap))
+  }
+
+  @Test
+  fun `passes on a Back after a choice where the screen does not ask`() {
+    assertEquals(AfterChoice.PASS, backAfterChoice(asks = false, at = tap + 300, choseAt = tap))
+  }
+
+  @Test
+  fun `passes on a Back when no choice was made`() {
+    assertEquals(AfterChoice.PASS, backAfterChoice(asks = true, at = tap + 300, choseAt = NEVER))
   }
 }

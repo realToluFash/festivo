@@ -25,41 +25,41 @@ class ChoiceTapTest {
   }
 
   @Test
-  fun `hides them on a tap that wobbles within the slop`() {
+  fun `knows a tap that wobbles within the slop`() {
     assertTrue(press(path = listOf(104f to 203f), lift = 103f to 205f))
   }
 
   @Test
-  fun `keeps the keys for a tap on anything that carries no choice mark`() {
+  fun `is no tap on anything that carries no choice mark`() {
     assertFalse(press(onChoice = false))
   }
 
   @Test
-  fun `keeps them for a drag across the choices with no choice made`() {
+  fun `is no tap for a drag across the choices`() {
     assertFalse(press(path = listOf(100f to 230f, 100f to 280f), lift = 100f to 300f))
   }
 
   @Test
-  fun `keeps them for a drag that comes back to where it went down`() {
+  fun `is no tap for a drag that comes back to where it went down`() {
     assertFalse(press(path = listOf(100f to 260f), lift = 100f to 201f))
   }
 
   @Test
-  fun `keeps them for a drag, and for the edge swipe after it`() {
+  fun `is no tap for a drag, nor the edge swipe after it`() {
     assertFalse(press(path = listOf(100f to 260f), lift = 100f to 300f))
     tap.drop()
     assertFalse(tap.up(0f, 400f, onChoice = false, asks = true))
   }
 
   @Test
-  fun `keeps them when the touch is cancelled or a second pointer comes down`() {
+  fun `is no tap when the touch is cancelled or a second pointer comes down`() {
     tap.down(100f, 200f, onChoice = true, asks = true)
     tap.drop()
     assertFalse(tap.up(100f, 200f, onChoice = true, asks = true))
   }
 
   @Test
-  fun `keeps them when the lift lands off the choice`() {
+  fun `is no tap when the lift lands off the choice`() {
     assertFalse(press(liftOnChoice = false))
   }
 
