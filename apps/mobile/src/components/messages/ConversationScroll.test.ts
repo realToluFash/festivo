@@ -61,12 +61,12 @@ function layout(y: number, height: number): LayoutChangeEvent {
   return { nativeEvent: { layout: { x: 0, y, width: 375, height } } } as LayoutChangeEvent;
 }
 
-function scrollToOffset(y: number, contentHeight = 1500) {
+function scrollToOffset(y: number, contentHeight = 1500, viewportHeight = 500) {
   native.scroll.onScroll?.({
     nativeEvent: {
       contentOffset: { x: 0, y },
       contentSize: { width: 375, height: contentHeight },
-      layoutMeasurement: { width: 375, height: 500 },
+      layoutMeasurement: { width: 375, height: viewportHeight },
     },
   } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
 }
@@ -403,6 +403,41 @@ describe('ConversationScroll', () => {
     scrollToOffset(1120, 1620);
     finishFrame();
     expect(onReplyVisible).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { touch: 'before composer growth', finalOffset: 280 },
+    { touch: 'after composer growth', finalOffset: 368.3 },
+  ] as const)('keeps the reported position on touch $touch', ({ touch, finalOffset }) => {
+    openConversation(true, { openAtReply: true, reply: 'Write your answer' });
+    const viewportHeight = 778;
+    const touchTranscript = () =>
+      native.scroll.onTouchStart?.(
+        {} as Parameters<NonNullable<ScrollViewProps['onTouchStart']>>[0],
+      );
+
+    native.scroll.onLayout?.(layout(0, viewportHeight));
+    native.scroll.onContentSizeChange?.(375, 1058);
+    native.composer.onLayout?.(layout(897.6, 160.3));
+    finishFrame();
+    scrollToOffset(280, 1058, viewportHeight);
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 280, animated: false });
+
+    if (touch === 'before composer growth') touchTranscript();
+    native.composer.onLayout?.(layout(897.6, 248.7));
+    native.scroll.onContentSizeChange?.(375, 1146.3);
+    finishFrame();
+
+    if (touch === 'after composer growth') {
+      scrollToOffset(368.3, 1146.3, viewportHeight);
+      finishFrame();
+      touchTranscript();
+    }
+    vi.advanceTimersByTime(SETTLED_MS);
+
+    expect(native.scrollTo).toHaveBeenCalledTimes(touch === 'before composer growth' ? 1 : 2);
+    expect(native.scrollTo.mock.lastCall?.[0].y).toBeCloseTo(finalOffset);
   });
 
   it('hands off focus when the whole reply fits without a scroll event', () => {
