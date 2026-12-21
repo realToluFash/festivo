@@ -17,6 +17,7 @@ import { tokens } from '../theme/tokens.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { LIFT } from './keyboardWatch.ts';
+import { PICKER_CHOICE } from './pickerChoice.ts';
 import { Row } from './Summary.tsx';
 
 export type Picked = Exclude<OrganisationField, 'name' | 'contactAddress'>;
@@ -169,6 +170,7 @@ export function PickerList({
               onPress={() => onChoose(item.code)}
               accessibilityLabel={item.name}
               accessibilityState={{ selected: on }}
+              nativeID={PICKER_CHOICE}
               testID={`${testID}.${item.code}`}
             />
           );

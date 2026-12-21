@@ -8,6 +8,7 @@ import { useNamedZones } from '../zoneCities.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { LIFT } from './keyboardWatch.ts';
+import { PICKER_CHOICE } from './pickerChoice.ts';
 import { RadioMark } from './RadioMark.tsx';
 import { Row, RowList } from './Summary.tsx';
 
@@ -101,6 +102,7 @@ export function ZoneSearchList({
               onPress={() => onChoose(item.id)}
               accessibilityLabel={heard(item)}
               accessibilityState={{ selected: on }}
+              nativeID={PICKER_CHOICE}
               testID={`${testID}.${item.id}`}
             />
           );

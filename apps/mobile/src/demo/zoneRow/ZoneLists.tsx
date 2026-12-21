@@ -4,6 +4,7 @@ import { FlatList, StyleSheet, View } from 'react-native';
 import { TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { LIFT } from '../../components/keyboardWatch.ts';
+import { PICKER_CHOICE } from '../../components/pickerChoice.ts';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Row, RowList } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -87,6 +88,7 @@ export function ZoneSearchList({
               onPress={() => onChoose(item.id)}
               accessibilityLabel={heard(item)}
               accessibilityState={{ selected: on }}
+              nativeID={PICKER_CHOICE}
               testID={`${testID}.${item.id}`}
             />
           );

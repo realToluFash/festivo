@@ -32,6 +32,7 @@ import { controlTaken } from './focusedField.ts';
 import { useScreenReaderOn } from './screenReaderFocus.ts';
 import { LIFT, putKeysAway } from './keyboardWatch.ts';
 import { COUNTRY_FIELD } from './listPickerField.ts';
+import { PICKER_CHOICE } from './pickerChoice.ts';
 import { usePickerFocusBack } from './pickerFocusBack.ts';
 import { SETTLED_MS, Screen, useFocusOnAnswer } from './Screen.tsx';
 import { SilentWindowName, WINDOW_ARRIVES_MS, useUnnamedWindow } from './Sheet.tsx';
@@ -290,6 +291,7 @@ export function ListPicker({
                       }}
                       accessibilityRole="button"
                       accessibilityState={{ selected: item.code === value }}
+                      nativeID={PICKER_CHOICE}
                       testID={`${testID}.${item.code}`}
                     >
                       <Text size={CONTROL_TEXT_SIZE} style={styles.optionName}>
