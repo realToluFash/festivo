@@ -75,6 +75,7 @@ import { useUnderTabs } from './underTabs.ts';
 import {
   HoldsAbove,
   HoldsTopControls,
+  OfflineAnchoredRows,
   OfflineBandMeasure,
   useBandHold,
   useOfflineRowsAnchor,
@@ -1320,9 +1321,12 @@ export function ScrollColumn<Item>({
           <View collapsable={false} style={{ gap, rowGap }}>
             {children}
           </View>
-          <View collapsable={false} onLayout={rowAnchor.onRowsLayout}>
+          <OfflineAnchoredRows
+            inset={away ? undefined : bandInset}
+            onLayout={rowAnchor.onRowsLayout}
+          >
             {offlineAnchoredRows}
-          </View>
+          </OfflineAnchoredRows>
           {tabsGap}
         </ScrollView>
       </ScreenScroll.Provider>

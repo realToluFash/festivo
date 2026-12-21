@@ -23,6 +23,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { OfflineRowsRecoveryView } from '../../modules/offline-band-guard/index.ts';
 import {
   endKept,
   heldAcross,
@@ -71,6 +72,7 @@ export function OfflineBandOverlay({
 const overlayStyles = StyleSheet.create({
   band: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
   measuring: { opacity: 0 },
+  marker: { position: 'absolute', top: 0, left: 0, width: 0, height: 0 },
 });
 
 const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
@@ -92,13 +94,22 @@ export function useOfflineRowsAnchor(inset: number) {
   const scrollLayout = useRef<ScrollLayout>(undefined);
   const scrollBeforeRecovery = useRef<ScrollLayout>(undefined);
   const android = Platform.OS === 'android';
+  const nativeRecovery = OfflineRowsRecoveryView != null;
+  const measureRecovery = android && !nativeRecovery;
   const halfPixel = 0.5 / PixelRatio.get();
 
   if (previousInset !== inset) {
     setPreviousInset(inset);
     const clampAtEnd =
-      android && inset === 0 && heightAtEnd != null && Math.abs(heightAtEnd - height) <= halfPixel;
-    setRecovery(scrolled && previousInset > inset ? { height, rowsTop, clampAtEnd } : undefined);
+      measureRecovery &&
+      inset === 0 &&
+      heightAtEnd != null &&
+      Math.abs(heightAtEnd - height) <= halfPixel;
+    setRecovery(
+      !nativeRecovery && scrolled && previousInset > inset
+        ? { height, rowsTop, clampAtEnd }
+        : undefined,
+    );
   }
 
   useLayoutEffect(() => {
@@ -131,8 +142,10 @@ export function useOfflineRowsAnchor(inset: number) {
       scrolled && !recovery?.clampAtEnd ? OFFLINE_ROWS_ANCHOR : undefined,
     minHeight: recovery?.clampAtEnd ? undefined : recovery?.height,
     onScrollBeginDrag: () => setRecovery(undefined),
-    onContentSizeChange: (_width: number, nextHeight: number) => setHeight(nextHeight),
-    onRowsLayout: android
+    onContentSizeChange: (_width: number, nextHeight: number) => {
+      if (!nativeRecovery) setHeight(nextHeight);
+    },
+    onRowsLayout: measureRecovery
       ? ({ nativeEvent }: Pick<LayoutChangeEvent, 'nativeEvent'>) => {
           const { y, height: nextHeight } = nativeEvent.layout;
           const previous = rowsLayout.current;
@@ -146,7 +159,7 @@ export function useOfflineRowsAnchor(inset: number) {
     onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
       setScrolled(contentOffset.y > 0);
-      if (android) {
+      if (measureRecovery) {
         const { y } = contentOffset;
         const viewport = layoutMeasurement.height;
         const remaining = contentSize.height - viewport - y;
@@ -157,6 +170,27 @@ export function useOfflineRowsAnchor(inset: number) {
       }
     },
   };
+}
+
+export function OfflineAnchoredRows({
+  inset,
+  onLayout,
+  children,
+}: Pick<ViewProps, 'onLayout' | 'children'> & { inset?: number | undefined }) {
+  return (
+    <View collapsable={false} onLayout={onLayout}>
+      {inset != null && OfflineRowsRecoveryView != null && (
+        <OfflineRowsRecoveryView
+          collapsable={false}
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          style={overlayStyles.marker}
+          offline={inset > 0}
+        />
+      )}
+      {children}
+    </View>
+  );
 }
 
 export function useBandHold(

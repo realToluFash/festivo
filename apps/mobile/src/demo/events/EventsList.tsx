@@ -100,6 +100,7 @@ import {
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
 import {
+  OfflineAnchoredRows,
   OfflineBandMeasure,
   OfflineBandOverlay,
   useOfflineRowsAnchor,
@@ -596,9 +597,12 @@ export function ListFrame({
           <View collapsable={false} style={styles.blocks}>
             {children}
           </View>
-          <View collapsable={false} onLayout={reaching ? anchor.onRowsLayout : undefined}>
+          <OfflineAnchoredRows
+            inset={reaching ? scrollInset.inset : undefined}
+            onLayout={reaching ? anchor.onRowsLayout : undefined}
+          >
             {rows}
-          </View>
+          </OfflineAnchoredRows>
         </>
       )}
     </OfflineBandMeasure.Provider>

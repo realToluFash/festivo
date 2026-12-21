@@ -17,6 +17,17 @@ import {
   useOfflineScrollInset,
 } from './OfflineScrollHold.tsx';
 
+const nativeRecovery = vi.hoisted(() => ({ available: false }));
+
+vi.mock('../../modules/offline-band-guard/index.ts', () => {
+  const MockOfflineRowsRecoveryView = () => null;
+  return {
+    get OfflineRowsRecoveryView() {
+      return nativeRecovery.available ? MockOfflineRowsRecoveryView : null;
+    },
+  };
+});
+
 const SEARCH_OFF = 'Search needs a connection.';
 const search = { field: null, filter: null, offline: true };
 
@@ -215,6 +226,51 @@ it.each([
     expect(scrollTo).toHaveBeenCalledTimes(offset > 0 ? 1 : 0);
   } finally {
     await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it('leaves Android Events recovery to the native view when available', async () => {
+  const previousOS = Platform.OS;
+  Platform.OS = 'android';
+  nativeRecovery.available = true;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.createElement('div'));
+  const capture = vi.fn<(anchor: ReturnType<typeof useOfflineRowsAnchor>) => void>();
+
+  function Rows({ inset }: { inset: number }) {
+    const anchor = useOfflineRowsAnchor(inset);
+    useEffect(() => capture(anchor), [anchor]);
+    return null;
+  }
+
+  const anchor = () => capture.mock.lastCall![0];
+  const render = (inset: number) => act(() => root.render(createElement(Rows, { inset })));
+
+  try {
+    await render(220);
+    await act(() => {
+      const event = {
+        nativeEvent: {
+          contentOffset: { x: 0, y: 450 },
+          contentSize: { width: 402, height: 1337 },
+          layoutMeasurement: { width: 402, height: 600 },
+        },
+      };
+      anchor().onContentSizeChange(402, 1337);
+      anchor().onScroll(event as Parameters<ReturnType<typeof anchor>['onScroll']>[0]);
+    });
+    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    expect(anchor().minHeight).toBeUndefined();
+    expect(anchor().onRowsLayout).toBeUndefined();
+
+    await render(0);
+    expect(anchor().minHeight).toBeUndefined();
+    expect(anchor().onRowsLayout).toBeUndefined();
+  } finally {
+    await act(() => root.unmount());
+    nativeRecovery.available = false;
+    Platform.OS = previousOS;
     vi.unstubAllGlobals();
   }
 });
