@@ -75,3 +75,33 @@ it.each<[PillKind, boolean]>([
   expect(fit).toHaveBeenCalledWith(expect.objectContaining({ sides }));
   if (kind === 'secondary' && !full) expect(fit).toHaveReturnedWith(29);
 });
+
+it('fits to the room supplied by the row instead of its own measured width', () => {
+  fit.mockClear();
+  renderToStaticMarkup(
+    createElement(Pill, {
+      label: 'Assistant',
+      glyph: 'sparkle',
+      height: tokens.sizeHit,
+      grows: true,
+      fitWidth: 362,
+    }),
+  );
+
+  expect(fit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ width: 362 }));
+});
+
+it('draws the natural measurement without fitting to its own width', () => {
+  fit.mockClear();
+  renderToStaticMarkup(
+    createElement(Pill, {
+      label: 'Assistant',
+      glyph: 'sparkle',
+      height: tokens.sizeHit,
+      grows: true,
+      fitWidth: null,
+    }),
+  );
+
+  expect(fit).not.toHaveBeenCalled();
+});

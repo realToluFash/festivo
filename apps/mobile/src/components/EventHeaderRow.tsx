@@ -108,7 +108,8 @@ export function EventHeaderRow({
         under={under}
         top={top}
         bell={bell}
-        assistant={<AssistantButton />}
+        assistant={<AssistantButton fitWidth={under ? room : null} />}
+        measureAssistant={<AssistantButton measure />}
         onAssistantWidth={widthOf(setAssistantWidth)}
       />
     </View>

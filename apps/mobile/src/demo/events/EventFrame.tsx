@@ -395,12 +395,13 @@ export function EventFrame({
     ) : (
       backNode(false)
     );
+  const headerInset = phone ? tokens.spaceXxl : tokens.space5xl;
   const assistantUnder =
     assistant != null &&
     !assistant.off &&
     assistantGoesUnder({
       room,
-      sides: phone ? tokens.spaceXxl : tokens.space5xl,
+      sides: headerInset,
       back: backWidth,
       assistant: assistantWidth,
     });
@@ -442,7 +443,13 @@ export function EventFrame({
           under={assistantUnder}
           top={top}
           bell={bell}
-          assistant={<AssistantButton assistant={assistant} />}
+          assistant={
+            <AssistantButton
+              assistant={assistant}
+              fitWidth={assistantUnder ? Math.max(0, room - headerInset * 2) : null}
+            />
+          }
+          measureAssistant={<AssistantButton assistant={assistant} measure />}
           inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
           onAssistantWidth={widthOf(setAssistantWidth)}
         />

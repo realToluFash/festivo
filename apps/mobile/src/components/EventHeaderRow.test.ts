@@ -191,12 +191,14 @@ vi.mock('./BellButton.tsx', () => ({
 }));
 vi.mock('./assistant/AssistantParts.tsx', () => ({
   AssistantUnavailableLine: () => null,
-  AssistantButton: () =>
-    createElement(
-      'button',
-      { 'data-testid': 'assistant.open', onClick: openAssistant },
-      'Assistant',
-    ),
+  AssistantButton: ({ measure }: { measure?: boolean }) =>
+    measure
+      ? createElement('span', { 'data-testid': 'measure.Assistant' }, 'Assistant')
+      : createElement(
+          'button',
+          { 'data-testid': 'assistant.open', onClick: openAssistant },
+          'Assistant',
+        ),
 }));
 vi.mock('./assistant/EventAssistant.tsx', () => ({
   useEventAssistant: () => ({ off: false }),
@@ -212,6 +214,12 @@ function measureShortWord(back: HTMLElement, word: string, width: number) {
   const preceding = back.previousElementSibling;
   if (preceding instanceof HTMLElement && preceding.dataset.testid === `measure.${word}`)
     measure(preceding, width);
+}
+
+function measureAssistant(container: HTMLElement, width: number) {
+  const natural = container.querySelector('[data-testid="measure.Assistant"]')?.parentElement;
+  if (natural == null) throw new Error('Expected the natural Assistant measurement');
+  measure(natural, width);
 }
 
 it.each([
@@ -249,9 +257,8 @@ it.each([
       );
 
       const measurement = button('frame.back.measure');
-      const header = measurement.parentElement!.parentElement!.parentElement!;
       expect(measurement.textContent).toBe('Back');
-      measure(header, room);
+      measure(measurement.parentElement!.parentElement!.parentElement!, room);
       measure(measurement.parentElement!, 92);
       const nameMeasurement = () =>
         container.querySelector<HTMLElement>('[data-testid="measure.Upcoming events"]')!;
@@ -259,7 +266,7 @@ it.each([
       measure(button('frame.back'), room - 220);
       expect(button('frame.back').textContent).toBe('Back');
 
-      measure(button('assistant.open').parentElement!, 160);
+      measureAssistant(container, 160);
       if (under) {
         measure(nameMeasurement(), nameWidth);
         const sizing = pillBack(backScale(2, null));
@@ -268,6 +275,8 @@ it.each([
       }
 
       const assistantRow = container.querySelector('[data-testid="event.assistant.under"]');
+      const currentMeasurement = button('frame.back.measure');
+      const header = currentMeasurement.parentElement!.parentElement!.parentElement!;
       const back = button('frame.back');
       const bell = button('frame.bell');
       const assistant = button('assistant.open');
@@ -281,7 +290,7 @@ it.each([
       );
       expect(bell.textContent).toBe('Bell');
       const controls = Array.from(header.querySelectorAll('button')).filter(
-        (control) => control !== measurement,
+        (control) => control !== currentMeasurement,
       );
       expect(controls).toEqual(under ? [back, bell] : [back, assistant, bell]);
       if (under) {
@@ -328,14 +337,14 @@ it.each([
   try {
     render(null);
 
-    const measured = container.querySelector<HTMLElement>('[data-testid="frame.back.measure"]')!;
-    const header = measured.parentElement!.parentElement!.parentElement!;
-    const assistant = container.querySelector<HTMLButtonElement>('[data-testid="assistant.open"]')!;
-
-    measure(header, 335);
+    const backMeasurement = () =>
+      container.querySelector<HTMLElement>('[data-testid="frame.back.measure"]')!;
+    const measured = backMeasurement();
+    measure(measured.parentElement!.parentElement!.parentElement!, 335);
     measure(measured.parentElement!, 92);
-    measure(assistant.parentElement!, 230);
+    measureAssistant(container, 230);
 
+    const header = backMeasurement().parentElement!.parentElement!.parentElement!;
     const backButton = () =>
       container.querySelector<HTMLButtonElement>('[data-testid="frame.back"]')!;
     measure(container.querySelector<HTMLElement>(`[data-testid="measure.${destination}"]`)!, 200);
@@ -390,7 +399,6 @@ it('restores the full name when Assistant leaves its row while the refresh slot 
     const naturalBack = container.querySelector<HTMLElement>(
       '[data-testid="frame.back.measure"]',
     )!.parentElement!;
-    const assistant = container.querySelector<HTMLElement>('[data-testid="assistant.open"]')!;
     const sizing = pillBack(backScale(2, null));
     const wordWidth = 170;
     const sharedRoom = 120;
@@ -407,7 +415,7 @@ it('restores the full name when Assistant leaves its row while the refresh slot 
     expect(backButton().textContent).toBe('Back');
     expect(labelSize()).toBe(String(sizing.full));
 
-    measure(assistant.parentElement!, 230);
+    measureAssistant(container, 230);
     expect(container.querySelector('[data-testid="event.assistant.under"]')).not.toBeNull();
     measure(nameMeasurement(), wordWidth);
     measure(backButton(), fullWidth);
@@ -460,10 +468,7 @@ it.each(['guests', 'seating'] as const)(
       )!;
       measure(overviewMeasure.parentElement!.parentElement!.parentElement!, 335);
       measure(overviewMeasure.parentElement!, 92);
-      measure(
-        container.querySelector<HTMLElement>('[data-testid="assistant.open"]')!.parentElement!,
-        230,
-      );
+      measureAssistant(container, 230);
       expect(container.querySelector('[data-testid="event.assistant.under"]')).not.toBeNull();
       const overviewBack = backButton();
       const sizing = pillBack(backScale(2, null));

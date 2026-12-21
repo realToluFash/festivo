@@ -79,10 +79,14 @@ export interface Areas {
 export function AssistantButton({
   assistant,
   label: given,
+  fitWidth,
+  measure = false,
 }: {
   assistant: Assistant;
   /** sc-147449: Assistant · proposal, in Seating on a tablet on its side while a row is pending. */
   label?: string;
+  fitWidth?: number | null;
+  measure?: boolean;
 }) {
   const opener = useAssistantOpener();
   const { i18n } = useTranslation();
@@ -95,15 +99,17 @@ export function AssistantButton({
 
   return (
     <Pill
-      ref={opener}
+      ref={measure ? undefined : opener}
       label={label}
       glyph="sparkle"
       kind={assistant.unavailable ? 'off' : 'secondary'}
       full={false}
       height={tokens.sizeHit}
       grows
-      onPress={() => assistant.setOpen(!assistant.open)}
-      testID="assistant.button"
+      fitWidth={measure ? null : fitWidth}
+      {...(measure
+        ? {}
+        : { onPress: () => assistant.setOpen(!assistant.open), testID: 'assistant.button' })}
     />
   );
 }

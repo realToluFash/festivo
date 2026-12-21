@@ -33,6 +33,7 @@ export function AssistantRows({
   top,
   bell,
   assistant,
+  measureAssistant,
   inset,
   onAssistantWidth,
 }: {
@@ -40,35 +41,45 @@ export function AssistantRows({
   top: (ends: ReactNode) => ReactNode;
   bell: ReactNode;
   assistant: ReactNode;
+  measureAssistant: ReactNode;
   inset?: ViewStyle;
   onAssistantWidth: (event: LayoutChangeEvent) => void;
 }) {
-  const measured = (
-    <View style={under && styles.underButton} onLayout={onAssistantWidth}>
-      {assistant}
-    </View>
-  );
-
-  if (!under)
-    return top(
-      <View style={styles.ends}>
-        {measured}
-        {bell}
-      </View>,
-    );
-
   return (
     <>
-      {top(bell)}
-      <View style={[styles.under, inset]} testID="event.assistant.under">
-        {measured}
+      <View
+        style={styles.measure}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <View style={styles.natural} onLayout={onAssistantWidth}>
+          {measureAssistant}
+        </View>
       </View>
+      {under ? (
+        <>
+          {top(bell)}
+          <View style={[styles.under, inset]} testID="event.assistant.under">
+            <View style={styles.underButton}>{assistant}</View>
+          </View>
+        </>
+      ) : (
+        top(
+          <View style={styles.ends}>
+            <View>{assistant}</View>
+            {bell}
+          </View>,
+        )
+      )}
     </>
   );
 }
 
 const styles = StyleSheet.create({
   ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  measure: { position: 'absolute', opacity: 0 },
+  natural: { alignSelf: 'flex-start' },
   underButton: { flexShrink: 1 },
   under: { flexDirection: 'row', paddingTop: tokens.spaceSm },
 });

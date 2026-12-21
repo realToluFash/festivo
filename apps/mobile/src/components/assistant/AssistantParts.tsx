@@ -76,7 +76,10 @@ const LINE = Math.ceil(BODY * 1.45);
 const HOLDS_EVERY_MS = 250;
 
 /** The sparkle with the word Assistant, never the icon alone, before the bell in every area's header; disabled while Unavailable, gone while Off. */
-export function AssistantButton() {
+export function AssistantButton({
+  fitWidth,
+  measure = false,
+}: { fitWidth?: number | null; measure?: boolean } = {}) {
   const { t } = useTranslation();
   const assistant = useEventAssistant();
   const opener = useAssistantOpener();
@@ -88,16 +91,18 @@ export function AssistantButton() {
 
   return (
     <Pill
-      ref={opener}
+      ref={measure ? undefined : opener}
       label={label}
       glyph="sparkle"
       kind={assistant.unavailable ? 'off' : 'secondary'}
       full={false}
       height={tokens.sizeHit}
       grows
-      onPress={() => assistant.setOpen(!assistant.open)}
+      fitWidth={measure ? null : fitWidth}
+      {...(measure
+        ? {}
+        : { onPress: () => assistant.setOpen(!assistant.open), testID: 'assistant.button' })}
       accessibilityLabel={assistant.unavailable ? `${label}. ${t('assistant.unavailable')}` : label}
-      testID="assistant.button"
     />
   );
 }
