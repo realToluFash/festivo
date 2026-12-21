@@ -130,7 +130,7 @@ if [ "$qa" = 1 ]; then
   done <<<"$channels"
 fi
 
-# Empty holds the Enterprise offer's date back; the API's production default would publish it (sc-200199).
+# Empty holds the Enterprise offer back; the line is required so each deploy states its choice (sc-200199).
 offer="$(value_of ENTERPRISE_OFFER_LAST_START)"
 if [ -z "$offer" ]; then
   ok "ENTERPRISE_OFFER_LAST_START is empty: Pricing shows no Enterprise offer"
