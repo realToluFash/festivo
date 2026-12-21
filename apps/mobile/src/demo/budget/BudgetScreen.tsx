@@ -22,7 +22,7 @@ import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { AssistantProvider, useAssistant } from '../assistant/AssistantState.tsx';
+import { AreaAssistant } from '../assistant/AssistantState.tsx';
 import { startOf as assistantStartOf } from '../assistant/assistantModel.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
@@ -64,11 +64,7 @@ const CLOSED = { ...assistantStartOf('closed'), area: 'budget' as const };
 export function BudgetScreen(props: ComponentProps<typeof BudgetArea>) {
   const screen = <BudgetArea {...props} />;
 
-  return useAssistant() == null ? (
-    <AssistantProvider start={CLOSED}>{screen}</AssistantProvider>
-  ) : (
-    screen
-  );
+  return <AreaAssistant start={CLOSED}>{screen}</AreaAssistant>;
 }
 
 function BudgetArea({

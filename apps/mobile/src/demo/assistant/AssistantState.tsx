@@ -98,6 +98,24 @@ const AssistantAt = createContext<Assistant | null>(null);
 const OpenerAt = createContext<RefObject<ViewInstance | null> | null>(null);
 const OwnerSentAt = createContext<RefObject<ViewInstance | null> | null>(null);
 
+interface Held {
+  value: Assistant;
+  opener: RefObject<ViewInstance | null>;
+  sentRef: RefObject<ViewInstance | null>;
+}
+
+const HeldAt = createContext<Held | null>(null);
+
+function Shown({ held, children }: { held: Held; children: ReactNode }) {
+  return (
+    <OpenerAt.Provider value={held.opener}>
+      <OwnerSentAt.Provider value={held.sentRef}>
+        <AssistantAt.Provider value={held.value}>{children}</AssistantAt.Provider>
+      </OwnerSentAt.Provider>
+    </OpenerAt.Provider>
+  );
+}
+
 /** The header's button, where the screen reader goes back to once the assistant closes. */
 export function useAssistantOpener(): RefObject<ViewInstance | null> | null {
   return useContext(OpenerAt);
@@ -343,11 +361,27 @@ export function AssistantProvider({
     outcome,
   ]);
 
-  return (
-    <OpenerAt.Provider value={hidden ? null : opener}>
-      <OwnerSentAt.Provider value={hidden ? null : owner.sentRef}>
-        <AssistantAt.Provider value={hidden ? null : value}>{children}</AssistantAt.Provider>
-      </OwnerSentAt.Provider>
-    </OpenerAt.Provider>
+  const held = useMemo<Held>(
+    () => ({ value, opener, sentRef: owner.sentRef }),
+    [value, owner.sentRef],
   );
+
+  return (
+    <HeldAt.Provider value={held}>
+      <OpenerAt.Provider value={hidden ? null : opener}>
+        <OwnerSentAt.Provider value={hidden ? null : owner.sentRef}>
+          <AssistantAt.Provider value={hidden ? null : value}>{children}</AssistantAt.Provider>
+        </OwnerSentAt.Provider>
+      </OpenerAt.Provider>
+    </HeldAt.Provider>
+  );
+}
+
+/** An area whose own top carries Assistant in every layout shows the event's one, even where the event holds it out of sight, so turning the iPad keeps the conversation (sc-199588); outside any, it holds its own from `start`. */
+export function AreaAssistant({ start, children }: { start: Start | null; children: ReactNode }) {
+  const held = useContext(HeldAt);
+
+  if (start == null) return children;
+  if (held != null) return <Shown held={held}>{children}</Shown>;
+  return <AssistantProvider start={start}>{children}</AssistantProvider>;
 }
