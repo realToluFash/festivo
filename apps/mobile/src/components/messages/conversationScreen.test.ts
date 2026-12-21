@@ -115,7 +115,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('holds the stream to the foot and opens it at its last message', () => {
     expect(opened).toMatch(
-      /<FootStream\s+phone=\{phone\}\s+least=\{footShrinks \? CHECK_FOOT : 0\}[^>]*>\s*\{firstDayAt != null && <DayRule/,
+      /<FootStream\s+phone=\{phone\}\s+least=\{phone && !keysUp \? CHECK_FOOT : 0\}[^>]*>\s*\{firstDayAt != null && <DayRule/,
     );
     expect(foot).toContain('styles.stream');
     expect(messages).toMatch(/ {2}stream: \{ flexGrow: 1, justifyContent: 'flex-end'/);
@@ -134,12 +134,51 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('defers the open follow-up check on Android phones, keys up or down', () => {
-    expect(opened).toContain('const footShrinks = phone && !keysUp;');
+    expect(opened).toContain('least={phone && !keysUp ? CHECK_FOOT : 0}');
     expect(opened).toMatch(
       /revealCheck=\{followToFolded && \(Platform\.OS === 'android' \|\| Platform\.OS === 'ios'\)\}/,
     );
     expect(foot).toContain('const reveal = revealCheck || revealCountdown;');
     expect(foot).toContain('pendingScroll.current = afterMount(');
+  });
+
+  it('scrolls To and the same follow-up composer together only while typing in phone landscape', () => {
+    const scroller = messages.slice(
+      messages.indexOf('function FollowUpScroll('),
+      messages.indexOf('function FootStream('),
+    );
+    expect(opened).toContain(
+      'lockedTo != null && !followToFolded && onItsSideTyping({ phone, ...frame, keysUp });',
+    );
+    expect(opened).toMatch(/detail=\{\s*followCheck != null \|\| scrollsWithComposer/u);
+    expect(opened).toMatch(
+      /<FollowUpScroll[\s\S]*?sideways=\{scrollsWithComposer\}[\s\S]*?foot=\{foot\}/u,
+    );
+    expect(opened).toContain('to={scrollsWithComposer ? lockedTo : null}');
+    expect(scroller).toMatch(/\{children\}\s*\{composer\}/u);
+    expect(scroller).toContain('scrollsChildToFocus={landscape && !sideways}');
+    expect(scroller).toContain('keyboardShouldPersistTaps="handled"');
+    expect(scroller).toContain('else page.current?.scrollToEnd({ animated: false });');
+    expect(foot).toContain('scrollEnabled={!sideways}');
+  });
+
+  it('keeps the conversation and composer in the same scroll view when the phone turns', () => {
+    const scroller = messages.slice(
+      messages.indexOf('function FollowUpScroll('),
+      messages.indexOf('function FootStream('),
+    );
+    expect(scroller.match(/\breturn\s*\(\s*</gu)).toHaveLength(1);
+    expect(scroller).toMatch(/return \(\s*<ScrollView[\s\S]*?\{children\}\s*\{composer\}/u);
+  });
+
+  it('lets the Android portrait follow-up body give up height before Send is covered', () => {
+    expect(opened).toContain(
+      "const footShrinks = phone && (!keysUp || (Platform.OS === 'android' && !phoneLandscape));",
+    );
+    expect(opened).toContain('shrinks={footShrinks}');
+    expect(opened).toContain(
+      'footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}',
+    );
   });
 
   it('wires the measured iPhone follow-up check to the shared settling rules', () => {

@@ -82,11 +82,13 @@ import {
   Platform,
   ScrollView,
   type ScrollViewInstance,
+  type StyleProp,
   StyleSheet,
   type TextInputInstance,
   useWindowDimensions,
   View,
   type ViewInstance,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -776,6 +778,8 @@ export function EventMessages({
 
   useEffect(() => failing.stop, [failing]);
   const keysUp = useKeysUp();
+  const frame = useWindowFrame();
+  const phoneLandscape = phoneOnItsSide({ phone, ...frame });
   const [asks] = useState(latestAsks);
   const writingTo = draft?.written.to ?? ALL_GUESTS;
   const textsReach = useTextsReach(event.id, writingTo, draft != null && open?.kind === 'new');
@@ -3846,9 +3850,8 @@ export function EventMessages({
     const followRefused: FieldWords = { ...draft?.refused };
 
     for (const field of draft?.over ?? []) followRefused[field] = limits[field];
-    // With the keys down a phone may not hold the whole composer; its box gives up height first, so Send stays on
-    // screen and the conversation keeps room for the check's last row (sc-172033).
-    const footShrinks = phone && !keysUp;
+    // Shrink the body before the composer covers Send or the bottom of the check (sc-172033).
+    const footShrinks = phone && (!keysUp || (Platform.OS === 'android' && !phoneLandscape));
     const composerFoot =
       footing === 'none' ? null : footing === 'readOnly' ? (
         <OnlySendCard />
@@ -3920,6 +3923,8 @@ export function EventMessages({
         locked={followTo}
       />
     ) : null;
+    const scrollsWithComposer =
+      lockedTo != null && !followToFolded && onItsSideTyping({ phone, ...frame, keysUp });
     const shownProgress =
       shown == null ? null : countingDown(shown) ? (
         <CountingOn
@@ -4084,7 +4089,10 @@ export function EventMessages({
       ) : (
         <FootStream
           phone={phone}
-          least={footShrinks ? CHECK_FOOT : 0}
+          least={phone && !keysUp ? CHECK_FOOT : 0}
+          sideways={scrollsWithComposer}
+          nested={Platform.OS === 'android' && phoneLandscape}
+          to={scrollsWithComposer ? lockedTo : null}
           revealCheck={followToFolded && (Platform.OS === 'android' || Platform.OS === 'ios')}
           holdCheckAtTop={Platform.OS === 'ios'}
           revealCountdown={
@@ -4231,10 +4239,16 @@ export function EventMessages({
       // The same wrapper with or without a foot: a reader's foot comes as the message is sent, and a remount there would end its queued line's claim (sc-165308).
       page = (
         <KeysClear style={styles.fill}>
-          {page}
-          {foot != null && (
-            <View style={[phone && styles.phonePad, footShrinks && styles.shrink]}>{foot}</View>
-          )}
+          <FollowUpScroll
+            landscape={open.kind === 'message' && phoneLandscape}
+            sideways={scrollsWithComposer}
+            subjectRef={subjectRef}
+            written={draft?.written}
+            foot={foot}
+            footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}
+          >
+            {page}
+          </FollowUpScroll>
         </KeysClear>
       );
     if (open.kind === 'message' && phone)
@@ -4268,7 +4282,7 @@ export function EventMessages({
               </>
             }
             detail={
-              followCheck != null
+              followCheck != null || scrollsWithComposer
                 ? null
                 : (lockedTo ??
                   (line == null ? null : (
@@ -4601,10 +4615,100 @@ function FollowUpCheckPosition({ children }: { children: ReactNode }) {
   return onLayout == null ? children : <View onLayout={onLayout}>{children}</View>;
 }
 
+function FollowUpScroll({
+  landscape,
+  sideways,
+  subjectRef,
+  written,
+  foot,
+  footStyle,
+  children,
+}: {
+  landscape: boolean;
+  sideways: boolean;
+  subjectRef: RefObject<TextInputInstance | null>;
+  written: Written | undefined;
+  foot: ReactNode;
+  footStyle: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const page = useRef<ScrollViewInstance>(null);
+  const view = useRef({ content: 0, height: 0, footAt: 0, dragged: false });
+  const pending = useRef<(() => void) | null>(null);
+  const settle = useCallback(() => {
+    if (!sideways || view.current.dragged || pending.current != null) return;
+    pending.current = afterMount(() => {
+      pending.current = null;
+      const { content, height, footAt } = view.current;
+      if (subjectRef.current?.isFocused())
+        page.current?.scrollTo({
+          y: scrollTopAt({ top: footAt, content, height }),
+          animated: false,
+        });
+      else page.current?.scrollToEnd({ animated: false });
+    });
+  }, [sideways, subjectRef]);
+
+  useLayoutEffect(() => {
+    view.current.dragged = false;
+    if (sideways) settle();
+    else page.current?.scrollTo({ y: 0, animated: false });
+    return () => {
+      pending.current?.();
+      pending.current = null;
+    };
+  }, [sideways, settle]);
+
+  useLayoutEffect(settle, [settle, written]);
+
+  const composer =
+    foot == null ? null : (
+      <View
+        style={footStyle}
+        onLayout={(event) => {
+          view.current.footAt = event.nativeEvent.layout.y;
+          settle();
+        }}
+      >
+        {foot}
+      </View>
+    );
+  return (
+    <ScrollView
+      ref={page}
+      style={styles.fill}
+      contentContainerStyle={sideways ? styles.wholePage : styles.fill}
+      scrollEnabled={sideways || Platform.OS === 'android'}
+      scrollsChildToFocus={landscape && !sideways}
+      disableScrollViewPanResponder={!sideways}
+      keyboardShouldPersistTaps="handled"
+      onScrollBeginDrag={() => {
+        view.current.dragged = true;
+        pending.current?.();
+        pending.current = null;
+      }}
+      onLayout={(event) => {
+        view.current.height = event.nativeEvent.layout.height;
+        settle();
+      }}
+      onContentSizeChange={(_, height) => {
+        view.current.content = height;
+        settle();
+      }}
+    >
+      {children}
+      {composer}
+    </ScrollView>
+  );
+}
+
 /** An opened message's stream, held to the foot and opened at its last message, as a chat reads (sc-125896). */
 function FootStream({
   phone,
   least = 0,
+  sideways,
+  nested,
+  to,
   revealCheck,
   holdCheckAtTop,
   revealCountdown,
@@ -4614,6 +4718,9 @@ function FootStream({
   phone: boolean;
   /** The height a composer that shrinks leaves the stream at the least. */
   least?: number;
+  sideways: boolean;
+  nested: boolean;
+  to: ReactNode;
   revealCheck: boolean;
   holdCheckAtTop: boolean;
   revealCountdown: boolean;
@@ -4629,6 +4736,7 @@ function FootStream({
   const pendingScroll = useRef<(() => void) | null>(null);
   const hold = useRef<Hold>(HOLD_STARTS);
   const scrollToEnd = useCallback(() => stream.current?.scrollToEnd({ animated: false }), []);
+  const scrollToStart = useCallback(() => stream.current?.scrollTo({ y: 0, animated: false }), []);
   const cancelScroll = useCallback(() => {
     pendingScroll.current?.();
     pendingScroll.current = null;
@@ -4687,16 +4795,20 @@ function FootStream({
   return (
     <ScrollView
       ref={stream}
-      style={[styles.fill, { minHeight: least }]}
+      style={sideways ? styles.wholeStream : [styles.fill, { minHeight: least }]}
+      scrollEnabled={!sideways}
+      scrollsChildToFocus={!sideways}
+      nestedScrollEnabled={nested && !sideways}
       contentContainerStyle={[styles.stream, phone ? styles.phoneStream : styles.paneStream]}
       keyboardShouldPersistTaps="handled"
       onLayout={(event) => {
         view.current.height = event.nativeEvent.layout.height;
-        settle();
+        if (sideways) scrollToStart();
+        else settle();
       }}
       onContentSizeChange={(_, height) => {
         view.current.content = height;
-        settle();
+        if (!sideways) settle();
       }}
       onScrollBeginDrag={
         revealCheck
@@ -4710,6 +4822,7 @@ function FootStream({
       <FollowUpCheckLayout.Provider value={holdCheck ? onCheckLayout : undefined}>
         {children}
       </FollowUpCheckLayout.Provider>
+      {to}
     </ScrollView>
   );
 }
@@ -4838,13 +4951,11 @@ function NewPage({
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
   const composeGuard = useOfflineBandGuard(offline != null, { enabled: inFront && phone });
-  const { width, height: windowHeight } = useWindowDimensions();
   const frame = useWindowFrame();
   const androidPhoneOnItsSide = Platform.OS === 'android' && phoneOnItsSide({ phone, ...frame });
   const hasPageScroller = phone && (Platform.OS !== 'android' || androidPhoneOnItsSide);
   // Keep the composer mounted as the keys come and go on a phone on its side (sc-31556).
-  const sideways =
-    hasPageScroller && onItsSideTyping({ phone, width, height: windowHeight, keysUp });
+  const sideways = hasPageScroller && onItsSideTyping({ phone, ...frame, keysUp });
   const page = useRef<ScrollViewInstance>(null);
   const pageView = useRef({ content: 0, height: 0, streamAt: 0, footAt: 0, toAt: 0, lineFoot: 0 });
   const reduced = useReducedMotion();
@@ -4872,7 +4983,7 @@ function NewPage({
   const refusedAt: RefusedAt | null =
     draft.line != null || refused.subject != null ? 'head' : refusedField;
   const refusedNow = useRef(refusedAt);
-  const settle = useCallback(() => {
+  const settleNow = useCallback(() => {
     const { content, height } = sideways ? pageView.current : view.current;
     const { streamAt, footAt, toAt, lineFoot } = pageView.current;
     const checkAt =
@@ -4907,6 +5018,26 @@ function NewPage({
       });
   }, [checking, sideways, reduced, subjectRef]);
 
+  const pendingSettle = useRef<(() => void) | null>(null);
+  const settle = useCallback(() => {
+    if (!sideways || Platform.OS !== 'android') {
+      settleNow();
+    } else if (pendingSettle.current == null) {
+      pendingSettle.current = afterMount(() => {
+        pendingSettle.current = null;
+        settleNow();
+      });
+    }
+  }, [settleNow, sideways]);
+
+  useLayoutEffect(
+    () => () => {
+      pendingSettle.current?.();
+      pendingSettle.current = null;
+    },
+    [settle],
+  );
+
   useLayoutEffect(() => {
     if (landscape && checking) return afterMount(settle);
     return undefined;
@@ -4918,7 +5049,8 @@ function NewPage({
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'written' });
-  }, [written]);
+    if (sideways && Platform.OS === 'android') settle();
+  }, [settle, sideways, written]);
 
   useLayoutEffect(() => {
     refusedNow.current = refusedAt;
@@ -5082,6 +5214,7 @@ function NewPage({
         ref={stream}
         style={sideways ? styles.wholeStream : styles.fill}
         scrollEnabled={!sideways}
+        scrollsChildToFocus={!sideways}
         nestedScrollEnabled={androidPhoneOnItsSide && !sideways}
         contentContainerStyle={[
           styles.stream,
@@ -5188,6 +5321,7 @@ function NewPage({
           contentContainerStyle={sideways ? styles.wholePage : styles.fill}
           // A disabled Android scroll view swallows hover events, even when its content fits (sc-199322).
           scrollEnabled={sideways || androidPhoneOnItsSide}
+          scrollsChildToFocus={!sideways}
           // Upright, a drag on the conversation inside would make this page, which never scrolls, the responder, and
           // React Native blurs the composer when a responder lets go without having scrolled itself (sc-137714).
           disableScrollViewPanResponder={!sideways}
