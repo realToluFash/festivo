@@ -1329,7 +1329,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       titleLines: 1,
       line:
         own?.writing === true
-          ? undefined
+          ? own.line
           : m.resending && !talk.wide
             ? `${W.toAllGuests} · ${ALL} · ${dayWords(DAYS.parking, talk.locale)}`
             : `${W.toAllGuests} · ${ALL} · ${many(talk.locale, told)}`,
@@ -1386,7 +1386,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       titleLines: 1,
       line:
         own?.writing === true
-          ? undefined
+          ? own.line
           : changeLineOf(row, many(talk.locale, m.changeRow?.channels)),
       lead: <GroupTile side={44} />,
       right: own?.writing === true ? undefined : mark.right,
@@ -1432,7 +1432,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       title: W.invitation,
       line:
         own?.writing === true
-          ? undefined
+          ? own.line
           : `${W.toAllGuests} · ${ALL} · ${channelsWords(SAMPLE_CHANNELS, talk.locale)}`,
       lead: <GroupTile side={44} />,
       head: own?.writing === true ? own.head : undefined,
