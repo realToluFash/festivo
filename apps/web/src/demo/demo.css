@@ -244,6 +244,29 @@
   .demo-page-main {
     padding-inline: var(--space3xl);
   }
+
+  /* The product's .auth-footer: the copyright on its own line, then Terms, Privacy and the language, each 44 high for a thumb (sc-150305). */
+  .demo-page-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spaceXxs);
+    height: auto;
+    padding: var(--spaceLg) var(--spaceXl) var(--spaceXl);
+  }
+
+  .demo-page-links {
+    flex-wrap: wrap;
+    column-gap: var(--spaceXl);
+  }
+
+  .demo-page-links .demo-link,
+  .demo-page-footer .language-menu-button {
+    min-height: var(--sizeHit);
+  }
+
+  .demo-page-footer .language-menu {
+    margin-left: auto;
+  }
 }
 
 .demo-back {
