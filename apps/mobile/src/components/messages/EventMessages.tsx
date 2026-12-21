@@ -198,7 +198,7 @@ import {
   settleTo,
   toHeadAt,
 } from '../../kit/checkSettle.ts';
-import { hiddenAtFoot } from '../../kit/keyboard.ts';
+import { hiddenAtFoot, phoneOnItsSide } from '../../kit/keyboard.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow } from '../../kit/serverNow.ts';
@@ -206,6 +206,7 @@ import { type Stale } from '../../offline.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
+import { useWindowFrame } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
 import { BellRow, PaneBell, usePaneAssistant } from '../BellButton.tsx';
@@ -4829,9 +4830,13 @@ function NewPage({
   const inFront = useContext(ReadsAloud);
   const composeGuard = useOfflineBandGuard(offline != null, { enabled: inFront && phone });
   const { width, height: windowHeight } = useWindowDimensions();
-  // The keys leave a phone on its side less than the composer's height, so there the whole page scrolls, To over the
-  // composer. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556).
-  const sideways = onItsSideTyping({ phone, width, height: windowHeight, keysUp });
+  const frame = useWindowFrame();
+  // A disabled outer Android scroll view leaves the check silent by touch (sc-198814).
+  const hasPageScroller =
+    phone && (Platform.OS !== 'android' || phoneOnItsSide({ phone, ...frame }));
+  // Keep the composer mounted as the keys come and go on a phone on its side (sc-31556).
+  const sideways =
+    hasPageScroller && onItsSideTyping({ phone, width, height: windowHeight, keysUp });
   const page = useRef<ScrollViewInstance>(null);
   const pageView = useRef({ content: 0, height: 0, streamAt: 0, footAt: 0, toAt: 0, lineFoot: 0 });
   const reduced = useReducedMotion();
@@ -5167,7 +5172,7 @@ function NewPage({
 
   return whole(
     <KeysClear style={[styles.fill, phone && styles.phonePad]}>
-      {phone ? (
+      {hasPageScroller ? (
         <ScrollView
           ref={page}
           style={styles.fill}

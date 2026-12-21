@@ -30,7 +30,7 @@ describe('Send while Soirely has stopped the organisation’s messages (sc-15615
     expect(stream).toContain('keyboardShouldPersistTaps="handled"');
     expect(compose.indexOf('<NewComposer')).toBeGreaterThan(compose.indexOf('</ScrollView>'));
     expect(newPage).toMatch(
-      /<KeysClear[^>]*>\s*\{phone \? \(\s*<ScrollView[\s\S]*?\{compose\}\s*<\/ScrollView>\s*\) : \(\s*compose\s*\)\}/,
+      /<KeysClear[^>]*>\s*\{hasPageScroller \? \(\s*<ScrollView[\s\S]*?\{compose\}\s*<\/ScrollView>\s*\) : \(\s*compose\s*\)\}/,
     );
   });
 
