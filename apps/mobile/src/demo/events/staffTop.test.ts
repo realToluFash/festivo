@@ -39,7 +39,7 @@ describe('the phone Staff top (sc-198028)', () => {
   it('is what the event route wraps the page in, from its area and roster', () => {
     expect(route).toMatch(/const staffTop = staffTopStart\(area, staff, params\.lang\);/u);
     expect(route).toMatch(
-      /staffTop == null \? page : <AssistantProvider start=\{staffTop\}>\{page\}<\/AssistantProvider>/u,
+      /if \(staffTop != null\) return <AssistantProvider start=\{staffTop\}>\{page\}<\/AssistantProvider>;/u,
     );
   });
 

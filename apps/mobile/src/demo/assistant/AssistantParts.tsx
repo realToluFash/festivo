@@ -28,7 +28,6 @@ import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
-import { AREA_WORDS } from '../events/EventsWords.ts';
 import { WW, say } from '../messages/MessagesWords.ts';
 import {
   AssistantForm,
@@ -38,6 +37,7 @@ import {
   StopSquare,
 } from '../../components/assistant/AssistantControls.tsx';
 import { type Assistant, useAssistantOpener, useOwnerSentRef } from './AssistantState.tsx';
+import { panelHeadOf } from './panelHead.ts';
 import { DraftChips, DraftDemo, DraftTurn } from './DraftParts.tsx';
 import { useDraftMessage } from './DraftState.tsx';
 import {
@@ -473,6 +473,12 @@ export function AssistantBody({
   const { fontScale } = useWindowDimensions();
   const { i18n } = useTranslation();
   const prompt = assistant.promptIn === 'fr' ? i18n.getFixedT('fr')('assistant.input') : AA.input;
+  const said = panelHeadOf(
+    assistant.titleIn,
+    i18n.getFixedT(assistant.titleIn),
+    assistant.eventName ?? eventName,
+    area,
+  );
   const scroll = useRef<ScrollViewInstance>(null);
   const cardLine = useRef<HostInstance>(null);
   const cardFoot = useRef<HostInstance>(null);
@@ -732,9 +738,9 @@ export function AssistantBody({
       fontScale={fontScale}
       grabber={grabber}
       title={title}
-      titleLabel={AA.assistant}
-      knows={AA.knows(assistant.eventName ?? eventName, AREA_WORDS[area])}
-      closeLabel={AA.close}
+      titleLabel={said.title}
+      knows={said.knows}
+      closeLabel={said.close}
       restartLabel={AA.startAgain}
       restartable={restartable}
       onClose={onClose}

@@ -103,7 +103,7 @@ export type Block =
 /** sc-3988: how a turn ended. A turn stopped or cut off keeps the text already shown, and no Looked at, since that event comes after the text. */
 export type TurnEnd = 'stopped' | 'cutOff';
 
-export type FrameIn = 'en' | 'pt' | 'fr';
+export type FrameIn = 'en' | 'es' | 'pt' | 'fr';
 
 export interface Turn {
   question: string;

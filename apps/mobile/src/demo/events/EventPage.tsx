@@ -1330,7 +1330,11 @@ function useBehind(opened: Opened | undefined) {
         />
         <Choices
           heading="Language"
-          options={[{ key: frameIn, label: LANGUAGE_NAMES[frameIn] }, SPANISH]}
+          options={
+            frameIn === 'es'
+              ? [SPANISH]
+              : [{ key: frameIn, label: LANGUAGE_NAMES[frameIn] }, SPANISH]
+          }
           chosen={spanish ? 'es' : frameIn}
           onChoose={(key) => setSpanish(key === 'es')}
           id="language"
@@ -1342,7 +1346,12 @@ function useBehind(opened: Opened | undefined) {
 }
 
 /** The picker's first choice is the frame's own language, so a French frame shows French chosen (sc-3983, the lead's nit on #7743). */
-const LANGUAGE_NAMES: Record<FrameIn, string> = { en: 'English', fr: 'French', pt: 'Portuguese' };
+const LANGUAGE_NAMES: Record<FrameIn, string> = {
+  en: 'English',
+  es: 'Spanish',
+  fr: 'French',
+  pt: 'Portuguese',
+};
 const SPANISH = { key: 'es', label: 'Spanish' } as const;
 
 const ON_OFF = [

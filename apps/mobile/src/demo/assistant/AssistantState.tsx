@@ -15,6 +15,8 @@ import type { ViewInstance } from 'react-native';
 import type { AreaKey } from '../events/EventsSample.ts';
 
 import { readOut } from '../../components/ReadOut.tsx';
+import { layoutOf } from '../../components/settingsShell.ts';
+import { useLayout } from '../../layout/useLayout.ts';
 import type { Ask } from '../messages/CheckWaits.ts';
 import { useOwnerAsk } from '../messages/useOwnerAsk.ts';
 
@@ -112,7 +114,18 @@ export function useAssistant(): Assistant | null {
 }
 
 /** One conversation for the event, held above the areas, so closing, moving between areas and turning the tablet keep it, and the question being typed. */
-export function AssistantProvider({ start, children }: { start: Start; children: ReactNode }) {
+/** `landscapeOnly` keeps its state through a turn of the iPad and shows it only on its side, so the phone and the upright iPad stay as they were (sc-199588). */
+export function AssistantProvider({
+  start,
+  landscapeOnly = false,
+  children,
+}: {
+  start: Start;
+  landscapeOnly?: boolean;
+  children: ReactNode;
+}) {
+  const layout = layoutOf(useLayout().kind);
+  const hidden = landscapeOnly && layout !== 'landscape';
   const [open, setOpen] = useState(start.open);
   const [unavailable, setUnavailable] = useState(start.unavailable);
   const [turns, setTurns] = useState(start.turns);
@@ -331,9 +344,9 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   ]);
 
   return (
-    <OpenerAt.Provider value={opener}>
-      <OwnerSentAt.Provider value={owner.sentRef}>
-        <AssistantAt.Provider value={value}>{children}</AssistantAt.Provider>
+    <OpenerAt.Provider value={hidden ? null : opener}>
+      <OwnerSentAt.Provider value={hidden ? null : owner.sentRef}>
+        <AssistantAt.Provider value={hidden ? null : value}>{children}</AssistantAt.Provider>
       </OwnerSentAt.Provider>
     </OpenerAt.Provider>
   );
