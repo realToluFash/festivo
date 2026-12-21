@@ -31,7 +31,7 @@ repository because it describes the machine, not the project. The repository shi
     "ux": { "checkout": "~/design/soirely-ux" }
   },
   "defaults": {
-    "model": "claude-opus-5-5",
+    "model": "claude-opus-5-6",
     "effort": "medium",
     "memoryMax": "3G",
     "maxRuntime": "90m",
@@ -78,9 +78,9 @@ repository because it describes the machine, not the project. The repository shi
 
 ### Models and effort
 
-**The default is Claude Opus 5.5 at medium effort, and it is read from the file**:
+**The default is Claude Opus 5.6 at medium effort, and it is read from the file**:
 `defaults.model` and `defaults.effort`. `sq` has no default of its own; the shipped
-`agents.example.json` carries `claude-opus-5-5` and `medium`. A role sets `model` or
+`agents.example.json` carries `claude-opus-5-6` and `medium`. A role sets `model` or
 `effort` to differ from the default, and only that role changes.
 
 **Comment runs can take an effort of their own, `inboxEffort`.** A run on a role's inbox
@@ -111,7 +111,7 @@ own and none another machine holds. The run pays its start once, under the role'
 each is checked against a list in the repository, `tools/queue/models.json`: every model id
 `sq` accepts, with the effort levels that model takes.
 
-- **Exact ids only.** `claude-opus-5-5`, never `opus` or a date-suffixed id. An alias can
+- **Exact ids only.** `claude-opus-5-6`, never `opus` or a date-suffixed id. An alias can
   start pointing at another model with no commit, which is a change nobody reviewed.
 - **The effort must be one that model takes.** For the current Opus, Sonnet, Haiku and Fable
   models that is `low`, `medium`, `high`, `xhigh` or `max`.
@@ -121,7 +121,7 @@ each is checked against a list in the repository, `tools/queue/models.json`: eve
   relies on it, since running them on anything else would be a guess.
 - **A missing default stops every role.** The timer's `sq run` logs `error:` and starts
   nothing, and `sq status` says the same. The fix is to put `model` and `effort` back in
-  `defaults`; `agents.example.json` has Opus 5.5 at medium. _(Later: a command that offers
+  `defaults`; `agents.example.json` has Opus 5.6 at medium. _(Later: a command that offers
   to write them.)_
 - **A model above the default's price is pointed out.** `sq start` and `sq status` say so,
   for example `lead runs claude-fable-5-1, 2.5× the default per token`, so a costly choice

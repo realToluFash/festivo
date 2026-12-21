@@ -62,7 +62,7 @@ class Settings(File):
         self.assertEqual(found["roles"]["dev2"]["wakeEvery"],
                          {"value": None, "in_force": "3m", "from": "built-in"})
         self.assertEqual(found["defaults"]["model"],
-                         {"value": "claude-opus-5-5", "in_force": "claude-opus-5-5",
+                         {"value": "claude-opus-5-6", "in_force": "claude-opus-5-6",
                           "from": "defaults", "floor": None})
         self.assertEqual(found["defaults"]["wakeEvery"],
                          {"value": None, "in_force": "3m", "from": "built-in", "floor": "3m"})
@@ -71,7 +71,7 @@ class Settings(File):
         self.assertEqual(found["machine"], {"dailyBudgetUsd": None,
                                             "claudeConfigDir": self.machine_folder,
                                             "codexHome": None})
-        self.assertIn("claude-opus-5-5", found["models"])
+        self.assertIn("claude-opus-5-6", found["models"])
         self.assertIn("pm", found["parallel"])
         self.assertFalse(found["undo"])
 
@@ -329,7 +329,7 @@ class Codex(File):
     def test_the_page_is_told_the_runtimes_each_models_and_the_codex_homes_found(self):
         found = self.read()
         self.assertEqual(found["runtimes"], ["claude", "codex"])
-        self.assertEqual(found["model_runtimes"]["claude-opus-5-5"], "claude")
+        self.assertEqual(found["model_runtimes"]["claude-opus-5-6"], "claude")
         self.assertEqual(found["model_runtimes"]["gpt-6.2-sol"], "codex")
         self.assertEqual(found["codex_accounts"], [
             {"folder": str(self.home / ".codex-empty"), "account": None, "roles": []},
@@ -366,7 +366,7 @@ class Codex(File):
     def test_a_move_to_codex_sq_run_would_refuse_writes_nothing(self):
         before = self.file.read_text()
         for changes, said in (
-                ({"runtime": "codex"}, "model claude-opus-5-5 runs on claude, but runtime is "
+                ({"runtime": "codex"}, "model claude-opus-5-6 runs on claude, but runtime is "
                                        "codex"),
                 ({"runtime": "codex", "model": "gpt-6.2-sol"}, "no codexHome"),
                 ({"runtime": "codex", "model": "gpt-6.2-sol",
@@ -448,7 +448,7 @@ class Form(File):
         found = self.run_page()
         self.assertEqual(found["defaultsOnCodex"]["model"], "gpt-6.2-sol")
         cleared = found["defaultsRunsOnCleared"]
-        self.assertEqual((cleared["model"], cleared["effort"]), ("claude-opus-5-5", "low"))
+        self.assertEqual((cleared["model"], cleared["effort"]), ("claude-opus-5-6", "low"))
         self.assertTrue(cleared["claudeAccount"] and cleared["budget"])
         self.assertEqual(found["defaultsCleared"]["changes"]["runtime"], None)
         left = found["roleLeavesInheritedCodex"]
