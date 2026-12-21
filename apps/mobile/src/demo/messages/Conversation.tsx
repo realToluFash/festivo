@@ -34,6 +34,7 @@ import {
   answering,
   bubbleHeld,
   channelsWords,
+  checkLine,
   checkOf,
   composerFollowOf,
   dayWords,
@@ -946,7 +947,7 @@ function ownParts(talk: Talk, followUp: string): Own {
     return {
       head: talk.wide ? head : undefined,
       headPinned: locked,
-      line: talk.wide ? undefined : `${toWord} · ${toldBy(draft.channels, talk.locale)}`,
+      line: talk.wide ? undefined : checkLine(toWord, draft.channels, talk.locale),
       stream: (
         <>
           {earlier}

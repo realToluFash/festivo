@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { checkLine } from './MessagesModel.ts';
+
 const source = readFileSync(join('src', 'demo', 'messages', 'Conversation.tsx'), 'utf8');
 const many = source.slice(
   source.indexOf('function manyParts('),
@@ -18,7 +20,16 @@ describe('a follow-up’s send check keeps its To line on a phone, whatever it f
   it('builds that line from the locked audience and the channels, on a phone only', () => {
     expect(source).toContain('say.toGroup(locked ? followChip(draft) : draftChip(draft))');
     expect(source).toContain(
-      'line: talk.wide ? undefined : `${toWord} · ${toldBy(draft.channels, talk.locale)}`',
+      'line: talk.wide ? undefined : checkLine(toWord, draft.channels, talk.locale)',
+    );
+  });
+
+  it('names the channels that are on, and only who it goes to once every one is unticked', () => {
+    expect(checkLine('To Coming · 96', { email: true, sms: false, wa: true })).toBe(
+      'To Coming · 96 · Email and WhatsApp',
+    );
+    expect(checkLine('To Coming · 96', { email: false, sms: false, wa: false })).toBe(
+      'To Coming · 96',
     );
   });
 });
