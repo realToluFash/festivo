@@ -4,6 +4,7 @@ import {
   phoneLengthProblem,
 } from '@soirely/domain';
 
+import type { FrameIn } from '../assistant/assistantModel.ts';
 import { folded } from '../events/EventsModel.ts';
 import {
   ARRIVALS,
@@ -1929,6 +1930,17 @@ export function titleRowOf(state: GuestsState | null): { locale: 'en' | 'pt'; ex
         : 'en',
     export: true,
   };
+}
+
+/** The languages Guests' header is drawn in: the frame's when ?lang= sets one (sc-199588, qa's #199975), else the title row's; a French Draft notice puts the title and Export in French. */
+export function guestsHeaderIn(
+  frameIn: FrameIn,
+  titleRow: 'en' | 'pt',
+  draft: 'en' | 'fr' | null,
+): { header: FrameIn; plus: FrameIn } {
+  const plus = frameIn === 'en' ? titleRow : frameIn;
+
+  return { header: draft === 'fr' ? 'fr' : plus, plus };
 }
 
 /** sc-185025: a Draft's notice above the list while it loads or has failed, as the app draws it, in English or in French. */

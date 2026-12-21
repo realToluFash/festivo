@@ -21,7 +21,14 @@ import {
   sheetWordsIn,
 } from './GuestExportModel.ts';
 import { GUESTS_BOARDS } from './GuestsBoards.ts';
-import { areaStart, guestsStateOf, inViewOf, roleOf, titleRowOf } from './GuestsModel.ts';
+import {
+  areaStart,
+  guestsHeaderIn,
+  guestsStateOf,
+  inViewOf,
+  roleOf,
+  titleRowOf,
+} from './GuestsModel.ts';
 
 describe('the app’s guest export (sc-3784)', () => {
   it('names the file by the event and today in the event’s zone', () => {
@@ -131,21 +138,32 @@ describe('the app’s guest export (sc-3784)', () => {
     expect(screen).toMatch(/exportShown \? \(\s*<ExportButton/);
     expect(button).toMatch(/words=\{exportWords\}/);
     expect(screen).toMatch(
-      /exportWords = exportWordsFor\(\s*draftNotice\?\.locale === 'fr' \|\| inFrench \? 'fr' : inPortuguese \? 'pt' : 'en',/,
+      /guestsHeaderIn\(\s*useAssistant\(\)\?\.titleIn \?\? 'en',\s*titleRow\.locale,/,
     );
+    expect(screen).toMatch(/exportWords = exportWordsFor\(headerIn\.header,/);
   });
 
   it('words Export in the header’s language, Exporter where the header is French (sc-3983, qa3 #194481)', () => {
-    const locale = (lng: 'fr' | 'pt') =>
+    const locale = (lng: 'es' | 'fr' | 'pt') =>
       JSON.parse(
         readFileSync(join(import.meta.dirname, `../../i18n/locales/${lng}.json`), 'utf8'),
       ) as { guestExport: Record<string, string> };
-    const tIn = (lng: 'fr' | 'pt') => (key: string) =>
+    const tIn = (lng: 'es' | 'fr' | 'pt') => (key: string) =>
       locale(lng).guestExport[key.split('.')[1] as string] as string;
 
     expect(exportWordsFor('en', tIn)).toBeUndefined();
     expect(exportWordsFor('fr', tIn)?.export).toBe('Exporter');
     expect(exportWordsFor('pt', tIn)?.export).toBe('Exportar');
+    expect(exportWordsFor('es', tIn)?.export).toBe('Exportar');
+  });
+
+  it('draws the header in the frame’s language, else the title row’s (sc-199588, qa #199975)', () => {
+    expect(guestsHeaderIn('en', 'en', null)).toEqual({ header: 'en', plus: 'en' });
+    expect(guestsHeaderIn('en', 'pt', null)).toEqual({ header: 'pt', plus: 'pt' });
+    expect(guestsHeaderIn('es', 'en', null)).toEqual({ header: 'es', plus: 'es' });
+    expect(guestsHeaderIn('pt', 'en', null)).toEqual({ header: 'pt', plus: 'pt' });
+    expect(guestsHeaderIn('fr', 'en', null)).toEqual({ header: 'fr', plus: 'fr' });
+    expect(guestsHeaderIn('en', 'en', 'fr')).toEqual({ header: 'fr', plus: 'en' });
   });
 });
 

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import es from '../../i18n/locales/es.json';
@@ -86,5 +89,29 @@ describe('sc-199588: the panel’s head in the frame’s language', () => {
 
     expect(head.title).toBe(title);
     expect(head.knows).toBe(knows);
+  });
+});
+
+describe('sc-199588: the titles in the frame’s language (qa #199975)', () => {
+  it('names People’s title as the sidebar does', () => {
+    const frame = readFileSync(join(import.meta.dirname, '../people/PeopleFrame.tsx'), 'utf8');
+
+    expect(frame).toMatch(/const title = useFrameWord\(\)\('people'\);/);
+    expect(frame).toMatch(/<PeopleTitle title=\{title\}/);
+    expect(frame).not.toMatch(/>\s*People\s*<\/Title>/);
+  });
+
+  it('announces the landscape bell in the frame’s language, as the sidebar beside it', () => {
+    const frame = readFileSync(join(import.meta.dirname, 'EventFrame.tsx'), 'utf8');
+    const start = frame.indexOf("if (shell.layout === 'landscape') {");
+    const landscape = frame.slice(start, frame.indexOf('\n  }\n', start));
+
+    expect(start).toBeGreaterThan(-1);
+    expect(frame).toMatch(/const frameI18n = useFrameI18n\(\);/);
+    expect(landscape).toMatch(
+      /const paneBell = \(\s*<I18nextProvider i18n=\{frameI18n\}>\s*<Bell [^>]*\/>\s*<\/I18nextProvider>\s*\);/,
+    );
+    expect(landscape.match(/<Bell /g)).toHaveLength(1);
+    expect(landscape).toMatch(/\{paneBell\}/);
   });
 });

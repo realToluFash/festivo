@@ -12,7 +12,7 @@ const frame = readFileSync(join('src', 'demo', 'people', 'PeopleFrame.tsx'), 'ut
 describe('nothing under People’s title draws larger than the title (sc-67665)', () => {
   it('caps People in the event’s frame under its title, as the frame caps Guests', () => {
     expect(frame).toMatch(/const frameDrawn = usePageTitleDrawn\(\);[^]*?frameDrawn\?\.\(size\);/u);
-    expect(frame).toMatch(/<PeopleTitle onDrawn=\{onDrawn\} \/>/u);
+    expect(frame).toMatch(/<PeopleTitle title=\{title\} onDrawn=\{onDrawn\} \/>/u);
   });
 });
 
