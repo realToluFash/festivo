@@ -43,9 +43,9 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
     expect(goNow).toContain('if (sendNow?.id !== id || answering(sendNow.going)) return;');
     expect(page).toContain('if (draft != null && waits(draft.step)) return;');
     expect(page).toContain('if (waits(was.step)) return was;');
-    expect(
-      page.match(/waits\(was\.step\) \? was : \{ \.\.\.was, step: \{ kind: 'write' \} \}/g),
-    ).toHaveLength(2);
+    expect(page).toContain(
+      "change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));",
+    );
   });
 
   it('holds the subject and message, in full ink, while the press waits', () => {
@@ -89,5 +89,35 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
       /const keepScheduled = \(id: string\) => \{\s*const failedBefore = sendNow\?\.going\?\.notSent != null;\s*setSendNow\(null\);\s*if \(!failedBefore\) \{\s*setNowFocus\(id\);\s*return;\s*\}\s*again\(\);/,
     );
     expect(page).toMatch(/step: \{ kind: 'check', check: found, channels: written\.channels \}/);
+  });
+});
+
+describe('keyboard transitions into and out of the send check (sc-199878)', () => {
+  const check = between('const check = () => {', 'const recheck =');
+
+  it('dismisses the keyboard before validating the draft or asking for a check', () => {
+    expect(check).toMatch(
+      /if \(draft\.follows != null && followRecipients === 0\) return;[\s\S]*putKeysAway\(\);\s+const \{ written \} = draft;/u,
+    );
+    expect(page.match(/onSend=\{check\}/gu)).toHaveLength(2);
+  });
+
+  it('moves accessibility focus for a field refusal without restoring input focus', () => {
+    expect(check).toContain('moveScreenReaderFocus(field.current)');
+    expect(check).not.toContain('focusChecked');
+    expect(check).toContain('refuse(problem, { keepKeyboardDown: true })');
+    expect(page).toMatch(/if \(keepKeyboardDown\) setTimeout\(\(\) => moveScreenReaderFocus/u);
+  });
+
+  it('restores the cursor at the displayed body’s end from either check', () => {
+    const changeIt = between('const changeIt =', 'const write =');
+    expect(page).toContain('onChangeIt={changeIt}');
+    expect(page).toContain('onChange={changeIt}');
+    expect(changeIt).toContain('fieldOfWire(draft.written.message, names).length');
+    expect(changeIt).toContain('caret.current = end;');
+    expect(changeIt).toContain('resumeAt.current = end;');
+    expect(page).toMatch(
+      /const at = resumeAt\.current;[\s\S]*if \(stepKind === 'write' && at != null\) \{[\s\S]*focusChecked\(bodyRef\);\s+bodyRef\.current\?\.setSelection\(at, at\);/u,
+    );
   });
 });

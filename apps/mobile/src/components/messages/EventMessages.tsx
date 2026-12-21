@@ -750,6 +750,7 @@ export function EventMessages({
   const names = useTokenNames();
   const insertRef = useRef<ViewInstance>(null);
   const caret = useRef<number | null>(null);
+  const resumeAt = useRef<number | null>(null);
   const [inserting, setInserting] = useState(false);
   const [insertAt, setInsertAt] = useState<Anchor | null>(null);
   const [guests, setGuests] = useState<PickableGuest[] | null>(null);
@@ -1365,11 +1366,21 @@ export function EventMessages({
   const stepKind = draft?.step.kind;
 
   useEffect(() => {
+    const at = resumeAt.current;
+    resumeAt.current = null;
+    if (stepKind === 'write' && at != null) {
+      const later = setTimeout(() => {
+        focusChecked(bodyRef);
+        bodyRef.current?.setSelection(at, at);
+      }, 350);
+
+      return () => clearTimeout(later);
+    }
     if (stepKind !== 'check') return undefined;
     const later = setTimeout(() => moveScreenReaderFocus(checkRef.current), 350);
 
     return () => clearTimeout(later);
-  }, [stepKind]);
+  }, [showing, stepKind]);
 
   // When the ten seconds end the API sends it, and the page reads it again to show it going; of two follow-ups counting, the first to end is read first (lead's #171748 on sc-134137).
   const followCounting = followUps.find((one) => one.state === 'countdown');
@@ -1408,6 +1419,14 @@ export function EventMessages({
 
   const change = (next: (was: Draft) => Draft) =>
     setDraft((was) => (was == null ? was : next(was)));
+
+  const changeIt = () => {
+    if (draft?.step.kind !== 'check' || waits(draft.step)) return;
+    const end = fieldOfWire(draft.written.message, names).length;
+    caret.current = end;
+    resumeAt.current = end;
+    change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
+  };
 
   const write = (next: Partial<Written>) => {
     if (next.to != null) setToRefused(null);
@@ -1455,11 +1474,15 @@ export function EventMessages({
     moveScreenReaderFocus(chipRef.current);
   };
 
-  const refuse = (problem: Exclude<SendProblem, { kind: 'nobody' | 'lost' }>) => {
+  const refuse = (
+    problem: Exclude<SendProblem, { kind: 'nobody' | 'lost' }>,
+    { keepKeyboardDown = false } = {},
+  ) => {
     if (problem.kind === 'fields') {
       refuseSend({ step: { kind: 'write' }, refused: problem, cancelled: false });
       const field = problem.subject != null ? subjectRef : bodyRef;
-      setTimeout(() => focusChecked(field), 50);
+      if (keepKeyboardDown) setTimeout(() => moveScreenReaderFocus(field.current), 350);
+      else setTimeout(() => focusChecked(field), 50);
 
       return;
     }
@@ -1526,6 +1549,7 @@ export function EventMessages({
 
       return;
     }
+    putKeysAway();
     const { written } = draft;
     const first = firstOver(written);
 
@@ -1536,7 +1560,8 @@ export function EventMessages({
         over: (['subject', 'message'] as const).filter((field) => still[field] != null),
         line: null,
       });
-      setTimeout(() => focusChecked(first === 'subject' ? subjectRef : bodyRef), 50);
+      const field = first === 'subject' ? subjectRef : bodyRef;
+      setTimeout(() => moveScreenReaderFocus(field.current), 350);
 
       return;
     }
@@ -1573,7 +1598,7 @@ export function EventMessages({
         if (problem.kind === 'nobody') nobody(written.to);
         else if (problem.kind === 'lost')
           refuseSend({ step: { kind: 'write' }, line: t('eventMessages.figuresFailed') });
-        else refuse(problem);
+        else refuse(problem, { keepKeyboardDown: true });
       },
     );
   };
@@ -3529,10 +3554,7 @@ export function EventMessages({
         event={event}
         onLater={() => openLater('new', null)}
         laterRef={laterRef}
-        onChangeIt={() => {
-          change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
-          setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
-        }}
+        onChangeIt={changeIt}
         miniTo={chip(draft.written.to)}
         refusals={sendRefusals}
         to={{
@@ -3809,10 +3831,7 @@ export function EventMessages({
                   going={draft.step.going}
                   headRef={checkRef}
                   onGo={phone ? confirmFollowUp : () => send(draft.written)}
-                  onChange={() => {
-                    change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
-                    setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
-                  }}
+                  onChange={changeIt}
                   onLater={() => openLater('new', null)}
                   laterRef={laterRef}
                 />
