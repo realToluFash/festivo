@@ -25,10 +25,14 @@ describe('Send opens the check with the keys down; Change it brings them back (s
     expect(send).not.toMatch(/\.focus\(\)/u);
   });
 
-  it('returns the cursor and the keys to the body on Change it', () => {
+  it('returns the keys to the body on Change it, the cursor at the end of the restored body', () => {
     const change = between('onChangeIt: () => {', 'onSend: () => {');
     expect(change).toMatch(
-      /dispatch\(\{ type: 'changeIt' \}\);\s+setTimeout\(\(\) => focusChecked\(bodyRef\), 350\);/u,
+      /const end = draft\?\.body\.length \?\? 0;\s+dispatch\(\{ type: 'changeIt' \}\);/u,
+    );
+    expect(change).toMatch(/caret\.current = end;/u);
+    expect(change).toMatch(
+      /setTimeout\(\(\) => \{\s+focusChecked\(bodyRef\);\s+bodyRef\.current\?\.setSelection\(end, end\);\s+\}, 350\);/u,
     );
   });
 });

@@ -694,8 +694,13 @@ export function MessagesScreen({
     onConfirm: () => dispatch({ type: 'confirm' }),
     onCancelCountdown: () => dispatch({ type: 'cancelCountdown' }),
     onChangeIt: () => {
+      const end = draft?.body.length ?? 0;
       dispatch({ type: 'changeIt' });
-      setTimeout(() => focusChecked(bodyRef), 350);
+      caret.current = end;
+      setTimeout(() => {
+        focusChecked(bodyRef);
+        bodyRef.current?.setSelection(end, end);
+      }, 350);
     },
     onSend: () => {
       if (draft == null) return;
