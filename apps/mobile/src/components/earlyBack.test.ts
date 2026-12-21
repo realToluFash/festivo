@@ -231,7 +231,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /if \(keysToScreen\) \{\s*askScreen\(event\.eventTime\)\s*\} else if \(leaving\) \{\s*passBack\(\)\s*\} else if \(event\.isCanceled\) \{\s*forgetTap\(\)/,
     );
     expect(module()).toMatch(
-      /if \(keysUp\(\)\) \{\s*val now = SystemClock\.uptimeMillis\(\)\s*if \(screenAsks\(now\)\) askScreen\(now\) else hideKeys\(\)/,
+      /val keysVisible = keysUp\(\)[^}]*if \(keysVisible\) \{\s*val now = SystemClock\.uptimeMillis\(\)\s*if \(screenAsks\(now\)\) askScreen\(now\) else hideKeys\(\)/,
     );
     expect(module()).toMatch(
       /private fun askScreen\(at: Long\) \{\s*hideKeys\(\)\s*keysAsked = true\s*pickerKeysBackAt = at\s*if \(!asksOnKeys\) finishPickerKeysBack\(\)\s*\}/,
@@ -240,7 +240,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /var asksOnKeys = false\s*set\(value\) \{\s*field = value\s*if \(!value\) finishPickerKeysBack\(\)\s*\}/,
     );
     expect(module()).toMatch(
-      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[\s\S]*?if \(heldBackDue\(at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)/,
+      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[^}]*val due = heldBackDue\(at, SystemClock\.uptimeMillis\(\)\)[^}]*if \(due\) onKeysBack\(mapOf\(\)\)/,
     );
     expect(module()).toMatch(/Prop\("asksOnKeys"\)[^\n]*\n\s*Events\("onKeysBack"\)/);
   });
@@ -352,7 +352,7 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
       /override fun dispatchKeyEventPreIme\(event: KeyEvent\): Boolean \{\s*if \(event\.keyCode == KeyEvent\.KEYCODE_BACK && beforeKeys\(event\)\) return backKey\?\.dispatchKeyEvent\(event\) \?: false\s*return super\.dispatchKeyEventPreIme\(event\)/,
     );
     expect(module()).toMatch(
-      /private fun beforeKeys\(event: KeyEvent\) =\s*backBeforeKeys\(\s*pressed = event\.action == KeyEvent\.ACTION_DOWN && event\.repeatCount == 0,\s*at = event\.downTime,\s*keysUp = keysUp\(\),\s*asks = asksOnKeys,\s*lastTap = lastTap,\s*takenToScreen = keysBack && keysToScreen,/,
+      /private fun beforeKeys\(event: KeyEvent\): Boolean \{\s*val keysVisible = keysUp\(\)\s*val taken = backBeforeKeys\(\s*pressed = event\.action == KeyEvent\.ACTION_DOWN && event\.repeatCount == 0,\s*at = event\.downTime,\s*keysUp = keysVisible,\s*asks = asksOnKeys,\s*lastTap = lastTap,\s*takenToScreen = keysBack && keysToScreen,/,
     );
     expect(module()).toMatch(
       /window\.callback = BackKeyBeneath\(window\.callback\)\.also \{ backKey = it \}/,
@@ -363,7 +363,7 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     const native = module();
     expect(native).toContain('override fun requestSendAccessibilityEvent(');
     expect(native).toMatch(
-      /if \(asksOnKeys && event\.eventType == AccessibilityEvent\.TYPE_VIEW_CLICKED\) \{\s*startPress\(\)\s*lastTap = SystemClock\.uptimeMillis\(\)\s*\}/,
+      /if \(asksOnKeys && event\.eventType == AccessibilityEvent\.TYPE_VIEW_CLICKED\) \{\s*startPress\(\)\s*lastTap = SystemClock\.uptimeMillis\(\)/,
     );
     expect(native).toContain('return super.requestSendAccessibilityEvent(child, event)');
   });
