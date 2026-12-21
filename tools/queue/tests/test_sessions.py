@@ -94,7 +94,7 @@ class View(unittest.TestCase):
         self.platform = FakePlatform()
         self.run = {"at": NOW, "item": 1, "role": "qa", "session": SESSION, "story": 5,
                     "folder": str(self.claude), "cwd": str(self.root / "soirely-qa"),
-                    "model": "claude-opus-5-5", "effort": "medium", "main": "c" * 40}
+                    "model": "claude-opus-5-6", "effort": "medium", "main": "c" * 40}
 
     def tearDown(self):
         self.folder.cleanup()

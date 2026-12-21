@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import type { EscapeAsBackHandle } from '../../modules/escape-as-back/index.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { fieldDefaults, fieldName, refusedHint, withInvalid } from '../kit/fields.ts';
 import { searchBesideTitle } from '../kit/keyboard.ts';
@@ -32,7 +33,7 @@ import { controlTaken } from './focusedField.ts';
 import { useScreenReaderOn } from './screenReaderFocus.ts';
 import { LIFT, putKeysAway } from './keyboardWatch.ts';
 import { COUNTRY_FIELD } from './listPickerField.ts';
-import { PICKER_CHOICE } from './pickerChoice.ts';
+import { createPickerChoice, PICKER_CHOICE } from './pickerChoice.ts';
 import { usePickerFocusBack } from './pickerFocusBack.ts';
 import { SETTLED_MS, Screen, useFocusOnAnswer } from './Screen.tsx';
 import { SilentWindowName, WINDOW_ARRIVES_MS, useUnnamedWindow } from './Sheet.tsx';
@@ -89,6 +90,8 @@ export function ListPicker({
   const { picker, show, keysBack } = usePickerBack<true>(null);
   const open = picker != null;
   const heldBack = useRef<ReturnType<typeof holdPickerBack> | null>(null);
+  const windowRef = useRef<EscapeAsBackHandle>(null);
+  const [pendingChoice] = useState(createPickerChoice);
   const pickerShown = useModalOpen(open);
   const reduced = useReducedMotion();
   const { windowUp, rise, risen } = usePickerRise(pickerShown, reduced);
@@ -98,7 +101,13 @@ export function ListPicker({
     heldBack.current?.release();
     heldBack.current = null;
   }, [windowShown]);
-  useLayoutEffect(() => () => heldBack.current?.release(), []);
+  useLayoutEffect(
+    () => () => {
+      pendingChoice.cancel();
+      heldBack.current?.release();
+    },
+    [pendingChoice],
+  );
   const onScreen = windowUp && pickerShown;
   const unnamed = useUnnamedWindow(
     Platform.OS === 'android' && pickerShown,
@@ -139,6 +148,7 @@ export function ListPicker({
     show(null);
   };
   const close = () => {
+    pendingChoice.cancel();
     heldBack.current?.release();
     heldBack.current = null;
     closeWindow();
@@ -148,6 +158,24 @@ export function ListPicker({
   const backFromWindow = () => {
     if (Platform.OS === 'android') back.onWindowBack?.(close);
     else close();
+  };
+
+  const choose = (code: string) => {
+    const commit = () => {
+      onChange(code);
+      setSearch('');
+      if (Platform.OS === 'android') putKeysAway();
+      if (Platform.OS === 'android' && onBackAfterPicker != null) {
+        heldBack.current?.handOff(back.onBack);
+        closeWindow();
+      } else {
+        close();
+      }
+    };
+    pendingChoice.choose(
+      () => (onBackAfterPicker == null ? undefined : windowRef.current?.hideKeysBeforeLeaving?.()),
+      commit,
+    );
   };
 
   const chosen = choices.find((choice) => choice.code === value)?.name ?? value;
@@ -230,6 +258,7 @@ export function ListPicker({
           backBeneath
           keysBack={onBackAfterPicker == null ? undefined : back}
           leaving={!open && !readerOn}
+          viewRef={windowRef}
         >
           {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}
           <SafeAreaProvider>
@@ -278,17 +307,7 @@ export function ListPicker({
                   renderItem={({ item }) => (
                     <Pressable
                       style={[styles.option, item.code === value && styles.optionChosen]}
-                      onPress={() => {
-                        onChange(item.code);
-                        setSearch('');
-                        if (Platform.OS === 'android') putKeysAway();
-                        if (Platform.OS === 'android' && onBackAfterPicker != null) {
-                          heldBack.current?.handOff(back.onBack);
-                          closeWindow();
-                        } else {
-                          close();
-                        }
-                      }}
+                      onPress={() => choose(item.code)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: item.code === value }}
                       nativeID={PICKER_CHOICE}

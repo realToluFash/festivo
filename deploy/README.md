@@ -107,6 +107,13 @@ port and `REDIS_PASSWORD`; this path does not set it.
 - **Billing** (`PADDLE_API_BASE`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`,
   `PADDLE_CLIENT_TOKEN`, sc-159404): all four or none. On production the pre-flight refuses
   Paddle's sandbox and a half-set group; `docs/ops/billing-credentials.md` says who makes each.
+- **`ENTERPRISE_OFFER_LAST_START`** (sc-197107, sc-200199): the last start date of the
+  Enterprise founding offer, shared by Pricing and the staff contract form. **Leave it empty
+  in production until the owner says Soirely is released**, and set it to R + 90
+  (`YYYY-MM-DD`) on release day: once the date is public it cannot move (legal, #200198).
+  Empty must be written: the pre-flight refuses a missing line and says which of the two a
+  deploy will show. The API treats a missing value and an empty one alike, as no offer;
+  the explicit line stays required so the choice is written down.
 - Every other provider's credentials are in `deploy/env.example`, one per line. A
   variable that `env.example` does not list is read by nothing, and the pre-flight
   refuses it: `MERCURE_JWT_SECRET` is gone from the repository for that reason.

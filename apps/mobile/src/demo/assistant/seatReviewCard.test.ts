@@ -33,7 +33,7 @@ describe("Review lands on the seat card's foot, not the conversation's end (sc-1
 
   it('keeps the scroll to the end from running while Review is pending', () => {
     expect(parts).toMatch(
-      /const toEnd = useEffectEvent\(\(\) => \{\s*if \(seat\?\.toCard === true\) return;/u,
+      /const toEnd = useEffectEvent\(\(\) => \{\s*(?:if \(opening\.current\) \{\s*opening\.current = false;\s*if \(large\) return;\s*\}\s*)?if \(seat\?\.toCard === true\) return;/u,
     );
   });
 });

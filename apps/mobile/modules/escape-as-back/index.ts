@@ -1,6 +1,10 @@
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
-import type { ComponentType } from 'react';
+import type { ComponentType, Ref } from 'react';
 import type { ViewProps } from 'react-native';
+
+export type EscapeAsBackHandle = {
+  hideKeysBeforeLeaving?: () => Promise<void>;
+};
 
 /** Android only, and absent from a build made before it was added. */
 export const EscapeAsBackView: ComponentType<
@@ -9,6 +13,7 @@ export const EscapeAsBackView: ComponentType<
     leaving?: boolean;
     asksOnKeys?: boolean;
     onKeysBack?: (() => void) | undefined;
+    ref?: Ref<EscapeAsBackHandle> | undefined;
   }
 > | null =
   requireOptionalNativeModule('EscapeAsBack') == null ? null : requireNativeView('EscapeAsBack');

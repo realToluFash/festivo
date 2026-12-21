@@ -154,6 +154,21 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
   });
 
+  it('keeps the Country dialog in place until Android finishes hiding its keyboard', () => {
+    const picker = readFileSync(join(import.meta.dirname, 'ListPicker.tsx'), 'utf8');
+    expect(picker).toContain(
+      'onBackAfterPicker == null ? undefined : windowRef.current?.hideKeysBeforeLeaving?.()',
+    );
+    expect(picker).toMatch(/pendingChoice\.choose\([\s\S]*?\bcommit,\s*\)/);
+    expect(module()).toContain('imeAnimations.isEmpty() && !imeVisible()');
+    expect(module()).toContain(
+      'if (keysAreHidden() || SystemClock.uptimeMillis() >= finishKeysHideAt) finishKeysHide()',
+    );
+    expect(module()).toContain(
+      'finishKeysHideAt = keysHideDeadline(choseAt, SystemClock.uptimeMillis())',
+    );
+  });
+
   it('gives a page of its own window the Back that a tap leaving the page spent on the keys (qa2 #193740)', () => {
     expect(module()).toMatch(
       /if \(back && pressed && keysBack && !keysToScreen && event\.downTime - lastTap < LATE\) holdField\(\)/,
@@ -363,7 +378,10 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     const native = module();
     expect(native).toContain('override fun requestSendAccessibilityEvent(');
     expect(native).toMatch(
-      /if \(asksOnKeys && event\.eventType == AccessibilityEvent\.TYPE_VIEW_CLICKED\) \{\s*startPress\(\)\s*lastTap = SystemClock\.uptimeMillis\(\)\s*(?:\/\/[^\n]*\s*)?if \(keysUp\(\) && focusedChoice\(\)\) hideKeys\(\)\s*\}/,
+      /if \(asksOnKeys && event\.eventType == AccessibilityEvent\.TYPE_VIEW_CLICKED\) \{\s*startPress\(\)\s*lastTap = SystemClock\.uptimeMillis\(\)\s*(?:\/\/[^\n]*\s*)?if \(focusedChoice\(\)\) noteChoice\(lastTap\)\s*\}/,
+    );
+    expect(native).toMatch(
+      /private fun noteChoice\(at: Long\) \{\s*choseAt = at\s*if \(keysUp\(\)\) hideKeys\(\)/,
     );
     expect(native).toContain('return super.requestSendAccessibilityEvent(child, event)');
   });

@@ -82,6 +82,50 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
     );
   });
 
+  describe('the Enterprise offer date', () => {
+    const offerLines = (value) =>
+      preflight(`ENTERPRISE_OFFER_LAST_START=${value}\n`).filter((line) =>
+        line.includes(' ENTERPRISE_OFFER_LAST_START '),
+      );
+
+    it('holds the offer back when the date is empty', () => {
+      expect(offerLines('')).toEqual([
+        'ok    ENTERPRISE_OFFER_LAST_START is empty: Pricing shows no Enterprise offer',
+      ]);
+    });
+
+    it('names the date the offer runs to when one is set', () => {
+      expect(offerLines('2027-05-16')).toEqual([
+        'ok    ENTERPRISE_OFFER_LAST_START is 2027-05-16: Pricing shows the Enterprise offer to that date',
+      ]);
+    });
+
+    it('refuses a value that is not a date, naming it', () => {
+      expect(offerLines('16/05/2027')).toEqual([
+        "FAIL  ENTERPRISE_OFFER_LAST_START is '16/05/2027': it takes a real YYYY-MM-DD date, or empty to hold the offer back",
+      ]);
+    });
+
+    it.each(['2027-02-30', '2027-13-01', '2027-02-29', '2027-04-31', '2027-00-10'])(
+      'refuses %s, a date the calendar does not have',
+      (value) => {
+        expect(offerLines(value)).toEqual([
+          `FAIL  ENTERPRISE_OFFER_LAST_START is '${value}': it takes a real YYYY-MM-DD date, or empty to hold the offer back`,
+        ]);
+      },
+    );
+
+    it('takes 29 February in a leap year', () => {
+      expect(offerLines('2028-02-29')[0]).toMatch(
+        /^ok {4}ENTERPRISE_OFFER_LAST_START is 2028-02-29/,
+      );
+    });
+
+    it('fails the line missing, which would publish the production default', () => {
+      expect(preflight('APP_HOST=x\n')).toContain('FAIL  ENTERPRISE_OFFER_LAST_START is set');
+    });
+  });
+
   it('fails a key holding only a comment, which compose reads as its value', () => {
     expect(preflight('RP_HOST=   # empty otherwise\n')).toContain(
       'FAIL  RP_HOST holds only a comment, which compose reads as its value: move the comment to its own line in deploy/.env',

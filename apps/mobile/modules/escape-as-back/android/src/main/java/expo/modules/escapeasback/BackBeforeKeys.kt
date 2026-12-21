@@ -1,11 +1,15 @@
 package expo.modules.escapeasback
 
 internal const val LATE = 1000L
+internal const val SETTLE = 200L
 internal const val NEVER = Long.MIN_VALUE / 2
 
 internal fun asksAfterTap(asks: Boolean, at: Long, lastTap: Long) = asks && at - lastTap < LATE
 
 internal fun heldBackDue(at: Long, now: Long) = at != NEVER && now - at < LATE
+
+internal fun keysHideDeadline(choseAt: Long, now: Long) =
+    (if (choseAt == NEVER) now else choseAt) + LATE - SETTLE
 
 internal enum class AfterChoice { HOLD, PASS }
 

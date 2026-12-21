@@ -73,7 +73,7 @@ def config(root, **changes):
     base = {"machine": "here", "workspace": str(root), "mainCheckout": "festivo",
             "claudeConfigDir": str(pathlib.Path(root) / "claude"),
             "roles": {"ops": {}, "dev2": {}, "lead": {}},
-            "defaults": {"model": "claude-opus-5-5", "effort": "medium", "memoryMax": "3G",
+            "defaults": {"model": "claude-opus-5-6", "effort": "medium", "memoryMax": "3G",
                          "maxRuntime": "90m", "maxBudgetUsd": None}}
     base.update(changes)
     return base
@@ -147,7 +147,7 @@ class Run(unittest.TestCase):
         self.run_once()
         self.assertEqual([(r, v["model"], v["maxRuntimeMinutes"])
                           for r, _, v in self.platform.launched],
-                         [("ops", "claude-opus-5-5", 90)])
+                         [("ops", "claude-opus-5-6", 90)])
         self.assertTrue(store.held_by(self.db, "ops", ON_ZERO))
         self.assertIn("ops: woke for [ops] on sc-1 (item 1)", self.said)
 
@@ -837,7 +837,7 @@ class Run(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
-    VALUES = {"model": "claude-opus-5-5", "effort": "medium"}
+    VALUES = {"model": "claude-opus-5-6", "effort": "medium"}
 
     def test_no_spending_ceiling_by_default(self):
         argv, env = runner.command(dict(self.VALUES, maxBudgetUsd=None), "~/.claude-soirely")
@@ -953,7 +953,7 @@ class Worker(unittest.TestCase):
         entry, calls = self.work_with({"total_cost_usd": 0.42, "num_turns": 9,
                                        "result": "Fixed the cache step."})
         argv, kwargs = calls[0]
-        self.assertEqual(argv[:6], ["claude", "-p", "--model", "claude-opus-5-5", "--effort",
+        self.assertEqual(argv[:6], ["claude", "-p", "--model", "claude-opus-5-6", "--effort",
                                     "medium"])
         self.assertIn("origin/main at ccccccc", kwargs["input"])
         self.assertEqual(kwargs["cwd"], self.root / "soirely-ops")
@@ -1175,7 +1175,7 @@ class Worker(unittest.TestCase):
         sessions.begin(self.db, "ops", {"at": ON_ZERO, "item": 1, "role": "ops",
                                         "session": SESSION, "folder": str(claude),
                                         "cwd": str(self.root / "soirely-ops"),
-                                        "model": "claude-opus-5-5", "story": 1})
+                                        "model": "claude-opus-5-6", "story": 1})
         sessions.begin(self.db, "dev2", {"item": 1, "session": "another"})
         with mock.patch.dict("os.environ", {"SERVICE_RESULT": "timeout"}):
             entry = runner.worker_ended(self.home, self.platform, "ops", 1,
@@ -1188,7 +1188,7 @@ class Worker(unittest.TestCase):
                               load=lambda: config(self.root))
         self.assertEqual((shown["transcript"], shown["model"], shown["ended"]["stopped"],
                           shown["ended"]["seconds"]),
-                         (str(path), "claude-opus-5-5", "timeout", 60))
+                         (str(path), "claude-opus-5-6", "timeout", 60))
         self.assertIn(f"claude --resume {SESSION}", shown["resume"])
 
     def test_a_session_left_from_an_earlier_item_is_not_named(self):

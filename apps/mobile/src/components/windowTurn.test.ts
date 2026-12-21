@@ -226,9 +226,12 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
       expect(picker).toContain("if (Platform.OS === 'android') back.onWindowBack?.(close);");
       expect(picker).toContain('onAccessibilityEscape={close}');
       expect(picker).toMatch(/onPress=\{close\}[^>]*testID=\{`\$\{testID\}\.close`\}/);
-      expect(picker).toMatch(/const close = \(\) => \{[^}]*closeWindow\(\);/);
       expect(picker).toMatch(
-        /onChange\(item\.code\);[\s\S]*?closeWindow\(\);\s*\} else \{\s*close\(\);/,
+        /const close = \(\) => \{\s*pendingChoice\.cancel\(\);[^}]*closeWindow\(\);/,
+      );
+      expect(picker).toMatch(/onPress=\{\(\) => choose\(item\.code\)\}[^>]*testID=/);
+      expect(picker).toMatch(
+        /const choose = \(code: string\) => \{\s*const commit = \(\) => \{\s*onChange\(code\);[^{}]*if \(Platform\.OS === 'android' && onBackAfterPicker != null\) \{[^{}]*closeWindow\(\);\s*\} else \{\s*close\(\);/,
       );
       expect(picker).toContain('const focusBack = usePickerFocusBack(!windowShown, false, true);');
       expect(picker).toMatch(
