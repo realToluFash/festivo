@@ -114,6 +114,15 @@ describe('Back while a list picker owns the screen', () => {
     );
     expect(picker).toContain('heldBack.current?.handOff(back.onBack)');
   });
+
+  it('keeps the filtered rows during the ListPicker exit and clears the query on the next open', () => {
+    const picker = readFileSync(join(import.meta.dirname, 'ListPicker.tsx'), 'utf8');
+    expect(picker).toMatch(
+      /if \(clearSearchOnOpen\.current\) \{\s*clearSearchOnOpen\.current = false;\s*setSearch\(''\);\s*\}\s*show\(true\);/,
+    );
+    expect(picker).toMatch(/onChange\(item\.code\);\s*clearSearchOnOpen\.current = true;/);
+    expect(picker.match(/setSearch\(''\)/g)).toHaveLength(1);
+  });
 });
 
 describe("Android's Back with the keys up puts them away first (sc-188405)", () => {

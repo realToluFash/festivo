@@ -117,6 +117,7 @@ export function ListPicker({
   const field = pickerRef ?? ownField;
   const focusBack = usePickerFocusBack(!windowShown, false, true);
   const [search, setSearch] = useState('');
+  const clearSearchOnOpen = useRef(false);
   const searchNameID = useId();
   const searching = useHeld(false, search, undefined, setSearch);
   const searchEdge = useFocusEdge();
@@ -192,6 +193,10 @@ export function ListPicker({
         onPress={() => {
           controlTaken();
           focusBack.opening(field);
+          if (clearSearchOnOpen.current) {
+            clearSearchOnOpen.current = false;
+            setSearch('');
+          }
           show(true);
           if (Platform.OS === 'android') {
             heldBack.current?.release();
@@ -280,7 +285,7 @@ export function ListPicker({
                       style={[styles.option, item.code === value && styles.optionChosen]}
                       onPress={() => {
                         onChange(item.code);
-                        setSearch('');
+                        clearSearchOnOpen.current = true;
                         if (Platform.OS === 'android') putKeysAway();
                         if (Platform.OS === 'android' && onBackAfterPicker != null) {
                           heldBack.current?.handOff(back.onBack);
