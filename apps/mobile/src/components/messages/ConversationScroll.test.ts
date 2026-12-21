@@ -9,8 +9,9 @@ import type {
   ScrollViewProps,
   ViewProps,
 } from 'react-native';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SETTLED_MS } from '../../kit/keyboard.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ConversationScroll } from './ConversationScroll.tsx';
 import { PushFinished } from './pushFinished.ts';
@@ -94,8 +95,13 @@ function openConversation(
 
 describe('ConversationScroll', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.clearAllMocks();
     native.pending = undefined;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('lands a pinned tap conversation vertically when the transcript is wider than the viewport', () => {
@@ -332,6 +338,55 @@ describe('ConversationScroll', () => {
     scrollToOffset(1120, 1620);
     finishFrame();
     expect(onReplyVisible).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])(
+    'checks for a late native reset after an acknowledged landing (reset event: %s)',
+    (reportsReset) => {
+      const onReplyVisible = vi.fn();
+      openConversation(true, { openAtReply: true, reply: 'Write your answer', onReplyVisible });
+      native.scroll.onContentSizeChange?.(375, 1500);
+      native.composer.onLayout?.(layout(1300, 200));
+      finishFrame();
+      scrollToOffset(1000);
+      finishFrame();
+      onReplyVisible.mockClear();
+
+      if (reportsReset) scrollToOffset(0);
+      vi.advanceTimersByTime(SETTLED_MS);
+      expect(native.scrollTo.mock.calls).toEqual([
+        [{ y: 1000, animated: false }],
+        [{ y: 1000, animated: false }],
+      ]);
+      expect(onReplyVisible).not.toHaveBeenCalled();
+      scrollToOffset(1000);
+      expect(onReplyVisible).toHaveBeenCalledTimes(1);
+
+      native.scroll.onScrollBeginDrag?.(
+        {} as Parameters<NonNullable<ScrollViewProps['onScrollBeginDrag']>>[0],
+      );
+      scrollToOffset(0);
+      native.scroll.onContentSizeChange?.(375, 1620);
+      finishFrame();
+      vi.advanceTimersByTime(SETTLED_MS);
+      expect(native.scrollTo).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('hands the scroll to the host if they drag back to the top during the opening check', () => {
+    openConversation(true, { openAtReply: true, reply: 'Write your answer' });
+    native.scroll.onContentSizeChange?.(375, 1500);
+    native.composer.onLayout?.(layout(1300, 200));
+    finishFrame();
+    scrollToOffset(1000);
+    finishFrame();
+
+    native.scroll.onScrollBeginDrag?.(
+      {} as Parameters<NonNullable<ScrollViewProps['onScrollBeginDrag']>>[0],
+    );
+    scrollToOffset(0);
+    vi.advanceTimersByTime(SETTLED_MS);
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 1000, animated: false });
   });
 
   it('reaches a composer that grows before another scroll content-size event arrives', () => {
