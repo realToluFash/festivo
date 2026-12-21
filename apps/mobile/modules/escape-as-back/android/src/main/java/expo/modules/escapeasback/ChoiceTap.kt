@@ -4,19 +4,19 @@ package expo.modules.escapeasback
 internal const val PICKER_CHOICE = "pickerChoice"
 
 /**
- * Whether a touch is a tap on a picker's choice made with the keys up, so the keys go as it lands rather
- * than after JS reads it: on API 37 an edge swipe that came first was the keys' (sc-199003). One
- * pointer, within touch slop from first to last, and on a choice both as it goes down and as it lifts.
+ * Whether a touch is a tap on a picker's choice, known as it lands rather than after JS reads it: on API 37
+ * an edge swipe that came first was the keys', or reached JS ahead of the tap (sc-199003). One pointer,
+ * within touch slop from first to last, and on a choice both as it goes down and as it lifts.
  */
 internal class ChoiceTap(private val slop: Float) {
   private var downX = 0f
   private var downY = 0f
   private var armed = false
 
-  fun down(x: Float, y: Float, onChoice: Boolean, keysUp: Boolean, asks: Boolean) {
+  fun down(x: Float, y: Float, onChoice: Boolean, asks: Boolean) {
     downX = x
     downY = y
-    armed = onChoice && keysUp && asks
+    armed = onChoice && asks
   }
 
   fun moved(x: Float, y: Float) {
@@ -28,9 +28,9 @@ internal class ChoiceTap(private val slop: Float) {
     armed = false
   }
 
-  fun up(x: Float, y: Float, onChoice: Boolean, keysUp: Boolean, asks: Boolean): Boolean {
+  fun up(x: Float, y: Float, onChoice: Boolean, asks: Boolean): Boolean {
     moved(x, y)
-    val tap = armed && onChoice && keysUp && asks
+    val tap = armed && onChoice && asks
     armed = false
     return tap
   }
