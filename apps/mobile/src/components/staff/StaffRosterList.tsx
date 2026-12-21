@@ -113,8 +113,6 @@ export function StaffRosterList({
   const rulesOpener = useRef<ViewInstance | null>(null);
   const previewOpener = useRef<ViewInstance | null>(null);
   const [seen, setSeen] = useState<Seen>({ kind: 'loading' });
-  const rosterClock =
-    phone && seen.kind === 'shown' ? staffTimes(when, seen.shifts, locale) : locale;
   const staff = seen.kind === 'shown' ? seen.staff : null;
   const reminder = useStaffReminder(eventId, staff);
   const [openedFinished] = useState(eventFinished);
@@ -436,7 +434,8 @@ export function StaffRosterList({
         </Text>
       </View>
     );
-  else
+  else {
+    const rosterClock = staffTimes(when, seen.shifts, locale);
     body = (
       <>
         {!manages && (
@@ -588,6 +587,7 @@ export function StaffRosterList({
         )}
       </>
     );
+  }
 
   const roster = (
     <View style={styles.head} testID="staff.roster">

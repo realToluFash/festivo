@@ -87,18 +87,9 @@ const person = { shifts, job: { name: 'Bar' }, station: { name: 'Bar' } } as Sta
 const words = createInstance();
 const t = await words.init({ lng: 'en', resources: { en: { translation: en } } });
 
-function render(phoneStaff = true) {
+function render(staffOpen = true) {
   hooks.slot = 0;
-  const opened = openedEvent(
-    short.id,
-    true,
-    organisation,
-    false,
-    () => {},
-    vi.fn(),
-    [],
-    phoneStaff,
-  );
+  const opened = openedEvent(short.id, true, organisation, false, () => {}, vi.fn(), [], staffOpen);
   hooks.pending.splice(0).forEach((run) => run());
   return opened;
 }
@@ -109,7 +100,7 @@ function line() {
   return rowLine(t, person, staffTimes(opened.event, shifts, 'en-GB'));
 }
 
-describe('live event hours on the phone Staff roster (sc-197123)', () => {
+describe('live event hours on the phone and tablet Staff roster (sc-197123, sc-198015)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     hooks.event.mockReset().mockResolvedValue(short);
@@ -129,10 +120,12 @@ describe('live event hours on the phone Staff roster (sc-197123)', () => {
     const screen = readFileSync(new URL('../EventScreen.tsx', import.meta.url), 'utf8');
     const roster = readFileSync(new URL('./StaffRosterList.tsx', import.meta.url), 'utf8');
     const staff = screen.slice(screen.indexOf('testID="events.area.staff"'));
+    expect(screen).toMatch(/signedIn\.organisations,\s+area === 'staff',\s+\);/);
     expect(staff).toContain('<EventStrip event={event}');
     expect(staff).toContain('when={event}');
     expect(roster).toContain('noticeClock(when, locale)');
-    expect(roster).toContain('staffTimes(when, seen.shifts, locale)');
+    expect(roster).toContain('const rosterClock = staffTimes(when, seen.shifts, locale);');
+    expect(roster).toContain('const line = rowLine(t, entry, rosterClock);');
     expect(roster).not.toContain('api.event(');
   });
 
@@ -174,7 +167,7 @@ describe('live event hours on the phone Staff roster (sc-197123)', () => {
     expect(line()).toBe('Bar · Bar · Sat 17 Oct, 22:00 to Sun 18 Oct, 02:00');
   });
 
-  it('polls only while phone Staff is focused and the app is in the foreground', async () => {
+  it('polls only while Staff is focused and the app is in the foreground', async () => {
     render(false);
     await vi.advanceTimersByTimeAsync(0);
     render(false);
@@ -192,5 +185,16 @@ describe('live event hours on the phone Staff roster (sc-197123)', () => {
     hooks.appState.currentState = 'active';
     await vi.advanceTimersByTimeAsync(5_000);
     expect(hooks.event).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not poll event hours without roster access', async () => {
+    hooks.event.mockResolvedValue({ ...short, permissions: [] });
+
+    render();
+    await vi.advanceTimersByTimeAsync(0);
+    render();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(hooks.event).toHaveBeenCalledTimes(1);
   });
 });

@@ -27,7 +27,7 @@ export function useOpened(
   focusTitle: () => void,
   moveInto: (organisationId: string, landed: () => void) => void,
   memberships: readonly Membership[],
-  phoneStaff: boolean,
+  staffOpen: boolean,
 ): Opened & {
   retry: () => void;
   reload: () => void;
@@ -132,7 +132,7 @@ export function useOpened(
   }, [eventId, organisationId, outside, asks, key, attempt, watch]);
 
   const open = held.for === key && held.opened.kind === 'loaded' ? held.opened.event : null;
-  const polling = asks && phoneStaff && open?.permissions.includes('staff.read') === true;
+  const polling = asks && staffOpen && open?.permissions.includes('staff.read') === true;
   useFocusEffect(
     useCallback(() => {
       if (!polling) return undefined;
