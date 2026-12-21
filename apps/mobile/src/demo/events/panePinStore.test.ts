@@ -56,12 +56,15 @@ describe('the row a landscape pane holds above its scroll (sc-199193)', () => {
 
   it.each([
     ['every area title', 'events/EventFrame.tsx', /<Pinned>\s*<BellRow>/u],
-    ['Overview', 'events/EventPage.tsx', /card=\{\s*<Pinned>\s*<BellRow>/u],
     ['Guests', 'guests/GuestsParts.tsx', /<Pinned>\s*<View\s+style=\{under \|\| line/u],
     ['Messages', 'messages/MessagesList.tsx', /const title = \(\s*<Pinned>/u],
     ['Budget', 'budget/BudgetParts.tsx', /<Pinned>\s*<View style=\{styles\.title\}>/u],
     ['People', 'people/PeopleFrame.tsx', /const head = \(\s*<Pinned>/u],
   ])('holds %s’s row', (_, path, row) => {
     expect(read(path)).toMatch(row);
+  });
+
+  it('leaves Overview’s event card, Assistant and bell in the scroll, as the app does', () => {
+    expect(read('events/EventPage.tsx')).not.toMatch(/<Pinned>/u);
   });
 });
