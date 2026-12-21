@@ -97,3 +97,7 @@ describe('the To row’s give-way styles (sc-162660)', () => {
     expect(cssRule('.mg-to-row.is-measuring .ap-button-line', MESSAGES)).toContain('display: none');
   });
 });
+
+it('keeps the follow-up recipient label on one line (sc-4330)', () => {
+  expect(cssRule('.mg-mini-to > span:where(:first-child)', MESSAGES)).toContain('flex-shrink: 0;');
+});
