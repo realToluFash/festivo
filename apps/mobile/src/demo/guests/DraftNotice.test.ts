@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { GUESTS_STATES, areaStart, draftNoticeOf, eventOf } from './GuestsModel.ts';
+import { GUESTS_STATES, areaStart, draftNoticeOf, eventOf, guestsHeaderIn } from './GuestsModel.ts';
 
 const notice = readFileSync(join('src', 'demo', 'guests', 'DraftNotice.tsx'), 'utf8');
 const screen = readFileSync(join('src', 'demo', 'guests', 'GuestsScreen.tsx'), 'utf8');
@@ -40,7 +40,9 @@ describe('a Draft’s notice while the list loads (sc-185025)', () => {
     expect(screen).toMatch(
       /\{draftNotice != null && phase !== 'ok' && \(\s*<DraftNotice locale=\{draftNotice\.locale\} onMakeLive=\{onMakeLive\} \/>\s*\)\}\s*\{phase === 'loading' \? \(/u,
     );
-    expect(screen).toContain("i18n.getFixedT('fr')('eventNav.guests')");
+    expect(guestsHeaderIn('en', 'en', draftNoticeOf('draftFailedFr')!.locale).header).toBe('fr');
+    expect(screen).toMatch(/titleRow\.locale,\s*draftNotice\?\.locale \?\? null,\s*\);/u);
+    expect(screen).toContain("i18n.getFixedT(headerIn.header)('eventNav.guests')");
   });
 
   it('writes the French failed list in fr.json’s words, as the product does', () => {
