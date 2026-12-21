@@ -4287,19 +4287,9 @@ const fingerAt = (x, y, down) => ({
   emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
 });
 
-const PORTRAIT_TABLET_MIN_WIDTH = 1200;
-
-// A landscape-native tablet held upright takes its console points in the panel's own landscape
-// frame (sc-141232). Which way it was turned is the surface rotation: 1 or 3, else 0 for none.
+// Any panel turned to rotation 1 or 3 takes console points in its native frame.
 export function talkbackConsoleRotation(wmSize, rotation) {
-  const size = physicalSize(wmSize);
-  if (!size) return 0;
-  // A portrait-native tablet turned to rotation 1 or 3 also takes native-frame points, measured
-  // on a 1600x2560 tablet (sc-179395, sc-164665). A phone stays upright.
-  if (size.width <= size.height) {
-    const turned = rotation === 1 || rotation === 3;
-    return turned && size.width >= PORTRAIT_TABLET_MIN_WIDTH ? rotation : 0;
-  }
+  if (!physicalSize(wmSize)) return 0;
   return rotation === 1 || rotation === 3 ? rotation : 0;
 }
 
