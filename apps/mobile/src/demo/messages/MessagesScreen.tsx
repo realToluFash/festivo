@@ -80,6 +80,7 @@ import {
   draftTitle,
   bookOf,
   matchesNobody,
+  canSend,
   overOf,
   resendRefusedOff,
   resultOf,
@@ -695,7 +696,11 @@ export function MessagesScreen({
     onCancelCountdown: () => dispatch({ type: 'cancelCountdown' }),
     onChangeIt: () => {
       dispatch({ type: 'changeIt' });
-      setTimeout(() => moveScreenReaderFocus(refs.current.send ?? null), 350);
+      const end = draft?.body.length ?? 0;
+      setTimeout(() => {
+        bodyRef.current?.focus();
+        bodyRef.current?.setSelection(end, end);
+      }, 400);
     },
     onSend: () => {
       if (draft == null) return;
@@ -704,12 +709,15 @@ export function MessagesScreen({
         return;
       }
       if (matchesNobody(draft)) {
+        Keyboard.dismiss();
         dispatch({ type: 'send' });
         toHeadRef.current?.();
         readOut(W.nobodyMatches);
         moveScreenReaderFocus(refs.current.to ?? null);
         return;
       }
+      // sc-199878: Send ends typing, whether it opens the check or is refused; Change it resumes it in the body.
+      if (canSend(draft)) Keyboard.dismiss();
       const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
       if (toRefused != null) {
         dispatch({ type: 'send' });
@@ -724,7 +732,7 @@ export function MessagesScreen({
       if (over[0] != null) {
         refusedRef.current?.();
         const field = over[0] === 'subject' ? subjectRef : bodyRef;
-        setTimeout(() => focusChecked(field), 50);
+        setTimeout(() => moveScreenReaderFocus(field.current), 50);
       }
     },
     onResent: (sent, ticks) => {
