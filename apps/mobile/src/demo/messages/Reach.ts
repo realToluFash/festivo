@@ -7,6 +7,7 @@ import {
   type ReachedOf,
   blankDraft,
   channelsWords,
+  countOf,
   dayWords,
   draftChip,
   isRich,
@@ -42,6 +43,7 @@ import {
   SENDING_REACH,
   SENT_AGAIN_AT,
   SMS_FAILED,
+  TO_WORD,
   WHATSAPP_NUMBERS,
   formatCount,
   receiptPeople,
@@ -1051,7 +1053,7 @@ export function followCountOf(m: Messages, key: string): number | undefined {
 
 /** A follow-up to all guests: its chip with the count, or All guests alone once nobody is left (sc-191106). */
 export function allFollowChip(follow: number | undefined): string {
-  return follow === 0 ? W.allGuests : countKept(toChip('all'));
+  return follow === 0 ? W.allGuests : countKept(TO_WORD.all, countOf('all'));
 }
 
 /** Soirely's own invitation card: its title alone once nobody it went to is left (sc-174692). */

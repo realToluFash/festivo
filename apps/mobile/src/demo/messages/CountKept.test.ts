@@ -6,16 +6,13 @@ import { allFollowChip } from './Reach.ts';
 import { changeFollowOf } from './TellKinds.ts';
 
 describe('a follow-up chip wraps its dot and count as one (sc-199213)', () => {
-  it('joins only the last dot to a count, leaving the conditions’ dots free to wrap', () => {
-    expect(countKept('Guests who… Is coming · Has a mobile number · 1,204')).toBe(
+  it('joins the dot to its count, leaving the conditions’ dots free to wrap', () => {
+    expect(countKept('Guests who… Is coming · Has a mobile number', 1204)).toBe(
       'Guests who… Is coming · Has a mobile number\u00a0·\u00a01,204',
     );
   });
 
-  it('leaves a chip with no count as it is', () => {
-    expect(countKept('Guests who… Is coming · Has a mobile number')).toBe(
-      'Guests who… Is coming · Has a mobile number',
-    );
+  it('leaves all guests with nobody left with no count', () => {
     expect(allFollowChip(0)).toBe('All guests');
   });
 

@@ -143,7 +143,7 @@ export function changeFollowOf(m: Pick<Messages, 'changeRow'>): {
 
   return row.gone === true || row.of === 0
     ? { to: chip, toWord, follow: 0 }
-    : { to: countKept(say.chip(chip, row.of)), toWord, follow: row.of };
+    : { to: countKept(chip, row.of), toWord, follow: row.of };
 }
 
 /** The opened change's header line: the guests it went to and how, without the count once the one guest has gone (#7337). */
