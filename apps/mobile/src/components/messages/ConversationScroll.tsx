@@ -193,17 +193,7 @@ export function ConversationScroll({
           contentHeight.current = height;
           land();
         }}
-        onTouchStart={
-          whole
-            ? () => {
-                if (
-                  !wholeReply ||
-                  (pushFinished && landed.current && cancelLandingRetry.current == null)
-                )
-                  keepPosition();
-              }
-            : undefined
-        }
+        onTouchStart={whole && !wholeReply ? keepPosition : undefined}
         onScrollBeginDrag={keepPosition}
         onScroll={
           whole

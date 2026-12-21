@@ -61,12 +61,12 @@ function layout(y: number, height: number): LayoutChangeEvent {
   return { nativeEvent: { layout: { x: 0, y, width: 375, height } } } as LayoutChangeEvent;
 }
 
-function scrollToOffset(y: number, contentHeight = 1500) {
+function scrollToOffset(y: number, contentHeight = 1500, viewportHeight = 500) {
   native.scroll.onScroll?.({
     nativeEvent: {
       contentOffset: { x: 0, y },
       contentSize: { width: 375, height: contentHeight },
-      layoutMeasurement: { width: 375, height: 500 },
+      layoutMeasurement: { width: 375, height: viewportHeight },
     },
   } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
 }
@@ -385,6 +385,9 @@ describe('ConversationScroll', () => {
       {} as Parameters<NonNullable<ScrollViewProps['onScrollBeginDrag']>>[0],
     );
     scrollToOffset(0);
+    native.composer.onLayout?.(layout(1300, 320));
+    native.scroll.onContentSizeChange?.(375, 1620);
+    finishFrame();
     vi.advanceTimersByTime(SETTLED_MS);
     expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 1000, animated: false });
   });
@@ -403,6 +406,31 @@ describe('ConversationScroll', () => {
     scrollToOffset(1120, 1620);
     finishFrame();
     expect(onReplyVisible).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes opening after a touch between the first scroll acknowledgment and composer growth', () => {
+    openConversation(true, { openAtReply: true, reply: 'Write your answer' });
+    const viewportHeight = 778;
+    native.scroll.onLayout?.(layout(0, viewportHeight));
+    native.scroll.onContentSizeChange?.(375, 1058);
+    native.composer.onLayout?.(layout(897.6, 160.3));
+    finishFrame();
+    scrollToOffset(280, 1058, viewportHeight);
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 280, animated: false });
+
+    native.scroll.onTouchStart?.({} as Parameters<NonNullable<ScrollViewProps['onTouchStart']>>[0]);
+    native.composer.onLayout?.(layout(897.6, 248.7));
+    native.scroll.onContentSizeChange?.(375, 1146.3);
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenCalledTimes(2);
+    expect(native.scrollTo.mock.lastCall?.[0].y).toBeCloseTo(368.3);
+
+    scrollToOffset(368.3, 1146.3, viewportHeight);
+    finishFrame();
+    vi.advanceTimersByTime(SETTLED_MS);
+    expect(native.scrollTo).toHaveBeenCalledTimes(3);
+    expect(native.scrollTo.mock.lastCall?.[0].y).toBeCloseTo(368.3);
   });
 
   it('hands off focus when the whole reply fits without a scroll event', () => {
