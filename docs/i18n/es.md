@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **sc-190946.** Use «oferta de lanzamiento» y «precio estándar». En el formulario, cite el campo «Descuento, %» y conserve «Founding customer», el motivo exacto que debe introducir el personal.
+
 - **Mensaje de seguimiento de un cambio enviado** (sc-198316, `web|mobile:tellGuests.chip*`). Junto a «Para», la fila y el editor muestran el mismo grupo original. La cifra indica cuántos destinatarios siguen en la lista y se omite si es cero.
 
 - **SMS pendientes con enlaces para el personal** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). «Hay SMS pendientes con enlaces para el personal.» abarca los SMS en espera, retenidos y en curso de envío. El estado de cada persona indica el motivo y la hora.
