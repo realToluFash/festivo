@@ -603,7 +603,13 @@ export function AssistantBody({
   };
   const onOffers = () => bringUp(offersAt.current);
 
+  // From 135% the header scrolls with the conversation, so opening stays at the top, as the app's opening rule does (sc-3983, sc-200194).
+  const opening = useRef(true);
   const toEnd = useEffectEvent(() => {
+    if (opening.current) {
+      opening.current = false;
+      if (large) return;
+    }
     if (seat?.toCard === true) return;
     if (halfSheet && !noticeWins && onLine()) return;
     if (onOffers()) return;
