@@ -47,6 +47,7 @@ import { Text, type TextHandle } from '../../components/Text.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type AreaBadge, EventFrame } from '../events/EventFrame.tsx';
+import { PinHost, PinProvider, useHoldsRow, usePinStore } from '../events/PanePin.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
@@ -348,6 +349,8 @@ export function MessagesScreen({
     [],
   );
   const listPane = useRef<ScrollViewInstance>(null);
+  const listTop = usePinStore();
+  const holdsTop = useHoldsRow(listTop);
   const startRow = useRef(litRow(m));
   useEffect(() => {
     const name = startRow.current;
@@ -1260,15 +1263,18 @@ export function MessagesScreen({
           {!landscape && notice != null && <View style={styles.across}>{notice}</View>}
           {banners != null && <View style={styles.across}>{banners}</View>}
           <View style={[styles.panes, !landscape && styles.panesUp]}>
-            <ScrollView
-              ref={listPane}
-              style={[styles.listPane, { width: landscape ? 330 : 320 }]}
-              contentContainerStyle={styles.listBody}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              {list}
-            </ScrollView>
+            <View style={[styles.listPane, { width: landscape ? 330 : 320 }]}>
+              <PinHost store={listTop} style={styles.listTop} />
+              <ScrollView
+                ref={listPane}
+                style={styles.fill}
+                contentContainerStyle={[styles.listBody, holdsTop && styles.listUnder]}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                <PinProvider value={landscape ? listTop : null}>{list}</PinProvider>
+              </ScrollView>
+            </View>
             <View
               style={[
                 styles.pane,
@@ -1792,6 +1798,8 @@ const styles = StyleSheet.create({
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
+  listTop: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
+  listUnder: { paddingTop: 0 },
   pane: { flex: 1, minWidth: 0, paddingTop: 22 },
   paneHead: { paddingBottom: tokens.spaceLg },
   paneHeadRule: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },

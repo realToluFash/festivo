@@ -23,6 +23,7 @@ import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type AreaBadge, type Behind, EventFrame, backToEvents } from '../events/EventFrame.tsx';
 import { backName } from '../events/opener.ts';
+import { PinHost, PinProvider, useHoldsRow, usePinStore } from '../events/PanePin.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -266,6 +267,8 @@ export function GuestsScreen({
   const whoseRef = useRef<TextHandle>(null);
   const fieldRef = useRef<TextInputInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
+  const listTop = usePinStore();
+  const holdsTop = useHoldsRow(listTop);
   const opener = useMemo(
     () => ({
       get current(): ScreenReaderTarget | null {
@@ -896,15 +899,18 @@ export function GuestsScreen({
       >
         {band}
         <View style={styles.panes}>
-          <ScrollView
-            ref={scroll}
-            style={[styles.listPane, { width: listWidth }]}
-            contentContainerStyle={styles.listBody}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {list}
-          </ScrollView>
+          <View style={[styles.listPane, { width: listWidth }]}>
+            <PinHost store={listTop} style={styles.listTop} />
+            <ScrollView
+              ref={scroll}
+              style={styles.grow}
+              contentContainerStyle={[styles.listBody, holdsTop && styles.listUnder]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <PinProvider value={listTop}>{list}</PinProvider>
+            </ScrollView>
+          </View>
           {exporting ? (
             <ExportPanel key={`export:${exportRound}`} {...exportProps} />
           ) : (
@@ -990,6 +996,8 @@ const styles = StyleSheet.create({
   panes: { flex: 1, flexDirection: 'row' },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: 20, paddingBottom: tokens.space6xl * 2, gap: 18 },
+  listTop: { paddingTop: 22, paddingHorizontal: 20, paddingBottom: 18 },
+  listUnder: { paddingTop: 0 },
   guestBody: { paddingTop: 22, paddingHorizontal: 32, paddingBottom: tokens.space6xl * 2, gap: 18 },
   bandPhone: { marginHorizontal: -tokens.spaceXxl },
   bandWide: { marginHorizontal: -tokens.space5xl },

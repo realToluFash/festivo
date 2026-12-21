@@ -33,6 +33,7 @@ import { actionsUnder } from '../../layout/titleFit.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { usePaneAssistant } from '../events/EventFrame.tsx';
+import { Pinned } from '../events/PanePin.tsx';
 import { WhyNot } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import {
@@ -629,20 +630,22 @@ export function MessagesList({
     </View>
   );
   const title = (
-    <View style={styles.head}>
-      {said != null && head != null ? (
-        <View style={styles.bellRow}>
-          <View style={styles.besideBell}>
-            {said}
-            {titleRow}
+    <Pinned>
+      <View style={styles.head}>
+        {said != null && head != null ? (
+          <View style={styles.bellRow}>
+            <View style={styles.besideBell}>
+              {said}
+              {titleRow}
+            </View>
+            {head}
           </View>
-          {head}
-        </View>
-      ) : (
-        titleRow
-      )}
-      {wide && why != null && m.phase !== 'loading' && <WhyNot words={why} />}
-    </View>
+        ) : (
+          titleRow
+        )}
+        {wide && why != null && m.phase !== 'loading' && <WhyNot words={why} />}
+      </View>
+    </Pinned>
   );
   const under = said != null && head == null ? said : null;
 

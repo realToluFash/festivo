@@ -43,6 +43,7 @@ import {
   type EventToast,
   backToEvents,
 } from './EventFrame.tsx';
+import { Pinned } from './PanePin.tsx';
 import { useEventBell } from './EventBell.tsx';
 import { INVITATION_HREF, liveToastOf, makeLiveStateOf, reachOf, seededEvent } from './MakeLive.ts';
 import {
@@ -919,7 +920,13 @@ export function EventScreen({
         behind={behind}
         loading
       >
-        {at === 'overview' ? <BellRow>{null}</BellRow> : <AreaTitle area={at} />}
+        {at === 'overview' ? (
+          <Pinned>
+            <BellRow>{null}</BellRow>
+          </Pinned>
+        ) : (
+          <AreaTitle area={at} />
+        )}
         {failed == null ? (
           <LoadingBlock words={W.loadingEvent} />
         ) : (
@@ -1106,17 +1113,19 @@ export function EventScreen({
       <OverviewColumns
         landscape={shell.layout === 'landscape'}
         card={
-          <BellRow>
-            {top.ownLine}
-            {linked && !leftLinked ? (
-              <View style={styles.headed}>
-                <SwitchedNotice />
-                {card}
-              </View>
-            ) : (
-              card
-            )}
-          </BellRow>
+          <Pinned>
+            <BellRow>
+              {top.ownLine}
+              {linked && !leftLinked ? (
+                <View style={styles.headed}>
+                  <SwitchedNotice />
+                  {card}
+                </View>
+              ) : (
+                card
+              )}
+            </BellRow>
+          </Pinned>
         }
         left={
           <>
