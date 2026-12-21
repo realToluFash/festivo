@@ -47,6 +47,7 @@ import {
   type Who,
   wallDay,
   whatsAppFailed,
+  withRecipientCount,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -940,7 +941,7 @@ export function followAudience(
   locale: string,
 ): { chip: string; to: string } {
   const counted = (words: string) =>
-    people === 0 ? words : `${words} · ${numberFormat(locale).format(people)}`;
+    people === 0 ? words : withRecipientCount(words, people, locale);
   if (first.kind === 'change') {
     const chip = changeFollowUpChip(first.changeAudience, people, locale, t);
     return { chip, to: t('eventMessages.toAudience', { audience: chip }) };
