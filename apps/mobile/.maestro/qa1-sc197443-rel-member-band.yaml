@@ -1,4 +1,4 @@
-# sc-197443 (qa1): release build, signed in. Settings > Members > MID in ORIENT; the API paused during the Remove leads check, the band comes; dismiss the failed Ask with the band up. Leaves the API stopped and the band showing. Vars: HELPER_URL, MID, ORIENT.
+# sc-197443 (qa1): release build, signed in. Settings > Members > MID in ORIENT; the API paused during the Remove leads check, the band comes; dismiss the failed Ask with the band up. Leaves the API paused, or stopped if the pause alone did not bring the Ask, and the band showing. Vars: HELPER_URL, MID, ORIENT.
 appId: com.soirely.app
 ---
 - setOrientation: ${ORIENT}
