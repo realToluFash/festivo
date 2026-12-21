@@ -363,7 +363,7 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     const native = module();
     expect(native).toContain('override fun requestSendAccessibilityEvent(');
     expect(native).toMatch(
-      /if \(asksOnKeys && event\.eventType == AccessibilityEvent\.TYPE_VIEW_CLICKED\) \{\s*startPress\(\)\s*lastTap = SystemClock\.uptimeMillis\(\)\s*\}/,
+      /if \(asksOnKeys && event\.eventType == AccessibilityEvent\.TYPE_VIEW_CLICKED\) \{\s*startPress\(\)\s*lastTap = SystemClock\.uptimeMillis\(\)\s*(?:\/\/[^\n]*\s*)?if \(keysUp\(\) && focusedChoice\(\)\) hideKeys\(\)\s*\}/,
     );
     expect(native).toContain('return super.requestSendAccessibilityEvent(child, event)');
   });
