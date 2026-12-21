@@ -4,6 +4,7 @@ import {
   type GuestMessageCheck,
   type GuestMessageDelivery,
   type GuestMessageRow,
+  type ShownCondition,
 } from '@soirely/api-client';
 import {
   NotReached,
@@ -1132,11 +1133,11 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
   });
 
   it('locks To to the first message’s audience and how many it went to', () => {
-    expect(followAudience(t, first, 7, 'en').chip).toBe('eventMessages.allGuests · 7');
+    expect(followAudience(t, first, 7, 'en').chip).toBe('eventMessages.allGuests\u00a0·\u00a07');
     expect(
       followAudience(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en')
         .chip,
-    ).toBe('eventMessages.hasntReplied · 1');
+    ).toBe('eventMessages.hasntReplied\u00a0·\u00a01');
   });
 
   it.each([
@@ -1201,9 +1202,9 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
           locale,
         );
 
-        expect(audience.chip).toBe(`${description} · 6`);
+        expect(audience.chip).toBe(`${description}\u00a0·\u00a06`);
         expect(checkLine(words, audience.to, ['email'], locale)).toBe(
-          `${checkPrefix}${description} · 6 · ${email}`,
+          `${checkPrefix}${description}\u00a0·\u00a06 · ${email}`,
         );
       }
 
@@ -1213,6 +1214,47 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
       ).toBe(groupDescription);
     },
   );
+
+  it.each([
+    ['en', en, 'Guests who… Is coming · Has an email address · Has a mobile number', '12,345'],
+    [
+      'fr',
+      fr,
+      'Invités qui… Vient · A une adresse e-mail · A un numéro de portable',
+      numberFormat('fr').format(12_345),
+    ],
+  ] as const)(
+    'joins only the last dot to the count of a wrapping %s audience (sc-199213)',
+    async (locale, translation, description, count) => {
+      const words = await createInstance().init({
+        lng: locale,
+        resources: { [locale]: { translation } },
+      });
+      const conditions: ShownCondition[] = [
+        { type: 'coming' },
+        { type: 'hasEmail' },
+        { type: 'hasMobile' },
+      ];
+      const audience = followAudience(
+        words,
+        { audience: 'conditions', conditions },
+        12_345,
+        locale,
+      );
+
+      expect(audience.chip).toBe(`${description}\u00a0·\u00a0${count}`);
+      expect(audience.to.endsWith(`\u00a0·\u00a0${count}`)).toBe(true);
+    },
+  );
+
+  it('keeps all guests’ and chosen guests’ counts with their dot (sc-199213)', () => {
+    expect(followAudience(t, { audience: 'chosen', conditions: null }, 3, 'en').chip).toBe(
+      'eventMessages.toChosen\u00a0·\u00a03',
+    );
+    expect(followAudience(t, first, 142, 'en').chip).toBe(
+      'eventMessages.allGuests\u00a0·\u00a0142',
+    );
+  });
 
   it('drops the count and its separator once nobody is left, and shows it again when one is restored (sc-191106)', () => {
     const group = {
@@ -1229,7 +1271,7 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     expect(followAudience(t, first, 0, 'en').chip).toBe('eventMessages.allGuests');
     expect(followAudience(t, group, 0, 'en').chip).not.toContain('·');
     expect(followAudience(t, group, 0, 'en').to).not.toContain('·');
-    expect(followAudience(t, group, 1, 'en').chip).toMatch(/ · 1$/);
+    expect(followAudience(t, group, 1, 'en').chip).toMatch(/\u00a0·\u00a01$/u);
   });
 
   it('shows only the audience in the chip for a removed or erased guest', () => {

@@ -99,7 +99,12 @@ export function changeFollowUpChip(
 ): string {
   const label = changeFollowUpAudience(audience, t);
   if (label === '' || audience?.gone === true || remaining === 0) return label;
-  return `${label}\u00a0·\u00a0${numberFormat(locale).format(remaining)}`;
+  return withRecipientCount(label, remaining, locale);
+}
+
+/** No-break spaces around the last dot, so a wrapping audience never leaves the dot or its count alone on a line (sc-199213). */
+export function withRecipientCount(audience: string, count: number, locale: string): string {
+  return `${audience}\u00a0·\u00a0${numberFormat(locale).format(count)}`;
 }
 
 const LIFECYCLE_CHANGES: Partial<Record<EventStatus, readonly ChangeKind[]>> = {

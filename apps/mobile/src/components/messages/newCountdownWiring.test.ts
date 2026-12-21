@@ -103,7 +103,7 @@ describe('New’s countdown (sc-176552)', () => {
       return followAudience(t, message, messagePeople(message), 'en').chip;
     };
 
-    expect(chipOf(null)).toBe('Coming · 12');
+    expect(chipOf(null)).toBe('Coming\u00a0·\u00a012');
     expect(chipOf(read)).toBe(chipOf(null));
     expect(page).toContain('const followPeople = messagePeople(conversation);');
     expect(page).toMatch(
