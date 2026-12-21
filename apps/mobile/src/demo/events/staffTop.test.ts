@@ -65,7 +65,7 @@ describe('the phone Staff top (sc-198028)', () => {
     expect(STAFF_TOP_BOARDS.map(({ href }) => href)).toEqual([
       '/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=several_shifts',
       '/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=several_shifts&lang=fr',
-      '/demo/events/evt-wed-4?area=staff&staff=empty',
+      '/demo/events/evt-wed-4?area=staff&staff=empty&shift=empty',
       '/demo/events/evt-wed-4?area=staff&staff=failed',
     ]);
   });

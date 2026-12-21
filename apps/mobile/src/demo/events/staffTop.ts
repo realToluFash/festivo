@@ -31,7 +31,7 @@ export const STAFF_TOP_BOARDS: readonly { title: string; what: string; href: str
   {
     title: 'Staff top · empty roster',
     what: 'The same fixed controls over the title, the event row and the empty roster',
-    href: `${STAFF}&staff=empty`,
+    href: `${STAFF}&staff=empty&shift=empty`,
   },
   {
     title: 'Staff top · roster cannot load',
