@@ -102,8 +102,23 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
 
     it('refuses a value that is not a date, naming it', () => {
       expect(offerLines('16/05/2027')).toEqual([
-        "FAIL  ENTERPRISE_OFFER_LAST_START is '16/05/2027': it takes a YYYY-MM-DD date, or empty to hold the offer back",
+        "FAIL  ENTERPRISE_OFFER_LAST_START is '16/05/2027': it takes a real YYYY-MM-DD date, or empty to hold the offer back",
       ]);
+    });
+
+    it.each(['2027-02-30', '2027-13-01', '2027-02-29', '2027-04-31', '2027-00-10'])(
+      'refuses %s, a date the calendar does not have',
+      (value) => {
+        expect(offerLines(value)).toEqual([
+          `FAIL  ENTERPRISE_OFFER_LAST_START is '${value}': it takes a real YYYY-MM-DD date, or empty to hold the offer back`,
+        ]);
+      },
+    );
+
+    it('takes 29 February in a leap year', () => {
+      expect(offerLines('2028-02-29')[0]).toMatch(
+        /^ok {4}ENTERPRISE_OFFER_LAST_START is 2028-02-29/,
+      );
     });
 
     it('fails the line missing, which would publish the production default', () => {
