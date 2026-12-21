@@ -165,7 +165,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       'if (keysAreHidden() || SystemClock.uptimeMillis() >= finishKeysHideAt) finishKeysHide()',
     );
     expect(module()).toContain(
-      'finishKeysHideAt = keysHideDeadline(choseAt, SystemClock.uptimeMillis())',
+      'finishKeysHideAt = keysHideDeadline(lastChoice.at, SystemClock.uptimeMillis())',
     );
   });
 
@@ -374,14 +374,25 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     );
   });
 
+  it('keeps a choice through the touch an edge swipe starts with, and ends it as a tap lifts (qa #200482)', () => {
+    const native = module();
+    const press = /private fun startPress\(\) \{([^}]*)\}/.exec(native)?.[1];
+    expect(press).toContain('pickerKeysBackAt = NEVER');
+    expect(press).not.toContain('lastChoice');
+    expect(native).toMatch(/ACTION_DOWN -> choiceTap\.down\([^\n]*\n\s*MotionEvent\.ACTION_MOVE/);
+    expect(native).toMatch(/ACTION_CANCEL -> choiceTap\.drop\(\)\n/);
+    expect(native).toMatch(/ACTION_UP -> \{\s*lastChoice\.forget\(\)\s*if \(!choiceTap\.up\(/);
+    expect(native).toContain('if (!lastChoice.holdsBack(asksOnKeys, now)) return passBack()');
+  });
+
   it('uses a TalkBack click as the picker press when no touch reaches the window (qa2 #197781)', () => {
     const native = module();
     expect(native).toContain('override fun requestSendAccessibilityEvent(');
     expect(native).toMatch(
-      /if \(asksOnKeys && event\.eventType == AccessibilityEvent\.TYPE_VIEW_CLICKED\) \{\s*startPress\(\)\s*lastTap = SystemClock\.uptimeMillis\(\)\s*(?:\/\/[^\n]*\s*)?if \(focusedChoice\(\)\) noteChoice\(lastTap\)\s*\}/,
+      /if \(asksOnKeys && event\.eventType == AccessibilityEvent\.TYPE_VIEW_CLICKED\) \{\s*startPress\(\)\s*lastChoice\.forget\(\)\s*lastTap = SystemClock\.uptimeMillis\(\)\s*(?:\/\/[^\n]*\s*)?if \(focusedChoice\(\)\) noteChoice\(lastTap\)\s*\}/,
     );
     expect(native).toMatch(
-      /private fun noteChoice\(at: Long\) \{\s*choseAt = at\s*if \(keysUp\(\)\) hideKeys\(\)/,
+      /private fun noteChoice\(at: Long\) \{\s*lastChoice\.chose\(at\)\s*if \(keysUp\(\)\) hideKeys\(\)/,
     );
     expect(native).toContain('return super.requestSendAccessibilityEvent(child, event)');
   });
