@@ -579,6 +579,12 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   roster from the Roster heading down. `pair` (`ROUTE`, an event's or the demo's path after
   `/--/`, `END`, the text of the row to end on, and `P` and `K` for the shots' names) shoots the
   heading and that row.
+- **The `qa4-sc198028-*` flows are sc-198028's qa4 phone Staff checks** (`METRO_URL`, Expo Go),
+  run one at a time. `controls` (`EVENT`) opens Assistant, the bell and Back from Staff.
+  `retry` (`EVENT`, `QA_API_URL` pointing at `scripts/qa-slow-proxy.mjs` with
+  `--path '^/api/events/[^/]+/staff$' --delay 0`) fails the roster, then Try again recovers it.
+  `scroll` (`ROUTE`, `END`, `P`, `K`) scrolls to the row `END` and back with the controls held.
+  `state` (`ROUTE`, `WAIT` as `staff.empty` or `staff.failed`, `P`, `K`) shoots one roster state.
 - **`checks/sc4029-how-service-went` opens How service went from Overview's row.** `EVENT` is an
   event whose service has ended: End service on it, or its close has passed while service was on.
 - **On iOS, set a large text size only after the batch has signed in.** With
