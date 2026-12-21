@@ -31,6 +31,11 @@ appId: host.exp.Exponent
 - tapOn:
     id: messages.body
 - inputText: ${TAG}
+- extendedWaitUntil:
+    visible:
+      id: messages.to
+      text: '{{t:eventMessages.to}}, {{t:eventMessages.allGuests}}.*'
+    timeout: 10000
 - tapOn:
     id: messages.send
 - extendedWaitUntil:
