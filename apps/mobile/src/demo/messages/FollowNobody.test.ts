@@ -41,6 +41,6 @@ describe('a follow-up to a group with nobody left names the group with no count 
     const back = { ...sent, followLeft: 1 };
 
     expect(composerFollowOf(back)).toBe(1);
-    expect(followChip(back)).toBe(`Guests who… Is in group: ${LONG_GROUP} · 1`);
+    expect(followChip(back)).toBe(`Guests who… Is in group: ${LONG_GROUP}\u00a0·\u00a01`);
   });
 });

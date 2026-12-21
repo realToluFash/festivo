@@ -160,16 +160,18 @@ describe('sc-179346: the gone receipt follow-up on the narrowest phone (#182466)
 describe('the opened change’s follow-up names its own guests (qa’s #198210)', () => {
   it('puts the change’s audience and count in the chip, To beside it, and says the same guests under it', () => {
     expect(changeFollowOf(startOf('changeSent', false))).toEqual({
-      to: 'Invited guests, except those not coming · 130',
+      to: 'Invited guests, except those not coming\u00a0·\u00a0130',
       toWord: 'To',
       follow: 130,
     });
     expect(changeFollowOf(startOf('changeDone', false))).toEqual({
-      to: 'Guests who need to choose again · 6',
+      to: 'Guests who need to choose again\u00a0·\u00a06',
       toWord: 'To',
       follow: 6,
     });
-    expect(changeFollowOf(startOf('changeSentCallOff', false))?.to).toMatch(/^All guests · /);
+    expect(changeFollowOf(startOf('changeSentCallOff', false))?.to).toMatch(
+      /^All guests\u00a0·\u00a0\d/u,
+    );
   });
 
   it('drops the count and its separator once nobody it reached is left, keeping the audience (pm on #198276)', () => {
@@ -184,9 +186,9 @@ describe('the opened change’s follow-up names its own guests (qa’s #198210)'
   });
 
   it.each([
-    ['changeSentLink', 'Kwame Mensah · 1', 1],
-    ['changeSent', 'Invited guests, except those not coming · 130', 130],
-    ['changeDone', 'Guests who need to choose again · 6', 6],
+    ['changeSentLink', 'Kwame Mensah\u00a0·\u00a01', 1],
+    ['changeSent', 'Invited guests, except those not coming\u00a0·\u00a0130', 130],
+    ['changeDone', 'Guests who need to choose again\u00a0·\u00a06', 6],
   ] as const)(
     'counts %s’s follow-up as its chip in the check, its Send and the next follow-up (lead on #7940)',
     (state, chip, count) => {
@@ -210,7 +212,7 @@ describe('the opened change’s follow-up names its own guests (qa’s #198210)'
     const opened = reduce(startOf('changeSent', false), { type: 'followUp', base: 'change' });
 
     expect(opened.draft == null ? null : followChip(opened.draft)).toBe(
-      'Invited guests, except those not coming · 130',
+      'Invited guests, except those not coming\u00a0·\u00a0130',
     );
   });
 

@@ -41,7 +41,7 @@ describe('a follow-up counts only guests still on the list (sc-178356)', () => {
   it('names all guests with no count once nobody is left (sc-191106)', () => {
     expect(allFollowChip(followCountOf(startOf('followGone', true), 'parking'))).toBe('All guests');
     expect(allFollowChip(followCountOf(startOf('manyNeedsYou', true), 'parking'))).toBe(
-      'All guests · 142',
+      'All guests\u00a0·\u00a0142',
     );
   });
 

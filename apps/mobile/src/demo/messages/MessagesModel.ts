@@ -104,6 +104,7 @@ import {
   baseOf as toBaseOf,
   chipWords,
   chosenAudience,
+  countOf as audienceCountOf,
   type Reached,
   resolvedOf,
   isToState,
@@ -111,6 +112,7 @@ import {
   toStartOf,
 } from './ToAudience.ts';
 import { idOf } from './ToSample.ts';
+import { countKept } from './CountKept.ts';
 import {
   FOLLOW_AUDIENCES,
   FOLLOW_AUDIENCE_STATES,
@@ -807,12 +809,16 @@ export function draftChip(draft: Draft): string {
 export function followChip(draft: Draft): string {
   if (draft.followChange != null) return draft.followChange.chip;
   const audience = draft.audience;
-  if (audience == null || !isRich(draft) || audience.kind !== 'who' || audience.pick === 'chosen')
-    return draftChip(draft);
-  const words = audienceWords(audience, (draft.book ?? BOOK).groups);
-  const count = draft.followLeft ?? resultOf(draft).count;
+  if (audience == null || !isRich(draft))
+    return countKept(TO_WORD[draft.to], countOf(draft.to, draft.zero));
+  const groups = (draft.book ?? BOOK).groups;
+  const count =
+    audience.kind === 'who' && audience.pick !== 'chosen'
+      ? (draft.followLeft ?? resultOf(draft).count)
+      : (audienceCountOf(audience, groups) ?? 0);
+  const words = audienceWords(audience, groups);
 
-  return count === 0 ? words : `${words} · ${new Intl.NumberFormat('en-US').format(count)}`;
+  return count === 0 ? words : countKept(words, count);
 }
 
 /** A thread that follows up what it already sent: its To is locked. */
