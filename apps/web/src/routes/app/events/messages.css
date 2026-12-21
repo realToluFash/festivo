@@ -682,6 +682,10 @@
   font: 600 13.5px/1 var(--fontFamily);
 }
 
+.mg-mini-to > span:where(:first-child) {
+  flex-shrink: 0;
+}
+
 .mg-mini-field {
   flex: 1;
   min-width: 0;
