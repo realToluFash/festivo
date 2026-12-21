@@ -1,0 +1,10 @@
+# sc-149967: Settings › Account with the second email row open on its offers, for a TalkBack pass of Make primary. (qa4) Needs: a second email beginning qa4-second. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- tapOn: { id: 'settings.account' }
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: 'qa4-second.*', direction: DOWN, centerElement: true }
+- tapOn: 'qa4-second.*'
+- extendedWaitUntil: { visible: { id: '.*\.primary' }, timeout: 10000 }
+- takeScreenshot: email-row-open

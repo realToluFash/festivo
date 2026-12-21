@@ -1,0 +1,31 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange: ${ITEM} chosen; another session moves it through the API (Mercure stopped, so the app keeps the old version), then Across ${ACROSS} is applied: the 412 bar. Vars: METRO_URL, EV, ORIENT, ITEM, ACROSS, EMAIL, PASSWORD.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.item\.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- takeScreenshot: before
+- runScript:
+    file: qa7-sc5033-move.js
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '${ACROSS}'
+- pressKey: Enter
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '.*(just moved|just changed).*', timeout: 10000 }
+- takeScreenshot: refused-1
+- assertVisible: '.*just moved Table 1. Your change was not saved.*'
+- takeScreenshot: refused-2

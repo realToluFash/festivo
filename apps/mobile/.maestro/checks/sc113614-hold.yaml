@@ -1,0 +1,17 @@
+# sc-113614: leaves the event held from outside (${B}) open over ${UNDER}, for reading ‹ and its accessibility label. P prefixes the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/${UNDER}
+- extendedWaitUntil:
+    visible:
+      id: '${WAIT}'
+    timeout: 30000
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-over

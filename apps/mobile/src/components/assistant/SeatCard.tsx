@@ -1,0 +1,528 @@
+import type { SeatingPlan } from '@soirely/api-client';
+import {
+  type SeatOut,
+  type SeatRow,
+  seatNamesAt,
+  seatOutNames,
+  seatPlanLine,
+  shownSeatRows,
+} from '@soirely/domain';
+import { type ReactNode, type Ref, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
+
+import { dateLocale } from '../../i18n/index.ts';
+import { seatReceiptWords } from '../../kit/seatCardActs.ts';
+import { useAccessibilitySizes } from '../../layout/useLayout.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { Glyph } from '../Glyph.tsx';
+import { ChairMark } from '../seating/SeatingMarks.tsx';
+import { Pill } from '../SettingsParts.tsx';
+import { TextAction } from '../SummaryRows.tsx';
+import { Text } from '../Text.tsx';
+import { useEventAssistant } from './EventAssistant.tsx';
+import { SeatBarView, type SeatBarPlace } from './SeatBarView.tsx';
+import { SeatReceipt } from './SeatReceipt.tsx';
+import {
+  SEAT_SMALL_LINE_HEIGHT,
+  SEAT_SMALL_TEXT_SIZE,
+  SeatProposedStatus,
+  SeatRowHeading,
+} from './SeatRowHeading.tsx';
+import type { SeatingAssist, HeldSeatCard, SeatCardActs } from './useSeatProposal.ts';
+
+const SIDE_BY_SIDE_FROM = 600;
+const STACKED_HEIGHT = 48;
+
+function Small({
+  children,
+  strong = false,
+  muted = false,
+}: {
+  children: ReactNode;
+  strong?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <Text
+      size={SEAT_SMALL_TEXT_SIZE}
+      weight={strong ? 'semibold' : 'medium'}
+      style={[styles.small, muted ? styles.secondary : styles.ink]}
+    >
+      {children}
+    </Text>
+  );
+}
+
+function Labelled({ label, words, testID }: { label: string; words: string; testID?: string }) {
+  const stacked = useAccessibilitySizes();
+  return (
+    <View
+      style={[styles.labelled, stacked && styles.labelledStacked]}
+      accessible
+      accessibilityLabel={`${label} ${words}`}
+      testID={testID}
+    >
+      <Text size={SEAT_SMALL_TEXT_SIZE} weight="bold" style={[styles.small, styles.ink]}>
+        {label}
+      </Text>
+      <Text
+        size={SEAT_SMALL_TEXT_SIZE}
+        weight="medium"
+        style={[styles.small, styles.ink, !stacked && styles.grow]}
+      >
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+function Line({
+  glyph,
+  words,
+  tone,
+  testID,
+}: {
+  glyph: 'info' | 'alert';
+  words: string;
+  tone: 'plain' | 'refused';
+  testID?: string;
+}) {
+  return (
+    <View style={[styles.status, tone === 'refused' && styles.refused]} testID={testID}>
+      <Glyph
+        name={glyph}
+        size={16}
+        ink={tone === 'refused' ? tokens.colorBroken : tokens.colorInkSecondary}
+        weight={2.2}
+      />
+      <View style={styles.grow}>
+        <Small strong>{words}</Small>
+      </View>
+    </View>
+  );
+}
+
+function RowView({
+  row,
+  name,
+  names,
+  acts,
+  off,
+}: {
+  row: SeatRow;
+  name: string;
+  names: string;
+  acts: SeatCardActs;
+  off: boolean;
+}) {
+  const { t } = useTranslation();
+
+  if (row.at === 'discarded')
+    return (
+      <View style={styles.row} testID={`seat.row.${row.tableId}`}>
+        <Line
+          glyph="info"
+          words={t('seatAssist.discardedRow', { table: name, count: row.people })}
+          tone="plain"
+        />
+      </View>
+    );
+
+  return (
+    <View
+      style={[styles.row, row.at === 'pending' && styles.rowOpen]}
+      testID={`seat.row.${row.tableId}`}
+    >
+      <SeatRowHeading
+        name={name}
+        countLabel={
+          row.at === 'accepted'
+            ? t('seatAssist.seatedRow', { count: row.people })
+            : t('seatAssist.people', { count: row.people })
+        }
+        seated={row.at === 'accepted'}
+      />
+      {names !== '' && <Small>{names}</Small>}
+      {row.at === 'pending' && <SeatProposedStatus label={t('seatAssist.proposed')} />}
+      <Labelled label={t('seatAssist.why')} words={row.why} />
+      {row.at === 'stale' && (
+        <Line
+          glyph="alert"
+          words={t('seatAssist.changed', { table: name, count: 1 })}
+          tone="refused"
+          testID={`seat.changed.${row.tableId}`}
+        />
+      )}
+      {(row.at === 'pending' || row.at === 'stale') && (
+        <View style={styles.acts}>
+          {row.at === 'pending' && (
+            <TextAction
+              label={t('seatAssist.accept')}
+              off={off}
+              accessibilityLabel={t('seatAssist.acceptAt', { table: name })}
+              onPress={() => acts.accept(row.tableId)}
+              testID={`seat.accept.${row.tableId}`}
+            />
+          )}
+          <TextAction
+            label={t('seatAssist.discard')}
+            plain
+            off={off}
+            accessibilityLabel={t('seatAssist.discardAt', { table: name })}
+            onPress={() => acts.discard(row.tableId)}
+            testID={`seat.discard.${row.tableId}`}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Outs({
+  plan,
+  outs,
+  label,
+  line,
+  ink,
+  testID,
+}: {
+  plan: SeatingPlan | null;
+  outs: readonly SeatOut[];
+  label: string;
+  line: string;
+  ink: string;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+  if (outs.length === 0) return null;
+
+  return (
+    <View style={styles.out} testID={testID}>
+      <Text
+        size={SEAT_SMALL_TEXT_SIZE}
+        weight="bold"
+        accessibilityRole="header"
+        style={[styles.small, styles.secondary]}
+      >
+        {label}
+      </Text>
+      {outs.map((one, at) => (
+        <View key={at} style={styles.outLine}>
+          <Small strong>{seatOutNames(t, dateLocale(), plan, one)}</Small>
+          <View style={styles.reason}>
+            <Glyph name="alert" size={16} ink={ink} weight={2.2} />
+            <Labelled label={line} words={one.reason} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function SeatCardView({
+  ref,
+  card,
+  plan,
+  off,
+  acts,
+}: {
+  ref?: Ref<ViewInstance> | undefined;
+  card: HeldSeatCard;
+  plan: SeatingPlan | null;
+  off: boolean;
+  acts: SeatCardActs;
+}) {
+  const { t } = useTranslation();
+  const [cardWidth, setCardWidth] = useState(0);
+  const atAccessibilitySize = useAccessibilitySizes();
+  const wide = cardWidth >= SIDE_BY_SIDE_FROM && !atAccessibilitySize;
+  const locale = dateLocale();
+
+  if (card.ended)
+    return (
+      <View style={styles.card} testID="seat.card">
+        <Line glyph="info" words={t('seatAssist.autoEnded')} tone="plain" />
+      </View>
+    );
+  const rows = shownSeatRows(card, plan);
+  const open = rows.some((row) => row.at === 'pending' || row.at === 'stale');
+  const guests = rows
+    .filter((row) => row.at === 'pending')
+    .reduce((sum, row) => sum + row.people, 0);
+  const tableName = (row: SeatRow) =>
+    plan?.tables.find((one) => one.id === row.tableId)?.name ?? row.name;
+  const height = wide ? tokens.sizeHit : STACKED_HEIGHT;
+
+  return (
+    <View style={styles.answer}>
+      <View
+        ref={ref}
+        collapsable={false}
+        style={styles.card}
+        onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)}
+        testID="seat.card"
+      >
+        <View style={styles.cardTop}>
+          <Text
+            size={17}
+            weight="bold"
+            accessibilityRole="header"
+            style={[styles.title, styles.ink]}
+          >
+            {seatPlanLine(t, card)}
+          </Text>
+          {card.over && <Small muted>{t('seatAssist.askRest')}</Small>}
+        </View>
+        {rows.map((row) => (
+          <RowView
+            key={row.tableId}
+            row={row}
+            name={tableName(row)}
+            names={seatNamesAt(t, locale, plan, card, row)}
+            acts={acts}
+            off={off}
+          />
+        ))}
+        {card.said != null && (
+          <Line glyph="info" words={card.said} tone="plain" testID="seat.said.card" />
+        )}
+        <Outs
+          plan={plan}
+          outs={card.notPlaced}
+          label={t('seatAssist.notPlaced')}
+          line={t('seatAssist.notPlacedLine')}
+          ink={tokens.colorAttention}
+          testID="seat.notPlaced"
+        />
+        <Outs
+          plan={plan}
+          outs={card.leftOut}
+          label={t('seatAssist.leftOut')}
+          line={t('seatAssist.leftOutLine')}
+          ink={tokens.colorBroken}
+          testID="seat.leftOut"
+        />
+        {open && (
+          <View style={[styles.cardActs, wide ? styles.cardActsRow : styles.cardActsStack]}>
+            {guests > 0 && (
+              <Pill
+                label={t('seatAssist.acceptAll', { count: guests })}
+                kind={off ? 'off' : 'primary'}
+                full={!wide}
+                grows
+                height={height}
+                onPress={() => acts.accept(null)}
+                testID="seat.acceptAll"
+              />
+            )}
+            <Pill
+              label={t('seatAssist.discard')}
+              kind={off ? 'off' : 'secondary'}
+              full={!wide}
+              grows
+              height={height}
+              onPress={() => acts.discard(null)}
+              testID="seat.discardAll"
+            />
+          </View>
+        )}
+        {off && (open || card.done != null) && (
+          <Line
+            glyph="info"
+            words={t('seating.changesNeedConnection')}
+            tone="plain"
+            testID="seat.offline"
+          />
+        )}
+      </View>
+      {card.done != null && (
+        <SeatReceipt
+          words={seatReceiptWords(t, locale, card.done)}
+          undoLabel={t('seating.undo')}
+          onUndo={acts.undo}
+          off={off}
+          testID="seat.done"
+        />
+      )}
+    </View>
+  );
+}
+
+/** Seating's own lines before anything is asked: Nobody to seat or Auto-seat's proposal in place of the chips, or the chips with the cost line. */
+export function SeatOffer({
+  seating,
+  onAsk,
+  askable,
+}: {
+  seating: SeatingAssist;
+  onAsk: (words: string) => void;
+  askable: boolean;
+}) {
+  if (seating.chips.length === 0) return null;
+  const hint = seating.cost ?? undefined;
+
+  return (
+    <View style={styles.chips} testID="seat.chips">
+      {seating.chips.map(({ chip, words }) => (
+        <TextAction
+          key={chip}
+          label={words}
+          glyph="sparkle"
+          wraps
+          off={!askable}
+          accessibilityLabel={hint == null ? words : `${words}. ${hint}`}
+          onPress={() => onAsk(words)}
+          testID={`seat.chip.${chip}`}
+        />
+      ))}
+      {seating.cost != null && <Small muted>{seating.cost}</Small>}
+    </View>
+  );
+}
+
+/** Nobody to seat, or Auto-seat by group's proposal: its line in place of Explains only, and no chip. */
+export function SeatInstead({ seating }: { seating: SeatingAssist }) {
+  const { t } = useTranslation();
+  if (seating.offer !== 'nobody' && seating.offer !== 'autoHas') return null;
+
+  return (
+    <View testID={`seat.offer.${seating.offer}`}>
+      <Text size={SEAT_SMALL_TEXT_SIZE} weight="medium" style={[styles.small, styles.secondary]}>
+        {t(seating.offer === 'nobody' ? 'seatAssist.nobody' : 'seatAssist.autoHas')}
+      </Text>
+    </View>
+  );
+}
+
+/** The least room the bar takes with the gap above it, which the List and the room scroll clear of. */
+const SEAT_BAR_LEAST = 96;
+
+/** The room to leave for the bar, measured, so it covers nothing at the largest text size (AC, Everywhere). */
+export function useSeatBarRoom(): { room: number; measured: (height: number) => void } {
+  const shown = useSeatBar();
+  const [height, setHeight] = useState(0);
+
+  return {
+    room: shown ? Math.max(SEAT_BAR_LEAST, height + tokens.spaceLg) : 0,
+    measured: setHeight,
+  };
+}
+
+/** On a phone and an upright tablet, with the sheet closed and a row pending: the bar above the tab bar, with Review. */
+export function useSeatBar(): boolean {
+  const assistant = useEventAssistant();
+
+  return (
+    assistant != null &&
+    assistant.area === 'seating' &&
+    assistant.form === 'sheet' &&
+    !assistant.open &&
+    assistant.seats.people > 0
+  );
+}
+
+export function SeatBar(place: SeatBarPlace & { measured?: (height: number) => void }) {
+  const { t } = useTranslation();
+  const assistant = useEventAssistant();
+  const shown = useSeatBar();
+  if (!shown || assistant == null) return null;
+
+  return (
+    <SeatBarView
+      {...place}
+      title={t('seatAssist.bar', { count: assistant.seats.people })}
+      line={t('seatAssist.barLine')}
+      review={t('seatAssist.review')}
+      onReview={assistant.seats.review}
+    />
+  );
+}
+
+/** On a tablet on its side, while a row is pending: sc-3993's banner over the Floor plan, Tables or List. */
+export function SeatBanner() {
+  const { t } = useTranslation();
+  const assistant = useEventAssistant();
+  if (assistant?.form !== 'panel' || assistant.seats.people === 0) return null;
+
+  return (
+    <View style={styles.banner} testID="seat.banner">
+      <ChairMark state="proposed" side={18} />
+      <Text
+        size={SEAT_SMALL_TEXT_SIZE}
+        weight="semibold"
+        style={[styles.small, styles.ink, styles.grow]}
+      >
+        {t('seatAssist.banner')}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  ink: { color: tokens.colorInk },
+  secondary: { color: tokens.colorInkSecondary },
+  small: { lineHeight: SEAT_SMALL_LINE_HEIGHT },
+  title: { lineHeight: 17 * 1.3 },
+  answer: { gap: tokens.spaceMd },
+  card: {
+    gap: tokens.spaceMd,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  cardTop: { gap: tokens.spaceHair },
+  row: {
+    gap: tokens.spaceXxs,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 1.5,
+    borderColor: tokens.colorBorder,
+  },
+  rowOpen: { borderStyle: 'dashed', borderColor: tokens.colorAttention },
+  status: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+    paddingHorizontal: tokens.spaceSm,
+    paddingVertical: tokens.spaceXs,
+    borderRadius: tokens.radiusInset,
+  },
+  refused: {
+    borderWidth: 1,
+    borderColor: tokens.colorAttentionBorder,
+    backgroundColor: tokens.colorAttentionWash,
+  },
+  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceLg },
+  out: {
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceSm,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
+  outLine: { gap: tokens.spaceHair },
+  labelled: { flex: 1, minWidth: 0, flexDirection: 'row', columnGap: tokens.spaceXs },
+  labelledStacked: { flexDirection: 'column' },
+  reason: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  cardActs: { gap: tokens.spaceSm },
+  cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
+  cardActsStack: { flexDirection: 'column' },
+  chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
+  banner: {
+    marginHorizontal: tokens.space3xl,
+    marginBottom: tokens.spaceSm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: tokens.colorAttention,
+    backgroundColor: tokens.colorAttentionWash,
+  },
+});

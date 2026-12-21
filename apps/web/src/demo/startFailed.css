@@ -1,0 +1,40 @@
+/* The demo's own parts around the product's start-up failure (components/StartFailed.css). */
+
+.stf-ring {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+/* Offline, Instrument Sans may not have arrived: the stack's own fallback. */
+.stf-fallback,
+.stf-fallback .stf-line,
+.stf-fallback .stf-try {
+  font-family: sans-serif;
+}
+
+.stf-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceXl);
+  margin: 0 var(--spaceXl) var(--spaceXl);
+  padding: var(--spaceLg);
+  border: var(--borderProposed);
+  border-radius: var(--radiusInset);
+  font: var(--typeSmall);
+  color: inherit;
+}
+
+.stf-demo p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.stf-demo .stf-switch {
+  color: inherit;
+}
+
+.stf-demo-link.link-button {
+  min-height: var(--space3xl);
+  color: inherit;
+}
