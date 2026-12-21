@@ -1,3 +1,7 @@
+export function anchorsUnderBand(os: string, layout: string, opted: boolean): boolean {
+  return opted && os === 'android' && layout === 'phone';
+}
+
 export function heldOffset(offset: number, was: number, now: number): number {
   return Math.max(0, offset + now - was);
 }
