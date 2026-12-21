@@ -7,6 +7,12 @@ internal fun asksAfterTap(asks: Boolean, at: Long, lastTap: Long) = asks && at -
 
 internal fun heldBackDue(at: Long, now: Long) = at != NEVER && now - at < LATE
 
+internal enum class AfterChoice { HOLD, PASS }
+
+/** A Back right after a choice waits for JS to close the picker; any other goes on at once (qa #200104). */
+internal fun backAfterChoice(asks: Boolean, at: Long, choseAt: Long) =
+    if (asksAfterTap(asks, at, choseAt)) AfterChoice.HOLD else AfterChoice.PASS
+
 /**
  * Whether this view hears a Back before the field's keys spend it: one pressed hard after a tap while the
  * keys are up and the screen asks, and the rest of a Back it already took that way (qa2 #194827).

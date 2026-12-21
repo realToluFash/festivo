@@ -124,7 +124,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private val passing =
       object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = passBack()
+        override fun handleOnBackPressed() = passBackAfterChoice()
       }
 
   /** The first Back puts the window's keys away and leaves what it shows as it was; Escape still closes it (sc-188405). */
@@ -275,6 +275,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     forgetTap()
     keysAsked = false
     pickerKeysBackAt = NEVER
+    choseAt = NEVER
   }
 
   private fun backAgain() {
@@ -295,18 +296,16 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private fun hideKeysOnChoice(event: MotionEvent) {
     when (event.actionMasked) {
-      MotionEvent.ACTION_DOWN -> {
-        val keys = keysUp()
-        choiceTap.down(event.x, event.y, asksOnKeys && keys && choiceAt(event), keys, asksOnKeys)
-      }
+      MotionEvent.ACTION_DOWN -> choiceTap.down(event.x, event.y, asksOnKeys && choiceAt(event), asksOnKeys)
       MotionEvent.ACTION_MOVE -> {
         for (i in 0 until event.historySize) choiceTap.moved(event.getHistoricalX(i), event.getHistoricalY(i))
         choiceTap.moved(event.x, event.y)
       }
       MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> choiceTap.drop()
       MotionEvent.ACTION_UP -> {
-        val keys = keysUp()
-        if (choiceTap.up(event.x, event.y, asksOnKeys && keys && choiceAt(event), keys, asksOnKeys)) hideKeys()
+        if (!choiceTap.up(event.x, event.y, asksOnKeys && choiceAt(event), asksOnKeys)) return
+        choseAt = event.eventTime
+        if (keysUp()) hideKeys()
       }
     }
   }
@@ -336,6 +335,32 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun isChoice(view: View) = view.isEnabled && view.getTag(R.id.view_tag_native_id) == PICKER_CHOICE
+
+  /** When a tap chose from the picker, for a Back that reaches the window before JS has read it. */
+  private var choseAt = NEVER
+
+  /**
+   * A Back right after a choice waits for JS to close the picker, then goes to the screen as one the keys
+   * took would: passed on at once, it reached JS ahead of the tap and was spent closing the picker the tap
+   * closed anyway, also with the keys already down (qa #200104).
+   */
+  private fun passBackAfterChoice() {
+    val now = SystemClock.uptimeMillis()
+    if (backAfterChoice(asksOnKeys, now, choseAt) == AfterChoice.PASS) return passBack()
+    choseAt = NEVER
+    pickerKeysBackAt = now
+    dialog?.window?.decorView?.postDelayed({ choiceBackLate(now) }, LATE)
+  }
+
+  /**
+   * A tap React Native never pressed, such as one that stops a flung list, leaves the picker open: the Back
+   * goes on late rather than not at all.
+   */
+  private fun choiceBackLate(at: Long) {
+    if (pickerKeysBackAt != at || !asksOnKeys) return
+    pickerKeysBackAt = NEVER
+    passBack()
+  }
 
   private fun passBack() {
     // Not the activity's dispatcher: React Native adds its callback there only on Android 16, so on
@@ -390,7 +415,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       // one early Back on a menu still opening was heard twice (sc-104924, qa2 #126616).
       if (event.isCanceled && (back || event.keyCode == KeyEvent.KEYCODE_ESCAPE)) return true
       if (!passes() || !back) return inner.dispatchKeyEvent(event)
-      if (event.action == KeyEvent.ACTION_UP) passBack()
+      if (event.action == KeyEvent.ACTION_UP) passBackAfterChoice()
       return true
     }
 
