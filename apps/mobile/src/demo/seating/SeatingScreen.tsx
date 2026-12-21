@@ -8,7 +8,7 @@ import { type Action, reduce } from './SeatingActs.ts';
 import type { SeatingState } from './SeatingModel.ts';
 import { SeatingGuest } from './SeatingGuest.tsx';
 import { SeatingPhone } from './SeatingPhone.tsx';
-import { AssistantProvider, useAssistant } from '../assistant/AssistantState.tsx';
+import { AreaAssistant } from '../assistant/AssistantState.tsx';
 import { type Seated, useSeatAssist } from '../assistant/SeatProposal.tsx';
 import { marksKey } from '../assistant/seatProposal.ts';
 import { assistantFor, planningOf, startOf } from './SeatingStart.ts';
@@ -38,10 +38,8 @@ function useWait(
 /** sc-177723 #185312: companionsLeft's top carries the Assistant before the bell, closed, as the product's Seating does. */
 export function SeatingScreen(props: ComponentProps<typeof SeatingArea>) {
   const screen = <SeatingArea {...props} />;
-  const held = useAssistant();
-  const start = held == null ? assistantFor(props.state) : null;
 
-  return start != null ? <AssistantProvider start={start}>{screen}</AssistantProvider> : screen;
+  return <AreaAssistant start={assistantFor(props.state)}>{screen}</AreaAssistant>;
 }
 
 /** Seating A in the event's frame, on sample data: nothing reaches the API, and each wait is a timer. */

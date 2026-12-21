@@ -15,7 +15,7 @@ import {
   backWordsOf,
   tabBackGoesTo,
 } from '../events/opener.ts';
-import { type AssistantState, startOf } from './assistantModel.ts';
+import { type AssistantState, type FrameIn, startOf } from './assistantModel.ts';
 import { type SeatStateName, seatStart } from './seatProposal.ts';
 
 const i18n = createInstance();
@@ -33,14 +33,10 @@ beforeAll(async () => {
   });
 });
 
-const wordsIn = (frameIn: 'en' | 'fr' | 'pt') => i18n.getFixedT(backLanguageOf(false, frameIn));
+const wordsIn = (frameIn: FrameIn) => i18n.getFixedT(backLanguageOf(false, frameIn));
 
 /** What ‹ on a phone's Guests is heard as and where it goes, from a state's frame language and tabBack, as EventPage draws it. */
-function backOn(
-  frameIn: 'en' | 'fr' | 'pt',
-  tabBack: 'opener' | 'overview',
-  layout: 'phone' | 'portrait',
-) {
+function backOn(frameIn: FrameIn, tabBack: 'opener' | 'overview', layout: 'phone' | 'portrait') {
   const words = wordsIn(frameIn);
   const goes = tabBackGoesTo(tabBack, layout, 'guests');
   const name =

@@ -15,6 +15,8 @@ import type { ViewInstance } from 'react-native';
 import type { AreaKey } from '../events/EventsSample.ts';
 
 import { readOut } from '../../components/ReadOut.tsx';
+import { layoutOf } from '../../components/settingsShell.ts';
+import { useLayout } from '../../layout/useLayout.ts';
 import type { Ask } from '../messages/CheckWaits.ts';
 import { useOwnerAsk } from '../messages/useOwnerAsk.ts';
 
@@ -96,6 +98,24 @@ const AssistantAt = createContext<Assistant | null>(null);
 const OpenerAt = createContext<RefObject<ViewInstance | null> | null>(null);
 const OwnerSentAt = createContext<RefObject<ViewInstance | null> | null>(null);
 
+interface Held {
+  value: Assistant;
+  opener: RefObject<ViewInstance | null>;
+  sentRef: RefObject<ViewInstance | null>;
+}
+
+const HeldAt = createContext<Held | null>(null);
+
+function Shown({ held, children }: { held: Held; children: ReactNode }) {
+  return (
+    <OpenerAt.Provider value={held.opener}>
+      <OwnerSentAt.Provider value={held.sentRef}>
+        <AssistantAt.Provider value={held.value}>{children}</AssistantAt.Provider>
+      </OwnerSentAt.Provider>
+    </OpenerAt.Provider>
+  );
+}
+
 /** The header's button, where the screen reader goes back to once the assistant closes. */
 export function useAssistantOpener(): RefObject<ViewInstance | null> | null {
   return useContext(OpenerAt);
@@ -112,7 +132,18 @@ export function useAssistant(): Assistant | null {
 }
 
 /** One conversation for the event, held above the areas, so closing, moving between areas and turning the tablet keep it, and the question being typed. */
-export function AssistantProvider({ start, children }: { start: Start; children: ReactNode }) {
+/** `landscapeOnly` keeps its state through a turn of the iPad and shows it only on its side, so the phone and the upright iPad stay as they were (sc-199588). */
+export function AssistantProvider({
+  start,
+  landscapeOnly = false,
+  children,
+}: {
+  start: Start;
+  landscapeOnly?: boolean;
+  children: ReactNode;
+}) {
+  const layout = layoutOf(useLayout().kind);
+  const hidden = landscapeOnly && layout !== 'landscape';
   const [open, setOpen] = useState(start.open);
   const [unavailable, setUnavailable] = useState(start.unavailable);
   const [turns, setTurns] = useState(start.turns);
@@ -330,11 +361,27 @@ export function AssistantProvider({ start, children }: { start: Start; children:
     outcome,
   ]);
 
-  return (
-    <OpenerAt.Provider value={opener}>
-      <OwnerSentAt.Provider value={owner.sentRef}>
-        <AssistantAt.Provider value={value}>{children}</AssistantAt.Provider>
-      </OwnerSentAt.Provider>
-    </OpenerAt.Provider>
+  const held = useMemo<Held>(
+    () => ({ value, opener, sentRef: owner.sentRef }),
+    [value, owner.sentRef],
   );
+
+  return (
+    <HeldAt.Provider value={held}>
+      <OpenerAt.Provider value={hidden ? null : opener}>
+        <OwnerSentAt.Provider value={hidden ? null : owner.sentRef}>
+          <AssistantAt.Provider value={hidden ? null : value}>{children}</AssistantAt.Provider>
+        </OwnerSentAt.Provider>
+      </OpenerAt.Provider>
+    </HeldAt.Provider>
+  );
+}
+
+/** An area whose own top carries Assistant in every layout shows the event's one, even where the event holds it out of sight, so turning the iPad keeps the conversation (sc-199588); outside any, it holds its own from `start`. */
+export function AreaAssistant({ start, children }: { start: Start | null; children: ReactNode }) {
+  const held = useContext(HeldAt);
+
+  if (start == null) return children;
+  if (held != null) return <Shown held={held}>{children}</Shown>;
+  return <AssistantProvider start={start}>{children}</AssistantProvider>;
 }

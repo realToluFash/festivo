@@ -5,6 +5,7 @@ import {
 } from '../../src/demo/shiftNotices/shiftMessagesModel.ts';
 import { SHIFT_NOTICE_BOARDS } from '../../src/demo/shiftNotices/shiftNoticesModel.ts';
 import { STAFF_TOP_BOARDS } from '../../src/demo/events/staffTop.ts';
+import { EVERY_AREA_BOARDS } from '../../src/demo/events/everyAreaAssistant.ts';
 import { type Href, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -3379,6 +3380,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'An event held from outside, opened over another screen: ‹ above its Overview · sc-113614 · phone and tablet portrait',
     boards: HELD_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '38 · AI assistance · Assistant from every area of the sample wedding (sc-199588) · tablet landscape',
+    boards: EVERY_AREA_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: '38 · AI assistance · Assistant on the bare Overview of an event held from outside (sc-169463)',

@@ -43,6 +43,7 @@ import { areaOf, sampleEvent } from './EventsSample.ts';
 import { say } from './EventsWords.ts';
 import { originStateOf } from '../enquiries/EnquiryToEventModel.ts';
 import { staffTopStart } from './staffTop.ts';
+import { everyAreaStart } from './everyAreaAssistant.ts';
 import { CREATED_ID } from './NewEvent.tsx';
 import {
   type Looking,
@@ -194,7 +195,7 @@ function ListRoute({
   );
 }
 
-/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), with ?area=messages opening Messages (sc-133431), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), ?area=staff heading with sc-3983's controls and ?lang=fr putting them in French (sc-198028), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?state= is Messages' and ?auto= opens Automatic messages at that state (sc-3974). */
+/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), with ?area=messages opening Messages (sc-133431), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), ?area=staff heading with sc-3983's controls and ?lang=fr putting them in French (sc-198028), the sample wedding on its side heading every area with Assistant, ?lang=es, fr or pt putting its frame in that language (sc-199588), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?state= is Messages' and ?auto= opens Automatic messages at that state (sc-3974). */
 export function EventRoute() {
   const params = useLocalSearchParams<{
     id?: string;
@@ -314,7 +315,17 @@ export function EventRoute() {
       </CopyCut.Provider>
     );
 
-  return staffTop == null ? page : <AssistantProvider start={staffTop}>{page}</AssistantProvider>;
+  if (staffTop != null) return <AssistantProvider start={staffTop}>{page}</AssistantProvider>;
+
+  const everyArea = everyAreaStart(params.id, area, params.lang);
+
+  return everyArea == null ? (
+    page
+  ) : (
+    <AssistantProvider start={everyArea} landscapeOnly>
+      {page}
+    </AssistantProvider>
+  );
 }
 
 const styles = StyleSheet.create({
