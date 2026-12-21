@@ -22,17 +22,43 @@ class OfflineBandGuardView: ExpoView {
   var countTaps = false
   let onTouchHeld = EventDispatcher()
   private var deadline: TimeInterval?
+  private var laidOutAt: TimeInterval = 0
+  private var displayLink: CADisplayLink?
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
+    if window == nil {
+      displayLink?.invalidate()
+      displayLink = nil
+    }
     setNeedsLayout()
   }
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    if window != nil && deadline == nil && !bounds.isEmpty {
-      deadline = CACurrentMediaTime() + duration
-    }
+    guard window != nil && deadline == nil && !bounds.isEmpty else { return }
+
+    laidOutAt = CACurrentMediaTime()
+    deadline = laidOutAt + duration + (countTaps ? 0 : 0.100)
+    guard !countTaps else { return }
+
+    let link = CADisplayLink(target: self, selector: #selector(observeDisplayRefresh(_:)))
+    displayLink = link
+    link.add(to: .main, forMode: .common)
+  }
+
+  @objc private func observeDisplayRefresh(_ link: CADisplayLink) {
+    guard let deadline, let nextDeadline = guardDeadlineAfterRefresh(
+      current: deadline,
+      laidOutAt: laidOutAt,
+      refreshTimestamp: link.timestamp,
+      now: CACurrentMediaTime(),
+      duration: duration
+    ) else { return }
+
+    self.deadline = nextDeadline
+    link.invalidate()
+    displayLink = nil
   }
 
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
