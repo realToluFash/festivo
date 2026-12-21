@@ -51,6 +51,7 @@ const logMap = (conf, source, target) => {
 
 describe('the web access log', () => {
   const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+  const guestCardStart = conf.indexOf('location ~ ^/i/(?<soirely_guest_link>');
   const origin = 'https://soirely.example';
   const query = '?utm_source=meta&fbclid=x&gclid=z&utm_campaign=launch&unlisted=y';
 
@@ -61,6 +62,28 @@ describe('the web access log', () => {
     expect(conf).toMatch(/access_log \S+ soirely;/);
   });
 
+  it('masks the request target whenever nginx selects the guest invitation location', () => {
+    const guestLocation = conf.slice(conf.indexOf('location ~* ^/i/'), guestCardStart);
+    expect(guestLocation).toMatch(/^location ~\* \^\/i\/ \{/);
+    expect(guestLocation).toMatch(/access_log \S+ soirely_guest;/);
+    expect(guestLocation).toContain('set $soirely_referrer_policy no-referrer;');
+    expect(guestLocation).toContain('set $soirely_robots "noindex, nofollow";');
+    expect(guestLocation).toContain('try_files /index.html =404;');
+    expect(conf).toMatch(
+      /log_format soirely_guest [^\n]*"\$request_method \/i\/- \$server_protocol"[^;]*\$status[^;]*"\$soirely_logged_referer"[^;]*;/,
+    );
+  });
+
+  it('applies guest privacy headers in the nested link-card location', () => {
+    expect(guestCardStart).toBeGreaterThanOrEqual(0);
+    const guestCardEnd = conf.indexOf('\n        }', guestCardStart);
+    expect(guestCardEnd).toBeGreaterThan(guestCardStart);
+    const guestCardLocation = conf.slice(guestCardStart, guestCardEnd);
+
+    expect(guestCardLocation).toContain('set $soirely_referrer_policy no-referrer;');
+    expect(guestCardLocation).toContain('set $soirely_robots "noindex, nofollow";');
+  });
+
   it.each([
     '/',
     '/pricing',
@@ -68,24 +91,57 @@ describe('the web access log', () => {
     '/sign-in',
     '/pricing/',
     '/Pricing',
-    '/REGISTER/',
-    '/Sign-In/',
-  ])('drops the entire query from %s as a request target and as a referrer', (path) => {
+    '/%70ricing',
+    '//pricing',
+    '/index.html',
+    '/about',
+    '/assets/site.js',
+    '/unknown',
+    '/_front-card',
+  ])('drops the entire query from the request target %s', (path) => {
     const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
-    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
-
     expect(loggedUri(path + query)).toBe(path);
-    expect(loggedReferer(origin + path + query)).toBe(origin + path);
   });
 
-  it('preserves a bare path and continues masking invitation tokens', () => {
+  it.each([`${origin}/pricing`, `${origin}/about`, 'http://external.example:8080/docs'])(
+    'keeps the referrer URL %s without its query',
+    (referer) => {
+      const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+      expect(loggedReferer(`${referer}?ref_test=example&next=/i/query-only`)).toBe(referer);
+    },
+  );
+
+  it('logs a bare path and an empty query the same way', () => {
     const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
     const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
 
     expect(loggedUri('/pricing')).toBe('/pricing');
+    expect(loggedUri('/pricing?')).toBe('/pricing');
     expect(loggedReferer(origin + '/pricing')).toBe(origin + '/pricing');
-    expect(loggedUri('/i/sample-token')).toBe('/i/-');
-    expect(loggedReferer(origin + '/i/sample-token')).toBe('-');
+    expect(loggedReferer(origin + '/pricing?')).toBe(origin + '/pricing');
+  });
+
+  it.each([
+    '/i/sample-token/messages',
+    '/i/whatsapp/sample-token',
+    '/i/whatsapp/reminder/sample-token',
+    '/%69/sample-token',
+    '/I/sample-token',
+    '/i%2Fsample-token',
+  ])('masks guest referrers at %s', (path) => {
+    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+
+    expect(loggedReferer(origin + path)).toBe('-');
+    expect(loggedReferer(origin + path + query)).toBe('-');
+  });
+
+  it.each(['', query])('masks invitation tokens with query suffix %j', (suffix) => {
+    const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
+    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+    const invitation = `/i/sample-token${suffix}`;
+
+    expect(loggedUri(invitation)).toBe('/i/-');
+    expect(loggedReferer(origin + invitation)).toBe('-');
   });
 });
 
