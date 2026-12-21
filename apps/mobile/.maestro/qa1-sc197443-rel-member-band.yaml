@@ -1,0 +1,33 @@
+# sc-197443 (qa1): release build, signed in. Settings > Members > MID in ORIENT; the API paused during the Remove leads check, the band comes; dismiss the failed Ask with the band up. Leaves the API paused, or stopped if the pause alone did not bring the Ask, and the band showing. Vars: HELPER_URL, MID, ORIENT.
+appId: com.soirely.app
+---
+- setOrientation: ${ORIENT}
+- openLink: soirely://settings/members
+- runFlow:
+    when: { visible: 'Open in .*Soirely.*' }
+    commands:
+      - tapOn: 'Open'
+- extendedWaitUntil: { visible: { id: 'members.row.${MID}' }, timeout: 30000 }
+- tapOn: { id: 'members.row.${MID}' }
+- extendedWaitUntil: { visible: { id: 'members.remove' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: a-member
+- runScript:
+    file: batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'members.remove' }
+- extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000, optional: true }
+- runFlow:
+    when: { notVisible: { id: 'members.remove.keep' } }
+    commands:
+      - runScript:
+          file: batch/helper.js
+          env:
+            ASK: /api?to=stopped
+      - extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000 }
+- takeScreenshot: b-ask-band
+- tapOn: { id: 'members.remove.keep' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: c-band

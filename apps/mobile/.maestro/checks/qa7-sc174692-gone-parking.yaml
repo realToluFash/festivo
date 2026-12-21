@@ -1,0 +1,32 @@
+# sc-174692: the no-channel message, whose every recipient has left, in the app: the Messages list, its conversation's receipt, and Who it reached. ${EV} is the event, ${MSG2} the message, ${ORIENT} the orientation, ${METRO_URL} the bundler.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG2}'
+    timeout: 30000
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn:
+    id: 'messages.row.${MSG2}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: thread
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: who
