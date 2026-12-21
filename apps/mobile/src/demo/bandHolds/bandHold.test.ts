@@ -5,6 +5,7 @@ import {
   NO_CONNECTION_MS,
   RELOAD_MS,
   REACHED,
+  anchorsUnderBand,
   answers,
   callTakes,
   guardWords,
@@ -148,5 +149,15 @@ describe('the tap count in the dock (sc-197443)', () => {
     expect(guardWords({ at: band, held: 2, open: true })).toBe(
       'Where the band was: open again, 2 taps ignored',
     );
+  });
+});
+
+describe('the hold on an Android phone (#200412)', () => {
+  it('anchors the opted pages on an Android phone only, as the product does', () => {
+    expect(anchorsUnderBand('android', 'phone', true)).toBe(true);
+    expect(anchorsUnderBand('android', 'phone', false)).toBe(false);
+    expect(anchorsUnderBand('ios', 'phone', true)).toBe(false);
+    expect(anchorsUnderBand('android', 'portrait', true)).toBe(false);
+    expect(anchorsUnderBand('android', 'landscape', true)).toBe(false);
   });
 });

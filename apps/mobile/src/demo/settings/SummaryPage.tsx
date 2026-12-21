@@ -1,7 +1,8 @@
-import { type ReactNode, type RefObject, useRef } from 'react';
+import { type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -23,8 +24,13 @@ import {
   BandSlot,
   BandTopControls,
   HoldsTopControls,
+  OfflineAnchoredRows,
+  OfflineBandOverlay,
   useBandHold,
+  useOfflineRowsAnchor,
+  useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
+import { anchorsUnderBand } from '../bandHolds/bandHold.ts';
 import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
 
 /** A section page in B, summary first: back and the bell on top, the title, then the card and the lists. Back draws no larger than the title (sc-67471). */
@@ -36,6 +42,7 @@ export function SummaryPage({
   onScroll,
   toast,
   band,
+  anchorsBand = false,
   children,
 }: {
   title?: string;
@@ -46,6 +53,8 @@ export function SummaryPage({
   toast?: PageToastProps | null | undefined;
   /** The offline band, under the top and across the page, as the product's AppFrame places it. */
   band?: ReactNode;
+  /** Holds the page under the band as the product's page does on an Android phone (sc-188919). */
+  anchorsBand?: boolean;
   children: ReactNode;
 }) {
   const shell = useShell();
@@ -64,6 +73,12 @@ export function SummaryPage({
   const phone = shell.layout === 'phone';
   const landscape = shell.layout === 'landscape';
   const hold = useBandHold(scroll, false, banded);
+  const anchored = reach != null && anchorsUnderBand(Platform.OS, shell.layout, anchorsBand);
+  const scrollInset = useOfflineScrollInset(anchored && banded);
+  const inset = scrollInset.inset;
+  const [controlsEnd, setControlsEnd] = useState<number | null>(null);
+  const anchor = useOfflineRowsAnchor(anchored ? inset : 0, controlsEnd);
+  const anchoredControls = useMemo(() => ({ scroll, setControlsEnd, inset }), [scroll, inset]);
   // Unbanded on a phone, the top inset under the status strip is padding, not page.
   const underStrip = phone && !banded ? insets.top : 0;
   const slot =
@@ -97,56 +112,95 @@ export function SummaryPage({
     );
 
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
+  const phonePadding = {
+    paddingHorizontal: tokens.spaceXxl,
+    paddingBottom: foot + bar + tokens.space6xl * 2,
+  };
+  const page = (topInset: number, controls: typeof hold.topControls | null) => (
+    <>
+      <HoldsTopControls value={controls}>
+        <BandTopControls style={styles.top} topInset={topInset}>
+          {backTo != null && (
+            <TitleCap.Provider value={cap}>
+              <Back {...backTo} />
+            </TitleCap.Provider>
+          )}
+          {phone && backTo == null && <OrgPill />}
+          <View style={styles.grow} />
+          {phone && <Bell tell={shell.tell} />}
+        </BandTopControls>
+      </HoldsTopControls>
+      {title == null ? (
+        <View style={styles.untitled} />
+      ) : (
+        <PageTitle text={title} size={PAGE_TITLE} look={pageTitle} onDrawn={onDrawn} />
+      )}
+      <TitleCap.Provider value={cap}>
+        <View style={styles.blocks}>{children}</View>
+      </TitleCap.Provider>
+    </>
+  );
+  // The product's Android phone page: the band lies over it, a spacer as tall as the band leads it, and the scroll view keeps the rows where they were.
+  const anchoredScroll = (
+    <View style={styles.grow}>
+      <ScrollView
+        ref={scroll}
+        onScroll={(event) => {
+          anchor.onScroll(event);
+          onScroll?.(event);
+        }}
+        onScrollBeginDrag={anchor.onScrollBeginDrag}
+        onContentSizeChange={anchor.onContentSizeChange}
+        maintainVisibleContentPosition={anchor.maintainVisibleContentPosition}
+        scrollEventThrottle={16}
+        style={styles.grow}
+        contentContainerStyle={anchor.minHeight != null && { minHeight: anchor.minHeight }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View collapsable={false} style={{ height: inset }} />
+        <OfflineAnchoredRows inset={inset} onLayout={anchor.onRowsLayout}>
+          <View style={[phonePadding, { paddingTop: tokens.spaceXxs }]}>
+            {page(0, anchoredControls)}
+          </View>
+        </OfflineAnchoredRows>
+      </ScrollView>
+      <OfflineBandOverlay {...scrollInset}>{band ?? <ReachBand />}</OfflineBandOverlay>
+    </View>
+  );
 
   return (
     <View style={styles.page}>
       {!phone && <PortraitTop />}
-      {phone && banded && <View style={{ height: insets.top }} />}
-      {slot}
-      <ScrollView
-        ref={scroll}
-        onLayout={reach == null ? undefined : hold.onViewport}
-        onScroll={scrolled}
-        scrollEventThrottle={64}
-        style={styles.grow}
-        contentContainerStyle={[
-          phone
-            ? {
-                paddingTop: (banded ? 0 : insets.top) + tokens.spaceXxs,
-                paddingHorizontal: tokens.spaceXxl,
-                paddingBottom: foot + bar + tokens.space6xl * 2,
-              }
-            : {
-                paddingTop: tokens.spaceXl,
-                paddingHorizontal: tokens.space5xl,
-                paddingBottom: insets.bottom + tokens.space6xl * 2,
-              },
-          viewportFloor,
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <HoldsTopControls value={reach == null ? null : hold.topControls}>
-          <BandTopControls style={styles.top} topInset={underStrip}>
-            {backTo != null && (
-              <TitleCap.Provider value={cap}>
-                <Back {...backTo} />
-              </TitleCap.Provider>
-            )}
-            {phone && backTo == null && <OrgPill />}
-            <View style={styles.grow} />
-            {phone && <Bell tell={shell.tell} />}
-          </BandTopControls>
-        </HoldsTopControls>
-        {title == null ? (
-          <View style={styles.untitled} />
-        ) : (
-          <PageTitle text={title} size={PAGE_TITLE} look={pageTitle} onDrawn={onDrawn} />
-        )}
-        <TitleCap.Provider value={cap}>
-          <View style={styles.blocks}>{children}</View>
-        </TitleCap.Provider>
-      </ScrollView>
+      {phone && (banded || anchored) && <View style={{ height: insets.top }} />}
+      {anchored ? (
+        anchoredScroll
+      ) : (
+        <>
+          {slot}
+          <ScrollView
+            ref={scroll}
+            onLayout={reach == null ? undefined : hold.onViewport}
+            onScroll={scrolled}
+            scrollEventThrottle={64}
+            style={styles.grow}
+            contentContainerStyle={[
+              phone
+                ? { ...phonePadding, paddingTop: (banded ? 0 : insets.top) + tokens.spaceXxs }
+                : {
+                    paddingTop: tokens.spaceXl,
+                    paddingHorizontal: tokens.space5xl,
+                    paddingBottom: insets.bottom + tokens.space6xl * 2,
+                  },
+              viewportFloor,
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {page(underStrip, reach == null ? null : hold.topControls)}
+          </ScrollView>
+        </>
+      )}
       {phone && (
         <>
           <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />

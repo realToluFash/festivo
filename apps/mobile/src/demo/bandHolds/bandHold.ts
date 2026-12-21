@@ -100,3 +100,8 @@ export function guardWords(guard: ClearedGuard): string {
     ? `Where the band was: open again, ${taps} ignored`
     : `Where the band was: ${taps} ignored`;
 }
+
+/** As the product's Settings › Organisation and a member's page do on an Android phone, upright or on its side: the band lies over the page and the scroll view keeps the rows in place (sc-188919, #200412). */
+export function anchorsUnderBand(os: string, layout: string, opted: boolean): boolean {
+  return opted && os === 'android' && layout === 'phone';
+}
