@@ -1,4 +1,4 @@
-# sc-199213 (qa1): in EV's Messages list, write a new message to the list composer's audience, Send, then send it from the check; shots of the conversation in its ten-second countdown and once sent, for the collapsed follow-up chip. TAG names the case.
+# sc-199213 (qa1), phone only: the iPad split view draws no conversation Back, so run qa1-sc199213-follow-ipad.yaml there. In EV's Messages list, write a new message to the list composer's audience, Send, then send it from the check; shots of the conversation in its ten-second countdown and once sent, for the collapsed follow-up chip. TAG names the case.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
@@ -52,6 +52,10 @@ appId: host.exp.Exponent
       id: messages.countdown
     timeout: 30000
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 20000
 - assertVisible:
     id: messages.conversation.back
 - takeScreenshot: cd-${TAG}-sent
