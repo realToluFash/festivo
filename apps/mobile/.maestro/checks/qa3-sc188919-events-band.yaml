@@ -1,4 +1,4 @@
-# sc-188919 (qa3): Events scrolled partway, Soirely gone (API and hub), the band and Search needs a connection come; Soirely back, Try again if needed, both clear. Compare c-cleared with b-band-rescrolled (taken after the scroll back), not a-before. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, ROW (a title regex).
+# sc-188919 (qa4, from qa3's events-band; centres Drafts so the tap lands in landscape): Events scrolled partway, Soirely gone (API and hub), the band and Search needs a connection come; Soirely back, Try again if needed, both clear. Compare c-cleared with b-band-rescrolled (taken after the scroll back), not a-before. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, ROW (a title regex).
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -11,8 +11,15 @@ onFlowComplete:
 - openLink: ${METRO_URL}/--/events
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }
-- scrollUntilVisible: { element: { id: 'events.tab.drafts' }, direction: DOWN, timeout: 20000 }
+- scrollUntilVisible:
+    { element: { id: 'events.tab.drafts' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
 - tapOn: { id: 'events.tab.drafts' }
+- extendedWaitUntil: { visible: { text: '${ROW}' }, timeout: 10000, optional: true }
+- runFlow:
+    when: { notVisible: { text: '${ROW}' } }
+    commands:
+      - tapOn: { id: 'events.tab.drafts' }
 - scrollUntilVisible:
     { element: { text: '${ROW}' }, direction: DOWN, centerElement: true, timeout: 20000 }
 - waitForAnimationToEnd
