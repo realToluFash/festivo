@@ -3,7 +3,13 @@ import { __freshConnection, connection } from '@soirely/domain';
 import { act, createElement, type ReactNode, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Platform, type ScrollViewInstance } from 'react-native';
+import { jsx } from 'react/jsx-runtime';
+import {
+  Platform,
+  type ScrollViewInstance,
+  type ScrollViewProps,
+  type ViewStyle,
+} from 'react-native';
 import { expect, it, vi } from 'vitest';
 
 import { type Stale, useOffline } from '../offline.ts';
@@ -16,6 +22,7 @@ import {
   useOfflineRowsAnchor,
   useOfflineScrollInset,
 } from './OfflineScrollHold.tsx';
+import { Screen } from './Screen.tsx';
 
 const nativeRecovery = vi.hoisted(() => ({ available: false }));
 
@@ -37,25 +44,48 @@ const layout = vi.hoisted(() => ({
   inset: undefined as ((height: number) => void) | undefined,
 }));
 
+const renderScrollView = vi.hoisted(() =>
+  vi.fn(({ children }: ScrollViewProps) =>
+    createElement('div', { 'data-testid': 'screen-scroll' }, children),
+  ),
+);
+
 vi.mock('react-native', () => ({
+  AccessibilityInfo: {
+    addEventListener: () => ({ remove: () => undefined }),
+    isReduceMotionEnabled: async () => false,
+  },
   AppState: { addEventListener: () => ({ remove: () => undefined }) },
+  codegenNativeCommands: () => ({}),
+  Dimensions: { get: () => ({ height: 600 }) },
+  Keyboard: {
+    addListener: () => ({ remove: () => undefined }),
+    isVisible: () => false,
+  },
   PixelRatio: { get: () => 3 },
   Platform: { OS: 'ios' },
   Pressable: ({ children }: { children: ReactNode }) => createElement('button', null, children),
+  ScrollView: renderScrollView,
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({
     children,
     onLayout,
+    style,
     testID,
   }: {
     children: ReactNode;
     onLayout?: typeof layout.band;
+    style?: ViewStyle;
     testID?: string;
   }) => {
     if (onLayout != null) layout.band = onLayout;
-    return createElement('div', { 'data-testid': testID }, children);
+    const height = typeof style?.height === 'number' ? style.height : undefined;
+    return createElement('div', { 'data-testid': testID, style: { height } }, children);
   },
   useWindowDimensions: () => ({ fontScale: 1 }),
+}));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 vi.mock('../signedIn.ts', () => ({ rereadOrganisations: vi.fn() }));
 vi.mock('react-i18next', () => ({
@@ -68,7 +98,7 @@ vi.mock('../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'phone' }) 
 vi.mock('./Field.tsx', () => ({}));
 vi.mock('./MomentPick.tsx', () => ({}));
 vi.mock('./Summary.tsx', () => ({}));
-vi.mock('./screenReaderFocus.ts', () => ({}));
+vi.mock('./screenReaderFocus.ts', () => ({ useScreenReader: () => false }));
 vi.mock('./ReadOut.tsx', () => ({ readOut: () => undefined }));
 vi.mock('./Text.tsx', () => ({ Text: ({ children }: { children: ReactNode }) => children }));
 vi.mock('./Title.tsx', () => ({
@@ -230,7 +260,54 @@ it.each([
   }
 });
 
-it('leaves Android Events recovery to the native view when available', async () => {
+it('puts the measured band spacer before the anchored Screen content', async () => {
+  const previousOS = Platform.OS;
+  Platform.OS = 'android';
+  nativeRecovery.available = true;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const render = (inset: number) =>
+    act(() =>
+      root.render(
+        createElement(
+          OfflineBandMeasure.Provider,
+          { value: { expected: inset > 0, drawn: inset > 0, inset } },
+          jsx(Screen, { holdOfflineScroll: true, children: 'Leave' }),
+        ),
+      ),
+    );
+  const scrollProps = () => renderScrollView.mock.lastCall![0];
+
+  try {
+    await render(0);
+    await act(() => {
+      scrollProps().onScroll?.({
+        nativeEvent: {
+          contentOffset: { x: 0, y: 230 },
+          contentSize: { width: 402, height: 1337 },
+          layoutMeasurement: { width: 402, height: 600 },
+        },
+      } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
+    });
+    expect(scrollProps().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+
+    await render(83);
+    expect(scrollProps().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    const children = host.querySelector('[data-testid="screen-scroll"]')?.children;
+    expect(children).toHaveLength(2);
+    expect(children?.[0]).toHaveProperty('style.height', '83px');
+    expect(children?.[1]?.textContent).toBe('Leave');
+  } finally {
+    await act(() => root.unmount());
+    renderScrollView.mockClear();
+    nativeRecovery.available = false;
+    Platform.OS = previousOS;
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([undefined, 80])('uses native Android anchoring (%s)', async (controlsEnd) => {
   const previousOS = Platform.OS;
   Platform.OS = 'android';
   nativeRecovery.available = true;
@@ -239,7 +316,7 @@ it('leaves Android Events recovery to the native view when available', async () 
   const capture = vi.fn<(anchor: ReturnType<typeof useOfflineRowsAnchor>) => void>();
 
   function Rows({ inset }: { inset: number }) {
-    const anchor = useOfflineRowsAnchor(inset);
+    const anchor = useOfflineRowsAnchor(inset, controlsEnd);
     useEffect(() => capture(anchor), [anchor]);
     return null;
   }
@@ -247,12 +324,11 @@ it('leaves Android Events recovery to the native view when available', async () 
   const anchor = () => capture.mock.lastCall![0];
   const render = (inset: number) => act(() => root.render(createElement(Rows, { inset })));
 
-  try {
-    await render(220);
-    await act(() => {
+  const scroll = (y: number) =>
+    act(() => {
       const event = {
         nativeEvent: {
-          contentOffset: { x: 0, y: 450 },
+          contentOffset: { x: 0, y },
           contentSize: { width: 402, height: 1337 },
           layoutMeasurement: { width: 402, height: 600 },
         },
@@ -260,6 +336,29 @@ it('leaves Android Events recovery to the native view when available', async () 
       anchor().onContentSizeChange(402, 1337);
       anchor().onScroll(event as Parameters<ReturnType<typeof anchor>['onScroll']>[0]);
     });
+
+  try {
+    await render(0);
+    await scroll(40);
+    expect(anchor().maintainVisibleContentPosition).toEqual(
+      controlsEnd == null ? { minIndexForVisible: 1 } : undefined,
+    );
+    await render(220);
+    expect(anchor().maintainVisibleContentPosition).toEqual(
+      controlsEnd == null ? { minIndexForVisible: 1 } : undefined,
+    );
+    if (controlsEnd != null) {
+      await scroll(controlsEnd + 220 - 1);
+      expect(anchor().maintainVisibleContentPosition).toBeUndefined();
+      await scroll(controlsEnd + 220);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    }
+    await render(0);
+    await scroll(230);
+    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    await render(220);
+    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    await scroll(450);
     expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
     expect(anchor().minHeight).toBeUndefined();
     expect(anchor().onRowsLayout).toBeUndefined();
