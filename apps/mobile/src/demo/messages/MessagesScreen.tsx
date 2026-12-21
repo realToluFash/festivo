@@ -695,7 +695,7 @@ export function MessagesScreen({
     onCancelCountdown: () => dispatch({ type: 'cancelCountdown' }),
     onChangeIt: () => {
       dispatch({ type: 'changeIt' });
-      setTimeout(() => moveScreenReaderFocus(refs.current.send ?? null), 350);
+      setTimeout(() => focusChecked(bodyRef), 350);
     },
     onSend: () => {
       if (draft == null) return;
@@ -704,12 +704,15 @@ export function MessagesScreen({
         return;
       }
       if (matchesNobody(draft)) {
+        Keyboard.dismiss();
         dispatch({ type: 'send' });
         toHeadRef.current?.();
         readOut(W.nobodyMatches);
         moveScreenReaderFocus(refs.current.to ?? null);
         return;
       }
+      // sc-199878: the check, or the refusal that keeps the draft, opens with the keys down.
+      Keyboard.dismiss();
       const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
       if (toRefused != null) {
         dispatch({ type: 'send' });
@@ -724,7 +727,7 @@ export function MessagesScreen({
       if (over[0] != null) {
         refusedRef.current?.();
         const field = over[0] === 'subject' ? subjectRef : bodyRef;
-        setTimeout(() => focusChecked(field), 50);
+        setTimeout(() => moveScreenReaderFocus(field.current), 350);
       }
     },
     onResent: (sent, ticks) => {
