@@ -1185,6 +1185,33 @@ export interface ColumnRows<Item> {
 const ROWS_FIRST = 12;
 const ROWS_WINDOW = 5;
 
+function useOfflinePageAnchor(inset: number | undefined, scroll: ScreenScrollView['ref']) {
+  const [controlsEnd, setControlsEnd] = useState<number | null>(null);
+  const anchor = useOfflineRowsAnchor(inset ?? 0, controlsEnd);
+  const topControls = useMemo(() => ({ scroll, setControlsEnd, inset }), [inset, scroll]);
+
+  return { ...anchor, topControls };
+}
+
+function OfflineAnchoredPage({
+  inset,
+  onLayout,
+  children,
+}: {
+  inset: number;
+  onLayout: ReturnType<typeof useOfflineRowsAnchor>['onRowsLayout'];
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <View collapsable={false} style={{ height: inset }} />
+      <OfflineAnchoredRows inset={inset} onLayout={onLayout}>
+        {children}
+      </OfflineAnchoredRows>
+    </>
+  );
+}
+
 /** A scrolling column inside a Screen that does not scroll, so what it holds can bring itself into view. */
 export function ScrollColumn<Item>({
   children,
@@ -1208,6 +1235,9 @@ export function ScrollColumn<Item>({
   | { rows?: undefined; offlineAnchoredRows: ReactNode }
 )) {
   const holdsBand = holdOfflineScroll && !away;
+  const band = useContext(OfflineBandMeasure);
+  const pageInset =
+    holdsBand && rows == null && offlineAnchoredRows === undefined ? band?.inset : undefined;
   const {
     screenScroll,
     scrollProps,
@@ -1216,12 +1246,16 @@ export function ScrollColumn<Item>({
     contentSized,
     onAboveBand,
     topControls,
-  } = useScreenScrollView(0, holdsBand, holdsBand && rows == null);
+  } = useScreenScrollView(
+    0,
+    holdsBand && pageInset == null,
+    holdsBand && rows == null && pageInset == null,
+  );
   const docked = useContext(Dock)?.docked ?? false;
-  const band = useContext(OfflineBandMeasure);
   const bandInset = band?.inset ?? 0;
   const anchorsRows = offlineAnchoredRows !== undefined;
   const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0);
+  const pageAnchor = useOfflinePageAnchor(pageInset, screenScroll.ref);
   const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
   const restore = () => {
@@ -1242,6 +1276,7 @@ export function ScrollColumn<Item>({
       if (away) return;
       scrollProps.onScroll(event);
       if (anchorsRows) rowAnchor.onScroll(event);
+      if (pageInset != null) pageAnchor.onScroll(event);
       if (left.current != null && Math.abs(event.nativeEvent.contentOffset.y - left.current) < 1) {
         left.current = null;
       }
@@ -1249,6 +1284,7 @@ export function ScrollColumn<Item>({
     onScrollBeginDrag: () => {
       left.current = null;
       if (anchorsRows) rowAnchor.onScrollBeginDrag();
+      if (pageInset != null) pageAnchor.onScrollBeginDrag();
     },
     style,
     refreshControl,
@@ -1258,7 +1294,7 @@ export function ScrollColumn<Item>({
   };
   const tabsGap = underTabs > 0 && <View style={{ height: underTabs }} />;
   const columnTop = (
-    <HoldsTopControls value={topControls}>
+    <HoldsTopControls value={pageInset == null ? topControls : pageAnchor.topControls}>
       <HoldsAbove value={holdOfflineScroll ? onAboveBand : null}>{children}</HoldsAbove>
     </HoldsTopControls>
   );
@@ -1333,18 +1369,42 @@ export function ScrollColumn<Item>({
     );
   }
 
+  const page = (
+    <>
+      <View onLayout={onContentLayout} style={contentContainerStyle}>
+        {columnTop}
+      </View>
+      {tabsGap}
+    </>
+  );
   return (
     <ScreenScroll.Provider value={screenScroll}>
       <ScrollView
         {...shared}
         ref={held}
-        onContentSizeChange={restore}
-        contentContainerStyle={[styles.grow, heldStyle]}
+        onContentSizeChange={(width, height) => {
+          if (pageInset != null) pageAnchor.onContentSizeChange(width, height);
+          restore();
+        }}
+        contentContainerStyle={[
+          styles.grow,
+          heldStyle,
+          pageAnchor.minHeight != null && {
+            minHeight: Math.max(heldStyle?.minHeight ?? 0, pageAnchor.minHeight),
+          },
+        ]}
+        {...(pageInset != null && {
+          maintainVisibleContentPosition: pageAnchor.maintainVisibleContentPosition,
+          scrollEventThrottle: 16,
+        })}
       >
-        <View onLayout={onContentLayout} style={contentContainerStyle}>
-          {columnTop}
-        </View>
-        {tabsGap}
+        {pageInset == null ? (
+          page
+        ) : (
+          <OfflineAnchoredPage inset={pageInset} onLayout={pageAnchor.onRowsLayout}>
+            {page}
+          </OfflineAnchoredPage>
+        )}
       </ScrollView>
     </ScreenScroll.Provider>
   );
@@ -1413,14 +1473,9 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const band = useContext(OfflineBandMeasure);
   const bandInset = holdOfflineScroll ? band?.inset : undefined;
-  const [controlsEnd, setControlsEnd] = useState<number | null>(null);
-  const anchor = useOfflineRowsAnchor(bandInset ?? 0, controlsEnd);
   const { screenScroll, scrollProps, heldStyle, onContentLayout, topControls } =
     useScreenScrollView(0, scroll && holdOfflineScroll && bandInset == null);
-  const anchoredControls = useMemo(
-    () => ({ scroll: screenScroll.ref, setControlsEnd, inset: bandInset }),
-    [bandInset, screenScroll.ref],
-  );
+  const anchor = useOfflinePageAnchor(bandInset, screenScroll.ref);
   const tabs = useUnderTabs();
   // A screen that insets the bottom itself, as a sheet does, ends above the tab bar already.
   const underTabs = edges.includes('bottom') ? 0 : tabs;
@@ -1442,7 +1497,7 @@ export function Screen({
 
   const content = (
     <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
-      <HoldsTopControls value={bandInset == null ? topControls : anchoredControls}>
+      <HoldsTopControls value={bandInset == null ? topControls : anchor.topControls}>
         {children}
       </HoldsTopControls>
     </View>
@@ -1481,13 +1536,10 @@ export function Screen({
           {tabsGap}
         </>
       ) : (
-        <>
-          <View collapsable={false} style={{ height: bandInset }} />
-          <OfflineAnchoredRows inset={bandInset} onLayout={anchor.onRowsLayout}>
-            {content}
-            {tabsGap}
-          </OfflineAnchoredRows>
-        </>
+        <OfflineAnchoredPage inset={bandInset} onLayout={anchor.onRowsLayout}>
+          {content}
+          {tabsGap}
+        </OfflineAnchoredPage>
       )}
     </ScrollView>
   ) : (

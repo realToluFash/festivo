@@ -80,8 +80,11 @@ describe('room for Settings controls below the Offline band (sc-188919)', () => 
   });
 
   it('holds the Members page and measures its FrameTop controls', () => {
-    expect(readFileSync(join(settings, 'members.tsx'), 'utf8')).toMatch(
-      /<ListAndPage\b[^>]*\bholdOfflineScroll="page"/,
+    const members = readFileSync(join(settings, 'members.tsx'), 'utf8');
+
+    expect(members).toMatch(/<ListAndPage\b[^>]*\bholdOfflineScroll="page"/);
+    expect(members).toMatch(
+      /<AppFrame\b[^>]*\banchorOfflineRows=\{Platform\.OS === 'android' && phone && listBehind && page != null\}/,
     );
     expect(readFileSync(join('src', 'components', 'ListAndPage.tsx'), 'utf8')).toMatch(
       /<FrameTop\b[^>]*\bholdTopControls=\{holdsPage && \(kind === 'phone' \|\| backInFrame\)\}\s*\/>/,

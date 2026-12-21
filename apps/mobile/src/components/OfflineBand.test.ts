@@ -24,7 +24,7 @@ import {
   useOfflineRowsAnchor,
   useOfflineScrollInset,
 } from './OfflineScrollHold.tsx';
-import { Screen } from './Screen.tsx';
+import { Screen, ScrollColumn } from './Screen.tsx';
 
 const nativeRecovery = vi.hoisted(() => ({ available: false }));
 const safeArea = vi.hoisted(() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
@@ -314,52 +314,67 @@ it.each([
   }
 });
 
-it('puts the measured band spacer before the anchored Screen content', async () => {
-  const previousOS = Platform.OS;
-  Platform.OS = 'android';
-  nativeRecovery.available = true;
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  const host = document.createElement('div');
-  const root = createRoot(host);
-  const render = (inset: number) =>
-    act(() =>
-      root.render(
-        createElement(
-          OfflineBandMeasure.Provider,
-          { value: { expected: inset > 0, drawn: inset > 0, inset } },
-          jsx(Screen, { holdOfflineScroll: true, children: 'Leave' }),
+it.each([
+  ['Organisation', Screen, 'Leave', 230],
+  ['scrolled member page', ScrollColumn, 'Remove', 230],
+  ['short member page', ScrollColumn, 'Remove', 0],
+] as const)(
+  'puts the measured band spacer before the %s content',
+  async (_, Page, label, offset) => {
+    const previousOS = Platform.OS;
+    Platform.OS = 'android';
+    nativeRecovery.available = true;
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const render = (inset: number) =>
+      act(() =>
+        root.render(
+          createElement(
+            OfflineBandMeasure.Provider,
+            { value: { expected: inset > 0, drawn: inset > 0, inset } },
+            jsx(Page, { holdOfflineScroll: true, children: label }),
+          ),
         ),
-      ),
-    );
-  const scrollProps = () => renderScrollView.mock.lastCall![0];
+      );
+    const scrollProps = () => renderScrollView.mock.lastCall![0];
+    const nativeAnchor = offset > 0 ? { minIndexForVisible: 1 } : undefined;
 
-  try {
-    await render(0);
-    await act(() => {
-      scrollProps().onScroll?.({
-        nativeEvent: {
-          contentOffset: { x: 0, y: 230 },
-          contentSize: { width: 402, height: 1337 },
-          layoutMeasurement: { width: 402, height: 600 },
-        },
-      } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
-    });
-    expect(scrollProps().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    try {
+      await render(0);
+      const content = host.querySelector('[data-testid="screen-scroll"]')?.children[1];
+      await act(() => {
+        scrollProps().onScroll?.({
+          nativeEvent: {
+            contentOffset: { x: 0, y: offset },
+            contentSize: { width: 402, height: 1337 },
+            layoutMeasurement: { width: 402, height: 600 },
+          },
+        } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
+      });
+      expect(scrollProps().maintainVisibleContentPosition).toEqual(nativeAnchor);
 
-    await render(83);
-    expect(scrollProps().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
-    const children = host.querySelector('[data-testid="screen-scroll"]')?.children;
-    expect(children).toHaveLength(2);
-    expect(children?.[0]).toHaveProperty('style.height', '83px');
-    expect(children?.[1]?.textContent).toBe('Leave');
-  } finally {
-    await act(() => root.unmount());
-    renderScrollView.mockClear();
-    nativeRecovery.available = false;
-    Platform.OS = previousOS;
-    vi.unstubAllGlobals();
-  }
-});
+      await render(83);
+      expect(scrollProps().maintainVisibleContentPosition).toEqual(nativeAnchor);
+      const children = host.querySelector('[data-testid="screen-scroll"]')?.children;
+      expect(children).toHaveLength(2);
+      expect(children?.[0]).toHaveProperty('style.height', '83px');
+      expect(children?.[1]).toBe(content);
+      expect(children?.[1]?.textContent).toBe(label);
+
+      await render(0);
+      const recovered = host.querySelector('[data-testid="screen-scroll"]')?.children;
+      expect(recovered?.[0]).toHaveProperty('style.height', '0px');
+      expect(recovered?.[1]).toBe(content);
+    } finally {
+      await act(() => root.unmount());
+      renderScrollView.mockClear();
+      nativeRecovery.available = false;
+      Platform.OS = previousOS;
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it.each([undefined, 80])('uses native Android anchoring (%s)', async (controlsEnd) => {
   const previousOS = Platform.OS;
