@@ -1,4 +1,4 @@
-# sc-188919 (qa4): Settings > Organisation as a member, scrolled only a little so the top controls are partly visible and Leave is visible. The API paused mid leads check, the band comes; dismiss the failed Ask, the API back, Try again if needed, the band clears. Vars: METRO_URL, HELPER_URL, ORIENT. It swipes from 60% to 57% of the screen's height.
+# sc-188919 (qa4): Settings > Organisation as a member, scrolled only a little so the top controls are partly visible and Leave is visible. The API paused mid leads check, the band comes; dismiss the failed Ask, the API back, Try again if needed, the band clears. Vars: METRO_URL, HELPER_URL, ORIENT. It swipes from 60% to 57% of the screen's height, so Leave must already be on screen before any scroll: a portrait check, and on an ORIENT where Leave sits below the fold it fails at the first wait.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -10,8 +10,7 @@ onFlowComplete:
 - waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/settings/organisation
 - waitForAnimationToEnd
-- extendedWaitUntil:
-    { visible: { id: 'organisation.ownership.leave' }, timeout: 30000, optional: true }
+- extendedWaitUntil: { visible: { id: 'organisation.ownership.leave' }, timeout: 30000 }
 - takeScreenshot: qa4org-top
 - swipe:
     start: 50%, 60%
@@ -50,4 +49,5 @@ onFlowComplete:
       - tapOn: { id: 'offline.retry', optional: true }
 - extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
 - waitForAnimationToEnd
+- assertVisible: { id: 'organisation.ownership.leave' }
 - takeScreenshot: qa4org-cleared
