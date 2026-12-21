@@ -1,6 +1,6 @@
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { ComponentType } from 'react';
-import type { ViewProps } from 'react-native';
+import { Platform, type ViewProps } from 'react-native';
 
 interface GuardProps extends ViewProps {
   durationMillis: number;
@@ -8,7 +8,12 @@ interface GuardProps extends ViewProps {
   onTouchHeld?: (() => void) | undefined;
 }
 
+const guard = requireOptionalNativeModule<{ hasRowsRecoveryView?: boolean }>('OfflineBandGuard');
+
 export const OfflineBandGuardView: ComponentType<GuardProps> | null =
-  requireOptionalNativeModule('OfflineBandGuard') == null
-    ? null
-    : requireNativeView('OfflineBandGuard');
+  guard == null ? null : requireNativeView('OfflineBandGuard');
+
+export const OfflineRowsRecoveryView: ComponentType<ViewProps & { offline: boolean }> | null =
+  Platform.OS === 'android' && guard?.hasRowsRecoveryView === true
+    ? requireNativeView('OfflineBandGuard', 'OfflineRowsRecoveryView')
+    : null;

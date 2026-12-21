@@ -57,6 +57,7 @@ class OfflineBandGuardView(context: Context, appContext: AppContext) :
 class OfflineBandGuardModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("OfflineBandGuard")
+    Constant("hasRowsRecoveryView") { true }
     View(OfflineBandGuardView::class) {
       Events("onTouchHeld")
       Prop("durationMillis") { view: OfflineBandGuardView, durationMillis: Int ->
@@ -64,6 +65,11 @@ class OfflineBandGuardModule : Module() {
       }
       Prop("countTaps") { view: OfflineBandGuardView, countTaps: Boolean ->
         view.countTaps = countTaps
+      }
+    }
+    View(OfflineRowsRecoveryView::class) {
+      Prop("offline") { view: OfflineRowsRecoveryView, offline: Boolean ->
+        view.offline = offline
       }
     }
   }
