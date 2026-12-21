@@ -403,10 +403,6 @@ services:
 
     App\Domain\Messaging\Interfaces\NotificationPreferencesInterface: '@App\Domain\Messaging\StoredNotificationPreferences'
 
-when@prod:
-    parameters:
-        env(ENTERPRISE_OFFER_LAST_START): '2027-05-16'
-
 when@dev:
     parameters:
         env(SSO_SANDBOX_ORIGINS): ''
