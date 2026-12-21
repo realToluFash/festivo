@@ -1,0 +1,17 @@
+# sc-46032: in no organisation, Create an organisation; the new organisation's Today shows Now working in ‹name›. under Today's cover, clear of the status bar.
+appId: host.exp.Exponent
+---
+- runFlow: sc46032-create-from-none-ready.yaml
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk'
+    timeout: 15000
+- extendedWaitUntil:
+    visible: '{{t:switcher.switched}}'
+    timeout: 20000
+- assertVisible: '.*Gamma.*'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: landed

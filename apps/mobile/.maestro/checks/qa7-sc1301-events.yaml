@@ -1,0 +1,9 @@
+# sc-1301: the signed-in account's Events, to start from a screen that downloads no guest list.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil:
+    visible: 'QA Door Night'
+    timeout: 30000
+- takeScreenshot: events

@@ -1,0 +1,14 @@
+# sc-59426: the waiter's Next on ${EVENT_ID} with the asks, the first opened: each guest's place line and choices. Read only. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.next' }
+- extendedWaitUntil: { visible: { id: 'next\.ask\..*' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: next-${L}-askNext-product
+- tapOn: { id: 'next\.ask\..*' }
+- extendedWaitUntil: { visible: { id: 'next\.askOpen\..*' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: next-${L}-askOpen-product
