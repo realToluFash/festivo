@@ -44,8 +44,13 @@ export function seatInDetails(permissions: readonly string[]): boolean {
   return permissions.includes('seating.read');
 }
 
-/** Back from any area returns to the page on Overview, however many were chosen on the way; from Overview it leaves the event. */
-export function areaBack(area: EventPlace): 'overview' | 'leave' {
+export function areaBack(
+  area: EventPlace,
+  opensGuestOnPhone?: string,
+  inEvent = true,
+): 'overview' | 'leave' | 'search' {
+  if (opensGuestOnPhone != null && (area !== 'staff' || !inEvent)) return 'search';
+
   return area === 'overview' ? 'leave' : 'overview';
 }
 

@@ -96,6 +96,18 @@ describe("an event's page top", () => {
       frameBack: 'area',
     });
   });
+
+  it('keeps the phone Staff controls in the frame and the title in the scroll', () => {
+    for (const status of ['loading', 'loaded', 'failed'] as const)
+      expect(eventTop('phone', 'staff', status)).toEqual({
+        inEvent: true,
+        cardNamed: false,
+        areaTitled: true,
+        frameBack: 'area',
+      });
+    expect(eventTop('tabletPortrait', 'staff', 'loaded').areaTitled).toBe(true);
+    expect(eventTop('tabletLandscape', 'staff', 'loaded').areaTitled).toBe(false);
+  });
 });
 
 describe("a missing event's Back to Events", () => {

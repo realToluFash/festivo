@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { STAFF_TOP_BOARDS, staffTopStart } from './staffTop.ts';
 
 const route = readFileSync(join(import.meta.dirname, 'Route.tsx'), 'utf8');
+const components = join(import.meta.dirname, '..', '..', 'components');
+const screen = readFileSync(join(components, 'EventScreen.tsx'), 'utf8');
 
 describe('the phone Staff top (sc-198028)', () => {
   it('heads Staff with Assistant closed and ‹ Overview, asked in Staff', () => {
@@ -39,6 +41,24 @@ describe('the phone Staff top (sc-198028)', () => {
     expect(route).toMatch(
       /staffTop == null \? page : <AssistantProvider start=\{staffTop\}>\{page\}<\/AssistantProvider>/u,
     );
+  });
+
+  it('draws the scrolling phone Staff title at the same frame size in the app and demo', () => {
+    const title = readFileSync(join(components, 'PhoneAreaTitle.tsx'), 'utf8');
+    const frame = readFileSync(join(import.meta.dirname, 'EventFrame.tsx'), 'utf8');
+
+    expect(screen).toMatch(
+      /<Screen\b[^>]*styles\.phoneStaff[^>]*>[\s\S]*?\{phoneStaffTitle \? \(\s*<PhoneAreaTitle label=\{t\('eventNav\.staff'\)\} ref=\{title\}/u,
+    );
+    expect(frame).toMatch(/area === 'staff'\) return <PhoneAreaTitle label=\{frameWord\(area\)\}/u);
+    expect(title).toMatch(/size=\{frameTitleSize\(false, Math\.min\(width, height\)\)\}/u);
+  });
+
+  it('uses the phone guest opened from Search when choosing the area Back action and label', () => {
+    expect(screen).toContain('areaBack(area, phone ? opensGuest : undefined, top.inEvent)');
+    expect(screen).toContain("backPlace === 'overview' ? () => chooseArea('overview') : leave");
+    expect(screen).toContain("const fromSearch = backPlace === 'search'");
+    expect(screen).toContain("fromSearch ? t('todayScreen.search') : t('eventNav.overview')");
   });
 
   it('links the populated roster at both control layouts, then empty and failed', () => {

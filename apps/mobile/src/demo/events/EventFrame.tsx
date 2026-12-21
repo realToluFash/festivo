@@ -57,6 +57,7 @@ import { SecondaryButton } from '../../components/Buttons.tsx';
 import { RUN_EVENT, RW as RUN_WORDS } from '../runView/runViewModel.ts';
 import { NW, nightWayIn } from '../night/nightModel.ts';
 import { useShell } from '../../components/settingsShell.ts';
+import { PhoneAreaTitle } from '../../components/PhoneAreaTitle.tsx';
 import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
 import { PageToast, Row, RowList } from '../../components/Summary.tsx';
 import { ActionToast } from './ActionToast.tsx';
@@ -956,6 +957,8 @@ export function AreaTitle({ area }: { area: Exclude<AreaKey, 'overview'> }) {
   const { width, height } = useWindowDimensions();
   const phoneTitle = frameTitleSize(false, Math.min(width, height));
   const frameWord = useFrameWord();
+  if (layout === 'phone' && area === 'staff') return <PhoneAreaTitle label={frameWord(area)} />;
+
   return (
     <BellRow>
       {layout === 'phone' ? (
