@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import {
@@ -26,6 +27,7 @@ import { useLayout } from '../layout/useLayout.ts';
 import { type Stale } from '../offline.ts';
 import { bandReadOut } from '../offlineLoad.ts';
 import { tokens } from '../theme/tokens.ts';
+import { sideInsets } from './bodyEdges.ts';
 import { readOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
@@ -41,6 +43,11 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
 export function useOfflineBand(stale: Stale | null, inFront: boolean) {
   const { t } = useTranslation();
   const { kind } = useLayout();
+  const { paddingLeft: leftInset, paddingRight: rightInset } = sideInsets(
+    kind,
+    useSafeAreaInsets(),
+  );
+  const sidePadding = kind === 'phone' ? tokens.spaceXl : tokens.space3xl;
   const { fontScale } = useWindowDimensions();
   const at = stale?.at ?? null;
   const unanswered = stale?.unanswered ?? 0;
@@ -79,8 +86,8 @@ export function useOfflineBand(stale: Stale | null, inFront: boolean) {
           ...bandPlace({
             widestWord: Math.max(...widths),
             tryAgain: tryAgainWidth,
-            band,
-            sidePadding: kind === 'phone' ? tokens.spaceXl : tokens.space3xl,
+            band: band - leftInset - rightInset,
+            sidePadding,
           }),
         }
       : null;
@@ -119,7 +126,10 @@ export function useOfflineBand(stale: Stale | null, inFront: boolean) {
         <View
           style={[
             styles.band,
-            kind === 'phone' ? styles.phone : styles.tablet,
+            {
+              paddingLeft: sidePadding + leftInset,
+              paddingRight: sidePadding + rightInset,
+            },
             !placed.beside && styles.bandUnder,
           ]}
           testID="offline.band"
@@ -197,8 +207,6 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
     paddingVertical: tokens.spaceLg,
   },
-  phone: { paddingHorizontal: tokens.spaceXl },
-  tablet: { paddingHorizontal: tokens.space3xl },
   // Beside, its first line sits level with Try again's middle; the words wrap, the button stays at the end of that line.
   words: {
     flexDirection: 'row',

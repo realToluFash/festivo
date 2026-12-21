@@ -12,7 +12,9 @@ import {
 } from 'react-native';
 import { expect, it, vi } from 'vitest';
 
+import { type LayoutKind } from '../layout/useLayout.ts';
 import { type Stale, useOffline } from '../offline.ts';
+import { tokens } from '../theme/tokens.ts';
 import { SearchRow } from './EventsSearch.tsx';
 import { measureOfflineBand } from './measureOfflineBand.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
@@ -25,6 +27,8 @@ import {
 import { Screen } from './Screen.tsx';
 
 const nativeRecovery = vi.hoisted(() => ({ available: false }));
+const safeArea = vi.hoisted(() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
+const screenLayout = vi.hoisted(() => ({ kind: 'phone' as LayoutKind }));
 
 vi.mock('../../modules/offline-band-guard/index.ts', () => {
   const MockOfflineRowsRecoveryView = () => null;
@@ -75,17 +79,23 @@ vi.mock('react-native', () => ({
   }: {
     children: ReactNode;
     onLayout?: typeof layout.band;
-    style?: ViewStyle;
+    style?: ViewStyle | ViewStyle[];
     testID?: string;
   }) => {
     if (onLayout != null) layout.band = onLayout;
-    const height = typeof style?.height === 'number' ? style.height : undefined;
-    return createElement('div', { 'data-testid': testID, style: { height } }, children);
+    const { height, paddingLeft, paddingRight, flexDirection } = Array.isArray(style)
+      ? Object.assign({}, ...style)
+      : (style ?? {});
+    return createElement(
+      'div',
+      { 'data-testid': testID, style: { height, paddingLeft, paddingRight, flexDirection } },
+      children,
+    );
   },
   useWindowDimensions: () => ({ fontScale: 1 }),
 }));
 vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+  useSafeAreaInsets: () => safeArea,
 }));
 vi.mock('../signedIn.ts', () => ({ rereadOrganisations: vi.fn() }));
 vi.mock('react-i18next', () => ({
@@ -94,7 +104,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
-vi.mock('../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'phone' }) }));
+vi.mock('../layout/useLayout.ts', () => ({ useLayout: () => screenLayout }));
 vi.mock('./Field.tsx', () => ({}));
 vi.mock('./MomentPick.tsx', () => ({}));
 vi.mock('./Summary.tsx', () => ({}));
@@ -169,6 +179,50 @@ it('commits the Events Search message with the band inset and clears both togeth
 it('shows the Enquiries Search message without a band', () => {
   expect(renderToStaticMarkup(createElement(SearchRow, search))).toContain(SEARCH_OFF);
 });
+
+it.each([
+  { kind: 'phone', sidePadding: tokens.spaceXl, leftInset: 48 },
+  { kind: 'tabletPortrait', sidePadding: tokens.space3xl, leftInset: 48 },
+  { kind: 'tabletLandscape', sidePadding: tokens.space3xl, leftInset: 0 },
+] as const)(
+  'places the Offline copy and retry within the $kind body edges',
+  async ({ kind, sidePadding, leftInset }) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const stale = { at: new Date(), retry: vi.fn(), unanswered: 0 };
+    const render = () => act(() => root.render(createElement(Frame, { stale })));
+    const band = () => host.querySelector<HTMLElement>('[data-testid="offline.band"]')?.style;
+    const width = 220 + 2 * (sidePadding - tokens.spaceXl);
+
+    try {
+      screenLayout.kind = kind;
+      await render();
+      await act(() => layout.band?.({ nativeEvent: { layout: { width } } }));
+      await act(() => layout.words.forEach((measure) => measure()));
+      expect(band()?.flexDirection).toBe('row');
+
+      safeArea.right = 48;
+      await render();
+      expect(band()?.flexDirection).toBe('column');
+      expect(band()?.paddingLeft).toBe(`${sidePadding}px`);
+      expect(band()?.paddingRight).toBe(`${sidePadding + 48}px`);
+
+      safeArea.right = 0;
+      safeArea.left = 48;
+      await render();
+      expect(band()?.flexDirection).toBe(leftInset > 0 ? 'column' : 'row');
+      expect(band()?.paddingLeft).toBe(`${sidePadding + leftInset}px`);
+      expect(band()?.paddingRight).toBe(`${sidePadding}px`);
+    } finally {
+      screenLayout.kind = 'phone';
+      safeArea.left = 0;
+      safeArea.right = 0;
+      await act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it('dates reopened Events from its retained list and clears the band on automatic reload', async () => {
   __freshConnection();
