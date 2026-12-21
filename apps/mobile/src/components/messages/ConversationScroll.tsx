@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, us
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { scrollAsked } from '../../kit/focusBack.ts';
+import { SETTLED_MS } from '../../kit/keyboard.ts';
 import { bottomScrollOffset } from '../../layout/scrollOffset.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
@@ -46,6 +47,7 @@ export function ConversationScroll({
   const initialPositionKept = useRef(false);
   const cancelLanding = useRef<(() => void) | null>(null);
   const cancelLandingRetry = useRef<(() => void) | null>(null);
+  const openingCheck = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelKeep = useRef<(() => void) | null>(null);
   const typingNow = useRef(typing);
   const pushFinished = useContext(PushFinished);
@@ -54,6 +56,7 @@ export function ConversationScroll({
     () => () => {
       cancelLanding.current?.();
       cancelLandingRetry.current?.();
+      if (openingCheck.current != null) clearTimeout(openingCheck.current);
       cancelKeep.current?.();
     },
     [],
@@ -83,6 +86,8 @@ export function ConversationScroll({
     cancelLanding.current = null;
     cancelLandingRetry.current?.();
     cancelLandingRetry.current = null;
+    if (openingCheck.current != null) clearTimeout(openingCheck.current);
+    openingCheck.current = null;
   };
 
   const wholeReply = whole && openAtReply;
@@ -117,6 +122,14 @@ export function ConversationScroll({
       }
       scroll.current.scrollTo({ y, animated: false });
       if (!wholeReply) return;
+      if (pushFinished && y > 0 && openingCheck.current == null) {
+        openingCheck.current = setTimeout(() => {
+          openingCheck.current = null;
+          const target = landingOffset.current;
+          // The native view can reset after its last reported offset.
+          if (target != null) scroll.current?.scrollTo({ y: target, animated: false });
+        }, SETTLED_MS);
+      }
       if (y === 0 && scrollAsked(y, shown.current)) {
         if (pushFinished) onReplyVisible?.();
         return;
@@ -211,6 +224,12 @@ export function ConversationScroll({
                   if (openAtReply && pushFinished && cancelLandingRetry.current == null) {
                     onReplyVisible?.();
                   }
+                } else if (
+                  openAtReply &&
+                  openingCheck.current != null &&
+                  scrollAsked(0, contentOffset.y)
+                ) {
+                  landed.current = false;
                 } else if (
                   !openAtReply ||
                   (pushFinished && landed.current && cancelLandingRetry.current == null)
