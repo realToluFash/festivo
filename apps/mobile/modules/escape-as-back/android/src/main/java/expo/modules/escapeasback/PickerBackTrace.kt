@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 internal enum class PickerBackEvent {
   ATTACHED,
   TOUCH_UP,
+  HIDE_KEYS_ON_CHOICE,
   ACCESSIBILITY_CLICK,
   PRE_IME,
   WINDOW,

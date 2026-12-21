@@ -1,10 +1,12 @@
 package expo.modules.escapeasback
 
 import android.content.Context
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
@@ -302,6 +304,13 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val rowBounds = Rect()
+    private val rootLocation = IntArray(2)
+    private var downX = 0f
+    private var downY = 0f
+    private var zoneTap = false
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
       traceBack(PickerBackEvent.FOCUS, detail = hasFocus)
       inner.onWindowFocusChanged(hasFocus)
@@ -365,7 +374,51 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
         traceBack(PickerBackEvent.TOUCH_UP)
       }
       if (event.actionMasked == MotionEvent.ACTION_DOWN) startPress()
+      dismissKeysOnZoneTap(event)
       return inner.dispatchTouchEvent(event)
+    }
+
+    private fun dismissKeysOnZoneTap(event: MotionEvent) {
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+          downX = event.x
+          downY = event.y
+          zoneTap = asksOnKeys && keysUp() && overAqtobe(event)
+        }
+        MotionEvent.ACTION_MOVE -> if (zoneTap) zoneTap = stayedWithinSlop(event)
+        MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> zoneTap = false
+        MotionEvent.ACTION_UP -> {
+          if (zoneTap && stayedWithinSlop(event) && asksOnKeys && keysUp() && overAqtobe(event)) {
+            traceBack(PickerBackEvent.HIDE_KEYS_ON_CHOICE)
+            hideKeys()
+          }
+          zoneTap = false
+        }
+      }
+    }
+
+    private fun stayedWithinSlop(event: MotionEvent): Boolean {
+      if (!withinSlop(event.x, event.y)) return false
+      return (0 until event.historySize).all { withinSlop(event.getHistoricalX(it), event.getHistoricalY(it)) }
+    }
+
+    private fun withinSlop(x: Float, y: Float): Boolean {
+      val dx = x - downX
+      val dy = y - downY
+      return dx * dx + dy * dy <= touchSlop * touchSlop
+    }
+
+    private fun overAqtobe(event: MotionEvent): Boolean {
+      val root = dialog?.window?.decorView ?: return false
+      val row = root.findViewWithTag<View>("organisation.timezone.Asia/Aqtobe")
+          ?: root.findViewWithTag<View>("organisation.zone.Asia/Aqtobe")
+          ?: return false
+      if (!row.isShown || !row.getGlobalVisibleRect(rowBounds)) return false
+      root.getLocationOnScreen(rootLocation)
+      return rowBounds.contains(
+          (event.rawX - rootLocation[0]).toInt(),
+          (event.rawY - rootLocation[1]).toInt(),
+      )
     }
   }
 
