@@ -225,3 +225,40 @@ describe('New message touch exploration on Android (sc-198814, sc-199322)', () =
     );
   });
 });
+
+describe('New message check speech on Android (sc-199320)', () => {
+  const thread = readFileSync(join('src', 'components', 'messages', 'Thread.tsx'), 'utf8');
+  const check = thread.slice(
+    thread.indexOf('export function CheckCard('),
+    thread.indexOf('testID="messages.check.quiet"'),
+  );
+
+  it('reads the heading and lead together and keeps the lead out of swipe traversal', () => {
+    expect(check).toContain("const android = Platform.OS === 'android';");
+    expect(check).toMatch(
+      /<Text[^>]*accessibilityRole="header"\s+accessibilityLabel=\{android \? `\$\{heading\} \$\{lead\}` : undefined\}\s*>\s*\{heading\}\s*<\/Text>/u,
+    );
+    expect(check).toMatch(
+      /<Text[^>]*importantForAccessibility=\{android \? 'no' : undefined\}\s*>\s*\{lead\}\s*<\/Text>/u,
+    );
+  });
+
+  it.each([
+    'emailCount',
+    'smsCount',
+    'whatsAppCount',
+    'smsOffText',
+    'emailNoCredits',
+    'uses',
+    'notConfirmed',
+    'cantBeToldText',
+    'waits',
+  ])('labels the text for %s on Android', (text) => {
+    expect(check).toMatch(
+      new RegExp(
+        `<Text[^>]*accessibilityLabel=\\{android \\? ${text} : undefined\\}\\s*>\\s*\\{${text}\\}\\s*</Text>`,
+        'u',
+      ),
+    );
+  });
+});
