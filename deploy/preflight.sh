@@ -13,7 +13,7 @@ ok() { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
 # Keys left empty on purpose: empty means off, no limit, or a documented fallback.
-optional=" PHP_MEMORY_LIMIT PHP_BUILD_MEMORY_LIMIT EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN "
+optional=" PHP_MEMORY_LIMIT PHP_BUILD_MEMORY_LIMIT EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE ENTERPRISE_OFFER_LAST_START SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN "
 
 # The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
 channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
@@ -128,6 +128,16 @@ if [ "$qa" = 1 ]; then
     done
     [ "$off" = 1 ] && ok "$name is off (QA)"
   done <<<"$channels"
+fi
+
+# Empty holds the Enterprise offer's date back; the API's production default would publish it (sc-200199).
+offer="$(value_of ENTERPRISE_OFFER_LAST_START)"
+if [ -z "$offer" ]; then
+  ok "ENTERPRISE_OFFER_LAST_START is empty: Pricing shows no Enterprise offer"
+elif [[ "$offer" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+  ok "ENTERPRISE_OFFER_LAST_START is $offer: Pricing shows the Enterprise offer to that date"
+else
+  fail "ENTERPRISE_OFFER_LAST_START is '$offer': it takes a YYYY-MM-DD date, or empty to hold the offer back"
 fi
 
 # Billing is all four or none; production never talks to Paddle's sandbox (sc-159404).
