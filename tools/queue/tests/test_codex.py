@@ -230,7 +230,7 @@ class Check(unittest.TestCase):
 
     def test_a_codex_role_needs_a_codex_model(self):
         why, _ = self.refused({"runtime": "codex"})
-        self.assertIn("model claude-opus-5-5 runs on claude, but runtime is codex", why)
+        self.assertIn("model claude-opus-5-6 runs on claude, but runtime is codex", why)
 
     def test_a_claude_role_cannot_take_a_codex_model(self):
         why, _ = self.refused({"model": "gpt-6.2-sol"})
@@ -391,7 +391,7 @@ class Session(unittest.TestCase):
             return mock.Mock(returncode=0, stdout="Logged in using ChatGPT\n", stderr="")
 
         config_ = {"codexHome": str(self.home),
-                   "defaults": {"model": "claude-opus-5-5", "effort": "medium"},
+                   "defaults": {"model": "claude-opus-5-6", "effort": "medium"},
                    "roles": {"l10n": {"runtime": "codex", "model": "gpt-6.2-sol"}, "ops": {}}}
         rows = codex.logins(config_, logins.limit, run, clock=lambda: 0,
                             home=pathlib.Path(self.folder.name))
@@ -476,7 +476,7 @@ class SignIn(unittest.TestCase):
             self.clock[0] += seconds
 
         settings = {"codexHome": str(self.home),
-                    "defaults": {"model": "claude-opus-5-5", "effort": "medium"},
+                    "defaults": {"model": "claude-opus-5-6", "effort": "medium"},
                     "roles": {"l10n": {"runtime": "codex", "model": "gpt-6.2-sol"}}}
         return logins.Desk(lambda: settings, popen=popen,
                            run=lambda *_, **__: self.fail("claude was asked"),
@@ -607,7 +607,7 @@ class Setup(unittest.TestCase):
             env = pathlib.Path(folder) / "env"
             env.write_text("SHORTCUT_API_TOKEN=x\n")
             env.chmod(0o600)
-            on_codex = {"defaults": {"model": "claude-opus-5-5", "effort": "medium"},
+            on_codex = {"defaults": {"model": "claude-opus-5-6", "effort": "medium"},
                         "roles": {"cd": {"runtime": "codex", "model": "gpt-6.2-sol"}}}
             on_claude = dict(on_codex, roles={"cd": {}})
             with mock.patch("shutil.which", side_effect=lambda tool: None if tool == "codex"

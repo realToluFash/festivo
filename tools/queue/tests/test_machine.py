@@ -21,7 +21,7 @@ def config(root, **changes):
     base = {"machine": "here", "workspace": str(root), "mainCheckout": "festivo",
             "claudeConfigDir": str(pathlib.Path(root) / "claude"),
             "roles": {"ops": {}, "dev2": {}},
-            "defaults": {"model": "claude-opus-5-5", "effort": "medium", "memoryMax": "3G",
+            "defaults": {"model": "claude-opus-5-6", "effort": "medium", "memoryMax": "3G",
                          "maxRuntime": "90m", "maxBudgetUsd": None}}
     base.update(changes)
     return base
@@ -40,7 +40,7 @@ class Checked(unittest.TestCase):
     def test_the_default_comes_from_the_file(self):
         errors, refused, ready = machine.check(config(self.root))
         self.assertEqual((errors, refused), ([], {}))
-        self.assertEqual(ready["ops"]["model"], "claude-opus-5-5")
+        self.assertEqual(ready["ops"]["model"], "claude-opus-5-6")
         self.assertEqual(ready["ops"]["effort"], "medium")
 
     def test_a_malformed_manual_tester_is_named_without_stopping_the_roles(self):
@@ -58,7 +58,7 @@ class Checked(unittest.TestCase):
         changed = config(self.root, roles={"ops": {"effort": "high"}, "dev2": {}})
         ready = machine.check(changed)[2]
         self.assertEqual((ready["ops"]["model"], ready["ops"]["effort"]),
-                         ("claude-opus-5-5", "high"))
+                         ("claude-opus-5-6", "high"))
         self.assertEqual(ready["dev2"]["effort"], "medium")
 
     def test_an_alias_or_unknown_model_refuses_that_role_only(self):
@@ -66,7 +66,7 @@ class Checked(unittest.TestCase):
         errors, refused, ready = machine.check(changed)
         self.assertEqual(errors, [])
         self.assertIn("model 'opus' is not one sq accepts", refused["ops"])
-        self.assertIn("claude-opus-5-5", refused["ops"])
+        self.assertIn("claude-opus-5-6", refused["ops"])
         self.assertIn("dev2", ready)
 
     def test_comment_runs_take_the_roles_effort_unless_inbox_effort_is_set(self):
@@ -85,7 +85,7 @@ class Checked(unittest.TestCase):
 
     def test_an_inbox_effort_the_model_does_not_take_is_refused(self):
         refused = machine.check(config(self.root, roles={"ops": {"inboxEffort": "lots"}}))[1]
-        self.assertIn("inboxEffort 'lots' is not one claude-opus-5-5 takes", refused["ops"])
+        self.assertIn("inboxEffort 'lots' is not one claude-opus-5-6 takes", refused["ops"])
 
     def test_inbox_batch_is_one_unless_set_and_a_roles_own_value_wins(self):
         ready = machine.check(config(self.root))[2]
@@ -104,7 +104,7 @@ class Checked(unittest.TestCase):
     def test_an_effort_the_model_does_not_take_is_refused(self):
         changed = config(self.root, roles={"ops": {"effort": "extreme"}})
         refused = machine.check(changed)[1]
-        self.assertIn("effort 'extreme' is not one claude-opus-5-5 takes", refused["ops"])
+        self.assertIn("effort 'extreme' is not one claude-opus-5-6 takes", refused["ops"])
 
     def test_a_missing_default_stops_every_role(self):
         changed = config(self.root, defaults={"memoryMax": "3G", "maxRuntime": "90m"})

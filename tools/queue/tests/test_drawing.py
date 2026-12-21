@@ -12,7 +12,7 @@ from soirely_queue import drawing, runlog, store
 from tests.test_runner import FakePlatform, config
 
 NOW = 1_000_000.0
-VALUES = {"model": "claude-opus-5-5", "effort": "medium", "maxRuntime": "90m"}
+VALUES = {"model": "claude-opus-5-6", "effort": "medium", "maxRuntime": "90m"}
 
 
 class FakeClaude:

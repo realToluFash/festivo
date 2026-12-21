@@ -507,7 +507,7 @@ def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
     missing = [key for key in ("model", "effort") if not defaults.get(key)]
     if missing:
         errors.append(f"no default {' or '.join(missing)} in {path()}: defaults.model and "
-                      "defaults.effort, claude-opus-5-5 and medium unless the owner chose "
+                      "defaults.effort, claude-opus-5-6 and medium unless the owner chose "
                       "otherwise")
     if config.get("onVersionDrift") not in (None, "warn", "stop"):
         errors.append(f"onVersionDrift is {config['onVersionDrift']!r} in {path()}: "

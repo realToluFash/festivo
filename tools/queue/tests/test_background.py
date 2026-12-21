@@ -8,10 +8,10 @@ import unittest
 
 from soirely_queue import background
 
-VALUES = {"model": "claude-opus-5-5", "effort": "medium", "maxRuntime": "90m",
+VALUES = {"model": "claude-opus-5-6", "effort": "medium", "maxRuntime": "90m",
           "memoryMax": "3G", "maxBudgetUsd": None}
 SESSION = "1d923fe2-4377-4e69-8f14-303e43032a24"
-PRICES = {"claude-opus-5-5": {"usdPerMillion": {"input": 4, "output": 20}}}
+PRICES = {"claude-opus-5-6": {"usdPerMillion": {"input": 4, "output": 20}}}
 
 
 def said(stdout="", stderr=""):
@@ -107,7 +107,7 @@ class Summary(unittest.TestCase):
                  dict(assistant("s1", "a subagent's words", output_tokens=5), isSidechain=True),
                  assistant("m2", "Built sc-1; PR #9 open.", input_tokens=2, output_tokens=50),
                  {"type": "system", "subtype": "turn_duration", "durationMs": 7344}]
-        found = background.summary(lines, "claude-opus-5-5", PRICES)
+        found = background.summary(lines, "claude-opus-5-6", PRICES)
         self.assertEqual(found["result"], "Built sc-1; PR #9 open.")
         self.assertEqual((found["num_turns"], found["duration_ms"]), (2, 7344))
         self.assertEqual(found["usage"]["output_tokens"], 150)
@@ -117,7 +117,7 @@ class Summary(unittest.TestCase):
                                (12 * 4 + 150 * 20 + 1000 * 0.4 + 200 * 8) / 1e6)
 
     def test_a_session_that_said_nothing_is_an_error(self):
-        found = background.summary([], "claude-opus-5-5", PRICES)
+        found = background.summary([], "claude-opus-5-6", PRICES)
         self.assertEqual((found["result"], found["is_error"]), (None, True))
 
     def test_a_model_with_no_price_has_no_cost(self):
