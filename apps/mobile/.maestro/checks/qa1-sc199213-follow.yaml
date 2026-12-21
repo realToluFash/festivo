@@ -66,6 +66,7 @@ appId: host.exp.Exponent
 - assertVisible:
     id: messages.check.change
 - takeScreenshot: fu-${TAG}-check
+# Taps the check's head, above its body, so the keyboard drops and the scroll below starts on the check.
 - tapOn:
     point: 50%,24%
 - waitForAnimationToEnd

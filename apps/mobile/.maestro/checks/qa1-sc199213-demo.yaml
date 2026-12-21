@@ -34,30 +34,25 @@ appId: host.exp.Exponent
       - inputText: See you all at 17:00
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*'
+    visible:
+      id: messages.body
     timeout: 5000
 - takeScreenshot: demo-${TAG}-composer
-- runFlow:
-    when:
-      visible:
-        id: messages.send
-    commands:
-      - tapOn:
-          id: messages.send
-- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
 - extendedWaitUntil:
-    visible: '.*'
+    visible:
+      id: messages.check.change
     timeout: 5000
+- waitForAnimationToEnd
 - takeScreenshot: demo-${TAG}-check
-- runFlow:
-    when:
-      visible:
-        id: messages.check.change
-    commands:
-      - tapOn:
-          id: messages.check.change
-- waitForAnimationToEnd
+- tapOn:
+    id: messages.check.change
 - extendedWaitUntil:
-    visible: '.*'
+    visible:
+      id: messages.body
     timeout: 5000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check.go
 - takeScreenshot: demo-${TAG}-changeit
