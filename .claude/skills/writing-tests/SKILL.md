@@ -173,6 +173,10 @@ vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function focusUnless
 
 `apps/web/src/demo/General.test.tsx` has it in use.
 
+**A client behaviour test asserts on the rendered tree or the accessible label.** Render
+the component with the state that caused the bug and inspect what the user can see or
+what the screen reader receives. Source-text matches belong in static guards.
+
 ## Test which timing signal wins
 
 When multiple callbacks can set a deadline, test the rule that selects the deadline as a pure
