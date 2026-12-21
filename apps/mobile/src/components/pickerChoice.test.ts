@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { PICKER_CHOICE } from './pickerChoice.ts';
+
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const marks = (source: string) => source.match(/nativeID=\{PICKER_CHOICE\}/gu)?.length ?? 0;
 const block = (source: string, name: string) =>
@@ -69,5 +71,24 @@ describe('the rows a tap puts the keys away on (sc-199003)', () => {
     for (const source of Object.values(routes)) {
       expect(source).not.toMatch(/ListEmptyComponent[^\n]*PICKER_CHOICE/u);
     }
+  });
+});
+
+describe('the mark reaches the native side (sc-199003)', () => {
+  it('names the same value as the Android side reads', () => {
+    const kotlin = read(
+      '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/ChoiceTap.kt',
+    );
+
+    expect(/const val PICKER_CHOICE = "([^"]*)"/u.exec(kotlin)?.[1]).toBe(PICKER_CHOICE);
+  });
+
+  it('passes a Row’s nativeID on to its view, pressed or plain', () => {
+    const row = block(read('./SummaryRows.tsx'), 'Row');
+    const pressed = row.slice(row.indexOf('<TapPressable'), row.indexOf('</TapPressable>'));
+
+    expect(row.match(/\n\s*nativeID=\{nativeID\}/gu)?.length).toBe(2);
+    expect(pressed).toContain('nativeID={nativeID}');
+    expect(read('./TapPressable.tsx')).toMatch(/<Pressable\s+\{\.\.\.props\}/u);
   });
 });

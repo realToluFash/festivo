@@ -1,6 +1,6 @@
 package expo.modules.escapeasback
 
-/** The nativeID a picker's choice row carries, as `PICKER_CHOICE` in EscapeAsBack.tsx. */
+/** The nativeID a picker's choice row carries, as `PICKER_CHOICE` in apps/mobile/src/components/pickerChoice.ts. */
 internal const val PICKER_CHOICE = "pickerChoice"
 
 /**
