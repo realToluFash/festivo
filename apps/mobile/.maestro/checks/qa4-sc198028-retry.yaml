@@ -1,4 +1,4 @@
-# sc-198028: the roster request fails while the event loads, then Try again recovers. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/events/[^/]+/staff$' --delay 0`; sets status:500, opens events/${EVENT}?area=staff, sets off, taps Try again.
+# sc-198028: the roster request fails while the event loads, then Try again recovers. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --method GET --path '^/api/events/[^/]+/staff$' --delay 0` on its own port, roster-only (not the qa-env proxy, which fronts every /api/ call), passed to the batch as QA_API_URL; sets status:500, opens events/${EVENT}?area=staff, sets off, taps Try again.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript: { file: qa4-sc198028/mode.js, env: { MODE: 'off' } }
@@ -13,7 +13,8 @@ onFlowComplete:
 - takeScreenshot: sc198028-failed-product
 - runScript: { file: qa4-sc198028/mode.js, env: { MODE: 'off' } }
 - tapOn: { id: 'staff.retry' }
-- extendedWaitUntil: { visible: { id: 'staff.heading' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'briefing.card' }, direction: UP, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'staff.heading' }, direction: DOWN, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertNotVisible: { id: 'staff.failed' }
 - takeScreenshot: sc198028-recovered
