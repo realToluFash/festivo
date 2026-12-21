@@ -571,6 +571,9 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   `qa3-sc3894/elsewhere.js`, and puts the API back up when it ends. `readonly` (`EV`, `ITEM`)
   runs signed in as a can_view member. `demo` and `demo-undo` shoot the `move_` states of
   `/demo/night` and need no account.
+- **`checks/qa3-sc196444-near-end-held` is sc-196444's qa3 near-end check** (`EV`, `METRO_URL`,
+  Expo Go): it scrolls Messages to its end, drags back a short way, and shoots `near-end-early`
+  and, once the event header has settled, `near-end-settled`, for a person to compare.
 - **The `qa2-sc197123-*` flows are sc-197123's qa2 phone Staff roster checks**, run one at a time.
   `roster` (`EVENT`, a seeded event, and a screenshot prefix `N`) shoots four screens of its
   roster from the Roster heading down. `pair` (`ROUTE`, an event's or the demo's path after
