@@ -1,6 +1,7 @@
 import { usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
+import { markBackTiming } from './backTiming.ts';
 import { holdLeaving, keptEditing, leaveThen, leaveWithoutAsking } from '../leaveHeld.ts';
 
 export type LeaveAsk = {
@@ -28,13 +29,17 @@ export function useLeaveAsk(
     inFlight.current = sending;
   });
 
-  const drop = usePreventRemove(changed, ({ repeat }) => leaveThen(repeat, undefined, true));
+  const drop = usePreventRemove(changed, ({ repeat }) => {
+    markBackTiming('js_before_remove');
+    leaveThen(repeat, undefined, true);
+  });
 
   useEffect(
     () =>
       changed
         ? holdLeaving(
             (go) => {
+              markBackTiming('js_leave_guard');
               pending.current = go;
               opening.current();
             },

@@ -260,6 +260,19 @@ export function withFontScaleForwarded(source: string): string {
     .replace(/\n}\s*$/, `\n${OVERRIDE}}\n`);
 }
 
+function withBackActivityTiming(source: string): string {
+  return source.replace(
+    /\n}\s*$/,
+    `
+  override fun onBackPressed() {
+    expo.modules.escapeasback.BackTiming.mark("activity_back_dispatch")
+    super.onBackPressed()
+  }
+}
+`,
+  );
+}
+
 /** Android keeps the open screen through a font-size, display-size or bold-text change, as iOS does through a font-size change, rather than starting the app over. */
 export const withFontScaleKept: ConfigPlugin = (config) => {
   config = withAndroidManifest(config, (manifest) => {
@@ -275,7 +288,9 @@ export const withFontScaleKept: ConfigPlugin = (config) => {
     if (activity.modResults.language !== 'kt') {
       throw new Error('withFontScaleKept expects a Kotlin MainActivity.');
     }
-    activity.modResults.contents = withFontScaleForwarded(activity.modResults.contents);
+    const source = withFontScaleForwarded(activity.modResults.contents);
+    activity.modResults.contents =
+      process.env.SOIRELY_BACK_TIMING === '1' ? withBackActivityTiming(source) : source;
 
     return activity;
   });

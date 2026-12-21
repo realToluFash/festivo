@@ -48,6 +48,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   var leaving = false
     set(value) {
       field = value
+      if (value) BackTiming.mark("native_leaving")
       keysAway.isEnabled = keysUp()
       passing.isEnabled = passes()
       passThrough()
@@ -124,13 +125,17 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private val passing =
       object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = passBack()
+        override fun handleOnBackPressed() {
+          BackTiming.mark("window_back_callback")
+          passBack()
+        }
       }
 
   /** The first Back puts the window's keys away and leaves what it shows as it was; Escape still closes it (sc-188405). */
   private val keysAway =
       object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+          BackTiming.mark("window_keys_back_callback")
           pickerKeysBackAt = NEVER
           if (keysUp()) {
             val now = SystemClock.uptimeMillis()
@@ -338,6 +343,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private fun isChoice(view: View) = view.isEnabled && view.getTag(R.id.view_tag_native_id) == PICKER_CHOICE
 
   private fun passBack() {
+    BackTiming.mark("window_pass_back")
     // Not the activity's dispatcher: React Native adds its callback there only on Android 16, so on
     // Android 15 and below the dispatcher's fallback sent the app to the background (sc-104924).
     @Suppress("DEPRECATION") (appContext.currentActivity as? ComponentActivity)?.onBackPressed()
@@ -346,6 +352,9 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
+      if (BackTiming.enabled && back) {
+        BackTiming.mark("window_back_key action=${event.action} input_ms=${event.eventTime}")
+      }
       val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
       // The keys it hides are still in the insets until the next layout, and the key is the next layer's.
       val keysHidden = pressed && hideWaiting()
@@ -395,7 +404,12 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-      if (event.actionMasked == MotionEvent.ACTION_UP) lastTap = event.eventTime
+      if (event.actionMasked == MotionEvent.ACTION_UP) {
+        lastTap = event.eventTime
+        if (BackTiming.enabled && asksOnKeys && choiceAt(event)) {
+          BackTiming.mark("native_choice_up input_ms=${event.eventTime}")
+        }
+      }
       if (event.actionMasked == MotionEvent.ACTION_DOWN) startPress()
       hideKeysOnChoice(event)
       return inner.dispatchTouchEvent(event)
@@ -410,6 +424,9 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 class EscapeAsBackModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("EscapeAsBack")
+
+    Function("backTimingEnabled") { BackTiming.enabled }
+    Function("markBackTiming") { event: String -> BackTiming.mark(event) }
 
     View(EscapeAsBackView::class) {
       Prop("backBeneath") { view: EscapeAsBackView, backBeneath: Boolean? ->
