@@ -8,6 +8,7 @@ import { useNamedZones } from '../zoneCities.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { LIFT } from './keyboardWatch.ts';
+import { markBackTiming } from './backTiming.ts';
 import { PICKER_CHOICE } from './pickerChoice.ts';
 import { RadioMark } from './RadioMark.tsx';
 import { Row, RowList } from './Summary.tsx';
@@ -99,7 +100,12 @@ export function ZoneSearchList({
                   </View>
                 ) : undefined
               }
-              onPress={() => onChoose(item.id)}
+              onPress={() => {
+                onChoose(item.id);
+                if (testID === 'organisation.zone' || testID === 'organisation.timezone') {
+                  markBackTiming('js_choice_commit route=time_zone');
+                }
+              }}
               accessibilityLabel={heard(item)}
               accessibilityState={{ selected: on }}
               nativeID={PICKER_CHOICE}

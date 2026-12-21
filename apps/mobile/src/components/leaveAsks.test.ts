@@ -90,7 +90,7 @@ describe('each way out goes through the hold (sc-82245)', () => {
 
   it('the header’s Back, the swipe back and Android’s back', () => {
     expect(read('useLeaveAsk.ts')).toMatch(
-      /usePreventRemove\(changed, \(\{ repeat \}\) =>\s*leaveThen\(repeat, undefined, true\),?\s*\)/u,
+      /usePreventRemove\(changed, \(\{ repeat \}\) => \{\s*markBackTiming\('js_before_remove'\);\s*leaveThen\(repeat, undefined, true\);\s*\}\)/u,
     );
   });
 });
