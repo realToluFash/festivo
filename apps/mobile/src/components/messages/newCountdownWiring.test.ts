@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 
 import type { GuestMessageDetails, GuestMessageRow } from '@soirely/api-client';
-import { conversationsOf, countdownNow, countdownShows, forgetCountdowns } from '@soirely/domain';
+import {
+  conversationsOf,
+  countdownNow,
+  countdownShows,
+  followUpRecipientCount,
+  forgetCountdowns,
+} from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -105,9 +111,13 @@ describe('New’s countdown (sc-176552)', () => {
 
     expect(chipOf(null)).toBe('Coming\u00a0·\u00a012');
     expect(chipOf(read)).toBe(chipOf(null));
+    const left = { ...read, state: 'sent' as const, sendsAt: null, followUpRecipients: 10 };
+    expect(
+      followAudience(t, left, followUpRecipientCount(left, messagePeople(left)), 'en').chip,
+    ).toBe('Coming\u00a0·\u00a010');
     expect(page).toContain('const followPeople = messagePeople(conversation);');
     expect(page).toMatch(
-      /followAudience\(\s*t,\s*shown,\s*shown\.kind === 'change' \|\| followingOpen \|\| followRecipients === 0\s*\? followCount\s*:\s*followPeople,\s*currentLocale\(\),?\s*\)/u,
+      /followAudience\(\s*t,\s*shown,\s*followCount,\s*currentLocale\(\),?\s*\)/u,
     );
     expect(page).toContain('<FollowLine count={followCount} />');
     expect(page).toContain('const followTo = audience?.chip ??');
