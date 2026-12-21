@@ -99,7 +99,7 @@ export function changeFollowUpChip(
 ): string {
   const label = changeFollowUpAudience(audience, t);
   if (label === '' || audience?.gone === true || remaining === 0) return label;
-  return `${label} · ${numberFormat(locale).format(remaining)}`;
+  return `${label}\u00a0·\u00a0${numberFormat(locale).format(remaining)}`;
 }
 
 const LIFECYCLE_CHANGES: Partial<Record<EventStatus, readonly ChangeKind[]>> = {

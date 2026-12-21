@@ -501,7 +501,7 @@ describe.each(['en', 'es', 'fr', 'pt'])('locked change follow-ups in %s', (local
           ? i18next.t('tellGuests.changeMany', { count: changes.length })
           : i18next.t('tellGuests.changeOne', { what: i18next.t(`tellGuests.item.${kind}`) });
         const audience = key == null ? name : i18next.t(key);
-        const words = remaining === 0 ? audience : `${audience} · ${remaining}`;
+        const words = remaining === 0 ? audience : `${audience}\u00a0·\u00a0${remaining}`;
         const send = i18next.t('eventMessages.send');
         const locked = () => {
           const chips = document.querySelectorAll('.mg-to-chip.is-locked');

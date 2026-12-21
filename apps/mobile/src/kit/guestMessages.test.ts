@@ -1277,7 +1277,9 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
 
         for (const count of [remaining, 0]) {
           const chip =
-            gone || count === 0 ? label : `${label} · ${numberFormat(locale).format(count)}`;
+            gone || count === 0
+              ? label
+              : `${label}\u00a0·\u00a0${numberFormat(locale).format(count)}`;
           expect(followAudience(words.t, change, count, locale)).toEqual({
             chip,
             to: words.t('eventMessages.toAudience', { audience: chip }),
