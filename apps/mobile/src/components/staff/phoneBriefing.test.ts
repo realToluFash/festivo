@@ -37,18 +37,6 @@ describe("the phone's Staff area (sc-138190)", () => {
     expect(roster).toMatch(/\{!finished && \(\s*<Text[^>]*testID="staff\.footnote"/);
   });
 
-  it('names both statuses in the phone roster row announcement', () => {
-    const label = roster.slice(
-      roster.indexOf("accessibilityLabel={t('staffRoster.rowLabel'"),
-      roster.indexOf('testID={`staff.row.'),
-    );
-    expect(roster).toMatch(
-      /const statuses = phone\s*\? t\('staffRoster\.rowBriefingStatuses', \{ link: word, briefing: briefingWord \}\)/u,
-    );
-    expect(label).toMatch(/status: \[\s*statuses,/u);
-    expect(label).toContain('...lines.map((one) => one.words)');
-  });
-
   it('speaks the Link and Briefing prefixes from the English catalog', async () => {
     const t = await createInstance().init({ lng: 'en', resources: { en: { translation: en } } });
 

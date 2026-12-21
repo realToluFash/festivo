@@ -21,6 +21,7 @@ import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
 import { staffSendState } from '../../kit/staffNotices.ts';
 import {
   briefingDue,
+  endsSentence,
   staffLinkTextSummary,
   cannotBeReached,
   noticeClock,
@@ -472,6 +473,12 @@ export function StaffRosterList({
               ...cants.map((words) => ({ mark: 'cant' as const, words })),
               ...noticeLines(entry, finished, clock, t),
             ];
+            const status = [
+              statuses,
+              ...(note == null ? [] : [note.line]),
+              ...lines.map((one) => one.words),
+            ].join('. ');
+            const notice = status.trimEnd();
 
             return {
               key: entry.id,
@@ -538,12 +545,10 @@ export function StaffRosterList({
                           ? t('staffRoster.cantMakeItName', { name: entry.fullName })
                           : entry.fullName,
                       line,
-                      status: [
-                        statuses,
-                        ...(note == null ? [] : [note.line]),
-                        ...lines.map((one) => one.words),
-                        ...(trail == null ? [] : [trail.words]),
-                      ].join('. '),
+                      status:
+                        trail == null
+                          ? status
+                          : `${notice}${endsSentence(notice) ? ' ' : '. '}${trail.words}`,
                     })}
                     testID={`staff.row.${entry.id}`}
                   />
