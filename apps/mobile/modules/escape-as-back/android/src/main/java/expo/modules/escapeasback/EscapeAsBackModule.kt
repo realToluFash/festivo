@@ -107,6 +107,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     // TalkBack can activate a row directly without sending this window a touch (qa2 #197781).
     if (asksOnKeys && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
       startPress()
+      lastChoice.forget()
       lastTap = SystemClock.uptimeMillis()
       // A double-tap clicks the row TalkBack has focused, with no touch for the window to hear.
       if (focusedChoice()) noteChoice(lastTap)
@@ -279,8 +280,6 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     forgetTap()
     keysAsked = false
     pickerKeysBackAt = NEVER
-    choseAt = NEVER
-    choiceBackHeld = false
   }
 
   private fun backAgain() {
@@ -342,7 +341,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     // The hide loses its IME target if Country's dialog gives up focus first (qa2 #200309).
     keysHide = promise
     // Leave time for JS to commit the choice before the held Back expires.
-    finishKeysHideAt = keysHideDeadline(choseAt, SystemClock.uptimeMillis())
+    finishKeysHideAt = keysHideDeadline(lastChoice.at, SystemClock.uptimeMillis())
     hideKeys()
     watchKeysHide.run()
   }
@@ -369,6 +368,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       }
       MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> choiceTap.drop()
       MotionEvent.ACTION_UP -> {
+        lastChoice.forget()
         if (!choiceTap.up(event.x, event.y, asksOnKeys && choiceAt(event), asksOnKeys)) return
         noteChoice(event.eventTime)
       }
@@ -376,7 +376,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun noteChoice(at: Long) {
-    choseAt = at
+    lastChoice.chose(at)
     if (keysUp()) hideKeys()
   }
 
@@ -406,9 +406,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private fun isChoice(view: View) = view.isEnabled && view.getTag(R.id.view_tag_native_id) == PICKER_CHOICE
 
-  /** When a tap chose from the picker, for a Back that reaches the window before JS has read it. */
-  private var choseAt = NEVER
-  private var choiceBackHeld = false
+  private val lastChoice = LastChoice()
 
   /**
    * A Back right after a choice waits for JS to close the picker, then goes to the screen as one the keys
@@ -417,8 +415,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
    */
   private fun passBackAfterChoice() {
     val now = SystemClock.uptimeMillis()
-    if (choiceBackHeld || backAfterChoice(asksOnKeys, now, choseAt) == AfterChoice.PASS) return passBack()
-    choiceBackHeld = true
+    if (!lastChoice.holdsBack(asksOnKeys, now)) return passBack()
     pickerKeysBackAt = now
     dialog?.window?.decorView?.postDelayed({ choiceBackLate(now) }, LATE)
   }
