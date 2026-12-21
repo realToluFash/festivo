@@ -2,7 +2,7 @@ import { type OrganisationMember } from '@soirely/api-client';
 import { confirmWith, keptBackBy, roleHolds, roleName } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -216,6 +216,7 @@ function Organisation() {
       top="scrolls"
       listUnderTabs
       offline={stale}
+      anchorOfflineRows={Platform.OS === 'android' && kind === 'phone'}
       besideTitle={alone ? refreshingWords : undefined}
       titleRef={alone ? title : undefined}
       title={alone ? t('settings.organisation') : t('settings.title')}

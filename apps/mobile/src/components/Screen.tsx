@@ -1411,8 +1411,16 @@ export function Screen({
   holdOfflineScroll = false,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const band = useContext(OfflineBandMeasure);
+  const bandInset = holdOfflineScroll ? band?.inset : undefined;
+  const [controlsEnd, setControlsEnd] = useState<number | null>(null);
+  const anchor = useOfflineRowsAnchor(bandInset ?? 0, controlsEnd);
   const { screenScroll, scrollProps, heldStyle, onContentLayout, topControls } =
-    useScreenScrollView(0, scroll && holdOfflineScroll);
+    useScreenScrollView(0, scroll && holdOfflineScroll && bandInset == null);
+  const anchoredControls = useMemo(
+    () => ({ scroll: screenScroll.ref, setControlsEnd, inset: bandInset }),
+    [bandInset, screenScroll.ref],
+  );
   const tabs = useUnderTabs();
   // A screen that insets the bottom itself, as a sheet does, ends above the tab bar already.
   const underTabs = edges.includes('bottom') ? 0 : tabs;
@@ -1432,11 +1440,33 @@ export function Screen({
     paddingRight: edges.includes('right') ? insets.right : 0,
   };
 
+  const content = (
+    <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
+      <HoldsTopControls value={bandInset == null ? topControls : anchoredControls}>
+        {children}
+      </HoldsTopControls>
+    </View>
+  );
+  const tabsGap = underTabs > 0 && <View style={{ height: underTabs }} />;
   const body = scroll ? (
     <ScrollView
       {...scrollProps}
+      {...(bandInset != null && {
+        maintainVisibleContentPosition: anchor.maintainVisibleContentPosition,
+        onContentSizeChange: anchor.onContentSizeChange,
+        onScrollBeginDrag: anchor.onScrollBeginDrag,
+        onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          scrollProps.onScroll(event);
+          anchor.onScroll(event);
+        },
+        scrollEventThrottle: 16,
+      })}
       style={styles.fill}
-      contentContainerStyle={[styles.grow, heldStyle]}
+      contentContainerStyle={[
+        styles.grow,
+        heldStyle,
+        bandInset != null && { minHeight: anchor.minHeight },
+      ]}
       // So the first tap after typing hits the control rather than only
       // dismissing the keyboard, which otherwise makes every button in a
       // form need pressing twice.
@@ -1445,10 +1475,20 @@ export function Screen({
       refreshControl={refreshControl}
       {...scrollInsets(LIFT, docked != null)}
     >
-      <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
-        <HoldsTopControls value={topControls}>{children}</HoldsTopControls>
-      </View>
-      {underTabs > 0 && <View style={{ height: underTabs }} />}
+      {bandInset == null ? (
+        <>
+          {content}
+          {tabsGap}
+        </>
+      ) : (
+        <>
+          <View collapsable={false} style={{ height: bandInset }} />
+          <OfflineAnchoredRows inset={bandInset} onLayout={anchor.onRowsLayout}>
+            {content}
+            {tabsGap}
+          </OfflineAnchoredRows>
+        </>
+      )}
     </ScrollView>
   ) : (
     <View style={[styles.fill, styles.content, contentStyle]}>{children}</View>

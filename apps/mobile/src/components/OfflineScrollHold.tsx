@@ -79,7 +79,7 @@ const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
 
 type ScrollLayout = { offset: number; viewport: number };
 
-export function useOfflineRowsAnchor(inset: number) {
+export function useOfflineRowsAnchor(inset: number, controlsEnd?: number | null) {
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
   const [heightAtEnd, setHeightAtEnd] = useState<number>();
@@ -158,7 +158,10 @@ export function useOfflineRowsAnchor(inset: number) {
       : undefined,
     onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-      setScrolled(contentOffset.y > 0);
+      setScrolled(
+        contentOffset.y > 0 &&
+          (controlsEnd == null || contentOffset.y >= controlsEnd + inset - halfPixel),
+      );
       if (measureRecovery) {
         const { y } = contentOffset;
         const viewport = layoutMeasurement.height;
@@ -357,6 +360,7 @@ export function useBandHold(
 const TopControls = createContext<{
   scroll: RefObject<ScrollViewInstance | null>;
   setControlsEnd: (end: number | null) => void;
+  inset?: number | undefined;
 } | null>(null);
 
 export const HoldsTopControls = TopControls.Provider;
@@ -366,13 +370,14 @@ export function BandTopControls({
   ...props
 }: Pick<ViewProps, 'children' | 'style'> & { topInset?: number }) {
   const hold = useContext(TopControls);
+  const setControlsEnd = hold?.setControlsEnd;
   const row = useRef<ViewInstance | null>(null);
   const attach = useCallback(
     (view: ViewInstance | null) => {
       row.current = view;
-      if (view == null) hold?.setControlsEnd(null);
+      if (view == null) setControlsEnd?.(null);
     },
-    [hold],
+    [setControlsEnd],
   );
   const onLayout = () => {
     const view = row.current;
@@ -380,7 +385,7 @@ export function BandTopControls({
     if (hold == null || view == null || content == null) return;
 
     view.measureLayout(content, (_x, y, _width, height) => {
-      if (row.current === view) hold.setControlsEnd(y + height - topInset);
+      if (row.current === view) hold.setControlsEnd(y + height - topInset - (hold.inset ?? 0));
     });
   };
 
