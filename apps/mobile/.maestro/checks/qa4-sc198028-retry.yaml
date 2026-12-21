@@ -13,6 +13,7 @@ onFlowComplete:
 - takeScreenshot: sc198028-failed-product
 - runScript: { file: qa4-sc198028/mode.js, env: { MODE: 'off' } }
 - tapOn: { id: 'staff.retry' }
+- scrollUntilVisible: { element: { id: 'briefing.card' }, direction: UP, timeout: 30000 }
 - scrollUntilVisible: { element: { id: 'staff.heading' }, direction: DOWN, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertNotVisible: { id: 'staff.failed' }
