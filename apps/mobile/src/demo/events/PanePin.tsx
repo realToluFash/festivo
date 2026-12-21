@@ -24,11 +24,11 @@ export function useHoldsRow(store: PinStore): boolean {
 }
 
 /** In a pane that holds its top, drawn in the PinHost above the scroll; elsewhere, where it stands. Its contexts are the host's, so a row that reads its own provider wraps it inside. */
-export function Pinned({ children }: { children: ReactNode }) {
+export function Pinned({ children, host }: { children: ReactNode; host?: StyleProp<ViewStyle> }) {
   const store = useContext(PinAt);
   const [owner] = useState(() => ({}));
   useLayoutEffect(() => {
-    store?.set(owner, children);
+    store?.set(owner, children, host);
   });
   useLayoutEffect(() => () => store?.clear(owner), [store, owner]);
 
@@ -37,11 +37,12 @@ export function Pinned({ children }: { children: ReactNode }) {
 
 export function PinHost({ store, style }: { store: PinStore; style: StyleProp<ViewStyle> }) {
   const node = useSyncExternalStore(store.subscribe, store.get);
+  const own = useSyncExternalStore(store.subscribe, store.host);
   if (node == null) return null;
 
   return (
     <PinAt.Provider value={null}>
-      <View style={style} testID="event.heldTop">
+      <View style={[style, own]} testID="event.heldTop">
         {node}
       </View>
     </PinAt.Provider>

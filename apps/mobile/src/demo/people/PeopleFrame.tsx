@@ -55,7 +55,7 @@ export function PeoplePage({
   const { cap, onDrawn } = useTitleCap(`${PAGE_TITLE}|People`, PAGE_TITLE);
   const inEvent = useContext(PeopleInEvent);
   const head = (
-    <Pinned>
+    <Pinned host={styles.heldOwnGap}>
       <View style={inEvent == null || phone ? styles.title : styles.titleInEvent}>
         <BellRow>
           <PeopleTitle onDrawn={onDrawn} />
@@ -151,6 +151,7 @@ const styles = StyleSheet.create({
   title: { gap: tokens.spaceXxs, paddingTop: 14, paddingBottom: tokens.spaceXl },
   titleInEvent: { gap: tokens.spaceXxs, paddingBottom: tokens.spaceXl },
   blocks: { gap: 18 },
+  heldOwnGap: { paddingBottom: 0 },
   statusStrip: {
     position: 'absolute',
     top: 0,

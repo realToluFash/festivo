@@ -33,6 +33,21 @@ describe('the row a landscape pane holds above its scroll (sc-199193)', () => {
     expect(store.get()).toBeNull();
   });
 
+  it('gives the host its owner’s own spacing, and drops it with the row', () => {
+    const store = pinStore();
+    const owner = {};
+    const own = { paddingBottom: 0 };
+    store.set(owner, 'People', own);
+
+    expect(store.host()).toBe(own);
+    store.set({}, 'Budget');
+    expect(store.host()).toBeNull();
+    store.clear(owner);
+    store.set(owner, 'People', own);
+    store.clear(owner);
+    expect(store.host()).toBeNull();
+  });
+
   it('stops telling a host that has gone', () => {
     const store = pinStore();
     const told = vi.fn();
@@ -59,9 +74,15 @@ describe('the row a landscape pane holds above its scroll (sc-199193)', () => {
     ['Guests', 'guests/GuestsParts.tsx', /<Pinned>\s*<View\s+style=\{under \|\| line/u],
     ['Messages', 'messages/MessagesList.tsx', /const title = \(\s*<Pinned>/u],
     ['Budget', 'budget/BudgetParts.tsx', /<Pinned>\s*<View style=\{styles\.title\}>/u],
-    ['People', 'people/PeopleFrame.tsx', /const head = \(\s*<Pinned>/u],
+    ['People', 'people/PeopleFrame.tsx', /const head = \(\s*<Pinned host=\{styles\.heldOwnGap\}>/u],
   ])('holds %s’s row', (_, path, row) => {
     expect(read(path)).toMatch(row);
+  });
+
+  it('keeps People’s 16 pt gap under its event line when held, so its blocks start where they did', () => {
+    const people = read('people/PeopleFrame.tsx');
+    expect(people).toMatch(/titleInEvent: \{[^}]*paddingBottom: tokens\.spaceXl/u);
+    expect(people).toMatch(/heldOwnGap: \{ paddingBottom: 0 \}/u);
   });
 
   it('leaves Overview’s event card, Assistant and bell in the scroll, as the app does', () => {
