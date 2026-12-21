@@ -175,6 +175,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Suivi d’un changement envoyé** (sc-198316, `web|mobile:tellGuests.chip*`). La ligne de suivi et le formulaire indiquent le même groupe d’origine à côté de « À ». Le nombre indique combien de destinataires sont encore sur la liste et disparaît s’il est nul.
+
 - **SMS en attente avec les liens du personnel** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). « Des SMS contenant les liens du personnel sont en attente. » couvre les SMS en attente, retenus ou en cours d’envoi. La ligne de chaque personne indique le motif et l’heure.
 
 - **Date limite pour garder le forfait Agency** (sc-191450). Dans la confirmation du
