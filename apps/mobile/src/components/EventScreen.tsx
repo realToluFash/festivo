@@ -91,6 +91,7 @@ import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
 import { EventStrip } from './EventStrip.tsx';
+import { PhoneAreaTitle } from './PhoneAreaTitle.tsx';
 import { StaffRosterList } from './staff/StaffRosterList.tsx';
 import { Screen } from './Screen.tsx';
 import { StepScreen } from '../steps/StepScreen.tsx';
@@ -276,6 +277,7 @@ export function EventScreen({
   const { reload, freshen, change, refresh } = opened;
   const top = eventTop(kind, area, opened.kind);
   const { cardNamed, areaTitled } = top;
+  const phoneStaffTitle = phone && areaTitled;
   const event = opened.kind === 'loaded' ? opened.event : null;
   const managesMessages = event?.permissions.includes('messages.manage') === true;
   const { result: conversationCounts, retry: readConversationCounts } = useConversationCounts({
@@ -387,9 +389,9 @@ export function EventScreen({
   const eventLeave = useLeaveEvent(eventId, { searched, copiedFrom });
   const { behind } = eventLeave;
   const leave = eventLeave.onPress;
-  const fromSearch = phone && opensGuest != null;
-  const areaBackTo =
-    !fromSearch && areaBack(area) === 'overview' ? () => chooseArea('overview') : leave;
+  const backPlace = areaBack(area, phone ? opensGuest : undefined, top.inEvent);
+  const fromSearch = backPlace === 'search';
+  const areaBackTo = backPlace === 'overview' ? () => chooseArea('overview') : leave;
   // Who is paying goes back to Budget, and a payer to Who is paying, before Budget goes back to Overview (sc-30200).
   const back = area === 'budget' && budgetBack != null ? budgetBack.go : areaBackTo;
   const backs = outside == null || area !== 'overview' || heldOverScreen(behind, chosen);
@@ -840,28 +842,33 @@ export function EventScreen({
                   : styles.tabletLandscape),
             ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
             ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
+            ...(phoneStaffTitle ? styles.phoneStaff : null),
             ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
           }}
         >
           {kind === 'tabletLandscape' && cardNamed && refreshing}
           {cardNamed && event == null && !bare && <BellRow />}
-          {areaTitled && (
-            <View style={styles.areaTop}>
-              <View style={styles.titleRow}>
-                <View style={styles.fill}>
-                  <BodyTitle
-                    size={PAGE_TITLE}
-                    accessibilityRole="header"
-                    ref={title}
-                    style={pageTitle}
-                  >
-                    {t(`eventNav.${area}`)}
-                  </BodyTitle>
+          {phoneStaffTitle ? (
+            <PhoneAreaTitle label={t('eventNav.staff')} ref={title} />
+          ) : (
+            areaTitled && (
+              <View style={styles.areaTop}>
+                <View style={styles.titleRow}>
+                  <View style={styles.fill}>
+                    <BodyTitle
+                      size={PAGE_TITLE}
+                      accessibilityRole="header"
+                      ref={title}
+                      style={pageTitle}
+                    >
+                      {t(`eventNav.${area}`)}
+                    </BodyTitle>
+                  </View>
+                  {refreshing}
                 </View>
-                {refreshing}
+                {underTitle}
               </View>
-              {underTitle}
-            </View>
+            )
           )}
           {ownLine}
           {area !== 'overview' && switched}
@@ -1116,6 +1123,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     paddingBottom: tokens.space3xl,
   },
+  phoneStaff: { gap: 18, paddingTop: 0 },
   landscapeUntitled: {
     gap: 18,
     paddingTop: 26,

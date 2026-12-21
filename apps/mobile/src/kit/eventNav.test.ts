@@ -32,6 +32,14 @@ describe('areaBack', () => {
   it('leaves the event from Overview', () => {
     expect(areaBack('overview')).toBe('leave');
   });
+
+  it('returns from phone Staff to the same event’s Overview after opening a guest from Search', () => {
+    const opensGuest = 'gst_ada';
+    expect(areaBack('staff', opensGuest)).toBe('overview');
+    expect(areaBack('seating', opensGuest)).toBe('search');
+    expect(areaBack('messages', opensGuest)).toBe('search');
+    expect(areaBack('staff', opensGuest, false)).toBe('search');
+  });
 });
 
 describe('eventHref', () => {
