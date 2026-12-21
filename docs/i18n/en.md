@@ -66,6 +66,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **sc-190946.** Use “introductory offer” on public Pricing and “founding offer” on the staff form. “Founding customer” is the exact reason staff enter. Use the live field label “Discount, %” when asking staff to enter 40.
+
+- **sc-190946.** Use “introductory offer” on public Pricing and “founding offer” on the staff form. “Founding customer” is the exact reason staff enter. Use the live field label “Discount, %” when asking staff to enter 40.
+
 - **Messages status on the event Overview** (sc-196717). Use “Loading the messages…” while the first counts load and “The messages did not load.” if that load fails. Use “The messages did not refresh.” when the last counts are still visible. Both errors appear with the shared **Try again** action.
 
 - **Pending staff link texts** (sc-195704, `web:roster.textPending`, `mobile:staffText.pending`). Use “Staff link texts are pending.” for texts that are waiting, held or sending. The individual delivery line gives the reason and timing.

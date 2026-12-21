@@ -10114,11 +10114,11 @@
         "applies": "Founding offer applies",
         "not": "No founding offer",
         "rule": "A first Enterprise contract of 12 months or less, starting on or before {{date}}.",
-        "record": "Record 40% in Discount, with the reason Founding customer. It comes off the whole-term standard price, once.",
+        "record": "Enter 40 in “Discount, %” and “Founding customer” as the reason. The discount applies once to the standard price for the whole term.",
         "reasons": {
           "had_contract": "{{organisation}} has had an Enterprise contract.",
           "too_long": "The term is longer than 12 months.",
-          "after_cutoff": "It starts after {{date}}, the last start date for the founding offer.",
+          "after_cutoff": "The term starts after {{date}}, the last start date for the founding offer.",
           "no_cutoff": "No last start date is set for the founding offer here."
         },
         "catalogueLabel": "Standard catalogue price",
