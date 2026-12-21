@@ -145,6 +145,21 @@ describe('the web access log', () => {
   });
 });
 
+describe('web request errors', () => {
+  const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+
+  it('discards raw HTTP server error records without overriding the main error log', () => {
+    expect(conf).toMatch(/^server \{\n(?:^ {4}[^\n]*\n)*?^ {4}error_log \/dev\/null;/m);
+    expect(conf.match(/^\s*error_log\b.*;$/gm)).toHaveLength(1);
+  });
+
+  it('returns a 404 with security headers for missing well-known files', () => {
+    expect(conf).toMatch(
+      /location \/\.well-known\/ \{\s+include \/etc\/nginx\/soirely-security-headers\.conf;\s+try_files \$uri =404;\s+\}/,
+    );
+  });
+});
+
 describe('the web entrypoint', () => {
   it('names the API inside the network for a guest link card, resolved when asked', () => {
     expect(readFileSync(join(run({}), 'api.conf'), 'utf8')).toBe(
