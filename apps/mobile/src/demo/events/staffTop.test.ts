@@ -19,10 +19,10 @@ describe('the phone Staff top (sc-198028)', () => {
     });
   });
 
-  it('puts the controls in French with ?lang=fr', () => {
-    expect(staffTopStart('staff', 'populated', 'fr')).toMatchObject({
+  it.each(['es', 'fr', 'pt'] as const)('puts the controls in %s with ?lang=', (lang) => {
+    expect(staffTopStart('staff', 'populated', lang)).toMatchObject({
       open: false,
-      titleIn: 'fr',
+      titleIn: lang,
       tabBack: 'overview',
       area: 'staff',
     });
@@ -61,10 +61,11 @@ describe('the phone Staff top (sc-198028)', () => {
     expect(screen).toContain("fromSearch ? t('todayScreen.search') : t('eventNav.overview')");
   });
 
-  it('links the populated roster at both control layouts, then empty and failed', () => {
+  it('links the populated roster at both control layouts, then in Portuguese, empty and failed', () => {
     expect(STAFF_TOP_BOARDS.map(({ href }) => href)).toEqual([
       '/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=several_shifts',
       '/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=several_shifts&lang=fr',
+      '/demo/events/evt-wed-4?area=staff&staff=smsOn&shift=short_span&lang=pt',
       '/demo/events/evt-wed-4?area=staff&staff=empty&shift=empty',
       '/demo/events/evt-wed-4?area=staff&staff=failed',
     ]);
