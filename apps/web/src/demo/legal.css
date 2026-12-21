@@ -125,29 +125,6 @@
   .legal-body h2 {
     margin-top: var(--space5xl);
   }
-
-  /* The copyright on its own line, then Terms, Privacy and the language, each 44 high for a thumb. */
-  .demo-legal .demo-page-footer {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--spaceXxs);
-    height: auto;
-    padding: var(--spaceLg) var(--spaceXl) var(--spaceXl);
-  }
-
-  .demo-legal .demo-page-links {
-    flex-wrap: wrap;
-    column-gap: var(--spaceXl);
-  }
-
-  .demo-legal .demo-page-links .demo-link,
-  .demo-legal .language-menu-button {
-    min-height: var(--sizeHit);
-  }
-
-  .demo-legal .language-menu {
-    margin-left: auto;
-  }
 }
 
 /* Before the document is published (sc-150305): one line where the document goes, in the body's ink. */
