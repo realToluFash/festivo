@@ -1,6 +1,7 @@
 import { type Translate, tellWhatsAppHold } from '@soirely/domain';
 
 import { instantOf } from '../events/EventsModel.ts';
+import { countKept } from './CountKept.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
 import type { Messages, TellChange } from './MessagesModel.ts';
 import { BALANCE, EVENT, PLACE, TELL } from './MessagesSample.ts';
@@ -142,7 +143,7 @@ export function changeFollowOf(m: Pick<Messages, 'changeRow'>): {
 
   return row.gone === true || row.of === 0
     ? { to: chip, toWord, follow: 0 }
-    : { to: say.chip(chip, row.of), toWord, follow: row.of };
+    : { to: countKept(say.chip(chip, row.of)), toWord, follow: row.of };
 }
 
 /** The opened change's header line: the guests it went to and how, without the count once the one guest has gone (#7337). */

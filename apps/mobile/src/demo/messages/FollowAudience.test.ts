@@ -54,11 +54,24 @@ describe('a follow-up to conditions or a group shows To once (sc-188197)', () =>
     const group = startOf('followUpGroup', false).draft;
     if (who == null || group == null) throw new Error('no follow-up');
 
-    expect(followChip(who)).toBe(`Guests who… Has an email address · ${resultOf(who).count}`);
+    expect(followChip(who)).toBe(
+      `Guests who… Has an email address\u00a0·\u00a0${resultOf(who).count}`,
+    );
     expect(followChip(group)).toBe(
-      `Guests who… Is in group: ${LONG_GROUP} · ${resultOf(group).count}`,
+      `Guests who… Is in group: ${LONG_GROUP}\u00a0·\u00a0${resultOf(group).count}`,
     );
     expect(resultOf(group).count).toBeGreaterThan(0);
+  });
+
+  it('keeps the dot and count of three wrapping conditions on one line (sc-199213)', () => {
+    const long = startOf('followUpLong', false).draft;
+    if (long == null) throw new Error('no follow-up');
+    const count = resultOf(long).count;
+
+    expect(count).toBeGreaterThan(0);
+    expect(followChip(long)).toBe(
+      `Guests who… Is coming · Has an email address · Has a mobile number\u00a0·\u00a0${count}`,
+    );
     expect(LONG_GROUP).toHaveLength(60);
   });
 

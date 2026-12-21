@@ -1,8 +1,8 @@
 import type { Audience } from './ToAudience.ts';
 import { BOOK, type Book, GROUPS } from './ToSample.ts';
 
-/** sc-188197: a follow-up to guests matching conditions, and to a group, its locked chip beside one To. */
-export const FOLLOW_AUDIENCE_STATES = ['followUpWho', 'followUpGroup'] as const;
+/** sc-188197: a follow-up to guests matching conditions, and to a group, its locked chip beside one To; sc-199213: three conditions, which wrap on an iPhone SE. */
+export const FOLLOW_AUDIENCE_STATES = ['followUpWho', 'followUpGroup', 'followUpLong'] as const;
 
 export type FollowAudienceState = (typeof FOLLOW_AUDIENCE_STATES)[number];
 
@@ -39,6 +39,10 @@ export const FOLLOW_AUDIENCE_BOARDS: Record<FollowAudienceState, readonly [strin
     'a follow-up, a group with a 60-character name',
     'To, then the locked chip: the whole group name wraps, with its count; the same after Change it',
   ],
+  followUpLong: [
+    'a follow-up, guests who are coming with an email address and a mobile number',
+    'To, then the locked chip: three conditions wrap on an iPhone SE, the dot and count on one line',
+  ],
 };
 
 export const LONG_GROUP = 'The bride’s cousins, aunts and uncles from Lagos and Bristol';
@@ -55,5 +59,9 @@ export const FOLLOW_AUDIENCES: Record<FollowAudienceState, { audience: Audience;
   followUpGroup: {
     audience: { kind: 'who', conditions: ['group:oldSchool'], pick: 'who' },
     book: LONG_GROUP_BOOK,
+  },
+  followUpLong: {
+    audience: { kind: 'who', conditions: ['coming', 'hasEmail', 'hasMobile'], pick: 'who' },
+    book: BOOK,
   },
 };

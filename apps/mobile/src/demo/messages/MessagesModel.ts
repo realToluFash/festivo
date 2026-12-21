@@ -111,6 +111,7 @@ import {
   toStartOf,
 } from './ToAudience.ts';
 import { idOf } from './ToSample.ts';
+import { countKept } from './CountKept.ts';
 import {
   FOLLOW_AUDIENCES,
   FOLLOW_AUDIENCE_STATES,
@@ -805,14 +806,16 @@ export function draftChip(draft: Draft): string {
 
 /** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. With nobody left, the audience alone (sc-191106). */
 export function followChip(draft: Draft): string {
-  if (draft.followChange != null) return draft.followChange.chip;
+  if (draft.followChange != null) return countKept(draft.followChange.chip);
   const audience = draft.audience;
   if (audience == null || !isRich(draft) || audience.kind !== 'who' || audience.pick === 'chosen')
-    return draftChip(draft);
+    return countKept(draftChip(draft));
   const words = audienceWords(audience, (draft.book ?? BOOK).groups);
   const count = draft.followLeft ?? resultOf(draft).count;
 
-  return count === 0 ? words : `${words} · ${new Intl.NumberFormat('en-US').format(count)}`;
+  return count === 0
+    ? words
+    : countKept(`${words} · ${new Intl.NumberFormat('en-US').format(count)}`);
 }
 
 /** A thread that follows up what it already sent: its To is locked. */
