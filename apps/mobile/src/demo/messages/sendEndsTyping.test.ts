@@ -28,7 +28,13 @@ describe('the send check opens with the keys down and Change it raises them in t
 
   it('puts the cursor at the end of the restored message body on Change it', () => {
     expect(changeIt).toMatch(
-      /dispatch\(\{ type: 'changeIt' \}\);[\s\S]*bodyRef\.current\?\.focus\(\);\s+bodyRef\.current\?\.setSelection\(end, end\);/u,
+      /dispatch\(\{ type: 'changeIt' \}\);[\s\S]*focusChecked\(bodyRef\);\s+bodyRef\.current\?\.setSelection\(end, end\);/u,
+    );
+  });
+
+  it('lands an Insert after Change it at the end of the restored body', () => {
+    expect(changeIt).toMatch(
+      /const end = draft\?\.body\.length \?\? 0;[\s\S]*dispatch\(\{ type: 'changeIt' \}\);\s+caret\.current = end;/u,
     );
   });
 });

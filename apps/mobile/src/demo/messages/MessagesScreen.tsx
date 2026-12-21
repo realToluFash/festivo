@@ -695,12 +695,13 @@ export function MessagesScreen({
     onConfirm: () => dispatch({ type: 'confirm' }),
     onCancelCountdown: () => dispatch({ type: 'cancelCountdown' }),
     onChangeIt: () => {
-      dispatch({ type: 'changeIt' });
       const end = draft?.body.length ?? 0;
+      dispatch({ type: 'changeIt' });
+      caret.current = end;
       setTimeout(() => {
-        bodyRef.current?.focus();
+        focusChecked(bodyRef);
         bodyRef.current?.setSelection(end, end);
-      }, 400);
+      }, 350);
     },
     onSend: () => {
       if (draft == null) return;
@@ -732,7 +733,7 @@ export function MessagesScreen({
       if (over[0] != null) {
         refusedRef.current?.();
         const field = over[0] === 'subject' ? subjectRef : bodyRef;
-        setTimeout(() => moveScreenReaderFocus(field.current), 50);
+        setTimeout(() => moveScreenReaderFocus(field.current), 350);
       }
     },
     onResent: (sent, ticks) => {
