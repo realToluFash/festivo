@@ -20,7 +20,7 @@ const outer = page.slice(
 describe('New message on a phone on its side with the keys up (sc-31556, on qa6â€™s #153517)', () => {
   it('scrolls the whole page, To over the composer, only there', () => {
     expect(page).toContain(
-      'const sideways = onItsSideTyping({ phone, width, height: windowHeight, keysUp });',
+      'hasPageScroller && onItsSideTyping({ phone, width, height: windowHeight, keysUp })',
     );
     expect(outer).toContain('scrollEnabled={sideways}');
     expect(compose).toContain('scrollEnabled={!sideways}');
@@ -62,5 +62,20 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
       "draft.line != null || refused.subject != null ? 'head' : refusedField;",
     );
     expect(page).toContain("{ kind: 'refused', at: refusedNow.current }");
+  });
+});
+
+describe('New message check by touch on Android (sc-198814)', () => {
+  it('uses only the conversation scroller on an upright phone across keyboard changes', () => {
+    expect(page).toContain('const frame = useWindowFrame();');
+    expect(page).toContain(
+      "phone && (Platform.OS !== 'android' || phoneOnItsSide({ phone, ...frame }))",
+    );
+    expect(page).toMatch(
+      /\{hasPageScroller \? \(\s*<ScrollView\s+ref=\{page\}[\s\S]*?<\/ScrollView>\s*\) : \(\s*compose\s*\)\}/u,
+    );
+    expect(compose).toMatch(
+      /<ScrollView\s+ref=\{stream\}[\s\S]*?<CheckCard[\s\S]*?<\/ScrollView>[\s\S]*?<NewComposer/u,
+    );
   });
 });
