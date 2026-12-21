@@ -1,4 +1,4 @@
-# sc-188919 (qa4, from qa3's member-band; centres the row so the tap clears the tab bar): Settings > Members > a member as the owner. Remove fully visible, the API paused mid leads check, the band comes; dismiss the failed Ask, the API back, Try again if needed, the band clears. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, MID.
+# sc-188919 (qa3): centres the row so the tap clears the tab bar. Settings > Members > a member as the owner. Remove fully visible, the API paused mid leads check, the band comes; dismiss the failed Ask, the API back, Try again if needed, the band clears. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, MID.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:

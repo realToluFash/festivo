@@ -1,4 +1,4 @@
-# sc-188919 (qa4, from qa3's events-band; centres Drafts so the tap lands in landscape): Events scrolled partway, Soirely gone (API and hub), the band and Search needs a connection come; Soirely back, Try again if needed, both clear. Compare c-cleared with b-band-rescrolled (taken after the scroll back), not a-before. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, ROW (a title regex).
+# sc-188919 (qa3): centres Drafts so the tap lands in landscape. Events scrolled partway, Soirely gone (API and hub), the band and Search needs a connection come; Soirely back, Try again if needed, both clear. Compare c-cleared with b-band-rescrolled (taken after the scroll back), not a-before. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, ROW (a title regex).
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
