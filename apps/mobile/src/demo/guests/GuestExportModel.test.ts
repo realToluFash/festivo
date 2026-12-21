@@ -130,20 +130,22 @@ describe('the app’s guest export (sc-3784)', () => {
     expect(screen).toMatch(/exportShown = [^;]*&& titleRow\.export;/);
     expect(screen).toMatch(/exportShown \? \(\s*<ExportButton/);
     expect(button).toMatch(/words=\{exportWords\}/);
-    expect(screen).toMatch(
-      /exportWords = exportWordsFor\(\s*draftNotice\?\.locale === 'fr' \|\| inFrench \? 'fr' : inPortuguese \? 'pt' : 'en',/,
-    );
+    expect(screen).toContain("const frameIn = useAssistant()?.titleIn ?? 'en';");
+    expect(screen).toContain("const actionsIn = frameIn === 'en' ? titleRow.locale : frameIn;");
+    expect(screen).toContain('exportWordsFor(headerIn,');
+    expect(screen).toContain("i18n.getFixedT(headerIn)('eventNav.guests')");
   });
 
   it('words Export in the header’s language, Exporter where the header is French (sc-3983, qa3 #194481)', () => {
-    const locale = (lng: 'fr' | 'pt') =>
+    const locale = (lng: 'es' | 'fr' | 'pt') =>
       JSON.parse(
         readFileSync(join(import.meta.dirname, `../../i18n/locales/${lng}.json`), 'utf8'),
       ) as { guestExport: Record<string, string> };
-    const tIn = (lng: 'fr' | 'pt') => (key: string) =>
+    const tIn = (lng: 'es' | 'fr' | 'pt') => (key: string) =>
       locale(lng).guestExport[key.split('.')[1] as string] as string;
 
     expect(exportWordsFor('en', tIn)).toBeUndefined();
+    expect(exportWordsFor('es', tIn)?.export).toBe('Exportar');
     expect(exportWordsFor('fr', tIn)?.export).toBe('Exporter');
     expect(exportWordsFor('pt', tIn)?.export).toBe('Exportar');
   });

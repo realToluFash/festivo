@@ -40,7 +40,8 @@ describe('a Draft’s notice while the list loads (sc-185025)', () => {
     expect(screen).toMatch(
       /\{draftNotice != null && phase !== 'ok' && \(\s*<DraftNotice locale=\{draftNotice\.locale\} onMakeLive=\{onMakeLive\} \/>\s*\)\}\s*\{phase === 'loading' \? \(/u,
     );
-    expect(screen).toContain("i18n.getFixedT('fr')('eventNav.guests')");
+    expect(screen).toContain("const headerIn = draftNotice?.locale === 'fr' ? 'fr' : actionsIn;");
+    expect(screen).toContain("i18n.getFixedT(headerIn)('eventNav.guests')");
   });
 
   it('writes the French failed list in fr.json’s words, as the product does', () => {

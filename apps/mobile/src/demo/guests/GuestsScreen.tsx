@@ -195,14 +195,12 @@ export function GuestsScreen({
   const { t, i18n } = useTranslation();
   const titleRow = titleRowOf(state);
   const inPortuguese = titleRow.locale === 'pt';
-  // sc-3983, qa3's #187391: closedFr draws Guests' header, Back and the tab bar in French.
-  const inFrench = useAssistant()?.titleIn === 'fr';
+  const frameIn = useAssistant()?.titleIn ?? 'en';
+  const actionsIn = frameIn === 'en' ? titleRow.locale : frameIn;
   const draftNotice = draftNoticeOf(state);
+  const headerIn = draftNotice?.locale === 'fr' ? 'fr' : actionsIn;
   const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
-  const exportWords = exportWordsFor(
-    draftNotice?.locale === 'fr' || inFrench ? 'fr' : inPortuguese ? 'pt' : 'en',
-    (lng) => i18n.getFixedT(lng),
-  );
+  const exportWords = exportWordsFor(headerIn, (lng) => i18n.getFixedT(lng));
   // sc-71821: on the phone Refreshing… keeps main's place beside Back where the pill stays whole, else it takes its own line under the heading.
   const [besideBack, setBesideBack] = useState(false);
   const refreshing = refreshingAt(state) ? (
@@ -498,19 +496,9 @@ export function GuestsScreen({
     <>
       <GuestsTitle
         layout={layout}
-        title={
-          draftNotice?.locale === 'fr' || inFrench
-            ? i18n.getFixedT('fr')('eventNav.guests')
-            : inPortuguese
-              ? portuguese('eventNav.guests')
-              : W.guests
-        }
+        title={headerIn === 'en' ? W.guests : i18n.getFixedT(headerIn)('eventNav.guests')}
         plusLabel={
-          inFrench
-            ? i18n.getFixedT('fr')('guestList.addGuest')
-            : inPortuguese
-              ? portuguese('guestList.addGuest')
-              : W.addGuest
+          actionsIn === 'en' ? W.addGuest : i18n.getFixedT(actionsIn)('guestList.addGuest')
         }
         plus={owner && phase !== 'loading' && !empty}
         onPlus={() => show('add', 'plus')}

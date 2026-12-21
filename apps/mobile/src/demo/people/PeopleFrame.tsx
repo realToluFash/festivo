@@ -8,7 +8,7 @@ import { PAGE_TITLE, pageTitle } from '../../components/topTitle.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Bell, PortraitTop } from '../settings/Frame.tsx';
 import { EVENT } from './PeopleSample.ts';
-import { BellRow, EventFrame } from '../events/EventFrame.tsx';
+import { BellRow, EventFrame, useFrameWord } from '../events/EventFrame.tsx';
 import { Pinned } from '../events/PanePin.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -20,7 +20,7 @@ export type InEvent = Omit<ComponentProps<typeof EventFrame>, 'area' | 'toast' |
 export const PeopleInEvent = createContext<InEvent | null>(null);
 
 /** People's title tells its own page and, in the event's frame, the frame the size it drew at, so the frame caps ‹ Events and the page under it as it does Guests' (sc-67665). */
-function PeopleTitle({ onDrawn }: { onDrawn: (size: number) => void }) {
+function PeopleTitle({ title, onDrawn }: { title: string; onDrawn: (size: number) => void }) {
   const frameDrawn = usePageTitleDrawn();
   const drawn = useCallback(
     (size: number) => {
@@ -32,7 +32,7 @@ function PeopleTitle({ onDrawn }: { onDrawn: (size: number) => void }) {
 
   return (
     <Title size={PAGE_TITLE} accessibilityRole="header" style={pageTitle} onDrawn={drawn}>
-      People
+      {title}
     </Title>
   );
 }
@@ -52,13 +52,14 @@ export function PeoplePage({
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const phone = layout === 'phone';
-  const { cap, onDrawn } = useTitleCap(`${PAGE_TITLE}|People`, PAGE_TITLE);
+  const title = useFrameWord()('people');
+  const { cap, onDrawn } = useTitleCap(`${PAGE_TITLE}|${title}`, PAGE_TITLE);
   const inEvent = useContext(PeopleInEvent);
   const head = (
     <Pinned host={styles.heldOwnGap}>
       <View style={inEvent == null || phone ? styles.title : styles.titleInEvent}>
         <BellRow>
-          <PeopleTitle onDrawn={onDrawn} />
+          <PeopleTitle title={title} onDrawn={onDrawn} />
         </BellRow>
         <Text size={15} weight="medium" style={styles.secondary}>
           {inEvent == null ? event : inEvent.event.name}
