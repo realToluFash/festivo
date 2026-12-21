@@ -22,7 +22,7 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
     expect(page).toContain(
       'hasPageScroller && onItsSideTyping({ phone, width, height: windowHeight, keysUp })',
     );
-    expect(outer).toContain('scrollEnabled={sideways}');
+    expect(outer).toContain('contentContainerStyle={sideways ? styles.wholePage : styles.fill}');
     expect(compose).toContain('scrollEnabled={!sideways}');
     expect(compose.indexOf('{!toFixed && !toFolded && toHead}')).toBeGreaterThan(0);
     expect(compose.indexOf('<NewComposer')).toBeGreaterThan(compose.indexOf('toHead}'));
@@ -65,11 +65,14 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
   });
 });
 
-describe('New message check by touch on Android (sc-198814)', () => {
+describe('New message touch exploration on Android (sc-198814, sc-199322)', () => {
   it('uses only the conversation scroller on an upright phone across keyboard changes', () => {
     expect(page).toContain('const frame = useWindowFrame();');
     expect(page).toContain(
-      "phone && (Platform.OS !== 'android' || phoneOnItsSide({ phone, ...frame }))",
+      "const androidPhoneOnItsSide = Platform.OS === 'android' && phoneOnItsSide({ phone, ...frame });",
+    );
+    expect(page).toContain(
+      "const hasPageScroller = phone && (Platform.OS !== 'android' || androidPhoneOnItsSide);",
     );
     expect(page).toMatch(
       /\{hasPageScroller \? \(\s*<ScrollView\s+ref=\{page\}[\s\S]*?<\/ScrollView>\s*\) : \(\s*compose\s*\)\}/u,
@@ -77,5 +80,11 @@ describe('New message check by touch on Android (sc-198814)', () => {
     expect(compose).toMatch(
       /<ScrollView\s+ref=\{stream\}[\s\S]*?<CheckCard[\s\S]*?<\/ScrollView>[\s\S]*?<NewComposer/u,
     );
+  });
+
+  it('keeps the landscape wrapper enabled for hover while the inner scroller handles the check', () => {
+    expect(outer).toContain('scrollEnabled={sideways || androidPhoneOnItsSide}');
+    expect(outer).toContain('disableScrollViewPanResponder={!sideways}');
+    expect(compose).toContain('nestedScrollEnabled={androidPhoneOnItsSide && !sideways}');
   });
 });

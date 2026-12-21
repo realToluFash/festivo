@@ -4831,9 +4831,8 @@ function NewPage({
   const composeGuard = useOfflineBandGuard(offline != null, { enabled: inFront && phone });
   const { width, height: windowHeight } = useWindowDimensions();
   const frame = useWindowFrame();
-  // A disabled outer Android scroll view leaves the check silent by touch (sc-198814).
-  const hasPageScroller =
-    phone && (Platform.OS !== 'android' || phoneOnItsSide({ phone, ...frame }));
+  const androidPhoneOnItsSide = Platform.OS === 'android' && phoneOnItsSide({ phone, ...frame });
+  const hasPageScroller = phone && (Platform.OS !== 'android' || androidPhoneOnItsSide);
   // Keep the composer mounted as the keys come and go on a phone on its side (sc-31556).
   const sideways =
     hasPageScroller && onItsSideTyping({ phone, width, height: windowHeight, keysUp });
@@ -5074,6 +5073,7 @@ function NewPage({
         ref={stream}
         style={sideways ? styles.wholeStream : styles.fill}
         scrollEnabled={!sideways}
+        nestedScrollEnabled={androidPhoneOnItsSide && !sideways}
         contentContainerStyle={[
           styles.stream,
           underFoot > 0 && { paddingBottom: tokens.spaceLg + underFoot },
@@ -5177,7 +5177,8 @@ function NewPage({
           ref={page}
           style={styles.fill}
           contentContainerStyle={sideways ? styles.wholePage : styles.fill}
-          scrollEnabled={sideways}
+          // A disabled Android scroll view swallows hover events, even when its content fits (sc-199322).
+          scrollEnabled={sideways || androidPhoneOnItsSide}
           // Upright, a drag on the conversation inside would make this page, which never scrolls, the responder, and
           // React Native blurs the composer when a responder lets go without having scrolled itself (sc-137714).
           disableScrollViewPanResponder={!sideways}
