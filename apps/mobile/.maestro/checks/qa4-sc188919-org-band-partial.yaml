@@ -1,0 +1,53 @@
+# sc-188919 (qa4): Settings > Organisation as a member, scrolled only a little so the top controls are partly visible and Leave is visible. The API paused mid leads check, the band comes; dismiss the failed Ask, the API back, Try again if needed, the band clears. Vars: METRO_URL, HELPER_URL, ORIENT. It swipes from 60% to 57% of the screen's height.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/organisation
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    { visible: { id: 'organisation.ownership.leave' }, timeout: 30000, optional: true }
+- takeScreenshot: qa4org-top
+- swipe:
+    start: 50%, 60%
+    end: 50%, 57%
+    duration: 1500
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.ownership.leave' }
+- takeScreenshot: qa4org-before
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'organisation.ownership.leave' }
+- extendedWaitUntil: { visible: { id: 'organisation.leave.stay' }, timeout: 60000, optional: true }
+- takeScreenshot: qa4org-band
+- runFlow:
+    when: { notVisible: { id: 'organisation.leave.stay' } }
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /api?to=stopped
+      - extendedWaitUntil: { visible: { id: 'organisation.leave.stay' }, timeout: 60000 }
+- takeScreenshot: qa4org-ask
+- tapOn: { id: 'organisation.leave.stay' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: qa4org-band-noask
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- runFlow:
+    when: { visible: { id: 'offline.retry' } }
+    commands:
+      - tapOn: { id: 'offline.retry', optional: true }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: qa4org-cleared
