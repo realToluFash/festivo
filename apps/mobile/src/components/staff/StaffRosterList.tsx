@@ -56,6 +56,7 @@ import {
   CopiedTrail,
   CopyActs,
   CopyOutcomeLines,
+  copyTrail,
   offersCopy,
   useBriefingCopy,
 } from './BriefingCopy.tsx';
@@ -458,6 +459,7 @@ export function StaffRosterList({
             );
             const line = rowLine(t, entry, rosterClock);
             const changed = entry.briefing === 'changed';
+            const trail = changed ? copyTrail(t, entry.briefingCopy, locale) : null;
             const unreachable = cannotBeReached(entry);
             const briefingWord = unreachable
               ? t('notices.unreachable')
@@ -525,7 +527,7 @@ export function StaffRosterList({
                           </Text>
                         )}
                         <NoticeLines person={entry.id} lines={lines} />
-                        {changed && <CopiedTrail one={entry} />}
+                        {trail != null && <CopiedTrail trail={trail} accessible={false} />}
                       </>
                     }
                     opens
@@ -540,6 +542,7 @@ export function StaffRosterList({
                         statuses,
                         ...(note == null ? [] : [note.line]),
                         ...lines.map((one) => one.words),
+                        ...(trail == null ? [] : [trail.words]),
                       ].join('. '),
                     })}
                     testID={`staff.row.${entry.id}`}

@@ -42,6 +42,7 @@ import {
   CopiedTrail,
   CopyActs,
   CopyOutcomeLines,
+  copyTrail,
   offersCopy,
 } from './BriefingCopy.tsx';
 
@@ -207,6 +208,7 @@ function CopyList({
       )}
       {listed.map((one) => {
         const note = noteOf(one, t)?.line;
+        const trail = copyTrail(t, one.briefingCopy, locale);
         const line = [one.job?.name, shiftLine(t, one, locale), one.station?.name]
           .filter(Boolean)
           .join(' · ');
@@ -230,7 +232,7 @@ function CopyList({
                   {[t(BRIEFING_WORDS[one.briefing]), note].filter(Boolean).join(' · ')}
                 </Text>
               </View>
-              <CopiedTrail one={one} />
+              {trail != null && <CopiedTrail trail={trail} />}
               <CopyOutcomeLines one={one} state={state} />
             </View>
             {offersCopy(one, acts, state) && (
