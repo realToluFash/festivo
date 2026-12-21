@@ -68,24 +68,43 @@ describe('the web access log', () => {
     '/sign-in',
     '/pricing/',
     '/Pricing',
-    '/REGISTER/',
-    '/Sign-In/',
-  ])('drops the entire query from %s as a request target and as a referrer', (path) => {
+    '/%70ricing',
+    '//pricing',
+    '/index.html',
+    '/about',
+    '/assets/site.js',
+    '/unknown',
+    '/_front-card',
+  ])('drops the entire query from the request target %s', (path) => {
     const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
-    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
-
     expect(loggedUri(path + query)).toBe(path);
-    expect(loggedReferer(origin + path + query)).toBe(origin + path);
   });
 
-  it('preserves a bare path and continues masking invitation tokens', () => {
+  it.each([`${origin}/pricing`, `${origin}/about`, 'http://external.example:8080/docs'])(
+    'keeps the referrer URL %s without its query',
+    (referer) => {
+      const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+      expect(loggedReferer(`${referer}?ref_test=example&next=/i/query-only`)).toBe(referer);
+    },
+  );
+
+  it('logs a bare path and an empty query the same way', () => {
     const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
     const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
 
     expect(loggedUri('/pricing')).toBe('/pricing');
+    expect(loggedUri('/pricing?')).toBe('/pricing');
     expect(loggedReferer(origin + '/pricing')).toBe(origin + '/pricing');
-    expect(loggedUri('/i/sample-token')).toBe('/i/-');
-    expect(loggedReferer(origin + '/i/sample-token')).toBe('-');
+    expect(loggedReferer(origin + '/pricing?')).toBe(origin + '/pricing');
+  });
+
+  it.each(['', query])('masks invitation tokens with query suffix %j', (suffix) => {
+    const loggedUri = logMap(conf, '$request_uri', '$soirely_logged_uri');
+    const loggedReferer = logMap(conf, '$http_referer', '$soirely_logged_referer');
+    const invitation = `/i/sample-token${suffix}`;
+
+    expect(loggedUri(invitation)).toBe('/i/-');
+    expect(loggedReferer(origin + invitation)).toBe('-');
   });
 });
 
