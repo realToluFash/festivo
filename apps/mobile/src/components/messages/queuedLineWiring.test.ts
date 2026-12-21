@@ -81,9 +81,8 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
   });
 
   it('keeps a reader’s conversation mounted as its foot comes with the message reading as sent', () => {
-    const last = page.slice(page.indexOf("if (open.kind === 'message' && phone)") - 500);
-    expect(last).toMatch(
-      /else\s*\/\/[^\n]*\n\s*page = \(\s*<KeysClear style=\{styles\.fill\}>\s*\{page\}\s*\{foot != null && \(\s*<View style=\{\[phone && styles\.phonePad, footShrinks && styles\.shrink\]\}>\{foot\}<\/View>\s*\)\}\s*<\/KeysClear>\s*\);\s*if \(open\.kind === 'message' && phone\)/,
+    expect(page).toMatch(
+      /else\s*\/\/[^\n]*\n\s*page = \(\s*<KeysClear style=\{styles\.fill\}>\s*<FollowUpScroll[\s\S]*?foot=\{foot\}[\s\S]*?>\s*\{page\}\s*<\/FollowUpScroll>\s*<\/KeysClear>\s*\);\s*if \(open\.kind === 'message' && phone\)/,
     );
     expect(page).not.toContain('else if (foot != null)');
   });
@@ -116,7 +115,7 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
       between(
         page,
         'else if (followingOpen && draft != null && previewing != null',
-        '<KeysClear style={styles.fill}>\n          {page}',
+        '<KeysClear style={styles.fill}>\n          <FollowUpScroll',
       ),
     ).not.toContain('{page}');
   });

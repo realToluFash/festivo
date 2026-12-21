@@ -19,9 +19,7 @@ const outer = page.slice(
 
 describe('New message on a phone on its side with the keys up (sc-31556, on qa6’s #153517)', () => {
   it('scrolls the whole page, To over the composer, only there', () => {
-    expect(page).toContain(
-      'hasPageScroller && onItsSideTyping({ phone, width, height: windowHeight, keysUp })',
-    );
+    expect(page).toContain('hasPageScroller && onItsSideTyping({ phone, ...frame, keysUp })');
     expect(outer).toContain('contentContainerStyle={sideways ? styles.wholePage : styles.fill}');
     expect(compose).toContain('scrollEnabled={!sideways}');
     expect(compose.indexOf('{!toFixed && !toFolded && toHead}')).toBeGreaterThan(0);
@@ -84,7 +82,14 @@ describe('New message touch exploration on Android (sc-198814, sc-199322)', () =
 
   it('keeps the landscape wrapper enabled for hover while the inner scroller handles the check', () => {
     expect(outer).toContain('scrollEnabled={sideways || androidPhoneOnItsSide}');
+    expect(outer).toContain('scrollsChildToFocus={!sideways}');
     expect(outer).toContain('disableScrollViewPanResponder={!sideways}');
     expect(compose).toContain('nestedScrollEnabled={androidPhoneOnItsSide && !sideways}');
+  });
+
+  it('settles the landscape composer after the Android scroll view mounts', () => {
+    expect(page).toMatch(
+      /if \(!sideways \|\| Platform\.OS !== 'android'\) \{\s*settleNow\(\);\s*\} else if \(pendingSettle\.current == null\) \{\s*pendingSettle\.current = afterMount/u,
+    );
   });
 });
