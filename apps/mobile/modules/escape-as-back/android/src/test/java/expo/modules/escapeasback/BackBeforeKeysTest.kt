@@ -62,6 +62,18 @@ class BackBeforeKeysTest {
   }
 
   @Test
+  fun `leaves time to commit before Back expires even when JS starts the hide late`() {
+    val deadline = keysHideDeadline(choseAt = tap, now = tap + 347)
+    assertEquals(tap + LATE - SETTLE, deadline)
+    assertTrue(heldBackDue(at = tap + 1, now = deadline + SETTLE))
+  }
+
+  @Test
+  fun `bounds the hide from the request when no native choice was seen`() {
+    assertEquals(tap + LATE - SETTLE, keysHideDeadline(choseAt = NEVER, now = tap))
+  }
+
+  @Test
   fun `holds a Back that comes within the window after a choice while the screen asks`() {
     assertEquals(AfterChoice.HOLD, backAfterChoice(asks = true, at = tap + LATE - 1, choseAt = tap))
   }

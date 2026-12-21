@@ -1,8 +1,51 @@
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { PICKER_CHOICE } from './pickerChoice.ts';
+import { createPickerChoice, PICKER_CHOICE } from './pickerChoice.ts';
+
+describe('a choice waiting for the keyboard to hide', () => {
+  it('commits only the first choice once the native hide settles', async () => {
+    const keys = Promise.withResolvers<void>();
+    const hide = vi.fn(() => keys.promise);
+    const commit = vi.fn();
+    const choice = createPickerChoice();
+
+    choice.choose(hide, () => commit('NG'));
+    choice.choose(hide, () => commit('GB'));
+    expect(hide).toHaveBeenCalledTimes(1);
+    expect(commit).not.toHaveBeenCalled();
+
+    keys.resolve();
+    await keys.promise;
+    expect(commit.mock.calls).toEqual([['NG']]);
+  });
+
+  it('drops the choice on Done and allows a new one before the old hide settles', async () => {
+    const oldKeys = Promise.withResolvers<void>();
+    const newKeys = Promise.withResolvers<void>();
+    const commit = vi.fn();
+    const choice = createPickerChoice();
+
+    choice.choose(
+      () => oldKeys.promise,
+      () => commit('NG'),
+    );
+    choice.cancel();
+    choice.choose(
+      () => newKeys.promise,
+      () => commit('GB'),
+    );
+
+    oldKeys.resolve();
+    await oldKeys.promise;
+    expect(commit).not.toHaveBeenCalled();
+
+    newKeys.resolve();
+    await newKeys.promise;
+    expect(commit.mock.calls).toEqual([['GB']]);
+  });
+});
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const marks = (source: string) => source.match(/nativeID=\{PICKER_CHOICE\}/gu)?.length ?? 0;
