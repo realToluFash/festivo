@@ -173,6 +173,13 @@ vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function focusUnless
 
 `apps/web/src/demo/General.test.tsx` has it in use.
 
+## Test which timing signal wins
+
+When multiple callbacks can set a deadline, test the rule that selects the deadline as a pure
+function. Test both arrival orders, whether a fallback can shorten or extend the deadline, and
+what happens when a callback arrives at or after expiry. Tests of the individual offsets leave
+these cases uncovered.
+
 ## What a green suite does not tell you
 
 - **`lint:container` is the gate after moving or renaming a class.** php-cs-fixer was clean
