@@ -116,13 +116,26 @@ export function ConversationScroll({
         landingOffset.current = y;
       }
       scroll.current.scrollTo({ y, animated: false });
-      if (wholeReply && pushFinished && scrollAsked(y, shown.current)) onReplyVisible?.();
-      if (wholeReply && y > 0 && !landed.current) {
+      if (!wholeReply) return;
+      if (y === 0 && scrollAsked(y, shown.current)) {
+        if (pushFinished) onReplyVisible?.();
+        return;
+      }
+      const atReply = () => landed.current && scrollAsked(y, shown.current);
+      // An offset reported during the push can still be reset before the page settles.
+      cancelLandingRetry.current = afterMount(() => {
+        cancelLandingRetry.current = null;
+        if (atReply()) {
+          if (pushFinished) onReplyVisible?.();
+          return;
+        }
+        scroll.current?.scrollTo({ y, animated: false });
+        if (!pushFinished) return;
         cancelLandingRetry.current = afterMount(() => {
           cancelLandingRetry.current = null;
-          if (!landed.current) scroll.current?.scrollTo({ y, animated: false });
+          if (atReply()) onReplyVisible?.();
         });
-      }
+      });
     });
   }, [
     conversationEnd,
@@ -170,7 +183,11 @@ export function ConversationScroll({
         onTouchStart={
           whole
             ? () => {
-                if (!wholeReply || landed.current) keepPosition();
+                if (
+                  !wholeReply ||
+                  (pushFinished && landed.current && cancelLandingRetry.current == null)
+                )
+                  keepPosition();
               }
             : undefined
         }
@@ -191,10 +208,15 @@ export function ConversationScroll({
                 const target = Math.min(landingOffset.current, maxOffset);
                 if (scrollAsked(target, contentOffset.y)) {
                   landed.current = true;
-                  cancelLandingRetry.current?.();
-                  cancelLandingRetry.current = null;
-                  if (openAtReply && pushFinished) onReplyVisible?.();
-                } else if (!openAtReply || landed.current) keepPosition();
+                  if (openAtReply && pushFinished && cancelLandingRetry.current == null) {
+                    onReplyVisible?.();
+                  }
+                } else if (
+                  !openAtReply ||
+                  (pushFinished && landed.current && cancelLandingRetry.current == null)
+                ) {
+                  keepPosition();
+                } else landed.current = false;
               }
             : undefined
         }

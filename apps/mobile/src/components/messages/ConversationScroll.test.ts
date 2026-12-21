@@ -216,6 +216,7 @@ describe('ConversationScroll', () => {
     scrollToOffset(0, 1320);
     finishFrame();
     scrollToOffset(820, 1320);
+    finishFrame();
     scrollToOffset(300, 1320);
     native.scroll.onContentSizeChange?.(375, 1400);
     finishFrame();
@@ -280,6 +281,11 @@ describe('ConversationScroll', () => {
       expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 1000, animated: false });
       scrollToOffset(800, 1300);
       scrollToOffset(1000);
+      finishFrame();
+      native.scroll.onTouchStart?.(
+        {} as Parameters<NonNullable<ScrollViewProps['onTouchStart']>>[0],
+      );
+      scrollToOffset(0);
       expect(onReplyVisible).not.toHaveBeenCalled();
 
       native.scroll.onContentSizeChange?.(375, 1500);
@@ -289,11 +295,43 @@ describe('ConversationScroll', () => {
       render(true);
       finishFrame();
       expect(native.scrollTo).toHaveBeenCalledTimes(3);
+      scrollToOffset(1000);
+      native.scroll.onTouchStart?.(
+        {} as Parameters<NonNullable<ScrollViewProps['onTouchStart']>>[0],
+      );
+      scrollToOffset(0);
+      expect(onReplyVisible).not.toHaveBeenCalled();
+      finishFrame();
+      expect(native.scrollTo).toHaveBeenCalledTimes(4);
+      scrollToOffset(1000);
+      expect(onReplyVisible).not.toHaveBeenCalled();
+      finishFrame();
       expect(onReplyVisible).toHaveBeenCalledTimes(1);
     } finally {
       act(() => root.unmount());
       vi.unstubAllGlobals();
     }
+  });
+
+  it('can still land at the composer after a reset outlasts the opening retry', () => {
+    const onReplyVisible = vi.fn();
+    openConversation(true, { openAtReply: true, reply: 'Write your answer', onReplyVisible });
+    native.scroll.onContentSizeChange?.(375, 1500);
+    native.composer.onLayout?.(layout(1300, 200));
+    finishFrame();
+    scrollToOffset(1000);
+    scrollToOffset(0);
+    finishFrame();
+    finishFrame();
+    expect(onReplyVisible).not.toHaveBeenCalled();
+
+    native.scroll.onTouchStart?.({} as Parameters<NonNullable<ScrollViewProps['onTouchStart']>>[0]);
+    native.composer.onLayout?.(layout(1300, 320));
+    finishFrame();
+    expect(native.scrollTo).toHaveBeenLastCalledWith({ y: 1120, animated: false });
+    scrollToOffset(1120, 1620);
+    finishFrame();
+    expect(onReplyVisible).toHaveBeenCalledTimes(1);
   });
 
   it('reaches a composer that grows before another scroll content-size event arrives', () => {
@@ -308,6 +346,7 @@ describe('ConversationScroll', () => {
     finishFrame();
     expect(native.scrollTo).toHaveBeenLastCalledWith({ y: 1120, animated: false });
     scrollToOffset(1120, 1620);
+    finishFrame();
     expect(onReplyVisible).toHaveBeenCalledTimes(1);
   });
 
