@@ -35,8 +35,8 @@ node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes le
 node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
 ```
 
-`talkback touch` takes the point as the screen shows it, and turns it itself on a tablet on its
-side such as Soirely_QA2_Tablet.
+`talkback touch` takes the point as the screen shows it, and turns it itself on a phone or tablet
+on its side, such as Soirely_QA_Phone after `wm user-rotation lock 1` or Soirely_QA2_Tablet.
 
 `said` reads TalkBack's speech from logcat, on a phone and on a tablet alike, in TalkBack 17's
 quoted `Speaking fragment text="…",` as well as the older unquoted form. It prints nothing until TalkBack logs its speech, which it does not at its default level.
