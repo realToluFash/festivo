@@ -1,0 +1,100 @@
+# sc-46343: at large text sizes, on the phone, opens guest ${GID}'s conversation in event ${EV} twice in a row (a cold open, then back to the list and a warm open), each with one tap on the row and then, after waiting ${WAIT} ms, one touch on the transcript (a tap, no drag), then shoots it when the composer shows and 4 seconds later, under ${SHOT}-cold and ${SHOT}-warm. Needs ${EV}, ${GID}, ${WAIT}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- tapOn:
+    id: 'messages.conversation.back'
+    optional: true
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- repeat:
+    times: 6
+    commands:
+      - swipe:
+          start: '15%, 35%'
+          end: '15%, 80%'
+          duration: 400
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${GID}'
+    direction: DOWN
+    visibilityPercentage: 60
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.guest:${GID}'
+    waitToSettleTimeoutMs: 1
+- extendedWaitUntil:
+    visible:
+      id: 'qa3.never.there'
+    timeout: ${WAIT}
+    optional: true
+- tapOn:
+    point: '50%, 55%'
+    waitToSettleTimeoutMs: 1
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+    optional: true
+- takeScreenshot: ${SHOT}-cold
+- extendedWaitUntil:
+    visible:
+      id: 'qa3.never.there'
+    timeout: 4000
+    optional: true
+- takeScreenshot: ${SHOT}-cold-later
+- swipe:
+    start: '1%, 50%'
+    end: '85%, 50%'
+    duration: 400
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- repeat:
+    times: 6
+    commands:
+      - swipe:
+          start: '15%, 35%'
+          end: '15%, 80%'
+          duration: 400
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.guest:${GID}'
+    direction: DOWN
+    visibilityPercentage: 60
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.guest:${GID}'
+    waitToSettleTimeoutMs: 1
+- extendedWaitUntil:
+    visible:
+      id: 'qa3.never.there'
+    timeout: ${WAIT}
+    optional: true
+- tapOn:
+    point: '50%, 55%'
+    waitToSettleTimeoutMs: 1
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+    optional: true
+- takeScreenshot: ${SHOT}-warm
+- extendedWaitUntil:
+    visible:
+      id: 'qa3.never.there'
+    timeout: 4000
+    optional: true
+- takeScreenshot: ${SHOT}-warm-later
