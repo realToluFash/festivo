@@ -75,6 +75,13 @@ describe('a follow-up to conditions or a group shows To once (sc-188197)', () =>
     expect(LONG_GROUP).toHaveLength(60);
   });
 
+  it('keeps Choose guests and its count together (sc-199213)', () => {
+    const chosen = startOf('followUpChosen', false).draft;
+    if (chosen == null) throw new Error('no follow-up');
+
+    expect(followChip(chosen)).toBe('Choose guests\u00a0·\u00a03');
+  });
+
   it.each(FOLLOW_AUDIENCE_STATES)('%s: Change it brings back the same chip and words', (state) => {
     const before = startOf(state, false);
     const after = changed(before);
