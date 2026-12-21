@@ -18,9 +18,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import com.facebook.react.R
 import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.viewevent.EventDispatcher
@@ -107,7 +109,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       startPress()
       lastTap = SystemClock.uptimeMillis()
       // A double-tap clicks the row TalkBack has focused, with no touch for the window to hear.
-      if (keysUp() && focusedChoice()) hideKeys()
+      if (focusedChoice()) noteChoice(lastTap)
     }
     return super.requestSendAccessibilityEvent(child, event)
   }
@@ -245,6 +247,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   override fun onDetachedFromWindow() {
     dialog?.window?.decorView?.viewTreeObserver?.removeOnGlobalLayoutListener(keysWatch)
+    finishKeysHide()
+    imeAnimations.clear()
     pickerKeysBackAt = NEVER
     forgetTap()
     super.onDetachedFromWindow()
@@ -256,7 +260,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     val window = dialog?.window ?: return false
     // Nor are keys up whose field has gone: they are on their way out, and the Back is the page's.
     if (window.currentFocus?.onCheckIsTextEditor() != true) return false
-    return ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    return imeVisible()
   }
 
   private fun holdField() {
@@ -276,6 +280,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     keysAsked = false
     pickerKeysBackAt = NEVER
     choseAt = NEVER
+    choiceBackHeld = false
   }
 
   private fun backAgain() {
@@ -286,6 +291,67 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private fun hideKeys() {
     val window = dialog?.window ?: return
     WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+  }
+
+  private var keysHide: Promise? = null
+  private var finishKeysHideAt = NEVER
+  private val imeAnimations = mutableSetOf<WindowInsetsAnimationCompat>()
+
+  init {
+    ViewCompat.setWindowInsetsAnimationCallback(
+        this,
+        object : WindowInsetsAnimationCompat.Callback(
+            WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE,
+        ) {
+          override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+            if (animation.typeMask and WindowInsetsCompat.Type.ime() != 0) imeAnimations.add(animation)
+          }
+
+          override fun onProgress(
+            insets: WindowInsetsCompat,
+            runningAnimations: List<WindowInsetsAnimationCompat>,
+          ) = insets
+
+          override fun onEnd(animation: WindowInsetsAnimationCompat) {
+            imeAnimations.remove(animation)
+          }
+        },
+    )
+  }
+
+  private val watchKeysHide = object : Runnable {
+    override fun run() {
+      if (keysAreHidden() || SystemClock.uptimeMillis() >= finishKeysHideAt) finishKeysHide()
+      else postOnAnimation(this)
+    }
+  }
+
+  private fun keysAreHidden() = imeAnimations.isEmpty() && !imeVisible()
+
+  private fun imeVisible(): Boolean {
+    val decor = dialog?.window?.decorView ?: return false
+    return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+  }
+
+  fun hideKeysBeforeLeaving(promise: Promise) {
+    finishKeysHide()
+    if (!isAttachedToWindow || keysAreHidden()) {
+      promise.resolve(null)
+      return
+    }
+    // The hide loses its IME target if Country's dialog gives up focus first (qa2 #200309).
+    keysHide = promise
+    // Leave time for JS to commit the choice before the held Back expires.
+    finishKeysHideAt = keysHideDeadline(choseAt, SystemClock.uptimeMillis())
+    hideKeys()
+    watchKeysHide.run()
+  }
+
+  private fun finishKeysHide() {
+    removeCallbacks(watchKeysHide)
+    val promise = keysHide
+    keysHide = null
+    promise?.resolve(null)
   }
 
   private val choiceTap = ChoiceTap(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
@@ -304,10 +370,14 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> choiceTap.drop()
       MotionEvent.ACTION_UP -> {
         if (!choiceTap.up(event.x, event.y, asksOnKeys && choiceAt(event), asksOnKeys)) return
-        choseAt = event.eventTime
-        if (keysUp()) hideKeys()
+        noteChoice(event.eventTime)
       }
     }
+  }
+
+  private fun noteChoice(at: Long) {
+    choseAt = at
+    if (keysUp()) hideKeys()
   }
 
   private fun choiceAt(event: MotionEvent): Boolean {
@@ -338,6 +408,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   /** When a tap chose from the picker, for a Back that reaches the window before JS has read it. */
   private var choseAt = NEVER
+  private var choiceBackHeld = false
 
   /**
    * A Back right after a choice waits for JS to close the picker, then goes to the screen as one the keys
@@ -346,8 +417,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
    */
   private fun passBackAfterChoice() {
     val now = SystemClock.uptimeMillis()
-    if (backAfterChoice(asksOnKeys, now, choseAt) == AfterChoice.PASS) return passBack()
-    choseAt = NEVER
+    if (choiceBackHeld || backAfterChoice(asksOnKeys, now, choseAt) == AfterChoice.PASS) return passBack()
+    choiceBackHeld = true
     pickerKeysBackAt = now
     dialog?.window?.decorView?.postDelayed({ choiceBackLate(now) }, LATE)
   }
@@ -426,10 +497,6 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       return inner.dispatchTouchEvent(event)
     }
   }
-
-  private companion object {
-    const val SETTLE = 200L
-  }
 }
 
 class EscapeAsBackModule : Module() {
@@ -443,6 +510,9 @@ class EscapeAsBackModule : Module() {
       Prop("leaving") { view: EscapeAsBackView, leaving: Boolean? -> view.leaving = leaving ?: false }
       Prop("asksOnKeys") { view: EscapeAsBackView, asks: Boolean? -> view.asksOnKeys = asks ?: false }
       Events("onKeysBack")
+      AsyncFunction("hideKeysBeforeLeaving") { view: EscapeAsBackView, promise: Promise ->
+        view.hideKeysBeforeLeaving(promise)
+      }
     }
   }
 }
