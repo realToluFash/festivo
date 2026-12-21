@@ -1,4 +1,4 @@
-# sc-3894 (qa4): on TEV's live night where Toast, Bouquet (BOUQUET) and Late show share a start, Later lists them in stored order; Move Bouquet After Cake (TCAKE), then Undo. Shots P_tie_added, P_tie_preview, P_tie_moved, P_tie_undone. Vars METRO_URL, ORIENT, TURN, TEV, BOUQUET, TCAKE, P.
+# sc-3894 (qa4): on TEV's live night where Toast, Bouquet (BOUQUET) and Late show share a start, Later lists them in stored order; Move Bouquet After Cake (TCAKE), then Undo. Shots P_tie_added, P_tie_preview, P_tie_toast, P_tie_moved, P_tie_undone. Vars METRO_URL, ORIENT, TURN, TEV, BOUQUET, TCAKE, P.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}

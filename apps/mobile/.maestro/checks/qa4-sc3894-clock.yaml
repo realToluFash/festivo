@@ -25,9 +25,11 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'night.move.confirm' }, timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 1500 }
 - takeScreenshot: ${P}_clock_first
+- assertNotVisible: { id: 'night\.move\.collision\..*' }
 - runScript: { file: ../scripts/qa4-sc3894-hold.js }
 - extendedWaitUntil: { visible: { id: 'night.move.confirm' }, timeout: 5000 }
 - takeScreenshot: ${P}_clock_held
+- assertNotVisible: { id: 'night\.move\.collision\..*' }
 - tapOn: { id: 'night.move.cancel' }
 - extendedWaitUntil: { visible: { id: 'night.chosen.move.${output.night.cake}' }, timeout: 20000 }
 - tapOn: { id: 'night.chosen.move.${output.night.cake}' }
@@ -38,4 +40,5 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'night.move.confirm' }, timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 1500 }
 - takeScreenshot: ${P}_clock_again
+- assertVisible: { id: 'night\.move\.collision\..*' }
 - assertVisible: { id: 'night.move.confirm', enabled: true }
