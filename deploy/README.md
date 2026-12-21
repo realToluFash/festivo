@@ -112,8 +112,9 @@ port and `REDIS_PASSWORD`; this path does not set it.
   in production until the owner says Soirely is released**, and set it to R + 90
   (`YYYY-MM-DD`) on release day: once the date is public it cannot move (legal, #200198).
   Empty must be written: the pre-flight refuses a missing line and says which of the two a
-  deploy will show. Until dev3 removes it (sc-197107, task #200209), the API also has a
-  production default that a missing variable would publish.
+  deploy will show. Today the API has a production default that a missing variable would
+  publish; once sc-197107 task #200209 removes it, the API treats a missing value and an
+  empty one alike, as no offer. The explicit line stays required either way.
 - Every other provider's credentials are in `deploy/env.example`, one per line. A
   variable that `env.example` does not list is read by nothing, and the pre-flight
   refuses it: `MERCURE_JWT_SECRET` is gone from the repository for that reason.
