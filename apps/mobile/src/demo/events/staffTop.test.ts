@@ -19,10 +19,10 @@ describe('the phone Staff top (sc-198028)', () => {
     });
   });
 
-  it('puts the controls in French with ?lang=fr', () => {
-    expect(staffTopStart('staff', 'populated', 'fr')).toMatchObject({
+  it.each(['es', 'fr', 'pt'])('puts the frame and Assistant in %s with ?lang=', (lang) => {
+    expect(staffTopStart('staff', 'populated', lang)).toMatchObject({
       open: false,
-      titleIn: 'fr',
+      titleIn: lang,
       tabBack: 'overview',
       area: 'staff',
     });
