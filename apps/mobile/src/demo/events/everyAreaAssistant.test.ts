@@ -100,4 +100,18 @@ describe('sc-199588: the titles in the frame’s language (qa #199975)', () => {
     expect(frame).toMatch(/<PeopleTitle title=\{title\}/);
     expect(frame).not.toMatch(/>\s*People\s*<\/Title>/);
   });
+
+  it('announces the landscape bell in the frame’s language, as the sidebar beside it', () => {
+    const frame = readFileSync(join(import.meta.dirname, 'EventFrame.tsx'), 'utf8');
+    const start = frame.indexOf("if (shell.layout === 'landscape') {");
+    const landscape = frame.slice(start, frame.indexOf('\n  }\n', start));
+
+    expect(start).toBeGreaterThan(-1);
+    expect(frame).toMatch(/const frameI18n = useFrameI18n\(\);/);
+    expect(landscape).toMatch(
+      /const paneBell = \(\s*<I18nextProvider i18n=\{frameI18n\}>\s*<Bell [^>]*\/>\s*<\/I18nextProvider>\s*\);/,
+    );
+    expect(landscape.match(/<Bell /g)).toHaveLength(1);
+    expect(landscape).toMatch(/\{paneBell\}/);
+  });
 });
