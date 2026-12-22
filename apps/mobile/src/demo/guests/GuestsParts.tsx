@@ -58,7 +58,7 @@ import { titleSize } from '../../layout/textSize.ts';
 export type Layout = 'phone' | 'portrait' | 'landscape';
 
 const CARD_SIZE = { phone: 'page', portrait: 'wide', landscape: 'compact' } as const;
-const CARD_HEIGHT = { phone: 180, portrait: 170, landscape: 140 } as const;
+export const CARD_HEIGHT = { phone: 180, portrait: 170, landscape: 140 } as const;
 
 /** The count on a day card: "41 of 98" at 40/700 and "arrived" at 17/600, read as one. */
 export function ArrivedCount({ arrived, expected }: { arrived: number; expected: number }) {

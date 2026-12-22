@@ -88,9 +88,10 @@ import {
   sheetWordsIn,
 } from './GuestExportModel.ts';
 import { DraftNotice } from './DraftNotice.tsx';
-import { GuestsFailed, GuestsLoading, GuestsRows } from './GuestsList.tsx';
+import { GuestsFailed, GuestsRows } from './GuestsList.tsx';
 import { pastedTextOf } from './PasteList.ts';
-import { GuestToast, GuestsCard, GuestsTitle, type Layout } from './GuestsParts.tsx';
+import { CARD_HEIGHT, GuestToast, GuestsCard, GuestsTitle, type Layout } from './GuestsParts.tsx';
+import { GuestsLoading } from '../../components/GuestsLoading.tsx';
 import { type SampleGuest, TODAY, WEDDING } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
 import {
@@ -548,7 +549,7 @@ export function GuestsScreen({
         <DraftNotice locale={draftNotice.locale} onMakeLive={onMakeLive} />
       )}
       {phase === 'loading' ? (
-        <GuestsLoading cardHeight={layout === 'landscape' ? 140 : 180} />
+        <GuestsLoading cardHeight={CARD_HEIGHT[layout]} />
       ) : phase === 'failed' ? (
         <GuestsFailed
           onRetry={() => setPhase('ok')}
