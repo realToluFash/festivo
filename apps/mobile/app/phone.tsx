@@ -141,7 +141,7 @@ function MobileStep({
     setSending,
     numberInput,
     countryPicker,
-    () => router.push('/verify-phone?from=onboarding'),
+    () => router.push('/verify-phone?from=onboarding&under=number'),
   );
   const closed = error != null && unreachable;
   const skip = () => void skipPhone().catch(() => refuse(t('verifyPhone.failedBody')));

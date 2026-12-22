@@ -28,6 +28,7 @@ import { AnswerInView } from '../src/components/Screen.tsx';
 import { rereadAccount } from '../src/signedIn.ts';
 import { CodeStep, NEXT_STEP_MS } from '../src/steps/CodeStep.tsx';
 import { Says } from '../src/steps/Lines.tsx';
+import { backToNumber } from '../src/steps/backToNumber.ts';
 import { skipPhone } from '../src/steps/skipPhone.ts';
 import { useCodeCheck } from '../src/steps/useCodeCheck.ts';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
@@ -35,7 +36,11 @@ import { tokens } from '../src/theme/tokens.ts';
 
 export default function VerifyPhone() {
   const { t } = useTranslation();
-  const { from, phone: alternative } = useLocalSearchParams<{ from?: string; phone?: string }>();
+  const {
+    from,
+    phone: alternative,
+    under,
+  } = useLocalSearchParams<{ from?: string; phone?: string; under?: string }>();
   const onboarding = from === 'onboarding' && alternative == null;
   const [account, setAccount] = useState<Account | 'none' | null>(null);
   const check = useCodeCheck('phone', alternative);
@@ -108,8 +113,13 @@ export default function VerifyPhone() {
   const undelivered = wording.undelivered ? t('verifyPhone.undelivered', { number }) : null;
   const line = undelivered ?? words.lead;
   const spent = status.kind === 'expired' || status.kind === 'exhausted';
+  const refusedWords = noTextWords(
+    noText?.which ?? null,
+    { spent, undelivered: wording.undelivered },
+    t,
+  );
   const refusal =
-    noText == null ? null : { words: noTextWords(noText.which, spent, t), answer: noText };
+    noText == null || refusedWords == null ? null : { words: refusedWords, answer: noText };
   const skip = () => void skipPhone().catch(() => setStatus({ kind: 'failed' }));
 
   async function textInstead(): Promise<void> {
@@ -118,11 +128,6 @@ export default function VerifyPhone() {
 
   async function resend(): Promise<void> {
     if ((await check.resend()) === 'refused') focusRefused(codeInput);
-  }
-
-  function backToNumber(): void {
-    if (router.canGoBack()) router.back();
-    else router.replace('/phone?from=onboarding&edits=1');
   }
 
   if (onboarding) {
@@ -159,7 +164,7 @@ export default function VerifyPhone() {
               <>
                 <QuietButton
                   label={t('verifyPhone.useAnother')}
-                  onPress={backToNumber}
+                  onPress={() => backToNumber(under)}
                   testID="verifyPhone.useAnother"
                 />
                 <QuietButton

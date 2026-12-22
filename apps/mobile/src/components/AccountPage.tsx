@@ -625,6 +625,11 @@ function VerifyStep({
       : status.kind === 'exhausted'
         ? words.exhausted
         : null;
+  const refusedWords = noTextWords(
+    check.noText?.which ?? null,
+    { spent: spent != null, undelivered: wording.undelivered },
+    t,
+  );
 
   return (
     <VerifyScreen
@@ -670,8 +675,8 @@ function VerifyStep({
       undelivered={wording.undelivered ? t('verifyPhone.undelivered', { number: row.shown }) : null}
       onUseAnother={onUseAnother}
       note={
-        check.noText != null
-          ? { words: noTextWords(check.noText.which, spent != null, t), answer: check.noText }
+        check.noText != null && refusedWords != null
+          ? { words: refusedWords, answer: check.noText }
           : resendFailed != null
             ? { words: t('verifyEmail.failedBody'), answer: resendFailed }
             : check.textingFailed != null
