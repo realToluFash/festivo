@@ -1,4 +1,4 @@
-# sc-201069: the demo's Settings > Members > Priya (reach=on) turned by TURN (portrait or landscape), page at the top: before, with and after the Offline band, beside sc201069-member-band. Android only: the turn does nothing on iOS. Vars: METRO_URL, HELPER_URL, TURN.
+# sc-201069: the demo's Settings > Members > Priya (reach=on) turned by TURN (portrait or landscape), page at the top: before, with and after the Offline band, beside sc201069-member-band. Android only: the turn does nothing on iOS. Remove must be on screen without a scroll, so not a phone on its side. Vars: METRO_URL, HELPER_URL, TURN.
 appId: host.exp.Exponent
 ---
 - runScript: { file: ../batch/helper.js, env: { ASK: '/${TURN}' } }
