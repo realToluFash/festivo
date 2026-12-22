@@ -9,6 +9,7 @@ import { type PickAnswer, RolePicks } from '../kit/rolePicks.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Field, TextField } from './Field.tsx';
 import { putKeysAway } from './keyboardWatch.ts';
+import { PICKER_CHOICE } from './pickerChoice.ts';
 import { Glyph } from './Glyph.tsx';
 import { onceSendingSaid, ReadOut, readOut, useReadOut } from './ReadOut.tsx';
 import { addressParts, addressRuns, breakableEmail } from '../kit/addressBreaks.ts';
@@ -144,10 +145,12 @@ export function DoneAction({
   label,
   onPress,
   testID,
+  nativeID,
 }: {
   label: string;
   onPress: () => void;
   testID: string;
+  nativeID?: string;
 }) {
   return (
     <Pressable
@@ -156,6 +159,7 @@ export function DoneAction({
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
+      nativeID={nativeID}
     >
       <Text size={17} weight="semibold" accessible={false} style={styles.accent}>
         {label}
@@ -709,6 +713,7 @@ export function AddScreen<R extends string, T>({
               <DoneAction
                 label={words.done}
                 onPress={() => setPicking(null)}
+                nativeID={PICKER_CHOICE}
                 testID="people.add.roles.done"
               />
             </View>

@@ -251,7 +251,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private var swiping = false
 
   private fun startsSwipe(event: MotionEvent): Boolean {
-    if (!swipeFollowsChoice(asksOnKeys, passes(), event.eventTime, lastChoice.at)) return false
+    if (!swipeFollowsChoice(event.eventTime, lastChoice.at)) return false
     val decor = dialog?.window?.decorView ?: return false
     val edges = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.systemGestures()) ?: return false
     return onSystemEdge(event.x, decor.width, edges.left, edges.right)
