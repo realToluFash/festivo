@@ -257,7 +257,8 @@ export function AskLayer({
         <ScrollView
           style={styles.grow}
           contentContainerStyle={styles.inside}
-          scrollEnabled={tall}
+          // Android drops TalkBack hover events inside a disabled scroll view (sc-199322).
+          scrollEnabled={tall || Platform.OS === 'android'}
           bounces={false}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={(_width, height) => setInside(height)}
