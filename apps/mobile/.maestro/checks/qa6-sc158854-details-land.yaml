@@ -1,0 +1,22 @@
+# sc-158854: A few details with Cuba on the iPad in landscape: the line shows, Save and continue saves nothing. Avoids hideKeyboard, which presses Return (and so saves) on the iPad. Needs ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil: { visible: { id: 'completeProfile.organisation' }, timeout: 60000 }
+- tapOn: { id: 'completeProfile.organisation' }
+- inputText: 'QA Details'
+- tapOn: '{{t:steps.organisationTitle}}'
+- tapOn: { id: 'completeProfile.country' }
+- extendedWaitUntil: { visible: { id: 'completeProfile.country.search' }, timeout: 15000 }
+- tapOn: { id: 'completeProfile.country.search' }
+- inputText: 'Cuba'
+- extendedWaitUntil: { visible: { id: 'completeProfile.country.CU' }, timeout: 15000 }
+- tapOn: { id: 'completeProfile.country.CU' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
+- tapOn: { id: 'completeProfile.save' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
+- assertVisible: 'QA Details'
+- takeScreenshot: details-${LAYOUT}-cu-saved-product
+- setOrientation: PORTRAIT

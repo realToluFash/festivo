@@ -1,0 +1,32 @@
+# sc-145124: on a tablet in ${ORIENT}, ${GUESTNAME} picked by Change on the List, then their table's row ${TABLE} opened: their own chair ${SEAT} says Being moved and offers no Swap. Vars: METRO_URL, ORIENT, EV, VIEW=list, GUEST, GUESTNAME, TABLE, SEAT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.${VIEW}' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.view\.${VIEW}' }
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${GUESTNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${GUEST}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${GUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.change' }, timeout: 20000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guest\.seat\.change', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.cancel' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: '{{t:seating.pickOne}}'
+- takeScreenshot: picked
+- tapOn: { id: 'seating\.row\.${TABLE}' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:seating.beingMoved}}', timeout: 10000 }
+- assertNotVisible: { id: 'seating\.list\.swap\.${SEAT}' }
+- takeScreenshot: open

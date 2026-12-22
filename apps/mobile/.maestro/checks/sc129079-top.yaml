@@ -1,0 +1,15 @@
+# sc-129079: open a route (product or demo) at ORIENT and take the top of the screen.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/${ROUTE}
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible: '${WAIT}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: top

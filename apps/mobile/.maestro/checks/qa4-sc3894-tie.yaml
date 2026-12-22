@@ -1,0 +1,55 @@
+# sc-3894 (qa4): on TEV's live night where Toast, Bouquet (BOUQUET) and Late show share a start, Later lists them in stored order; Move Bouquet After Cake (TCAKE), then Undo. Shots P_tie_added, P_tie_preview, P_tie_toast, P_tie_moved, P_tie_undone. Vars METRO_URL, ORIENT, TURN, TEV, BOUQUET, TCAKE, P.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript: { file: ../batch/helper.js, env: { ASK: '/${TURN}' } }
+- openLink: ${METRO_URL}/--/events/${TEV}/night
+- extendedWaitUntil: { visible: { id: 'night.later' }, timeout: 60000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'night.later.${BOUQUET}' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- extendedWaitUntil: { visible: { id: 'night.later.${BOUQUET}' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ${P}_tie_added
+- tapOn: { id: 'night.later.${BOUQUET}' }
+- extendedWaitUntil: { visible: { id: 'night.chosen.move.${BOUQUET}' }, timeout: 20000 }
+- tapOn: { id: 'night.chosen.move.${BOUQUET}' }
+- extendedWaitUntil: { visible: { id: 'night.leaveIt' }, timeout: 20000 }
+- scrollUntilVisible:
+    { element: { id: 'night.move.place.${TCAKE}' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'night.move.place.${TCAKE}' }
+- extendedWaitUntil: { visible: { id: 'night.move.confirm' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- takeScreenshot: ${P}_tie_preview
+- assertVisible: '{{t:night.moveNoTimes}}'
+- tapOn: { id: 'night.move.confirm' }
+- extendedWaitUntil: { visible: '{{t:toast.undo}}', timeout: 15000 }
+- takeScreenshot: ${P}_tie_toast
+- scrollUntilVisible:
+    {
+      element: { id: 'night.later.${BOUQUET}' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- extendedWaitUntil: { visible: { id: 'night.later.${BOUQUET}' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- takeScreenshot: ${P}_tie_moved
+- scrollUntilVisible:
+    { element: { text: '{{t:toast.undo}}' }, direction: UP, timeout: 20000, optional: true }
+- tapOn: '{{t:toast.undo}}'
+- extendedWaitUntil: { visible: 'never-3000', timeout: 3000, optional: true }
+- scrollUntilVisible:
+    {
+      element: { id: 'night.later.${BOUQUET}' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- extendedWaitUntil: { visible: { id: 'night.later.${BOUQUET}' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- takeScreenshot: ${P}_tie_undone

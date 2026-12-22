@@ -1,0 +1,29 @@
+# sc-120206 (qa3): the quick words are as of when Add request opened. "Straw" is asked at three tables while the form is open: the row stays as it was; Cancel and Add request again, and Straw leads.
+# Runs once per event: Straw is a quick word before the form opens on a second run, so the assertNotVisible fails. Needs a fresh event, and runs after the send check.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'floor.row.(Table )?1' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.(Table )?1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.quick }, timeout: 10000 }
+- assertVisible: { id: floor.requests.quick }
+- runScript:
+    file: ../scripts/sc120206-qa3-straw.js
+- waitForAnimationToEnd: { timeout: 8000 }
+- assertNotVisible: { text: 'Straw' }
+- takeScreenshot: frozen-while-open
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- tapOn: { id: floor.requests.cancel }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, direction: UP, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.quick.0 }, timeout: 10000 }
+- assertVisible: { id: floor.requests.quick.0, text: '.*Straw.*' }
+- takeScreenshot: frozen-reopened

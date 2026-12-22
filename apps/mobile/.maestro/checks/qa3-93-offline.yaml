@@ -1,0 +1,26 @@
+# sc-93 qa3: the Budget loaded, then the stack stopped under it: the kept figures with their age, Mark paid hidden.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=budget
+- extendedWaitUntil:
+    visible:
+      id: 'budget.card'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: online
+- extendedWaitUntil:
+    visible: '.*(connexion|connection).*'
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: top
+- scrollUntilVisible:
+    element:
+      id: 'budget.due.${PAY_ID}'
+    direction: DOWN
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'budget.due.${PAY_ID}'
+    timeout: 3000
+- takeScreenshot: due
