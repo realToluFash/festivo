@@ -795,6 +795,11 @@ export function matchesNobody(draft: Draft): boolean {
   return !isRich(draft) && draft.zero.includes(draft.to);
 }
 
+/** Whether To itself holds Send back: nobody matches it, or no guest is chosen. */
+export function refusedForTo(draft: Draft): boolean {
+  return matchesNobody(draft) || draft.toRefused?.at === 'to';
+}
+
 export function isRich(draft: Pick<Draft, 'audience' | 'book'>): boolean {
   return draft.audience != null && toBaseOf(draft.audience, draft.book ?? BOOK) == null;
 }

@@ -4,7 +4,15 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { sideInsets } from '../../components/bodyEdges.ts';
-import { refusalToSettleAt, subjectTopAt } from './MessagesModel.ts';
+import {
+  reduce,
+  refusalToSettleAt,
+  refusedForTo,
+  startOf,
+  subjectTopAt,
+  type Messages,
+} from './MessagesModel.ts';
+import { chosenAudience } from './ToAudience.ts';
 
 const read = (name: string) => readFileSync(join('src', 'demo', 'messages', name), 'utf8');
 const screen = read('MessagesScreen.tsx');
@@ -63,7 +71,7 @@ describe('a phone on its side with the keys up keeps the focused field and a who
       /onFocus=\{\(\) => \{\s+focus\.onFocus\(\);\s+sendBeside\?\.onSubjectFocus\(\);\s+\}\}\s+ref=\{subjectRef\}/u,
     );
     expect(phone).toMatch(
-      /const onSubjectFocus = useCallback\(\(\) => \{\s+pageView\.current\.kept = false;\s+pageView\.current\.refusedAt = null;\s+settlePage\(\);/u,
+      /const onSubjectFocus = useCallback\(\(\) => \{\s+pageView\.current\.atTo = false;\s+pageView\.current\.kept = false;\s+pageView\.current\.refusedAt = null;\s+settlePage\(\);/u,
     );
     expect(phone).toContain(
       'sendBeside || sendOnPage ? { beside: sendBeside, onUnder, onSubjectFocus } : null',
@@ -124,5 +132,29 @@ describe('a phone on its side with the keys down keeps Send in reach (sc-199878,
     expect(phone).toMatch(/if \(atTo && !typing\)\s+page\.current\?\.scrollTo\(/u);
     expect(phone).toContain('if (composerOnPage) pageView.current.atTo = false;');
     expect(phone).toMatch(/if \(!sideways && !sendOnPage\) return;\s+toHeadRef\.current = /u);
+  });
+
+  it('knows To is refused until a To that somebody matches is chosen (lead’s #8043 review)', () => {
+    const refused = (m: Messages) => m.draft != null && refusedForTo(m.draft);
+    const nobody = startOf('nobody', false);
+    expect(refused(nobody)).toBe(true);
+    expect(refused(reduce(nobody, { type: 'chooseTo', to: 'all' }))).toBe(false);
+
+    const none = reduce(
+      reduce(startOf('write', false), { type: 'audience', audience: chosenAudience([]) }),
+      { type: 'send' },
+    );
+    expect(refused(none)).toBe(true);
+    expect(refused(reduce(none, { type: 'chooseTo', to: 'all' }))).toBe(false);
+  });
+
+  it('forgets the place at To once To is no longer refused, the page closes or the Subject is tapped', () => {
+    expect(phone).toContain('const toRefused = draft != null && refusedForTo(draft);');
+    expect(phone).toMatch(
+      /if \(!toRefused \|\| !onePage\) pageView\.current\.atTo = false;\s+\}, \[toRefused, onePage\]\);/u,
+    );
+    expect(phone).toMatch(
+      /const onSubjectFocus = useCallback\(\(\) => \{\s+pageView\.current\.atTo = false;/u,
+    );
   });
 });

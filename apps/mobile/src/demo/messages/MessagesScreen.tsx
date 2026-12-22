@@ -91,6 +91,7 @@ import {
   canSend,
   overOf,
   refusalToSettleAt,
+  refusedForTo,
   subjectTopAt,
   resendRefusedOff,
   resultOf,
@@ -1539,6 +1540,7 @@ function PhoneConversation({
   const linesInStream = keysUp && !onePage && parts.footLines != null;
   const draft = talk.m.draft;
   const refusedAt = refusedAtOf(draft);
+  const toRefused = draft != null && refusedForTo(draft);
   const [refusals, setRefusals] = useState(0);
   const { subjectRef } = talk;
   const settlePage = useCallback(() => {
@@ -1580,6 +1582,7 @@ function PhoneConversation({
   );
   // Neither a drag nor a refusal under the Message keeps a Subject tapped with the keys up from opening whole.
   const onSubjectFocus = useCallback(() => {
+    pageView.current.atTo = false;
     pageView.current.kept = false;
     pageView.current.refusedAt = null;
     settlePage();
@@ -1604,6 +1607,10 @@ function PhoneConversation({
     pageView.current.refusedNow = refusedAt;
     if (refusedAt == null) pageView.current.refusedAt = null;
   }, [refusedAt]);
+
+  useLayoutEffect(() => {
+    if (!toRefused || !onePage) pageView.current.atTo = false;
+  }, [toRefused, onePage]);
 
   // The one scroll opens with the transcript's end above the foot, or at the reply when a tap ends it, as the product's
   // ConversationScroll lands. The keys coming up bring Write your answer back above them; going down keeps the place.
