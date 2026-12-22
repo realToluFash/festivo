@@ -66,6 +66,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Refund policy** (sc-202262, `web:legal.refund`). Use “Refund policy” for the public document in footer links, the page heading and the browser title. Use “Contact” beside the support email address. The homepage footer navigation announces “Policies and service status”.
+
 - **sc-190946.** Use “introductory offer” on public Pricing and “founding offer” on the staff form. “Founding customer” is the exact reason staff enter. Use the live field label “Discount, %” when asking staff to enter 40.
 
 - **sc-190946.** Use “introductory offer” on public Pricing and “founding offer” on the staff form. “Founding customer” is the exact reason staff enter. Use the live field label “Discount, %” when asking staff to enter 40.
