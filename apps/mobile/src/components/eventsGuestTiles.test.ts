@@ -10,14 +10,19 @@ describe("Events' two tiles (sc-23284)", () => {
   it('sit above Search on the home and on results, and not on a first run', () => {
     expect(screen).toContain("const showsSearch = load.kind === 'loaded' && !hasNoEvents(load);");
     expect(screen).toMatch(
-      /\{showsSearch \? \(\s*<>\s*\{tiles\}\s*\{searchRow\(results == null && searchOff\)\}\s*<\/>\s*\) : \(\s*<EventsFirstRun/u,
+      /<Arrived style=\{styles\.stack\}>\s*\{showsSearch \? \(\s*<>\s*\{tiles\}\s*\{searchRow\(results == null && searchOff\)\}\s*<\/>\s*\) : \(\s*<EventsFirstRun/u,
     );
     expect(screen).toMatch(
-      /const anchoredRows =\s*reads && load.kind === 'loaded' && showsSearch \? \(\s*<Arrived[^>]*>\s*\{results \?\? \(\s*<EventsHome/u,
+      /const anchoredRows =\s*reads && load.kind === 'loaded' && showsSearch \? \(\s*<Arrived style=\{styles\.afterSearch\}>\s*\{results \?\? \(\s*<EventsHome/u,
     );
     expect(screen).toMatch(
       /<ListAndPage\b[^]*?list=\{\s*<>\s*\{wayIn\}\s*\{list\}\s*<\/>\s*\}[^]*?offlineAnchoredRows=\{anchoredRows\}/u,
     );
+  });
+
+  it('uses the list gap around loaded Search (sc-200699)', () => {
+    expect(screen).toContain('stack: { gap: LIST_GAP }');
+    expect(screen).toContain('afterSearch: { marginTop: LIST_GAP }');
   });
 
   it('count every unfinished event the organisation loaded, whatever the tab or search', () => {
