@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import i18next from 'i18next';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { rememberedFor } from '@soirely/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -368,8 +369,7 @@ describe('a few details', () => {
   });
 
   describe('a mobile no code can reach (sc-201615)', () => {
-    const NO_TEXT =
-      'We can’t text codes to numbers in the United States at the moment. Use a different number, or carry on without one.';
+    const NO_TEXT = i18next.t('verifyPhone.noText', { country: 'the United States' });
 
     function refusing(): ReturnType<typeof answering> {
       const sent = answering({
