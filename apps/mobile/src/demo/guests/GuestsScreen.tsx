@@ -38,6 +38,7 @@ import { GuestPage } from './GuestPage.tsx';
 import { remindOffered } from './SendReminder.ts';
 import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
 import {
+  LIST_ARRIVES_MS,
   type Counts,
   type ListFilter,
   GROUPS,
@@ -224,6 +225,11 @@ export function GuestsScreen({
   const [typed, setTyped] = useState(start.typed);
   const [searched, setSearched] = useState(start.typed);
   const [phase, setPhase] = useState(start.phase);
+  useEffect(() => {
+    if (state !== 'listArriving') return undefined;
+    const arrives = setTimeout(() => setPhase('ok'), LIST_ARRIVES_MS);
+    return () => clearTimeout(arrives);
+  }, [state]);
   const [offline, setOffline] = useState(start.offline);
   const [open, setOpen] = useState<string | null>(openOn ?? start.open);
   useEffect(() => onShown?.(open), [open, onShown]);
@@ -495,13 +501,8 @@ export function GuestsScreen({
       />
     );
 
-  const titleActions = titleActionsOf({
-    layout,
-    phase,
-    owner,
-    empty,
-    exportShown: titleRow.export,
-  });
+  const titleActions = titleActionsOf({ layout, phase, owner, empty });
+  const exportShown = titleActions.exports && titleRow.export;
   const list = (
     <>
       <GuestsTitle
@@ -516,7 +517,7 @@ export function GuestsScreen({
         coming={titleActions.coming}
         onPlus={() => show('add', 'plus')}
         extra={
-          titleActions.exports ? (
+          exportShown ? (
             <ExportButton
               ref={refFor('export')}
               layout={layout}
@@ -527,7 +528,7 @@ export function GuestsScreen({
           ) : null
         }
         extraWidest={
-          titleActions.exports ? (
+          exportShown ? (
             <ExportButton
               layout={layout}
               offline={offline}

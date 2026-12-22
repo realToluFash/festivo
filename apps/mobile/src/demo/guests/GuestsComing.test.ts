@@ -3,9 +3,10 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { titleActionsOf } from './GuestsModel.ts';
+import { GUESTS_BOARDS } from './GuestsBoards.ts';
+import { areaStart, titleActionsOf } from './GuestsModel.ts';
 
-const at = { owner: true, empty: false, exportShown: true } as const;
+const at = { owner: true, empty: false } as const;
 
 describe('Guests’ title row while the list loads (sc-200735)', () => {
   it('on a tablet on its side holds the room of the same actions the list arrives to', () => {
@@ -40,6 +41,13 @@ describe('Guests’ title row while the list loads (sc-200735)', () => {
       plus: true,
       coming: false,
     });
+  });
+
+  it('opens loading beside Assistant in the event, from the demo’s list', () => {
+    expect(areaStart('listArriving').phase).toBe('loading');
+    expect(GUESTS_BOARDS.map((board) => board.href)).toContain(
+      '/demo/events/evt-wed-4?area=guests&state=listArriving',
+    );
   });
 
   it('draws both as Sunk shapes that cannot be pressed or read out', () => {
