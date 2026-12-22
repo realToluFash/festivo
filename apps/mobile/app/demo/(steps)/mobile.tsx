@@ -23,15 +23,23 @@ import { tokens } from '../../../src/theme/tokens.ts';
 
 type Refusal = NonNullable<ReturnType<typeof mobileRefusal>> & { closed?: boolean };
 
-/** The last step, which Skip at the top right passes. */
+type Given = {
+  via?: string;
+  region?: string;
+  end?: string;
+  state?: string;
+  phone?: string;
+};
+
 export default function Mobile() {
-  const { via, region, end, state, phone } = useLocalSearchParams<{
-    via?: string;
-    region?: string;
-    end?: string;
-    state?: string;
-    phone?: string;
-  }>();
+  const params = useLocalSearchParams<Given>();
+
+  return <MobileNumber key={[params.state, params.phone, params.region].join()} params={params} />;
+}
+
+/** The last step, which Skip at the top right passes. */
+function MobileNumber({ params }: { params: Given }) {
+  const { via, region, end, state, phone } = params;
   const ending = signUpEndOf(end);
   const short = via === 'google' || via === 'apple';
   const noText = state === 'detailsNoText';

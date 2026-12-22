@@ -19,6 +19,7 @@ import {
   type CodeCase,
   NIGERIA_PHONE,
   US_NUMBER,
+  US_PHONE,
   codeCase,
 } from './numberNoText.ts';
 import { SAMPLE, sampleFields } from './rules.ts';
@@ -471,6 +472,7 @@ export const ACCOUNT_STATES = [
   'addPhoneNoText',
   'replacePhoneNoText',
   'editFailedPhone',
+  'codeSpentRefused',
   ...CODE_CASES,
 ] as const;
 
@@ -666,6 +668,12 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
         dialog: verify('whatsApp', { code }),
       };
     }
+    case 'codeSpentRefused':
+      return {
+        ...REST,
+        phones: [PHONE_1, { ...PHONE_2, shown: US_PHONE }],
+        dialog: verify('whatsApp', { expired: true, code: codeCase(name, US_PHONE) }),
+      };
     case 'verifyPhoneDone':
       return {
         ...proved,
@@ -756,6 +764,7 @@ export const ACCOUNT_PAGES: readonly { name: string; states: readonly DemoLink[]
       account('addPhoneNoText', 'Add a first number, refused'),
       account('replacePhoneNoText', 'Add beside a verified primary, refused'),
       ...CODE_CASES.map((state) => account(state, CODE_CASE_NAMES[state])),
+      account('codeSpentRefused', 'The code expired: press Send a new code to be refused'),
       account('editFailedPhone', 'Use a different number, both places taken'),
     ],
   },

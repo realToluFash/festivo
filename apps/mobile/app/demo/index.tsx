@@ -1259,6 +1259,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/account?state=codeResendRefused',
       },
       {
+        title: 'Your account · an expired code, a new one refused',
+        what: 'Press Send a new code: no last code to use',
+        href: '/demo/settings/account?state=codeSpentRefused',
+      },
+      {
         title: 'Your account · a Canadian number',
         what: '+1 as well, and texted as usual',
         href: '/demo/settings/account?state=codeCanada',

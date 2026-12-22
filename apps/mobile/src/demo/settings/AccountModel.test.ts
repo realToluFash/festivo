@@ -39,7 +39,7 @@ const start = (state: (typeof ACCOUNT_STATES)[number]) => accountStart(state, t)
 
 describe('a state link', () => {
   it('opens the state it names, and the page at rest for anything else', () => {
-    expect(ACCOUNT_STATES).toHaveLength(31);
+    expect(ACCOUNT_STATES).toHaveLength(32);
     expect(accountStateOf('verifyPhoneExpired')).toBe('verifyPhoneExpired');
     expect(accountStateOf('done')).toBe('rest');
     expect(accountStateOf(undefined)).toBe('rest');
@@ -177,6 +177,15 @@ describe('a number no code can reach (sc-201615)', () => {
       expect(phones[1]).toMatchObject({ shown: verifying?.code?.phone, verified: false });
     }
     expect(start('codeResendRefused').phones[1]?.shown).toBe(US_PHONE);
+  });
+
+  it('opens an expired code on a number whose texts have closed', () => {
+    const { phones, verifying } = start('codeSpentRefused');
+    expect(phones[1]).toMatchObject({ shown: US_PHONE, verified: false });
+    expect(verifying).toMatchObject({
+      stage: 'expired',
+      code: { sent: 'text', text: 'closed', refused: null },
+    });
   });
 
   it('puts the new number in the failed one’s place, the primary untouched', () => {

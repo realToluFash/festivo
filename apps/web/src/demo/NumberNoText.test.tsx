@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { NIGERIA_PHONE, NO_TEXT, US_NUMBER } from './numberNoText.ts';
-import { SAMPLE } from './rules.ts';
+import { SAMPLE, TRIES } from './rules.ts';
 
 const tested = config();
 const SIGN_UP = NO_TEXT.signUp('the United States');
@@ -160,6 +160,25 @@ describe('Check your messages while texts are closed (sc-201615)', () => {
     expect(offered('Send a new code')).not.toBeNull();
     expect(screen.getByLabelText('Code from the text')).toHaveProperty('value', '482');
   });
+
+  it('starts none once the tries run out either, and says only that we can’t text', async () => {
+    await code('codeResendRefused');
+    for (let wrong = 0; wrong < TRIES; wrong += 1) {
+      type('Code from the text', '111111');
+      press('Verify number');
+      await pass(1000);
+    }
+
+    expect(screen.getByText('Too many wrong tries')).toBeDefined();
+    expect(screen.queryByText(/Send a new code in/)).toBeNull();
+    expect(screen.getByText(NO_TEXT.spent)).toBeDefined();
+    expect(screen.queryByText(NO_TEXT.resend)).toBeNull();
+
+    press('Send a new code');
+    await pass(1000);
+    expect(offered('Send a new code')).not.toBeNull();
+    expect(screen.queryByText(/Send a new code in/)).toBeNull();
+  });
 });
 
 describe('Phone numbers in Settings with texts closed (sc-201615)', () => {
@@ -240,5 +259,16 @@ describe('Phone numbers in Settings with texts closed (sc-201615)', () => {
     expect(within(dialog()).getByText(NO_TEXT.resend)).toBeDefined();
     expect(offered('Send a new code')?.getAttribute('data-off')).toBeNull();
     expect(within(dialog()).getByText('We texted a code to +1 202 555 0148.')).toBeDefined();
+  });
+
+  it('promises no last code when the one it refuses to replace has expired', async () => {
+    await settings('codeSpentRefused');
+    expect(within(dialog()).queryByText(NO_TEXT.spent)).toBeNull();
+    press('Send a new code', dialog());
+    await pass(700);
+
+    expect(within(dialog()).getByText(NO_TEXT.spent)).toBeDefined();
+    expect(within(dialog()).queryByText(NO_TEXT.resend)).toBeNull();
+    expect(offered('Send a new code')?.getAttribute('data-off')).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ import {
   NO_TEXT,
   numberDraft,
   US_NUMBER,
+  US_PHONE,
 } from '../numberNoText.ts';
 import {
   EMAILS,
@@ -53,6 +54,7 @@ export const ACCOUNT_STATES = [
   'addPhoneNoText',
   'replacePhoneNoText',
   'editFailedPhone',
+  'codeSpentRefused',
   ...CODE_CASES,
 ] as const;
 
@@ -231,6 +233,19 @@ export function accountStart(state: AccountState, t: TFunction): AccountStart {
         verifying: { kind: 'phone', id: SECOND_PHONE_ID, stage: 'entering', code },
       };
     }
+    case 'codeSpentRefused':
+      return {
+        ...AT_REST,
+        emails: proved(),
+        phones: withSecondPhone(false, US_PHONE),
+        screen: 'verify',
+        verifying: {
+          kind: 'phone',
+          id: SECOND_PHONE_ID,
+          stage: 'expired',
+          code: codeCase(state, US_PHONE),
+        },
+      };
     case 'undeliverable':
       return {
         ...AT_REST,
