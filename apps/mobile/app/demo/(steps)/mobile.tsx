@@ -2,51 +2,80 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
-import { PrimaryButton } from '../../../src/components/Buttons.tsx';
+import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
 import { focusPicker } from '../../../src/components/CountryPicker.tsx';
+import { AnswerInView } from '../../../src/components/Screen.tsx';
+import { COUNTRIES } from '../../../src/demo/countries.ts';
 import { DemoScreen, NavBar } from '../../../src/demo/DemoScreen.tsx';
 import { InsideField } from '../../../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../../../src/steps/Lines.tsx';
+import {
+  closedCountry,
+  NO_TEXT,
+  numberDraft,
+  US_NUMBER,
+  US_PHONE,
+} from '../../../src/demo/numberNoText.ts';
 import { SelectRow } from '../../../src/demo/SelectRow.tsx';
 import { mobileRefusal, startCountry } from '../../../src/demo/signUpChecks.ts';
 import { signUpEndOf, signUpLanding } from '../../../src/demo/signUpEnd.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
-/** The last step, which Skip at the top right passes. */
+type Refusal = NonNullable<ReturnType<typeof mobileRefusal>> & { closed?: boolean };
+
+type Given = {
+  via?: string;
+  region?: string;
+  end?: string;
+  state?: string;
+  phone?: string;
+};
+
 export default function Mobile() {
-  const { via, region, end } = useLocalSearchParams<{
-    via?: string;
-    region?: string;
-    end?: string;
-  }>();
+  const params = useLocalSearchParams<Given>();
+
+  return <MobileNumber key={[params.state, params.phone, params.region].join()} params={params} />;
+}
+
+/** The last step, which Skip at the top right passes. */
+function MobileNumber({ params }: { params: Given }) {
+  const { via, region, end, state, phone } = params;
   const ending = signUpEndOf(end);
   const short = via === 'google' || via === 'apple';
-  const [country, setCountry] = useState(() => startCountry(region));
-  const [number, setNumber] = useState('');
-  const [refused, setRefused] = useState<ReturnType<typeof mobileRefusal>>(null);
+  const noText = state === 'detailsNoText';
+  const draft = numberDraft(noText ? US_PHONE : (phone ?? ''));
+  const [country, setCountry] = useState(
+    () => COUNTRIES.find(({ code }) => code === draft?.country) ?? startCountry(region),
+  );
+  const [number, setNumber] = useState(noText ? US_NUMBER : (draft?.number ?? ''));
+  const [refused, setRefused] = useState<Refusal | null>(() =>
+    noText ? refusal(number, country) : null,
+  );
   const field = useRef<TextInputInstance>(null);
   const picker = useRef<ViewInstance>(null);
 
+  const skip = () => router.replace(signUpLanding(ending));
+
   function send(): void {
-    const found = mobileRefusal(number, country);
+    const found = refusal(number, country);
     setRefused(found);
     if (found?.on === 'number') field.current?.focus();
     if (found?.on === 'country') focusPicker(picker);
     if (found != null || country == null) return;
     router.push({
       pathname: '/demo/phone-code',
-      params: { via: via ?? 'email', phone: `${country.dial} ${number.trim()}`, end: ending },
+      params: {
+        via: via ?? 'email',
+        phone: `${country.dial} ${number.trim()}`,
+        end: ending,
+        from: 'mobile',
+      },
     });
   }
 
   return (
     <DemoScreen
-      nav={
-        <NavBar
-          step={short ? [2, 2] : [4, 4]}
-          right={{ label: 'Skip', onPress: () => router.replace(signUpLanding(ending)) }}
-        />
-      }
+      nav={<NavBar step={short ? [2, 2] : [4, 4]} right={{ label: 'Skip', onPress: skip }} />}
       foot={<PrimaryButton label="Send code" onPress={send} testID="demo.sendCode" />}
     >
       <Heading
@@ -59,7 +88,7 @@ export default function Mobile() {
           country={country}
           onChange={(chosen) => {
             setCountry(chosen);
-            if (refused?.on === 'country') setRefused(null);
+            if (refused?.on === 'country' || refused?.closed) setRefused(null);
           }}
           compact
           wrong={refused?.on === 'country'}
@@ -84,10 +113,29 @@ export default function Mobile() {
           />
         </View>
       </View>
-      {refused != null && <Says words={refused.words} />}
-      <Plain>We send it a code on WhatsApp, or by text if WhatsApp can’t reach you.</Plain>
+      {refused != null && (
+        <AnswerInView answer={refused}>
+          <Says words={refused.words} attempt={refused} />
+          {refused.closed && (
+            <View style={styles.carryOn}>
+              <QuietButton label={NO_TEXT.carryOn} onPress={skip} testID="demo.carryOn" />
+            </View>
+          )}
+        </AnswerInView>
+      )}
+      {!refused?.closed && (
+        <Plain>We send it a code on WhatsApp, or by text if WhatsApp can’t reach you.</Plain>
+      )}
     </DemoScreen>
   );
+}
+
+function refusal(number: string, country: ReturnType<typeof startCountry>): Refusal | null {
+  const found = mobileRefusal(number, country);
+  if (found != null) return found;
+  const closed = closedCountry(number, country?.code ?? '');
+
+  return closed == null ? null : { on: 'number', words: NO_TEXT.signUp(closed), closed: true };
 }
 
 const styles = StyleSheet.create({
@@ -98,4 +146,5 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
   },
   number: { flex: 1 },
+  carryOn: { alignItems: 'flex-start' },
 });
