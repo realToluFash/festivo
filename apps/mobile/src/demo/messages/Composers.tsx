@@ -201,8 +201,12 @@ export function ToHead({
   );
 }
 
-/** Set on a phone on its side with the keys up, where Send stands beside the composer: takes how much of the composer is under its message (sc-199878). */
-export const SendBeside = createContext<((under: number) => void) | null>(null);
+/** Set on a phone on its side with the keys up, where Send stands beside the composer (sc-199878). */
+export const SendBeside = createContext<{
+  /** Takes how much of the composer is under its message. */
+  onUnder: (under: number) => void;
+  onSubjectFocus: () => void;
+} | null>(null);
 
 /** The one composer, open to write to many: the Subject over a hairline, the words, then Insert, Preview and Send. */
 export function NewComposer({
@@ -255,7 +259,7 @@ export function NewComposer({
   const sendBeside = useContext(SendBeside);
   const laid = useRef({ height: 0, toolsAt: 0 });
   const tellUnder = useCallback(
-    () => sendBeside?.(laid.current.height - laid.current.toolsAt),
+    () => sendBeside?.onUnder(laid.current.height - laid.current.toolsAt),
     [sendBeside],
   );
   useLayoutEffect(tellUnder, [tellUnder]);
@@ -279,6 +283,10 @@ export function NewComposer({
       <View style={styles.subjectRow}>
         <TextField
           {...focus}
+          onFocus={() => {
+            focus.onFocus();
+            sendBeside?.onSubjectFocus();
+          }}
           ref={subjectRef}
           submitting={held}
           wrong={subjectOver}

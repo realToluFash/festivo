@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { sideInsets } from '../../components/bodyEdges.ts';
+
 const read = (name: string) => readFileSync(join('src', 'demo', 'messages', name), 'utf8');
 const screen = read('MessagesScreen.tsx');
 const phone = screen.slice(
@@ -27,6 +29,16 @@ describe('a phone on its side with the keys up keeps the focused field and a who
     expect(screen).toContain('pageBesideSend: { marginRight: tokens.sizeHit + 14 }');
   });
 
+  it('moves the page and Send in together past a navigation bar or the Dynamic Island on either side', () => {
+    expect(phone).toMatch(
+      /<KeysClear\s+style=\{\[\s+styles\.fill,\s+\{ paddingTop: insets\.top \},\s+narrow == null \? sideInsets\('phone', insets\) : /u,
+    );
+    expect(sideInsets('phone', { left: 59, right: 48 })).toEqual({
+      paddingLeft: 59,
+      paddingRight: 48,
+    });
+  });
+
   it('keeps the keys up as a drag over the messages scrolls the page', () => {
     expect(phone).toMatch(
       /scrollEnabled=\{!onePage\}[\s\S]{0,200}disableScrollViewPanResponder=\{onePage\}/u,
@@ -41,6 +53,16 @@ describe('a phone on its side with the keys up keeps the focused field and a who
     expect(phone).toMatch(
       /else if \(under != null && refusedAt == null\)\s+page\.current\?\.scrollTo\(\{\s+y: Math\.max\(0, content - tokens\.spaceMd - under - height\),/u,
     );
+  });
+
+  it('brings the Subject whole as it takes focus, after a drag or a refusal under the Message', () => {
+    expect(composers).toMatch(
+      /onFocus=\{\(\) => \{\s+focus\.onFocus\(\);\s+sendBeside\?\.onSubjectFocus\(\);\s+\}\}\s+ref=\{subjectRef\}/u,
+    );
+    expect(phone).toMatch(
+      /const onSubjectFocus = useCallback\(\(\) => \{\s+pageView\.current\.kept = false;\s+pageView\.current\.refusedAt = null;\s+settlePage\(\);/u,
+    );
+    expect(phone).toContain('sendBeside ? { onUnder, onSubjectFocus } : null');
   });
 
   it('hands Send over for New and for a follow-up to a sent message, a sent change and the invitation', () => {

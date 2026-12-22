@@ -32,6 +32,7 @@ import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { blurNatively, putKeysDownThen, useKeysUp } from '../../components/keyboardWatch.ts';
 import { scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
+import { sideInsets } from '../../components/bodyEdges.ts';
 import { phoneOnItsSide } from '../../kit/keyboard.ts';
 import {
   conversationScrollsWhole,
@@ -1553,6 +1554,16 @@ function PhoneConversation({
     },
     [settlePage],
   );
+  // Neither a drag nor a refusal under the Message keeps a Subject tapped with the keys up from opening whole.
+  const onSubjectFocus = useCallback(() => {
+    pageView.current.kept = false;
+    pageView.current.refusedAt = null;
+    settlePage();
+  }, [settlePage]);
+  const besideSend = useMemo(
+    () => (sendBeside ? { onUnder, onSubjectFocus } : null),
+    [sendBeside, onUnder, onSubjectFocus],
+  );
   const held = useHeldStream(stream, toEnd, pageView);
   const heldPage = useHeldStream(page, checkOnPage);
   const { settle: settleHeldPage, resume: resumeHeldPage } = heldPage;
@@ -1660,7 +1671,7 @@ function PhoneConversation({
       style={[
         styles.fill,
         { paddingTop: insets.top },
-        narrow != null && [styles.narrow, { width: narrow }],
+        narrow == null ? sideInsets('phone', insets) : [styles.narrow, { width: narrow }],
       ]}
     >
       {!barScrolls && bar}
@@ -1739,9 +1750,7 @@ function PhoneConversation({
             }}
           >
             <AnswerLinesInStream.Provider value={linesInStream}>
-              <SendBeside.Provider value={sendBeside ? onUnder : null}>
-                {parts.foot}
-              </SendBeside.Provider>
+              <SendBeside.Provider value={besideSend}>{parts.foot}</SendBeside.Provider>
             </AnswerLinesInStream.Provider>
           </View>
         )}
