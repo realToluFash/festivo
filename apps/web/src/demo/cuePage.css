@@ -189,6 +189,10 @@
   margin-top: var(--spaceSm);
 }
 
+.cue-demo-acts .rv-act {
+  white-space: normal;
+}
+
 .cue-preview {
   min-height: 100vh;
   background: var(--colorPage);

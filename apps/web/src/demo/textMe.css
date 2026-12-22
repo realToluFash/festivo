@@ -181,6 +181,7 @@
 
 .tm-demo-answer select {
   width: auto;
+  max-width: 100%;
 }
 
 .cue-left {
