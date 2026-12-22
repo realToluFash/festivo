@@ -22,6 +22,14 @@ export const SETTINGS_COLUMN = {
   borderRightColor: tokens.colorBorder,
 } as const;
 
+export function pageBackReplacesFrameTop(
+  frame: LayoutKind,
+  portraitPageBackOnly: boolean,
+  backInFrame: boolean,
+): boolean {
+  return frame === 'tabletPortrait' && portraitPageBackOnly && !backInFrame;
+}
+
 /** Under a Settings page's title, 16 to its first block as the demo's `SummaryPage` draws it, whatever gap the page keeps between its blocks (sc-49170). */
 export function titleFoot(page: StyleProp<ViewStyle>): ViewStyle {
   const gap = StyleSheet.flatten(page)?.gap;

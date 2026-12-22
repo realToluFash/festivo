@@ -20,7 +20,7 @@ import {
 import { pageTakesBack } from '../kit/systemBack.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FrameTop } from './AppFrame.tsx';
-import { LIST_EDGES, SETTINGS_COLUMN, titleFoot } from './listFrame.ts';
+import { LIST_EDGES, SETTINGS_COLUMN, pageBackReplacesFrameTop, titleFoot } from './listFrame.ts';
 import { COLUMN } from './Summary.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { QuietButton } from './Buttons.tsx';
@@ -75,6 +75,7 @@ export type ListAndPageProps<Item = never> = {
   };
   /** The frame's top already carries the back, so the upright tablet's page draws none of its own. */
   backInFrame?: boolean;
+  portraitPageBackOnly?: boolean;
   spacing: ListAndPageSpacing;
   /** The screen's own `useListAndPageLayout`, so the two never decide apart. */
   kind: LayoutKind;
@@ -125,6 +126,7 @@ export function ListAndPage<Item = never>({
   pageless = false,
   back,
   backInFrame = false,
+  portraitPageBackOnly = false,
   spacing,
   kind,
   settingsColumn = false,
@@ -150,6 +152,7 @@ export function ListAndPage<Item = never>({
       : spacing.tabletPortrait;
   const pageColumn = kind === 'phone' ? (spacing.phonePage ?? column) : column;
   const topStyle = spacing.settingsTitle ? titleFoot(column) : undefined;
+  const backOnly = pageBackReplacesFrameTop(frame, portraitPageBackOnly, backInFrame);
   const holdsPage = holdOfflineScroll === 'page' && page != null;
   const band = useContext(OfflineBandMeasure);
   const listInset = split && holdsPage ? (band?.inset ?? 0) : 0;
@@ -211,14 +214,14 @@ export function ListAndPage<Item = never>({
                 inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? pageColumn)
               }
             >
-              {!landscape && pageInFront && (
+              {!landscape && pageInFront && !backOnly && (
                 <FrameTop
                   style={topStyle}
                   holdTopControls={holdsPage && (kind === 'phone' || backInFrame)}
                 />
               )}
               {kind === 'tabletPortrait' && !backInFrame && (
-                <PageBackRow style={styles.start}>
+                <PageBackRow style={[styles.start, backOnly && topStyle]}>
                   {back.pill === true ? (
                     <Back label={back.label} onPress={back.onPress} testID={back.testID} />
                   ) : (

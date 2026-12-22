@@ -705,6 +705,7 @@ export default function MembersScreen() {
             nothingOpen={landscape && load.kind === 'loaded' ? <NobodyPicked /> : undefined}
             pageKey={member?.id ?? ''}
             pageInFront={listBehind}
+            portraitPageBackOnly
             back={{
               label: t('membersScreen.title'),
               onPress: () => openPerson(null),
