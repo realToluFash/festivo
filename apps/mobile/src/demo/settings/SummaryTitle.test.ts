@@ -16,12 +16,20 @@ describe('Refreshing… beside a Settings page’s title (sc-188919)', () => {
     );
   });
 
+  it('turns the mark only while a load is out, and keeps its room still the rest of the time', () => {
+    expect(title).toMatch(
+      /\{reloading \? \(\s*<Refreshing [^>]*\/>\s*\) : \(\s*<RefreshingPlace \/>/u,
+    );
+    expect(title.match(/<Refreshing /gu)).toHaveLength(1);
+  });
+
   it('takes the line under the title where the two do not fit, never the title’s width', () => {
     expect(page).toMatch(/titleRow: \{[^}]*flexWrap: 'wrap'/u);
+    expect(page).toMatch(/titleRow: \{[^}]*rowGap: tokens\.spaceXxs/u);
     expect(page).toMatch(/\n {2}title: \{ flexGrow: 1, maxWidth: '100%' \}/u);
   });
 
-  it('is told of every load on both the pane and the page', () => {
+  it('is told of the loads on both the pane and the page', () => {
     expect(page.match(/reloading=\{reach\?\.reloading\}/gu)).toHaveLength(2);
   });
 });

@@ -1,4 +1,5 @@
 import { type ReactNode, type RefObject, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -15,7 +16,7 @@ import { anchorsUnderBand } from '../../components/heldOffset.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { Refreshing } from '../../components/Refreshing.tsx';
 import { PageToast, type PageToastProps } from '../../components/Summary.tsx';
-import { TitleCap } from '../../components/Text.tsx';
+import { Text, TitleCap } from '../../components/Text.tsx';
 import { Title, useTitleCap } from '../../components/Title.tsx';
 import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -245,10 +246,26 @@ function PageTitle({
           importantForAccessibility={reloading ? 'auto' : 'no-hide-descendants'}
         >
           <TitleCap.Provider value={cap}>
-            <Refreshing testID="demo.settings.refreshing" wraps />
+            {reloading ? (
+              <Refreshing testID="demo.settings.refreshing" wraps />
+            ) : (
+              <RefreshingPlace />
+            )}
           </TitleCap.Provider>
         </View>
       )}
+    </View>
+  );
+}
+
+/** The room Refreshing… takes, kept with nothing turning in it while no load is out. */
+function RefreshingPlace() {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.place}>
+      <View style={styles.mark} />
+      <Text size={tokens.typeBody.size}>{t('eventsScreen.refreshing')}</Text>
     </View>
   );
 }
@@ -270,13 +287,15 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: tokens.spaceMd,
-    rowGap: tokens.spaceXs,
+    rowGap: tokens.spaceXxs,
     paddingTop: 14,
     paddingBottom: tokens.spaceXl,
   },
   title: { flexGrow: 1, maxWidth: '100%' },
   status: { maxWidth: '100%' },
   idle: { opacity: 0 },
+  place: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm, flexShrink: 1 },
+  mark: { width: 16, height: 16 },
   untitled: { height: tokens.spaceXl },
   blocks: { gap: 18 },
 });
