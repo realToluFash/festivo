@@ -6,9 +6,11 @@ import { Brand } from '../components/Brand.tsx';
 import { usePageTitle } from '../pageTitle.ts';
 import { FrontPageContent } from '../routes/public/FrontPageContent.tsx';
 import { type FrontState, frontStateOf, frontWords } from './frontPage.ts';
+import { legalPath } from './legal.ts';
 import {
   PRICING_PATH,
   type PricingLang,
+  SUPPORT,
   foundingLineShows,
   lastStartDate,
   pageLangOf,
@@ -85,18 +87,36 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
         founding={founding}
         forceAskFirst={state.askUp === true}
       />
-      <footer className="front-footer">
-        <Link className="link-button link-button-quiet" to="/status">
-          {w.status}
-        </Link>
+      <footer className="front-footer fp-footer">
+        <p className="fp-contact">
+          <a className="link-button fp-contact-link" href={`mailto:${SUPPORT}`}>
+            {w.contact}
+          </a>
+          <span className="fp-address">{SUPPORT}</span>
+        </p>
+        <nav className="fp-footer-links" aria-label={w.footerLinks}>
+          <Link className="link-button link-button-quiet" to={legalPath('terms', lang)}>
+            {w.terms}
+          </Link>
+          <Link className="link-button link-button-quiet" to={legalPath('privacy', lang)}>
+            {w.privacy}
+          </Link>
+          <Link className="link-button link-button-quiet" to={legalPath('refund-policy', lang)}>
+            {w.refund}
+          </Link>
+          <Link className="link-button link-button-quiet" to="/status">
+            {w.status}
+          </Link>
+        </nav>
       </footer>
       <div className="fp-demo-only">
         <p>
           Demo only. Every word comes from the production catalogue, the keys the front page (/)
-          reads, in each language as it stands. The language pill is drawn here so each state can
-          hold its own language; the product keeps the header’s LanguagePicker pill as it is,
-          Automatic first. Automatic follows the sample browser ({browser}), and the founding date
-          is written as Pricing writes it for that browser.
+          reads, in each language as it stands, but Refund policy, Contact and the footer links’
+          spoken name, new here and in [brackets] until they are translated. The language pill is
+          drawn here so each state can hold its own language; the product keeps the header’s
+          LanguagePicker pill as it is, Automatic first. Automatic follows the sample browser (
+          {browser}), and the founding date is written as Pricing writes it for that browser.
         </p>
         <Link className="link-button" to="/demo">
           All states in the demo
