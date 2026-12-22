@@ -16,6 +16,7 @@ import {
   type Messages,
   checkOf,
   quietOf,
+  headNamesOf,
   reachLines,
   reduce,
   resultOf,
@@ -82,6 +83,12 @@ describe('while SMS is ticked', () => {
 
     expect(smsNamesOf(draftOf(off))).toEqual([]);
     expect(smsNamesOf(draftOf(all))).toEqual([]);
+  });
+
+  it('leaves the names to the check while the check is open', () => {
+    expect(headNamesOf(draftIn('cannotTextLine'))).toEqual([RYAN, TOLA]);
+    expect(headNamesOf(draftIn('cannotTextCheck'))).toEqual([]);
+    expect(smsNamesOf(draftIn('cannotTextCheck'))).toEqual([RYAN, TOLA]);
   });
 
   it('lists the state’s guests in Choose guests', () => {

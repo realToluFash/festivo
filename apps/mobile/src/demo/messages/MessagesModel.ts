@@ -3385,6 +3385,10 @@ export function smsNamesOf(draft: Draft): readonly string[] {
     : namedOf(peopleOf(draft), draft.cannotText.closed);
 }
 
+export function headNamesOf(draft: Draft): readonly string[] {
+  return draft.step === 'write' ? smsNamesOf(draft) : [];
+}
+
 /** The check's quiet-hours line: the sample group's mobiles, or the guests a text can go to. */
 export function quietOf(draft: Draft, clock: string | undefined): string | null {
   if (draft.cannotText == null) return quietLineOf(MOBILES[draft.to], draft.channels, clock);

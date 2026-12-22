@@ -31,6 +31,7 @@ import { TextAction } from '../../components/Summary.tsx';
 import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
 import {
   type Draft,
+  headNamesOf,
   MESSAGE_MOST,
   type NoticeCost,
   SUBJECT_MOST,
@@ -38,7 +39,6 @@ import {
   followChip,
   matchesNobody,
   reachLines,
-  smsNamesOf,
 } from './MessagesModel.ts';
 import { formatCount, piecesOf } from './MessagesSample.ts';
 import { fieldHint, typedBraces } from './PreviewModel.ts';
@@ -196,7 +196,7 @@ export function ToHead({
       {draft.channels.sms && !matchesNobody(draft) && (
         <ChannelReach channel="sms" line={lines.sms} />
       )}
-      <SmsNames names={smsNamesOf(draft)} />
+      <SmsNames names={headNamesOf(draft)} />
       {draft.channels.wa && <ChannelReach channel="wa" line={lines.wa} />}
       {instead != null && <InsteadLine line={instead} />}
     </View>
