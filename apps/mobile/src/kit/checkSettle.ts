@@ -76,6 +76,14 @@ export function scrollTopAt({
   return Math.min(top, Math.max(content - height, 0));
 }
 
+export function subjectTopAt(
+  footAt: number,
+  footHeight: number,
+  composerHeight: number | null,
+): number {
+  return composerHeight == null ? footAt : Math.max(footAt, footAt + footHeight - composerHeight);
+}
+
 export function messageFootScrollTop(content: number, height: number, under: number): number {
   return Math.max(0, content - under - height);
 }
