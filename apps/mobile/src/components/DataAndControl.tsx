@@ -13,9 +13,10 @@ import { besideRow } from './BesideBack.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { PaneWithBack } from './DataParts.tsx';
 import { LIST_GAP, PANE_TITLE_ROW, SETTINGS_PAGE, titleFoot } from './listFrame.ts';
-import { Refreshing } from './Refreshing.tsx';
+import { Refreshing, type TitleRefresh } from './Refreshing.tsx';
 import { Screen } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { SettingsPaneTitle } from './SettingsPaneTitle.tsx';
 import { SettingsSplit } from './SettingsList.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { PANE_TITLE, paneTitle } from './topTitle.ts';
@@ -69,8 +70,9 @@ export function DataFrame({
   back,
   paneBack = null,
   stale,
-  refreshing,
+  refreshing = false,
   refreshingTestID = 'dataAndControl.refreshing',
+  titleRefresh,
   titleRef,
   over,
   open = DATA_AND_CONTROL,
@@ -80,8 +82,9 @@ export function DataFrame({
   back: { label: string; onPress: () => void; systemBack?: boolean; pill?: boolean };
   paneBack?: { label: string; onPress: () => void } | null;
   stale: ReturnType<typeof useOffline>['stale'];
-  refreshing: boolean;
+  refreshing?: boolean;
   refreshingTestID?: string;
+  titleRefresh?: TitleRefresh | undefined;
   titleRef: RefObject<TextHandle | null>;
   over?: ReactNode;
   /** The settings section the list beside it marks. */
@@ -100,6 +103,7 @@ export function DataFrame({
       listUnderTabs
       offline={stale}
       besideTitle={alone ? refreshingWords : undefined}
+      titleRefresh={alone ? titleRefresh : undefined}
       titleRef={alone ? titleRef : undefined}
       title={alone ? title : t('settings.title')}
       back={alone ? back : undefined}
@@ -112,7 +116,12 @@ export function DataFrame({
               {children}
             </PaneWithBack>
           )}
-          {!alone && paneBack == null && (
+          {!alone && paneBack == null && titleRefresh != null && (
+            <SettingsPaneTitle ref={titleRef} refresh={titleRefresh}>
+              {title}
+            </SettingsPaneTitle>
+          )}
+          {!alone && paneBack == null && titleRefresh == null && (
             <View style={[besideRow.row, PANE_TITLE_ROW]}>
               <View style={styles.shrink}>
                 <Text
