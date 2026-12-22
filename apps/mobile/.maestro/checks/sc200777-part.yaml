@@ -10,7 +10,9 @@ appId: host.exp.Exponent
 - assertVisible: { text: '${MSG}' }
 - assertNotVisible: { id: '${ROWS}' }
 - takeScreenshot: ${SHOT}-${WAY}-short-keysup
-- hideKeyboard
+- runFlow: { when: { platform: iOS }, commands: [{ pressKey: Enter }] }
+- runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
+- waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { text: '${MSG}' }
 - takeScreenshot: ${SHOT}-${WAY}-short-keysdown
 - tapOn: { id: '${ID}.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
@@ -20,7 +22,9 @@ appId: host.exp.Exponent
 - assertVisible: { text: '${MSG}' }
 - assertVisible: { id: '${ID}.search', text: ' ZzQq ' }
 - takeScreenshot: ${SHOT}-${WAY}-padded-keysup
-- hideKeyboard
+- runFlow: { when: { platform: iOS }, commands: [{ pressKey: Enter }] }
+- runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
+- waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { text: '${MSG}' }
 - takeScreenshot: ${SHOT}-${WAY}-padded-keysdown
 - tapOn: { id: '${ID}.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
@@ -30,7 +34,9 @@ appId: host.exp.Exponent
     { visible: { text: '.*(“(zzqq){10}”|«(zzqq){10}»|« (zzqq){10} »)\.' }, timeout: 15000 }
 - assertVisible: { text: '${MSG}' }
 - takeScreenshot: ${SHOT}-${WAY}-long-keysup
-- hideKeyboard
+- runFlow: { when: { platform: iOS }, commands: [{ pressKey: Enter }] }
+- runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
+- waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { text: '${MSG}' }
 - takeScreenshot: ${SHOT}-${WAY}-long-keysdown
 - tapOn: { id: '${ID}.back', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
