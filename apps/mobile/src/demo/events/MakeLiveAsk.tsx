@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { MakeLiveAlert } from '../../components/MakeLiveAlert.tsx';
+import { ReadOut } from '../../components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { CheckMark } from '../../components/SecurityTwoFactor.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -10,7 +11,7 @@ import { tokens } from '../../theme/tokens.ts';
 import type { RemindersTick, WaLang } from '../messages/AutomaticModel.ts';
 import { OWNER, type WaitsCheck } from '../messages/CheckWaits.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
-import type { Routes } from '../messages/CannotText.ts';
+import { type Routes, routesSaid } from '../messages/CannotText.ts';
 import { WaitBlock } from '../messages/WaitBlock.tsx';
 import { ChannelReach } from '../messages/WhatsAppParts.tsx';
 import { onSendPress, refusalOf } from '../messages/SoirelyStop.ts';
@@ -168,7 +169,9 @@ export function MakeLiveAsk({
     offer && live.soirelyStop != null && (
       <StopNotice key="stop" stop={live.soirelyStop} testID="event.makeLive.soirelyStop.notice" />
     ),
-    routes != null && <OfferReach key="reach" routes={routes} />,
+    routes != null && (
+      <OfferReach key="reach" routes={routes} refused={alert?.turn === 'stopped'} />
+    ),
     laterLast != null && (
       <Text
         key="later"
@@ -271,17 +274,26 @@ export function MakeLiveAsk({
   );
 }
 
-/** Who a text reaches and, by name, who it can't (sc-201616). */
-function OfferReach({ routes }: { routes: Routes }) {
-  return (
-    <View style={styles.reach} testID="event.makeLive.reach">
+/** Who a text reaches and, by name, who it can't (sc-201616); read out after the reason once refused. */
+function OfferReach({ routes, refused }: { routes: Routes; refused: boolean }) {
+  const lines = (
+    <>
       <ChannelReach channel="sms" line={routes.line} />
       {[...routes.names, routes.more].filter(Boolean).map((words) => (
         <Text key={words} size={13.5} weight="medium" style={[styles.small, styles.secondary]}>
           {words}
         </Text>
       ))}
-    </View>
+    </>
+  );
+  const box = { style: styles.reach, testID: 'event.makeLive.reach' };
+
+  return refused ? (
+    <ReadOut words={routesSaid(routes)} {...box}>
+      {lines}
+    </ReadOut>
+  ) : (
+    <View {...box}>{lines}</View>
   );
 }
 

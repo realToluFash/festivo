@@ -7,6 +7,7 @@ import {
   TWO_CLOSED,
   cannotTextNote,
   routesOf,
+  routesSaid,
   smsWhyWords,
 } from './CannotText.ts';
 import { CTW } from './CannotTextWords.ts';
@@ -15,6 +16,7 @@ import {
   type Draft,
   type Messages,
   checkOf,
+  checkSaid,
   quietOf,
   headNamesOf,
   reachLines,
@@ -145,6 +147,24 @@ describe('the check', () => {
       credits: 64,
       nobody: false,
     });
+  });
+
+  it('reads out the reach line and the names as SMS is ticked again', () => {
+    const draft = draftIn('cannotTextCheck');
+    const without = { ...draft, channels: { ...draft.channels, sms: false } };
+
+    expect(checkSaid(draft, 'sms', checkOf(draft))).toBe(
+      [
+        'Email · 3',
+        'SMS · 1',
+        'SMS reaches 1 of 3 · 2 in countries we can’t text',
+        RYAN,
+        TOLA,
+        '0 can’t be told · it is on their page if they open it',
+      ].join('. '),
+    );
+    expect(checkSaid(without, 'sms', checkOf(without))).not.toContain('SMS reaches');
+    expect(checkSaid(draft, 'email', checkOf(draft))).not.toContain('SMS reaches');
   });
 
   it('finds the last country closed only once Send is answered', () => {
@@ -364,6 +384,24 @@ describe('who it reached', () => {
   });
 });
 
+describe('a follow-up', () => {
+  const followIn = (state: CannotTextState) => {
+    const draft = draftOf(reduce(startOf(state, false), { type: 'followUp', base: null }));
+
+    return { ...draft, channels: { ...draft.channels, sms: true } };
+  };
+
+  it('counts the countries as they are now, not as they were at the send', () => {
+    expect(followIn('cannotTextNotSent').step).toBe('write');
+    expect(reachLines(followIn('cannotTextNotSent')).sms).toBe(
+      'SMS reaches 1 of 4 · 3 in countries we can’t text',
+    );
+    expect(smsNamesOf(followIn('cannotTextNotSent'))).toContain(RYAN);
+    expect(reachLines(followIn('cannotTextNotSentReopened')).sms).toBe('SMS reaches 4 of 4');
+    expect(followIn('cannotTextNotSentCloses').cannotText).toEqual({ closed: [], closes: ['NG'] });
+  });
+});
+
 describe('an invitation’s reach', () => {
   const guest = (name: string, country: string | null, email: boolean) => ({
     name,
@@ -384,6 +422,19 @@ describe('an invitation’s reach', () => {
       more: null,
       onlyEmailHelps: true,
     });
+  });
+
+  it('is read out whole once refused: the line, the names, then how many more', () => {
+    const guests = [
+      guest('Ryan Cole', 'US', false),
+      guest('Tola Bakare', 'NG', false),
+      guest('Grace Mensah', 'GB', false),
+    ];
+    const routes = routesOf(guests, ALL_CLOSED);
+
+    expect(routes == null ? null : routesSaid(routes)).toBe(
+      ['SMS reaches 0 of 3 · 3 in countries we can’t text', RYAN, TOLA, 'and 1 more'].join('. '),
+    );
   });
 
   it('puts Stopped texts before the country', () => {

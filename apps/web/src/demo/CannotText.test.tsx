@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { resetInbox } from './messages.ts';
+import { NEW_MESSAGE, resetInbox } from './messages.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
 const REACH = 'SMS reaches 1 of 3 · 2 in countries we can’t text';
 const RYAN = 'Ryan Cole · Texts to the United States are unavailable';
+const TOLA = 'Tola Bakare · Texts to Nigeria are unavailable';
 
 function open(at: string): void {
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />);
@@ -75,11 +76,50 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     await messages('cannotTextStopped');
     press('Change it', await screen.findByRole('alertdialog', {}, WAIT));
 
-    expect(screen.queryByText('Grace Mensah · Stopped texts')).toBeNull();
+    expect(screen.queryByText(TOLA)).toBeNull();
     press('See all 3');
-    expect(screen.getByText('Grace Mensah · Stopped texts')).toBeDefined();
+    expect(screen.getByText(TOLA)).toBeDefined();
     await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('status'), WAIT);
+
+    const sms = screen.getByRole('checkbox', { name: 'SMS' });
+
+    sms.focus();
+    fireEvent.click(sms);
+    fireEvent.click(sms);
+    expect(screen.getByText(TOLA)).toBeDefined();
+    expect(document.activeElement).toBe(sms);
   });
+
+  it('names the guest who stopped texts as the check opens', SLOW, async () => {
+    await messages('cannotTextStopped');
+    const check = await screen.findByRole('alertdialog', {}, WAIT);
+
+    expect(within(check).getByText('Grace Mensah · Stopped texts')).toBeDefined();
+    expect(within(check).getByRole('button', { name: 'See all 3' })).toBeDefined();
+  });
+
+  it.each(['cannotTextCheck', 'cannotTextInviteCheck'])(
+    'keeps one status in the check while SMS goes and comes back, in %s',
+    SLOW,
+    async (state) => {
+      await messages(state);
+      const check = await screen.findByRole('alertdialog', {}, WAIT);
+      const status = within(check).getByRole('status');
+      const sms = () => within(check).getByRole('checkbox', { name: 'SMS' });
+
+      expect(status.textContent).toContain(REACH);
+
+      fireEvent.click(sms());
+      expect(within(check).getByRole('status')).toBe(status);
+      expect(status.textContent).toBe('');
+
+      fireEvent.click(sms());
+      expect(within(check).getByRole('status')).toBe(status);
+      expect(status.textContent).toContain(REACH);
+      expect(status.textContent).toContain(RYAN);
+      expect(status.textContent).toContain(TOLA);
+    },
+  );
 
   it(
     'turns Send into the refusal when an invitation’s last country closes, read out with focus on it',
@@ -102,6 +142,21 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
       expect(screen.getByRole('button', { name: 'Change it' })).toBeDefined();
     },
   );
+
+  it('remembers the closed countries in a follow-up', SLOW, async () => {
+    await messages('cannotTextNotSent');
+    await screen.findByRole('heading', { name: 'Reached 2 of 4' }, WAIT);
+    press(NEW_MESSAGE.subject);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT), {
+      target: { value: 'See you there' },
+    });
+    await screen.findByRole('checkbox', { name: 'SMS', checked: true }, WAIT);
+
+    const status = statusWith('SMS reaches 1 of 4 · 3 in countries we can’t text');
+
+    expect(status?.textContent).toContain(RYAN);
+    expect(status?.textContent).toContain(TOLA);
+  });
 
   it('groups Who it reached with the reason under each name', SLOW, async () => {
     await messages('cannotTextNotSent');

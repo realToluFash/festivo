@@ -273,9 +273,9 @@ function sampleOf(state: CannotTextState): readonly Pickable[] {
     case 'cannotTextStopped':
     case 'cannotTextReopened':
       return [
+        { ...PEOPLE.grace, id: 'ct-grace-stopped', stoppedTexts: true },
         PEOPLE.ryan,
         PEOPLE.tola,
-        { ...PEOPLE.grace, id: 'ct-grace-stopped', stoppedTexts: true },
       ];
     case 'cannotTextNotSent':
     case 'cannotTextFailed':

@@ -1492,7 +1492,8 @@ export function checkOf(
   const count = countOf(audience, groups) ?? 0;
   const { counts, cantTell, names, smsOff } = figuresOf(audience, ticks, closed);
   const on = CHANNELS.filter((channel) => ticks[channel]);
-  const texts = closed == null ? null : goingOf(audience, closed, hour);
+  const texts =
+    closed == null || chosenIds(audience).length === 0 ? null : goingOf(audience, closed, hour);
   const credits =
     (ticks.sms ? (texts?.credits ?? counts.sms) : 0) +
     (ticks.whatsApp ? whatsAppOf(audience).credits : 0);
@@ -5527,6 +5528,11 @@ export function outsIn(inbox: Inbox, thread: ConvoId): readonly Out[] {
   return inbox.outs.filter((out) => out.thread === thread);
 }
 
+/** What a follow-up starts from: the countries closed for the last send, as they are now (sc-201616). */
+export function routesAfter(out: Out | undefined): Pick<Draft, 'closed' | 'closes' | 'hour'> {
+  return out?.closed == null ? {} : { ...(out.since ?? { closed: out.closed }), hour: out.hour };
+}
+
 function busy(out: Out | undefined): boolean {
   return out?.stage === 'countdown' || out?.stage === 'sending' || out?.stage === 'failed';
 }
@@ -6453,9 +6459,11 @@ function going(
     listed?: number | undefined;
   },
 ): Out {
+  const closed = chosenIds(draft.to).length === 0 ? undefined : draft.closed;
+
   return {
     ...(draft.listed == null ? {} : { listed: draft.listed }),
-    ...(draft.closed == null ? {} : { closed: draft.closed, hour: draft.hour }),
+    ...(closed == null ? {} : { closed, hour: draft.hour }),
     thread: draft.thread,
     subject: draft.subject,
     body: draft.body,
@@ -6464,7 +6472,7 @@ function going(
     stage: 'countdown',
     left: 10,
     at: NOW,
-    seen: draft.closed == null ? 3 : 1,
+    seen: closed == null ? 3 : 1,
   };
 }
 
@@ -6823,6 +6831,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
             ...asidesOf(inbox),
             {
               ...draftOf(out.to, 'write', false, out.thread),
+              ...routesAfter(out),
               ticks: out.ticks,
               subject: out.subject,
               body: out.body,

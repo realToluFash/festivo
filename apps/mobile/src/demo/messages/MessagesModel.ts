@@ -122,6 +122,7 @@ import {
   CANNOT_TEXT_STATES,
   cannotTextLine,
   cannotTextSeedOf,
+  routesAfter,
   closedNow,
   isCannotTextState,
   namedOf,
@@ -2439,6 +2440,7 @@ function writtenAfter(m: Messages, base: ManyKey | null): Messages {
       channels: BY_EMAIL,
       ...(here.draft.audience == null ? {} : { audience: here.draft.audience }),
       ...(here.draft.book == null ? {} : { book: here.draft.book }),
+      ...(here.draft.cannotText == null ? {} : { cannotText: routesAfter(here.draft.cannotText) }),
     },
   };
 }
@@ -3383,6 +3385,17 @@ function cannotTextCheckOf(draft: Draft, countries: CannotText, check: Check): C
     nobody: ticked && untold.length >= people.length,
     smsNames: smsNamesOf(draft).filter((words) => !untold.some((one) => one.words === words)),
   };
+}
+
+/** What a channel ticked or unticked in the check reads out; SMS ticked again says who it can't reach, as the composer does (sc-201616). */
+export function checkSaid(draft: Draft, key: ChannelKey, check: Check): string {
+  const told = check.told.map((one) => `${CHANNEL_WORD[one.key]} · ${one.count}`);
+  const reach =
+    draft.cannotText != null && key === 'sms' && draft.channels.sms
+      ? [...(check.smsReach == null ? [] : [check.smsReach]), ...(check.smsNames ?? [])]
+      : [];
+
+  return [...told, ...reach, say.cantTell(check.cantTell)].join('. ');
 }
 
 export function smsNamesOf(draft: Draft): readonly string[] {

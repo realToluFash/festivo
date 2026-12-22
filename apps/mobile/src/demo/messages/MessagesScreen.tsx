@@ -91,6 +91,7 @@ import {
   canSend,
   reachLines,
   refusesText,
+  checkSaid,
   smsNamesOf,
   overOf,
   refusalToSettleAt,
@@ -118,7 +119,7 @@ import {
   PARKING,
   SCHEDULE_AT,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, STOP, W, say, sayStop } from './MessagesWords.ts';
+import { STOP, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
@@ -697,8 +698,7 @@ export function MessagesScreen({
       if (draft.step !== 'check') return;
       const next = { ...draft, channels: { ...draft.channels, [key]: !draft.channels[key] } };
       const check = waitsCheckOf(next, m.balance, locale)?.check ?? checkOf(next);
-      const told = check.told.map((one) => `${CHANNEL_WORD[one.key]} · ${one.count}`);
-      readOut([...told, say.cantTell(check.cantTell)].join('. '));
+      readOut(checkSaid(next, key, check));
     },
     onLater: () => {
       from('go');

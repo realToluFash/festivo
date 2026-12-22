@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { CTW } from './cannotTextWords.ts';
@@ -36,10 +36,6 @@ export function SmsReachNamed({
   const more = names.length > NAMED;
   const open = all && more;
 
-  useEffect(() => {
-    if (open) status.current?.focus();
-  }, [open]);
-
   return (
     <div className={line == null ? 'mg-sms-named is-empty' : 'mg-sms-named'}>
       <div ref={status} id={statusId} role="status" tabIndex={-1}>
@@ -57,7 +53,10 @@ export function SmsReachNamed({
           type="button"
           className="desk-text"
           aria-controls={statusId}
-          onClick={() => setAll(true)}
+          onClick={() => {
+            setAll(true);
+            status.current?.focus();
+          }}
         >
           {filled(MW.seeAll, { count: names.length })}
         </button>

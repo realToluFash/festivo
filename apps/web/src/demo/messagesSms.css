@@ -41,5 +41,5 @@
 }
 
 .mg-sms-named.is-empty {
-  display: contents;
+  position: absolute;
 }

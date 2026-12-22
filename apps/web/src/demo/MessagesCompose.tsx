@@ -944,10 +944,10 @@ function CheckBody({
           ))}
         </ul>
       )}
-      {check.smsNames == null ? (
+      {draft.closed == null ? (
         <SmsReach line={check.sms} />
       ) : (
-        <SmsReachNamed line={check.sms} names={check.smsNames} />
+        <SmsReachNamed line={check.sms} names={check.smsNames ?? []} />
       )}
       {check.whatsApp != null && <WhatsAppReach line={check.whatsApp} />}
       <Instead line={check.instead} />

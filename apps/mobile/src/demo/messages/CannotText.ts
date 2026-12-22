@@ -193,6 +193,10 @@ export interface Routes {
   onlyEmailHelps: boolean;
 }
 
+export function routesSaid({ line, names, more }: Routes): string {
+  return [line, ...names, ...(more == null ? [] : [more])].join('. ');
+}
+
 /** An invitation's reach; null while no guest's country is closed. Once nobody can be reached for mixed reasons, everyone is named with all of theirs. */
 export function routesOf(
   guests: readonly (Named & { email: boolean })[],
@@ -311,6 +315,11 @@ export function cannotTextSeedOf(state: CannotTextState): CannotTextSeed {
 
 export function closedNow(countries: CannotText): CannotText {
   return countries.closes == null ? countries : { closed: countries.closes };
+}
+
+/** What a follow-up starts from: the countries as they are now. */
+export function routesAfter(countries: CannotText): CannotText {
+  return countries.since ?? { closed: countries.closed };
 }
 
 export function cannotTextNote(

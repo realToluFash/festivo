@@ -701,7 +701,9 @@ function InviteCard({
               onSeeAll={() => seeAll('cant')}
             />
           )}
-          {result.sms != null && <SmsReachNamed line={result.sms.line} names={result.sms.names} />}
+          {draft.closed != null && (
+            <SmsReachNamed line={result.sms?.line ?? null} names={result.sms?.names ?? []} />
+          )}
           <ReachLines whatsApp={result.whatsApp} instead={result.instead} />
           {result.credits != null && <p className="mg-credits">{result.credits}</p>}
           {result.waits != null && <WaitBlock waits={result.waits} onGo={onGo} />}

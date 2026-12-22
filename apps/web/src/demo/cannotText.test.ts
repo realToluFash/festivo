@@ -19,6 +19,7 @@ import {
   followCheckOf,
   inviteCheck,
   resendOf,
+  routesAfter,
   rowOf,
   seedOf,
   whoOf,
@@ -147,6 +148,32 @@ describe('Guests we can’t text, the check (sc-201616)', () => {
     );
     expect(checkIn('cannotTextReopened').sms).toBe('SMS reaches 2 of 3 · 1 stopped texts');
     expect(lines(checkIn('cannotTextReopened').untold)).toEqual(['Grace Mensah · Stopped texts']);
+  });
+
+  it('starts a follow-up from the countries as they are now, not as they were at the send', () => {
+    const after = (state: CannotTextState) => routesAfter(seedOf(state).outs.at(-1));
+
+    expect(after('cannotTextNotSent').closed).toEqual(CLOSED);
+    expect(after('cannotTextNotSentReopened').closed).toEqual([]);
+    expect(after('cannotTextNotSentCloses')).toMatchObject({ closed: [], closes: ['NG'] });
+    expect(routesAfter(undefined)).toEqual({});
+  });
+
+  it('charges and sends to a group as before once To is no longer the chosen guests', () => {
+    const { ticks } = draftIn('cannotTextLine');
+    const coming = { kind: 'who', conditions: ['coming'], pick: 'coming' } as const;
+
+    expect(checkOf(coming, ticks, GROUPS, undefined, CLOSED).credits).toBe(
+      checkOf(coming, ticks, GROUPS).credits,
+    );
+
+    const inbox = seedOf('cannotTextCheck');
+    const sent = changed(
+      { ...inbox, draft: { ...draftIn('cannotTextCheck'), to: coming } },
+      { kind: 'go' },
+    );
+
+    expect(sent.outs.at(-1)).not.toHaveProperty('closed');
   });
 
   it('leaves an audience with no closed country as it was', () => {
