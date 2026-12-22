@@ -259,6 +259,11 @@ state. It reaches any fixture's answer, a status 100–599, a body, a delay in m
 an unknown fixture or a malformed answer is refused with a 400 and a message, and the state stays. Like the
 slow proxy it keeps its state in memory, so the check resets it in its `onFlowComplete`.
 
+A count of first taps while the guest list is held runs `qa1-sc200735-count` with `QA_API_URL` pointed at
+`node scripts/qa-guest-list-proxy.mjs <api url> <port> <log file>`. The flow sets each launch's delay and
+answer (the real list or a 500) at `/ctl`, and the proxy logs when each list was asked for and answered,
+beside the flow's `TRIAL` and `TOTAL` lines.
+
 #### Messages with an unusable event time zone (sc-186366)
 
 On your QA stack, seed the sent item at `2026-11-05T23:50:00Z` and its first guest open at
