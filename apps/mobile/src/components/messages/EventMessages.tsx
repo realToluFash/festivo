@@ -3878,7 +3878,7 @@ export function EventMessages({
         ? ({ state: 'countdown' } as const)
         : (newestFollow ?? shown);
     const footing =
-      open.kind !== 'message' || editingOpen
+      open.kind !== 'message' || editingOpen || resending != null
         ? 'none'
         : justSent != null
           ? followFoot({ state: 'countdown' }, { state: 'countdown' }, manages)
@@ -3890,8 +3890,10 @@ export function EventMessages({
 
     for (const field of draft?.over ?? []) followRefused[field] = limits[field];
     const sendOnPage = phoneLandscape && !keysUp && followingOpen && !followToFolded;
+    const miniOnPage =
+      phoneLandscape && !keysUp && !followingOpen && (footing === 'on' || footing === 'off');
     // In the held layout, the foot must give up room to the stream (sc-172033).
-    const footShrinks = phone && !keysUp && !sendOnPage;
+    const footShrinks = phone && !keysUp && !sendOnPage && !miniOnPage;
     const composerFoot =
       footing === 'none' ? null : footing === 'readOnly' ? (
         <OnlySendCard />
@@ -4134,13 +4136,14 @@ export function EventMessages({
         <FootStream
           phone={phone}
           least={phone && !keysUp ? CHECK_FOOT : 0}
-          sideways={composerOnPage || checkOnPage || sendOnPage}
+          sideways={composerOnPage || checkOnPage || sendOnPage || miniOnPage}
           nested={Platform.OS === 'android' && phoneLandscape}
           to={scrollsWithComposer || sendOnPage ? lockedTo : null}
           revealCheck={followToFolded && !checkOnPage}
           revealCountdown={
             Platform.OS === 'android' &&
             phone &&
+            !miniOnPage &&
             !followingOpen &&
             unconfirmedFollow == null &&
             (pendingFollow?.sendsAt != null || shownFollowUps.at(-1)?.state === 'countdown')
@@ -4325,9 +4328,11 @@ export function EventMessages({
       page = (
         <KeysClear style={styles.fill}>
           <FollowUpScroll
+            conversationId={openId}
             landscape={open.kind === 'message' && phoneLandscape}
             sideways={composerOnPage}
             sendOnPage={sendOnPage}
+            miniOnPage={miniOnPage}
             refusals={composerRefusals}
             subjectRefused={followRefused.subject != null}
             checking={followToFolded}
@@ -4686,9 +4691,11 @@ function FollowUpCheckPosition({ children }: { children: ReactNode }) {
 }
 
 function FollowUpScroll({
+  conversationId,
   landscape,
   sideways,
   sendOnPage,
+  miniOnPage,
   refusals,
   subjectRefused,
   checking,
@@ -4701,9 +4708,11 @@ function FollowUpScroll({
   footStyle,
   children,
 }: {
+  conversationId: string | null;
   landscape: boolean;
   sideways: boolean;
   sendOnPage: boolean;
+  miniOnPage: boolean;
   refusals: number;
   subjectRefused: boolean;
   checking: boolean;
@@ -4720,7 +4729,7 @@ function FollowUpScroll({
   const checkOnPage = landscape && checking;
   const sendBeside = send != null;
   const composerOnPage = sideways || sendOnPage;
-  const onePage = composerOnPage || checkOnPage;
+  const onePage = composerOnPage || checkOnPage || miniOnPage;
   const hold = useRef<Hold>(HOLD_STARTS);
   const view = useRef({
     content: 0,
@@ -4810,7 +4819,7 @@ function FollowUpScroll({
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
     if (!checkOnPage) view.current.checkAt = null;
     if (!onePage) page.current?.scrollTo({ y: 0, animated: false });
-  }, [checkOnPage, onePage, sideways, sendOnPage]);
+  }, [checkOnPage, conversationId, miniOnPage, onePage, sideways, sendOnPage]);
 
   useLayoutEffect(() => cancelSettle, [cancelSettle, settle]);
 
@@ -4825,7 +4834,7 @@ function FollowUpScroll({
 
   useLayoutEffect(() => {
     if (!checkOnPage) settle();
-  }, [checkOnPage, settle, written]);
+  }, [checkOnPage, conversationId, miniOnPage, settle, written]);
   useLayoutEffect(() => {
     if (!checkOnPage || going == null) return;
     const failed = going.notSent != null;

@@ -163,7 +163,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('lets the page own scrolling from the measured check top in landscape', () => {
     expect(followUpPage.match(/\breturn\s*\(\s*</gu)).toHaveLength(1);
-    expect(opened).toContain('sideways={composerOnPage || checkOnPage || sendOnPage}');
+    expect(opened).toContain(
+      'sideways={composerOnPage || checkOnPage || sendOnPage || miniOnPage}',
+    );
     expect(followUpPage).toContain(
       'contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}',
     );
@@ -181,7 +183,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('keeps the Android landscape check and the portrait composer conversation reachable by touch', () => {
-    expect(opened).toContain('sideways={composerOnPage || checkOnPage || sendOnPage}');
+    expect(opened).toContain(
+      'sideways={composerOnPage || checkOnPage || sendOnPage || miniOnPage}',
+    );
     expect(foot).toContain("scrollEnabled={!sideways || Platform.OS === 'android'}");
     expect(foot).toContain('disableScrollViewPanResponder={sideways}');
     expect(foot).toContain('nestedScrollEnabled={nested && !sideways}');
@@ -201,16 +205,43 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('keeps the landscape check scroll offset when a channel choice changes the draft', () => {
     expect(followUpPage).toMatch(
-      /useLayoutEffect\(\(\) => \{\s*if \(!checkOnPage\) settle\(\);\s*\}, \[checkOnPage, settle, written\]\);/u,
+      /useLayoutEffect\(\(\) => \{\s*if \(!checkOnPage\) settle\(\);\s*\}, \[checkOnPage, conversationId, miniOnPage, settle, written\]\);/u,
     );
   });
 
   it('lets the bounded phone foot give up room to the stream with the keyboard down', () => {
-    expect(opened).toContain('const footShrinks = phone && !keysUp && !sendOnPage;');
+    expect(opened).toContain('const footShrinks = phone && !keysUp && !sendOnPage && !miniOnPage;');
     expect(opened).toContain('shrinks={footShrinks}');
     expect(opened).toContain(
       'footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}',
     );
+  });
+
+  it('keeps the sent audience under the fixed bar and brings Write a follow-up into view in landscape', () => {
+    expect(opened).toMatch(
+      /const miniOnPage =\s*phoneLandscape && !keysUp && !followingOpen && \(footing === 'on' \|\| footing === 'off'\);/u,
+    );
+    expect(opened).toMatch(
+      /<FollowUpScroll\s+conversationId=\{openId\}[\s\S]*?miniOnPage=\{miniOnPage\}/u,
+    );
+    expect(opened).toContain('{!barScrolls && conversationBar}');
+    expect(opened).toMatch(
+      /detail=\{\s*followCheck != null \|\| scrollsWithComposer \|\| sendOnPage\s*\? null/u,
+    );
+    expect(opened).toMatch(
+      /const foot =\s*composerFoot != null && footing !== 'readOnly' && stop != null[\s\S]*?<MessagesStopNotice[\s\S]*?\{composerFoot\}/u,
+    );
+    expect(followUpPage).toContain('const onePage = composerOnPage || checkOnPage || miniOnPage;');
+    expect(followUpPage).toMatch(
+      /hold\.current = holdAfter\(hold\.current, \{ kind: 'holdChanged' \}\);[\s\S]*?\}, \[checkOnPage, conversationId, miniOnPage, onePage, sideways, sendOnPage\]\);/u,
+    );
+  });
+
+  it('leaves the conversation foot out while a Resend check is open', () => {
+    expect(opened).toMatch(
+      /const footing =\s*open\.kind !== 'message' \|\| editingOpen \|\| resending != null\s*\? 'none'/u,
+    );
+    expect(opened).toMatch(/const composerFoot =\s*footing === 'none' \? null/u);
   });
 
   it('wires the measured portrait follow-up check to the shared settling rules on both platforms', () => {

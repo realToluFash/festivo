@@ -180,7 +180,9 @@ describe('landscape message drafts with the keyboard down (sc-199878)', () => {
     expect(messages).toContain(
       'const sendOnPage = phoneLandscape && !keysUp && followingOpen && !followToFolded;',
     );
-    expect(messages).toContain('const footShrinks = phone && !keysUp && !sendOnPage;');
+    expect(messages).toContain(
+      'const footShrinks = phone && !keysUp && !sendOnPage && !miniOnPage;',
+    );
     expect(messages).toContain(
       'footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}',
     );
