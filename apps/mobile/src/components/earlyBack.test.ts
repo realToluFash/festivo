@@ -397,6 +397,16 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     expect(native).toContain('AsyncFunction("untilSwipeEnds")');
   });
 
+  it('releases the swipe hold on predictive Back completion or cancellation', () => {
+    const native = module();
+    expect(native).toMatch(
+      /private val passing =\s*object : OnBackPressedCallback\(false\) \{\s*override fun handleOnBackPressed\(\) \{\s*endSwipe\(\)\s*passBackAfterChoice\(\)\s*\}\s*override fun handleOnBackCancelled\(\) = endSwipe\(\)\s*\}/,
+    );
+    expect(native).toMatch(
+      /private val keysAway =\s*object : OnBackPressedCallback\(false\) \{\s*override fun handleOnBackPressed\(\) \{\s*endSwipe\(\)[\s\S]*?override fun handleOnBackCancelled\(\) = endSwipe\(\)\s*\}\s*private val keysWatch/,
+    );
+  });
+
   it('hears a swipe that starts after the choice commits, with TalkBack on too (qa #200840)', () => {
     const picker = readFileSync(join(import.meta.dirname, 'ListPicker.tsx'), 'utf8');
     expect(module()).toContain(
