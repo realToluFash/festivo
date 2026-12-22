@@ -248,6 +248,8 @@ describe('the front page (sc-166422)', () => {
       ['Service status', '/status'],
     ]);
     expect(footer.getByText('support@soirely.com').closest('a')).toBeNull();
+    const links = within(footer.getByRole('navigation', { name: 'Policies and service status' }));
+    expect(links.getAllByRole('link')).toHaveLength(4);
   });
 
   it('says nothing the AC rules out, in any language', () => {

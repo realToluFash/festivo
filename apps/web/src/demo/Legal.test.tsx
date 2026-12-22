@@ -23,6 +23,12 @@ function footer() {
   return within(screen.getByRole('navigation', { name: 'Legal and language' }));
 }
 
+function footerLinks() {
+  return footer()
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+}
+
 describe('Terms and Privacy in the signed-out frame (sc-28982)', () => {
   it('opens Terms signed out: its title, its date as a long date, and the sample marked', async () => {
     await open('/demo/terms', 'Terms');
@@ -56,7 +62,7 @@ describe('Terms and Privacy in the signed-out frame (sc-28982)', () => {
     expect(footer().getByRole('link', { name: 'Terms' })).toBeDefined();
   });
 
-  it('puts Terms, Privacy and the language in the footer in that order', async () => {
+  it('puts Terms, Privacy, Refund policy and the language in the footer in that order', async () => {
     await open('/demo/privacy', 'Privacy notice');
 
     const order = [
@@ -64,7 +70,7 @@ describe('Terms and Privacy in the signed-out frame (sc-28982)', () => {
         .getByRole('navigation', { name: 'Legal and language' })
         .querySelectorAll('a, button'),
     ].map((each) => each.textContent);
-    expect(order).toEqual(['Terms', 'Privacy', 'English']);
+    expect(order).toEqual(['Terms', 'Privacy', 'Refund policy', 'English']);
     expect(footer().getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe('/demo/terms');
     await waitFor(() => expect(document.title).toBe('Privacy – Soirely'));
   });
@@ -128,8 +134,8 @@ describe('Terms and Privacy in the signed-out frame (sc-28982)', () => {
     await screen.findByRole('link', { name: '[Conditions]' });
     const guest = footerWords(document.querySelector('.gp-footer-links'));
 
-    expect(signedOut).toEqual(['[Conditions]', '[Confidentialité]']);
-    expect(guest).toEqual(signedOut);
+    expect(guest).toEqual(['[Conditions]', '[Confidentialité]']);
+    expect(signedOut).toEqual([...guest, '[Politique de remboursement]']);
   });
 
   it('opens from the sign-in footer, and the old stand-in’s address opens the page', async () => {
@@ -205,14 +211,27 @@ describe('the Refund policy in the same page (sc-201508)', () => {
     for (const link of links) expect(link.getAttribute('target')).toBeNull();
   });
 
-  it('puts Refund policy after Privacy in its own footer, and leaves the Terms’ footer as it was', async () => {
-    const words = () => [...footer().getAllByRole('link')].map((link) => link.textContent);
+  it('links the three policies to each other from every footer', async () => {
     await open('/demo/refund-policy', 'Refund policy');
-    expect(words()).toEqual(['Terms', 'Privacy', 'Refund policy']);
 
-    fireEvent.click(footer().getByRole('link', { name: 'Terms' }));
-    await screen.findByRole('heading', { level: 1, name: 'Terms' });
-    expect(words()).toEqual(['Terms', 'Privacy']);
+    for (const [link, title] of [
+      ['Terms', 'Terms'],
+      ['Privacy', 'Privacy notice'],
+      ['Refund policy', 'Refund policy'],
+    ] as const) {
+      expect(footerLinks()).toEqual(['Terms', 'Privacy', 'Refund policy']);
+      fireEvent.click(footer().getByRole('link', { name: link }));
+      await screen.findByRole('heading', { level: 1, name: title });
+    }
+  });
+
+  it.each([
+    ['/demo/sign-in', 'Sign in'],
+    ['/demo/create-account', 'Create your account'],
+  ])('leaves %s with Terms and Privacy alone', async (path, title) => {
+    await open(path, title);
+
+    expect(footerLinks()).toEqual(['Terms', 'Privacy']);
   });
 
   it('changes to French from the language button, on the same page', async () => {

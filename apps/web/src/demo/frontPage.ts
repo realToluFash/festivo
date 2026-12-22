@@ -14,6 +14,7 @@ export interface FrontWords extends FrontPageWords {
   terms: string;
   privacy: string;
   refund: string;
+  footerLinks: string;
   language: string;
   automatic: string;
 }
@@ -24,6 +25,14 @@ const CONTACT: Record<PricingLang, string> = {
   es: '[Contacto]',
   fr: '[Contact]',
   pt: '[Contacto]',
+};
+
+/** What a screen reader calls the footer's links (sc-201508), [bracketed] until l10n writes it. */
+const FOOTER_LINKS: Record<PricingLang, string> = {
+  en: 'Policies and service status',
+  es: '[Políticas y estado del servicio]',
+  fr: '[Politiques et état du service]',
+  pt: '[Políticas e estado do serviço]',
 };
 
 /** The front page's words as / maps them (frontPageWords), plus the header and founding line the demo draws around them. */
@@ -38,6 +47,7 @@ export function frontWords(lang: PricingLang): FrontWords {
     terms: t('legal.terms'),
     privacy: t('legal.privacy'),
     refund: REFUND_POLICY[lang],
+    footerLinks: FOOTER_LINKS[lang],
     language: t('language.label'),
     automatic: t('language.automatic'),
   };

@@ -506,12 +506,16 @@ export const LEGAL_PAGES = [statesOf('terms'), statesOf('privacy')];
 export const REFUND_PAGES = [
   statesOf('refund-policy'),
   {
-    name: 'The two footers that link to it, at 1280, 390 and 320',
+    name: 'The other four footers that link to it, at 1280, 390 and 320',
     states: [
       { to: '/demo/front-page?state=en', name: 'The front page’s, with Contact' },
       { to: '/demo/front-page?state=fr', name: 'The front page’s, in French' },
       { to: '/demo/pricing?state=gb', name: 'Pricing’s' },
       { to: '/demo/pricing?state=fr', name: 'Pricing’s, in French' },
+      { to: legalPath('terms'), name: 'The Terms’' },
+      { to: legalPath('terms', 'fr'), name: 'The Terms’, in French' },
+      { to: legalPath('privacy'), name: 'Privacy’s' },
+      { to: legalPath('privacy', 'fr'), name: 'Privacy’s, in French' },
     ],
   },
 ];

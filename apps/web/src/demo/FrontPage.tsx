@@ -94,7 +94,7 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
           </a>
           <span className="fp-address">{SUPPORT}</span>
         </p>
-        <div className="fp-footer-links">
+        <nav className="fp-footer-links" aria-label={w.footerLinks}>
           <Link className="link-button link-button-quiet" to={legalPath('terms', lang)}>
             {w.terms}
           </Link>
@@ -107,16 +107,16 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
           <Link className="link-button link-button-quiet" to="/status">
             {w.status}
           </Link>
-        </div>
+        </nav>
       </footer>
       <div className="fp-demo-only">
         <p>
           Demo only. Every word comes from the production catalogue, the keys the front page (/)
-          reads, in each language as it stands, but Refund policy and Contact in the footer, new
-          here and in [brackets] until they are translated. The language pill is drawn here so each
-          state can hold its own language; the product keeps the header’s LanguagePicker pill as it
-          is, Automatic first. Automatic follows the sample browser ({browser}), and the founding
-          date is written as Pricing writes it for that browser.
+          reads, in each language as it stands, but Refund policy, Contact and the footer links’
+          spoken name, new here and in [brackets] until they are translated. The language pill is
+          drawn here so each state can hold its own language; the product keeps the header’s
+          LanguagePicker pill as it is, Automatic first. Automatic follows the sample browser (
+          {browser}), and the founding date is written as Pricing writes it for that browser.
         </p>
         <Link className="link-button" to="/demo">
           All states in the demo

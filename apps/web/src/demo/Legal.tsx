@@ -96,7 +96,7 @@ function LegalBoard({ doc, state }: { doc: LegalDoc; state: string }) {
           language={lang}
           onChoose={(code) => setLang(legalLang(code))}
           shown={lang}
-          refund={doc === 'refund-policy'}
+          refund
         />
       </I18nextProvider>
       <div className="demo-way-in">

@@ -71,7 +71,7 @@ export function BoardPage({
   );
 }
 
-/** Every signed-out page's footer: the copyright, Terms, Privacy and the language, in that order (sc-28982); `refund` puts Refund policy after Privacy (sc-201508). */
+/** Every signed-out page's footer: the copyright, Terms, Privacy and the language, in that order (sc-28982); `refund` puts Refund policy after Privacy, on Pricing and the three policies, never on an account page (sc-201508). */
 export function PageFooter({
   language,
   onChoose,
