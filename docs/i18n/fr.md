@@ -175,6 +175,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Politique de remboursement** (sc-202262, `web:legal.refund`). Reprenez le même intitulé dans le lien de pied de page, le titre de la page et celui de l’onglet. « Contact » ouvre un e-mail à l’assistance. La navigation du pied de la page d’accueil s’annonce comme « Mentions légales et état du service ».
+
 - **sc-190946.** Utilisez « offre de lancement » et « tarif standard ». Dans les consignes, citez le champ « Remise, % » et conservez « Founding customer », le motif exact à saisir.
 
 - **Suivi d’un changement envoyé** (sc-198316, `web|mobile:tellGuests.chip*`). La ligne de suivi et le formulaire indiquent le même groupe d’origine à côté de « À ». Le nombre indique combien de destinataires sont encore sur la liste et disparaît s’il est nul.

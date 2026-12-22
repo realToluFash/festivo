@@ -178,6 +178,7 @@
     "web:budgetMenu.subtotal"
   ],
   "fr": [
+    "web:frontPage.contact",
     "web:tellGuests.chipSms",
     "web:tellGuests.message",
     "mobile:tellGuests.chipSms",
