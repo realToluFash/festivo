@@ -152,9 +152,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(opened).toMatch(
       /<FollowUpScroll[\s\S]*?sideways=\{composerOnPage\}[\s\S]*?foot=\{foot\}/u,
     );
-    expect(opened).toContain('to={scrollsWithComposer ? lockedTo : null}');
+    expect(opened).toContain('to={scrollsWithComposer || sendOnPage ? lockedTo : null}');
     expect(followUpPage).toMatch(/\{children\}\s*<\/FollowUpCheckLayout.Provider>\s*\{composer\}/u);
-    expect(followUpPage).toContain('scrollsChildToFocus={landscape && !sideways && !checking}');
+    expect(followUpPage).toContain('scrollsChildToFocus={landscape && !onePage && !checking}');
     expect(followUpPage).toContain('keyboardShouldPersistTaps="handled"');
     expect(followUpPage).toContain(
       "else if (to === 'end') page.current?.scrollToEnd({ animated: false });",
@@ -163,9 +163,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('lets the page own scrolling from the measured check top in landscape', () => {
     expect(followUpPage.match(/\breturn\s*\(\s*</gu)).toHaveLength(1);
-    expect(opened).toContain('sideways={composerOnPage || checkOnPage}');
+    expect(opened).toContain('sideways={composerOnPage || checkOnPage || sendOnPage}');
     expect(followUpPage).toContain(
-      'contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.pageHeld}',
+      'contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}',
     );
     expect(messages).toContain('pageHeld: { flex: 1, flexShrink: 1 }');
     expect(followUpPage).toContain('top: checkAt, content, height');
@@ -176,14 +176,12 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('keeps the Android portrait page enabled for TalkBack when the inner stream scrolls the check', () => {
-    expect(followUpPage).toContain(
-      "scrollEnabled={sideways || checkOnPage || Platform.OS === 'android'}",
-    );
-    expect(followUpPage).toContain('disableScrollViewPanResponder={!sideways && !checkOnPage}');
+    expect(followUpPage).toContain("scrollEnabled={onePage || Platform.OS === 'android'}");
+    expect(followUpPage).toContain('disableScrollViewPanResponder={!onePage}');
   });
 
   it('keeps the Android landscape check and the portrait composer conversation reachable by touch', () => {
-    expect(opened).toContain('sideways={composerOnPage || checkOnPage}');
+    expect(opened).toContain('sideways={composerOnPage || checkOnPage || sendOnPage}');
     expect(foot).toContain("scrollEnabled={!sideways || Platform.OS === 'android'}");
     expect(foot).toContain('disableScrollViewPanResponder={sideways}');
     expect(foot).toContain('nestedScrollEnabled={nested && !sideways}');
@@ -208,7 +206,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('lets the bounded phone foot give up room to the stream with the keyboard down', () => {
-    expect(opened).toContain('const footShrinks = phone && !keysUp;');
+    expect(opened).toContain('const footShrinks = phone && !keysUp && !sendOnPage;');
     expect(opened).toContain('shrinks={footShrinks}');
     expect(opened).toContain(
       'footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}',

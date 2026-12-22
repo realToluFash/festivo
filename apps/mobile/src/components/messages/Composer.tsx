@@ -53,6 +53,7 @@ import { LetThemKnowBy, ReachLines } from './LetThemKnowBy.tsx';
 const INK2 = tokens.colorInkSecondary;
 
 export const LandscapeComposer = createContext<{
+  beside: boolean;
   onFieldFocus: () => void;
   onComposerLayout: (height: number, underMessage: number | null) => void;
 } | null>(null);
@@ -439,7 +440,7 @@ export function NewComposer({
                   </Text>
                 )}
               </View>
-              {landscape == null && (
+              {landscape?.beside !== true && (
                 <ComposerSend written={written} busy={busy} sendRef={sendRef} onSend={onSend} />
               )}
             </>
