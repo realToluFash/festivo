@@ -25,9 +25,9 @@ describe('a phone on its side with the keys up keeps the focused field and a who
   it('stands Send outside the page, so no scroll or focus can cut it', () => {
     expect(phone).toContain('const sendBeside = sideways && parts.send != null;');
     expect(phone).toMatch(
-      /<\/ScrollView>\s+\{sendBeside && <View style=\{styles\.sendBeside\}>\{parts\.send\}<\/View>\}\s+<\/KeysClear>/u,
+      /<\/ScrollView>\s+\{sendBeside && <ComposerBesideSend>\{parts\.send\}<\/ComposerBesideSend>\}\s+<\/KeysClear>/u,
     );
-    expect(screen).toContain('pageBesideSend: { marginRight: tokens.sizeHit + 14 }');
+    expect(phone).toContain('sendBeside && pageBesideSend');
   });
 
   it('moves the page and Send in together past a navigation bar or the Dynamic Island on either side', () => {
@@ -52,7 +52,7 @@ describe('a phone on its side with the keys up keeps the focused field and a who
 
   it('opens a focused Message at its own foot, not at Insert and Preview under it', () => {
     expect(phone).toMatch(
-      /else if \(under != null && refusedAt == null\)\s+page\.current\?\.scrollTo\(\{\s+y: Math\.max\(0, content - tokens\.spaceMd - under - height\),/u,
+      /else if \(under != null && refusedAt == null\)\s+page\.current\?\.scrollTo\(\{\s+y: messageFootScrollTop\(content, height, tokens\.spaceMd \+ under\),/u,
     );
   });
 

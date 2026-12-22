@@ -44,7 +44,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('draws ‹ Messages and the title on one row, its line under them above a rule', () => {
-    const phone = opened.slice(opened.indexOf("if (open.kind === 'message' && phone)"));
+    const phone = opened.slice(opened.indexOf('const conversationBar ='));
     expect(phone).toMatch(
       /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{backLabel\}\s+headRef=\{headRef\}\s+headFirst/,
     );
@@ -171,7 +171,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(followUpPage).toContain('top: checkAt, content, height');
     expect(followUpPage).toContain("holdAfter(hold.current, { kind: 'drag', kept: true })");
     expect(followUpPage).toMatch(
-      /return \(\s*<ScrollView[\s\S]*?\{children\}[\s\S]*?\{composer\}/u,
+      /return \(\s*<>\s*<ScrollView[\s\S]*?\{bar\}[\s\S]*?\{children\}[\s\S]*?\{composer\}\s*<\/ScrollView>\s*\{sendBeside && <ComposerBesideSend>/u,
     );
   });
 

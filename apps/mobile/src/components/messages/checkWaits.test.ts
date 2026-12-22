@@ -99,7 +99,7 @@ describe('keyboard transitions into and out of the send check (sc-199878)', () =
     expect(check).toMatch(
       /if \(draft\.follows != null && followRecipients === 0\) return;[\s\S]*if \(keyboardField == null\) putKeysAway\(\);\s+const \{ written \} = draft;/u,
     );
-    expect(page.match(/onSend=\{check\}/gu)).toHaveLength(2);
+    expect(page.match(/onSend=\{check\}/gu)).toHaveLength(3);
   });
 
   it('uses the mounted follow-up field to put Android keys away even when focus was lost', () => {

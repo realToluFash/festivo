@@ -196,6 +196,7 @@ import {
   HOLD_STARTS,
   type Hold,
   holdAfter,
+  messageFootScrollTop,
   type RefusedAt,
   settleTo,
   toHeadAt,
@@ -213,7 +214,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { afterMount } from '../afterMount.ts';
 import { BellRow, PaneBell, usePaneAssistant } from '../BellButton.tsx';
 import { type Switched, SwitchedNotice } from '../SwitchedNotice.tsx';
-import { bodyEdges } from '../bodyEdges.ts';
+import { bodyEdges, sideInsets } from '../bodyEdges.ts';
 import { EventThumb } from '../EventThumb.tsx';
 import { focusChecked } from '../Field.tsx';
 import { KeysClear } from '../KeysClear.tsx';
@@ -262,7 +263,9 @@ import { useEdgeSwipeBack } from '../useEdgeSwipeBack.ts';
 import { useSystemBack } from '../useSystemBack.ts';
 import { useUnderTabs } from '../underTabs.ts';
 import {
+  ComposerSend,
   type FieldWords,
+  LandscapeComposer,
   MiniComposer,
   NewComposer,
   OnlySendCard,
@@ -273,6 +276,7 @@ import {
   useLimitWords,
   useTokenNames,
 } from './Composer.tsx';
+import { ComposerBesideSend, pageBesideSend } from './ComposerBesideSend.tsx';
 import { CreditsBanners } from './CreditsBanners.tsx';
 import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
@@ -3871,6 +3875,7 @@ export function EventMessages({
             ? 'none'
             : followFoot(shown, newest, manages);
     const followRefused: FieldWords = { ...draft?.refused };
+    const followBusy = draft?.step.kind === 'checking';
 
     for (const field of draft?.over ?? []) followRefused[field] = limits[field];
     // With the keys down, the bounded foot must give up room to the stream (sc-172033).
@@ -3887,7 +3892,7 @@ export function EventMessages({
             refusalAttempt={sendRefusals}
             tight={phone && keysUp}
             shrinks={footShrinks}
-            busy={draft.step.kind === 'checking'}
+            busy={followBusy}
             tools={draft.step.kind !== 'check'}
             held={waits(draft.step)}
             autoFocus={false}
@@ -4145,6 +4150,48 @@ export function EventMessages({
           </ConversationOnScreen>
         </FootStream>
       );
+    const barScrolls =
+      scrollsWithComposer &&
+      footing !== 'none' &&
+      footing !== 'readOnly' &&
+      draft != null &&
+      (previewing == null || people == null);
+    const conversationBar =
+      open.kind === 'message' && phone ? (
+        <PhoneBar
+          title={title}
+          onBack={() => latestBack.current?.()}
+          backLabel={backLabel}
+          headRef={headRef}
+          headFirst
+          {...(barScrolls ? {} : { onBottom: setNavBottom })}
+          testID="messages.conversation.back"
+          action={bulkAction}
+          below={
+            <>
+              <OfflineBandBounds onBounds={conversationGuard.onBounds}>
+                <OfflineBand stale={offline} inFront={inFront} />
+              </OfflineBandBounds>
+              {followCheck != null && (
+                <CheckToBand
+                  to={audience?.to ?? t('eventMessages.toAudience', { audience: followTo })}
+                  channels={followCheck.written.channels}
+                />
+              )}
+            </>
+          }
+          detail={
+            followCheck != null || scrollsWithComposer
+              ? null
+              : (lockedTo ??
+                (line == null ? null : (
+                  <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
+                    {line}
+                  </Text>
+                )))
+          }
+        />
+      ) : null;
     if (editingOpen && previewing != null && people != null)
       page = (
         <View style={styles.fill}>
@@ -4272,6 +4319,17 @@ export function EventMessages({
             going={followCheck?.step.kind === 'check' ? followCheck.step.going : undefined}
             subjectRef={subjectRef}
             written={draft?.written}
+            bar={barScrolls ? conversationBar : null}
+            send={
+              barScrolls && draft != null ? (
+                <ComposerSend
+                  written={draft.written}
+                  busy={followBusy}
+                  sendRef={sendRef}
+                  onSend={check}
+                />
+              ) : null
+            }
             foot={foot}
             footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}
           >
@@ -4285,41 +4343,10 @@ export function EventMessages({
           style={[
             styles.fill,
             { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom },
+            phoneLandscape && sideInsets('phone', insets),
           ]}
         >
-          <PhoneBar
-            title={title}
-            onBack={() => latestBack.current?.()}
-            backLabel={backLabel}
-            headRef={headRef}
-            headFirst
-            onBottom={setNavBottom}
-            testID="messages.conversation.back"
-            action={bulkAction}
-            below={
-              <>
-                <OfflineBandBounds onBounds={conversationGuard.onBounds}>
-                  <OfflineBand stale={offline} inFront={inFront} />
-                </OfflineBandBounds>
-                {followCheck != null && (
-                  <CheckToBand
-                    to={audience?.to ?? t('eventMessages.toAudience', { audience: followTo })}
-                    channels={followCheck.written.channels}
-                  />
-                )}
-              </>
-            }
-            detail={
-              followCheck != null || scrollsWithComposer
-                ? null
-                : (lockedTo ??
-                  (line == null ? null : (
-                    <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
-                      {line}
-                    </Text>
-                  )))
-            }
-          />
+          {!barScrolls && conversationBar}
           {page}
           {conversationGuard.layer}
         </View>
@@ -4650,6 +4677,8 @@ function FollowUpScroll({
   going,
   subjectRef,
   written,
+  bar,
+  send,
   foot,
   footStyle,
   children,
@@ -4660,18 +4689,23 @@ function FollowUpScroll({
   going: Going | undefined;
   subjectRef: RefObject<TextInputInstance | null>;
   written: Written | undefined;
+  bar: ReactNode;
+  send: ReactNode;
   foot: ReactNode;
   footStyle: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
   const page = useRef<ScrollViewInstance>(null);
   const checkOnPage = landscape && checking;
+  const sendBeside = send != null;
   const hold = useRef<Hold>(HOLD_STARTS);
   const view = useRef({
     content: 0,
     height: 0,
     footAt: 0,
+    composerAt: 0,
     checkAt: null as number | null,
+    underMessage: null as number | null,
   });
   const pending = useRef<(() => void) | null>(null);
   const cancelSettle = useCallback(() => {
@@ -4682,7 +4716,7 @@ function FollowUpScroll({
     if ((!sideways && !checkOnPage) || hold.current.dragged || pending.current != null) return;
     pending.current = afterMount(() => {
       pending.current = null;
-      const { content, height, footAt, checkAt } = view.current;
+      const { content, height, footAt, composerAt, checkAt, underMessage } = view.current;
       const measured = checkAt != null && height > 0;
       if (checkOnPage && !measured) return;
       const to = settleTo({
@@ -4693,10 +4727,15 @@ function FollowUpScroll({
       });
       if (to === 'end' && checkOnPage)
         page.current?.scrollTo({ y: Math.max(0, footAt - height), animated: false });
+      else if (to === 'end' && sendBeside && underMessage != null)
+        page.current?.scrollTo({
+          y: messageFootScrollTop(content, height, underMessage),
+          animated: false,
+        });
       else if (to === 'end') page.current?.scrollToEnd({ animated: false });
       else if (to === 'footTop')
         page.current?.scrollTo({
-          y: scrollTopAt({ top: footAt, content, height }),
+          y: scrollTopAt({ top: footAt + composerAt, content, height }),
           animated: false,
         });
       else if (to === 'checkTop' && checkAt != null)
@@ -4705,7 +4744,28 @@ function FollowUpScroll({
           animated: false,
         });
     });
-  }, [checkOnPage, sideways, subjectRef]);
+  }, [checkOnPage, sendBeside, sideways, subjectRef]);
+
+  const landscapeComposer = useMemo(
+    () =>
+      sendBeside
+        ? {
+            onFieldFocus: () => {
+              hold.current = HOLD_STARTS;
+              settle();
+            },
+            onComposerTop: (top: number) => {
+              view.current.composerAt = top;
+              settle();
+            },
+            onMessageFoot: (under: number) => {
+              view.current.underMessage = under;
+              settle();
+            },
+          }
+        : null,
+    [sendBeside, settle],
+  );
 
   const onCheckLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -4741,36 +4801,40 @@ function FollowUpScroll({
           settle();
         }}
       >
-        {foot}
+        <LandscapeComposer.Provider value={landscapeComposer}>{foot}</LandscapeComposer.Provider>
       </View>
     );
   return (
-    <ScrollView
-      ref={page}
-      style={styles.fill}
-      contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.pageHeld}
-      scrollEnabled={sideways || checkOnPage || Platform.OS === 'android'}
-      scrollsChildToFocus={landscape && !sideways && !checking}
-      disableScrollViewPanResponder={!sideways && !checkOnPage}
-      keyboardShouldPersistTaps="handled"
-      onScrollBeginDrag={() => {
-        hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
-        cancelSettle();
-      }}
-      onLayout={(event) => {
-        view.current.height = event.nativeEvent.layout.height;
-        settle();
-      }}
-      onContentSizeChange={(_, height) => {
-        view.current.content = height;
-        settle();
-      }}
-    >
-      <FollowUpCheckLayout.Provider value={checkOnPage ? onCheckLayout : undefined}>
-        {children}
-      </FollowUpCheckLayout.Provider>
-      {composer}
-    </ScrollView>
+    <>
+      <ScrollView
+        ref={page}
+        style={[styles.fill, sendBeside && pageBesideSend]}
+        contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.pageHeld}
+        scrollEnabled={sideways || checkOnPage || Platform.OS === 'android'}
+        scrollsChildToFocus={landscape && !sideways && !checking}
+        disableScrollViewPanResponder={!sideways && !checkOnPage}
+        keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => {
+          hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
+          cancelSettle();
+        }}
+        onLayout={(event) => {
+          view.current.height = event.nativeEvent.layout.height;
+          settle();
+        }}
+        onContentSizeChange={(_, height) => {
+          view.current.content = height;
+          settle();
+        }}
+      >
+        {bar}
+        <FollowUpCheckLayout.Provider value={checkOnPage ? onCheckLayout : undefined}>
+          {children}
+        </FollowUpCheckLayout.Provider>
+        {composer}
+      </ScrollView>
+      {sendBeside && <ComposerBesideSend>{send}</ComposerBesideSend>}
+    </>
   );
 }
 
@@ -5033,7 +5097,16 @@ function NewPage({
   // Keep the composer mounted as the keys come and go on a phone on its side (sc-31556).
   const sideways = hasPageScroller && onItsSideTyping({ phone, ...frame, keysUp });
   const page = useRef<ScrollViewInstance>(null);
-  const pageView = useRef({ content: 0, height: 0, streamAt: 0, footAt: 0, toAt: 0, lineFoot: 0 });
+  const pageView = useRef({
+    content: 0,
+    height: 0,
+    streamAt: 0,
+    footAt: 0,
+    composerAt: 0,
+    toAt: 0,
+    lineFoot: 0,
+    underMessage: null as number | null,
+  });
   const reduced = useReducedMotion();
   const stream = useRef<ScrollViewInstance>(null);
   const view = useRef<{ content: number; height: number; checkAt: number | null }>({
@@ -5050,6 +5123,7 @@ function NewPage({
   // while the title stays put (sc-31370, sc-32077).
   const toFixed = !(phone && keysUp);
   const checking = step.kind === 'check';
+  const sendBeside = sideways && !checking && preview == null;
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
   const toFolded = phone && checking;
   const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
@@ -5061,7 +5135,7 @@ function NewPage({
   const refusedNow = useRef(refusedAt);
   const settleNow = useCallback(() => {
     const { content, height } = sideways ? pageView.current : view.current;
-    const { streamAt, footAt, toAt, lineFoot } = pageView.current;
+    const { streamAt, footAt, composerAt, toAt, lineFoot, underMessage } = pageView.current;
     const checkAt =
       view.current.checkAt == null ? null : view.current.checkAt + (sideways ? streamAt : 0);
     const scroller = sideways ? page : stream;
@@ -5076,6 +5150,11 @@ function NewPage({
     // A failed press's line is the check's last, over a composer that scrolls too.
     if (to === 'end' && sideways && checking)
       page.current?.scrollTo({ y: Math.max(footAt - height, 0), animated: false });
+    else if (to === 'end' && sendBeside && underMessage != null && hold.current.refusedAt == null)
+      page.current?.scrollTo({
+        y: messageFootScrollTop(content, height, underMessage),
+        animated: false,
+      });
     else if (to === 'end') scroller.current?.scrollToEnd({ animated: false });
     else if (to === 'toHead')
       page.current?.scrollTo({
@@ -5084,7 +5163,11 @@ function NewPage({
       });
     else if (to === 'footTop')
       scroller.current?.scrollTo({
-        y: scrollTopAt({ top: footAt, content, height }),
+        y: scrollTopAt({
+          top: hold.current.refusedAt == null ? footAt + composerAt : footAt,
+          content,
+          height,
+        }),
         animated: false,
       });
     else if (to === 'checkTop' && checkAt != null)
@@ -5092,7 +5175,7 @@ function NewPage({
         y: scrollTopAt({ top: checkAt, content, height }),
         animated: false,
       });
-  }, [checking, sideways, reduced, subjectRef]);
+  }, [checking, sideways, sendBeside, reduced, subjectRef]);
 
   const pendingSettle = useRef<(() => void) | null>(null);
   const settle = useCallback(() => {
@@ -5135,9 +5218,10 @@ function NewPage({
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, {
       kind: 'settleAfresh',
-      refusedAt: refusedNow.current,
+      refusedAt: sideways ? null : refusedNow.current,
     });
-  }, [sideways]);
+    if (sideways) settle();
+  }, [settle, sideways]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, {
@@ -5162,6 +5246,27 @@ function NewPage({
     hold.current = holdAfter(hold.current, { kind: 'refused', at: refusedNow.current });
     settle();
   }, [refusals, settle]);
+
+  const landscapeComposer = useMemo(
+    () =>
+      sendBeside
+        ? {
+            onFieldFocus: () => {
+              hold.current = holdAfter(hold.current, { kind: 'settleAfresh', refusedAt: null });
+              settle();
+            },
+            onMessageFoot: (under: number) => {
+              pageView.current.underMessage = under;
+              settle();
+            },
+          }
+        : null,
+    [sendBeside, settle],
+  );
+  const send = () => {
+    hold.current = holdAfter(hold.current, { kind: 'sendPressed' });
+    onSend();
+  };
 
   const toHead = (
     <View
@@ -5229,20 +5334,25 @@ function NewPage({
       title={heading}
       onBack={onBack}
       backLabel={backLabel}
-      onBottom={onNavBottom}
+      {...(sendBeside ? {} : { onBottom: onNavBottom })}
       headRef={headRef}
       testID="messages.new.back"
     />
   ) : null;
+  const phoneHead = (
+    <>
+      {bar}
+      <OfflineBandBounds onBounds={composeGuard.onBounds}>
+        <OfflineBand stale={offline} inFront={inFront} />
+      </OfflineBandBounds>
+    </>
+  );
   const whole = (page: ReactNode) =>
     phone ? (
       <View
         style={[styles.fill, { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom }]}
       >
-        {bar}
-        <OfflineBandBounds onBounds={composeGuard.onBounds}>
-          <OfflineBand stale={offline} inFront={inFront} />
-        </OfflineBandBounds>
+        {!sendBeside && phoneHead}
         {preview == null && toFolded && (
           <CheckToBand
             to={t('eventMessages.toAudience', { audience: miniTo })}
@@ -5292,8 +5402,10 @@ function NewPage({
         scrollEnabled={!sideways}
         scrollsChildToFocus={!sideways}
         nestedScrollEnabled={androidPhoneOnItsSide && !sideways}
+        disableScrollViewPanResponder={sideways}
         contentContainerStyle={[
           styles.stream,
+          sendBeside && styles.phonePad,
           underFoot > 0 && { paddingBottom: tokens.spaceLg + underFoot },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -5346,6 +5458,7 @@ function NewPage({
         {!toFixed && !toFolded && toHead}
       </ScrollView>
       <View
+        style={sendBeside && styles.phonePad}
         onLayout={(event) => {
           pageView.current.footAt = event.nativeEvent.layout.y;
           settle();
@@ -5357,43 +5470,50 @@ function NewPage({
           </View>
         )}
         {draft.line != null && <RefusedLine words={draft.line} />}
-        <View ref={composer} collapsable={false} onLayout={measureFoot}>
-          <NewComposer
-            written={written}
-            refused={refused}
-            refusalAttempt={refusals}
-            tight={phone && keysUp}
-            messageKeysUp={phone && keysUp}
-            busy={step.kind === 'checking'}
-            tools={step.kind !== 'check'}
-            held={waits(step)}
-            autoFocus={false}
-            subjectRef={subjectRef}
-            bodyRef={bodyRef}
-            focusMessageRef={focusMessageRef}
-            sendRef={sendRef}
-            insertRef={insertRef}
-            previewOff={previewOff}
-            onWrite={onWrite}
-            onCaret={onCaret}
-            onInsert={onInsert}
-            onPreview={onPreview}
-            onSend={() => {
-              hold.current = holdAfter(hold.current, { kind: 'sendPressed' });
-              onSend();
-            }}
-          />
+        <View
+          ref={composer}
+          collapsable={false}
+          onLayout={(event) => {
+            pageView.current.composerAt = event.nativeEvent.layout.y;
+            if (sendBeside) settle();
+            measureFoot();
+          }}
+        >
+          <LandscapeComposer.Provider value={landscapeComposer}>
+            <NewComposer
+              written={written}
+              refused={refused}
+              refusalAttempt={refusals}
+              tight={phone && keysUp}
+              messageKeysUp={phone && keysUp}
+              busy={step.kind === 'checking'}
+              tools={step.kind !== 'check'}
+              held={waits(step)}
+              autoFocus={false}
+              subjectRef={subjectRef}
+              bodyRef={bodyRef}
+              focusMessageRef={focusMessageRef}
+              sendRef={sendRef}
+              insertRef={insertRef}
+              previewOff={previewOff}
+              onWrite={onWrite}
+              onCaret={onCaret}
+              onInsert={onInsert}
+              onPreview={onPreview}
+              onSend={send}
+            />
+          </LandscapeComposer.Provider>
         </View>
       </View>
     </>
   );
 
   return whole(
-    <KeysClear style={[styles.fill, phone && styles.phonePad]}>
+    <KeysClear style={[styles.fill, phone && !sendBeside && styles.phonePad]}>
       {hasPageScroller ? (
         <ScrollView
           ref={page}
-          style={styles.fill}
+          style={[styles.fill, sendBeside && pageBesideSend]}
           contentContainerStyle={sideways ? styles.wholePage : styles.pageHeld}
           // A disabled Android scroll view swallows hover events, even when its content fits (sc-199322).
           scrollEnabled={sideways || androidPhoneOnItsSide}
@@ -5414,10 +5534,21 @@ function NewPage({
             settle();
           }}
         >
+          {sendBeside && phoneHead}
           {compose}
         </ScrollView>
       ) : (
         compose
+      )}
+      {sendBeside && (
+        <ComposerBesideSend>
+          <ComposerSend
+            written={written}
+            busy={step.kind === 'checking'}
+            sendRef={sendRef}
+            onSend={send}
+          />
+        </ComposerBesideSend>
       )}
       <ToAudience
         {...to.picker}

@@ -4,6 +4,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
+const composer = readFileSync(join('src', 'components', 'messages', 'Composer.tsx'), 'utf8');
+const follow = messages.slice(
+  messages.indexOf('function FollowUpScroll('),
+  messages.indexOf('function FootStream('),
+);
 const page = messages.slice(
   messages.indexOf('function NewPage('),
   messages.indexOf('const styles ='),
@@ -45,6 +50,29 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
     );
   });
 
+  it('scrolls the bar with New and leaves Send outside that scroll while typing sideways', () => {
+    expect(page).toContain('const sendBeside = sideways && !checking && preview == null;');
+    expect(page).toContain('{!sendBeside && phoneHead}');
+    expect(outer).toContain('{sendBeside && phoneHead}');
+    expect(outer).toContain('sendBeside && pageBesideSend');
+    expect(page).toMatch(/<\/ScrollView>[\s\S]*?<ComposerBesideSend>\s*<ComposerSend/u);
+  });
+
+  it('settles at the newly focused field after a refusal or a drag', () => {
+    expect(page).toContain('refusedAt: sideways ? null : refusedNow.current');
+    expect(page).toMatch(
+      /onFieldFocus: \(\) => \{\s*hold.current = holdAfter\(hold.current, \{ kind: 'settleAfresh', refusedAt: null \}\);\s*settle\(\);/u,
+    );
+    expect(page).toContain('messageFootScrollTop(content, height, underMessage)');
+  });
+
+  it('opens Subject below the notice and draft line, and still settles a new refusal at its line', () => {
+    expect(compose).toMatch(
+      /ref=\{composer\}\s+collapsable=\{false\}\s+onLayout=\{\(event\) => \{\s+pageView\.current\.composerAt = event\.nativeEvent\.layout\.y;/u,
+    );
+    expect(page).toContain('top: hold.current.refusedAt == null ? footAt + composerAt : footAt');
+  });
+
   it('counts each refusal beside To, so the same one twice moves the page up twice', () => {
     for (const said of ['const nobody = (', 'const chooseNone = (']) {
       const from = messages.indexOf(said);
@@ -63,6 +91,33 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
       "draft.line != null || refused.subject != null ? 'head' : refusedField;",
     );
     expect(page).toContain("{ kind: 'refused', at: refusedNow.current }");
+  });
+});
+
+describe('both follow-ups on a phone on its side with the keys up (sc-199878)', () => {
+  it('settles at the newly focused field after a drag', () => {
+    expect(follow).toMatch(
+      /onFieldFocus: \(\) => \{\s+hold\.current = HOLD_STARTS;\s+settle\(\);/u,
+    );
+    expect(follow).toMatch(
+      /to === 'end' && sendBeside && underMessage != null\)\s+page\.current\?\.scrollTo\(\{\s+y: messageFootScrollTop\(content, height, underMessage\)/u,
+    );
+    expect(composer.match(/landscape\?\.onFieldFocus\(\);/gu)).toHaveLength(2);
+  });
+
+  it('measures the composer below notices, including when the keyboard comes up', () => {
+    expect(composer).toContain('landscape?.onComposerTop?.(y);');
+    expect(composer).toContain('landscape?.onComposerTop?.(fieldLayout.current.top);');
+    expect(follow).toMatch(
+      /onComposerTop: \(top: number\) => \{\s+view\.current\.composerAt = top;\s+settle\(\);/u,
+    );
+    expect(follow).toContain('y: scrollTopAt({ top: footAt + composerAt, content, height })');
+  });
+
+  it('insets the pushed conversation page in landscape with or without the keyboard', () => {
+    expect(messages).toMatch(
+      /if \(open\.kind === 'message' && phone\)\s+page = \(\s+<View\s+style=\{\[\s+styles\.fill,\s+\{ paddingTop: insets\.top, paddingBottom: keysUp \? 0 : insets\.bottom \},\s+phoneLandscape && sideInsets\('phone', insets\),\s+\]\}/u,
+    );
   });
 });
 
