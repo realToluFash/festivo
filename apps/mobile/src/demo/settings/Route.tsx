@@ -31,6 +31,7 @@ import { lookingAs, managesOrganisation, memberLooking, SECTIONS, viewerOf } fro
 import { underSavedName, useSavedName } from './savedName.ts';
 import { SecuritySection } from './Security.tsx';
 import { heldOf, pausedStandsIn } from './HeldModel.ts';
+import { HeldRefreshProvider } from './HeldRefresh.tsx';
 import { WayBackToNone } from '../../components/wayBackToNone.ts';
 import { boardFrom, fromNoneOf, noOrgHome } from './fromNone.ts';
 import { SettingsColumn, SettingsHome, sectionsFor } from './SettingsHome.tsx';
@@ -235,19 +236,21 @@ export function SettingsRoute({
           <PausedHere.Provider value={held === 'paused'}>
             <View style={styles.fill}>
               <ReachProvider>
-                <PlanOpenContext.Provider value={planShown}>
-                  <DataOpenContext.Provider value={dataShown}>
-                    {pausedOver !== false ? (
-                      pausedOver
-                    ) : Page != null ? (
-                      <Page />
-                    ) : member ? (
-                      <SeenBy looking={memberLooking(ANA)}>{home}</SeenBy>
-                    ) : (
-                      home
-                    )}
-                  </DataOpenContext.Provider>
-                </PlanOpenContext.Provider>
+                <HeldRefreshProvider>
+                  <PlanOpenContext.Provider value={planShown}>
+                    <DataOpenContext.Provider value={dataShown}>
+                      {pausedOver !== false ? (
+                        pausedOver
+                      ) : Page != null ? (
+                        <Page />
+                      ) : member ? (
+                        <SeenBy looking={memberLooking(ANA)}>{home}</SeenBy>
+                      ) : (
+                        home
+                      )}
+                    </DataOpenContext.Provider>
+                  </PlanOpenContext.Provider>
+                </HeldRefreshProvider>
               </ReachProvider>
               {told != null && (
                 <Told words={told} phone={layout === 'phone'} onClose={() => setTold(undefined)} />

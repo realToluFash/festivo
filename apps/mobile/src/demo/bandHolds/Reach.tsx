@@ -258,7 +258,29 @@ const DOCK_WORDS = {
   soirely: { on: 'Soirely answers', off: 'Soirely silent' },
 };
 
-/** The demo's dashed dock: the device's connection and whether Soirely answers, each a switch with its word, over the page's foot and right of its controls. */
+/** The demo's dashed dock, over the page's foot and right of its controls. */
+export function DemoDock({ testID, children }: { testID: string; children: ReactNode }) {
+  const { kind } = useLayout();
+  const insets = useSafeAreaInsets();
+  const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
+  const bottom =
+    kind === 'phone'
+      ? foot + PHONE_TAB_BAR + tokens.spaceMd
+      : Math.max(insets.bottom, tokens.spaceLg);
+
+  return (
+    <View style={[styles.dock, { bottom }]} pointerEvents="box-none" testID={testID}>
+      <View style={styles.box}>
+        <Text size={12} weight="semibold" style={styles.title}>
+          {DOCK_WORDS.title}
+        </Text>
+        {children}
+      </View>
+    </View>
+  );
+}
+
+/** The device's connection and whether Soirely answers, each a switch with its word. */
 function ReachDock({
   reach,
   guard,
@@ -270,43 +292,30 @@ function ReachDock({
   onDevice: (on: boolean) => void;
   onSoirely: (on: boolean) => void;
 }) {
-  const { kind } = useLayout();
-  const insets = useSafeAreaInsets();
-  const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
-  const bottom =
-    kind === 'phone'
-      ? foot + PHONE_TAB_BAR + tokens.spaceMd
-      : Math.max(insets.bottom, tokens.spaceLg);
-
   return (
-    <View style={[styles.dock, { bottom }]} pointerEvents="box-none" testID="demo.reach">
-      <View style={styles.box}>
-        <Text size={12} weight="semibold" style={styles.title}>
-          {DOCK_WORDS.title}
+    <DemoDock testID="demo.reach">
+      <DockSwitch
+        on={reach.device}
+        words={DOCK_WORDS.device}
+        onPress={() => onDevice(!reach.device)}
+        testID="demo.reach.device"
+      />
+      <DockSwitch
+        on={reach.soirely}
+        words={DOCK_WORDS.soirely}
+        onPress={() => onSoirely(!reach.soirely)}
+        testID="demo.reach.soirely"
+      />
+      {guard != null && (
+        <Text size={12} weight="semibold" style={styles.title} testID="demo.reach.guarded">
+          {guard}
         </Text>
-        <DockSwitch
-          on={reach.device}
-          words={DOCK_WORDS.device}
-          onPress={() => onDevice(!reach.device)}
-          testID="demo.reach.device"
-        />
-        <DockSwitch
-          on={reach.soirely}
-          words={DOCK_WORDS.soirely}
-          onPress={() => onSoirely(!reach.soirely)}
-          testID="demo.reach.soirely"
-        />
-        {guard != null && (
-          <Text size={12} weight="semibold" style={styles.title} testID="demo.reach.guarded">
-            {guard}
-          </Text>
-        )}
-      </View>
-    </View>
+      )}
+    </DemoDock>
   );
 }
 
-function DockSwitch({
+export function DockSwitch({
   on,
   words,
   onPress,

@@ -97,6 +97,7 @@ import {
   BAND_CLEARED_BOARDS,
   BAND_HOLDS_BOARDS,
 } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
+import { HELD_REFRESH_BOARDS } from '../../src/demo/settings/heldRefresh.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -405,6 +406,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Offline band · what you were using stays in place as the band comes and goes (sc-188919)',
     boards: BAND_HOLDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Settings · Refreshing… comes and goes beside or under a page’s title and moves nothing (sc-200744)',
+    boards: HELD_REFRESH_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
