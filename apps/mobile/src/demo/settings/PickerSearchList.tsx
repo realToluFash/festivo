@@ -51,7 +51,7 @@ export function PickerSearchList({
             said.toLocaleLowerCase(locale).includes(wanted),
           ),
         );
-  const none = pickerNoMatch(field, needle, shown.length, t);
+  const none = pickerNoMatch(field, needle, shown.length, t, locale);
   const [current] = useState(() =>
     startTyped === '' ? choices.findIndex((choice) => choice.code === value) : -1,
   );

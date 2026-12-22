@@ -8,6 +8,7 @@ import { LIFT } from '../../components/keyboardWatch.ts';
 import { PICKER_CHOICE } from '../../components/pickerChoice.ts';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Row, RowList } from '../../components/Summary.tsx';
+import { currentLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { ZoneRow } from '@soirely/domain';
 
@@ -43,7 +44,7 @@ export function ZoneSearchList({
   const { t } = useTranslation();
   const [typed, setTyped] = useState(startTyped);
   const rows = pickerRows(ZONE_LISTS[language], value, typed, language);
-  const none = pickerNoMatch('timezone', typed, rows.length, t);
+  const none = pickerNoMatch('timezone', typed, rows.length, t, currentLocale());
   useNoMatchReadOut(none, typed);
 
   return (
