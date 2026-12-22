@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Contract\ContractPayments;
+use App\Domain\Billing\Credits\PackAdjustments;
 use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\FirstUsSubscriptionAlert;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
 use App\Domain\Billing\Refund\RefundSettlements;
 use App\Entity\BillingAccount;
+use App\Entity\CreditPackAdjustment;
+use App\Entity\CreditPackPurchase;
 use App\Entity\Subscription;
+use App\Enum\CreditPackAdjustmentAction;
 use App\Enum\PaymentMethodType;
 use App\Enum\Plan;
 use App\Repository\BillingAccountMoveRepository;
@@ -21,10 +25,12 @@ use App\Repository\SubscriptionRepository;
 use Closure;
 use DateMalformedStringException;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
@@ -62,11 +68,12 @@ final readonly class PaddleEvents
         private ProviderStates $providerStates,
         private PaddleSubscriptions $paddleSubscriptions,
         private PaddleInvoices $paddleInvoices,
-        /** @var Closure(): PaddleApi only a refund reads Paddle, so a webhook builds none otherwise */
+        /** @var Closure(): PaddleApi only an adjustment reads Paddle, so a webhook builds none otherwise */
         #[AutowireServiceClosure(PaddleApi::class)]
         private Closure $paddleApi,
         private ClockInterface $clock,
         private PackPayments $packPayments,
+        private PackAdjustments $packAdjustments,
         private BillingAccountMoveRepository $billingAccountMoveRepository,
         private RefundSettlements $refundSettlements,
         private ContractCardCancelRepository $contractCardCancelRepository,
@@ -111,7 +118,7 @@ final readonly class PaddleEvents
 
                 $this->invoice($event['data']);
             } elseif (Str\starts_with($event['event_type'], 'adjustment.')) {
-                $this->refund($event['event_id'], $occurredAt, $event['data']);
+                $this->adjustment($event['event_id'], $occurredAt, $event['data']);
             }
 
             $alertRecorded = match ($event['event_type']) {
@@ -259,7 +266,7 @@ final readonly class PaddleEvents
     }
 
     /** An adjustment carries only its own totals, so the transaction is read again for what is left to pay. */
-    private function refund(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
+    private function adjustment(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $adjustment = Type\shape([
             'id' => Type\optional(Type\string()),
@@ -273,7 +280,21 @@ final readonly class PaddleEvents
             default => null,
         };
 
-        if ('refund' !== $adjustment['action'] || null === $settled) {
+        $action = CreditPackAdjustmentAction::tryFrom($adjustment['action']);
+
+        if (null === $action) {
+            return;
+        }
+
+        if (CreditPackAdjustmentAction::Refund !== $action) {
+            if (true === $settled || 'reversed' === $adjustment['status']) {
+                $this->packAdjustment($action, $occurredAt, $data, ($this->paddleApi)()->transaction($adjustment['transaction_id']));
+            }
+
+            return;
+        }
+
+        if (null === $settled) {
             return;
         }
 
@@ -293,6 +314,39 @@ final readonly class PaddleEvents
         } else {
             $this->contractInvoice($eventId, $occurredAt, $transaction);
         }
+
+        $this->packAdjustment($action, $occurredAt, $data, $transaction);
+    }
+
+    /** Totals with tax on both sides, in the transaction's currency (Adjustments, `totals.total`; Transactions, `details.totals.total`). Paddle's own reversals can carry negative ones. */
+    private function packAdjustment(CreditPackAdjustmentAction $action, DateTimeImmutable $occurredAt, mixed $data, mixed $transaction): void
+    {
+        $credits = Type\shape([
+            'custom_data' => Type\optional(Type\nullable(Type\shape(['credits' => Type\optional(Type\positive_int())], true))),
+        ], true)->coerce($transaction)['custom_data']['credits'] ?? null;
+        $reference = Type\shape(['transaction_id' => Type\string()], true)->coerce($data)['transaction_id'];
+
+        if (null === $credits && null === $this->entityManager->find(CreditPackPurchase::class, $reference)) {
+            return;
+        }
+
+        $totals = Type\shape(['total' => Type\int(), 'tax' => Type\int()], true);
+        $adjustment = Type\shape(['id' => Type\non_empty_string(), 'status' => Type\string(), 'currency_code' => Type\string(), 'totals' => $totals], true)->coerce($data);
+        $paid = Type\shape(['currency_code' => Type\string(), 'details' => Type\shape(['totals' => $totals], true)], true)->coerce($transaction);
+
+        $this->packAdjustments->hear(new CreditPackAdjustment(
+            $adjustment['id'],
+            $reference,
+            $action,
+            'reversed' === $adjustment['status'],
+            $adjustment['currency_code'],
+            Math\abs($adjustment['totals']['total']),
+            Math\abs($adjustment['totals']['tax']),
+            $paid['currency_code'],
+            $paid['details']['totals']['total'],
+            $paid['details']['totals']['tax'],
+            $occurredAt->setTimezone(new DateTimeZone('UTC')),
+        ));
     }
 
     /** A contract's invoice, paid by bank transfer: its listed invoice takes the provider's word, and the standing reads that (sc-118532). What is owed is the balance after any payment (Transactions, `details.totals.balance`). */

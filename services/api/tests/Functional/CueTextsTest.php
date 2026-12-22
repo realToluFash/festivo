@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
+use App\Domain\Billing\Credits\PackAdjustments;
+use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
@@ -20,13 +22,17 @@ use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Domain\User\Verification\PhoneCodeDispatch;
 use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Domain\User\Verification\RecordingWhatsAppSender;
+use App\Entity\CreditPackAdjustment;
+use App\Entity\CreditPackPurchase;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\CataloguePart;
+use App\Enum\CreditPackAdjustmentAction;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
 use App\Enum\TextPayer;
 use App\Repository\CatalogueVersionRepository;
+use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
@@ -35,6 +41,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ReadsSentPhoneCodes;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -1569,6 +1576,72 @@ final class CueTextsTest extends ApiTestCase
     private function textedCues(): array
     {
         return Vec\map(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): string => Type\string()->coerce($sent['message']->body[2] ?? ''));
+    }
+
+    #[Test]
+    public function textsWhoseCreditsARefundTookWaitForCreditsAndGoOnceOthersArrive(): void
+    {
+        $this->refundedAfterTurningOn();
+
+        $this->runAt('2027-03-06T12:50:00Z');
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame(['pending', 'credits', null], $this->cueDelivery());
+
+        $this->pack('txn_2');
+        $this->runAt('2027-03-06T12:52:00Z');
+
+        self::assertCount(1, self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame('sent', $this->cueDelivery()[0]);
+        self::assertSame(2, $this->holds('whatsapp'), 'the code and this text, each on its own hold until its status settles it');
+    }
+
+    #[Test]
+    public function aTextStillWaitingForCreditsWhenItsCueStartsIsTooLate(): void
+    {
+        $this->refundedAfterTurningOn();
+        $this->runAt('2027-03-06T12:50:00Z');
+        $this->pack('txn_2');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:01Z'));
+        $worker = self::service(NotificationWorker::class);
+
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame(['too_late', 'waited_for_credits'], [$this->cueDelivery()[0], $this->cueDelivery()[2]]);
+    }
+
+    /** Three texts set aside on one pack, and the code that turned them on already on its way. */
+    private function refundedAfterTurningOn(): void
+    {
+        $this->setCredits(0);
+        $this->pack('txn_1');
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->spendIncluded();
+        self::assertSame(4, $this->holds('whatsapp'));
+
+        self::service(EntityManagerInterface::class)->wrapInTransaction(static function (): void {
+            self::service(PackAdjustments::class)->hear(new CreditPackAdjustment('adj_1', 'txn_1', CreditPackAdjustmentAction::Refund, false, 'NGN', 900, 0, 'NGN', 900, 0, new DateTimeImmutable('2027-03-06T11:30:00Z')));
+        });
+
+        self::assertSame(1, $this->holds('whatsapp'), 'only the code keeps its hold');
+        self::assertSame($this->held(), $this->balance());
+    }
+
+    private function pack(string $transactionId): void
+    {
+        $entityManager = self::service(EntityManagerInterface::class);
+        $organisation = $entityManager->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $account = self::service(SubscriptionRepository::class)->findCurrentOf($organisation->getId())->getBillingAccount();
+        $entityManager->wrapInTransaction(static function () use ($entityManager, $transactionId, $account, $organisation): void {
+            $now = new DateTimeImmutable('2027-03-06T11:00:00Z');
+            $entityManager->persist(new CreditPackPurchase($transactionId, $account, $organisation, null, 1000, $now));
+            $entityManager->flush();
+            self::service(PackPayments::class)->paid($transactionId, $now);
+        });
+    }
+
+    /** @return array{0: string, 1: ?string, 2: ?string} status, what holds it, and why it was not sent */
+    private function cueDelivery(): array
+    {
+        return Type\shape([0 => Type\string(), 1 => Type\nullable(Type\string()), 2 => Type\nullable(Type\string())])->coerce(self::service(Connection::class)->fetchNumeric('SELECT status, held, not_sent_reason FROM notification_deliveries WHERE type = ?', [CueTextNotice::NAME]));
     }
 
     /** @return list<list<mixed>> each reservation's kind and credits, in the order held */

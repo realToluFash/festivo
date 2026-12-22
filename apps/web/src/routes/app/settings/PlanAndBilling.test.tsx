@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import type { CreditLine } from '@soirely/api-client';
+import { lineWords } from './creditLines.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
@@ -850,6 +852,65 @@ describe('Recent credit entries on the Credits card (sc-99054)', () => {
     expect(
       within(card).getByRole('link', { name: 'All credit entries' }).getAttribute('href'),
     ).toBe('/app/settings/plan-and-billing/credits');
+  });
+
+  it.each([
+    ['en', 'Credit pack payment reversed', 'Credit pack payment restored', 'Credit pack refunded'],
+    [
+      'es',
+      'Pago del paquete de créditos anulado',
+      'Pago del paquete de créditos restablecido',
+      'Paquete de créditos reembolsado',
+    ],
+    [
+      'fr',
+      'Paiement du pack de crédits annulé',
+      'Paiement du pack de crédits rétabli',
+      'Pack de crédits remboursé',
+    ],
+    [
+      'pt',
+      'Pagamento do pacote de créditos anulado',
+      'Pagamento do pacote de créditos restabelecido',
+      'Pacote de créditos reembolsado',
+    ],
+  ])('tells a pack’s payment reversed and restored from a refund, in %s', (locale, ...words) => {
+    const t = i18next.getFixedT(locale);
+
+    expect(
+      [
+        line('v1', '2026-12-20T09:00:00+00:00', -1000, { kind: 'reversed' }),
+        line('v2', '2026-12-21T09:00:00+00:00', 750, { kind: 'restored' }),
+        line('v3', '2026-12-22T09:00:00+00:00', -250, { kind: 'refunded' }),
+      ].map((one) => lineWords(one as CreditLine, t)),
+    ).toEqual(words);
+  });
+
+  it('lists a reversed pack with a minus and its restoration with a plus', async () => {
+    signedIn();
+    answering({
+      credits: () =>
+        json({
+          ...CREDITS,
+          timeZone: 'UTC',
+          lines: [
+            line('v2', '2026-12-21T09:00:00+00:00', 750, { kind: 'restored' }),
+            line('v1', '2026-12-20T09:00:00+00:00', -1000, { kind: 'reversed' }),
+          ],
+          more: false,
+        }),
+    });
+    open();
+
+    const card = await screen.findByRole('region', { name: 'Credits' });
+    expect(
+      within(card)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual([
+      'Dec 21, 2026Credit pack payment restored+750',
+      'Dec 20, 2026Credit pack payment reversed−1,000',
+    ]);
   });
 
   it('says credits moved in with a plus and moved out with a minus, each entry its own line', async () => {

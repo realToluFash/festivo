@@ -24,6 +24,7 @@ use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
 use App\Domain\Messaging\Interfaces\RendersForDeliveryInterface;
+use App\Domain\Messaging\Interfaces\SetAsideBeforeInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
 use App\Domain\Messaging\Model\Audience;
@@ -721,7 +722,16 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        if (!$subsidised && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
+        $setAside = \is_string($row['usage_reservation_id'] ?? null) ? Uuid::fromString($row['usage_reservation_id']) : null;
+
+        if (null !== $setAside && $type instanceof SetAsideBeforeInterface && $this->usageMeter->isUnfunded($setAside)) {
+            $this->unfunded($id, $type, $row);
+            $setAside = null;
+        }
+
+        $needsCredits = $type->isGuestMessage() || $type instanceof PaidTextInterface || ($type instanceof SetAsideBeforeInterface && null === $setAside);
+
+        if (!$subsidised && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && $needsCredits && null !== $organisation) {
             if (NotificationHold::Credits->value === $row['held'] && $this->creditsWaitExpired($row, $now)) {
                 $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
 
@@ -743,7 +753,7 @@ final class NotificationWorker implements StopsReleasedInterface
             $morning = match (true) {
                 null === $recipient->emailAddress => null,
                 $type instanceof PaidTextInterface => $type->releaseAt(self::dict($row['payload']), $recipient->emailAddress, $now),
-                null === $eventId => null,
+                null === $eventId || $type instanceof SetAsideBeforeInterface => null,
                 default => $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress, $type instanceof GuestMessageNotice && $type->goesAtOnce(self::dict($row['payload']), $recipient->id, $now)),
             };
 
@@ -787,13 +797,21 @@ final class NotificationWorker implements StopsReleasedInterface
         }
 
         // Set aside before it was queued (sc-14611): it goes on that hold whatever the credits do now.
-        $heldBefore = null === $reservation && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && \is_string($row['usage_reservation_id'] ?? null)
-            ? Uuid::fromString($row['usage_reservation_id'])
+        $heldBefore = null === $reservation && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel)
+            ? $setAside
             : null;
         $hold = $reservation?->reservationId ?? $heldBefore;
 
         // A paid message goes only on credits still set aside for it (sc-127811).
         if (null !== $hold && !$this->usageMeter->handOff($hold)) {
+            if ($this->usageMeter->isUnfunded($hold)) {
+                $this->unfunded($id, $type, $row);
+                $this->waitForCredits($id, $row, $now);
+                $this->release($collapsed);
+
+                return;
+            }
+
             $this->stopUncovered($id);
             $this->release($collapsed);
 
@@ -1007,6 +1025,21 @@ final class NotificationWorker implements StopsReleasedInterface
             'UPDATE notification_deliveries SET held = :held, next_attempt_at = :recheck, claimed_until = NULL WHERE id = :id',
             ['held' => NotificationHold::Credits->value, 'recheck' => self::nextWholeMinute($now), 'id' => $id],
             ['recheck' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
+    /**
+     * A refund or a reversal took back the credits set aside for it (sc-201663): it needs others, and one set aside before it was queued goes no later than its moment.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function unfunded(string $id, NotificationTypeInterface $type, array $row): void
+    {
+        $by = $type instanceof SetAsideBeforeInterface ? $type->goesBy(self::dict($row['payload'])) : null;
+        $this->connection->executeStatement(
+            'UPDATE notification_deliveries SET usage_reservation_id = NULL, send_by = COALESCE(:by, send_by) WHERE id = :id',
+            ['by' => $by?->setTimezone(new DateTimeZone('UTC')), 'id' => $id],
+            ['by' => Types::DATETIME_IMMUTABLE],
         );
     }
 

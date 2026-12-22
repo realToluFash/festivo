@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\RunOfShow\Cue\Texts;
 
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\SetAsideBeforeInterface;
 use App\Domain\Messaging\Interfaces\SpeaksForOrganisationInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
@@ -22,6 +23,7 @@ use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Enum\UsageLine;
 use App\Locale\SupportedLocales;
 use App\Locale\TwoDigitHour;
 use App\Repository\EventLinkRepository;
@@ -37,9 +39,9 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit, then the name, the place and the host; on WhatsApp as a utility template, one with a place and one without. Already set aside, so never held for credits or quiet hours (Messaging §6, G10).
+ * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit, then the name, the place and the host; on WhatsApp as a utility template, one with a place and one without. Already set aside, so never held for quiet hours, or for credits unless a pack's refund took its own (Messaging §6, G10; sc-201663).
  */
-final readonly class CueTextNotice implements NotificationTypeInterface, SpeaksForOrganisationInterface
+final readonly class CueTextNotice implements NotificationTypeInterface, SetAsideBeforeInterface, SpeaksForOrganisationInterface
 {
     public const string NAME = 'run_of_show.cue_soon';
 
@@ -132,6 +134,16 @@ final readonly class CueTextNotice implements NotificationTypeInterface, SpeaksF
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
         return null !== $this->item($payload) && null !== $this->link($payload);
+    }
+
+    public function usageLine(array $payload): UsageLine
+    {
+        return UsageLine::Cues;
+    }
+
+    public function goesBy(array $payload): DateTimeImmutable
+    {
+        return new DateTimeImmutable(Type\string()->coerce($payload['startsAt']));
     }
 
     public function thread(array $payload): ?string
