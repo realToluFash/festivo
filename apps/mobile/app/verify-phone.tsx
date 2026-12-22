@@ -7,7 +7,7 @@ import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
-import { verifyWords } from '../src/kit/accountPage.ts';
+import { noTextWords, verifyWords } from '../src/kit/accountPage.ts';
 import { AuthFrame, AuthHeading } from '../src/components/AuthFrame.tsx';
 import {
   BackToAccount,
@@ -22,7 +22,7 @@ import {
   SecondaryButton,
 } from '../src/components/Buttons.tsx';
 import { CodeForm } from '../src/components/CodeForm.tsx';
-import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
+import { focusChecked, focusRefused, keysStayDown } from '../src/components/Field.tsx';
 import { Notice } from '../src/components/Notice.tsx';
 import { AnswerInView } from '../src/components/Screen.tsx';
 import { rereadAccount } from '../src/signedIn.ts';
@@ -39,7 +39,7 @@ export default function VerifyPhone() {
   const onboarding = from === 'onboarding' && alternative == null;
   const [account, setAccount] = useState<Account | 'none' | null>(null);
   const check = useCodeCheck('phone', alternative);
-  const { status, setStatus, cooldown, wording, textingFailed, textedByTap } = check;
+  const { status, setStatus, cooldown, wording, textingFailed, textedByTap, noText } = check;
   const [codeError, setCodeError, codeAttempt] = useFieldRefusal<'blank' | 'short' | null>(null);
   const codeInput = useRef<TextInputInstance>(null);
   // From the verify answer, never the list read before it: the server decides (sc-2244).
@@ -105,7 +105,25 @@ export default function VerifyPhone() {
   const words = verifyWords(wording.line, number, t);
   const fieldError =
     codeError != null ? words[codeError] : status.kind === 'wrong' ? words.wrong : null;
-  const line = words.lead;
+  const undelivered = wording.undelivered ? t('verifyPhone.undelivered', { number }) : null;
+  const line = undelivered ?? words.lead;
+  const spent = status.kind === 'expired' || status.kind === 'exhausted';
+  const refusal =
+    noText == null ? null : { words: noTextWords(noText.which, spent, t), answer: noText };
+  const skip = () => void skipPhone().catch(() => setStatus({ kind: 'failed' }));
+
+  async function textInstead(): Promise<void> {
+    if ((await check.textInstead()) === 'refused') focusRefused(codeInput);
+  }
+
+  async function resend(): Promise<void> {
+    if ((await check.resend()) === 'refused') focusRefused(codeInput);
+  }
+
+  function backToNumber(): void {
+    if (router.canGoBack()) router.back();
+    else router.replace('/phone?from=onboarding&edits=1');
+  }
 
   if (onboarding) {
     const short = account.providers.some(
@@ -123,7 +141,7 @@ export default function VerifyPhone() {
             step={short ? [done ? 2.4 : 2, 2] : [done ? 4.4 : 4, 4]}
             right={{
               label: t('steps.skip'),
-              onPress: () => void skipPhone().catch(() => setStatus({ kind: 'failed' })),
+              onPress: skip,
             }}
             testID="verifyPhone"
           />
@@ -133,7 +151,25 @@ export default function VerifyPhone() {
           copy="verifyPhone"
           pastes
           title={wording.fromWhatsApp ? t('steps.whatsAppTitle') : t('verifyPhone.title')}
-          intro={line}
+          intro={words.lead}
+          undelivered={undelivered}
+          refusal={refusal}
+          after={
+            undelivered != null && (
+              <>
+                <QuietButton
+                  label={t('verifyPhone.useAnother')}
+                  onPress={backToNumber}
+                  testID="verifyPhone.useAnother"
+                />
+                <QuietButton
+                  label={t('verifyPhone.carryOnWithout')}
+                  onPress={skip}
+                  testID="verifyPhone.carryOn"
+                />
+              </>
+            )
+          }
           wrong={words.wrong}
           status={status}
           cooldown={cooldown}
@@ -202,14 +238,14 @@ export default function VerifyPhone() {
           onTyped={() => setCodeError(null)}
           onLeft={() => {}}
           onVerify={(code, sendingSaid) => void verify(code, sendingSaid)}
-          onResend={() => void check.resend()}
+          onResend={() => void resend()}
           inputRef={codeInput}
           codeLabel={wording.fromWhatsApp ? t('verifyPhone.codeLabelWhatsApp') : undefined}
         >
           {wording.offerText && (
             <SecondaryButton
               label={t('verifyPhone.textInstead')}
-              onPress={() => void check.textInstead()}
+              onPress={() => void textInstead()}
               testID="verifyPhone.textInstead"
             />
           )}
@@ -224,12 +260,25 @@ export default function VerifyPhone() {
             </AnswerInView>
           )}
 
+          {refusal != null && (
+            <AnswerInView answer={refusal.answer}>
+              <Notice
+                tone="broken"
+                mark={tokens.marks.broken.glyph}
+                body={refusal.words}
+                answer={refusal.answer}
+              />
+            </AnswerInView>
+          )}
+
           <Footnotes>
             {alternative == null ? (
               <Footnote
-                question={t('verifyPhone.wrongNumber')}
-                action={t('verifyPhone.changeIt')}
-                onPress={() => router.push('/phone')}
+                question={t(
+                  undelivered == null ? 'verifyPhone.wrongNumber' : 'verifyPhone.haveAnother',
+                )}
+                action={t(undelivered == null ? 'verifyPhone.changeIt' : 'verifyPhone.useAnother')}
+                onPress={() => router.push(undelivered == null ? '/phone' : '/phone?edits=1')}
                 testID="verifyPhone.change"
               />
             ) : (

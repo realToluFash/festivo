@@ -105,6 +105,30 @@ export function promotedWords(kind: ContactKind, shown: string, t: TFunction): s
     : t('contacts.promotedPhone', { number: shown });
 }
 
+/** Which press found that no text can go to the number (sc-201615). */
+export type NoText = 'text' | 'resend';
+
+/** The line under a code that no text can follow: a code no longer usable is not promised. */
+export function noTextWords(noText: NoText, spent: boolean, t: TFunction): string {
+  if (spent) return t('verifyPhone.cannotText');
+
+  return t(noText === 'text' ? 'verifyPhone.textRefused' : 'verifyPhone.resendRefused');
+}
+
+/** Why an address or a number was not added; `closed` when no code can reach the number's country. */
+export interface NotAdded {
+  words: string;
+  closed: boolean;
+}
+
+/** What Add a phone number opens holding. */
+export interface NumberDraft {
+  country: string;
+  number: string;
+  /** The unverified number this one takes the place of, by id. */
+  replaces: string | null;
+}
+
 /** How a code reached the person: by email, or a phone's route as `codeWording` names it. */
 export type CodeLine = 'email' | 'whatsapp' | 'fallback' | 'chosen' | 'texted';
 

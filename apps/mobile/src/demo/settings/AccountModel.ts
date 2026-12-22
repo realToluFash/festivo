@@ -5,6 +5,8 @@ import {
   type Contact,
   type ContactKind,
   type CodeLine,
+  type NotAdded,
+  type NumberDraft,
   verifiedWords,
 } from '../../kit/accountPage.ts';
 import {
@@ -73,19 +75,9 @@ export interface Verifying {
 }
 
 /** What Add a phone number opens holding. */
-export interface NumberDraft {
-  country: string;
-  number: string;
-  /** The unverified number this one takes the place of, by id. */
-  replaces: string | null;
+export interface NumberStart extends NumberDraft {
   /** Add already pressed, so it opens on its refusal. */
   tried: boolean;
-}
-
-/** Why a number was not added; `closed` when no code can reach its country. */
-export interface NotAdded {
-  words: string;
-  closed: boolean;
 }
 
 export interface AccountStart {
@@ -101,7 +93,7 @@ export interface AccountStart {
   zoneHeld: boolean;
   /** Add a phone number's Code as it opens: blank when the device names no country. */
   phoneCountry: string;
-  draft: NumberDraft | null;
+  draft: NumberStart | null;
   /** The addresses sc-4332 stopped sending to, by id: AC, not yet built, so the sample says which. */
   undeliverable: readonly string[];
 }
@@ -270,7 +262,7 @@ export function accountStart(state: AccountState, t: TFunction): AccountStart {
 }
 
 /** Add a phone number, opened on an unverified number to edit it. */
-export function editing(row: Contact): NumberDraft {
+export function editing(row: Contact): NumberStart {
   const held = numberDraft(row.shown);
 
   return {

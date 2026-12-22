@@ -192,7 +192,15 @@
     "codeBlankWhatsApp": "Saisissez le code à 6 chiffres reçu sur WhatsApp.",
     "wrongWhatsApp": "Ce code ne correspond pas. Vérifiez le dernier message WhatsApp de Soirely et réessayez.",
     "textInstead": "Me l’envoyer par SMS",
-    "textInsteadFailed": "Le SMS n’a pas pu être envoyé. Réessayez dans un instant."
+    "textInsteadFailed": "Le SMS n’a pas pu être envoyé. Réessayez dans un instant.",
+    "noText": "We can’t text codes to numbers in {{country}} at the moment. Use a different number, or carry on without one.",
+    "textRefused": "We can’t text this number. If the WhatsApp code arrives, you can still use it.",
+    "resendRefused": "We can’t text this number. If the last code arrives, you can still use it.",
+    "cannotText": "We can’t text this number.",
+    "undelivered": "WhatsApp didn’t reach you on {{number}}, and we can’t text this number.",
+    "useAnother": "Use a different number",
+    "carryOnWithout": "Continuer sans",
+    "haveAnother": "Have another number?"
   },
   "session": {
     "unreachableTitle": "Impossible de joindre Soirely",
@@ -918,7 +926,9 @@
     "proveIntro": "Confirmez que c’est bien vous avant de changer l’adresse avec laquelle vous vous connectez.",
     "backToAccount": "Retour à Compte",
     "removeInAccount": "La retirer dans Compte",
-    "removeInAccountPhone": "Le retirer dans Compte"
+    "removeInAccountPhone": "Le retirer dans Compte",
+    "noTextFirst": "We can’t text codes to numbers in {{country}} at the moment. Use a different number.",
+    "noTextSaved": "We can’t text codes to numbers in {{country}} at the moment. Your saved numbers have not changed."
   },
   "orgGeneral": {
     "name": "Nom",

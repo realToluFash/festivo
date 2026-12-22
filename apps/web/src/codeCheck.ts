@@ -160,6 +160,7 @@ export function useCodeCheck(
         resending.countDown(await source.resend());
         setStatus({ kind: 'entering' });
         setNoText(null);
+        setReach((now) => ({ ...now, whatsAppFailed: false }));
         resent = 'sent';
       } catch (error) {
         if (leaves?.(error, 'answer')) return;
