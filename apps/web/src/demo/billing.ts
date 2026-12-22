@@ -108,6 +108,7 @@ export const BILLING_STATES = [
   'now_downgrade_solo_yearly',
   'now_downgrade_agency',
   'now_downgrade_agency_yearly',
+  'now_downgrade_agency_solo',
   'now_scheduled',
   'now_scheduled_solo',
   'now_cutoff',
@@ -712,6 +713,11 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         'now_scheduled',
         'Moving to Free, bought in France: the route in Your plan, no date',
         `${BOUGHT_LATE}&window=eu`,
+      ),
+      at(
+        'now_downgrade_agency_solo',
+        'Downgrade to Solo?, inside the window: no immediate route in the dialog',
+        BOUGHT_LATE,
       ),
       at('now_scheduled_solo', 'Moving to Solo: the route in Your plan', BOUGHT_LATE),
       at(

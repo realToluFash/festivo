@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { NOW_WORDS } from './cancelNow.ts';
+import { CancelNow } from './CancelNow.tsx';
 
 const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
@@ -95,6 +96,30 @@ describe('Cancelling now, within the cooling-off period (sc-201662)', () => {
       expect(within(yourPlan()).queryByText(undated) != null).toBe(open);
     },
   );
+
+  it('leaves the route out of the Agency to Solo dialog, and shows it once that move is scheduled', async () => {
+    await billing('?state=now_downgrade_agency_solo');
+    const ask = await asks('Downgrade to Solo?');
+    expect(within(ask).queryByText(heading)).toBeNull();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Downgrade' }));
+    expect(await within(yourPlan()).findByText(/^Moving to Solo/u)).toBeDefined();
+    expect(within(yourPlan()).getByText(heading)).toBeDefined();
+  });
+
+  it.each([
+    ['en', 'Europe/London', /24 June 2026 \(London time\)/u],
+    ['pt', 'Europe/London', /24 de junho de 2026 \(hora de Londres\)/u],
+    ['fr', 'Africa/Lagos', /24 juin 2026 \(heure de Lagos\)/u],
+  ] as const)('%s, %s: the same zone words in summer, on a pt-BR browser', (copy, zone, words) => {
+    const language = vi.spyOn(navigator, 'language', 'get').mockReturnValue('pt-BR');
+    render(
+      <MemoryRouter>
+        <CancelNow route={{ kind: 'dated', day: '2026-06-24', zone }} copy={copy} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(words)).toBeDefined();
+    language.mockRestore();
+  });
 
   it('dates the plan from its own purchase', async () => {
     await billing('?state=now_scheduled&window=eu_late');

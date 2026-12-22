@@ -106,6 +106,7 @@ export const PLAN_CHANGE_STATES = [
   'now_downgrade_solo_yearly',
   'now_downgrade_agency',
   'now_downgrade_agency_yearly',
+  'now_downgrade_agency_solo',
   'now_scheduled',
   'now_scheduled_solo',
   'now_cutoff',
@@ -447,6 +448,8 @@ function startOf(state: PlanChangeState, now: number, window: WindowKey = 'gb'):
       return { ...cooling(onAgency), compare: true, ask: 'downgrade' };
     case 'now_downgrade_agency_yearly':
       return { ...cooling(onAgency, 'year'), compare: true, ask: 'downgrade' };
+    case 'now_downgrade_agency_solo':
+      return { ...cooling(onAgency), compare: true, ask: 'downgrade', to: 'solo' };
     case 'now_scheduled':
       return { ...cooling(onAgency), scheduled: true };
     case 'now_scheduled_solo':

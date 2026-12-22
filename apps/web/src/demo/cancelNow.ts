@@ -1,6 +1,8 @@
 import { cityWords, formatLongDate } from '@soirely/domain';
 import i18next from 'i18next';
 
+import { addDays } from '../routes/app/events/paymentShapes.ts';
+import { dayIn } from '../routes/app/events/shareArea.ts';
 import type { Period } from './comparePlans.ts';
 import type { LegalLang } from './legal.ts';
 import { cityOf } from './tellClient.ts';
@@ -67,7 +69,6 @@ export const NOW_WORDS: Readonly<
 };
 
 const WINDOW_DAYS = 14;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const LONDON = 'Europe/London';
 
 const EEA: ReadonlySet<string> = new Set(
@@ -111,22 +112,6 @@ export interface Purchase {
 }
 
 export type NowRoute = ({ kind: 'dated' } & LastDay) | { kind: 'undated' };
-
-export function dayIn(moment: string, zone: string): string {
-  const parts = new Intl.DateTimeFormat('en', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(moment));
-  const part = (type: string) => parts.find((one) => one.type === type)?.value ?? '';
-
-  return `${part('year')}-${part('month')}-${part('day')}`;
-}
-
-export function addDays(day: string, days: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-}
 
 function yearAfter(day: string): string {
   const at = new Date(`${day}T00:00:00Z`);
