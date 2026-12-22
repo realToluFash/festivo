@@ -98,6 +98,9 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
    * hears that Back first.
    */
   override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
+    if (BackTiming.enabled && event.keyCode == KeyEvent.KEYCODE_BACK) {
+      trace("picker_back_preime action=${event.action} input_ms=${event.eventTime}")
+    }
     if (event.keyCode == KeyEvent.KEYCODE_BACK && beforeKeys(event)) return backKey?.dispatchKeyEvent(event) ?: false
     return super.dispatchKeyEventPreIme(event)
   }
@@ -126,13 +129,17 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private val passing =
       object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = passBackAfterChoice()
+        override fun handleOnBackPressed() {
+          if (BackTiming.enabled) trace("picker_back_dispatch")
+          passBackAfterChoice()
+        }
       }
 
   /** The first Back puts the window's keys away and leaves what it shows as it was; Escape still closes it (sc-188405). */
   private val keysAway =
       object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+          if (BackTiming.enabled) trace("picker_keyboard_back_dispatch")
           pickerKeysBackAt = NEVER
           if (keysUp()) {
             val now = SystemClock.uptimeMillis()
@@ -218,6 +225,25 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private var dialog: ComponentDialog? = null
 
+  private fun trace(event: String) {
+    BackTiming.mark("window=${System.identityHashCode(this)} $event")
+  }
+
+  private val traceDecorDetach =
+      object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = Unit
+
+        override fun onViewDetachedFromWindow(view: View) {
+          trace("decor_detached")
+          view.removeOnAttachStateChangeListener(this)
+        }
+      }
+
+  override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+    super.onWindowFocusChanged(hasWindowFocus)
+    if (BackTiming.enabled) trace("window_focus focused=$hasWindowFocus")
+  }
+
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     val owner = rootView.findViewTreeOnBackPressedDispatcherOwner() as? ComponentDialog ?: return
@@ -234,6 +260,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     owner.onBackPressedDispatcher.addCallback(owner, passing)
     owner.onBackPressedDispatcher.addCallback(owner, keysAway)
     val window = owner.window ?: return
+    if (BackTiming.enabled) {
+      window.decorView.addOnAttachStateChangeListener(traceDecorDetach)
+      trace("picker_attached")
+    }
     // React Native's key listener answers Back's key before any dispatcher callback is asked.
     window.callback = BackKeyBeneath(window.callback).also { backKey = it }
     passThrough()
@@ -274,17 +304,22 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   fun untilSwipeEnds(promise: Promise) {
+    if (BackTiming.enabled) trace("close_requested swipe_pending=${swipe.pending(SystemClock.uptimeMillis())}")
     val wait =
         object : Runnable {
           override fun run() {
             if (isAttachedToWindow && swipe.pending(SystemClock.uptimeMillis())) postOnAnimation(this)
-            else promise.resolve(null)
+            else {
+              if (BackTiming.enabled) trace("close_released attached=$isAttachedToWindow")
+              promise.resolve(null)
+            }
           }
         }
     wait.run()
   }
 
   override fun onDetachedFromWindow() {
+    if (BackTiming.enabled) trace("picker_detached")
     dialog?.window?.decorView?.viewTreeObserver?.removeOnGlobalLayoutListener(keysWatch)
     finishKeysHide()
     imeAnimations.clear()
@@ -420,6 +455,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private fun noteChoice(at: Long) {
     lastChoice.chose(at)
     if (keysUp()) hideKeys()
+    if (BackTiming.enabled) trace("choice input_ms=$at")
   }
 
   private fun choiceAt(event: MotionEvent): Boolean {
@@ -481,6 +517,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
+      if (back && BackTiming.enabled) trace("picker_back_key action=${event.action} input_ms=${event.eventTime}")
       val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
       if (back && event.action == KeyEvent.ACTION_UP) endSwipe()
       // The keys it hides are still in the insets until the next layout, and the key is the next layer's.

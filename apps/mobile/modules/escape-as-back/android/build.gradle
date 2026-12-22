@@ -8,6 +8,12 @@ version = '0.0.0'
 
 android {
   namespace "expo.modules.escapeasback"
+  buildFeatures {
+    buildConfig true
+  }
+  defaultConfig {
+    buildConfigField 'boolean', 'BACK_TIMING', (System.getenv('SOIRELY_BACK_TIMING') == '1').toString()
+  }
 }
 
 dependencies {

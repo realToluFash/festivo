@@ -94,7 +94,18 @@ export function ListPicker({
   const [pendingChoice] = useState(createPickerChoice);
   const pickerShown = useModalOpen(open);
   const reduced = useReducedMotion();
-  const { windowUp, rise, risen } = usePickerRise(pickerShown, reduced, windowRef);
+  const earlyCountryClose =
+    process.env.EXPO_PUBLIC_COUNTRY_EARLY_CLOSE === '1' &&
+    Platform.OS === 'android' &&
+    Platform.Version === 36 &&
+    testID === 'enquiry.form.phone.country' &&
+    onBackAfterPicker != null;
+  const { windowUp, rise, risen } = usePickerRise(
+    pickerShown,
+    reduced,
+    windowRef,
+    earlyCountryClose,
+  );
   const windowShown = useModalOpen(open || windowUp);
   useLayoutEffect(() => {
     if (windowShown) return;
@@ -355,6 +366,7 @@ function usePickerRise(
   shown: boolean,
   reduced: boolean,
   windowRef: RefObject<EscapeAsBackHandle | null>,
+  earlyClose: boolean,
 ) {
   const [windowUp, setWindowUp] = useState(false);
   const [rise] = useState(() => new Animated.Value(SLIDES_INSIDE ? 0 : 1));
@@ -362,7 +374,7 @@ function usePickerRise(
 
   useEffect(() => {
     if (!SLIDES_INSIDE || !windowUp) return;
-    const duration = reduced ? 0 : WINDOW_ARRIVES_MS;
+    const duration = reduced || (!shown && earlyClose) ? 0 : WINDOW_ARRIVES_MS;
     const motion = Animated.timing(rise, {
       toValue: shown ? 1 : 0,
       duration,
@@ -388,7 +400,7 @@ function usePickerRise(
       motion.stop();
       clearTimeout(gone);
     };
-  }, [windowUp, shown, reduced, rise, windowRef]);
+  }, [windowUp, shown, reduced, rise, windowRef, earlyClose]);
 
   return {
     windowUp,
