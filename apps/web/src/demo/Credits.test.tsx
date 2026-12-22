@@ -58,6 +58,18 @@ describe('Plan and billing › the Credits card’s ledger (sc-99054)', () => {
     expect(within(card).getByText('5,920 credits')).toBeDefined();
   });
 
+  it('keeps the debit under the credits a reinstated payment returns (sc-201663)', async () => {
+    await open(`${BILLING}?state=restored`, 'Plan and billing');
+    const card = credits();
+    const shown = Array.from(lines(card)).map((line) => line.textContent ?? '');
+
+    expect(shown[0]).toMatch(/Credit pack payment restored\+1,000$/u);
+    expect(shown.filter((line) => /Credit pack payment reversed−1,000$/u.test(line))).toHaveLength(
+      1,
+    );
+    expect(within(card).getByText('6,920 credits')).toBeDefined();
+  });
+
   it('has no All credit entries with 10 lines or fewer', async () => {
     await open(`${BILLING}?state=few`, 'Plan and billing');
 
@@ -174,6 +186,20 @@ describe('Plan and billing › All credit entries (sc-99054)', () => {
 
     expect(shown[0]).toMatch(/Credit pack payment reversed−1,000$/u);
     expect(shown.findIndex((line) => line.includes('Credit pack refunded'))).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['reversed', /Credit pack payment reversed−1,000$/u],
+    ['restored', /Credit pack payment restored\+1,000$/u],
+  ])('keeps ?state=%s on Back from its own address (sc-201663)', async (state, first) => {
+    const router = await open(`${BILLING}/credits?state=${state}`, 'All credit entries');
+    expect(lines(document.body)[0]?.textContent).toMatch(first);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Plan and billing' }));
+    await screen.findByRole('heading', { level: 1, name: 'Plan and billing' });
+
+    expect(router.state.location.search).toBe(`?state=${state}`);
+    expect(lines(credits())[0]?.textContent).toMatch(first);
   });
 
   it('says No credit entries yet with none', async () => {
