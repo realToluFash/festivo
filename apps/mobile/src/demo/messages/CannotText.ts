@@ -13,6 +13,8 @@ export const CANNOT_TEXT_STATES = [
   'cannotTextCloses',
   'cannotTextNotSent',
   'cannotTextFailed',
+  'cannotTextNotSentReopened',
+  'cannotTextNotSentCloses',
 ] as const;
 
 export type CannotTextState = (typeof CANNOT_TEXT_STATES)[number];
@@ -57,15 +59,30 @@ export const CANNOT_TEXT_BOARDS: Record<CannotTextState, readonly [string, strin
     'who it reached, SMS refused by Twilio (21408)',
     'The same four, the guest with no email address in Failed',
   ],
+  cannotTextNotSentReopened: [
+    'who it reached again, every country open',
+    'Try SMS instead is back for Tola Bakare and Sade Okafor; each Not sent line stays',
+  ],
+  cannotTextNotSentCloses: [
+    'try SMS instead, and Nigeria closes',
+    'Sade Okafor: Send by SMS is refused with the country, nothing sent and no credits used',
+  ],
 };
 
 export type Closed = readonly string[];
+
+/** What is closed as Who it reached is read, after the send, and by the time Send by SMS reaches Soirely. */
+export interface Since {
+  closed: Closed;
+  closes?: Closed | undefined;
+}
 
 /** The countries Soirely cannot text for this message, and what they are by the time Send reaches it. */
 export interface CannotText {
   closed: Closed;
   closes?: Closed | undefined;
   refused?: Closed;
+  since?: Since;
 }
 
 export const TWO_CLOSED: Closed = ['US', 'NG'];
@@ -230,6 +247,8 @@ function sampleOf(state: CannotTextState): readonly Pickable[] {
       return [RYAN, TOLA, GRACE_STOPPED];
     case 'cannotTextNotSent':
     case 'cannotTextFailed':
+    case 'cannotTextNotSentReopened':
+    case 'cannotTextNotSentCloses':
       return [RYAN, TOLA, GRACE, SADE];
     default:
       return [RYAN, TOLA, GRACE];
@@ -242,6 +261,8 @@ export interface CannotTextSeed {
   channels: Record<ChannelKey, boolean>;
   countries: CannotText;
   clock?: string;
+  /** The guest whose Try SMS instead is open. */
+  trying?: `guest:${string}`;
 }
 
 const BOTH = { email: true, sms: true, wa: false };
@@ -279,6 +300,15 @@ export function cannotTextSeedOf(state: CannotTextState): CannotTextSeed {
       return { ...seed, step: 'sent' };
     case 'cannotTextFailed':
       return { ...seed, step: 'sent', countries: { closed: [], refused: TWO_CLOSED } };
+    case 'cannotTextNotSentReopened':
+      return { ...seed, step: 'sent', countries: { closed: TWO_CLOSED, since: { closed: [] } } };
+    case 'cannotTextNotSentCloses':
+      return {
+        ...seed,
+        step: 'sent',
+        countries: { closed: TWO_CLOSED, since: { closed: [], closes: ['NG'] } },
+        trying: `guest:${SADE.id}`,
+      };
   }
 }
 

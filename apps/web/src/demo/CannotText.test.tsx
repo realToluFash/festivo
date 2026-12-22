@@ -114,6 +114,24 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     expect(within(cant).queryByRole('button', { name: 'Try SMS instead' })).toBeNull();
   });
 
+  it(
+    'refuses Send by SMS in the row once the country closes, read out with focus on it',
+    SLOW,
+    async () => {
+      await messages('cannotTextNotSentCloses');
+      const cant = await screen.findByRole('region', { name: 'Can’t be told · 1' }, WAIT);
+
+      press('Send by SMS', cant);
+
+      const alert = await within(cant).findByRole('alert', {}, WAIT);
+      expect(alert.textContent).toBe('Texts to Nigeria are unavailable');
+      await waitFor(() => expect(document.activeElement).toBe(alert), WAIT);
+      expect(screen.queryByRole('button', { name: 'Try SMS instead' })).toBeNull();
+      expect(within(cant).getByRole('button', { name: 'Add an email address' })).toBeDefined();
+      expect(within(cant).getByRole('button', { name: 'Mark as told in person' })).toBeDefined();
+    },
+  );
+
   it('says why before the credits in Make live', SLOW, async () => {
     const box = await makeLive('makeLiveCannotText', 'Send invitations to 3 guests now?');
     const words = box.textContent ?? '';

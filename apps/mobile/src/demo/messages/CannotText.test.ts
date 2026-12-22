@@ -247,6 +247,92 @@ describe('who it reached', () => {
     });
   });
 
+  it('offers Try SMS instead again once their country is open, each Not sent line kept', () => {
+    const [bounced, cant, reached] = rowsOf(startOf('cannotTextNotSentReopened', false));
+
+    expect(bounced?.people).toEqual([
+      {
+        name: 'Tola Bakare',
+        lines: [
+          'Email · Bounced · This address doesn’t exist (5.1.1)',
+          'SMS · Not sent · Texts to Nigeria are unavailable',
+          'Their page · Not seen yet',
+        ],
+        fixes: ['Fix email address', 'Mark as told in person'],
+        trySms: true,
+      },
+    ]);
+    expect(cant?.people).toMatchObject([
+      {
+        name: 'Sade Okafor',
+        fixes: ['Add an email address', 'Mark as told in person'],
+        trySms: true,
+      },
+    ]);
+    expect(reached?.people.map((one) => one.trySms)).toEqual([false, false]);
+  });
+
+  it('texts nobody by itself; the host’s own Send by SMS goes, and uses its credits', () => {
+    const m = startOf('cannotTextNotSentReopened', false);
+    expect(m.texted ?? {}).toEqual({});
+
+    const open = reduce(m, { type: 'trySms', key: 'guest:ct-sade' });
+    const sent = reduce(open, { type: 'sendBySms', key: 'guest:ct-sade' });
+
+    expect(sent.balance).toBeLessThan(m.balance);
+    expect(rowsOf(sent)[0]).toMatchObject({
+      group: 'In progress',
+      people: [
+        {
+          name: 'Sade Okafor',
+          lines: [
+            'No email address',
+            'SMS · Not sent · Texts to Nigeria are unavailable',
+            'SMS · Sent · 09:41',
+            'Their page · Not seen yet',
+          ],
+          trySms: false,
+        },
+      ],
+    });
+  });
+
+  it('counts them for a text in a resend once their country is open', () => {
+    const sms = { email: false, sms: true, wa: false };
+
+    expect(resendOf(startOf('cannotTextNotSent', false), 'draft', sms).texts).toBe(0);
+    expect(resendOf(startOf('cannotTextNotSentReopened', false), 'draft', sms)).toMatchObject({
+      n: 2,
+      count: 2,
+      texts: 2,
+    });
+  });
+
+  it('refuses Send by SMS when the country closed while it was open: nothing sent, no credits', () => {
+    const m = startOf('cannotTextNotSentCloses', false);
+    const sadeIn = (now: Messages) =>
+      reachViewOf(now, 'draft')
+        .groups.flatMap((group) => group.people)
+        .find((one) => one.name === 'Sade Okafor');
+    expect(sadeIn(m)?.trying?.credits).toBeGreaterThan(0);
+
+    const refused = reduce(m, { type: 'sendBySms', key: 'guest:ct-sade' });
+
+    expect(refused.balance).toBe(m.balance);
+    expect(refused.texted ?? {}).toEqual({});
+    expect(sadeIn(refused)).toMatchObject({ textRefused: 'Texts to Nigeria are unavailable' });
+    expect(sadeIn(refused)?.trying).toBeUndefined();
+    expect(rowsOf(refused).flatMap((group) => group.people.map((one) => one.trySms))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+
+    const again = reduce(refused, { type: 'open', open: { kind: 'reached', of: 'draft' } });
+    expect(sadeIn(again)?.textRefused).toBeUndefined();
+  });
+
   it('can tell Sade Okafor by email once an address is added, and never by text', () => {
     const m = startOf('cannotTextNotSent', false);
     const added = reduce(m, {

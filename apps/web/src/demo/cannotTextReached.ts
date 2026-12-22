@@ -5,6 +5,7 @@ import {
   type Kind,
   type Line,
   type Out,
+  type Phone,
   type Unreached,
   type Who,
   KIND_ORDER,
@@ -22,6 +23,8 @@ import {
   reachFrom,
   reachLine,
   savedOn,
+  textedIn,
+  textedPerson,
   updatedPerson,
 } from './messages.ts';
 import { type Pickable, chosenIds, mobileCountryOf, pickedOf } from './messagesChoose.ts';
@@ -39,7 +42,7 @@ const DIGITS: Readonly<Record<string, string>> = {
 
 const SEEN: Line = { mark: 'delivered', word: MW.theirPage, why: 'Seen 09:42' };
 
-type Going = Pick<Out, 'to' | 'ticks' | 'closed' | 'smsRefused' | 'hour' | 'stage'>;
+type Going = Pick<Out, 'to' | 'ticks' | 'closed' | 'smsRefused' | 'since' | 'hour' | 'stage'>;
 
 interface Went {
   line: Line;
@@ -104,10 +107,24 @@ function kindOf(email: Went | null, sms: Went | null): Kind | null {
   return sms?.kind ?? email?.kind ?? 'cant';
 }
 
-function fixesOf(one: Pickable, ticks: Out['ticks'], sending: boolean): Unreached['fixes'] {
+/** Try SMS instead (sc-3966) while their country is open: no text for this message went to them, or theirs was left out while it was closed. */
+function mayText(one: Pickable, out: Going): boolean {
+  const country = mobileCountryOf(one) ?? '';
+  const mobile = { ...one, country };
+  const wasClosed = smsWhyOf(mobile, out.closed ?? []) === 'closed';
+
+  return (
+    smsWhyOf(mobile, out.since?.closed ?? out.closed ?? []) == null && (!out.ticks.sms || wasClosed)
+  );
+}
+
+function fixesOf(one: Pickable, out: Going, sending: boolean): Unreached['fixes'] {
+  const { ticks } = out;
+
   if (sending) return ['toldInPerson'];
 
   return [
+    ...(mayText(one, out) ? (['trySms'] as const) : []),
     ...(one.flag != null ? (['addEmail'] as const) : []),
     ...(ticks.email && one.bounces === true ? (['fixEmail'] as const) : []),
     ...(one.mobile ? [] : (['addPhone'] as const)),
@@ -138,7 +155,7 @@ function toldOf(out: Going): readonly Told[] {
           guest.name,
           kind ?? 'none',
           lines,
-          kind == null ? [] : fixesOf(guest, out.ticks, kind === 'inProgress'),
+          kind == null ? [] : fixesOf(guest, out, kind === 'inProgress'),
           at === 0 && kind == null ? SEEN : undefined,
         ),
         ...(guest.email == null ? {} : { address: guest.email }),
@@ -161,6 +178,22 @@ export function cannotTextReached(out: Going): number {
   return toldOf(out).filter((told) => told.reached).length;
 }
 
+/** The mobile Send by SMS texts, or the country that closed while its preview was open; null for a guest this message does not offer it to. */
+export function recoveryOf(
+  inbox: Inbox,
+  thread: ConvoId,
+  id: string,
+): { phone: Phone; shut: string | null } | null {
+  const out = outsIn(inbox, thread).at(-1);
+  const phone = out == null ? null : toldOf(out).find(({ one }) => one.id === id)?.one.phone;
+  if (out?.closed == null || phone == null) return null;
+  const guest = pickedOf([id])[0];
+  const country = guest == null ? undefined : mobileCountryOf(guest);
+  const closed = out.since?.closes ?? out.since?.closed ?? out.closed;
+
+  return { phone, shut: country != null && closed.includes(country) ? country : null };
+}
+
 export function cannotTextWho(inbox: Inbox, thread: ConvoId): Who {
   const out = outsIn(inbox, thread).at(-1);
   const told = out == null ? [] : toldOf(out);
@@ -168,7 +201,14 @@ export function cannotTextWho(inbox: Inbox, thread: ConvoId): Who {
   const reached = told.filter((one) => one.reached).map(({ one }) => one);
   const missed = told
     .filter((one) => !one.reached)
-    .map(({ one }) => offeredTell(updatedPerson(one, savedOn(inbox, one.id, thread))));
+    .map(({ one }) =>
+      offeredTell(
+        textedPerson(
+          updatedPerson(one, savedOn(inbox, one.id, thread)),
+          textedIn(inbox, thread, one.id),
+        ),
+      ),
+    );
   const people = missed.filter((one) => !marks.includes(one.id));
   const marked = marks
     .flatMap((id) => missed.filter((one) => one.id === id))

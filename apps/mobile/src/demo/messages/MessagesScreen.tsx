@@ -90,6 +90,7 @@ import {
   matchesNobody,
   canSend,
   reachLines,
+  refusesText,
   smsNamesOf,
   overOf,
   refusalToSettleAt,
@@ -928,7 +929,7 @@ export function MessagesScreen({
     },
     onSendBySms: (person) => {
       dispatch({ type: 'sendBySms', key: person.key });
-      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
+      if (onConfirmPress(m.soirelyStop) === 'refuse' || refusesText(m, person.key)) return;
       setTimeout(() => moveScreenReaderFocus(reachedHeadRef.current), 350);
     },
     onCancelSms: (person) => {

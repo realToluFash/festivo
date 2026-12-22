@@ -1,8 +1,16 @@
 import { PART_CREDITS, type PartCountry } from '../events/MakeLive.ts';
-import { EARLY, type CannotText, refusedBy, smsWhyOf, unavailable } from './CannotText.ts';
+import {
+  EARLY,
+  type CannotText,
+  type Closed,
+  refusedBy,
+  smsWhyOf,
+  unavailable,
+} from './CannotText.ts';
 import {
   type GroupKey,
   type MarkKey,
+  type Mobile,
   NOW,
   type NotReached,
   PAGE_LINE,
@@ -104,6 +112,20 @@ function fixesOf(guest: Pickable, group: GroupKey, email: boolean): readonly str
   ];
 }
 
+const THEIR_TIME: Readonly<Record<string, string>> = { US: '04:41', GB: '09:41', NG: '10:41' };
+
+/** The mobile Try SMS instead could text (sc-3966) while their country is open: no text for this message went to them, or theirs was left out while it was closed. */
+function mobileOf(guest: Pickable, { countries, channels }: Went): Mobile | null {
+  const now: Closed = countries.since?.closed ?? countries.closed;
+  const wasClosed = smsWhyOf(guest, countries.closed) === 'closed';
+  if (smsWhyOf(guest, now) != null || (channels.sms && !wasClosed)) return null;
+
+  return {
+    perPart: textsCreditsOf([guest.country]),
+    theirTime: THEIR_TIME[guest.country ?? ''] ?? NOW,
+  };
+}
+
 const GROUPS: readonly Omit<ReachGroup, 'people'>[] = [
   { key: 'inProgress', mark: 'sending', word: W.inProgress },
   { key: 'bounced', mark: 'bounced', word: W.bounced3 },
@@ -123,6 +145,7 @@ export function cannotTextReach(went: Went): CannotTextReach {
     const email = went.channels.email ? emailWent(guest, went.sent) : null;
     const sms = went.channels.sms ? textWent(guest, went) : null;
     const group = groupOf(email, sms);
+    const mobile = group == null ? null : mobileOf(guest, went);
 
     return {
       group,
@@ -136,6 +159,7 @@ export function cannotTextReach(went: Went): CannotTextReach {
         ],
         fixes: group == null ? [] : fixesOf(guest, group, went.channels.email),
         ...(guest.email != null && group === 'bounced' ? { bounced: guest.email } : {}),
+        ...(mobile == null ? {} : { mobile, tellable: true, notTexted: true }),
       },
     };
   });
@@ -147,6 +171,16 @@ export function cannotTextReach(went: Went): CannotTextReach {
     })),
     reachedRows: told.filter((one) => one.group == null).map((one) => one.person),
   };
+}
+
+/** The country that closed while this guest's Try SMS instead was open, or null while a text can still go. */
+export function shutSince(
+  guest: Pick<Pickable, 'mobile' | 'country' | 'stopped'> | undefined,
+  { closed, since }: CannotText,
+): string | null {
+  return guest != null && smsWhyOf(guest, since?.closes ?? since?.closed ?? closed) === 'closed'
+    ? (guest.country ?? null)
+    : null;
 }
 
 const priced = (country: string): country is PartCountry => country in PART_CREDITS;

@@ -38,6 +38,14 @@ export const CANNOT_TEXT_STATES = [
   },
   { key: 'cannotTextNotSent', name: 'Who it reached, SMS not sent' },
   { key: 'cannotTextFailed', name: 'Who it reached, SMS refused by Twilio (21408)' },
+  {
+    key: 'cannotTextNotSentReopened',
+    name: 'Who it reached again, every country open: Try SMS instead is back',
+  },
+  {
+    key: 'cannotTextNotSentCloses',
+    name: 'Try SMS instead open, and Nigeria closes before Send by SMS',
+  },
 ] as const;
 
 export type CannotTextState = (typeof CANNOT_TEXT_STATES)[number]['key'];
@@ -271,6 +279,8 @@ function sampleOf(state: CannotTextState): readonly Pickable[] {
       ];
     case 'cannotTextNotSent':
     case 'cannotTextFailed':
+    case 'cannotTextNotSentReopened':
+    case 'cannotTextNotSentCloses':
       return [...THREE, PEOPLE.sade];
     default:
       return THREE;
@@ -287,7 +297,15 @@ export interface CannotTextSeed {
   closes?: Closed;
   hour?: Hour;
   /** Already sent: Who it reached opens on it, with these countries refused by Twilio. */
-  sent?: { refused: Closed };
+  sent?: { refused: Closed; since?: Since };
+  /** The guest whose Try SMS instead is open. */
+  trying?: string;
+}
+
+/** What is closed as Who it reached is read, after the send, and by the time Send by SMS reaches the server. */
+export interface Since {
+  closed: Closed;
+  closes?: Closed | undefined;
 }
 
 const BOTH: Ticks = { email: true, sms: true, whatsApp: false };
@@ -331,5 +349,13 @@ export function cannotTextSeedOf(state: CannotTextState): CannotTextSeed {
       return { ...seed, sent: { refused: [] } };
     case 'cannotTextFailed':
       return { ...seed, closed: [], sent: { refused: TWO_CLOSED } };
+    case 'cannotTextNotSentReopened':
+      return { ...seed, sent: { refused: [], since: { closed: [] } } };
+    case 'cannotTextNotSentCloses':
+      return {
+        ...seed,
+        sent: { refused: [], since: { closed: [], closes: ['NG'] } },
+        trying: PEOPLE.sade.id,
+      };
   }
 }

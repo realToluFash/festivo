@@ -130,6 +130,8 @@ export interface ReachPerson extends NotReached {
   /** Try SMS instead: offered beside the fixes, or open in their place. */
   trySms?: boolean;
   trying?: TrySmsView;
+  /** Why Send by SMS was refused: their country closed while the preview was open (sc-201616). */
+  textRefused?: string;
 }
 
 function isChannel(line: ReachLine, how: FixKind): boolean {
@@ -483,10 +485,25 @@ function withActions(
   const trySms =
     !person.offer &&
     !sendsOff(m, of) &&
-    offersTrySms({ group, told: false, mobile: person.mobile, lines: person.lines });
+    offersTrySms({
+      group,
+      told: false,
+      mobile: person.mobile,
+      lines: person.lines,
+      notTexted: person.notTexted,
+    });
   const open = trySms && m.trying === personAt(of, person.key) ? person.mobile : undefined;
 
-  return { ...person, trySms, ...(open == null ? {} : { trying: trySmsOf(open, m.balance) }) };
+  const refused = m.textRefused;
+
+  return {
+    ...person,
+    trySms,
+    ...(open == null ? {} : { trying: trySmsOf(open, m.balance) }),
+    ...(refused?.at === personAt(of, person.key) && person.updated == null
+      ? { textRefused: refused.words }
+      : {}),
+  };
 }
 
 function counted(m: Messages, of: ReachedOf): Counted {

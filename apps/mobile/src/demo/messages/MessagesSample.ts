@@ -446,6 +446,8 @@ export interface NotReached {
   updated?: string;
   tellable?: boolean;
   mobile?: Mobile;
+  /** Their text for this message never went: their country was closed, and is open again (sc-201616). */
+  notTexted?: boolean;
 }
 
 export const PAGE_LINE: ReachLine = { mark: 'none', word: W.theirPage, reason: W.notSeenYet };

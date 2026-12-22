@@ -223,6 +223,48 @@ describe('Guests we can’t text, Who it reached (sc-201616)', () => {
     expect(waiting.flatMap((one) => one.fixes)).not.toContain('addPhone');
   });
 
+  it('offers Try SMS instead again once their country is open, each Not sent line kept', () => {
+    const open = seedOf('cannotTextNotSentReopened');
+    const { waiting } = whoOf(open, 'cannotText', 'new', GROUPS);
+
+    expect(peopleIn(open)).toEqual(peopleIn(seedOf('cannotTextNotSent')));
+    expect(waiting.map((one) => [one.name, ...one.fixes])).toEqual([
+      ['Tola Bakare', 'trySms', 'fixEmail', 'tellWhatsApp', 'toldInPerson'],
+      ['Sade Okafor', 'trySms', 'addEmail', 'tellWhatsApp', 'toldInPerson'],
+    ]);
+  });
+
+  it('texts nobody by itself; the host’s own Send by SMS goes, and uses its credits', () => {
+    const open = seedOf('cannotTextNotSentReopened');
+    expect(open.texted ?? {}).toEqual({});
+
+    const sent = changed(open, { kind: 'textSms', id: 'ct-sade', thread: 'new' });
+
+    expect(sent.balance).toBeLessThan(open.balance);
+    expect(peopleIn(sent)['In progress']).toEqual([
+      'Sade Okafor · Email · No email address · SMS · Not sent · Texts to Nigeria are unavailable · SMS · Sent · 09:41',
+    ]);
+  });
+
+  it('counts them for a text in a resend once their country is open', () => {
+    const sms = { email: false, sms: true, whatsApp: false };
+    const texts = (state: CannotTextState) =>
+      resendOf(seedOf(state), 'new', sms, GROUPS, 'cannotText').texts;
+
+    expect(texts('cannotTextNotSent')).toBe(0);
+    expect(texts('cannotTextNotSentReopened')).toBe(2);
+  });
+
+  it('refuses Send by SMS when the country closed while it was open: nothing sent, no credits', () => {
+    const open = seedOf('cannotTextNotSentCloses');
+    const refused = changed(open, { kind: 'textSms', id: 'ct-sade', thread: 'new' });
+    const { waiting } = whoOf(refused, 'cannotText', 'new', GROUPS);
+
+    expect(refused.balance).toBe(open.balance);
+    expect(refused.texted ?? {}).toEqual({});
+    expect(waiting.flatMap((one) => one.fixes)).not.toContain('trySms');
+  });
+
   it('counts a guest marked as told, in the pane and in the row alike', () => {
     const marked = changed(seedOf('cannotTextNotSent'), {
       kind: 'toldInPerson',

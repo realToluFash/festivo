@@ -133,6 +133,7 @@ import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
 import {
   type CannotTextState,
   type Closed,
+  type Since,
   CANNOT_TEXT_GROUP,
   CANNOT_TEXT_STATES,
   cannotTextSeedOf,
@@ -142,7 +143,7 @@ import {
   reachOfPicked,
   smsWhyOfPicked,
 } from './cannotText.ts';
-import { cannotTextReached, cannotTextWho } from './cannotTextReached.ts';
+import { cannotTextReached, cannotTextWho, recoveryOf } from './cannotTextReached.ts';
 import {
   LEFT_AT_OPEN,
   NOT_CANCELLED_GROUP,
@@ -3720,7 +3721,8 @@ export function resendOf(
   const countIn = (key: ReachGroup['key']) => listed.find((group) => group.key === key)?.count ?? 0;
   const unsent = (id: string) => savedOn(inbox, id, thread).filter((one) => !one.sent);
   const byPhone = (one: (typeof waiting)[number]) =>
-    (of === 'reasons' || of === 'before') && one.phone != null && one.phone.stopped !== true;
+    (of === 'cannotText' && one.fixes.includes('trySms')) ||
+    ((of === 'reasons' || of === 'before') && one.phone != null && one.phone.stopped !== true);
   const byEmail = (one: (typeof waiting)[number]) =>
     (of === 'parking' && EMAIL_NOW.includes(one.id)) ||
     (of === 'cannotText' && pickedOf([one.id]).some((it) => it.flag == null && !it.bounces)) ||
@@ -3801,6 +3803,7 @@ export interface Out {
   /** The countries Soirely could not text when it went, and those Twilio then refused (sc-201616). */
   closed?: Closed | undefined;
   smsRefused?: Closed | undefined;
+  since?: Since | undefined;
   hour?: Hour | undefined;
   /** sc-134137: a Send or Schedule that failed after a Cancel closed its check; said under its own bubble, the box left as it is. */
   notSent?: NotSentOut | undefined;
@@ -4577,8 +4580,13 @@ export function inviteShut(draft: Draft, balance: number, groups: readonly Group
   );
 }
 
+/** Send by SMS refused: what closed while its preview was open is closed from here on. */
+function shutSince(out: Out): Out {
+  return out.since?.closes == null ? out : { ...out, since: { closed: out.since.closes } };
+}
+
 function cannotTextInbox(base: Inbox, state: CannotTextState): Inbox {
-  const { to, step, invite, ticks, sent, ...countries } = cannotTextSeedOf(state);
+  const { to, step, invite, ticks, sent, trying: _trying, ...countries } = cannotTextSeedOf(state);
   const draft: Draft = {
     ...(invite ? inviteDraftOf(to) : draftOf(to, step)),
     ...countries,
@@ -4591,7 +4599,16 @@ function cannotTextInbox(base: Inbox, state: CannotTextState): Inbox {
   return {
     ...base,
     pane: { kind: 'reached', of: 'cannotText', thread: draft.thread },
-    outs: [{ ...going(draft), stage: 'sent', left: 0, handedOff: true, smsRefused: sent.refused }],
+    outs: [
+      {
+        ...going(draft),
+        stage: 'sent',
+        left: 0,
+        handedOff: true,
+        smsRefused: sent.refused,
+        since: sent.since,
+      },
+    ],
   };
 }
 
@@ -6924,17 +6941,19 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       return { ...inbox, updates: { ...inbox.updates, [id]: next } };
     }
     case 'textSms': {
-      const phone = [
-        ...REASONS_UNREACHED,
-        ...PAGE_ONLY,
-        ...BEFORE_SENT.beforeSentEmailOnly.unreached,
-      ].find((one) => one.id === change.id)?.phone;
+      const on = change.thread ?? (inbox.pane.kind === 'reached' ? inbox.pane.thread : 'parking');
+      const recovery = recoveryOf(inbox, on, change.id);
+      const phone =
+        recovery?.phone ??
+        [...REASONS_UNREACHED, ...PAGE_ONLY, ...BEFORE_SENT.beforeSentEmailOnly.unreached].find(
+          (one) => one.id === change.id,
+        )?.phone;
 
       if (phone == null) return inbox;
+      if (recovery?.shut != null) return { ...inbox, outs: inbox.outs.map(shutSince) };
 
       const texted = textedOf(phone, inbox.balance);
       const { credits } = trySmsOf(phone, inbox.balance);
-      const on = change.thread ?? (inbox.pane.kind === 'reached' ? inbox.pane.thread : 'parking');
 
       return {
         ...inbox,
