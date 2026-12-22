@@ -214,7 +214,7 @@ export function EventScreen({
     exports: null,
     back: null,
     toSearch: false,
-    held: false,
+    held: null,
   });
   const guestsAdd = useRef<ViewInstance>(null);
   const guestsExport = useRef<ViewInstance>(null);

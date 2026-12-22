@@ -1,27 +1,48 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
-import { act, createContext, createElement, type ReactNode } from 'react';
+import type { Guest, OrganisationEvent } from '@soirely/api-client';
+import {
+  act,
+  createContext,
+  createElement,
+  Fragment,
+  type ReactElement,
+  type ReactNode,
+  useState,
+} from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { tokens } from '../theme/tokens.ts';
+import { EventGuests, type GuestsTop } from './EventGuests.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 
+type Style = Record<string, unknown>;
 interface Drawn {
   children?: ReactNode;
   testID?: string;
+  style?: unknown;
   accessibilityElementsHidden?: boolean;
   pointerEvents?: string;
   onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
 }
 
-let assistantOn = true;
-const layouts = new WeakMap<Element, NonNullable<Drawn['onLayout']>>();
+const { layouts, styles, shown, reads, none } = vi.hoisted(() => ({
+  layouts: new WeakMap<Element, NonNullable<Drawn['onLayout']>>(),
+  styles: new WeakMap<Element, unknown>(),
+  shown: { assistant: true, width: 1376, height: 1032 },
+  reads: { guests: vi.fn(), headcount: vi.fn() },
+  none: (...names: string[]) => Object.fromEntries(names.map((name) => [name, () => null])),
+}));
 
-vi.mock('react-native', () => ({
-  StyleSheet: { create: <T>(styles: T) => styles },
-  View: ({ children, testID, accessibilityElementsHidden, pointerEvents, onLayout }: Drawn) =>
+vi.mock('react-native', () => {
+  const View = ({
+    children,
+    testID,
+    style,
+    accessibilityElementsHidden,
+    pointerEvents,
+    onLayout,
+  }: Drawn) =>
     createElement(
       'div',
       {
@@ -29,26 +50,61 @@ vi.mock('react-native', () => ({
         'aria-hidden': accessibilityElementsHidden,
         'data-pointer': pointerEvents,
         ref: (node: Element | null) => {
-          if (node != null && onLayout != null) layouts.set(node, onLayout);
+          if (node == null) return;
+          styles.set(node, style);
+          if (onLayout != null) layouts.set(node, onLayout);
         },
       },
       children,
-    ),
-  useWindowDimensions: () => ({ width: 1376, height: 1032, fontScale: 1 }),
+    );
+
+  return {
+    Animated: { View },
+    AppState: { addEventListener: () => ({ remove: () => {} }) },
+    Pressable: View,
+    RefreshControl: () => createElement('i', { 'data-testid': 'refresh' }),
+    StyleSheet: { create: <T>(sheet: T) => sheet },
+    View,
+    useWindowDimensions: () => ({ width: shown.width, height: shown.height, fontScale: 1 }),
+  };
+});
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaFrame: () => ({ width: shown.width, height: shown.height }),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => {
+  const words = { t: (key: string) => key, i18n: { language: 'en' } };
+
+  return { useTranslation: () => words };
+});
+vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('expo-clipboard', () => ({ setStringAsync: () => {} }));
+vi.mock('../api.ts', () => ({
+  api: {
+    ...reads,
+    guestChanges: () => Promise.resolve({ rows: [], since: null }),
+    flaggedGuests: () => Promise.resolve([]),
+  },
+}));
+vi.mock('../followTopic.ts', () => ({ followReadingAgain: () => () => {} }));
+vi.mock('../signedIn.ts', () => {
+  const signedIn = { account: null, organisation: null };
+
+  return { useSignedIn: () => signedIn, rereadOrganisations: () => {} };
+});
+vi.mock('../i18n/index.ts', () => ({ dateLocale: () => 'en-GB' }));
 vi.mock('./BellButton.tsx', () => ({
   BellInPane: createContext(true),
   PaneBell: () => null,
   usePaneAssistant: () =>
-    assistantOn
+    shown.assistant
       ? {
           assistant: createElement('button', { 'data-testid': 'assistant.button' }),
           bell: createElement('i'),
         }
       : null,
 }));
-vi.mock('./Text.tsx', () => ({ TitleCap: createContext(null) }));
+vi.mock('./Text.tsx', () => ({ Text: () => null, TitleCap: createContext(null) }));
 vi.mock('./Title.tsx', () => ({
   BodyTitle: () => createElement('h1'),
   PageTitleDrawn: createContext(null),
@@ -72,38 +128,190 @@ vi.mock('./topTitle.ts', () => ({
   columnTitle: {},
   pageTitle: {},
 }));
+// React Native's iOS ScrollView: a refresh control is a child before the content, with no key on either (ScrollView.js, render).
+vi.mock('./Screen.tsx', () => ({
+  Screen: ({ children }: Drawn) => createElement('main', null, children),
+  ScrollColumn: ({
+    children,
+    refreshControl,
+  }: {
+    children: ReactNode;
+    refreshControl?: ReactElement;
+  }) => {
+    const content = createElement('section', null, children);
+
+    return refreshControl == null
+      ? createElement('div', null, content)
+      : createElement('div', null, refreshControl, content);
+  },
+}));
+vi.mock('./Summary.tsx', () => ({
+  COLUMN: {},
+  FailedBlock: () => createElement('p', { 'data-testid': 'guests.failed' }),
+}));
+vi.mock('./GuestsCard.tsx', () => none('GuestsCard'));
+vi.mock('./EventsSearch.tsx', () => ({
+  SearchField: () => createElement('input', { 'data-testid': 'guests.search' }),
+}));
+vi.mock('./AppFrame.tsx', () => none('FrameTop'));
+vi.mock('./Buttons.tsx', () => none('QuietButton'));
+vi.mock('./SettingsParts.tsx', () => none('Back'));
+vi.mock('./OfflineScrollHold.tsx', () => ({
+  BandTopControls: () => null,
+  OfflineBandMeasure: createContext(null),
+}));
+vi.mock('./useEdgeSwipeBack.ts', () => ({
+  useEdgeSwipeBack: () => ({ dragging: false, taking: false, shift: 0 }),
+}));
+vi.mock('./useSystemBack.ts', () => none('useSystemBack'));
+vi.mock('./GuestExport.tsx', () => none('ExportPanel', 'ExportSheet'));
+vi.mock('./Glyph.tsx', () => none('Glyph'));
+vi.mock('./GuestDetails.tsx', () => none('GuestDetails'));
+vi.mock('./GuestRecord.tsx', () => none('GuestRecord'));
+vi.mock('./GuestWhatsApp.tsx', () => none('AgreeWhatsApp'));
+vi.mock('./GuestForm.tsx', () => none('GuestForm'));
+vi.mock('./GuestsFromContacts.tsx', () => ({
+  ...none('ChoosePeople', 'GuestBatchReview', 'pickContacts'),
+  contactsPickable: false,
+}));
+vi.mock('./GuestNeeds.tsx', () => none('AllergyMark'));
+vi.mock('./GuestInvitation.tsx', () => none('MarkInvited'));
+vi.mock('./MakeLive.tsx', () => ({
+  DraftRow: () => null,
+  useMakeLive: () => ({ start: () => {}, sheet: null }),
+}));
+vi.mock('./screenReaderFocus.ts', () => none('moveScreenReaderFocus'));
+vi.mock('./ReadOut.tsx', () => ({ useReadOut: () => () => {} }));
+vi.mock('./PasteReply.tsx', () => ({
+  ...none('GroupHead', 'PasteButton', 'PasteNotice', 'PasteRow', 'WhoseReply'),
+  usePaste: () => ({ nothing: false, onText: () => {} }),
+  usePasteHeight: () => 44,
+}));
+vi.mock('./ReplyMark.tsx', () => none('MarkSlot'));
+vi.mock('./SummaryOverlays.tsx', () =>
+  none('AnchoredMenu', 'Ask', 'anchorUnder', 'useAnchorFollowsTurn'),
+);
+vi.mock('./SummaryRows.tsx', () => none('Row', 'RowList', 'TextAction'));
+vi.mock('./seating/GuestSeat.tsx', () => none('GuestSeat'));
+
+const guest = {
+  id: 'g1',
+  fullName: 'Ada Obi',
+  greetAs: null,
+  group: null,
+  email: null,
+  mobile: null,
+  reply: 'accepted',
+  repliedAt: null,
+  invitation: null,
+  companions: [],
+} as unknown as Guest;
+const counts = {
+  onList: 1,
+  accepted: 1,
+  maybe: 0,
+  awaitingReply: 0,
+  held: 0,
+  declined: 0,
+  notYetInvited: 0,
+  walkIns: 0,
+  invited: 1,
+  heldBy: { hostNoReply: 0, hostMaybe: 0, hostNotComing: 0 },
+};
+const event = {
+  id: 'e1',
+  name: 'Ada and Tobi',
+  timeZone: 'Africa/Lagos',
+  startsAt: '2027-02-01T12:00:00+01:00',
+  endsAt: null,
+  permissions: ['guests.read', 'guests.manage'],
+  roleOnEvent: null,
+} as unknown as OrganisationEvent;
+const NOW = new Date('2026-12-22T09:00:00Z');
+const nothing = () => {};
+const ref = { current: null };
+
+/** Guests as EventScreen draws it: what the list hands up is what its heading draws. */
+function Guests() {
+  const [top, setTop] = useState<GuestsTop | null>(null);
+
+  return createElement(EventGuests, {
+    event,
+    phase: null,
+    now: NOW,
+    heading: createElement(
+      Fragment,
+      null,
+      createElement(GuestsHeading, {
+        kind: shown.width > shown.height ? 'tabletLandscape' : 'tabletPortrait',
+        titleRef: ref,
+        refreshing: null,
+        exports:
+          top?.exports == null ? null : createElement('button', { 'data-testid': 'guests.export' }),
+        exportsWidest: null,
+        onAdd: top?.add ?? null,
+        held: top?.held ?? null,
+        addRef: null,
+      }),
+    ),
+    addRef: ref,
+    exportRef: ref,
+    onTop: setTop,
+    onOffline: nothing,
+    onEventChange: nothing,
+    onEventStale: nothing,
+    offerLink: () => Promise.resolve(),
+    tell: nothing,
+    withdrawAction: nothing,
+    onRemind: nothing,
+    onShown: nothing,
+  });
+}
 
 let container: HTMLElement;
 let root: Root;
+let answer: { arrives: (guests: Guest[]) => void; fails: () => void };
 
+const find = (testID: string) => container.querySelector(`[data-testid="${testID}"]`);
 const at = (testID: string) => {
-  const found = container.querySelector(`[data-testid="${testID}"]`);
+  const found = find(testID);
   if (found == null) throw new Error(`Expected ${testID}`);
   return found;
 };
+const styleOf = (element: Element | null): Style =>
+  Object.assign({}, ...[element == null ? null : styles.get(element)].flat(3).filter(Boolean));
+const roomOf = (testID: string) => at(testID).parentElement?.parentElement ?? null;
 const measure = (element: Element | null, width: number) => {
   const onLayout = element == null ? undefined : layouts.get(element);
   if (onLayout == null) throw new Error('Expected a measured element');
   act(() => onLayout({ nativeEvent: { layout: { width } } }));
 };
-const draw = (held: boolean) =>
-  act(() =>
-    root.render(
-      createElement(GuestsHeading, {
-        kind: 'tabletLandscape',
-        titleRef: { current: null },
-        refreshing: null,
-        exports: createElement('button', { 'data-testid': 'guests.export' }),
-        exportsWidest: null,
-        onAdd: () => {},
-        held,
-        addRef: null,
-      }),
-    ),
+const open = async () => {
+  reads.guests.mockReturnValue(
+    new Promise((resolve, reject) => {
+      answer = {
+        arrives: (guests) => resolve({ guests, groups: [] }),
+        fails: () => reject(new Error('no')),
+      };
+    }),
   );
+  reads.headcount.mockResolvedValue({ counts });
+  await act(async () => root.render(createElement(Guests)));
+};
+const measured = () => {
+  measure(at('measure.title'), 80);
+  measure(at('guests.titleRow'), 352);
+  measure(roomOf('guests.export'), 92);
+  measure(at('assistant.button').parentElement, 136);
+};
+const RESULTS = [
+  { result: 'a list of guests', ends: () => answer.arrives([guest]), says: 'guests.search' },
+  { result: 'an empty list', ends: () => answer.arrives([]), says: 'guests.empty' },
+  { result: 'a load error', ends: () => answer.fails(), says: 'guests.failed' },
+];
 
 beforeEach(() => {
-  assistantOn = true;
+  Object.assign(shown, { assistant: true, width: 1376, height: 1032 });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.createElement('div');
   root = createRoot(container);
@@ -113,48 +321,73 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Assistant in Guests’ column whatever the list turns out to be (sc-200735)', () => {
-  it('is the same button in the same row once the list arrives, so a press on it is kept', () => {
-    draw(true);
-    measure(at('measure.title'), 80);
-    measure(at('guests.titleRow'), 352);
-    measure(at('guests.export').parentElement, 92);
-    measure(at('assistant.button').parentElement, 136);
+describe('Assistant in Guests’ column on a tablet on its side (sc-200735)', () => {
+  it.each(RESULTS)(
+    'is the same button at the end of the same row once the read ends in $result, so a press on it is kept',
+    async ({ ends, says }) => {
+      await open();
+      measured();
+      const button = at('assistant.button');
+      const row = at('guests.actionsRow');
+      expect(row.contains(button)).toBe(true);
+      expect(row.lastElementChild).toBe(button.parentElement);
+      expect(styleOf(button.parentElement)).toMatchObject({ marginLeft: 'auto' });
 
-    const button = at('assistant.button');
-    const row = at('guests.actionsRow');
-    expect(row.contains(button)).toBe(true);
-    for (const held of ['guests.export', 'guests.add']) {
-      const room = at(held).parentElement;
-      expect(row.contains(room)).toBe(true);
-      expect(room?.getAttribute('aria-hidden')).toBe('true');
-      expect(room?.getAttribute('data-pointer')).toBe('none');
-    }
+      await act(async () => ends());
 
-    draw(false);
+      expect(at(says)).toBeTruthy();
+      expect(at('assistant.button')).toBe(button);
+      expect(at('guests.actionsRow')).toBe(row);
+      expect(row.lastElementChild).toBe(button.parentElement);
+      expect(styleOf(button.parentElement)).toMatchObject({ marginLeft: 'auto' });
+    },
+  );
 
-    expect(at('assistant.button')).toBe(button);
-    expect(at('guests.actionsRow')).toBe(row);
-    expect(at('guests.export').parentElement?.hasAttribute('aria-hidden')).toBe(false);
-    expect(at('guests.add').parentElement?.hasAttribute('data-pointer')).toBe(false);
-  });
+  it.each(['guests.export', 'guests.add'])(
+    'draws %s as a Sunk shape while loading, unseen where there is no list, and itself with one',
+    async (action) => {
+      const sunk = { backgroundColor: tokens.colorNeutralFill, borderRadius: tokens.radiusPill };
+      const held = () => {
+        expect(roomOf(action)?.getAttribute('aria-hidden')).toBe('true');
+        expect(roomOf(action)?.getAttribute('data-pointer')).toBe('none');
+        expect(styleOf(at(action).parentElement)).toMatchObject({ opacity: 0 });
+      };
+      for (const { ends, says } of RESULTS) {
+        await open();
+        measured();
+        held();
+        expect(styleOf(roomOf(action))).toMatchObject(sunk);
 
-  it('holds no room for Export and the + where there is no Assistant to keep still', () => {
-    assistantOn = false;
-    draw(true);
-    expect(container.querySelector('[data-testid="guests.export"]')).toBeNull();
-    expect(container.querySelector('[data-testid="guests.add"]')).toBeNull();
+        await act(async () => ends());
 
-    draw(false);
+        expect(styleOf(roomOf(action))).not.toHaveProperty('backgroundColor');
+        if (says === 'guests.search') {
+          expect(roomOf(action)?.hasAttribute('aria-hidden')).toBe(false);
+          expect(roomOf(action)?.hasAttribute('data-pointer')).toBe(false);
+          expect(styleOf(at(action).parentElement)).not.toHaveProperty('opacity');
+        } else held();
+
+        act(() => root.unmount());
+        root = createRoot(container);
+      }
+    },
+  );
+
+  it('keeps no unseen room where there is no Assistant to keep still', async () => {
+    shown.assistant = false;
+    await open();
     expect(at('guests.export')).toBeTruthy();
-    expect(at('guests.add')).toBeTruthy();
+
+    await act(async () => answer.arrives([]));
+
+    expect(find('guests.export')).toBeNull();
+    expect(find('guests.add')).toBeNull();
   });
 
-  it('stands in the list’s column, its room held, for a list still read, empty or failed, as the demo draws them', () => {
-    const guests = readFileSync(join('src', 'components', 'EventGuests.tsx'), 'utf8');
-
-    expect(guests).not.toMatch(/pageless/u);
-    expect(guests).toMatch(/const listShown = loaded && !empty;/u);
-    expect(guests).toMatch(/const held = !listShown && kind === 'tabletLandscape';/u);
+  it('holds nothing on a tablet upright', async () => {
+    Object.assign(shown, { width: 1032, height: 1376 });
+    await open();
+    expect(find('guests.export')).toBeNull();
+    expect(find('guests.add')).toBeNull();
   });
 });
