@@ -27,7 +27,9 @@ export function CancelNow({
       <div className="cn-body">
         <div id={wordsId} className="cn-words">
           <p className="cn-heading">{w.heading}</p>
-          <p>{dated ? w.dated(lastDayText(route, locale), zoneText(route, locale)) : w.undated}</p>
+          <p>
+            {dated ? w.dated(lastDayText(route, locale), zoneText(route.zone, copy)) : w.undated}
+          </p>
         </div>
         <Link className="link-button cn-link" to={legalPath('refund-policy', copy)}>
           {dated ? w.datedLink : w.undatedLink}

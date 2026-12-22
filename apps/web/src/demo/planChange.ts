@@ -1,5 +1,5 @@
 import { type BillingState, type Currency, WAIT_MS } from './billing.ts';
-import type { WindowKey } from './cancelNow.ts';
+import { type Purchase, type WindowKey, purchaseOf, readAt } from './cancelNow.ts';
 import type { AskPhase, Lookup, PlanAskKind, Talk } from './ComparePlans.tsx';
 import {
   AGENCY_METER,
@@ -14,14 +14,13 @@ import {
   type MoveClock,
   NEXT_MONTH,
   NEXT_YEAR,
-  NOW_MONTH_END,
-  NOW_YEAR_END,
   type PaidKey,
   PERIOD_END,
   type Period,
   type PlanKey,
   SOLO_METER,
   TODAY,
+  periodEndAfter,
   renewalAfter,
 } from './comparePlans.ts';
 import type { LegalLang } from './legal.ts';
@@ -184,8 +183,8 @@ export interface Start {
   late: boolean;
   /** Where a move's confirmation opens. */
   phase: AskPhase;
-  /** The plan was bought or renewed on 10 December 2026, so the immediate route may show (sc-201662). */
-  coolingOff: boolean;
+  /** The purchase that decides whether the immediate route shows (sc-201662). */
+  purchase: Purchase | null;
 }
 
 /** Whether the state starts on Enterprise, so Plan and billing reads sc-3934's Enterprise sample under it. */
@@ -195,7 +194,7 @@ export function startsOnEnterprise(state: PlanChangeState): boolean {
   return plan === 'enterprise';
 }
 
-function startOf(state: PlanChangeState, now: number): Start {
+function startOf(state: PlanChangeState, now: number, window: WindowKey = 'gb'): Start {
   const base: Start = {
     plan: 'free',
     paidAgo: null,
@@ -223,7 +222,7 @@ function startOf(state: PlanChangeState, now: number): Start {
     renewing: false,
     late: false,
     phase: 'ask',
-    coolingOff: false,
+    purchase: null,
   };
   const buyingSolo: Buying = { plan: 'solo', period: 'month' };
   const onSolo: Start = { ...base, plan: 'solo', meter: SOLO_METER };
@@ -257,11 +256,15 @@ function startOf(state: PlanChangeState, now: number): Start {
   };
   const freeEnterprise = toFree(onEnterprise, 'month');
   const freeEnterpriseYearly = toFree(onEnterprise, 'year');
-  const cooling = (on: Start, period: Period = 'month'): Start => ({
-    ...toFree(on, period),
-    renews: period === 'year' ? NOW_YEAR_END : NOW_MONTH_END,
-    coolingOff: true,
-  });
+  const cooling = (on: Start, period: Period = 'month'): Start => {
+    const purchase = purchaseOf(window, period);
+
+    return {
+      ...toFree(on, period),
+      renews: periodEndAfter(purchase.boughtAt, period, readAt(window)),
+      purchase,
+    };
+  };
   const closing: Start = { ...cooling(onAgency), renewing: true, late: true };
 
   switch (state) {
@@ -470,8 +473,13 @@ function startOf(state: PlanChangeState, now: number): Start {
 }
 
 /** What only the tab that opened a change shows, which a role that cannot open one never has. */
-export function startFor(state: PlanChangeState, manages: boolean, now: number): Start {
-  const start = startOf(state, now);
+export function startFor(
+  state: PlanChangeState,
+  manages: boolean,
+  now: number,
+  window?: WindowKey,
+): Start {
+  const start = startOf(state, now, window);
   if (manages) return start;
 
   return {

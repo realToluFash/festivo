@@ -603,7 +603,7 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
     ],
   },
   {
-    name: 'Cancelling now, within the cooling-off period, read on 18 Dec 2026 (sc-201662)',
+    name: 'Cancelling now, within the cooling-off period, read on 18 Dec 2026 unless it says so (sc-201662)',
     states: [
       at(
         'now_cancel_solo',
@@ -644,8 +644,43 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       ),
       at(
         'now_cancel_agency',
-        'Bought in France: no date, the Refund policy and Support',
+        'Bought in France, within 14 days: no date, the Refund policy and Support',
         `${BOUGHT_LATE}&window=eu`,
+      ),
+      at(
+        'now_cancel_agency',
+        'France, notice on time, day 14 a Saturday before Easter Monday: still there late on Tuesday 30 March 2027',
+        `${BOUGHT_LATE}&window=eu_holiday`,
+      ),
+      at(
+        'now_cancel_agency',
+        'The same, from Wednesday 31 March 2027: no immediate route',
+        `${BOUGHT_LATE}&window=eu_holiday_after`,
+      ),
+      at(
+        'now_cancel_agency',
+        'France, bought 1 March 2027, notice received 10 May: still there late on 24 May',
+        `${BOUGHT_LATE}&window=eu_late`,
+      ),
+      at(
+        'now_cancel_agency',
+        'The same, from 25 May 2027: no immediate route',
+        `${BOUGHT_LATE}&window=eu_late_after`,
+      ),
+      at(
+        'now_cancel_agency',
+        'France, bought 18 December 2025, notice missing or unverified: still there late on Monday 4 January 2027, the outside limit',
+        `${BOUGHT_LATE}&window=eu_limit`,
+      ),
+      at(
+        'now_cancel_agency',
+        'The same, from 5 January 2027: no immediate route',
+        `${BOUGHT_LATE}&window=eu_limit_after`,
+      ),
+      at(
+        'now_cancel_agency',
+        'The same day, a possible later date unverified: the route stays',
+        `${BOUGHT_LATE}&window=eu_unresolved`,
       ),
       at(
         'now_downgrade_agency',
@@ -679,6 +714,16 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         `${BOUGHT_LATE}&window=eu`,
       ),
       at('now_scheduled_solo', 'Moving to Solo: the route in Your plan', BOUGHT_LATE),
+      at(
+        'now_scheduled_solo',
+        'Moving to Solo, bought in France, the end not established: the route in Your plan, no date',
+        `${BOUGHT_LATE}&window=eu_unresolved`,
+      ),
+      at(
+        'now_scheduled_solo',
+        'Moving to Solo, bought in France, after the outside limit: no immediate route',
+        `${BOUGHT_LATE}&window=eu_limit_after`,
+      ),
       at(
         'now_scheduled',
         'Moving to Free, the window passed: no immediate route',
@@ -744,6 +789,11 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         'Cancel Agency? with a date, in French',
         `${BOUGHT_LATE}&lang=fr`,
       ),
+      at(
+        'now_cancel_agency',
+        'Bought in Nigeria, Lagos time, in French',
+        `${BOUGHT_LATE}&window=org&lang=fr`,
+      ),
       at('now_scheduled', 'Your plan, no date, in French', `${BOUGHT_LATE}&window=eu&lang=fr`),
       at(
         'now_cancel_late',
@@ -769,6 +819,11 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
         'now_cancel_agency_yearly',
         'Cancel Agency? with a date, in Portuguese, the rest of the page in English',
         `${BOUGHT_LATE}&lang=pt`,
+      ),
+      at(
+        'now_scheduled',
+        'Your plan, Lagos time, in Portuguese, the rest of the page in English',
+        `${BOUGHT_LATE}&window=org&lang=pt`,
       ),
       at(
         'now_scheduled',

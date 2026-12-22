@@ -239,9 +239,6 @@ export const MID_PERIOD = '2026-12-13';
 export const FREE_TODAY = '2026-12-18';
 export const FREE_MONTH_END = '2026-12-31';
 export const FREE_YEAR_END = '2027-12-19';
-/** sc-201662's fixtures: a month and a year from 10 December 2026. */
-export const NOW_MONTH_END = '2027-01-10';
-export const NOW_YEAR_END = '2027-12-10';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The provider's preview of a switch to yearly today, as a sample: the year, less what is left of the month. */
@@ -401,6 +398,14 @@ export function renewalAfter(iso: string, period: Period): string {
   else at.setUTCMonth(at.getUTCMonth() + 1);
 
   return at.toISOString().slice(0, 10);
+}
+
+/** The end of the billing period a moment falls in, counted from the purchase. */
+export function periodEndAfter(boughtAt: string, period: Period, at: string): string {
+  let end = boughtAt.slice(0, 10);
+  while (`${end}${boughtAt.slice(10)}` <= at) end = renewalAfter(end, period);
+
+  return end;
 }
 
 export function upgradeDue(plan: PlanTerms, currency: Currency): number {

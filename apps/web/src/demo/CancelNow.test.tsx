@@ -41,7 +41,7 @@ describe('Cancelling now, within the cooling-off period (sc-201662)', () => {
     await billing(`?state=${state}`);
     const ask = await asks(title);
     expect(within(ask).getByText(heading)).toBeDefined();
-    expect(within(ask).getByText(/24.*2026 \(Greenwich Mean Time\)/u)).toBeDefined();
+    expect(within(ask).getByText(/24.*2026 \(London time\)/u)).toBeDefined();
     const link = within(ask).getByRole('link', { name: datedLink });
     expect(link.getAttribute('href')).toBe('/demo/refund-policy');
     const keepButton = within(ask).getByRole('button', { name: keep });
@@ -57,7 +57,7 @@ describe('Cancelling now, within the cooling-off period (sc-201662)', () => {
     expect(router.state.location.pathname).toBe('/demo/refund-policy');
   });
 
-  it.each(['eu', 'unknown', 'notice'])(
+  it.each(['eu', 'eu_holiday', 'eu_late', 'eu_limit', 'eu_unresolved', 'unknown', 'notice'])(
     '%s: no date and no refund promised, in the dialog and then in Your plan',
     async (window) => {
       await billing(`?state=now_cancel_agency&window=${window}`);
@@ -70,13 +70,35 @@ describe('Cancelling now, within the cooling-off period (sc-201662)', () => {
     },
   );
 
-  it('shows nothing once the last day has passed, and the focus starts on Keep', async () => {
-    await billing('?state=now_cancel_agency&window=expired');
-    const ask = await asks('Cancel Agency?');
-    expect(within(ask).queryByText(heading)).toBeNull();
-    await waitFor(() =>
-      expect(document.activeElement).toBe(within(ask).getByRole('button', { name: 'Keep Agency' })),
-    );
+  it.each(['expired', 'eu_holiday_after', 'eu_late_after', 'eu_limit_after'])(
+    '%s: nothing once the last day has passed, and the focus starts on Keep',
+    async (window) => {
+      await billing(`?state=now_cancel_agency&window=${window}`);
+      const ask = await asks('Cancel Agency?');
+      expect(within(ask).queryByText(heading)).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(ask).getByRole('button', { name: 'Keep Agency' }),
+        ),
+      );
+    },
+  );
+
+  it.each([
+    ['eu_unresolved', true],
+    ['eu_limit_after', false],
+  ])(
+    '%s: a move to Solo keeps the route in Your plan only while it may be open',
+    async (window, open) => {
+      await billing(`?state=now_scheduled_solo&window=${window}`);
+      expect(within(yourPlan()).getByText(/^Moving to Solo/u)).toBeDefined();
+      expect(within(yourPlan()).queryByText(undated) != null).toBe(open);
+    },
+  );
+
+  it('dates the plan from its own purchase', async () => {
+    await billing('?state=now_scheduled&window=eu_late');
+    expect(within(yourPlan()).getByText(/^Moving to Free on .*\b2[89]\b.*2027/u)).toBeDefined();
   });
 
   it('gives way to Cancel plan… once Keep Agency ends the move', async () => {
@@ -143,7 +165,7 @@ describe('Cancelling now, within the cooling-off period (sc-201662)', () => {
     await billing('?state=now_cancel_agency&zone=Pacific/Auckland');
     const ask = await asks('Cancel Agency?');
     expect(within(ask).getByText(/stays on Agency until .*\b11\b.*2027/u)).toBeDefined();
-    expect(within(ask).getByText(/24.*2026 \(Greenwich Mean Time\)/u)).toBeDefined();
+    expect(within(ask).getByText(/24.*2026 \(London time\)/u)).toBeDefined();
   });
 
   it.each(['es', 'fr', 'pt'] as const)('%s: the settled words', async (lang) => {

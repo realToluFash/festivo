@@ -5,7 +5,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { Card, CardStep, Dialog, OnCard, Says, type Tell } from '../components/SettingsParts.tsx';
 import { BILLING_WORDS as W, WAIT_MS, longDate, money, slowIn, waitLook } from './billing.ts';
 import { HostedStandIn, WaitInset } from './BillingStandIns.tsx';
-import { NOW_WORDS, nowRoute, purchaseOf, readAt, sampleLine } from './cancelNow.ts';
+import { NOW_WORDS, nowRoute, readAt, sampleLine } from './cancelNow.ts';
 import { CancelNow } from './CancelNow.tsx';
 import { ComparePlans, PlanAsk, type PlanAskKind, PriceForAsk } from './ComparePlans.tsx';
 import {
@@ -49,7 +49,7 @@ export function PlanChange({
   const w = A_WORDS[lang];
   const cw = CREDITS_WORDS[lang];
   const pw = COMPARE_WORDS[lang];
-  const [start] = useState(() => startFor(from.state, manages, Date.now()));
+  const [start] = useState(() => startFor(from.state, manages, Date.now(), from.window));
   const [plan, setPlan] = useState(start.plan);
   const [planPaidAt, setPlanPaidAt] = useState(() =>
     start.paidAgo == null ? null : Date.now() - start.paidAgo,
@@ -82,9 +82,7 @@ export function PlanChange({
   const [shown, setShown] = useState(
     start.lookup == null ? (from.shown ?? start.browsed ?? country) : country,
   );
-  const [purchase] = useState(() =>
-    start.coolingOff ? purchaseOf(from.window, start.period, start.renews) : null,
-  );
+  const { purchase } = start;
   const [readsAt, setReadsAt] = useState(() =>
     start.renewing
       ? new Date(Date.parse(renewalInstant(start.renews, clock)) - READ_BEFORE_MS).toISOString()
