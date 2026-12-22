@@ -6,11 +6,25 @@ import {
   holdAfter,
   messageFootScrollTop,
   settleTo,
+  subjectTopAt,
   toHeadAt,
 } from './checkSettle.ts';
 
 const after = (...events: HoldEvent[]) => events.reduce(holdAfter, HOLD_STARTS);
 const dragged = after({ kind: 'drag', kept: true });
+
+describe('the landscape Subject below a notice (sc-199878)', () => {
+  it('opens at the composer edge as notices grow or disappear', () => {
+    expect(subjectTopAt(180, 248, 168)).toBe(260);
+    expect(subjectTopAt(180, 204, 168)).toBe(216);
+    expect(subjectTopAt(180, 168, 168)).toBe(180);
+  });
+
+  it('uses the foot edge while composer and foot layout events are arriving', () => {
+    expect(subjectTopAt(180, 0, null)).toBe(180);
+    expect(subjectTopAt(180, 120, 168)).toBe(180);
+  });
+});
 
 it('places the Message field above the keyboard, excluding the controls below it', () => {
   expect(messageFootScrollTop(430, 86, 69)).toBe(275);

@@ -199,6 +199,7 @@ import {
   messageFootScrollTop,
   type RefusedAt,
   settleTo,
+  subjectTopAt,
   toHeadAt,
 } from '../../kit/checkSettle.ts';
 import { hiddenAtFoot, phoneOnItsSide } from '../../kit/keyboard.ts';
@@ -4703,7 +4704,8 @@ function FollowUpScroll({
     content: 0,
     height: 0,
     footAt: 0,
-    composerAt: 0,
+    footHeight: 0,
+    composerHeight: null as number | null,
     checkAt: null as number | null,
     underMessage: null as number | null,
   });
@@ -4716,7 +4718,8 @@ function FollowUpScroll({
     if ((!sideways && !checkOnPage) || hold.current.dragged || pending.current != null) return;
     pending.current = afterMount(() => {
       pending.current = null;
-      const { content, height, footAt, composerAt, checkAt, underMessage } = view.current;
+      const { content, height, footAt, footHeight, composerHeight, checkAt, underMessage } =
+        view.current;
       const measured = checkAt != null && height > 0;
       if (checkOnPage && !measured) return;
       const to = settleTo({
@@ -4735,7 +4738,11 @@ function FollowUpScroll({
       else if (to === 'end') page.current?.scrollToEnd({ animated: false });
       else if (to === 'footTop')
         page.current?.scrollTo({
-          y: scrollTopAt({ top: footAt + composerAt, content, height }),
+          y: scrollTopAt({
+            top: sendBeside ? subjectTopAt(footAt, footHeight, composerHeight) : footAt,
+            content,
+            height,
+          }),
           animated: false,
         });
       else if (to === 'checkTop' && checkAt != null)
@@ -4754,12 +4761,9 @@ function FollowUpScroll({
               hold.current = HOLD_STARTS;
               settle();
             },
-            onComposerTop: (top: number) => {
-              view.current.composerAt = top;
-              settle();
-            },
-            onMessageFoot: (under: number) => {
-              view.current.underMessage = under;
+            onComposerLayout: (height: number, underMessage: number | null) => {
+              view.current.composerHeight = height;
+              view.current.underMessage = underMessage;
               settle();
             },
           }
@@ -4797,7 +4801,9 @@ function FollowUpScroll({
       <View
         style={footStyle}
         onLayout={(event) => {
-          view.current.footAt = event.nativeEvent.layout.y;
+          const { y, height } = event.nativeEvent.layout;
+          view.current.footAt = y;
+          view.current.footHeight = height;
           settle();
         }}
       >
@@ -5102,7 +5108,8 @@ function NewPage({
     height: 0,
     streamAt: 0,
     footAt: 0,
-    composerAt: 0,
+    footHeight: 0,
+    composerHeight: null as number | null,
     toAt: 0,
     lineFoot: 0,
     underMessage: null as number | null,
@@ -5135,7 +5142,8 @@ function NewPage({
   const refusedNow = useRef(refusedAt);
   const settleNow = useCallback(() => {
     const { content, height } = sideways ? pageView.current : view.current;
-    const { streamAt, footAt, composerAt, toAt, lineFoot, underMessage } = pageView.current;
+    const { streamAt, footAt, footHeight, composerHeight, toAt, lineFoot, underMessage } =
+      pageView.current;
     const checkAt =
       view.current.checkAt == null ? null : view.current.checkAt + (sideways ? streamAt : 0);
     const scroller = sideways ? page : stream;
@@ -5164,7 +5172,10 @@ function NewPage({
     else if (to === 'footTop')
       scroller.current?.scrollTo({
         y: scrollTopAt({
-          top: hold.current.refusedAt == null ? footAt + composerAt : footAt,
+          top:
+            sendBeside && hold.current.refusedAt == null
+              ? subjectTopAt(footAt, footHeight, composerHeight)
+              : footAt,
           content,
           height,
         }),
@@ -5255,8 +5266,9 @@ function NewPage({
               hold.current = holdAfter(hold.current, { kind: 'settleAfresh', refusedAt: null });
               settle();
             },
-            onMessageFoot: (under: number) => {
-              pageView.current.underMessage = under;
+            onComposerLayout: (height: number, underMessage: number | null) => {
+              pageView.current.composerHeight = height;
+              pageView.current.underMessage = underMessage;
               settle();
             },
           }
@@ -5460,7 +5472,9 @@ function NewPage({
       <View
         style={sendBeside && styles.phonePad}
         onLayout={(event) => {
-          pageView.current.footAt = event.nativeEvent.layout.y;
+          const { y, height } = event.nativeEvent.layout;
+          pageView.current.footAt = y;
+          pageView.current.footHeight = height;
           settle();
         }}
       >
@@ -5470,15 +5484,7 @@ function NewPage({
           </View>
         )}
         {draft.line != null && <RefusedLine words={draft.line} />}
-        <View
-          ref={composer}
-          collapsable={false}
-          onLayout={(event) => {
-            pageView.current.composerAt = event.nativeEvent.layout.y;
-            if (sendBeside) settle();
-            measureFoot();
-          }}
-        >
+        <View ref={composer} collapsable={false} onLayout={measureFoot}>
           <LandscapeComposer.Provider value={landscapeComposer}>
             <NewComposer
               written={written}

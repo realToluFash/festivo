@@ -54,8 +54,7 @@ const INK2 = tokens.colorInkSecondary;
 
 export const LandscapeComposer = createContext<{
   onFieldFocus: () => void;
-  onComposerTop?: (top: number) => void;
-  onMessageFoot: (under: number) => void;
+  onComposerLayout: (height: number, underMessage: number | null) => void;
 } | null>(null);
 
 export function ComposerSend({
@@ -273,16 +272,16 @@ export function NewComposer({
   const [room, setRoom] = useState<number | null>(null);
   const [needs, setNeeds] = useState<number | null>(null);
   const landscape = useContext(LandscapeComposer);
-  const fieldLayout = useRef({ top: 0, height: 0, messageBottom: 0 });
-  const reportMessageFoot = useCallback(() => {
+  const fieldLayout = useRef({ height: 0, messageBottom: 0 });
+  const reportComposerLayout = useCallback(() => {
     const { height, messageBottom } = fieldLayout.current;
-    if (height >= messageBottom && messageBottom > 0)
-      landscape?.onMessageFoot(height - messageBottom);
+    if (height > 0) {
+      const underMessage =
+        height >= messageBottom && messageBottom > 0 ? height - messageBottom : null;
+      landscape?.onComposerLayout(height, underMessage);
+    }
   }, [landscape]);
-  useLayoutEffect(() => {
-    landscape?.onComposerTop?.(fieldLayout.current.top);
-  }, [landscape]);
-  useLayoutEffect(reportMessageFoot, [reportMessageFoot]);
+  useLayoutEffect(reportComposerLayout, [reportComposerLayout]);
   // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
   const pageLineBeside = room == null || needs == null || needs <= room;
   const on = written.message.trim() !== '';
@@ -329,11 +328,8 @@ export function NewComposer({
     <View
       style={[styles.composer, focused != null && styles.composerOn, shrinks && styles.shrink]}
       onLayout={(event) => {
-        const { y, height } = event.nativeEvent.layout;
-        fieldLayout.current.top = y;
-        fieldLayout.current.height = height;
-        landscape?.onComposerTop?.(y);
-        reportMessageFoot();
+        fieldLayout.current.height = event.nativeEvent.layout.height;
+        reportComposerLayout();
       }}
     >
       <View style={styles.subjectRow}>
@@ -373,7 +369,7 @@ export function NewComposer({
         onLayout={(event) => {
           const { y, height } = event.nativeEvent.layout;
           fieldLayout.current.messageBottom = y + height;
-          reportMessageFoot();
+          reportComposerLayout();
         }}
         onBlur={() => setFocused((field) => (field === 'subject' ? field : null))}
         submitting={held}

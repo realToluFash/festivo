@@ -68,9 +68,12 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
 
   it('opens Subject below the notice and draft line, and still settles a new refusal at its line', () => {
     expect(compose).toMatch(
-      /ref=\{composer\}\s+collapsable=\{false\}\s+onLayout=\{\(event\) => \{\s+pageView\.current\.composerAt = event\.nativeEvent\.layout\.y;/u,
+      /pageView\.current\.footAt = y;\s+pageView\.current\.footHeight = height;/u,
     );
-    expect(page).toContain('top: hold.current.refusedAt == null ? footAt + composerAt : footAt');
+    expect(page).toMatch(
+      /sendBeside && hold\.current\.refusedAt == null\s+\? subjectTopAt\(footAt, footHeight, composerHeight\)\s+: footAt/u,
+    );
+    expect(page).toContain('pageView.current.composerHeight = height;');
   });
 
   it('counts each refusal beside To, so the same one twice moves the page up twice', () => {
@@ -106,12 +109,13 @@ describe('both follow-ups on a phone on its side with the keys up (sc-199878)', 
   });
 
   it('measures the composer below notices, including when the keyboard comes up', () => {
-    expect(composer).toContain('landscape?.onComposerTop?.(y);');
-    expect(composer).toContain('landscape?.onComposerTop?.(fieldLayout.current.top);');
-    expect(follow).toMatch(
-      /onComposerTop: \(top: number\) => \{\s+view\.current\.composerAt = top;\s+settle\(\);/u,
+    expect(composer).toContain('landscape?.onComposerLayout(height, underMessage);');
+    expect(composer).toContain('useLayoutEffect(reportComposerLayout, [reportComposerLayout]);');
+    expect(follow).toMatch(/view\.current\.footAt = y;\s+view\.current\.footHeight = height;/u);
+    expect(follow).toContain('view.current.composerHeight = height;');
+    expect(follow).toContain(
+      'top: sendBeside ? subjectTopAt(footAt, footHeight, composerHeight) : footAt',
     );
-    expect(follow).toContain('y: scrollTopAt({ top: footAt + composerAt, content, height })');
   });
 
   it('insets the pushed conversation page in landscape with or without the keyboard', () => {
