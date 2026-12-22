@@ -49,6 +49,7 @@ import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { BoxField, MomentBox, type Picking, PickerLayer, rememberOpener } from './MomentPick.tsx';
+import { PICKER_CHOICE } from './pickerChoice.ts';
 import { RadioMark } from './RadioMark.tsx';
 import { ZoneChoices } from './ZoneLists.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -248,11 +249,13 @@ export function Choices<Key extends string>({
   on,
   onPick,
   testID,
+  closesPicker = false,
 }: {
   items: readonly { key: Key; title: string }[];
   on: Key | null;
   onPick: (key: Key) => void;
   testID: string;
+  closesPicker?: boolean;
 }) {
   return (
     <View accessibilityRole="radiogroup">
@@ -267,6 +270,7 @@ export function Choices<Key extends string>({
               onPress={() => onPick(one.key)}
               accessibilityRole="radio"
               accessibilityState={{ checked: one.key === on }}
+              nativeID={closesPicker ? PICKER_CHOICE : undefined}
               testID={`${testID}.${one.key}`}
             />
           ),
@@ -1036,10 +1040,12 @@ export function TypeChoices({
   type,
   onPick,
   testID,
+  closesPicker = false,
 }: {
   type: EventType | null;
   onPick: (type: EventType) => void;
   testID: string;
+  closesPicker?: boolean;
 }) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState('');
@@ -1065,6 +1071,7 @@ export function TypeChoices({
         on={type}
         onPick={onPick}
         testID={testID}
+        closesPicker={closesPicker}
       />
     </>
   );
@@ -1075,11 +1082,13 @@ export function CurrencyView({
   choices,
   refused,
   onPick,
+  closesPicker = false,
 }: {
   code: string;
   choices: readonly { code: string; name: string }[];
   refused: boolean;
   onPick: (code: string) => void;
+  closesPicker?: boolean;
 }) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState('');
@@ -1109,6 +1118,7 @@ export function CurrencyView({
           on={code}
           onPick={onPick}
           testID="event.edit.currency"
+          closesPicker={closesPicker}
         />
       ) : (
         <View style={styles.none} testID="event.edit.currency.none">

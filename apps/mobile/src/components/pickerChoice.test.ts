@@ -107,8 +107,21 @@ describe('the rows a tap puts the keys away on (sc-199003)', () => {
     expect(zones).toContain('closesPicker = false');
     expect(read('./NewEvent.tsx')).toMatch(/<ZoneChoices\s+closesPicker\b/u);
     for (const path of ['./EventEdits.tsx', './EnquiryConsultations.tsx']) {
-      expect(read(path)).not.toContain('closesPicker');
+      expect(read(path)).not.toMatch(/<ZoneChoices[^>]*closesPicker/u);
     }
+  });
+
+  it('marks New event’s Type and Currency rows, and no list that stays open (sc-201479)', () => {
+    const edits = read('./EventEdits.tsx');
+    const choices = block(edits, 'Choices<Key extends string>');
+    expect(choices).toContain('closesPicker = false');
+    expect(choices).toContain('nativeID={closesPicker ? PICKER_CHOICE : undefined}');
+    for (const name of ['TypeChoices', 'CurrencyView']) {
+      expect(block(edits, name)).toContain('closesPicker = false');
+      expect(block(edits, name)).toContain('closesPicker={closesPicker}');
+      expect(read('./NewEvent.tsx')).toMatch(new RegExp(`<${name}\\s+closesPicker\\b`, 'u'));
+    }
+    expect(read('./EventPartEdits.tsx')).not.toContain('closesPicker');
   });
 
   it('marks Their role Done, which closes the picker after the role selection (qa3 #201458)', () => {
