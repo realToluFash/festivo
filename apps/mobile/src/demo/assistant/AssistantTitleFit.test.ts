@@ -15,7 +15,7 @@ describe('Assistant counts in the title row’s fit on an iPad on its side (sc-3
       /const ends = !bell\s*\?\s*0\s*:\s*pane == null\s*\?\s*tokens\.sizeHit\s*:\s*tokens\.sizeHit \+ tokens\.spaceSm \+ assistantWidth;/u,
     );
     expect(guests).toMatch(/bell: ends,/u);
-    expect(guests).toMatch(/onLayout=\{widthOf\(setAssistantWidth\)\}>\{pane\.assistant\}/u);
+    expect(guests).toMatch(/onLayout=\{widthOf\(setAssistantWidth\)\}\s*>\s*\{pane\.assistant\}/u);
   });
 
   it('adds Assistant to the bell’s end in Messages’ sum', () => {
