@@ -24,7 +24,7 @@ export function CancelNow({
   return (
     <div className="bl-inset cn" lang={copy}>
       <Glyph name="undo" size={18} weight={2.2} />
-      <div className="bl-inset-words">
+      <div className="cn-body">
         <div id={wordsId} className="cn-words">
           <p className="cn-heading">{w.heading}</p>
           <p>{dated ? w.dated(lastDayText(route, locale), zoneText(route, locale)) : w.undated}</p>
