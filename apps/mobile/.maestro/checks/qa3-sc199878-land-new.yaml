@@ -1,0 +1,81 @@
+# sc-199878 (qa3): on a phone on its side in EV, a New message with only its body typed, Send once with the keys up: the check opens with the keys down, its actions are reachable by dragging, and Change it raises the keys again. Shots named by TAG.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: See you all at 17:00
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+- takeScreenshot: ${TAG}-1-composer-keysup
+- tapOn:
+    id: messages.send
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.check.to
+    timeout: 15000
+- takeScreenshot: ${TAG}-2-sent-once
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.check\.(email|go)'
+    timeout: 8000
+- takeScreenshot: ${TAG}-3-check
+- repeat:
+    times: 6
+    while:
+      notVisible:
+        id: messages.check.change
+    commands:
+      - swipe:
+          start: 60%,75%
+          end: 60%,45%
+          duration: 600
+      - waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: ${TAG}-4-check-foot
+- tapOn:
+    id: messages.check.change
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(body|send)'
+    timeout: 10000
+- inputText: ' XYZ'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.(body|send)'
+- takeScreenshot: ${TAG}-5-typed

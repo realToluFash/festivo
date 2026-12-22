@@ -1,0 +1,50 @@
+# sc-199878 (qa3): in EV0, the sent message MID0 whose only guest has since been removed: the follow-up's Send is disabled and its audience hint shows; tapping where Send is opens no check. Shots named by TAG. ORIENT is PORTRAIT or LANDSCAPE_LEFT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV0}?area=messages&message=${MID0}
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(mini|body|send)'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${TAG}-0-sent
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - tapOn:
+          id: messages.mini
+      - waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.(mini|body|send)'
+- takeScreenshot: ${TAG}-1-opened
+- runFlow:
+    when:
+      visible:
+        id: messages.body
+    commands:
+      - tapOn:
+          id: messages.body
+      - inputText: See you
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: messages.body
+      - takeScreenshot: ${TAG}-2-typed
+- runFlow:
+    when:
+      visible:
+        id: messages.send
+    commands:
+      - assertVisible:
+          id: messages.send
+          enabled: false
+      - tapOn:
+          id: messages.send
+      - waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check.go
+- assertVisible:
+    id: 'messages\.(mini|body|send)'
+- takeScreenshot: ${TAG}-3-after-tap
