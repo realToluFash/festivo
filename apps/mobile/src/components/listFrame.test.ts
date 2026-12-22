@@ -3,7 +3,14 @@ import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { LIST_GAP, PANE_TITLE_ROW, SETTINGS_PAGE, titleFoot } from './listFrame.ts';
+import { SETTINGS_LIST_WIDTH, classifyLayout, listAndPageKind } from '../layout/classify.ts';
+import {
+  LIST_GAP,
+  PANE_TITLE_ROW,
+  SETTINGS_PAGE,
+  pageBackReplacesFrameTop,
+  titleFoot,
+} from './listFrame.ts';
 
 vi.mock('react', () => ({ useMemo: vi.fn() }));
 vi.mock('react-native', () => ({
@@ -35,6 +42,35 @@ describe("a Settings page's title", () => {
     expect(readFileSync(join('src', 'components', 'ListAndPage.tsx'), 'utf8')).toMatch(
       /<FrameTop\s+style=\{topStyle\}[^>]*\/>/,
     );
+  });
+});
+
+describe('the Back row on the Members detail (sc-201069)', () => {
+  it('replaces the frame top and leaves 16 to the card on an upright tablet', () => {
+    expect(pageBackReplacesFrameTop('tabletPortrait', true, false)).toBe(true);
+    expect(titleFoot({ gap: LIST_GAP }).marginBottom).toBe(16 - LIST_GAP);
+  });
+
+  it('keeps the frame top on a 1024 × 768 landscape tablet that shows one pane at a time', () => {
+    const window = { width: 1024, height: 768, fontScale: 1 };
+    const frame = classifyLayout(window);
+    const pane = listAndPageKind(window, 'settingsList', {
+      margins: 60,
+      list: SETTINGS_LIST_WIDTH,
+      between: 0,
+    });
+
+    expect(frame).toBe('tabletLandscape');
+    expect(pane).toBe('tabletPortrait');
+    expect(pageBackReplacesFrameTop(frame, true, false)).toBe(false);
+  });
+
+  it.each([
+    ['on a phone', 'phone', true, false],
+    ['on an upright tablet when the screen has not opted in', 'tabletPortrait', false, false],
+    ['when the frame already shows Back', 'tabletPortrait', true, true],
+  ] as const)('keeps the frame top %s', (_label, frame, optedIn, backInFrame) => {
+    expect(pageBackReplacesFrameTop(frame, optedIn, backInFrame)).toBe(false);
   });
 });
 
