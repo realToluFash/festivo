@@ -1,0 +1,28 @@
+# sc-200777: Country and Language for invitations with no match, in the batch's language, upright.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.details' }, timeout: 40000 }
+- runFlow:
+    file: sc200777-part.yaml
+    env:
+      {
+        ID: 'organisation.country',
+        ROWS: 'organisation.country.[A-Z]{2}',
+        SHOT: 'country',
+        WAY: 'upright',
+        MSG: '{{t:orgGeneral.noCountryMatch}}',
+      }
+- runFlow:
+    file: sc200777-part.yaml
+    env:
+      {
+        ID: 'organisation.language',
+        ROWS: 'organisation.language.(en|es|fr|pt).*',
+        SHOT: 'language',
+        WAY: 'upright',
+        MSG: '{{t:orgGeneral.noLanguageMatch}}',
+      }

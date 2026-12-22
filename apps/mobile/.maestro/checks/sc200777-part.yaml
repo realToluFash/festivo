@@ -1,0 +1,37 @@
+# sc-200777: one picker: zzqq, ' ZzQq ' and the 40-character search each show ${MSG} with the query trimmed, keys up and away.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible: { element: { id: '${ID}' }, timeout: 15000 }
+- tapOn: { id: '${ID}', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: { id: '${ID}.search' }, timeout: 15000 }
+- tapOn: { id: '${ID}.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- inputText: 'zzqq'
+- extendedWaitUntil: { visible: { text: '.*(“zzqq”|«zzqq»|« zzqq »)\.' }, timeout: 15000 }
+- assertVisible: { text: '${MSG}' }
+- assertNotVisible: { id: '${ROWS}' }
+- takeScreenshot: ${SHOT}-${WAY}-short-keysup
+- hideKeyboard
+- assertVisible: { text: '${MSG}' }
+- takeScreenshot: ${SHOT}-${WAY}-short-keysdown
+- tapOn: { id: '${ID}.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- eraseText: 8
+- inputText: ' ZzQq '
+- extendedWaitUntil: { visible: { text: '.*(“ZzQq”|«ZzQq»|« ZzQq »)\.' }, timeout: 15000 }
+- assertVisible: { text: '${MSG}' }
+- assertVisible: { id: '${ID}.search', text: ' ZzQq ' }
+- takeScreenshot: ${SHOT}-${WAY}-padded-keysup
+- hideKeyboard
+- assertVisible: { text: '${MSG}' }
+- takeScreenshot: ${SHOT}-${WAY}-padded-keysdown
+- tapOn: { id: '${ID}.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- eraseText: 10
+- inputText: 'zzqqzzqqzzqqzzqqzzqqzzqqzzqqzzqqzzqqzzqq'
+- extendedWaitUntil:
+    { visible: { text: '.*(“(zzqq){10}”|«(zzqq){10}»|« (zzqq){10} »)\.' }, timeout: 15000 }
+- assertVisible: { text: '${MSG}' }
+- takeScreenshot: ${SHOT}-${WAY}-long-keysup
+- hideKeyboard
+- assertVisible: { text: '${MSG}' }
+- takeScreenshot: ${SHOT}-${WAY}-long-keysdown
+- tapOn: { id: '${ID}.back', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: { id: 'organisation.details' }, timeout: 40000 }
