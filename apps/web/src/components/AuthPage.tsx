@@ -11,18 +11,20 @@ import { Brand } from './Brand.tsx';
 import { LanguageMenu } from './LanguageMenu.tsx';
 import { HaveAccount } from './Onboarding.tsx';
 
-/** Every signed-out page's frame; `bare` drops the card, as sign-in does, and `wide` widens its column to a page's, as Pricing's; `end` replaces the header's right end; `lang` is kept on the footer's Terms and Privacy while the page still shows it. */
+/** Every signed-out page's frame; `bare` drops the card, as sign-in does, and `wide` widens its column to a page's, as Pricing's; `end` replaces the header's right end; `lang` is kept on the footer's policy links while the page still shows it; `refund` adds Refund policy after Privacy, on Pricing and the policies, never on an account page (sc-201508). */
 export function AuthPage({
   bare = false,
   wide = false,
   end,
   lang,
+  refund = false,
   children,
 }: {
   bare?: boolean;
   wide?: boolean;
   end?: ReactNode;
   lang?: string | undefined;
+  refund?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -73,6 +75,11 @@ export function AuthPage({
           <Link className="link-button auth-footer-link" to={`/privacy${kept}`}>
             {t('legal.privacy')}
           </Link>
+          {refund && (
+            <Link className="link-button auth-footer-link" to={`/refund-policy${kept}`}>
+              {t('legal.refund')}
+            </Link>
+          )}
           <LanguageMenu
             current={currentLocale()}
             onChoose={(code) => void chooseLanguage(code, signedIn)}

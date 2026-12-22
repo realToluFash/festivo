@@ -92,6 +92,7 @@ export function Pricing() {
     <AuthPage
       bare
       wide
+      refund
       end={
         <Link className="button" to={withRegistrationSource('/sign-in', source)}>
           {t('public.signIn')}

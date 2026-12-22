@@ -168,3 +168,31 @@ describe('The guest-list front page (sc-166422)', () => {
     expect(main.getByRole('link', { name: 'Pricing' })).toBeTruthy();
   });
 });
+
+describe('The front page’s footer (sc-201508)', () => {
+  it('gives Contact with an address to copy, then the policies and Service status', () => {
+    open();
+
+    const footer = within(screen.getByRole('contentinfo'));
+    const contact = footer.getByRole('link', { name: 'Contact' });
+    const address = footer.getByText('support@soirely.com');
+    const links = within(
+      footer.getByRole('navigation', { name: 'Policies and service status' }),
+    ).getAllByRole('link');
+
+    expect(contact.getAttribute('href')).toBe('mailto:support@soirely.com');
+    expect(address.closest('a')).toBeNull();
+    expect(
+      links.map((link) => [
+        link.textContent,
+        link.getAttribute('href'),
+        link.getAttribute('target'),
+      ]),
+    ).toEqual([
+      ['Terms', '/terms', null],
+      ['Privacy', '/privacy', null],
+      ['Refund policy', '/refund-policy', null],
+      ['Service status', '/status', null],
+    ]);
+  });
+});

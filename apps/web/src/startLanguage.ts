@@ -15,7 +15,7 @@ export function startWords(language: LocaleCode): StartWords {
   return (CATALOGUES[language] ?? RESOURCES.en).startFailed;
 }
 
-/** The AC's order: `lang` in the address on /terms and /privacy, Soirely's own choice on this browser, the browser's, then English. */
+/** The AC's order: `lang` in the address on the policy pages, Soirely's own choice on this browser, the browser's, then English. */
 export function startLanguage({
   path,
   search,
@@ -27,7 +27,7 @@ export function startLanguage({
   chosen: string | null;
   browser: readonly string[];
 }): LocaleCode {
-  const legal = /^\/(terms|privacy)\/?$/.test(path);
+  const legal = /^\/(terms|privacy|refund-policy)\/?$/.test(path);
   const fromAddress = legal ? new URLSearchParams(search).get('lang') : null;
   const first = [fromAddress, chosen, ...browser].find(isSupported);
 
