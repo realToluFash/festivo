@@ -117,7 +117,9 @@ export function SummaryPage({
           reloading={reloading}
         />
       )}
-      <TitleCap.Provider value={cap}>{children}</TitleCap.Provider>
+      <TitleCap.Provider key="blocks" value={cap}>
+        <View style={styles.blocks}>{children}</View>
+      </TitleCap.Provider>
     </>
   ) : (
     <>
@@ -145,7 +147,7 @@ export function SummaryPage({
           reloading={reloading}
         />
       )}
-      <TitleCap.Provider value={cap}>
+      <TitleCap.Provider key="blocks" value={cap}>
         <View style={styles.blocks}>{children}</View>
       </TitleCap.Provider>
     </>
@@ -190,22 +192,27 @@ export function SummaryPage({
     </ScrollView>
   );
 
-  if (landscape)
+  if (!phone)
     return (
       <Landscape
         column={column ?? shell.listColumn}
         band={slot}
         bandOverlay={bandOverlay}
         columnInset={scrollInset.inset}
+        uprightTop={landscape ? undefined : <PortraitTop />}
       >
         {scroller}
-        {toast != null && <PageToast {...toast} bottom={tokens.spaceLg} />}
+        {toast != null && (
+          <PageToast
+            {...toast}
+            bottom={landscape ? tokens.spaceLg : Math.max(insets.bottom, tokens.spaceLg)}
+          />
+        )}
       </Landscape>
     );
 
   return (
     <View style={styles.page}>
-      {!phone && <PortraitTop />}
       {fixedTop && <View style={{ height: insets.top }} />}
       {anchored ? (
         <View style={styles.grow}>
@@ -218,19 +225,10 @@ export function SummaryPage({
           {scroller}
         </>
       )}
-      {phone && (
-        <>
-          <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
-          {bar > 0 && <TabBarFade />}
-          <SettingsTabBar bottom={foot} />
-        </>
-      )}
-      {toast != null && (
-        <PageToast
-          {...toast}
-          bottom={phone ? foot + bar + tokens.spaceLg : Math.max(insets.bottom, tokens.spaceLg)}
-        />
-      )}
+      <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
+      {bar > 0 && <TabBarFade />}
+      <SettingsTabBar bottom={foot} />
+      {toast != null && <PageToast {...toast} bottom={foot + bar + tokens.spaceLg} />}
     </View>
   );
 }
