@@ -30,7 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { blurNatively, putKeysDownThen, useKeysUp } from '../../components/keyboardWatch.ts';
-import { scrollTopAt } from '../../kit/checkSettle.ts';
+import { messageFootScrollTop, scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { sideInsets } from '../../components/bodyEdges.ts';
 import { phoneOnItsSide } from '../../kit/keyboard.ts';
@@ -61,6 +61,10 @@ import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { AnswerLinesInStream, MiniComposer, SendBeside } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
+import {
+  ComposerBesideSend,
+  pageBesideSend,
+} from '../../components/messages/ComposerBesideSend.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
@@ -1541,7 +1545,7 @@ function PhoneConversation({
       });
     else if (under != null && refusedAt == null)
       page.current?.scrollTo({
-        y: Math.max(0, content - tokens.spaceMd - under - height),
+        y: messageFootScrollTop(content, height, tokens.spaceMd + under),
         animated: false,
       });
     else page.current?.scrollToEnd({ animated: false });
@@ -1680,7 +1684,7 @@ function PhoneConversation({
       {!barScrolls && bar}
       <ScrollView
         ref={page}
-        style={[styles.fill, sendBeside && styles.pageBesideSend]}
+        style={[styles.fill, sendBeside && pageBesideSend]}
         contentContainerStyle={onePage ? styles.page : styles.pageHeld}
         scrollEnabled={onePage}
         // Upright, a drag on the stream would make this page, which never scrolls, the responder, and React Native
@@ -1758,7 +1762,7 @@ function PhoneConversation({
           </View>
         )}
       </ScrollView>
-      {sendBeside && <View style={styles.sendBeside}>{parts.send}</View>}
+      {sendBeside && <ComposerBesideSend>{parts.send}</ComposerBesideSend>}
     </KeysClear>
   );
 }
@@ -1892,14 +1896,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
   },
   toFoot: { justifyContent: 'flex-end' },
-  pageBesideSend: { marginRight: tokens.sizeHit + 14 },
-  // Drawn up over the page's foot, so it takes none of the height above the keys.
-  sendBeside: {
-    alignSelf: 'flex-end',
-    height: tokens.sizeHit + tokens.spaceMd,
-    marginTop: -(tokens.sizeHit + tokens.spaceMd),
-    marginRight: 14,
-  },
   page: { flexGrow: 1 },
   // React Native keeps the height the page had while it scrolled as its flex basis, so it must be free to shrink back.
   pageHeld: { flex: 1, flexShrink: 1 },

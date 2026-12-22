@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { HOLD_STARTS, type HoldEvent, holdAfter, settleTo, toHeadAt } from './checkSettle.ts';
+import {
+  HOLD_STARTS,
+  type HoldEvent,
+  holdAfter,
+  messageFootScrollTop,
+  settleTo,
+  toHeadAt,
+} from './checkSettle.ts';
 
 const after = (...events: HoldEvent[]) => events.reduce(holdAfter, HOLD_STARTS);
 const dragged = after({ kind: 'drag', kept: true });
+
+it('places the Message field above the keyboard, excluding the controls below it', () => {
+  expect(messageFootScrollTop(430, 86, 69)).toBe(275);
+  expect(messageFootScrollTop(120, 86, 69)).toBe(0);
+});
 
 describe('settleTo (sc-126757, sc-137714)', () => {
   it('keeps the end of the conversation in view while no check is held', () => {
