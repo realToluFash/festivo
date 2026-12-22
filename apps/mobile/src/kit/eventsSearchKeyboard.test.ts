@@ -15,11 +15,6 @@ describe('The bottom navigation while Search is typed in (sc-201410, sc-201460)'
     expect(barAwayForSearch('ios', true, true)).toBe(false);
     expect(barAwayForSearch('android', false, true)).toBe(false);
   });
-
-  it('uses the full screen for the portrait-only product interaction', () => {
-    expect(barAwayForSearch('android', true, true, { width: 360, height: 640 })).toBe(true);
-    expect(barAwayForSearch('android', true, true, { width: 640, height: 360 })).toBe(false);
-  });
 });
 
 describe('What brings Search back as it is typed in (sc-201460)', () => {

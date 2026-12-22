@@ -1,14 +1,7 @@
 import { keysOver, type Rect } from './keyboard.ts';
 
-export function barAwayForSearch(
-  os: string,
-  phone: boolean,
-  searchKeysUp: boolean,
-  screen?: { width: number; height: number },
-): boolean {
-  return (
-    searchKeysUp && os === 'android' && phone && (screen == null || screen.height > screen.width)
-  );
+export function barAwayForSearch(os: string, phone: boolean, searchKeysUp: boolean): boolean {
+  return searchKeysUp && os === 'android' && phone;
 }
 
 /** The query whose every change brings Search back to its place: on a phone on its side only (sc-201460). Upright the list stays where it was scrolled (sc-201410). `screen` is the whole screen, as the window can shrink above the keyboard and then be wider than it is tall. */

@@ -58,12 +58,14 @@ export function useSearchAtTop(
       box.current?.measureLayout(content, (_x, boxY) =>
         host.measureInWindow((_sx, y, _width, height) => {
           if (!live) return;
-          const screenHeight = Dimensions.get('screen').height;
+          const screen = Dimensions.get('screen');
           const before = listHeightBeforeKeyboard?.current;
           const fullHeight =
-            listHeightBeforeKeyboard == null || before?.screenHeight === screenHeight
-              ? before?.height
-              : screenHeight;
+            listHeightBeforeKeyboard != null && screen.height >= screen.width
+              ? before?.screenHeight === screen.height
+                ? before.height
+                : screen.height
+              : undefined;
           then(searchRest(boxY, LIST_GAP, { y, height }, keyboardTopNow(0), fullHeight));
         }),
       );
