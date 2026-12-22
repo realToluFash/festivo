@@ -100,6 +100,21 @@ export const BILLING_STATES = [
   'free_downgrade_enterprise_yearly',
   'free_scheduled_enterprise',
   'free_scheduled_enterprise_yearly',
+  'now_cancel_solo',
+  'now_cancel_solo_yearly',
+  'now_cancel_agency',
+  'now_cancel_agency_yearly',
+  'now_downgrade_solo',
+  'now_downgrade_solo_yearly',
+  'now_downgrade_agency',
+  'now_downgrade_agency_yearly',
+  'now_scheduled',
+  'now_scheduled_solo',
+  'now_cutoff',
+  'now_cutoff_yearly',
+  'now_cancel_closing',
+  'now_cancel_late',
+  'now_downgrade_late',
 ] as const;
 
 export type BillingState = (typeof BILLING_STATES)[number];
@@ -256,6 +271,9 @@ const at = (state: BillingState, name: string, more = ''): DemoLink => ({
 /** sc-191502's other two readers of the same instant: London, and a browser that gives no zone (UTC). */
 const LONDON = '&zone=Europe/London&renewal=11:15';
 const NO_ZONE = '&zone=none&renewal=11:15';
+
+/** sc-201662's sample bought at 23:30 UTC, whose period ends at the same time of day. */
+const BOUGHT_LATE = '&renewal=23:30';
 
 export const BILLING_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
@@ -582,6 +600,186 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       yourPlanLink('a-not-sold', 'Free where plans are not sold: no renewal date', AUCKLAND),
       at('on_solo_yearly', 'Solo, yearly, in this browser’s zone'),
       at('on_agency_yearly', 'Agency, yearly, in this browser’s zone'),
+    ],
+  },
+  {
+    name: 'Cancelling now, within the cooling-off period, read on 18 Dec 2026 (sc-201662)',
+    states: [
+      at(
+        'now_cancel_solo',
+        'Cancel Solo?, monthly, bought in the UK: to the end of 24 December, London’s date',
+        BOUGHT_LATE,
+      ),
+      at('now_cancel_solo_yearly', 'Cancel Solo?, yearly', BOUGHT_LATE),
+      at('now_cancel_agency', 'Cancel Agency?, monthly', BOUGHT_LATE),
+      at('now_cancel_agency_yearly', 'Cancel Agency?, yearly', BOUGHT_LATE),
+      at('now_downgrade_solo', 'Downgrade to Free? on Solo, monthly', BOUGHT_LATE),
+      at('now_downgrade_solo_yearly', 'Downgrade to Free? on Solo, yearly', BOUGHT_LATE),
+      at('now_downgrade_agency', 'Downgrade to Free? on Agency, monthly', BOUGHT_LATE),
+      at('now_downgrade_agency_yearly', 'Downgrade to Free? on Agency, yearly', BOUGHT_LATE),
+      at(
+        'now_cancel_agency',
+        'Bought in Nigeria at the same moment: to the end of 25 December, the organisation’s date',
+        `${BOUGHT_LATE}&window=org`,
+      ),
+      at(
+        'now_cancel_agency',
+        'Bought in the UK, read in Auckland: the same last day',
+        `${BOUGHT_LATE}&zone=Pacific/Auckland`,
+      ),
+      at(
+        'now_cancel_agency',
+        'Bought in the UK, 23:59 on 24 December in London',
+        `${BOUGHT_LATE}&window=gb_last_minute`,
+      ),
+      at(
+        'now_cancel_agency',
+        'Bought in the UK, midnight after it: no immediate route',
+        `${BOUGHT_LATE}&window=expired`,
+      ),
+      at(
+        'now_downgrade_agency',
+        'Downgrade to Free?, midnight after it: no immediate route',
+        `${BOUGHT_LATE}&window=expired`,
+      ),
+      at(
+        'now_cancel_agency',
+        'Bought in France: no date, the Refund policy and Support',
+        `${BOUGHT_LATE}&window=eu`,
+      ),
+      at(
+        'now_downgrade_agency',
+        'Downgrade to Free?, bought in France: no date',
+        `${BOUGHT_LATE}&window=eu`,
+      ),
+      at(
+        'now_cancel_agency',
+        'Purchase country not recorded: no date',
+        `${BOUGHT_LATE}&window=unknown`,
+      ),
+      at(
+        'now_cancel_agency_yearly',
+        'A UK yearly renewal: 14 days from the renewal',
+        `${BOUGHT_LATE}&window=renewal`,
+      ),
+      at(
+        'now_cancel_agency_yearly',
+        'A UK yearly renewal, its notice missing: no date',
+        `${BOUGHT_LATE}&window=notice`,
+      ),
+      at(
+        'now_cancel_agency',
+        'A UK monthly renewal: no immediate route',
+        `${BOUGHT_LATE}&window=renewal`,
+      ),
+      at('now_scheduled', 'Moving to Free: the route in Your plan, with a date', BOUGHT_LATE),
+      at(
+        'now_scheduled',
+        'Moving to Free, bought in France: the route in Your plan, no date',
+        `${BOUGHT_LATE}&window=eu`,
+      ),
+      at('now_scheduled_solo', 'Moving to Solo: the route in Your plan', BOUGHT_LATE),
+      at(
+        'now_scheduled',
+        'Moving to Free, the window passed: no immediate route',
+        `${BOUGHT_LATE}&window=expired`,
+      ),
+      at(
+        'now_cutoff',
+        'The renewal cutoff, monthly, the window passed: no immediate route',
+        BOUGHT_LATE,
+      ),
+      at(
+        'now_cutoff_yearly',
+        'The renewal cutoff, yearly, the window passed: no immediate route',
+        BOUGHT_LATE,
+      ),
+      at(
+        'now_cutoff',
+        'The renewal cutoff, monthly, a possible extension: no date',
+        `${BOUGHT_LATE}&window=notice`,
+      ),
+      at(
+        'now_cutoff_yearly',
+        'The renewal cutoff, yearly, a renewal notice missing: no date',
+        `${BOUGHT_LATE}&window=notice`,
+      ),
+      at(
+        'now_cancel_closing',
+        'Cancel Agency? opened before the cutoff: press Cancel plan to be refused',
+        `${BOUGHT_LATE}&window=notice`,
+      ),
+      at(
+        'now_cancel_late',
+        'Cancel Agency? too late, the window passed: no immediate route',
+        BOUGHT_LATE,
+      ),
+      at(
+        'now_downgrade_late',
+        'Downgrade to Free? too late, the window passed: no immediate route',
+        BOUGHT_LATE,
+      ),
+      at(
+        'now_cancel_late',
+        'Cancel Agency? too late, a possible extension: no date',
+        `${BOUGHT_LATE}&window=notice`,
+      ),
+      at(
+        'now_downgrade_late',
+        'Downgrade to Free? too late, a possible extension: no date',
+        `${BOUGHT_LATE}&window=notice`,
+      ),
+      at(
+        'now_cutoff',
+        'Only if sc-134204 confirms a longer window: the cutoff with a date',
+        `${BOUGHT_LATE}&window=confirmed`,
+      ),
+      at(
+        'now_cancel_late',
+        'Only if sc-134204 confirms a longer window: too late, with a date',
+        `${BOUGHT_LATE}&window=confirmed`,
+      ),
+      at(
+        'now_cancel_agency_yearly',
+        'Cancel Agency? with a date, in French',
+        `${BOUGHT_LATE}&lang=fr`,
+      ),
+      at('now_scheduled', 'Your plan, no date, in French', `${BOUGHT_LATE}&window=eu&lang=fr`),
+      at(
+        'now_cancel_late',
+        'Too late, a possible extension, in French',
+        `${BOUGHT_LATE}&window=notice&lang=fr`,
+      ),
+      at(
+        'now_cancel_agency_yearly',
+        'Cancel Agency? with a date, in Spanish, the rest of the page in English',
+        `${BOUGHT_LATE}&lang=es`,
+      ),
+      at(
+        'now_scheduled',
+        'Your plan, no date, in Spanish, the rest of the page in English',
+        `${BOUGHT_LATE}&window=eu&lang=es`,
+      ),
+      at(
+        'now_cancel_late',
+        'Too late, a possible extension, in Spanish, the rest of the page in English',
+        `${BOUGHT_LATE}&window=notice&lang=es`,
+      ),
+      at(
+        'now_cancel_agency_yearly',
+        'Cancel Agency? with a date, in Portuguese, the rest of the page in English',
+        `${BOUGHT_LATE}&lang=pt`,
+      ),
+      at(
+        'now_scheduled',
+        'Your plan, no date, in Portuguese, the rest of the page in English',
+        `${BOUGHT_LATE}&window=eu&lang=pt`,
+      ),
+      at(
+        'now_cancel_late',
+        'Too late, a possible extension, in Portuguese, the rest of the page in English',
+        `${BOUGHT_LATE}&window=notice&lang=pt`,
+      ),
     ],
   },
   {
