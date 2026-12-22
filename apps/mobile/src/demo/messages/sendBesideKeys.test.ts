@@ -118,7 +118,7 @@ describe('a phone on its side with the keys down keeps Send in reach (sc-199878,
     expect(phone).toMatch(
       /const sendOnPage =\s+!keysUp && parts\.send != null && phoneOnItsSide\(\{ phone: true, width, height \}\);/u,
     );
-    expect(phone).toContain('composerOnPage || whole || checkOnPage || sendOnPage;');
+    expect(phone).toContain('composerOnPage || whole || checkOnPage || sendOnPage || miniOnPage;');
     expect(phone).toMatch(/const headFixed =\s+!sendOnPage &&\s+headFixedOf\(/u);
   });
 
@@ -156,5 +156,27 @@ describe('a phone on its side with the keys down keeps Send in reach (sc-199878,
     expect(phone).toMatch(
       /const onSubjectFocus = useCallback\(\(\) => \{\s+pageView\.current\.atTo = false;/u,
     );
+  });
+});
+
+describe('a sent message on a phone on its side keeps Write a follow-up in reach (sc-199878, qa3 #201152)', () => {
+  it('scrolls the message, the stop notice and Write a follow-up as one page under the bar', () => {
+    expect(phone).toMatch(
+      /const miniOnPage =\s+!keysUp && parts\.mini === true && phoneOnItsSide\(\{ phone: true, width, height \}\);/u,
+    );
+    expect(phone).toMatch(/const barScrolls = whole \|\| sideways;/u);
+  });
+
+  it('settles again as Write a follow-up opens the composer, wherever the page was dragged', () => {
+    expect(phone).toContain('[onePage, composerOnPage, miniOnPage, refusals, settlePage]');
+  });
+
+  it('has the stop notice over Write a follow-up, on every kind of sent message', () => {
+    expect(conversation.match(/stopFoot\(\s+m,\s+<MiniComposer/gu)).toHaveLength(2);
+    expect(conversation.match(/^ {6}mini,$/gmu)).toHaveLength(3);
+    expect(startOf('messagesStoppedSent', false)).toMatchObject({
+      open: { kind: 'many', key: 'parking' },
+      soirelyStop: { seen: true },
+    });
   });
 });

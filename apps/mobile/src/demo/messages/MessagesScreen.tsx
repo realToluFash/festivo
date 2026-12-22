@@ -1221,7 +1221,10 @@ export function MessagesScreen({
         {m.forbidden ? (
           <Refusal said={notice} />
         ) : phonePage === false ? (
-          <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
+          <View style={styles.fill}>
+            {m.open == null && band}
+            <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
+          </View>
         ) : (
           phonePage
         )}
@@ -1520,7 +1523,10 @@ function PhoneConversation({
   // channels and the composer scroll as one page under the bar (sc-199878, dev2 #200936).
   const sendOnPage =
     !keysUp && parts.send != null && phoneOnItsSide({ phone: true, width, height });
-  const onePage = composerOnPage || whole || checkOnPage || sendOnPage;
+  // A sent message's Write a follow-up went under the screen's foot below the stop notice, so it scrolls the same way (qa3 #201152).
+  const miniOnPage =
+    !keysUp && parts.mini === true && phoneOnItsSide({ phone: true, width, height });
+  const onePage = composerOnPage || whole || checkOnPage || sendOnPage || miniOnPage;
   // A short phone on its side keeps under 90 above the keys, less than the bar and one row, so the bar scrolls with the
   // page and Send stands beside it, whole whichever field has the focus (sc-199878, dev2 #200590).
   const barScrolls = whole || sideways;
@@ -1640,7 +1646,7 @@ function PhoneConversation({
     });
     pageView.current.kept = false;
     settlePage();
-  }, [onePage, composerOnPage, refusals, settlePage]);
+  }, [onePage, composerOnPage, miniOnPage, refusals, settlePage]);
 
   // The page keeps its offset as it stops scrolling, so a check opened with the keys up on a phone on its side showed
   // its actions with its top off screen; the product puts the page back and opens the check at its top (sc-199878).

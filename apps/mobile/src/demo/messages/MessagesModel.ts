@@ -49,7 +49,7 @@ import {
   formatCount,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
-import { type Previewing, previewStart } from './PreviewModel.ts';
+import { OFFLINE_PREVIEW, type Previewing, previewStart } from './PreviewModel.ts';
 import { BRACED_BODY, DATED_BODY, PLAIN_BODY } from './PreviewSample.ts';
 import { type Refusal, TYPED_EDIT, refusalOf, reloaded, sayNobody } from './ScheduledSave.ts';
 import { EDGE } from './TokenText.ts';
@@ -713,8 +713,6 @@ export interface Messages {
   toUnloaded?: readonly Unloaded[];
   toAddresses?: boolean;
   soirelyStop?: SoirelyStop;
-  /** sc-199878: no connection, so no Send can load its check's numbers. */
-  numbersOffline?: boolean;
   /** Where Soirely's stop last refused a Send: the composer, a guest's answer box, Tell guests, or Who it reached's Resend or one person's send. */
   stopRefusedIn?: StopRefusedIn;
 }
@@ -1082,6 +1080,8 @@ function soirelyStopStart(state: SoirelyStopState, wide: boolean): Messages {
   switch (state) {
     case 'messagesStopped':
       return { ...startOf('write', wide), ...seen, kept };
+    case 'messagesStoppedSent':
+      return { ...BASE, ...seen, kept, open: { kind: 'many', key: 'parking' } };
     case 'messagesStoppedAtSend':
       return { ...startOf('write', wide), soirelyStop: STOP_UNSEEN };
     case 'messagesStoppedCaught':
@@ -1466,7 +1466,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
   if (state === 'numbersNotLoaded')
     return reduce(
-      { ...startOf('write', wide), changeRow: START_ROW, numbersOffline: true },
+      { ...startOf('write', wide), changeRow: START_ROW, preview: OFFLINE_PREVIEW },
       { type: 'send' },
     );
   const drafted = state == null ? undefined : DRAFTED[state];
@@ -2473,7 +2473,7 @@ function sendPressed(m: Messages, draft: Draft): Messages {
   if (toRefused != null) return { ...m, picking: false, draft: { ...draft, toRefused } };
   const over = overOf(draft);
   if (over.length > 0) return { ...m, draft: { ...rewritten(draft), step: 'write', over } };
-  if (m.numbersOffline === true)
+  if (m.preview?.offline?.back === false)
     return {
       ...m,
       picking: false,
