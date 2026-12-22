@@ -1,4 +1,4 @@
-# sc-200735 regression: on a signed-in landscape iPad at ROUTE, ask, type a draft, × closes, reopening keeps both, then the bell opens Notifications. Needs ROUTE, K, BELL (the bell's name).
+# sc-200735 regression: on a signed-in landscape iPad at ROUTE, ask, type a draft, × closes, reopening keeps both, then the bell opens Notifications. Needs ROUTE, K, BELL (the bell's name) and OPENS (words only the open panel shows, in the device's language: 'Mark all read' in the app and the Design demo).
 appId: host.exp.Exponent
 ---
 - stopApp
@@ -64,9 +64,13 @@ appId: host.exp.Exponent
 - takeScreenshot: ${K}-3-reopen
 - tapOn:
     id: assistant.close
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.close
+    timeout: 5000
+- assertNotVisible: ${OPENS}
 - tapOn: ${BELL}
 - extendedWaitUntil:
-    visible: 'zzzz-never'
-    timeout: 2000
-    optional: true
+    visible: ${OPENS}
+    timeout: 5000
 - takeScreenshot: ${K}-4-bell
