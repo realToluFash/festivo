@@ -17,6 +17,10 @@ const foot = messages.slice(
   messages.indexOf('function FootStream('),
   messages.indexOf('function NewPage('),
 );
+const followUpPage = messages.slice(
+  messages.indexOf('function FollowUpScroll('),
+  messages.indexOf('function FootStream('),
+);
 
 describe('An opened message on its own screen (sc-125896)', () => {
   it('leaves the frame’s header, list and tab bar as they were under it on a phone, as ux has it on #129742', () => {
@@ -133,58 +137,86 @@ describe('An opened message on its own screen (sc-125896)', () => {
     );
   });
 
-  it('defers the open follow-up check on Android phones, keys up or down', () => {
+  it('defers positioning a portrait follow-up check until its card is measured', () => {
     expect(opened).toContain('least={phone && !keysUp ? CHECK_FOOT : 0}');
-    expect(opened).toMatch(
-      /revealCheck=\{followToFolded && \(Platform\.OS === 'android' \|\| Platform\.OS === 'ios'\)\}/,
-    );
+    expect(opened).toContain('revealCheck={followToFolded && !checkOnPage}');
     expect(foot).toContain('const reveal = revealCheck || revealCountdown;');
     expect(foot).toContain('pendingScroll.current = afterMount(');
   });
 
-  it('scrolls To and the same follow-up composer together only while typing in phone landscape', () => {
-    const scroller = messages.slice(
-      messages.indexOf('function FollowUpScroll('),
-      messages.indexOf('function FootStream('),
-    );
+  it('scrolls To with the same follow-up composer while typing in phone landscape', () => {
     expect(opened).toContain(
       'lockedTo != null && !followToFolded && onItsSideTyping({ phone, ...frame, keysUp });',
     );
     expect(opened).toMatch(/detail=\{\s*followCheck != null \|\| scrollsWithComposer/u);
     expect(opened).toMatch(
-      /<FollowUpScroll[\s\S]*?sideways=\{scrollsWithComposer\}[\s\S]*?foot=\{foot\}/u,
+      /<FollowUpScroll[\s\S]*?sideways=\{composerOnPage\}[\s\S]*?foot=\{foot\}/u,
     );
     expect(opened).toContain('to={scrollsWithComposer ? lockedTo : null}');
-    expect(scroller).toMatch(/\{children\}\s*\{composer\}/u);
-    expect(scroller).toContain('scrollsChildToFocus={landscape && !sideways}');
-    expect(scroller).toContain('keyboardShouldPersistTaps="handled"');
-    expect(scroller).toContain('else page.current?.scrollToEnd({ animated: false });');
-    expect(foot).toContain('scrollEnabled={!sideways}');
-  });
-
-  it('keeps the conversation and composer in the same scroll view when the phone turns', () => {
-    const scroller = messages.slice(
-      messages.indexOf('function FollowUpScroll('),
-      messages.indexOf('function FootStream('),
+    expect(followUpPage).toMatch(/\{children\}\s*<\/FollowUpCheckLayout.Provider>\s*\{composer\}/u);
+    expect(followUpPage).toContain('scrollsChildToFocus={landscape && !sideways && !checking}');
+    expect(followUpPage).toContain('keyboardShouldPersistTaps="handled"');
+    expect(followUpPage).toContain(
+      "else if (to === 'end') page.current?.scrollToEnd({ animated: false });",
     );
-    expect(scroller.match(/\breturn\s*\(\s*</gu)).toHaveLength(1);
-    expect(scroller).toMatch(/return \(\s*<ScrollView[\s\S]*?\{children\}\s*\{composer\}/u);
   });
 
-  it('lets the Android portrait follow-up body give up height before Send is covered', () => {
+  it('lets the page own scrolling from the measured check top in landscape', () => {
+    expect(followUpPage.match(/\breturn\s*\(\s*</gu)).toHaveLength(1);
+    expect(opened).toContain('sideways={composerOnPage || checkOnPage}');
+    expect(followUpPage).toContain(
+      'contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.fill}',
+    );
+    expect(followUpPage).toContain('top: checkAt, content, height');
+    expect(followUpPage).toContain("holdAfter(hold.current, { kind: 'drag', kept: true })");
+    expect(followUpPage).toMatch(
+      /return \(\s*<ScrollView[\s\S]*?\{children\}[\s\S]*?\{composer\}/u,
+    );
+  });
+
+  it('keeps the Android portrait page enabled for TalkBack when the inner stream scrolls the check', () => {
+    expect(followUpPage).toContain(
+      "scrollEnabled={sideways || checkOnPage || Platform.OS === 'android'}",
+    );
+    expect(followUpPage).toContain('disableScrollViewPanResponder={!sideways && !checkOnPage}');
+  });
+
+  it('keeps the Android landscape check and the portrait composer conversation reachable by touch', () => {
+    expect(opened).toContain('sideways={composerOnPage || checkOnPage}');
+    expect(foot).toContain("scrollEnabled={!sideways || Platform.OS === 'android'}");
+    expect(foot).toContain('disableScrollViewPanResponder={sideways}');
+    expect(foot).toContain('nestedScrollEnabled={nested && !sideways}');
+  });
+
+  it('reveals a failed landscape confirmation and keeps the scroll offset while a press waits', () => {
     expect(opened).toContain(
-      "const footShrinks = phone && (!keysUp || (Platform.OS === 'android' && !phoneLandscape));",
+      "going={followCheck?.step.kind === 'check' ? followCheck.step.going : undefined}",
     );
+    expect(followUpPage).toMatch(
+      /if \(!checkOnPage \|\| going == null\) return;\s*const failed = going\.notSent != null;\s*hold\.current = holdAfter\(hold\.current, \{ kind: failed \? 'pressFailed' : 'pressAgain' \}\);\s*if \(failed\) settle\(\);/u,
+    );
+    expect(followUpPage).toMatch(
+      /settleTo\(\{\s*heldAtTop: checkOnPage,\s*hold: hold\.current,[\s\S]*?if \(to === 'end' && checkOnPage\)\s*page\.current\?\.scrollTo\(\{ y: Math\.max\(0, footAt - height\)/u,
+    );
+  });
+
+  it('keeps the landscape check scroll offset when a channel choice changes the draft', () => {
+    expect(followUpPage).toMatch(
+      /useLayoutEffect\(\(\) => \{\s*if \(!checkOnPage\) settle\(\);\s*\}, \[checkOnPage, settle, written\]\);/u,
+    );
+  });
+
+  it('lets the bounded phone foot give up room to the stream with the keyboard down', () => {
+    expect(opened).toContain('const footShrinks = phone && !keysUp;');
     expect(opened).toContain('shrinks={footShrinks}');
     expect(opened).toContain(
       'footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}',
     );
   });
 
-  it('wires the measured iPhone follow-up check to the shared settling rules', () => {
-    expect(opened).toContain("holdCheckAtTop={Platform.OS === 'ios'}");
+  it('wires the measured portrait follow-up check to the shared settling rules on both platforms', () => {
     expect(opened).toMatch(/<FollowUpCheckPosition>\s*<CheckCard\s+check=\{draft.step.check\}/);
-    expect(foot).toContain('value={holdCheck ? onCheckLayout : undefined}');
+    expect(foot).toContain('value={holdCheck ? onCheckLayout : outerCheck}');
     expect(foot).toContain('const to = settleTo({');
     expect(foot).toContain("kind: failed ? 'pressFailed' : 'pressAgain'");
     expect(opened).toContain("going={draft?.step.kind === 'check' ? draft.step.going : undefined}");

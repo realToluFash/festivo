@@ -18,6 +18,15 @@ describe('On a phone on its side the check opens at its top as Send puts the key
   });
 
   it('settles the held check from the same rule as its layout does', () => {
-    expect(holdTop).toContain('return { hold, onLayout, onContentSizeChange, settle };');
+    expect(holdTop).toContain(
+      'return { hold, onLayout, onContentSizeChange, settle, keep, resume };',
+    );
+  });
+
+  it('measures the landscape follow-up check on the page that receives the drag', () => {
+    expect(screen).toContain('const onePage = composerOnPage || whole || checkOnPage;');
+    expect(screen).toContain('value={checkOnPage ? heldPage.hold : held.hold}');
+    expect(screen).toContain('heldPage.keep();');
+    expect(holdTop).toContain('paused.current.on || kept.current');
   });
 });

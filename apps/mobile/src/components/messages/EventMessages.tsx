@@ -218,6 +218,7 @@ import { EventThumb } from '../EventThumb.tsx';
 import { focusChecked } from '../Field.tsx';
 import { KeysClear } from '../KeysClear.tsx';
 import {
+  blurNatively,
   keyboardTopNow,
   putKeysAway,
   putKeysDownThen,
@@ -1553,11 +1554,18 @@ export function EventMessages({
 
       return;
     }
-    putKeysAway();
+    const keyboardField =
+      Platform.OS === 'android' && phone && draft.follows != null && keysUp
+        ? subjectRef.current?.isFocused()
+          ? subjectRef.current
+          : bodyRef.current
+        : null;
+    if (keyboardField == null) putKeysAway();
     const { written } = draft;
     const first = firstOver(written);
 
     if (first != null) {
+      if (keyboardField != null) blurNatively(keyboardField);
       const still = overLimits(written.subject, written.message);
 
       refuseSend({
@@ -1579,10 +1587,25 @@ export function EventMessages({
     }));
     const asked = asks.ask();
 
-    answeredWithin(
-      api.guestMessageCheck(event.id, inputOf(written, draft.follows?.id ?? null)),
-      () => new NotReached(),
-    ).then(
+    const ask = () =>
+      answeredWithin(
+        api.guestMessageCheck(event.id, inputOf(written, draft.follows?.id ?? null)),
+        () => new NotReached(),
+      );
+    const answer =
+      keyboardField == null
+        ? ask()
+        : new Promise<Awaited<ReturnType<typeof ask>>>((resolve, reject) => {
+            putKeysDownThen(
+              () => {
+                if (asks.keeps(asked)) void ask().then(resolve, reject);
+                else reject(new NotReached());
+              },
+              SETTLED_MS,
+              keyboardField,
+            );
+          });
+    answer.then(
       (found) => {
         if (!asks.keeps(asked)) return;
         if (found.people === 0) nobody(written.to);
@@ -3850,8 +3873,8 @@ export function EventMessages({
     const followRefused: FieldWords = { ...draft?.refused };
 
     for (const field of draft?.over ?? []) followRefused[field] = limits[field];
-    // Shrink the body before the composer covers Send or the bottom of the check (sc-172033).
-    const footShrinks = phone && (!keysUp || (Platform.OS === 'android' && !phoneLandscape));
+    // With the keys down, the bounded foot must give up room to the stream (sc-172033).
+    const footShrinks = phone && !keysUp;
     const composerFoot =
       footing === 'none' ? null : footing === 'readOnly' ? (
         <OnlySendCard />
@@ -3925,6 +3948,10 @@ export function EventMessages({
     ) : null;
     const scrollsWithComposer =
       lockedTo != null && !followToFolded && onItsSideTyping({ phone, ...frame, keysUp });
+    const checkOnPage = followToFolded && phoneLandscape;
+    const composerOnPage =
+      scrollsWithComposer ||
+      (Platform.OS === 'android' && phone && keysUp && followingOpen && !followToFolded);
     const shownProgress =
       shown == null ? null : countingDown(shown) ? (
         <CountingOn
@@ -4090,11 +4117,10 @@ export function EventMessages({
         <FootStream
           phone={phone}
           least={phone && !keysUp ? CHECK_FOOT : 0}
-          sideways={scrollsWithComposer}
+          sideways={composerOnPage || checkOnPage}
           nested={Platform.OS === 'android' && phoneLandscape}
           to={scrollsWithComposer ? lockedTo : null}
-          revealCheck={followToFolded && (Platform.OS === 'android' || Platform.OS === 'ios')}
-          holdCheckAtTop={Platform.OS === 'ios'}
+          revealCheck={followToFolded && !checkOnPage}
           revealCountdown={
             Platform.OS === 'android' &&
             phone &&
@@ -4241,7 +4267,9 @@ export function EventMessages({
         <KeysClear style={styles.fill}>
           <FollowUpScroll
             landscape={open.kind === 'message' && phoneLandscape}
-            sideways={scrollsWithComposer}
+            sideways={composerOnPage}
+            checking={followToFolded}
+            going={followCheck?.step.kind === 'check' ? followCheck.step.going : undefined}
             subjectRef={subjectRef}
             written={draft?.written}
             foot={foot}
@@ -4618,6 +4646,8 @@ function FollowUpCheckPosition({ children }: { children: ReactNode }) {
 function FollowUpScroll({
   landscape,
   sideways,
+  checking,
+  going,
   subjectRef,
   written,
   foot,
@@ -4626,6 +4656,8 @@ function FollowUpScroll({
 }: {
   landscape: boolean;
   sideways: boolean;
+  checking: boolean;
+  going: Going | undefined;
   subjectRef: RefObject<TextInputInstance | null>;
   written: Written | undefined;
   foot: ReactNode;
@@ -4633,33 +4665,72 @@ function FollowUpScroll({
   children: ReactNode;
 }) {
   const page = useRef<ScrollViewInstance>(null);
-  const view = useRef({ content: 0, height: 0, footAt: 0, dragged: false });
+  const checkOnPage = landscape && checking;
+  const hold = useRef<Hold>(HOLD_STARTS);
+  const view = useRef({
+    content: 0,
+    height: 0,
+    footAt: 0,
+    checkAt: null as number | null,
+  });
   const pending = useRef<(() => void) | null>(null);
+  const cancelSettle = useCallback(() => {
+    pending.current?.();
+    pending.current = null;
+  }, []);
   const settle = useCallback(() => {
-    if (!sideways || view.current.dragged || pending.current != null) return;
+    if ((!sideways && !checkOnPage) || hold.current.dragged || pending.current != null) return;
     pending.current = afterMount(() => {
       pending.current = null;
-      const { content, height, footAt } = view.current;
-      if (subjectRef.current?.isFocused())
+      const { content, height, footAt, checkAt } = view.current;
+      const measured = checkAt != null && height > 0;
+      if (checkOnPage && !measured) return;
+      const to = settleTo({
+        heldAtTop: checkOnPage,
+        hold: hold.current,
+        measured,
+        sideways: sideways ? { footFirst: subjectRef.current?.isFocused() === true } : undefined,
+      });
+      if (to === 'end' && checkOnPage)
+        page.current?.scrollTo({ y: Math.max(0, footAt - height), animated: false });
+      else if (to === 'end') page.current?.scrollToEnd({ animated: false });
+      else if (to === 'footTop')
         page.current?.scrollTo({
           y: scrollTopAt({ top: footAt, content, height }),
           animated: false,
         });
-      else page.current?.scrollToEnd({ animated: false });
+      else if (to === 'checkTop' && checkAt != null)
+        page.current?.scrollTo({
+          y: scrollTopAt({ top: checkAt, content, height }),
+          animated: false,
+        });
     });
-  }, [sideways, subjectRef]);
+  }, [checkOnPage, sideways, subjectRef]);
+
+  const onCheckLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      view.current.checkAt = event.nativeEvent.layout.y;
+      settle();
+    },
+    [settle],
+  );
 
   useLayoutEffect(() => {
-    view.current.dragged = false;
-    if (sideways) settle();
-    else page.current?.scrollTo({ y: 0, animated: false });
-    return () => {
-      pending.current?.();
-      pending.current = null;
-    };
-  }, [sideways, settle]);
+    hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
+    if (!checkOnPage) view.current.checkAt = null;
+    if (!sideways && !checkOnPage) page.current?.scrollTo({ y: 0, animated: false });
+    return cancelSettle;
+  }, [cancelSettle, checkOnPage, sideways]);
 
-  useLayoutEffect(settle, [settle, written]);
+  useLayoutEffect(() => {
+    if (!checkOnPage) settle();
+  }, [checkOnPage, settle, written]);
+  useLayoutEffect(() => {
+    if (!checkOnPage || going == null) return;
+    const failed = going.notSent != null;
+    hold.current = holdAfter(hold.current, { kind: failed ? 'pressFailed' : 'pressAgain' });
+    if (failed) settle();
+  }, [checkOnPage, going, settle]);
 
   const composer =
     foot == null ? null : (
@@ -4677,15 +4748,14 @@ function FollowUpScroll({
     <ScrollView
       ref={page}
       style={styles.fill}
-      contentContainerStyle={sideways ? styles.wholePage : styles.fill}
-      scrollEnabled={sideways || Platform.OS === 'android'}
-      scrollsChildToFocus={landscape && !sideways}
-      disableScrollViewPanResponder={!sideways}
+      contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.fill}
+      scrollEnabled={sideways || checkOnPage || Platform.OS === 'android'}
+      scrollsChildToFocus={landscape && !sideways && !checking}
+      disableScrollViewPanResponder={!sideways && !checkOnPage}
       keyboardShouldPersistTaps="handled"
       onScrollBeginDrag={() => {
-        view.current.dragged = true;
-        pending.current?.();
-        pending.current = null;
+        hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
+        cancelSettle();
       }}
       onLayout={(event) => {
         view.current.height = event.nativeEvent.layout.height;
@@ -4696,7 +4766,9 @@ function FollowUpScroll({
         settle();
       }}
     >
-      {children}
+      <FollowUpCheckLayout.Provider value={checkOnPage ? onCheckLayout : undefined}>
+        {children}
+      </FollowUpCheckLayout.Provider>
       {composer}
     </ScrollView>
   );
@@ -4710,7 +4782,6 @@ function FootStream({
   nested,
   to,
   revealCheck,
-  holdCheckAtTop,
   revealCountdown,
   going,
   children,
@@ -4722,7 +4793,6 @@ function FootStream({
   nested: boolean;
   to: ReactNode;
   revealCheck: boolean;
-  holdCheckAtTop: boolean;
   revealCountdown: boolean;
   going: Going | undefined;
   children: ReactNode;
@@ -4737,11 +4807,15 @@ function FootStream({
   const hold = useRef<Hold>(HOLD_STARTS);
   const scrollToEnd = useCallback(() => stream.current?.scrollToEnd({ animated: false }), []);
   const scrollToStart = useCallback(() => stream.current?.scrollTo({ y: 0, animated: false }), []);
+  useLayoutEffect(() => {
+    if (sideways) scrollToStart();
+  }, [scrollToStart, sideways]);
   const cancelScroll = useCallback(() => {
     pendingScroll.current?.();
     pendingScroll.current = null;
   }, []);
-  const holdCheck = revealCheck && holdCheckAtTop;
+  const outerCheck = useContext(FollowUpCheckLayout);
+  const holdCheck = revealCheck;
   const revealAfterMount = useCallback(() => {
     if (hold.current.dragged || pendingScroll.current != null) return;
     // Android can dispatch scroll commands before the same frame's native mount items (sc-172033).
@@ -4796,8 +4870,10 @@ function FootStream({
     <ScrollView
       ref={stream}
       style={sideways ? styles.wholeStream : [styles.fill, { minHeight: least }]}
-      scrollEnabled={!sideways}
+      // Android drops TalkBack hover events inside a disabled scroll view (sc-199322).
+      scrollEnabled={!sideways || Platform.OS === 'android'}
       scrollsChildToFocus={!sideways}
+      disableScrollViewPanResponder={sideways}
       nestedScrollEnabled={nested && !sideways}
       contentContainerStyle={[styles.stream, phone ? styles.phoneStream : styles.paneStream]}
       keyboardShouldPersistTaps="handled"
@@ -4819,7 +4895,7 @@ function FootStream({
           : undefined
       }
     >
-      <FollowUpCheckLayout.Provider value={holdCheck ? onCheckLayout : undefined}>
+      <FollowUpCheckLayout.Provider value={holdCheck ? onCheckLayout : outerCheck}>
         {children}
       </FollowUpCheckLayout.Provider>
       {to}
