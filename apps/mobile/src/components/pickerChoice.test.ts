@@ -106,9 +106,10 @@ describe('the rows a tap puts the keys away on (sc-199003)', () => {
     expect(zones).toContain('nativeID={closesPicker ? PICKER_CHOICE : undefined}');
     expect(zones).toContain('closesPicker = false');
     expect(read('./NewEvent.tsx')).toMatch(/<ZoneChoices\s+closesPicker\b/u);
-    for (const path of ['./EventEdits.tsx', './EnquiryConsultations.tsx']) {
-      expect(read(path)).not.toMatch(/<ZoneChoices[^>]*closesPicker/u);
-    }
+    const edits = read('./EventEdits.tsx');
+    expect(edits).toContain('<ZoneChoices');
+    expect(edits).not.toMatch(/<ZoneChoices\b(?:(?!\/>)[\s\S])*closesPicker/u);
+    expect(read('./EnquiryConsultations.tsx')).not.toContain('closesPicker');
   });
 
   it('marks New event’s Type and Currency rows, and no list that stays open (sc-201479)', () => {
