@@ -201,6 +201,7 @@ export const routes = [
       { path: '/pricing', element: <Pricing /> },
       { path: '/terms', element: <Legal doc="terms" /> },
       { path: '/privacy', element: <Legal doc="privacy" /> },
+      { path: '/refund-policy', element: <Legal doc="refund" /> },
       { path: '/join/:token', element: <Join /> },
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },

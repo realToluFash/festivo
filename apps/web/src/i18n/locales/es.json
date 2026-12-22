@@ -605,6 +605,8 @@
     "follows": "Su idioma se mantiene en todos sus dispositivos."
   },
   "frontPage": {
+    "contact": "Contact",
+    "footerLinks": "Policies and service status",
     "headline": "Su lista de invitados, al día",
     "line": "Hasta el día del evento, los cambios se reflejan en su lista de invitados, en el plano de mesas, en la hoja de cocina y en el registro de llegada. Los invitados responden en su propia página y usted se ahorra volver a escribir sus respuestas.",
     "answersHeading": "Las respuestas le llegan directamente",
@@ -953,8 +955,10 @@
   "legal": {
     "terms": "Condiciones",
     "privacy": "Privacidad",
+    "refund": "Refund policy",
     "termsUnpublished": "Las Condiciones de Soirely aún no están publicadas.",
     "privacyUnpublished": "El aviso de privacidad de Soirely aún no está publicado.",
+    "refundUnpublished": "Soirely’s Refund policy is not published yet.",
     "footerLinks": "Información legal e idioma",
     "termsNewTab": "Condiciones, se abre en una pestaña nueva",
     "privacyNewTab": "Privacidad, se abre en una pestaña nueva"

@@ -7,9 +7,13 @@ import { setLanguage } from '../../i18n/index.ts';
 import { __setSessionState, restoreSession, type Session } from '../../session.ts';
 import { routes } from '../index.tsx';
 
-function open(path: string) {
-  return render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
+function openRouter(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+
+  return { router, ...render(<RouterProvider router={router} />) };
 }
+
+const open = (path: string) => openRouter(path);
 
 function footer(): HTMLElement {
   return screen.getByRole('contentinfo');
@@ -44,6 +48,31 @@ describe('Terms and Privacy before their documents are published (sc-150305)', (
       'PrivacySoirely’s Privacy notice is not published yet.',
     );
     await waitFor(() => expect(document.title).toBe('Privacy – Soirely'));
+  });
+
+  it('opens /refund-policy signed out with its own heading, line and tab title (sc-201508)', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    open('/refund-policy');
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Refund policy' });
+
+    expect(heading.closest('article')?.textContent).toBe(
+      'Refund policySoirely’s Refund policy is not published yet.',
+    );
+    await waitFor(() => expect(document.title).toBe('Refund policy – Soirely'));
+  });
+
+  it('stays on Refund policy when the reader changes the language', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    const { router } = openRouter('/refund-policy?lang=fr');
+    await waitFor(() => expect(i18next.resolvedLanguage).toBe('fr'));
+
+    fireEvent.click(within(footer()).getByRole('button', { name: /Français/u }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Español/u }));
+
+    await waitFor(() => expect(i18next.resolvedLanguage).toBe('es'));
+    expect(router.state.location.pathname).toBe('/refund-policy');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(i18next.t('legal.refund'));
   });
 
   it('stays on the page signed in, without "New to Soirely?" or Create an account', async () => {
@@ -132,6 +161,47 @@ describe('The signed-out footer (sc-150305)', () => {
 
     fireEvent.click(within(footer()).getByRole('link', { name: 'Privacy' }));
     await screen.findByRole('heading', { level: 1, name: 'Privacy' });
+  });
+});
+
+describe('The three policies in the footers (sc-201508)', () => {
+  const policies = () =>
+    within(footer())
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('target')]);
+
+  it.each(['/terms', '/privacy', '/refund-policy', '/pricing'])(
+    'reads Terms, Privacy, Refund policy on %s, each in the same tab',
+    (path) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+      __setSessionState({ status: 'signedOut', ended: false });
+      open(path);
+
+      expect(policies()).toEqual([
+        ['Terms', '/terms', null],
+        ['Privacy', '/privacy', null],
+        ['Refund policy', '/refund-policy', null],
+      ]);
+    },
+  );
+
+  it('keeps the lang in the address on Refund policy too', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    open('/terms?lang=fr');
+    await waitFor(() => expect(i18next.resolvedLanguage).toBe('fr'));
+
+    expect(policies().map(([, href]) => href)).toEqual([
+      '/terms?lang=fr',
+      '/privacy?lang=fr',
+      '/refund-policy?lang=fr',
+    ]);
+  });
+
+  it.each(['/sign-in', '/register', '/forgot-password'])('keeps two links on %s', (path) => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    open(path);
+
+    expect(policies().map(([name]) => name)).toEqual(['Terms', 'Privacy']);
   });
 });
 

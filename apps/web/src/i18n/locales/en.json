@@ -576,6 +576,8 @@
     "follows": "Your language follows you to every device."
   },
   "frontPage": {
+    "contact": "Contact",
+    "footerLinks": "Policies and service status",
     "headline": "The guest list that keeps up",
     "line": "Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don't retype their replies.",
     "answersHeading": "The answers come to you",
@@ -918,8 +920,10 @@
   "legal": {
     "terms": "Terms",
     "privacy": "Privacy",
+    "refund": "Refund policy",
     "termsUnpublished": "Soirely’s Terms are not published yet.",
     "privacyUnpublished": "Soirely’s Privacy notice is not published yet.",
+    "refundUnpublished": "Soirely’s Refund policy is not published yet.",
     "footerLinks": "Legal and language",
     "termsNewTab": "Terms, opens in a new tab",
     "privacyNewTab": "Privacy, opens in a new tab"
