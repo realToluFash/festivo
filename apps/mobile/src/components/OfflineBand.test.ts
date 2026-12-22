@@ -21,6 +21,7 @@ import { useOfflineBand } from './OfflineBand.tsx';
 import {
   OfflineBandMeasure,
   useBandHold,
+  useOfflinePageAnchor,
   useOfflineRowsAnchor,
   useOfflineScrollInset,
 } from './OfflineScrollHold.tsx';
@@ -375,6 +376,51 @@ it.each([
     }
   },
 );
+
+it('holds an Android Settings pane at the top and leaves room to scroll by the band', async () => {
+  const previousOS = Platform.OS;
+  Platform.OS = 'android';
+  nativeRecovery.available = true;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.createElement('div'));
+  const capture = vi.fn<(anchor: ReturnType<typeof useOfflinePageAnchor>) => void>();
+
+  function Pane({ inset }: { inset: number }) {
+    const scroll = useRef<ScrollViewInstance>(null);
+    const anchor = useOfflinePageAnchor(inset, scroll, true);
+    useEffect(() => capture(anchor), [anchor]);
+    return null;
+  }
+
+  const anchor = () => capture.mock.lastCall![0];
+  const render = (inset: number) => act(() => root.render(createElement(Pane, { inset })));
+
+  try {
+    await render(0);
+    await act(() =>
+      anchor().onViewport({
+        nativeEvent: { layout: { x: 0, y: 0, width: 402, height: 600 } },
+      } as Parameters<ReturnType<typeof anchor>['onViewport']>[0]),
+    );
+    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    expect(anchor().minHeight).toBe(600);
+
+    await render(83);
+    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    expect(anchor().minHeight).toBe(683);
+
+    await act(() => anchor().topControls.setControlsEnd(80));
+    expect(anchor().maintainVisibleContentPosition).toBeUndefined();
+
+    await render(0);
+    expect(anchor().minHeight).toBe(600);
+  } finally {
+    await act(() => root.unmount());
+    nativeRecovery.available = false;
+    Platform.OS = previousOS;
+    vi.unstubAllGlobals();
+  }
+});
 
 it.each([undefined, 80])('uses native Android anchoring (%s)', async (controlsEnd) => {
   const previousOS = Platform.OS;

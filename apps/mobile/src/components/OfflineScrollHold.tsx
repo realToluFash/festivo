@@ -79,7 +79,11 @@ const OFFLINE_ROWS_ANCHOR = { minIndexForVisible: 1 };
 
 type ScrollLayout = { offset: number; viewport: number };
 
-export function useOfflineRowsAnchor(inset: number, controlsEnd?: number | null) {
+export function useOfflineRowsAnchor(
+  inset: number,
+  controlsEnd?: number | null,
+  holdAtTop = false,
+) {
   const [scrolled, setScrolled] = useState(false);
   const [height, setHeight] = useState(0);
   const [heightAtEnd, setHeightAtEnd] = useState<number>();
@@ -97,6 +101,7 @@ export function useOfflineRowsAnchor(inset: number, controlsEnd?: number | null)
   const nativeRecovery = OfflineRowsRecoveryView != null;
   const measureRecovery = android && !nativeRecovery;
   const halfPixel = 0.5 / PixelRatio.get();
+  const holdsRows = scrolled || (holdAtTop && controlsEnd == null);
 
   if (previousInset !== inset) {
     setPreviousInset(inset);
@@ -106,7 +111,7 @@ export function useOfflineRowsAnchor(inset: number, controlsEnd?: number | null)
       heightAtEnd != null &&
       Math.abs(heightAtEnd - height) <= halfPixel;
     setRecovery(
-      !nativeRecovery && scrolled && previousInset > inset
+      !nativeRecovery && holdsRows && previousInset > inset
         ? { height, rowsTop, clampAtEnd }
         : undefined,
     );
@@ -139,7 +144,7 @@ export function useOfflineRowsAnchor(inset: number, controlsEnd?: number | null)
   return {
     // At the end Android's layout clamp already moves by the full height removed above the rows.
     maintainVisibleContentPosition:
-      scrolled && !recovery?.clampAtEnd ? OFFLINE_ROWS_ANCHOR : undefined,
+      holdsRows && !recovery?.clampAtEnd ? OFFLINE_ROWS_ANCHOR : undefined,
     minHeight: recovery?.clampAtEnd ? undefined : recovery?.height,
     onScrollBeginDrag: () => setRecovery(undefined),
     onContentSizeChange: (_width: number, nextHeight: number) => {
@@ -199,12 +204,21 @@ export function OfflineAnchoredRows({
 export function useOfflinePageAnchor(
   inset: number | undefined,
   scroll: RefObject<ScrollViewInstance | null>,
+  holdAtTop = false,
 ) {
   const [controlsEnd, setControlsEnd] = useState<number | null>(null);
-  const anchor = useOfflineRowsAnchor(inset ?? 0, controlsEnd);
+  const [viewport, setViewport] = useState<number>();
+  const anchor = useOfflineRowsAnchor(inset ?? 0, controlsEnd, holdAtTop);
   const topControls = useMemo(() => ({ scroll, setControlsEnd, inset }), [inset, scroll]);
+  const floor = holdAtTop && inset != null ? viewportFloor(viewport, inset) : undefined;
+  const minHeight = floor == null ? anchor.minHeight : Math.max(floor, anchor.minHeight ?? 0);
 
-  return { ...anchor, topControls };
+  return {
+    ...anchor,
+    minHeight,
+    topControls,
+    onViewport: ({ nativeEvent }: LayoutChangeEvent) => setViewport(nativeEvent.layout.height),
+  };
 }
 
 export function OfflineAnchoredPage({

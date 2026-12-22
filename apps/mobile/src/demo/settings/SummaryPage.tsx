@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Back } from '../../components/SettingsParts.tsx';
 import { anchorsUnderBand } from '../../components/heldOffset.ts';
-import { useShell } from '../../components/settingsShell.ts';
+import { kindOf, useShell } from '../../components/settingsShell.ts';
 import { PageToast, type PageToastProps } from '../../components/Summary.tsx';
 import { TitleCap } from '../../components/Text.tsx';
 import { Title, useTitleCap } from '../../components/Title.tsx';
@@ -72,17 +72,19 @@ export function SummaryPage({
   const landscape = shell.layout === 'landscape';
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const banded = band != null || reach?.band != null;
-  const anchored = reaching && anchorsUnderBand(Platform.OS, shell.layout, anchorsBand);
+  const anchored = reaching && anchorsUnderBand(Platform.OS, kindOf(shell.layout), anchorsBand);
   const fixedTop = phone && (anchored || banded);
   const hold = useBandHold(scroll, false, banded);
   const scrollInset = useOfflineScrollInset(anchored && banded);
-  const anchor = useOfflinePageAnchor(anchored ? scrollInset.inset : undefined, scroll);
-  const slot =
-    reaching && !anchored ? (
-      <BandSlot onLayout={hold.onBand}>{band ?? <ReachBand />}</BandSlot>
-    ) : (
-      band
-    );
+  const anchor = useOfflinePageAnchor(anchored ? scrollInset.inset : undefined, scroll, landscape);
+  const slot = anchored ? null : reaching ? (
+    <BandSlot onLayout={hold.onBand}>{band ?? <ReachBand />}</BandSlot>
+  ) : (
+    band
+  );
+  const bandOverlay = anchored && (
+    <OfflineBandOverlay {...scrollInset}>{band ?? <ReachBand />}</OfflineBandOverlay>
+  );
   const topControls = anchored ? anchor.topControls : reaching ? hold.topControls : null;
   const contentStyle = landscape
     ? styles.pane
@@ -134,7 +136,15 @@ export function SummaryPage({
       maintainVisibleContentPosition={anchored ? anchor.maintainVisibleContentPosition : undefined}
       onContentSizeChange={anchored ? anchor.onContentSizeChange : undefined}
       onScrollBeginDrag={anchored ? anchor.onScrollBeginDrag : undefined}
-      onLayout={reaching && !anchored ? hold.onViewport : undefined}
+      onLayout={
+        anchored
+          ? landscape
+            ? anchor.onViewport
+            : undefined
+          : reaching
+            ? hold.onViewport
+            : undefined
+      }
       onScroll={(event) => {
         if (anchored) anchor.onScroll(event);
         else hold.onScroll(event);
@@ -162,7 +172,12 @@ export function SummaryPage({
 
   if (landscape)
     return (
-      <Landscape column={column ?? shell.listColumn} band={slot}>
+      <Landscape
+        column={column ?? shell.listColumn}
+        band={slot}
+        bandOverlay={bandOverlay}
+        columnInset={scrollInset.inset}
+      >
         {scroller}
         {toast != null && <PageToast {...toast} bottom={tokens.spaceLg} />}
       </Landscape>
@@ -175,7 +190,7 @@ export function SummaryPage({
       {anchored ? (
         <View style={styles.grow}>
           {scroller}
-          <OfflineBandOverlay {...scrollInset}>{band ?? <ReachBand />}</OfflineBandOverlay>
+          {bandOverlay}
         </View>
       ) : (
         <>

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { anchorsUnderBand, endKept, heldAcross, heldOffset, viewportFloor } from './heldOffset.ts';
 
-it('anchors only opted-in Android phone pages under the Offline band (sc-188919)', () => {
-  expect(anchorsUnderBand('android', 'phone', true)).toBe(true);
-  expect(anchorsUnderBand('android', 'phone', false)).toBe(false);
-  expect(anchorsUnderBand('ios', 'phone', true)).toBe(false);
-  for (const layout of ['portrait', 'landscape', 'tabletPortrait', 'tabletLandscape']) {
-    expect(anchorsUnderBand('android', layout, true)).toBe(false);
+it('anchors opted-in Android phone and landscape tablet pages under the Offline band (sc-188919)', () => {
+  for (const layout of ['phone', 'tabletLandscape'] as const) {
+    expect(anchorsUnderBand('android', layout, true)).toBe(true);
+    expect(anchorsUnderBand('android', layout, false)).toBe(false);
+    expect(anchorsUnderBand('ios', layout, true)).toBe(false);
   }
+  expect(anchorsUnderBand('android', 'tabletPortrait', true)).toBe(false);
 });
 
 describe('scroll room for a page shorter than its viewport', () => {

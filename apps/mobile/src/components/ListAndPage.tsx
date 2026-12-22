@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
+import { type ReactElement, type ReactNode, useContext } from 'react';
 import {
   Animated,
   type RefreshControlProps,
@@ -24,7 +24,7 @@ import { LIST_EDGES, SETTINGS_COLUMN, titleFoot } from './listFrame.ts';
 import { COLUMN } from './Summary.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { QuietButton } from './Buttons.tsx';
-import { BandTopControls } from './OfflineScrollHold.tsx';
+import { BandTopControls, OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { type ColumnRows, Screen, ScrollColumn } from './Screen.tsx';
 import { Back } from './SettingsParts.tsx';
 import { useEdgeSwipeBack } from './useEdgeSwipeBack.ts';
@@ -151,6 +151,8 @@ export function ListAndPage<Item = never>({
   const pageColumn = kind === 'phone' ? (spacing.phonePage ?? column) : column;
   const topStyle = spacing.settingsTitle ? titleFoot(column) : undefined;
   const holdsPage = holdOfflineScroll === 'page' && page != null;
+  const band = useContext(OfflineBandMeasure);
+  const listInset = split && holdsPage ? (band?.inset ?? 0) : 0;
   const PageBackRow = holdsPage ? BandTopControls : View;
   const columnRows = listRows === undefined ? { offlineAnchoredRows } : { rows: listRows };
 
@@ -173,6 +175,7 @@ export function ListAndPage<Item = never>({
             inColumn && SETTINGS_COLUMN,
             ruled != null && styles.rule,
             !landscape && pageInFront && !listUnder && styles.behind,
+            listInset > 0 && { marginTop: listInset },
           ]}
         >
           <ScrollColumn
@@ -202,6 +205,7 @@ export function ListAndPage<Item = never>({
             <ScrollColumn
               key={pageKey}
               holdOfflineScroll={holdsPage}
+              holdOfflineAtTop={landscape}
               style={styles.fill}
               contentContainerStyle={
                 inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? pageColumn)
