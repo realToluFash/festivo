@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CLOSED_LANGS, CLOSED_WORDS, SUPPORT, closedLang, closedLinkNote } from './signUpClosed.ts';
+import { CLOSED_LANGS, CLOSED_WORDS, SUPPORT, closedLang } from './signUpClosed.ts';
 
 describe('sign-up closed (sc-202137)', () => {
   it.each(CLOSED_LANGS)('gives the address and no date or number in %s', (lang) => {
@@ -12,8 +12,8 @@ describe('sign-up closed (sc-202137)', () => {
 
   it('marks every word l10n has yet to write', () => {
     for (const lang of ['es', 'fr', 'pt'] as const) {
-      const { title, body, pricing, questions } = CLOSED_WORDS[lang];
-      for (const words of [title, body, pricing, questions]) expect(words).toMatch(/^\[.+\]$/u);
+      const { title, body, questions } = CLOSED_WORDS[lang];
+      for (const words of [title, body, questions]) expect(words).toMatch(/^\[.+\]$/u);
     }
   });
 
@@ -23,9 +23,11 @@ describe('sign-up closed (sc-202137)', () => {
     expect(closedLang('de', 'de')).toBe('en');
   });
 
-  it('names what each link opens on each system', () => {
-    expect(closedLinkNote('pricing', 'android')).toMatch(/Chrome Custom Tab/u);
-    expect(closedLinkNote('pricing', 'ios')).toMatch(/Safari’s in-app browser/u);
-    expect(closedLinkNote('email', 'ios')).toContain(SUPPORT);
+  it('names no plan, price or web page, as the app may not (sc-3948)', () => {
+    for (const lang of CLOSED_LANGS) {
+      expect(Object.values(CLOSED_WORDS[lang]).join(' ')).not.toMatch(
+        /pric|plan|preci|preço|tarif|formule|web/iu,
+      );
+    }
   });
 });

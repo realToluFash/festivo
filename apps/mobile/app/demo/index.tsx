@@ -4124,7 +4124,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Sign-up closed',
-        what: 'Pricing, the support address and Sign in, in the app’s language',
+        what: 'The support address and Sign in, in the app’s language',
         href: '/demo/sign-up-closed',
       },
       {
