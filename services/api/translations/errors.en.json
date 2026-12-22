@@ -5,7 +5,7 @@
     "not_found": "We could not find what you asked for.",
     "conflict": "That conflicts with something that already exists.",
     "phone_taken": "This number is already verified on another Soirely account.",
-    "phone_code_undeliverable": "We can’t send a code to this number at the moment.",
+    "phone_code_undeliverable": "We cannot send a code to this number at the moment.",
     "own_event_role": "You cannot change your own role on an event.",
     "last_owner": "An organisation always has at least one owner.",
     "owner_required": "Only an owner of the organisation can do this.",

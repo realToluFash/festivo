@@ -1150,7 +1150,7 @@
     "wrongNumber": "Mauvais numéro ?",
     "changeIt": "Le changer",
     "cantGetTexts": "Vous ne recevez pas de SMS sur ce numéro ?",
-    "carryOnWithout": "Continuer sans",
+    "carryOnWithout": "Continuer sans numéro",
     "doneTitle": "Numéro vérifié",
     "doneBody": "Soirely peut vous joindre au {{number}} si un problème survient le jour de l’événement.",
     "doneBodyAlternative": "{{number}} est vérifié. Il ne deviendra votre numéro principal que si vous le définissez comme tel dans Compte.",
@@ -1177,14 +1177,14 @@
     "wrongWhatsApp": "Ce code ne correspond pas. Vérifiez le dernier message WhatsApp de Soirely et réessayez.",
     "textInstead": "Me l’envoyer par SMS",
     "textInsteadFailed": "Le SMS n’a pas pu être envoyé. Réessayez dans un instant.",
-    "noText": "We can’t text codes to numbers in {{country}} at the moment. Use a different number, or carry on without one.",
-    "textRefused": "We can’t text this number. If the WhatsApp code arrives, you can still use it.",
-    "resendRefused": "We can’t text this number. If the last code arrives, you can still use it.",
-    "cannotText": "We can’t text this number.",
-    "undelivered": "WhatsApp didn’t reach you on {{number}}, and we can’t text this number.",
-    "useAnother": "Use a different number",
-    "haveAnother": "Have another number?",
-    "noOther": "No other number?"
+    "noText": "Pour le moment, nous ne pouvons pas envoyer de codes par SMS aux numéros de ce pays ({{country}}). Utilisez un autre numéro ou continuez sans numéro.",
+    "textRefused": "Nous ne pouvons pas envoyer de SMS à ce numéro. Si vous recevez le code par WhatsApp, vous pouvez toujours l’utiliser.",
+    "resendRefused": "Nous ne pouvons pas envoyer de SMS à ce numéro. Si vous recevez le dernier code, vous pouvez toujours l’utiliser.",
+    "cannotText": "Nous ne pouvons pas envoyer de SMS à ce numéro.",
+    "undelivered": "Le code WhatsApp n’est pas arrivé au {{number}}. Nous ne pouvons pas non plus envoyer de SMS à ce numéro.",
+    "useAnother": "Utiliser un autre numéro",
+    "haveAnother": "Vous avez un autre numéro ?",
+    "noOther": "Pas d’autre numéro ?"
   },
   "security": {
     "authenticator": "Application d’authentification",
@@ -2193,8 +2193,8 @@
     "loadingEmails": "Chargement de vos adresses e-mail…",
     "loadingPhones": "Chargement de vos numéros de téléphone…",
     "removing": "Retrait en cours…",
-    "noTextFirst": "We can’t text codes to numbers in {{country}} at the moment. Use a different number.",
-    "noTextSaved": "We can’t text codes to numbers in {{country}} at the moment. Your saved numbers have not changed."
+    "noTextFirst": "Pour le moment, nous ne pouvons pas envoyer de codes par SMS aux numéros de ce pays ({{country}}). Utilisez un autre numéro.",
+    "noTextSaved": "Pour le moment, nous ne pouvons pas envoyer de codes par SMS aux numéros de ce pays ({{country}}). Vos numéros enregistrés n’ont pas changé."
   },
   "join": {
     "registerTitle": "Rejoindre {{organisation}}",

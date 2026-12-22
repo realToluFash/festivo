@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **sc-202222.** As três recusas por país apresentam o nome do país entre parênteses, por
+  exemplo «(Estados Unidos)» ou «(Nigéria)». Para avançar sem indicar um número, o botão diz
+  «Continuar sem número».
+
 - **Política de reembolso** (sc-202262, `web:legal.refund`). Use o mesmo nome na ligação do rodapé, no título da página e no separador. «Contacto» abre um e-mail para a assistência. A navegação no rodapé da página inicial anuncia-se como «Informação legal e estado do serviço».
 
 - **sc-190946.** Use «oferta de lançamento» e «preço normal». Nas instruções, cite o campo «Desconto, %» e mantenha «Founding customer», o motivo exato a introduzir.

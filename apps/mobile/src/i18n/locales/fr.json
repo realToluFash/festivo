@@ -193,14 +193,14 @@
     "wrongWhatsApp": "Ce code ne correspond pas. Vérifiez le dernier message WhatsApp de Soirely et réessayez.",
     "textInstead": "Me l’envoyer par SMS",
     "textInsteadFailed": "Le SMS n’a pas pu être envoyé. Réessayez dans un instant.",
-    "noText": "We can’t text codes to numbers in {{country}} at the moment. Use a different number, or carry on without one.",
-    "textRefused": "We can’t text this number. If the WhatsApp code arrives, you can still use it.",
-    "resendRefused": "We can’t text this number. If the last code arrives, you can still use it.",
-    "cannotText": "We can’t text this number.",
-    "undelivered": "WhatsApp didn’t reach you on {{number}}, and we can’t text this number.",
-    "useAnother": "Use a different number",
-    "carryOnWithout": "Continuer sans",
-    "haveAnother": "Have another number?"
+    "noText": "Pour le moment, nous ne pouvons pas envoyer de codes par SMS aux numéros de ce pays ({{country}}). Utilisez un autre numéro ou continuez sans numéro.",
+    "textRefused": "Nous ne pouvons pas envoyer de SMS à ce numéro. Si vous recevez le code par WhatsApp, vous pouvez toujours l’utiliser.",
+    "resendRefused": "Nous ne pouvons pas envoyer de SMS à ce numéro. Si vous recevez le dernier code, vous pouvez toujours l’utiliser.",
+    "cannotText": "Nous ne pouvons pas envoyer de SMS à ce numéro.",
+    "undelivered": "Le code WhatsApp n’est pas arrivé au {{number}}. Nous ne pouvons pas non plus envoyer de SMS à ce numéro.",
+    "useAnother": "Utiliser un autre numéro",
+    "carryOnWithout": "Continuer sans numéro",
+    "haveAnother": "Vous avez un autre numéro ?"
   },
   "session": {
     "unreachableTitle": "Impossible de joindre Soirely",
@@ -927,8 +927,8 @@
     "backToAccount": "Retour à Compte",
     "removeInAccount": "La retirer dans Compte",
     "removeInAccountPhone": "Le retirer dans Compte",
-    "noTextFirst": "We can’t text codes to numbers in {{country}} at the moment. Use a different number.",
-    "noTextSaved": "We can’t text codes to numbers in {{country}} at the moment. Your saved numbers have not changed."
+    "noTextFirst": "Pour le moment, nous ne pouvons pas envoyer de codes par SMS aux numéros de ce pays ({{country}}). Utilisez un autre numéro.",
+    "noTextSaved": "Pour le moment, nous ne pouvons pas envoyer de codes par SMS aux numéros de ce pays ({{country}}). Vos numéros enregistrés n’ont pas changé."
   },
   "orgGeneral": {
     "name": "Nom",

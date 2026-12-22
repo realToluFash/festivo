@@ -425,7 +425,7 @@
     "contacts.number_not_linked": "Esse número não está associado a esta conta.",
     "contacts.not_linked": "Isso não está associado a esta conta.",
     "contacts.phone_taken": "Este número já está verificado noutra conta.",
-    "contacts.replaced_verified": "O número que está a substituir já está verificado, por isso continua na sua conta.",
+    "contacts.replaced_verified": "O número que tentou substituir já está verificado e continua na sua conta.",
     "sessions.unknown": "Não existe nenhuma sessão com esse identificador.",
     "recovery.unknown": "Não existe nenhum pedido com esse identificador.",
     "recovery.own_request": "O seu próprio pedido tem de ser respondido por outra pessoa.",

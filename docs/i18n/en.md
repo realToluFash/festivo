@@ -66,6 +66,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **sc-202222.** The problem title gives the temporary delivery failure. The detail adds
+  “Use a different number.” If the number being replaced has just been verified, say that it
+  remains on the account. On the clients, keep “Use a different number” distinct from “Carry
+  on without it”.
+
 - **Refund policy** (sc-202262, `web:legal.refund`). Use “Refund policy” for the public document in footer links, the page heading and the browser title. Use “Contact” beside the support email address. The homepage footer navigation announces “Policies and service status”.
 
 - **sc-190946.** Use “introductory offer” on public Pricing and “founding offer” on the staff form. “Founding customer” is the exact reason staff enter. Use the live field label “Discount, %” when asking staff to enter 40.
