@@ -30,10 +30,11 @@ export function useKeysOn(field: RefObject<TextInputInstance | null>): boolean {
   return up;
 }
 
-/** Brings `box`, the bordered field typed in, to the top of its list, so its results show between it and the keyboard, and returns the room the list needs for that. When the keyboard changes height the room follows and the list stays where it is. */
+/** Brings `box`, the bordered field typed in, to the top of its list, so its results show between it and the keyboard, and returns the room the list needs for that. Typing brings it back after the list was scrolled down to a result. When the keyboard changes height the room follows and the list stays where it is. */
 export function useSearchAtTop(
   list: RefObject<ScrollViewInstance | null>,
   box: RefObject<ViewInstance | null> | null,
+  typed: string,
 ): SearchRest | null {
   const on = box != null;
   const reduced = useReducedMotion();
@@ -77,7 +78,7 @@ export function useSearchAtTop(
   // Scrolled once the room is laid out: with few results the list is otherwise too short to go this far.
   useEffect(() => {
     if (on && brought != null) list.current?.scrollTo({ y: brought.to, animated: !reduced });
-  }, [on, brought, list, reduced]);
+  }, [on, brought, typed, list, reduced]);
 
   return on && brought != null ? { ...brought, covered } : null;
 }
