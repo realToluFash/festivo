@@ -250,7 +250,8 @@ import {
   NoteBox,
 } from './MessagesInvite.tsx';
 import { TellSheet, UntoldBanner } from './TellGuests.tsx';
-import { stillHeld } from '../../../layers.ts';
+import { stillHeld, useHandOver } from '../../../layers.ts';
+import { HANDLED_FOCUS } from '../../../pageArrival.ts';
 import { useAskedTell, useTellTexts } from './useTellWhatsApp.ts';
 import { useUntold } from './useUntold.ts';
 import { WholeWords } from './WholeWords.tsx';
@@ -505,6 +506,7 @@ export function MessagesArea({
   };
   const [said, setSaid] = useState('');
   const { root, focus, shown } = useDeskFocus<HTMLDivElement>();
+  const handOver = useHandOver();
   const whyId = useId();
   const cardWhyId = useId();
   const messagesAt = `/app/events/${encodeURIComponent(event.id)}/messages`;
@@ -672,8 +674,8 @@ export function MessagesArea({
     miss: setMissed,
   };
 
-  function leaveCard(): void {
-    if (automatic) navigate(messagesAt);
+  function leaveCard(state?: typeof HANDLED_FOCUS): void {
+    if (automatic) navigate(messagesAt, { state });
   }
 
   /** What ‹ Messages comes back to: the list where it was, focus on what was opened (WCAG 2.2 SC 2.4.3). */
@@ -787,6 +789,7 @@ export function MessagesArea({
     setWords(words);
   }, []);
   const seed = useRef(0);
+  const waitingNewFocus = useRef<number | null>(null);
   const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<NewPane>[]>([]);
   const nextRow = useRef(0);
   const [keptNews, setKeptNews] = useState<readonly KeptNew[]>([]);
@@ -976,10 +979,11 @@ export function MessagesArea({
   function openWaitingNew(row: WaitingNewMessage<NewPane>): void {
     leaveWriting();
     remember(`draft:${row.id}`);
-    leaveCard();
     setWaitingNews((was) => was.filter((one) => one.id !== row.id));
-    setPane({ ...row.draft, rowId: row.id, seed: ++seed.current });
-    focus('body');
+    const draftSeed = ++seed.current;
+    waitingNewFocus.current = draftSeed;
+    setPane({ ...row.draft, rowId: row.id, seed: draftSeed });
+    leaveCard(HANDLED_FOCUS);
   }
 
   function startNew(): void {
@@ -1052,6 +1056,21 @@ export function MessagesArea({
     list.automatic.length === 0 &&
     personList.length === 0;
   const activeNew = pane.kind === 'compose' && pane.follows == null && !automatic ? pane : null;
+  useLayoutEffect(() => {
+    const draftSeed = waitingNewFocus.current;
+    if (automatic || draftSeed == null) return;
+
+    waitingNewFocus.current = null;
+    if (activeNew?.seed !== draftSeed) return;
+
+    handOver(
+      () =>
+        root.current?.querySelector<HTMLElement>(
+          `.mg-new-pane[data-compose-seed="${draftSeed}"] [data-focus="body"]`,
+        ) ?? null,
+      { committed: true },
+    );
+  }, [activeNew, automatic, handOver, root]);
   const newPanes = [
     ...new Set([activeNew?.invite === true ? null : activeNew, ...keptNews.map((one) => one.pane)]),
   ].filter((one): one is NewPane => one != null);
@@ -1472,6 +1491,7 @@ export function MessagesArea({
           {newPanes.map((first) => (
             <div
               key={first.seed ?? 0}
+              data-compose-seed={first.seed}
               hidden={first !== activeNew}
               className={first === activeNew ? 'mg-new-pane' : undefined}
             >

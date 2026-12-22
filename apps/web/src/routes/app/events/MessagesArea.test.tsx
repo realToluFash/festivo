@@ -2,8 +2,9 @@ import { forgetCountdowns } from '@soirely/domain';
 import { realtimeTopic } from '@soirely/api-client';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
+import { Profiler, Suspense, use, type ProfilerOnRenderCallback } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RouterProvider, createMemoryRouter, parsePath } from 'react-router';
+import { RouterProvider, createMemoryRouter, parsePath, useLocation } from 'react-router';
 
 import { meshFor } from '../../../mesh.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
@@ -293,11 +294,21 @@ function lineIn(group: string, bold: string): string | null | undefined {
 
 let router: ReturnType<typeof createMemoryRouter>;
 
+type WaitForRoute = (pathname: string) => Promise<void> | undefined;
+
+function RouteRenderGate({ waitForRoute }: { waitForRoute: WaitForRoute }) {
+  const pending = waitForRoute(useLocation().pathname);
+  if (pending != null) use(pending);
+  return null;
+}
+
 function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
   arriving: unknown = null,
   pathname = '/app/events/ev_1/messages',
+  onRender?: ProfilerOnRenderCallback,
+  waitForRoute?: WaitForRoute,
 ) {
   const sent: {
     line: string;
@@ -334,10 +345,32 @@ function onMessages(
 
     return json({});
   });
-  router = createMemoryRouter(routes, {
+  const testRoutes =
+    waitForRoute == null
+      ? routes
+      : routes.map((route) => ({
+          ...route,
+          element: (
+            <>
+              <RouteRenderGate waitForRoute={waitForRoute} />
+              {route.element}
+            </>
+          ),
+        }));
+  router = createMemoryRouter(testRoutes, {
     initialEntries: [{ ...parsePath(pathname), state: arriving }],
   });
-  render(<RouterProvider router={router} />);
+  const provider = <RouterProvider router={router} />;
+  const view = waitForRoute == null ? provider : <Suspense>{provider}</Suspense>;
+  render(
+    onRender == null ? (
+      view
+    ) : (
+      <Profiler id="messages" onRender={onRender}>
+        {view}
+      </Profiler>
+    ),
+  );
 
   return sent;
 }
@@ -11416,7 +11449,50 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
   const dinner = () => screen.findByRole('button', { name: /Dinner starts at seven/ });
   const tagged = () => screen.getAllByRole('button', { name: /not sent yet.*Cancelled/ });
 
-  function deferredCancels() {
+  async function openAutomatic() {
+    fireEvent.click(screen.getByRole('link', { name: /^Automatic messages/ }));
+    await screen.findByRole('heading', { level: 2, name: 'Automatic messages' });
+  }
+
+  function automaticExit(delayed: boolean) {
+    let pending: Promise<void> | undefined;
+    const waitForRoute: WaitForRoute | undefined = delayed
+      ? (pathname) => (pathname === '/app/events/ev_1/messages' ? pending : undefined)
+      : undefined;
+
+    return {
+      waitForRoute,
+      async activate(button: HTMLElement) {
+        button.focus();
+        if (!delayed) {
+          fireEvent.click(button, { detail: 0 });
+          return;
+        }
+
+        let release!: () => void;
+        pending = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const actEnvironment = Reflect.get(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
+        Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
+        try {
+          button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+          // Keep the destination uncommitted beyond the handoff's frame retries.
+          for (let frame = 0; frame < 8; frame += 1)
+            await new Promise<number>((resolve) => window.requestAnimationFrame(resolve));
+          expect(
+            screen.getByRole('heading', { level: 2, name: 'Automatic messages' }),
+          ).toBeTruthy();
+          expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+        } finally {
+          Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', actEnvironment);
+          await act(async () => release());
+        }
+      },
+    };
+  }
+
+  function deferredCancels(onRender?: ProfilerOnRenderCallback, waitForRoute?: WaitForRoute) {
     const dinnerMessage = { ...SENT, state: 'sent', follows: null };
     const first = {
       ...SENT,
@@ -11453,7 +11529,7 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
       routes[`DELETE /api/events/ev_1/messages/${one.id}/countdown`] = () =>
         new Promise<Response>((resolve) => answers.set(one.id, resolve));
     }
-    const sent = onMessages({
+    const replies = {
       ...routes,
       'GET /api/events/ev_1/messages/m_1': () => json({ message: dinnerMessage }),
       'GET /api/events/ev_1/messages': () =>
@@ -11483,7 +11559,8 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
           201,
         );
       },
-    });
+    };
+    const sent = onMessages(replies, {}, null, undefined, onRender, waitForRoute);
     const openCounting = async (name: RegExp) => {
       fireEvent.click(await screen.findByRole('button', { name }));
       return screen.findByRole('button', { name: 'Cancel' });
@@ -11502,7 +11579,12 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
   it.each(['a follow-up', 'another New'] as const)(
     'keeps focus and words in %s and opens the returned draft only from its row',
     async (where) => {
-      const { cancel } = deferredCancels();
+      let opening = false;
+      let focusedWhenOpened: boolean | undefined;
+      const { cancel } = deferredCancels(() => {
+        if (opening && focusedWhenOpened === undefined && screen.queryByText(restoredLine) != null)
+          focusedWhenOpened = document.activeElement === message();
+      });
       const answer = await cancel('m_band', /Band call at five/);
       if (where === 'a follow-up') {
         fireEvent.click(await dinner());
@@ -11533,10 +11615,12 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
       if (where === 'another New') expect(subject().value).toBe('Reply by Friday');
       else expect(screen.getByRole('log', { name: 'Dinner starts at seven' })).toBeTruthy();
 
+      opening = true;
       fireEvent.click(row);
       expect(await screen.findByText(restoredLine)).toBeTruthy();
       expect(subject().value).toBe('Band call at five');
       expect(message().textContent).toBe('The band plays from 17:00 in the garden.');
+      expect(focusedWhenOpened).toBe(true);
       await waitFor(() => expect(document.activeElement).toBe(message()));
       expect(screen.queryByRole('button', { name: /not sent yet.*Cancelled/ })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Who it reached' })).toBeNull();
@@ -11554,6 +11638,52 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
           'Parking is round the back',
         );
       }
+    },
+  );
+
+  const automaticTransitions = [
+    { timing: 'immediately', delayed: false },
+    { timing: 'after a delayed render', delayed: true },
+  ];
+
+  it.each(automaticTransitions)(
+    'focuses the returned Message when its Cancelled row closes Automatic messages $timing',
+    async ({ delayed }) => {
+      const exit = automaticExit(delayed);
+      const { cancel } = deferredCancels(undefined, exit.waitForRoute);
+      const answer = await cancel('m_band', /Band call at five/);
+      fireEvent.click(await dinner());
+      answer();
+      const row = await screen.findByRole('button', { name: /Band call at five.*Cancelled/ });
+      await openAutomatic();
+
+      await exit.activate(row);
+
+      expect(await screen.findByText(restoredLine)).toBeTruthy();
+      expect(subject().value).toBe('Band call at five');
+      expect(message().textContent).toBe('The band plays from 17:00 in the garden.');
+      expect(document.activeElement).toBe(message());
+    },
+  );
+
+  it.each(automaticTransitions)(
+    'focuses the waiting Message when New closes Automatic messages $timing',
+    async ({ delayed }) => {
+      const exit = automaticExit(delayed);
+      deferredCancels(undefined, exit.waitForRoute);
+      await dinner();
+      fireEvent.click(newButton());
+      fireEvent.change(subject(), { target: { value: 'Reply by Friday' } });
+      writeMessage(message(), 'Parking is round the back');
+      await openAutomatic();
+
+      await exit.activate(newButton());
+
+      expect(
+        (await screen.findByRole<HTMLInputElement>('textbox', { name: 'Subject' })).value,
+      ).toBe('Reply by Friday');
+      expect(message().textContent).toBe('Parking is round the back');
+      expect(document.activeElement).toBe(message());
     },
   );
 
