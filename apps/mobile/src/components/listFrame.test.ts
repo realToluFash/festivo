@@ -39,8 +39,6 @@ describe("a Settings page's title", () => {
 });
 
 describe("a Settings page's title in the pane on its side (sc-39471, #88680)", () => {
-  const panes = ['sign-in-rules', 'account', 'security', 'notifications', 'personalisation'];
-
   it('stands 40 from the pane’s top and 34 above the first block, as SummaryPage draws it', () => {
     const top = SETTINGS_PAGE.tabletLandscape.paddingTop + PANE_TITLE_ROW.paddingTop;
     const under = PANE_TITLE_ROW.paddingBottom + SETTINGS_PAGE.tabletLandscape.gap;
@@ -48,10 +46,37 @@ describe("a Settings page's title in the pane on its side (sc-39471, #88680)", (
     expect([top, under]).toEqual([40, 34]);
   });
 
-  it.each(panes)('%s puts its pane title in that row', (page) => {
-    expect(readFileSync(join(settings, `${page}.tsx`), 'utf8')).toContain(
+  it('Personalisation puts its pane title in that row', () => {
+    expect(readFileSync(join(settings, 'personalisation.tsx'), 'utf8')).toContain(
       '<View style={[besideRow.row, PANE_TITLE_ROW]}>',
     );
+  });
+
+  it.each(['account', 'security', 'notifications', 'sign-in-rules'])(
+    '%s gives both layouts the same refresh state',
+    (page) => {
+      const route = readFileSync(join(settings, `${page}.tsx`), 'utf8');
+
+      expect(route).toContain('titleRefresh={alone ? titleRefresh : undefined}');
+      expect(route).toMatch(/<SettingsPaneTitle\b[^>]*\brefresh=\{titleRefresh\}/);
+    },
+  );
+
+  it.each(['account', 'security'])('%s reserves refresh space when its card can render', (page) => {
+    const route = readFileSync(join(settings, `${page}.tsx`), 'utf8');
+
+    expect(route).toMatch(/const titleRefresh\s*=\s*account != null\s*\?/);
+  });
+
+  it('uses the shared refreshing row for Data and control and keeps the row spacing', () => {
+    const hub = readFileSync(join(settings, 'data-and-control', 'index.tsx'), 'utf8');
+    const frame = readFileSync(join('src', 'components', 'DataAndControl.tsx'), 'utf8');
+    const pane = readFileSync(join('src', 'components', 'SettingsPaneTitle.tsx'), 'utf8');
+
+    expect(hub).toContain('titleRefresh={titleRefresh}');
+    expect(frame).toContain('titleRefresh={alone ? titleRefresh : undefined}');
+    expect(frame).toMatch(/<SettingsPaneTitle\b[^>]*\brefresh=\{titleRefresh\}/);
+    expect(pane).toMatch(/<RefreshingTitle\b[^>]*\browStyle=\{PANE_TITLE_ROW\}/);
   });
 
   it('gives Organisation the title row shared with the demo on both layouts', () => {

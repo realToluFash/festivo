@@ -3,19 +3,17 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
-import { besideRow } from '../../src/components/BesideBack.tsx';
-import { Refreshing } from '../../src/components/Refreshing.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
-import { PANE_TITLE_ROW, SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
+import { SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
 import { AccountPage } from '../../src/components/AccountPage.tsx';
 import { Screen } from '../../src/components/Screen.tsx';
+import { SettingsPaneTitle } from '../../src/components/SettingsPaneTitle.tsx';
 import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
-import { Text, type TextHandle } from '../../src/components/Text.tsx';
+import type { TextHandle } from '../../src/components/Text.tsx';
 import { moveScreenReaderFocus } from '../../src/components/screenReaderFocus.ts';
 import { useOffline } from '../../src/offline.ts';
 import { settingsListBeside, useLayout } from '../../src/layout/useLayout.ts';
 import { reloadSignedIn, rereadAccount, useSignedIn } from '../../src/signedIn.ts';
-import { PANE_TITLE, paneTitle } from '../../src/components/topTitle.ts';
 
 /** Settings > Your account in the app, summary first: you, About you, then the addresses and numbers (sc-30411). */
 export default function Account() {
@@ -47,7 +45,8 @@ export default function Account() {
     };
   }, [refresh, watch]);
 
-  const refreshingWords = refreshing ? <Refreshing testID="account.refreshing" /> : null;
+  const titleRefresh =
+    account != null ? { visible: refreshing, testID: 'account.refreshing' } : undefined;
 
   return (
     <AppFrame
@@ -56,7 +55,7 @@ export default function Account() {
       listUnderTabs
       aboutTheAccount
       offline={stale}
-      besideTitle={alone ? refreshingWords : undefined}
+      titleRefresh={alone ? titleRefresh : undefined}
       titleRef={alone ? title : undefined}
       title={alone ? t('account.title') : t('settings.title')}
       back={alone ? backToSettings(t('settings.title')) : undefined}
@@ -65,20 +64,9 @@ export default function Account() {
         <Screen edges={bodyEdges(kind)} contentStyle={SETTINGS_PAGE[kind]}>
           {alone && <FrameTop style={titleFoot(SETTINGS_PAGE[kind])} />}
           {!alone && (
-            <View style={[besideRow.row, PANE_TITLE_ROW]}>
-              <View style={styles.shrink}>
-                <Text
-                  ref={title}
-                  size={PANE_TITLE}
-                  weight="bold"
-                  accessibilityRole="header"
-                  style={paneTitle}
-                >
-                  {t('account.title')}
-                </Text>
-              </View>
-              {refreshingWords}
-            </View>
+            <SettingsPaneTitle ref={title} refresh={titleRefresh}>
+              {t('account.title')}
+            </SettingsPaneTitle>
           )}
           {account != null && (
             <View style={styles.blocks}>
@@ -92,6 +80,5 @@ export default function Account() {
 }
 
 const styles = StyleSheet.create({
-  shrink: { flexShrink: 1, minWidth: 0 },
   blocks: { gap: 18 },
 });
