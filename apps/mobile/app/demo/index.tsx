@@ -2172,6 +2172,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events?state=search',
       },
       {
+        title: 'Events · typing in Search, Android phone in portrait',
+        what: 'sc-201410: tap Search and the bottom navigation hides while the keyboard is up; Android Back brings it back, the query and results kept',
+        href: '/demo/events',
+      },
+      {
         title: 'Events · filtered',
         what: 'Weddings and birthdays',
         href: '/demo/events?state=filtered',

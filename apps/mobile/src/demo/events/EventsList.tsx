@@ -2,6 +2,8 @@ import { filtered, formattingLocale, searching, wallDay } from '@soirely/domain'
 import { getLocales } from 'expo-localization';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Dimensions,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -107,6 +109,8 @@ import {
   useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
 import { BandBounds, useReach } from '../bandHolds/Reach.tsx';
+import { useKeysOn } from './searchKeys.ts';
+import { barAwayForSearch } from './searchBar.ts';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -174,6 +178,7 @@ export function EventsList({
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const filterRef = useRef<ViewInstance>(null);
   const field = useRef<TextInputInstance>(null);
+  const searchKeysUp = useKeysOn(field);
   const asks = state === 'firstAsk';
   const [making, setMaking] = useState(() => (isNewState(state) ? 1 : 0));
   const [newOpen, setNewOpen] = useState(() => isNewState(state));
@@ -500,6 +505,7 @@ export function EventsList({
     <ListFrame
       offline={offlineState ? () => setOffline(false) : null}
       held
+      barAway={barAwayForSearch(Platform.OS, shell.layout, Dimensions.get('screen'), searchKeysUp)}
       rows={afterSearch}
       overlay={
         <>
@@ -550,6 +556,7 @@ export function EventsList({
 export function ListFrame({
   offline,
   held = false,
+  barAway = false,
   rows,
   overlay,
   children,
@@ -557,6 +564,8 @@ export function ListFrame({
   offline: (() => void) | null;
   /** The loaded list: with the demo's connection on, its band comes and goes with the rows held still, and it pulls to refresh (sc-188919). */
   held?: boolean;
+  /** The phone's bottom navigation is hidden, as while Search is typed in (sc-201410). */
+  barAway?: boolean;
   rows?: ReactNode;
   overlay?: ReactNode;
   children: ReactNode;
@@ -679,7 +688,7 @@ export function ListFrame({
           </ScrollView>
         </View>
       </View>
-      {phone && (
+      {phone && !barAway && (
         <>
           <TabBarFade />
           <PhoneTabBar bottom={foot} onTab={shell.onTab} at="Events" />
