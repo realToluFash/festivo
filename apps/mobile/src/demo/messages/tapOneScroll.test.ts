@@ -24,10 +24,10 @@ describe('a guest conversation on a phone at large text is the product’s one s
   });
 
   it('scrolls the bar, the transcript and Write your answer together', () => {
-    expect(phone).toContain('{!whole && bar}');
-    expect(phone).toContain('{whole && bar}');
-    expect(phone.indexOf('{whole && bar}')).toBeGreaterThan(phone.indexOf('ref={page}'));
-    expect(phone.indexOf('{whole && bar}')).toBeLessThan(phone.indexOf('ref={stream}'));
+    expect(phone).toContain('{!barScrolls && bar}');
+    expect(phone).toContain('{barScrolls && bar}');
+    expect(phone.indexOf('{barScrolls && bar}')).toBeGreaterThan(phone.indexOf('ref={page}'));
+    expect(phone.indexOf('{barScrolls && bar}')).toBeLessThan(phone.indexOf('ref={stream}'));
     expect(phone.indexOf('{parts.foot}')).toBeGreaterThan(phone.indexOf('ref={stream}'));
   });
 

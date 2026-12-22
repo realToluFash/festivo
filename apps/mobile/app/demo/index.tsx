@@ -97,6 +97,7 @@ import {
   BAND_CLEARED_BOARDS,
   BAND_HOLDS_BOARDS,
 } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
+import { HELD_REFRESH_BOARDS } from '../../src/demo/settings/heldRefresh.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -405,6 +406,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Offline band · what you were using stays in place as the band comes and goes (sc-188919)',
     boards: BAND_HOLDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Settings · Refreshing… comes and goes beside or under a page’s title and moves nothing (sc-200744)',
+    boards: HELD_REFRESH_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -1612,13 +1621,33 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Organisation · time zone, no match',
-        what: '“Atlantis”: the list empty, as today',
+        what: '“Atlantis”: the line Account shows',
         href: '/demo/settings/organisation?state=zoneNone',
       },
       {
         title: 'Organisation · time zone, no offset match',
-        what: '“+13:15”: the list empty',
+        what: '“+13:15”: the same line',
         href: '/demo/settings/organisation?state=zoneOffsetNone',
+      },
+      {
+        title: 'Organisation · time zone, no match, a long search',
+        what: 'Forty letters with no space: the line wraps whole',
+        href: '/demo/settings/organisation?state=zoneNoneLong',
+      },
+      {
+        title: 'Organisation · country, no match',
+        what: '“zzqq”: No country matches',
+        href: '/demo/settings/organisation?state=countryNone',
+      },
+      {
+        title: 'Organisation · currency, no match',
+        what: '“zzqq”: No currency matches',
+        href: '/demo/settings/organisation?state=currencyNone',
+      },
+      {
+        title: 'Organisation · language for invitations, no match',
+        what: '“zzqq”: No language matches',
+        href: '/demo/settings/organisation?state=languageNone',
       },
       {
         title: 'Organisation · time zone, a held zone the list lacks',

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CANDIDATES,
   domainRefusal,
+  NO_MATCH_TYPED,
   ORGANISATION_STATES,
   organisationStart,
   organisationStateOf,
@@ -57,6 +58,25 @@ describe('a state link', () => {
       screen: 'delete',
       deleteMistyped: true,
     });
+  });
+
+  it('opens each picker on a search that finds nothing (sc-200765)', () => {
+    const none = { screen: 'details', searched: NO_MATCH_TYPED };
+    expect(organisationStart('countryNone', 'Owner')).toMatchObject({
+      ...none,
+      picking: 'countryCode',
+    });
+    expect(organisationStart('currencyNone', 'Owner')).toMatchObject({
+      ...none,
+      picking: 'currency',
+    });
+    expect(organisationStart('languageNone', 'Owner')).toMatchObject({
+      ...none,
+      picking: 'locale',
+    });
+    expect(organisationStart('zoneNoneLong', 'Owner').zone?.typed).toHaveLength(40);
+    expect(organisationStart('language', 'Owner').searched).toBe('');
+    expect(organisationStart('countryNone', 'Member').screen).toBeNull();
   });
 
   it('opens transferred with the viewer an Admin and the card saying who owns it', () => {

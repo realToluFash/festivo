@@ -32,6 +32,7 @@ import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { blurNatively, putKeysDownThen, useKeysUp } from '../../components/keyboardWatch.ts';
 import { scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
+import { sideInsets } from '../../components/bodyEdges.ts';
 import { phoneOnItsSide } from '../../kit/keyboard.ts';
 import {
   conversationScrollsWhole,
@@ -58,7 +59,7 @@ import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
-import { AnswerLinesInStream, MiniComposer } from './Composers.tsx';
+import { AnswerLinesInStream, MiniComposer, SendBeside } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
@@ -71,6 +72,7 @@ import {
   type Messages,
   type Open,
   type ReachedOf,
+  type RefusedAt,
   type RowId,
   anyOnItsWay,
   headFixedOf,
@@ -84,6 +86,7 @@ import {
   matchesNobody,
   canSend,
   overOf,
+  refusalToSettleAt,
   resendRefusedOff,
   resultOf,
   awaySaidAtOpen,
@@ -1435,9 +1438,6 @@ function Pushed({ children }: { children: ReactNode }) {
 
 type Opened = Exclude<Open, null | { kind: 'reached' }>;
 
-/** Where a refused Send's line is: under the Subject at the composer's head, or under the Message at its end. */
-type RefusedAt = 'head' | 'end' | null;
-
 function refusedAtOf(draft: Talk['m']['draft']): RefusedAt {
   if (draft == null) return null;
   if (draft.over.includes('subject')) return 'head';
@@ -1487,7 +1487,9 @@ function PhoneConversation({
     content: 0,
     height: 0,
     head: 0,
+    streamAt: 0,
     footAt: 0,
+    under: null as number | null,
     kept: false,
   });
   const toEnd = parts.align === 'end';
@@ -1506,6 +1508,10 @@ function PhoneConversation({
     setHeldWindow(fullSize);
   const whole = open.kind === 'guest' && conversationScrollsWhole(true, fontScale, heldWindow);
   const onePage = composerOnPage || whole || checkOnPage;
+  // A short phone on its side keeps under 90 above the keys, less than the bar and one row, so the bar scrolls with the
+  // page and Send stands beside it, whole whichever field has the focus (sc-199878, dev2 #200590).
+  const barScrolls = whole || sideways;
+  const sendBeside = sideways && parts.send != null;
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
   // a follow-up's To row, which stays pinned as in the product (sc-188197).
@@ -1522,7 +1528,7 @@ function PhoneConversation({
   const [refusals, setRefusals] = useState(0);
   const { subjectRef } = talk;
   const settlePage = useCallback(() => {
-    const { on, toFoot, refusedAt, content, height, footAt, kept } = pageView.current;
+    const { on, toFoot, refusedAt, content, height, footAt, under, kept } = pageView.current;
     if (!on || checkOnPage || kept || height === 0) return;
     stream.current?.scrollTo({ y: 0, animated: false });
     const atHead =
@@ -1533,8 +1539,30 @@ function PhoneConversation({
         y: scrollTopAt({ top: footAt, content, height }),
         animated: false,
       });
+    else if (under != null && refusedAt == null)
+      page.current?.scrollTo({
+        y: Math.max(0, content - tokens.spaceMd - under - height),
+        animated: false,
+      });
     else page.current?.scrollToEnd({ animated: false });
   }, [checkOnPage, subjectRef]);
+  const onUnder = useCallback(
+    (under: number) => {
+      pageView.current.under = under;
+      settlePage();
+    },
+    [settlePage],
+  );
+  // Neither a drag nor a refusal under the Message keeps a Subject tapped with the keys up from opening whole.
+  const onSubjectFocus = useCallback(() => {
+    pageView.current.kept = false;
+    pageView.current.refusedAt = null;
+    settlePage();
+  }, [settlePage]);
+  const besideSend = useMemo(
+    () => (sendBeside ? { onUnder, onSubjectFocus } : null),
+    [sendBeside, onUnder, onSubjectFocus],
+  );
   const held = useHeldStream(stream, toEnd, pageView);
   const heldPage = useHeldStream(page, checkOnPage);
   const { settle: settleHeldPage, resume: resumeHeldPage } = heldPage;
@@ -1563,8 +1591,16 @@ function PhoneConversation({
   }, [toFoot]);
 
   useLayoutEffect(() => {
+    if (!sendBeside) pageView.current.under = null;
+  }, [sendBeside]);
+
+  useLayoutEffect(() => {
+    const opening = onePage && !pageView.current.on;
     pageView.current.on = onePage;
-    pageView.current.refusedAt = pageView.current.refusedNow;
+    pageView.current.refusedAt = refusalToSettleAt({
+      refused: pageView.current.refusedNow,
+      opening,
+    });
     pageView.current.kept = false;
     settlePage();
   }, [onePage, refusals, settlePage]);
@@ -1592,7 +1628,10 @@ function PhoneConversation({
     if (!sideways) return;
     toHeadRef.current = () => {
       pageView.current.kept = true;
-      page.current?.scrollTo({ y: pageView.current.head, animated: !reduced });
+      page.current?.scrollTo({
+        y: pageView.current.streamAt + pageView.current.head,
+        animated: !reduced,
+      });
     };
     refusedRef.current = () => setRefusals((now) => now + 1);
 
@@ -1615,7 +1654,7 @@ function PhoneConversation({
         action={parts.rightBelow === true ? undefined : parts.right}
         detailActions={parts.rightBelow === true ? parts.right : undefined}
         below={band}
-        onBottom={whole ? scrollsAway : onNavBottom}
+        onBottom={barScrolls ? scrollsAway : onNavBottom}
         detail={
           headFixed ? (
             parts.head
@@ -1635,13 +1674,13 @@ function PhoneConversation({
       style={[
         styles.fill,
         { paddingTop: insets.top },
-        narrow != null && [styles.narrow, { width: narrow }],
+        narrow == null ? sideInsets('phone', insets) : [styles.narrow, { width: narrow }],
       ]}
     >
-      {!whole && bar}
+      {!barScrolls && bar}
       <ScrollView
         ref={page}
-        style={styles.fill}
+        style={[styles.fill, sendBeside && styles.pageBesideSend]}
         contentContainerStyle={onePage ? styles.page : styles.pageHeld}
         scrollEnabled={onePage}
         // Upright, a drag on the stream would make this page, which never scrolls, the responder, and React Native
@@ -1663,18 +1702,23 @@ function PhoneConversation({
           settlePage();
         }}
       >
-        {whole && bar}
+        {barScrolls && bar}
         <ScrollView
           ref={stream}
           style={onePage ? styles.wholeStream : styles.fill}
           scrollEnabled={!onePage}
+          // As the page above does upright: a drag that scrolls the page would let go here and drop the keys (sc-199878).
+          disableScrollViewPanResponder={onePage}
           contentContainerStyle={[
             styles.streamBody,
             parts.align === 'end' ? styles.toFoot : styles.toTop,
           ]}
           keyboardShouldPersistTaps="handled"
           onScrollBeginDrag={checking ? held.keep : undefined}
-          onLayout={held.onLayout}
+          onLayout={(event) => {
+            pageView.current.streamAt = event.nativeEvent.layout.y;
+            held.onLayout(event);
+          }}
           onContentSizeChange={held.onContentSizeChange}
         >
           <HoldTop.Provider value={checkOnPage ? heldPage.hold : held.hold}>
@@ -1709,11 +1753,12 @@ function PhoneConversation({
             }}
           >
             <AnswerLinesInStream.Provider value={linesInStream}>
-              {parts.foot}
+              <SendBeside.Provider value={besideSend}>{parts.foot}</SendBeside.Provider>
             </AnswerLinesInStream.Provider>
           </View>
         )}
       </ScrollView>
+      {sendBeside && <View style={styles.sendBeside}>{parts.send}</View>}
     </KeysClear>
   );
 }
@@ -1847,6 +1892,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
   },
   toFoot: { justifyContent: 'flex-end' },
+  pageBesideSend: { marginRight: tokens.sizeHit + 14 },
+  // Drawn up over the page's foot, so it takes none of the height above the keys.
+  sendBeside: {
+    alignSelf: 'flex-end',
+    height: tokens.sizeHit + tokens.spaceMd,
+    marginTop: -(tokens.sizeHit + tokens.spaceMd),
+    marginRight: 14,
+  },
   page: { flexGrow: 1 },
   // React Native keeps the height the page had while it scrolled as its flex basis, so it must be free to shrink back.
   pageHeld: { flex: 1, flexShrink: 1 },
