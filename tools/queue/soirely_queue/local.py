@@ -38,6 +38,9 @@ MAESTRO_LOG = "maestro.log"
 MAESTRO_LOGS = (MAESTRO_LOG, "device-simulator.log", "device-logcat.txt", "device-xctest.log",
                 "xctest_runner_*.log")
 MAESTRO_RUNS = pathlib.Path(".maestro", "tests")
+SIMULATOR_LOGS = pathlib.Path("data", "var", "db", "diagnostics")
+SIMULATOR_LOG_BYTES = 500_000_000
+SIMCTL_SECONDS = 20
 HARNESS = ("bin", "state.json")
 SWEPT_INSIDE = {"release": ("installed",), ".batch": ()}
 STORY_NUMBER = re.compile(r"\d{4,}")
@@ -294,6 +297,54 @@ def sweep_maestro_runs(now, say=print):
         say(f"swept {amount(freed)} of Maestro runs from {runs}: {gone} run folders")
 
 
+def simulator(udid):
+    """The simulator as `simctl` lists it now, or None when that cannot be told."""
+    try:
+        out = subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], check=True,
+                             capture_output=True, text=True, timeout=SIMCTL_SECONDS).stdout
+        return next((device for devices in json.loads(out)["devices"].values()
+                     for device in devices if device["udid"] == udid), None)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return None
+
+
+def sweep_simulator_logs(say=print, look=simulator, system=sys.platform):
+    """Empties the system log store of each iOS simulator that holds over 500 MB of it and is
+    shut down when asked just before. The folder stays, for the next boot to log into. What
+    cannot be deleted is named and passed over, and only what is really gone is counted."""
+    if system != "darwin":
+        return
+    devices = pathlib.Path(DEVICES[0]).expanduser()
+    for logs in sorted(devices.glob(f"*/{SIMULATOR_LOGS}")):
+        udid = logs.relative_to(devices).parts[0]
+        named, freed, errors = udid, 0, []
+        try:
+            if logs.is_symlink():
+                continue
+            before = footprint(logs)[1]
+            if before <= SIMULATOR_LOG_BYTES:
+                continue
+            device = look(udid) or {}
+            if device.get("state") != "Shutdown":
+                continue
+            named = f"{device.get('name')} ({udid})"
+            for entry in list(logs.iterdir()):
+                try:
+                    if entry.is_dir() and not entry.is_symlink():
+                        shutil.rmtree(entry, onerror=lambda _, __, info: errors.append(info[1]))
+                    else:
+                        entry.unlink()
+                except OSError as error:
+                    errors.append(error)
+            freed = before - footprint(logs)[1]
+        except OSError as error:
+            errors.append(error)
+        if errors:
+            say(f"warning: could not sweep the system logs of simulator {named}: {errors[0]}")
+        if freed > 0:
+            say(f"swept {amount(freed)} of system logs from simulator {named}")
+
+
 def sweep_scratch(db, config, now=None, say=print, cwds=None):
     """Once a day, clears what testers left in `.qa/`: an entry whose stories have all passed
     QA or are Done, or one nothing has touched for three days, or fourteen for one under a
@@ -306,6 +357,7 @@ def sweep_scratch(db, config, now=None, say=print, cwds=None):
     store.set_meta(db, "scratch_swept", {"period": period})
     stories = store.stories(db)
     sweep_maestro_runs(now, say)
+    sweep_simulator_logs(say)
     for tester, scratch in scratch_folders(config):
         sweep_maestro_logs(scratch, now, say)
         held, freed, gone = held_stories(stories, tester), 0, 0
