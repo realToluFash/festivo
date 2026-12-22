@@ -425,7 +425,7 @@
     "contacts.number_not_linked": "Ese número no está vinculado a esta cuenta.",
     "contacts.not_linked": "Eso no está vinculado a esta cuenta.",
     "contacts.phone_taken": "Este número ya está verificado en otra cuenta.",
-    "contacts.replaced_verified": "El número que está sustituyendo ya está verificado, así que sigue en su cuenta.",
+    "contacts.replaced_verified": "El número que intentó sustituir ya está verificado y sigue en su cuenta.",
     "sessions.unknown": "No hay ninguna sesión con ese identificador.",
     "recovery.unknown": "No hay ninguna solicitud con ese identificador.",
     "recovery.own_request": "Su propia solicitud tiene que responderla otra persona.",

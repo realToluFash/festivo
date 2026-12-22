@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **sc-202222.** Las tres negativas por país muestran el nombre del destino entre
+  paréntesis, por ejemplo «(Estados Unidos)» o «(Nigeria)». Para omitir el número, el botón
+  dice «Continuar sin número».
+
 - **Política de reembolso** (sc-202262, `web:legal.refund`). Use el mismo nombre en el enlace del pie, el encabezado y el título de la pestaña. «Contacto» abre el correo de asistencia. El menú del pie de la página de inicio se anuncia como «Información legal y estado del servicio».
 
 - **sc-190946.** Use «oferta de lanzamiento» y «precio estándar». En el formulario, cite el campo «Descuento, %» y conserve «Founding customer», el motivo exacto que debe introducir el personal.
