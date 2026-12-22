@@ -1,0 +1,124 @@
+/* sc-147455: Credits on Billing in the support console, with Grant credits, Credit back and Awaiting approval. At 40rem and under each row stacks. sc-170007: above it, Entries is one grid and each row a subgrid of it, so the action column is as wide as its widest label on every row and the amounts stay in one column. */
+
+.sc-balance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.sc-waiting {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
+.sc-words {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.sc-for {
+  color: var(--colorInkSecondary);
+}
+
+.sc-act {
+  justify-self: end;
+}
+
+.sc-spent {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+  text-align: end;
+  overflow-wrap: break-word;
+}
+
+.sc-asked {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--spaceSm) 0;
+}
+
+.sc-what {
+  overflow-wrap: anywhere;
+}
+
+.sc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--spaceLg);
+}
+
+.sc-line {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.sc-who {
+  color: var(--colorInkSecondary);
+}
+
+.sc-facts {
+  padding: var(--spaceMd) var(--spaceLg);
+  border: 1px solid var(--colorInsetBorder);
+  border-radius: var(--radiusRow);
+  background: var(--colorInset);
+}
+
+.sc-figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-ask-what,
+.sc-ask-who {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sc-ask-what {
+  font: var(--typeBodyStrong);
+}
+
+.sc-ask-who {
+  color: var(--colorInkSecondary);
+}
+
+@media (width > 40rem) {
+  .sb-rows.sc-entries {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr) minmax(6rem, max-content) max-content;
+    column-gap: var(--spaceMd);
+  }
+
+  .sc-entries > .sc-ledger {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+}
+
+@media (width <= 40rem) {
+  .sc-ledger {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--spaceSm) 0;
+  }
+
+  .sc-ledger > .sc-when,
+  .sc-ledger > .sc-act,
+  .sc-ledger > .sc-no-action {
+    grid-column: 1 / -1;
+  }
+
+  .sc-ledger > .sc-act {
+    justify-self: start;
+  }
+
+  .sc-ledger > .sc-spent {
+    text-align: start;
+  }
+
+  .sc-ledger > .sc-no-action {
+    display: none;
+  }
+}

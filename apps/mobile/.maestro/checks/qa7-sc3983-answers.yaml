@@ -1,0 +1,63 @@
+# sc-3983: on Guests, Ask disabled when empty or spaces; links, guest refs, images and HTML in an answer; Start again. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: kept
+- tapOn:
+    id: assistant.startAgain
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.turn
+    timeout: 5000
+- assertNotVisible:
+    id: assistant.startAgain
+- takeScreenshot: started-again
+- tapOn:
+    id: assistant.input
+- inputText: '   '
+- tapOn:
+    id: assistant.ask
+- assertNotVisible:
+    id: assistant.turn
+- takeScreenshot: spaces
+- eraseText: 20
+- inputText: 'Two [the messages](/app/events/${EV}/messages) and [again](/app/events/${EV}/messages) then [money](/app/events/${EV}/budget) and [evil](https://evil.example/x) g1 g2 g99 ![a cake](https://evil.example/a.png) <b>bold</b>'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 20000
+- hideKeyboard
+- assertVisible:
+    id: assistant.link.messages
+- takeScreenshot: links
+- tapOn:
+    id: assistant.link.messages
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.sheet
+    timeout: 10000
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: opened-messages
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.startAgain
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: reopened-messages

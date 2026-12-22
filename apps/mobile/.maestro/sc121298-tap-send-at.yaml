@@ -1,0 +1,13 @@
+# sc-121298: tap the docked Send code at a point (POINT, e.g. "187,612"), for when iOS's floating bar frame lies over the button's centre; then wait for the refusal or the code step. Screenshot: tapped-at.
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: ${POINT}
+- extendedWaitUntil:
+    visible: '.*(?:not a mobile number|no es un número de móvil|pas un numéro de mobile|não é um número de telemóvel).*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'redeem.event.send'
+- takeScreenshot: tapped-at

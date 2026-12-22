@@ -1,0 +1,35 @@
+# sc-108230 regression: Join as, You're in, Sign out: the empty Enter a door code with "Signed out." in view, keyboard up and down. Pass CODE. Signs the session out.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.joinAs'
+    timeout: 30000
+- tapOn:
+    id: 'redeem.joinAs'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.in.open'
+    timeout: 20000
+- tapOn:
+    id: 'redeem.in.signOut'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.signedOut'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: enter-signedout-keyboard
+- runFlow: ../keys-away.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.signedOut'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.enter.code'
+    timeout: 10000
+- assertNotVisible: ${CODE}
+- waitForAnimationToEnd
+- takeScreenshot: enter-signedout

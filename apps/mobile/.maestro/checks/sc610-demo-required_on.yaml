@@ -1,0 +1,10 @@
+# sc-610: the app demo's Single sign-on, state required_on, for a side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=required_on
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-required_on

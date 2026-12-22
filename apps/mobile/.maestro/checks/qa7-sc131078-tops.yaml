@@ -1,0 +1,15 @@
+# sc-131078 (qa7): the stepped-down texts #5538 and #5630 reach, at the device's font size: Today's greeting and heads, then Settings' top with the organisation pill and its rows.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'home.openSettings' }, timeout: 15000 }
+- takeScreenshot: today
+- openLink: ${METRO_URL}/--/settings
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- takeScreenshot: settings

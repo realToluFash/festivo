@@ -1,0 +1,28 @@
+# sc-114856 (iPad portrait): the app demo's audit log at state filter_type, for its side-by-side pair.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=filter_type
+- extendedWaitUntil:
+    visible:
+      id: 'sc114856.never'
+    timeout: 5000
+    optional: true
+- takeScreenshot: top
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          from:
+            id: 'audit.menu.type.Messages'
+          direction: UP
+          duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type.Audit.log'
+- extendedWaitUntil:
+    visible:
+      id: 'sc114856.never'
+    timeout: 1500
+    optional: true
+- takeScreenshot: foot
