@@ -438,6 +438,11 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   each sweep freed and where. An entry whose stories have all passed QA or are Done goes
   at the next sweep, whatever its age; so does a merged story's clean, pushed worktree
   (`README.md`, Guards and alerts).
+- **On a Mac the same sweep empties the iOS simulators' own system logs.** A simulator's
+  `data/var/db/diagnostics` over 500 MB is emptied when `simctl` says, just before, that the
+  simulator is `Shutdown`; one that is booted, or whose state cannot be read, waits for the
+  next day's sweep. Its apps, their data and its settings stay, and the next boot starts a new
+  log. The journal names each simulator, what was freed, and any that failed (sc-200597).
 - **Docker Desktop's socket answers** only when `GET /_ping` over it returns 200 within 5
   seconds. When it does not, the tick starts it, at most every 5 minutes, with
   `open -a Docker` on a Mac and `systemctl --user start docker-desktop` on Linux. While it
