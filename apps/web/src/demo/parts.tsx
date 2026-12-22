@@ -9,6 +9,7 @@ import { useLocation, useNavigate } from 'react-router';
 
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
+import { FieldError } from '../components/FieldError.tsx';
 import { useShownAfter } from '../shownAfter.ts';
 import { BoardPage, Tick } from './BoardPage.tsx';
 import { PasteCode } from './PasteCode.tsx';
@@ -177,6 +178,10 @@ export function CodeForm({
   resend = true,
   onRunOut,
   pastes = false,
+  field: givenField,
+  wait = RESEND_SECONDS,
+  onSendNew,
+  deadNote = null,
 }: {
   opening: string;
   label: string;
@@ -195,13 +200,22 @@ export function CodeForm({
   onRunOut?: (() => void) | undefined;
   /** A code sent to a phone number: Paste code under the field (sc-99215). */
   pastes?: boolean;
+  field?: RefObject<HTMLInputElement | null>;
+  /** Seconds until the first new code may go. */
+  wait?: number | undefined;
+  /** False when no code could go: the last one stays, and no countdown starts (sc-201615). */
+  onSendNew?: () => boolean;
+  /** Why no code could go, under Send a new code once the last one is dead. */
+  deadNote?: string | null;
 }) {
   const check = useCodeCheck(opening, { from, wrong, limited: resend });
   const { code, line, dead } = check;
   const [busy, after] = useBusy();
   const [sending, setSending] = useState(false);
   const [countFrom, setCountFrom] = useState(() => Date.now());
-  const field = useRef<HTMLInputElement>(null);
+  const [seconds, setSeconds] = useState(wait);
+  const ownField = useRef<HTMLInputElement>(null);
+  const field = givenField ?? ownField;
   const focusOnMount = useRef(false);
   const paste = usePasteCode(field, check.fill);
 
@@ -217,7 +231,7 @@ export function CodeForm({
 
     field.current?.focus();
     field.current?.select();
-  }, [opening]);
+  }, [opening, field]);
 
   function verify(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -257,7 +271,13 @@ export function CodeForm({
       }
 
       setSending(false);
+      if (onSendNew?.() === false) {
+        field.current?.focus();
+        return;
+      }
+
       check.renew();
+      setSeconds(RESEND_SECONDS);
       setCountFrom(Date.now());
       focusOnMount.current = true;
     });
@@ -277,6 +297,9 @@ export function CodeForm({
             {busy ? 'Sending…' : 'Send a new code'}
           </button>
         </AfterResendWait>
+        <div role="status">
+          {deadNote != null && <FieldError id="code-dead-note" quiet message={deadNote} />}
+        </div>
       </>
     );
   }
@@ -302,7 +325,7 @@ export function CodeForm({
         </button>
       </form>
       {resend && (
-        <Resend key={countFrom} onResend={sendNew}>
+        <Resend key={countFrom} seconds={seconds} onResend={sendNew}>
           {resendNote}
         </Resend>
       )}
@@ -421,15 +444,17 @@ export function AfterResendWait({
 /** "No code? Send a new code in 0:41", a link once the count ends; the note under it. */
 export function Resend({
   onResend,
+  seconds = RESEND_SECONDS,
   plural = false,
   children,
 }: {
   onResend: () => void;
+  seconds?: number;
   /** "No codes? Send new codes", where two codes went. */
   plural?: boolean;
   children?: ReactNode;
 }) {
-  const [left, setLeft] = useState(RESEND_SECONDS);
+  const [left, setLeft] = useState(seconds);
   const send = plural ? 'Send new codes' : 'Send a new code';
 
   useEffect(() => {

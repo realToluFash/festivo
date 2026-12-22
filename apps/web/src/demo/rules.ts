@@ -11,6 +11,7 @@ import {
 } from '@soirely/domain';
 import i18next from 'i18next';
 
+import { CODE_CASES, CODE_CASE_NAMES } from './numberNoText.ts';
 import { codeChoice as productCodeChoice, phoneProblemMessage } from '../phoneProblem.ts';
 
 const DRAMA = /^\+447700900\d{3}$/u;
@@ -219,6 +220,7 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
     states: [
       { name: 'A few details', to: at('details') },
       { name: 'Refused', to: at('details', 'refused') },
+      { name: 'A number we can’t text (sc-201615)', to: at('details', 'detailsNoText') },
       {
         name: 'A Spanish (Cuba) browser: Cuba, not available',
         to: at('details', 'country-not-available'),
@@ -239,6 +241,7 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
       { name: 'WhatsApp', to: at('phone') },
       { name: 'Texted instead', to: at('phone', 'texted') },
       { name: 'Number verified', to: at('phone', 'verified') },
+      ...CODE_CASES.map((state) => ({ name: CODE_CASE_NAMES[state], to: at('phone', state) })),
     ],
   },
   {

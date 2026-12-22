@@ -16,8 +16,11 @@ import { FieldError } from '../components/FieldError.tsx';
 import { Dialog, Field, Note } from '../components/SettingsParts.tsx';
 import { offButton } from '../offButton.ts';
 import { useStepFocus } from '../stepFocus.ts';
+import { type CodeCase, NO_TEXT } from './numberNoText.ts';
+import './numberNoText.css';
 import { PasteCode } from './PasteCode.tsx';
 import { usePasteCode } from './usePasteCode.ts';
+import { useWhatsAppFails } from './useWhatsAppFails.ts';
 
 /** Account's VerifyDialog with Paste code under the field for a code sent to a phone number (sc-99215). The paste fills the field and sends nothing: Verify does. */
 export function VerifyPasteDialog({
@@ -25,6 +28,8 @@ export function VerifyPasteDialog({
   row,
   source,
   start,
+  code = null,
+  onEdit,
   onClose,
   onVerified,
 }: {
@@ -32,6 +37,10 @@ export function VerifyPasteDialog({
   row: ContactRow;
   source: CodeSource;
   start?: Opening;
+  /** The number's codes route (sc-201615). */
+  code?: CodeCase | null;
+  /** Use a different number, once WhatsApp could not deliver and texts are closed. */
+  onEdit?: () => void;
   onClose: () => void;
   onVerified: (primary: boolean) => Promise<void>;
 }) {
@@ -46,8 +55,11 @@ export function VerifyPasteDialog({
   const cooldown = resending.cooldown;
   const [typed, setTyped] = useState(start?.typed ?? '');
   const [error, setError] = useState<CodeError | null>(null);
-  const paste = usePasteCode(input, (code) => {
-    setTyped(code);
+  const { failed, sentAgain } = useWhatsAppFails(code?.fails ?? 'never');
+  const [refused, setRefused] = useState(code?.refused ?? null);
+  const textClosed = code != null && code.text !== 'open';
+  const paste = usePasteCode(input, (found) => {
+    setTyped(found);
     setError(null);
   });
   const [resendFailed, setResendFailed] = useState(false);
@@ -92,22 +104,42 @@ export function VerifyPasteDialog({
     if (cooldown > 0) return;
     const resent = await check.resend();
     if (resent == null) return;
+    if (resent === 'failed' && textClosed) {
+      setRefused('resend');
+      input.current?.focus();
+      return;
+    }
     setResendFailed(resent === 'failed');
     if (resent === 'failed') return;
+    sentAgain();
     setTyped('');
     setError(null);
     window.requestAnimationFrame(() => input.current?.focus());
   }
 
   async function textInstead(): Promise<void> {
-    if (await check.textInstead()) arriveAtTexted();
+    if (await check.textInstead()) return arriveAtTexted();
+    if (!textClosed) return;
+    setRefused('text');
+    input.current?.focus();
   }
 
-  const note = check.textingFailed
-    ? t('verifyPhone.textInsteadFailed')
-    : resendFailed
-      ? t('verifyEmail.failedBody')
-      : null;
+  const note =
+    refused != null
+      ? null
+      : check.textingFailed
+        ? t('verifyPhone.textInsteadFailed')
+        : resendFailed
+          ? t('verifyEmail.failedBody')
+          : null;
+
+  const offersText =
+    !email &&
+    wording.offerText &&
+    spent == null &&
+    !failed &&
+    code?.text !== 'closed' &&
+    refused !== 'text';
 
   return (
     <Dialog
@@ -119,9 +151,22 @@ export function VerifyPasteDialog({
       onDismiss={onClose}
       onConfirm={() => void verify()}
     >
-      <Note ref={textedLine} tabIndex={check.texted ? -1 : undefined}>
-        {words.lead}
-      </Note>
+      <div>
+        <div role="status">
+          {failed && (
+            <FieldError
+              id={`verify-${row.id}-undelivered`}
+              quiet
+              message={NO_TEXT.failed(row.shown)}
+            />
+          )}
+        </div>
+        {!failed && (
+          <Note ref={textedLine} tabIndex={check.texted ? -1 : undefined}>
+            {words.lead}
+          </Note>
+        )}
+      </div>
       {spent != null ? (
         <ExpiredCode title={spent.title} line={spent.line} />
       ) : (
@@ -142,25 +187,41 @@ export function VerifyPasteDialog({
           {!email && <PasteCode id={`verify-${row.id}-paste`} paste={paste} />}
         </div>
       )}
-      <div className="desk-red">
-        <button
-          ref={resendButton}
-          type="button"
-          className={cooldown > 0 ? 'desk-text account-wait' : 'desk-text'}
-          {...offButton(cooldown > 0, { dim: false })}
-          onClick={() => void resend()}
-        >
-          {resending.label}
-        </button>
-        <p className="desk-note">{t('verifyEmail.resendNote')}</p>
-        <span className="visually-hidden" role="status">
-          {resending.status}
-        </span>
-        {!email && wording.offerText && spent == null && (
-          <button type="button" className="desk-text" onClick={() => void textInstead()}>
-            {t('verifyPhone.textInstead')}
+      <div>
+        <div className="desk-red">
+          <button
+            ref={resendButton}
+            type="button"
+            className={cooldown > 0 ? 'desk-text account-wait' : 'desk-text'}
+            {...offButton(cooldown > 0, { dim: false })}
+            onClick={() => void resend()}
+          >
+            {resending.label}
           </button>
-        )}
+          <p className="desk-note">{t('verifyEmail.resendNote')}</p>
+          <span className="visually-hidden" role="status">
+            {resending.status}
+          </span>
+          {failed && (
+            <button type="button" className="desk-text" onClick={onEdit}>
+              {NO_TEXT.useAnother}
+            </button>
+          )}
+          {offersText && (
+            <button type="button" className="desk-text" onClick={() => void textInstead()}>
+              {t('verifyPhone.textInstead')}
+            </button>
+          )}
+        </div>
+        <div className="number-no-text-said" role="status">
+          {refused != null && (
+            <FieldError
+              id={`verify-${row.id}-refused`}
+              quiet
+              message={spent == null ? NO_TEXT[refused] : NO_TEXT.spent}
+            />
+          )}
+        </div>
       </div>
       {note != null && <FieldError id={`verify-${row.id}-failed`} message={note} />}
     </Dialog>
