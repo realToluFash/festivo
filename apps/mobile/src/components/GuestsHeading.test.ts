@@ -281,6 +281,11 @@ const at = (testID: string) => {
 const styleOf = (element: Element | null): Style =>
   Object.assign({}, ...[element == null ? null : styles.get(element)].flat(3).filter(Boolean));
 const roomOf = (testID: string) => at(testID).parentElement?.parentElement ?? null;
+const panes = () => {
+  const [list, page] = container.querySelector('main')?.firstElementChild?.children ?? [];
+  if (list == null || page == null) throw new Error('Expected a list and a page');
+  return { list, page };
+};
 const measure = (element: Element | null, width: number) => {
   const onLayout = element == null ? undefined : layouts.get(element);
   if (onLayout == null) throw new Error('Expected a measured element');
@@ -340,6 +345,26 @@ describe('Assistant in Guests’ column on a tablet on its side (sc-200735)', ()
       expect(at('guests.actionsRow')).toBe(row);
       expect(row.lastElementChild).toBe(button.parentElement);
       expect(styleOf(button.parentElement)).toMatchObject({ marginLeft: 'auto' });
+    },
+  );
+
+  it.each(RESULTS)(
+    'keeps the list in its own column beside the page from loading to $result, so the row does not change width',
+    async ({ ends, says }) => {
+      await open();
+      measured();
+      const { list, page } = panes();
+      const { width } = styleOf(list);
+      expect(list.contains(at('guests.actionsRow'))).toBe(true);
+      expect(width).toEqual(expect.any(Number));
+      expect(styleOf(page)).not.toHaveProperty('display');
+
+      await act(async () => ends());
+
+      expect(list.contains(at(says))).toBe(true);
+      expect(panes()).toEqual({ list, page });
+      expect(styleOf(list)).toHaveProperty('width', width);
+      expect(styleOf(page)).not.toHaveProperty('display');
     },
   );
 
