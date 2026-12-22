@@ -203,8 +203,8 @@ export function ToHead({
 
 /** Set on a phone on its side with the keys up, where Send stands beside the composer (sc-199878). */
 export const SendBeside = createContext<{
-  /** Takes how much of the composer is under its message. */
-  onUnder: (under: number) => void;
+  /** Takes how much of the composer is under its message, and the composer's height. */
+  onUnder: (under: number, composer: number) => void;
   onSubjectFocus: () => void;
 } | null>(null);
 
@@ -259,7 +259,7 @@ export function NewComposer({
   const sendBeside = useContext(SendBeside);
   const laid = useRef({ height: 0, toolsAt: 0 });
   const tellUnder = useCallback(
-    () => sendBeside?.onUnder(laid.current.height - laid.current.toolsAt),
+    () => sendBeside?.onUnder(laid.current.height - laid.current.toolsAt, laid.current.height),
     [sendBeside],
   );
   useLayoutEffect(tellUnder, [tellUnder]);

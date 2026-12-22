@@ -855,6 +855,20 @@ export function refusalToSettleAt({
   return opening ? null : refused;
 }
 
+/** Where the page opens for the Subject: the composer's own top, under a stop notice in the same foot (sc-199878, dev2 #200905). */
+export function subjectTopAt({
+  footAt,
+  composerFoot,
+  composer,
+}: {
+  footAt: number;
+  composerFoot: number;
+  /** The composer's height, or null while Send is in its own row. */
+  composer: number | null;
+}): number {
+  return composer == null ? footAt : Math.max(footAt, composerFoot - composer);
+}
+
 /** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
 export function toWordsOf(draft: Draft): string {
   return draft.audience != null && isRich(draft)

@@ -18,7 +18,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   first: ['first time', 'No conversations; the composer waits'],
   messagesStopped: [
     'stopped by Soirely',
-    'Messages are stopped above the composer; Send refuses and keeps the message',
+    'Messages are stopped above the composer; Send refuses and keeps the message. On its side, a tapped Subject opens under the notice',
   ],
   messagesStoppedAtSend: [
     'stopped by Soirely while sending',
