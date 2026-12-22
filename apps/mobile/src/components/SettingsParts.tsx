@@ -28,6 +28,7 @@ import {
 } from '../layout/focusedHeader.ts';
 import { sendingName } from '../kit/readOut.ts';
 import type { Family, WeightName } from '../theme/fonts.ts';
+import { pressTrace } from './pressTrace.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
   besideGlyphInPill,
@@ -184,16 +185,18 @@ export function Pill({
     fitWidth,
   });
 
+  const { layout, press, ...touches } = pressTrace(testID ?? label);
+
   return (
     <Pressable
       ref={ref}
-      onPress={off ? undefined : onPress}
+      {...touches}
+      onPress={off ? undefined : press(onPress)}
       disabled={off}
-      onLayout={
-        grows && fitWidth === undefined
-          ? (event) => grown.room(event.nativeEvent.layout.width)
-          : undefined
-      }
+      onLayout={(event) => {
+        layout(event);
+        if (grows && fitWidth === undefined) grown.room(event.nativeEvent.layout.width);
+      }}
       style={({ pressed }) => [
         styles.pill,
         grows
@@ -550,10 +553,14 @@ export function RoundButton({
   testID?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
 }) {
+  const { layout, press, ...touches } = pressTrace(testID ?? label);
+
   return (
     <Pressable
       ref={ref}
-      onPress={onPress}
+      {...touches}
+      onPress={press(onPress)}
+      onLayout={layout}
       hitSlop={tokens.spaceXxs}
       style={({ pressed }) => [styles.round, pressed && styles.pressed]}
       accessibilityRole="button"
