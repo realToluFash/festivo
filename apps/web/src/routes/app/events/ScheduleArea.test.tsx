@@ -179,6 +179,28 @@ async function onSchedule(
   return sent;
 }
 
+/** Reads focus in the commit that shows the words: a wait would hide focus that arrives later. */
+function focusWhenSaid(words: string): Promise<Element | null> {
+  return new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('.ss-said')?.textContent !== words) return;
+      observer.disconnect();
+      resolve(document.activeElement);
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+}
+
+function heldAnswer() {
+  let release: (answer: Response) => void = () => {};
+  const answer = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+
+  return { answer, release: (response: Response) => release(response) };
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -998,6 +1020,50 @@ describe('Show on a screen (sc-3897)', () => {
     expect(document.activeElement).toBe(within(row).getByRole('button', { name: 'Replace link' }));
   });
 
+  it.each([
+    {
+      outcome: 'success',
+      answer: () =>
+        json({
+          links: [
+            LINKS.links[0],
+            { place: 'Garden', token: 'tok_new', replacedAt: '2030-11-15T17:25:00+00:00' },
+          ],
+        }),
+      words: 'Screen link for Garden replaced.',
+      token: 'tok_new',
+      replaced: 1,
+    },
+    {
+      outcome: 'refusal',
+      answer: () => problem('internal', 500),
+      words: 'The link for Garden was not replaced, so the old link still works. Try again.',
+      token: 'tok_garden',
+      replaced: 0,
+    },
+  ])(
+    'has focus on that row’s Replace link when the $outcome first shows (sc-202189)',
+    async ({ answer, words, token, replaced }) => {
+      const held = heldAnswer();
+      await onSchedule(
+        withLinks({ 'POST /api/events/ev_1/screen-links/replace': () => held.answer }),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Show on a screen' }));
+      const row = (await rowsOf())[1]!;
+      fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
+      const ask = within(row).getByRole('group', { name: 'Replace the screen link for Garden?' });
+      fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+
+      const focused = focusWhenSaid(words);
+      held.release(answer());
+
+      expect(await focused).toBe(within(row).getByRole('button', { name: 'Replace link' }));
+      expect(within(row).queryByRole('group')).toBeNull();
+      expect(within(row).getByText(`${window.location.origin}/s/${token}`)).toBeDefined();
+      expect(within(row).queryAllByText(/Replaced at/)).toHaveLength(replaced);
+    },
+  );
+
   it('keeps the link when Keep this link is pressed, back on that row’s Replace link', async () => {
     const sent = await onSchedule(withLinks());
     fireEvent.click(await screen.findByRole('button', { name: 'Show on a screen' }));
@@ -1118,6 +1184,48 @@ describe('Cue links (sc-3896)', () => {
     expect(said()).toBe('Cue link for Tunde replaced.');
     expect(sent.find(({ line }) => line.endsWith('/replace'))?.body).toEqual({ owner: 'Tunde' });
   });
+
+  it.each([
+    {
+      outcome: 'success',
+      answer: () =>
+        json({
+          links: [
+            LINKS.links[0],
+            { owner: 'Tunde', token: 'tok_new', replacedAt: '2030-11-15T17:25:00+00:00' },
+          ],
+        }),
+      words: 'Cue link for Tunde replaced.',
+      token: 'tok_new',
+      replaced: 1,
+    },
+    {
+      outcome: 'refusal',
+      answer: () => problem('internal', 500),
+      words: 'The link for Tunde was not replaced, so the old link still works. Try again.',
+      token: 'tok_tunde',
+      replaced: 0,
+    },
+  ])(
+    'has focus on that row’s Replace link when the $outcome first shows (sc-202189)',
+    async ({ answer, words, token, replaced }) => {
+      const held = heldAnswer();
+      await onSchedule(withLinks({ 'POST /api/events/ev_1/cue-links/replace': () => held.answer }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+      const row = (await rowsOf())[1]!;
+      fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
+      const ask = within(row).getByRole('group', { name: 'Replace the cue link for Tunde?' });
+      fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+
+      const focused = focusWhenSaid(words);
+      held.release(answer());
+
+      expect(await focused).toBe(within(row).getByRole('button', { name: 'Replace link' }));
+      expect(within(row).queryByRole('group')).toBeNull();
+      expect(within(row).getByText(`${window.location.origin}/c/${token}`)).toBeDefined();
+      expect(within(row).queryAllByText(/Replaced at/)).toHaveLength(replaced);
+    },
+  );
 
   it('previews exactly what the owner’s link shows, in the member’s language, full width outside the shell', async () => {
     const sent = await onSchedule(

@@ -1,6 +1,6 @@
 import { type CueLink } from '@soirely/api-client';
 import { formatWallClock, wallOfZoned } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -61,7 +61,7 @@ export function CueLinks({ eventId, onClose }: { eventId: string; onClose: () =>
 
   const asked = useRef<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (asking != null) keep.current?.focus();
     else if (asked.current != null) document.getElementById(replaceId(asked.current))?.focus();
     asked.current = asking;
