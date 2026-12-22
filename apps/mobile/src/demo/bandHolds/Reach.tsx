@@ -43,6 +43,8 @@ interface ReachValue {
   answersNow: () => boolean;
   lost: () => void;
   refreshing: boolean;
+  /** Any load of the page is out, however it began, where `refreshing` is a pull's alone. */
+  reloading: boolean;
   refresh: () => void;
   /** Told when a Try again is answered, so the page can move focus to its title (sc-22586). */
   onAnswered: (then: (() => void) | null) => void;
@@ -81,6 +83,7 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
   const [reach, setReachNow] = useState<Reach>(session.start.reach);
   const [band, setBand] = useState<Band | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadsOut, setLoadsOut] = useState(session.carried ? 1 : 0);
   const now = useRef(reach);
   const answered = useRef<(() => void) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -123,6 +126,7 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
   const reload = useCallback(
     (how: Reload, done: (cameIn: boolean) => void, reach: Reach = now.current) => {
       later(() => {
+        setLoadsOut((out) => out - 1);
         const cameIn = answers(now.current);
         // The band's time is always the last load Soirely answered (sc-188919, 20 Dec).
         if (cameIn) {
@@ -142,26 +146,35 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
     if (session.carried) reload('reopened', () => undefined, session.start.reach);
   }, [session, reload]);
 
+  const reloadNow = useCallback<typeof reload>(
+    (...load) => {
+      setLoadsOut((out) => out + 1);
+      reload(...load);
+    },
+    [reload],
+  );
+
   const value = useMemo<ReachValue>(
     () => ({
       band,
       answersNow: () => answers(now.current),
       lost,
       refreshing,
+      reloading: loadsOut > 0,
       refresh: () => {
         setRefreshing(true);
-        reload('pulled', () => setRefreshing(false));
+        reloadNow('pulled', () => setRefreshing(false));
       },
       onAnswered: (then) => {
         answered.current = then;
       },
       tryAgain: () =>
-        reload('pressed', (cameIn) => {
+        reloadNow('pressed', (cameIn) => {
           if (cameIn) answered.current?.();
         }),
       onBandBounds,
     }),
-    [band, lost, refreshing, reload, onBandBounds],
+    [band, lost, refreshing, loadsOut, reloadNow, onBandBounds],
   );
 
   const setDevice = (device: boolean) => {
@@ -169,7 +182,7 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
     setReach(next);
     // Airplane mode on, the page's watch hears the connection fall silent; off, the page loads again by itself.
     if (!device) lost();
-    else if (band != null) reload('itself', () => undefined, next);
+    else if (band != null) reloadNow('itself', () => undefined, next);
   };
 
   const setSoirely = (soirely: boolean) => {
@@ -177,7 +190,7 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
     setReach(next);
     // On the journey through Today, Soirely and its live connection come back together, and the page loads again by itself.
     if (soirely && band != null && recoversByItself(session.start.board))
-      reload('itself', () => undefined, next);
+      reloadNow('itself', () => undefined, next);
   };
 
   return (

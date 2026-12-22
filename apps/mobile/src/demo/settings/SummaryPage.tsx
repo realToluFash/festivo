@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Back } from '../../components/SettingsParts.tsx';
 import { anchorsUnderBand } from '../../components/heldOffset.ts';
 import { useShell } from '../../components/settingsShell.ts';
+import { Refreshing } from '../../components/Refreshing.tsx';
 import { PageToast, type PageToastProps } from '../../components/Summary.tsx';
 import { TitleCap } from '../../components/Text.tsx';
 import { Title, useTitleCap } from '../../components/Title.tsx';
@@ -100,7 +101,14 @@ export function SummaryPage({
   const content = landscape ? (
     <>
       {title != null && (
-        <PageTitle text={title} size={PANE_TITLE} look={paneTitle} onDrawn={onDrawn} />
+        <PageTitle
+          text={title}
+          size={PANE_TITLE}
+          look={paneTitle}
+          onDrawn={onDrawn}
+          cap={cap}
+          reloading={reach?.reloading}
+        />
       )}
       <TitleCap.Provider value={cap}>{children}</TitleCap.Provider>
     </>
@@ -121,7 +129,14 @@ export function SummaryPage({
       {title == null ? (
         <View style={styles.untitled} />
       ) : (
-        <PageTitle text={title} size={PAGE_TITLE} look={pageTitle} onDrawn={onDrawn} />
+        <PageTitle
+          text={title}
+          size={PAGE_TITLE}
+          look={pageTitle}
+          onDrawn={onDrawn}
+          cap={cap}
+          reloading={reach?.reloading}
+        />
       )}
       <TitleCap.Provider value={cap}>
         <View style={styles.blocks}>{children}</View>
@@ -200,21 +215,41 @@ export function SummaryPage({
   );
 }
 
+/** Where a page can reload, Refreshing… is laid out whether or not it shows: at the row's end where it fits beside the whole title, else on a line kept for it, so its coming and going moves nothing (sc-188919). */
 function PageTitle({
   text,
   size,
   look,
   onDrawn,
+  cap,
+  reloading,
 }: {
   text: string;
   size: number;
   look: { letterSpacing: number };
   onDrawn: (size: number) => void;
+  cap: number | null;
+  reloading: boolean | undefined;
 }) {
   return (
-    <Title size={size} accessibilityRole="header" style={[styles.title, look]} onDrawn={onDrawn}>
-      {text}
-    </Title>
+    <View style={styles.titleRow}>
+      <View style={styles.title}>
+        <Title size={size} accessibilityRole="header" style={look} onDrawn={onDrawn}>
+          {text}
+        </Title>
+      </View>
+      {reloading != null && (
+        <View
+          style={[styles.status, !reloading && styles.idle]}
+          accessibilityElementsHidden={!reloading}
+          importantForAccessibility={reloading ? 'auto' : 'no-hide-descendants'}
+        >
+          <TitleCap.Provider value={cap}>
+            <Refreshing testID="demo.settings.refreshing" wraps />
+          </TitleCap.Provider>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -230,7 +265,18 @@ const styles = StyleSheet.create({
   },
   pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl * 2, gap: 18 },
   top: { flexDirection: 'row', alignItems: 'center' },
-  title: { paddingTop: 14, paddingBottom: tokens.spaceXl },
+  titleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: tokens.spaceMd,
+    rowGap: tokens.spaceXs,
+    paddingTop: 14,
+    paddingBottom: tokens.spaceXl,
+  },
+  title: { flexGrow: 1, maxWidth: '100%' },
+  status: { maxWidth: '100%' },
+  idle: { opacity: 0 },
   untitled: { height: tokens.spaceXl },
   blocks: { gap: 18 },
 });
