@@ -40,7 +40,7 @@ const lockedHead = composers.slice(
 );
 const conversation = readFileSync(join('src', 'demo', 'messages', 'Conversation.tsx'), 'utf8');
 const followFoot = conversation.slice(
-  conversation.indexOf('foot: talk.m.resending ? null : ('),
+  conversation.indexOf('foot: talk.m.resending\n      ? null'),
   conversation.indexOf('placeholder={followUp}'),
 );
 
@@ -108,7 +108,7 @@ describe('a follow-up to conditions or a group shows To once (sc-188197)', () =>
   });
 
   it('draws To once in the follow-up row: beside the chip, never inside it', () => {
-    expect(followFoot).toContain('<MiniComposer\n        to={followChip(draft)}');
+    expect(followFoot).toContain('<MiniComposer\n            to={followChip(draft)}');
     expect(miniDrawn.match(/<MiniTo toWord=\{toWord\}>/g)).toHaveLength(1);
     expect(miniDrawn).not.toContain('W.to');
     expect(miniToDrawn.match(/toWord/g)).toHaveLength(1);

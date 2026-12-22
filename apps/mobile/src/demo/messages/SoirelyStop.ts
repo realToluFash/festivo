@@ -2,6 +2,7 @@ import { ORG } from './MessagesSample.ts';
 
 export const SOIRELY_STOP_STATES = [
   'messagesStopped',
+  'messagesStoppedSent',
   'messagesStoppedAtSend',
   'messagesStoppedCaught',
   'messagesStoppedWhole',

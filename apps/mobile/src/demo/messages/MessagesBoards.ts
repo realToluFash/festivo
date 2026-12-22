@@ -18,11 +18,15 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   first: ['first time', 'No conversations; the composer waits'],
   numbersNotLoaded: [
     'Send with no connection',
-    'The numbers did not load, above the composer; the words kept. Every Send says so again, in a follow-up too',
+    'Offline under the bar, and the numbers did not load, above the composer; the words kept. Every Send says so again, in a follow-up too',
   ],
   messagesStopped: [
     'stopped by Soirely',
     'Messages are stopped above the composer; Send refuses and keeps the message. On its side, a tapped Subject opens under the notice',
+  ],
+  messagesStoppedSent: [
+    'stopped by Soirely, a sent message',
+    'The notice over Write a follow-up. On its side, the page opens at its end with Write a follow-up whole',
   ],
   messagesStoppedAtSend: [
     'stopped by Soirely while sending',
