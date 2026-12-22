@@ -22,7 +22,14 @@ import {
 import { TextMeCard, TextMeDemo, TextMePreview } from './TextMeCard.tsx';
 import { EVENT_WORDS } from './events.ts';
 import { laterBy } from './guestProgramme.ts';
-import { type TextMeState, textLine, textMeState, tooCloseAt, upcomingOf } from './textMe.ts';
+import {
+  ON_WORDS,
+  type TextMeState,
+  textLine,
+  textMeState,
+  tooCloseAt,
+  upcomingOf,
+} from './textMe.ts';
 import { useLoad } from './useDataControl.ts';
 import { useTextMe } from './useTextMe.ts';
 import '../components/SettingsParts.css';
@@ -35,13 +42,15 @@ export function CuePageRoute() {
   const [params] = useSearchParams();
   const raw = params.get('state');
   const text = textMeState(params.get('text'));
+  const lang = params.get('lang');
 
   return (
     <CueLive
-      key={`${who ?? ''}|${raw ?? ''}|${params.get('text') ?? ''}`}
+      key={`${who ?? ''}|${raw ?? ''}|${params.get('text') ?? ''}|${lang ?? ''}`}
       who={who}
       raw={raw}
       text={text}
+      locale={lang}
     />
   );
 }
@@ -101,10 +110,13 @@ function CueLive({
   who,
   raw,
   text,
+  locale,
 }: {
   who: string | undefined;
   raw: string | null;
   text: TextMeState | null;
+  /** ?lang=, over the state's own language. */
+  locale: string | null;
 }) {
   const start = cueStart(text?.cue ?? raw);
   const [world, setWorld] = useState<CueWorld>(() => ({
@@ -119,11 +131,12 @@ function CueLive({
   );
   const wake = useWakeLock(start.wake);
   const shown = held?.shown ?? live;
-  const lang: CueLang = start.lang;
+  const lang: CueLang = locale == null ? start.lang : langOf(locale);
   const on = live.kind === 'cues' ? world.items.find((one) => one.id === live.on.id) : undefined;
   const running = on != null && world.marks[on.id] != null && world.marks[on.id]?.ended == null;
   const [card, setCard] = useTextMe(text?.card ?? { step: 'off' });
   const upcoming = upcomingOf(world, key ?? '');
+  const ahead = upcoming.map((one) => one.title);
   const textMe =
     text == null ? null : (
       <TextMeCard
@@ -132,15 +145,19 @@ function CueLive({
         line={textLine(upcoming, world.at)}
         offline={held != null}
         tooClose={() => tooCloseAt(upcoming, world.at)}
+        waiting={ahead.filter((title) => card.on?.waiting.includes(title))}
+        words={ON_WORDS[lang]}
       />
     );
 
-  const mark = (id: string, started: string, ended?: string) =>
+  const mark = (id: string, started: string, ended?: string) => {
+    setCard({ said: '' });
     setWorld({
       ...world,
       started: true,
       marks: { ...world.marks, [id]: ended == null ? { started } : { started, ended } },
     });
+  };
 
   return (
     <div className="cue-shell">
@@ -167,7 +184,10 @@ function CueLive({
             <button
               type="button"
               className="rv-act"
-              onClick={() => setWorld({ ...world, skipped: [...world.skipped, on.id] })}
+              onClick={() => {
+                setCard({ said: '' });
+                setWorld({ ...world, skipped: [...world.skipped, on.id] });
+              }}
             >
               {`Skip ${on.title}`}
             </button>
@@ -206,7 +226,9 @@ function CueLive({
           )}
         </div>
         <p>{`Screen wake lock: ${wake === 'held' ? 'held' : 'not held by this browser'}.`}</p>
-        {text != null && <TextMeDemo card={card} set={setCard} />}
+        {text != null && (
+          <TextMeDemo card={card} set={setCard} ahead={ahead} words={ON_WORDS[lang]} />
+        )}
       </details>
     </div>
   );

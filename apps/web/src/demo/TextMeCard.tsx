@@ -12,6 +12,7 @@ import {
   type Answer,
   type Channel,
   type NoText,
+  type OnWords,
   TEXT_ME_WORDS as W,
   type TextLine,
   capRefusal,
@@ -30,6 +31,8 @@ export function TextMeCard({
   line,
   offline,
   tooClose,
+  waiting,
+  words,
 }: {
   card: Card;
   set: (next: Partial<Card>) => void;
@@ -37,6 +40,9 @@ export function TextMeCard({
   offline: boolean;
   /** The cues too close for a text, worked out at the moment the code is right. */
   tooClose: () => NoText[];
+  /** The cues still ahead whose text waits for credits. */
+  waiting: readonly string[];
+  words: OnWords;
 }) {
   const [busy, after] = useBusy();
   const numberField = useRef<HTMLInputElement>(null);
@@ -149,7 +155,7 @@ export function TextMeCard({
   function turnedOn(): void {
     if (card.pending == null) return;
 
-    const number = { ...card.pending, noText: tooClose(), noCredits: [] };
+    const number = { ...card.pending, noText: tooClose(), noCredits: [], waiting: [] };
     set({
       step: 'on',
       on: number,
@@ -183,7 +189,7 @@ export function TextMeCard({
         return;
       }
 
-      set({ step: 'stopped', on: null, press: null, said: W.stopped, focus: 'textMe' });
+      set({ step: 'stopped', on: null, press: null, said: words.stopped, focus: 'textMe' });
     });
   }
 
@@ -191,7 +197,7 @@ export function TextMeCard({
     card.press == null ? null : (
       <p className="tm-press" id="tm-press">
         <Glyph name={card.press === 'offline' ? 'wifiOff' : 'refresh'} size={22} weight={2.2} />
-        {card.press === 'offline' ? W.offline : W.noAnswer}
+        {card.press === 'offline' ? words.offline : words.noAnswer}
       </p>
     );
 
@@ -207,13 +213,14 @@ export function TextMeCard({
               <Glyph name="tick" size={20} weight={3} />
             </span>
             <h2 id="tm-h" className="tm-title">
-              {W.textsOn}
+              {words.textsOn}
             </h2>
           </div>
-          <p className="tm-text">{W.onLine(kept)}</p>
+          <p className="tm-text">{words.onLine(kept)}</p>
           {[
-            ...card.on.noText.map((one) => W.tooClose(one)),
-            ...card.on.noCredits.map(W.noCredits),
+            ...card.on.noText.map((one) => words.tooClose(one)),
+            ...card.on.noCredits.map(words.noCredits),
+            ...waiting.map(words.waiting),
           ].map((said) => (
             <p key={said} className="tm-text tm-aside">
               <Glyph name="clock" size={22} weight={2.2} />
@@ -227,7 +234,7 @@ export function TextMeCard({
               type="button"
               onClick={() => startEntering(true)}
             >
-              {W.changeNumber}
+              {words.changeNumber}
             </button>
             <button
               className="button button-secondary tm-button"
@@ -237,14 +244,14 @@ export function TextMeCard({
               {...offButton(busy)}
               onClick={stop}
             >
-              {busy ? W.stopping : W.stopTexts}
+              {busy ? words.stopping : words.stopTexts}
             </button>
           </div>
           {pressLine}
         </>
       ) : (
         <>
-          <Head card={card} line={line} />
+          <Head card={card} line={line} words={words} />
           {card.step === 'cantSend' && (
             <p className="tm-text tm-aside">
               <span className="mark mark-attention tm-mark" aria-hidden="true">
@@ -260,7 +267,7 @@ export function TextMeCard({
               type="button"
               onClick={() => startEntering(false)}
             >
-              {W.textMe}
+              {words.textMe}
             </button>
           )}
           {card.step === 'entering' && (
@@ -334,7 +341,7 @@ export function TextMeCard({
   );
 }
 
-function Head({ card, line }: { card: Card; line: TextLine }) {
+function Head({ card, line, words }: { card: Card; line: TextLine; words: OnWords }) {
   if (card.changing)
     return (
       <div className="tm-head">
@@ -359,13 +366,13 @@ function Head({ card, line }: { card: Card; line: TextLine }) {
       {card.step === 'stopped' && (
         <p className="tm-text tm-aside">
           <Glyph name="slash" size={22} weight={2.2} />
-          {W.stopped}
+          {words.stopped}
         </p>
       )}
       <div className="tm-head">
         <Glyph name="phone" size={26} weight={2.2} />
         <h2 id="tm-h" className="tm-title">
-          {W.offer}
+          {words.offer}
         </h2>
       </div>
     </>
@@ -623,8 +630,20 @@ export function TextMePreview({ line }: { line: TextLine }) {
 }
 
 /** The demo's own panel: what the server answers next, and what the number and the night do meanwhile. */
-export function TextMeDemo({ card, set }: { card: Card; set: (next: Partial<Card>) => void }) {
+export function TextMeDemo({
+  card,
+  set,
+  ahead,
+  words,
+}: {
+  card: Card;
+  set: (next: Partial<Card>) => void;
+  /** The titles of the owner's cues not yet started. */
+  ahead: readonly string[];
+  words: OnWords;
+}) {
   const on = card.on;
+  const texted = ahead.filter((title) => on?.noText.every((one) => one.title !== title));
 
   return (
     <div className="tm-demo">
@@ -649,7 +668,7 @@ export function TextMeDemo({ card, set }: { card: Card; set: (next: Partial<Card
             type="button"
             className="rv-act"
             onClick={() =>
-              set({ step: 'stopped', on: null, changing: false, press: null, said: W.stopped })
+              set({ step: 'stopped', on: null, changing: false, press: null, said: words.stopped })
             }
           >
             STOP from the number
@@ -664,6 +683,33 @@ export function TextMeDemo({ card, set }: { card: Card; set: (next: Partial<Card
             Move First dance to this owner, with no credits for its text
           </button>
         )}
+        {on != null &&
+          texted.map((title) => {
+            const waits = on.waiting.includes(title);
+
+            return (
+              <button
+                key={title}
+                type="button"
+                className="rv-act"
+                onClick={() =>
+                  set({
+                    on: {
+                      ...on,
+                      waiting: waits
+                        ? on.waiting.filter((one) => one !== title)
+                        : [...on.waiting, title],
+                    },
+                    said: waits ? words.funded(title) : words.waiting(title),
+                  })
+                }
+              >
+                {waits
+                  ? `Credits return for the ${title} text`
+                  : `A refund or reversal takes the credits for the ${title} text`}
+              </button>
+            );
+          })}
         {card.step === 'cantSend' && (
           <button
             type="button"

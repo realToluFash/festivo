@@ -157,6 +157,62 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     await focused(() => within(card()).getByLabelText('Mobile number'));
   });
 
+  const PANEL = { selector: '.rv-act' };
+  const WAITING = 'The text for Speeches is waiting for credits, so it may not arrive.';
+  const waitingLines = () =>
+    [...card().querySelectorAll('.tm-aside')].map((line) => line.textContent);
+
+  it('6d: a cue’s text waits for credits and clears when they return, texts staying on', async () => {
+    await open('on', 'Texts on');
+    const status = within(card()).getByRole('status');
+    expect(waitingLines()).toEqual([]);
+
+    fireEvent.click(
+      screen.getByText('A refund or reversal takes the credits for the Speeches text', PANEL),
+    );
+    expect(waitingLines()).toEqual([WAITING]);
+    expect(status.textContent).toBe(WAITING);
+    expect(within(card()).getByRole('heading', { name: 'Texts on' })).toBeDefined();
+    expect(button('Change number')).toBeDefined();
+    expect(button('Stop texts')).toBeDefined();
+
+    fireEvent.click(screen.getByText('Credits return for the Speeches text', PANEL));
+    expect(waitingLines()).toEqual([]);
+    expect(status.textContent).toBe('The text for Speeches is no longer waiting for credits.');
+    expect(within(card()).getByRole('heading', { name: 'Texts on' })).toBeDefined();
+  });
+
+  it('6e: a text already due keeps waiting until its cue starts, then the card is gone', async () => {
+    await open('onWaitingDue', 'Texts on');
+    expect(waitingLines()).toEqual([WAITING]);
+
+    fireEvent.click(screen.getByText('Skip Speeches', PANEL));
+    expect(document.querySelector('.tm-card')).toBeNull();
+  });
+
+  it('6f: each waiting cue has its own line, and one that starts takes only its own away', async () => {
+    await open('onWaitingBoth', 'Texts on');
+    expect(waitingLines()).toEqual([
+      'The text for Grand entrance is waiting for credits, so it may not arrive.',
+      WAITING,
+    ]);
+
+    fireEvent.click(screen.getByText('Start Grand entrance', PANEL));
+    expect(waitingLines()).toEqual([WAITING]);
+  });
+
+  it.each([
+    ['es', 'Avisos activados', /a la espera de créditos/, 'Detener avisos'],
+    ['fr', 'Messages activés', /en attente de crédits/, 'Arrêter les messages'],
+    ['pt', 'Avisos ativados', /à espera de créditos/, 'Parar avisos'],
+  ])('6f: reads in %s with the controls', async (lang, heading, waits, stop) => {
+    await open(`onWaitingBoth&lang=${lang}`, heading);
+    expect(waitingLines()).toHaveLength(2);
+    for (const line of waitingLines()) expect(line).toMatch(waits);
+    expect(card().textContent).not.toMatch(/\{\{/);
+    expect(button(stop)).toBeDefined();
+  });
+
   it('takes the no-answer line off the code step once anything is typed', async () => {
     await open('noAnswerCode', 'Text me 10 minutes before I’m on');
     const said = 'Soirely didn’t answer. Nothing changed. Try again.';
