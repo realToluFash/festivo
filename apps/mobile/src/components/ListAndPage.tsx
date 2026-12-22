@@ -1,7 +1,9 @@
-import { type ReactElement, type ReactNode, useContext } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useContext } from 'react';
 import {
   Animated,
+  type LayoutChangeEvent,
   type RefreshControlProps,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   View,
@@ -51,6 +53,10 @@ export type ListAndPageProps<Item = never> = {
   /** Beside the heading on a tablet on its side, and nowhere otherwise. */
   besideHeading?: ReactNode;
   list: ReactNode;
+  hideListScrollIndicator?: boolean;
+  listScrollRef?: RefObject<ScrollViewInstance | null>;
+  onListLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+  listContentStyle?: StyleProp<ViewStyle>;
   /** Pulling the list down. */
   listRefresh?: ReactElement<RefreshControlProps> | undefined;
   page: ReactNode;
@@ -115,6 +121,10 @@ export function ListAndPage<Item = never>({
   heading,
   besideHeading,
   list,
+  hideListScrollIndicator = false,
+  listScrollRef,
+  onListLayout,
+  listContentStyle,
   offlineAnchoredRows,
   listRefresh,
   listRows,
@@ -173,6 +183,7 @@ export function ListAndPage<Item = never>({
       )}
       <View style={split ? [styles.split, { gap: bare ? 0 : spacing.between }] : styles.fill}>
         <View
+          onLayout={onListLayout}
           style={[
             split ? { width: listWidth } : styles.fill,
             inColumn && SETTINGS_COLUMN,
@@ -184,7 +195,9 @@ export function ListAndPage<Item = never>({
           <ScrollColumn
             {...columnRows}
             style={styles.fill}
-            contentContainerStyle={inColumn ? COLUMN : (ruled?.list ?? column)}
+            contentContainerStyle={[inColumn ? COLUMN : (ruled?.list ?? column), listContentStyle]}
+            scrollRef={listScrollRef}
+            hideScrollIndicator={hideListScrollIndicator}
             refreshControl={listRefresh}
             away={!landscape && pageInFront}
             holdOfflineScroll={holdOfflineScroll === 'list'}

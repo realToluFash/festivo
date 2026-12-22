@@ -316,6 +316,7 @@ export function AppFrame({
   back,
   backInBody = false,
   titleRef,
+  hidePhoneTabs = false,
   aboutTheAccount = false,
   bodyTakesSwitch = false,
   ownChrome = false,
@@ -360,6 +361,7 @@ export function AppFrame({
   title: string;
   /** The title on a phone, where it stands for the page's own heading. */
   titleRef?: RefObject<TextHandle | null> | undefined;
+  hidePhoneTabs?: boolean;
   /** Security and Account stay open past an organisation's two-factor deadline, to set it up (sc-609), and Settings' list while an organisation is paused (sc-86077). */
   aboutTheAccount?: boolean;
   /** A heading in the body takes screen reader focus after a tapped switch of organisation, in place of the title (sc-11032). */
@@ -678,7 +680,12 @@ export function AppFrame({
     (signedIn.account?.outsideEvents.length ?? 0) === 0 &&
     inEvent == null &&
     standIn == null;
-  const floatingTabs = framed && kind === 'phone' && inEvent == null && !openedFromNone;
+  const floatingTabs =
+    framed &&
+    kind === 'phone' &&
+    inEvent == null &&
+    !openedFromNone &&
+    (!hidePhoneTabs || standIn != null);
   const eventTabs = framed && kind === 'phone' && inEvent != null;
   const sideCard = framed && kind === 'tabletLandscape';
   const sidebar = sideCard && !openedFromNone;

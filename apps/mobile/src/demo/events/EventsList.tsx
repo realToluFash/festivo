@@ -109,8 +109,8 @@ import {
   useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
 import { BandBounds, useReach } from '../bandHolds/Reach.tsx';
-import { useKeysOn, useSearchAtTop } from './searchKeys.ts';
-import { barAwayForSearch } from './searchBar.ts';
+import { useKeysOn, useSearchAtTop } from '../../components/eventsSearchKeyboard.ts';
+import { barAwayForSearch } from '../../kit/eventsSearchKeyboard.ts';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
 
@@ -506,7 +506,9 @@ export function EventsList({
     <ListFrame
       offline={offlineState ? () => setOffline(false) : null}
       held
-      typing={barAwayForSearch(Platform.OS, shell.layout, searchKeysUp) ? searchBox : null}
+      typing={
+        barAwayForSearch(Platform.OS, shell.layout === 'phone', searchKeysUp) ? searchBox : null
+      }
       typed={typed}
       rows={afterSearch}
       overlay={

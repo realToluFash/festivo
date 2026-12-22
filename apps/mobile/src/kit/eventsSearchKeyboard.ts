@@ -1,9 +1,14 @@
-import type { CoverLayout } from '../../components/TodayCover.tsx';
-import { keysOver, type Rect } from '../../kit/keyboard.ts';
+import { keysOver, type Rect } from './keyboard.ts';
 
-/** Whether the bottom navigation is hidden while Search has the on-screen keyboard: on an Android phone, upright (sc-201410) or on its side (sc-201460). */
-export function barAwayForSearch(os: string, layout: CoverLayout, searchKeysUp: boolean): boolean {
-  return searchKeysUp && os === 'android' && layout === 'phone';
+export function barAwayForSearch(
+  os: string,
+  phone: boolean,
+  searchKeysUp: boolean,
+  screen?: { width: number; height: number },
+): boolean {
+  return (
+    searchKeysUp && os === 'android' && phone && (screen == null || screen.height > screen.width)
+  );
 }
 
 /** The query whose every change brings Search back to its place: on a phone on its side only (sc-201460). Upright the list stays where it was scrolled (sc-201410). `screen` is the whole screen, as the window can shrink above the keyboard and then be wider than it is tall. */
@@ -29,8 +34,13 @@ export function searchRest(
   gap: number,
   list: Rect,
   keyboardTop: number | null,
+  fullHeight = list.height,
 ): SearchRest {
   const to = Math.max(0, boxY - gap);
 
-  return { to, minHeight: to + list.height, covered: keysOver(list, keyboardTop) };
+  return {
+    to,
+    minHeight: to + Math.max(list.height, fullHeight),
+    covered: keysOver(list, keyboardTop),
+  };
 }
