@@ -57,11 +57,7 @@ class CreditPackAdjustment
         private int $paidTax,
         #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
         private DateTimeImmutable $occurredAt,
-        /**
-         * The lines of the payment it returns, as the provider names them. Empty when it did not say.
-         *
-         * @var list<string>
-         */
+        /** @var list<string> The lines of the payment it returns, as the provider names them. Empty when it did not say. */
         #[ORM\Column(type: Types::JSON)]
         private array $lineRefs = [],
     ) {

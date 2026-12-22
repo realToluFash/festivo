@@ -876,14 +876,13 @@ describe('Recent credit entries on the Credits card (sc-99054)', () => {
     ],
   ])('tells a pack’s payment reversed and restored from a refund, in %s', (locale, ...words) => {
     const t = i18next.getFixedT(locale);
+    const lines: CreditLine[] = [
+      { key: 'v1', at: '2026-12-20T09:00:00+00:00', credits: -1000, kind: 'reversed' },
+      { key: 'v2', at: '2026-12-21T09:00:00+00:00', credits: 750, kind: 'restored' },
+      { key: 'v3', at: '2026-12-22T09:00:00+00:00', credits: -250, kind: 'refunded' },
+    ];
 
-    expect(
-      [
-        line('v1', '2026-12-20T09:00:00+00:00', -1000, { kind: 'reversed' }),
-        line('v2', '2026-12-21T09:00:00+00:00', 750, { kind: 'restored' }),
-        line('v3', '2026-12-22T09:00:00+00:00', -250, { kind: 'refunded' }),
-      ].map((one) => lineWords(one as CreditLine, t)),
-    ).toEqual(words);
+    expect(lines.map((one) => lineWords(one, t))).toEqual(words);
   });
 
   it('lists a reversed pack with a minus and its restoration with a plus', async () => {
