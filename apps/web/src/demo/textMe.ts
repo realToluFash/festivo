@@ -10,6 +10,7 @@ import {
   type CueWorld,
   ownerKey,
 } from './cueLinks.ts';
+import { demoWords } from './demoWords.ts';
 import { type Mark, LIVE_MARKS, liveStarts } from './guestProgramme.ts';
 import { numberLine, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
@@ -215,22 +216,20 @@ export type OnWords = {
     : string;
 };
 
-function filled(line: string, values: Readonly<Record<string, string | number>>): string {
-  return line.replace(/\{\{(\w+)[^}]*\}\}/g, (_, name: string) => String(values[name] ?? ''));
-}
-
 /** The shipped words come from the locale files, never retyped; only sc-201663's two lines are new. */
 function onWordsOf(
+  locale: CueLang,
   { cueTexts }: typeof es | typeof fr | typeof pt,
   added: Pick<OnWords, 'waiting' | 'funded'>,
 ): OnWords {
+  const { filled, many } = demoWords(cueTexts, { locale });
+
   return {
     offer: cueTexts.offer,
     textMe: cueTexts.textMe,
     textsOn: cueTexts.textsOn,
     onLine: (number) => filled(cueTexts.onLine, { number }),
-    tooClose: ({ title, n }) =>
-      filled(n === 1 ? cueTexts.tooClose_one : cueTexts.tooClose_other, { title, count: n }),
+    tooClose: ({ title, n }) => many('tooClose', n, { title }),
     noCredits: (title) => filled(cueTexts.noCredits, { title }),
     changeNumber: cueTexts.changeNumber,
     stopTexts: cueTexts.stopTexts,
@@ -244,21 +243,34 @@ function onWordsOf(
 
 export const ON_WORDS: Record<CueLang, OnWords> = {
   en: TEXT_ME_WORDS,
-  es: onWordsOf(es, {
+  es: onWordsOf('es', es, {
     waiting: (title) =>
       `El aviso para ${title} está a la espera de créditos y puede que no llegue.`,
     funded: (title) => `El aviso para ${title} ya no está a la espera de créditos.`,
   }),
-  fr: onWordsOf(fr, {
+  fr: onWordsOf('fr', fr, {
     waiting: (title) =>
       `Le message pour ${title} est en attente de crédits et risque de ne pas arriver.`,
     funded: (title) => `Le message pour ${title} n’est plus en attente de crédits.`,
   }),
-  pt: onWordsOf(pt, {
+  pt: onWordsOf('pt', pt, {
     waiting: (title) => `O aviso para ${title} está à espera de créditos e pode não chegar.`,
     funded: (title) => `O aviso para ${title} já não está à espera de créditos.`,
   }),
 };
+
+/** One announcement for every cue ahead whose text started or stopped waiting, in running order. */
+export function waitingSaid(
+  was: readonly string[],
+  now: readonly string[],
+  ahead: readonly string[],
+  words: OnWords,
+): string {
+  return ahead
+    .filter((title) => was.includes(title) !== now.includes(title))
+    .map((title) => (now.includes(title) ? words.waiting(title) : words.funded(title)))
+    .join(' ');
+}
 
 export type Step =
   'off' | 'entering' | 'code' | 'unreachable' | 'kept' | 'cantSend' | 'stopped' | 'on';

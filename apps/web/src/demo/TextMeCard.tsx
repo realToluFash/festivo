@@ -19,6 +19,7 @@ import {
   channelOf,
   maskedNumber,
   numberCheck,
+  waitingSaid,
 } from './textMe.ts';
 import './textMe.css';
 import type { Card, Press } from './useTextMe.ts';
@@ -644,6 +645,13 @@ export function TextMeDemo({
 }) {
   const on = card.on;
   const texted = ahead.filter((title) => on?.noText.every((one) => one.title !== title));
+  const waits = texted.filter((title) => on?.waiting.includes(title));
+
+  function nowWaiting(waiting: readonly string[]): void {
+    if (on == null) return;
+
+    set({ on: { ...on, waiting }, said: waitingSaid(on.waiting, waiting, ahead, words) });
+  }
 
   return (
     <div className="tm-demo">
@@ -684,32 +692,32 @@ export function TextMeDemo({
           </button>
         )}
         {on != null &&
-          texted.map((title) => {
-            const waits = on.waiting.includes(title);
-
-            return (
-              <button
-                key={title}
-                type="button"
-                className="rv-act"
-                onClick={() =>
-                  set({
-                    on: {
-                      ...on,
-                      waiting: waits
-                        ? on.waiting.filter((one) => one !== title)
-                        : [...on.waiting, title],
-                    },
-                    said: waits ? words.funded(title) : words.waiting(title),
-                  })
-                }
-              >
-                {waits
-                  ? `Credits return for the ${title} text`
-                  : `A refund or reversal takes the credits for the ${title} text`}
-              </button>
-            );
-          })}
+          texted.map((title) => (
+            <button
+              key={title}
+              type="button"
+              className="rv-act"
+              onClick={() =>
+                nowWaiting(
+                  waits.includes(title) ? waits.filter((one) => one !== title) : [...waits, title],
+                )
+              }
+            >
+              {waits.includes(title)
+                ? `Credits return for the ${title} text`
+                : `A refund or reversal takes the credits for the ${title} text`}
+            </button>
+          ))}
+        {texted.length - waits.length > 1 && (
+          <button type="button" className="rv-act" onClick={() => nowWaiting(texted)}>
+            A refund or reversal takes the credits for every text ahead
+          </button>
+        )}
+        {waits.length > 1 && (
+          <button type="button" className="rv-act" onClick={() => nowWaiting([])}>
+            Credits return for every text ahead
+          </button>
+        )}
         {card.step === 'cantSend' && (
           <button
             type="button"
