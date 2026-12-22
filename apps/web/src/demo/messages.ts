@@ -96,12 +96,14 @@ import {
   type Hour,
   type SmsReach,
   type SmsSample,
+  OPENS_AT,
   SMS_GROUP,
   SMS_STATES,
   failedWhy,
   isSmsState,
   smsReachLine,
   waitLine,
+  waitWords,
 } from './messagesSms.ts';
 import {
   type Extra,
@@ -128,6 +130,19 @@ import {
   isCreditsWarningState,
 } from './creditsWarning.ts';
 import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
+import {
+  type CannotTextState,
+  type Closed,
+  CANNOT_TEXT_GROUP,
+  CANNOT_TEXT_STATES,
+  cannotTextSeedOf,
+  goingOf,
+  isCannotTextState,
+  namedIn,
+  reachOfPicked,
+  smsWhyOfPicked,
+} from './cannotText.ts';
+import { cannotTextReached, cannotTextWho } from './cannotTextReached.ts';
 import {
   LEFT_AT_OPEN,
   NOT_CANCELLED_GROUP,
@@ -451,6 +466,7 @@ export const MESSAGE_STATES = [
   ...FAILED_STATES,
   ...LIST_FAILED_STATES,
   ...FOLLOW_REFUSED_STATES,
+  ...CANNOT_TEXT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -493,6 +509,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isStopState(one.key) &&
         !isInviteState(one.key) &&
         !isSmsState(one.key) &&
+        !isCannotTextState(one.key) &&
         !isTellState(one.key) &&
         !isTapState(one.key) &&
         !isRefusalState(one.key) &&
@@ -710,6 +727,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'A follow-up refused because its last guest was removed (sc-184409)',
     states: FOLLOW_REFUSED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: CANNOT_TEXT_GROUP,
+    states: CANNOT_TEXT_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -1359,6 +1383,7 @@ export function reachWords(reach: Omit<WhatsAppReach, 'credits'>): string {
 export function figuresOf(
   audience: Audience,
   ticks: Ticks = TICKS,
+  closed?: Closed,
 ): {
   counts: Record<Channel, number>;
   cantTell: number;
@@ -1366,7 +1391,7 @@ export function figuresOf(
   smsOff: number;
 } {
   if (audience.kind === 'who' && audience.pick === 'chosen')
-    return chosenFiguresOf(audience, ticks);
+    return chosenFiguresOf(audience, ticks, closed);
 
   const base = REACH[sampleOf(audience)];
   const counts = ticks.sms && ticks.whatsApp ? { ...base, sms: base.sms - base.whatsApp } : base;
@@ -1378,23 +1403,30 @@ export function figuresOf(
 }
 
 /** SMS's reach for an audience: the sample's, or the chosen guests' own mobiles. */
-export function smsSampleOf(audience: Audience): SmsSample | SmsReach {
+export function smsSampleOf(audience: Audience, closed?: Closed): SmsSample | SmsReach {
   if (audience.kind !== 'who' || audience.pick !== 'chosen') return sampleOf(audience);
 
   const people = pickedOf(chosenIds(audience));
+
+  if (closed != null) return reachOfPicked(people, closed);
+
   const reaches = people.filter((one) => one.mobile).length;
 
   return { reaches, noMobile: people.length - reaches, stopped: 0 };
 }
 
 /** The check for guests chosen one by one: each told by email unless flagged, by text with a mobile; nobody in the sample agreed to WhatsApp. */
-function chosenFiguresOf(audience: Audience, ticks: Ticks): ReturnType<typeof figuresOf> {
+function chosenFiguresOf(
+  audience: Audience,
+  ticks: Ticks,
+  closed: Closed | undefined,
+): ReturnType<typeof figuresOf> {
   const people = pickedOf(chosenIds(audience));
   const on = CHANNELS.filter((channel) => ticks[channel]);
   const reasons: Reasons[] = people.map((one) => ({
     name: one.name,
     email: one.flag == null ? null : flagWord(one.flag),
-    sms: one.mobile ? null : MW.noPhone,
+    sms: closed != null ? smsWhyOfPicked(one, closed) : one.mobile ? null : MW.noPhone,
     whatsApp: MW.hasNotAgreedWhatsApp,
   }));
   const names =
@@ -1405,7 +1437,7 @@ function chosenFiguresOf(audience: Audience, ticks: Ticks): ReturnType<typeof fi
           .map((one) => ({ name: one.name, why: whyOf(one, ticks) }));
   const counts = {
     email: people.filter((one) => one.flag == null).length,
-    sms: people.filter((one) => one.mobile).length,
+    sms: reasons.filter((one) => one.sms == null).length,
     whatsApp: 0,
   };
   const smsOff =
@@ -1441,6 +1473,8 @@ export interface Check {
   untold: readonly Untellable[];
   credits: string | null;
   sms: string | null;
+  /** Named under SMS's reach line: the guests it can't reach whom another channel can (sc-201616). */
+  smsNames?: readonly Untellable[];
   whatsApp: string | null;
   instead: string | null;
   wait: string | null;
@@ -1452,12 +1486,16 @@ export function checkOf(
   ticks: Ticks,
   groups: readonly Group[],
   hour?: Hour,
+  closed?: Closed,
 ): Check {
   const count = countOf(audience, groups) ?? 0;
-  const { counts, cantTell, names, smsOff } = figuresOf(audience, ticks);
+  const { counts, cantTell, names, smsOff } = figuresOf(audience, ticks, closed);
   const on = CHANNELS.filter((channel) => ticks[channel]);
+  const texts = closed == null ? null : goingOf(audience, closed, hour);
   const credits =
-    (ticks.sms ? counts.sms : 0) + (ticks.whatsApp ? whatsAppOf(audience).credits : 0);
+    (ticks.sms ? (texts?.credits ?? counts.sms) : 0) +
+    (ticks.whatsApp ? whatsAppOf(audience).credits : 0);
+  const nobody = on.length === 0 || (closed != null && cantTell >= count);
   const by = on.map((channel) =>
     channel === 'email' ? MW.byEmail : channel === 'sms' ? MW.bySms : MW.byWhatsApp,
   );
@@ -1465,16 +1503,28 @@ export function checkOf(
   return {
     count,
     pills: on.map((channel) => ({ channel, count: counts[channel] })),
-    told: on.length === 0 ? MW.nobodyTold : filled(MW.toldThere, { channels: listed(by) }),
+    told: nobody ? MW.nobodyTold : filled(MW.toldThere, { channels: listed(by) }),
     smsOff: smsOff > 0 ? many('smsOff', smsOff) : null,
     cantTell,
     cant: names.slice(0, 2),
     untold: names,
-    credits: checkCredits(ticks, credits),
-    sms: ticks.sms ? smsReachLine(smsSampleOf(audience)) : null,
+    credits: closed != null && nobody ? null : checkCredits(ticks, credits),
+    sms: ticks.sms ? smsReachLine(smsSampleOf(audience, closed)) : null,
+    ...(ticks.sms && closed != null
+      ? {
+          smsNames: namedIn(audience, closed).filter(
+            (one) => !names.some((other) => other.name === one.name),
+          ),
+        }
+      : {}),
     whatsApp: ticks.whatsApp ? whatsAppLine(audience) : null,
     instead: insteadOf(audience, ticks),
-    wait: waitLine(ticks, hour),
+    wait:
+      texts == null
+        ? waitLine(ticks, hour)
+        : ticks.sms && texts.waiting > 0
+          ? waitWords(true, false, texts.waiting, OPENS_AT)
+          : null,
   };
 }
 
@@ -1488,10 +1538,10 @@ function checkCredits(ticks: Ticks, credits: number): string | null {
 
 /** A follow-up's check: its first message's guests still on the list. Under a change, only the change's guests (lead on #7940, as the app's `changeCheckOf`): those it could not tell stay untold, each ticked channel tells at most the rest, the credits scale with them, and the To group's reach lines go, since they count other guests. */
 export function followCheckOf(
-  draft: Pick<Draft, 'to' | 'ticks' | 'hour' | 'listed' | 'followCannot'>,
+  draft: Pick<Draft, 'to' | 'ticks' | 'hour' | 'listed' | 'followCannot' | 'closed'>,
   groups: readonly Group[],
 ): Check {
-  const all = checkOf(draft.to, draft.ticks, groups, draft.hour);
+  const all = checkOf(draft.to, draft.ticks, groups, draft.hour, draft.closed);
   if (draft.listed == null) return all;
   if (draft.followCannot == null) return { ...all, count: draft.listed };
 
@@ -1612,7 +1662,7 @@ interface Saved {
   later: boolean;
 }
 
-function savedOn(inbox: Inbox, id: string, thread: ConvoId): readonly Saved[] {
+export function savedOn(inbox: Inbox, id: string, thread: ConvoId): readonly Saved[] {
   return (inbox.updates[id] ?? []).map(({ sentOn, laterOn, ...one }) => ({
     ...one,
     sent: sentOn.includes(thread),
@@ -1621,14 +1671,14 @@ function savedOn(inbox: Inbox, id: string, thread: ConvoId): readonly Saved[] {
 }
 
 const PAGE_LINE: Line = { mark: 'none', word: MW.theirPage, why: MW.notSeenYet };
-const NO_PHONE: Line = { mark: 'none', word: MW.sms, why: MW.noPhone };
-const NO_EMAIL: Line = { mark: 'none', word: MW.email, why: MW.noEmail };
+export const NO_PHONE: Line = { mark: 'none', word: MW.sms, why: MW.noPhone };
+export const NO_EMAIL: Line = { mark: 'none', word: MW.email, why: MW.noEmail };
 const NOTHING: readonly Line[] = [
   { mark: 'none', word: MW.noEmail },
   { mark: 'none', word: MW.noPhone },
 ];
 
-function person(
+export function person(
   id: string,
   name: string,
   kind: Kind,
@@ -1649,7 +1699,7 @@ export function emailBounced(one: Unreached): boolean {
   return one.lines.some((line) => line.word === `${MW.email} · ${MW.bounced}`);
 }
 
-const bounced = (why: string): Line => ({
+export const bounced = (why: string): Line => ({
   mark: 'bounced',
   word: `${MW.email} · ${MW.bounced}`,
   why,
@@ -1659,7 +1709,7 @@ const unconfirmed: Line = {
   word: `${MW.sms} · ${MW.sent}`,
   why: MW.notConfirmed,
 };
-const optedOut = (channel: 'email' | 'sms'): Line => ({
+export const optedOut = (channel: 'email' | 'sms'): Line => ({
   mark: 'optout',
   word: `${channel === 'email' ? MW.email : MW.sms} · ${MW.notSent}`,
   why: channel === 'email' ? MW.unsubscribed : MW.stoppedTexts,
@@ -1949,7 +1999,7 @@ export function tellOffered(one: Unreached): boolean {
   return one.phone != null && one.phone.stopped !== true && one.fixes.includes('toldInPerson');
 }
 
-function offeredTell(one: Unreached): Unreached {
+export function offeredTell(one: Unreached): Unreached {
   if (!tellOffered(one) || one.fixes.includes('tellWhatsApp')) return one;
 
   const at = one.fixes.indexOf('toldInPerson');
@@ -2067,7 +2117,7 @@ const smsAt = (at: string): Line => ({
   word: `${MW.sms} · ${MW.delivered}`,
   why: at,
 });
-const SMS_WAITING: Line = {
+export const SMS_WAITING: Line = {
   mark: 'held',
   word: MW.sms,
   why: filled(NW.waitingUntil, { time: QUIET_UNTIL }),
@@ -2861,6 +2911,8 @@ export function reachedOfThread(
 
   const last = inbox?.outs.filter((out) => out.thread === thread).at(-1);
 
+  if (last?.closed != null && channelsOf(last.ticks).length > 0) return 'cannotText';
+
   return last != null && channelsOf(last.ticks).length === 0 ? 'pageOnly' : 'new';
 }
 
@@ -3204,7 +3256,7 @@ function progressOf(inbox: Pick<Inbox, 'quietText'>): readonly Unreached[] {
   return inbox.quietText === true ? [VALENTINA, ...SO_FAR.progress] : SO_FAR.progress;
 }
 
-function markedLine(): Line {
+export function markedLine(): Line {
   return {
     mark: 'delivered',
     word: filled(MW.markedToldLine, { who: READER, when: SENT_AGAIN_AT }),
@@ -3369,6 +3421,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
   if (of === 'receipts') return receiptsWho();
   if (of === 'before') return beforeWho(inbox, thread);
   if (of === 'pageOnly') return pageOnlyWho(inbox, thread, groups);
+  if (of === 'cannotText') return cannotTextWho(inbox, thread);
   if (of === 'whatsAppInvite' || of === 'whatsAppInviteNoSms')
     return whatsAppInviteWho(of === 'whatsAppInvite');
 
@@ -3670,6 +3723,7 @@ export function resendOf(
     (of === 'reasons' || of === 'before') && one.phone != null && one.phone.stopped !== true;
   const byEmail = (one: (typeof waiting)[number]) =>
     (of === 'parking' && EMAIL_NOW.includes(one.id)) ||
+    (of === 'cannotText' && pickedOf([one.id]).some((it) => it.flag == null && !it.bounces)) ||
     unsent(one.id).some((update) => update.fix !== 'addPhone');
   const byText = (one: (typeof waiting)[number]) =>
     (of === 'parking' && TEXT_NOW.includes(one.id)) ||
@@ -3744,6 +3798,10 @@ export interface Out {
   /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. Each hold has its own number, so each gets its own answer. */
   holding?: number;
   setAside?: SetAside;
+  /** The countries Soirely could not text when it went, and those Twilio then refused (sc-201616). */
+  closed?: Closed | undefined;
+  smsRefused?: Closed | undefined;
+  hour?: Hour | undefined;
   /** sc-134137: a Send or Schedule that failed after a Cancel closed its check; said under its own bubble, the box left as it is. */
   notSent?: NotSentOut | undefined;
 }
@@ -3801,7 +3859,12 @@ export interface Draft {
   /** sc-182975: the guest list did not load, and this many more Try agains fail too. */
   listFails?: number | undefined;
   seeAll?: boolean;
-  hour?: Hour;
+  hour?: Hour | undefined;
+  /** The countries Soirely cannot text, and what they are by the time Send reaches it (sc-201616). */
+  closed?: Closed | undefined;
+  closes?: Closed | undefined;
+  /** An invitation refused as Send was pressed: its last route had closed. */
+  shut?: boolean | undefined;
   invite?: InviteDraft;
   follows?: number | undefined;
   /** A change's follow-up: its locked chip beside To, since a change's audience is no To group (pm on #198276). */
@@ -3867,6 +3930,7 @@ export type ReachedOf =
   | 'sched'
   | 'stopped'
   | 'before'
+  | 'cannotText'
   | WhatsAppInviteOf;
 
 export function inDraft(inbox: Inbox): boolean {
@@ -4154,7 +4218,7 @@ export function inviteDraftOf(to: Audience, thread: ConvoId = 'new'): Draft {
 
 /** The invitation's check, with Messages' own figures for whoever only it counts. */
 export function inviteCheck(
-  draft: Pick<Draft, 'to' | 'ticks' | 'invite'>,
+  draft: Pick<Draft, 'to' | 'ticks' | 'invite' | 'closed'>,
   balance: number,
   groups: readonly Group[],
 ) {
@@ -4162,12 +4226,13 @@ export function inviteCheck(
     draft.to,
     draft.ticks,
     draft.invite?.again === true,
-    figuresOf(draft.to, draft.ticks),
+    figuresOf(draft.to, draft.ticks, draft.closed),
     balance,
     groups,
     draft.invite?.wa,
     draft.invite?.remindersSms === true,
     draft.invite?.remindersWhatsApp === true,
+    draft.closed,
   );
 }
 
@@ -4497,6 +4562,39 @@ export function seedOf(state: MessagesState | null): Inbox {
   };
 }
 
+/** Send as Soirely answers it: a country that closed while the check was open is closed from here on. */
+export function closedNow(draft: Draft): Draft {
+  return draft.closes == null
+    ? draft
+    : { ...draft, closed: draft.closes, closes: undefined, seeAll: false };
+}
+
+export function inviteShut(draft: Draft, balance: number, groups: readonly Group[]): boolean {
+  return (
+    draft.invite != null &&
+    draft.closes != null &&
+    inviteCheck(closedNow(draft), balance, groups).kind === 'refused'
+  );
+}
+
+function cannotTextInbox(base: Inbox, state: CannotTextState): Inbox {
+  const { to, step, invite, ticks, sent, ...countries } = cannotTextSeedOf(state);
+  const draft: Draft = {
+    ...(invite ? inviteDraftOf(to) : draftOf(to, step)),
+    ...countries,
+    ticks,
+    step,
+  };
+
+  if (sent == null) return { ...base, pane: { kind: 'compose' }, draft };
+
+  return {
+    ...base,
+    pane: { kind: 'reached', of: 'cannotText', thread: draft.thread },
+    outs: [{ ...going(draft), stage: 'sent', left: 0, handedOff: true, smsRefused: sent.refused }],
+  };
+}
+
 function stateSeedOf(state: MessagesState | null): Inbox {
   const base: Inbox = {
     loading: false,
@@ -4538,6 +4636,8 @@ function stateSeedOf(state: MessagesState | null): Inbox {
   const seeAll = (inbox: Inbox): Inbox =>
     inbox.draft == null ? inbox : { ...inbox, draft: { ...inbox.draft, seeAll: true } };
   const none: Ticks = { email: false, sms: false, whatsApp: false };
+
+  if (isCannotTextState(state)) return cannotTextInbox(base, state);
 
   switch (state) {
     case 'channelsWrite':
@@ -5329,6 +5429,14 @@ export function outReach(
   const count =
     out.invite?.count ?? out.change?.count ?? out.listed ?? countOf(out.to, groups) ?? 0;
 
+  if (out.closed != null && channelsOf(out.ticks).length > 0) {
+    const reached = cannotTextReached(out);
+
+    const marked = out.soFar ?? 0;
+
+    return { count, reached: reached + marked, soFar: marked, seen: out.seen };
+  }
+
   const told =
     channelsOf(out.ticks).length === 0 ? 0 : count - figuresOf(out.to, out.ticks).cantTell;
 
@@ -5613,7 +5721,10 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
 
   const title = first.change == null ? outTitle(first) : changeTitle(first.change);
   const named = first.change?.to ?? first.to;
-  const reach = last.invite ?? last.change;
+  const reach =
+    last.closed == null
+      ? (last.invite ?? last.change)
+      : outReach(withMarks(inbox, last, groups), groups);
   const missed =
     reach == null ? figuresOf(last.to, last.ticks).cantTell : reach.count - reach.reached;
 
@@ -6321,12 +6432,13 @@ function asideAnswered(inbox: Inbox, thread: ConvoId): Inbox {
 }
 
 function going(
-  draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'> & {
+  draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks' | 'closed' | 'hour'> & {
     listed?: number | undefined;
   },
 ): Out {
   return {
     ...(draft.listed == null ? {} : { listed: draft.listed }),
+    ...(draft.closed == null ? {} : { closed: draft.closed, hour: draft.hour }),
     thread: draft.thread,
     subject: draft.subject,
     body: draft.body,
@@ -6335,7 +6447,7 @@ function going(
     stage: 'countdown',
     left: 10,
     at: NOW,
-    seen: 3,
+    seen: draft.closed == null ? 3 : 1,
   };
 }
 
@@ -6620,9 +6732,12 @@ export function changed(inbox: Inbox, change: Change): Inbox {
             failedBeside: besideAfter(inbox.failedBeside, change.draft),
           };
     case 'go': {
-      const draft = inbox.draft;
+      if (inbox.draft == null) return inbox;
+      if (inviteShut(inbox.draft, inbox.balance, GROUPS))
+        return { ...inbox, draft: { ...closedNow(inbox.draft), shut: true } };
 
-      if (draft == null) return inbox;
+      const draft = closedNow(inbox.draft);
+
       if (lastGoesAt(inbox, 'check')) return refusedFollowUp(inbox);
 
       const follow = followedUp(inbox, draft.thread);
@@ -6720,6 +6835,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           body: backInTheBox(out, inbox.draft),
           step: 'write',
           seed: (inbox.draft?.seed ?? 0) + 1,
+          ...(out.closed == null ? {} : { closed: out.closed, hour: out.hour }),
           ...(out.invite == null
             ? {}
             : {

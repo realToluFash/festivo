@@ -96,6 +96,7 @@ function showFirst(state: MessagesState | null, of: ReachedOf): Show {
 
   return of === 'new' ||
     of === 'before' ||
+    of === 'cannotText' ||
     of === 'pageOnly' ||
     of === 'sched' ||
     of === 'receipts' ||
@@ -148,7 +149,8 @@ export function ReachedView({
   const who = whoOf(inbox, of, thread, to.book.groups);
   const { reach } = who;
   const going = reach.parts.some((part) => part.kind === 'inProgress' && part.count > 0);
-  const handing = of === 'new' && outsIn(inbox, thread).at(-1)?.stage !== 'sent';
+  const handing =
+    (of === 'new' || of === 'cannotText') && outsIn(inbox, thread).at(-1)?.stage !== 'sent';
   const shown = shownOf(who, show);
   const first = outsIn(inbox, thread)[0] ?? inbox.scheds.find((one) => one.id === thread);
   const back =

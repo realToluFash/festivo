@@ -1,4 +1,8 @@
+import { useEffect, useId, useRef, useState } from 'react';
+
 import { Glyph } from '../components/Glyph.tsx';
+import { CTW } from './cannotTextWords.ts';
+import { type Untellable, MW, filled } from './messages.ts';
 import type { Hour } from './messagesSms.ts';
 import { SW } from './messagesSmsWords.ts';
 import { WhereGlyph } from './MessagesParts.tsx';
@@ -16,6 +20,52 @@ export function SmsReach({ line }: { line: string | null }) {
   );
 }
 
+const NAMED = 2;
+
+/** The reach line with the guests in countries Soirely cannot text named under it (sc-201616): one status, there before it has words, so SMS ticked or a guest added is read out. */
+export function SmsReachNamed({
+  line,
+  names,
+}: {
+  line: string | null;
+  names: readonly Untellable[];
+}) {
+  const [all, setAll] = useState(false);
+  const status = useRef<HTMLDivElement>(null);
+  const statusId = useId();
+  const more = names.length > NAMED;
+  const open = all && more;
+
+  useEffect(() => {
+    if (open) status.current?.focus();
+  }, [open]);
+
+  return (
+    <div className={line == null ? 'mg-sms-named is-empty' : 'mg-sms-named'}>
+      <div ref={status} id={statusId} role="status" tabIndex={-1}>
+        <SmsReach line={line} />
+        {line != null && names.length > 0 && (
+          <div className="mg-cant">
+            {(open ? names : names.slice(0, NAMED)).map((one) => (
+              <p key={one.name}>{[one.name, ...one.why].join(' · ')}</p>
+            ))}
+          </div>
+        )}
+      </div>
+      {line != null && more && !open && (
+        <button
+          type="button"
+          className="desk-text"
+          aria-controls={statusId}
+          onClick={() => setAll(true)}
+        >
+          {filled(MW.seeAll, { count: names.length })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The one line saying how many wait for 09:00 their time, shown only when something waits. */
 export function SmsWait({ line }: { line: string | null }) {
   if (line == null) return null;
@@ -28,7 +78,14 @@ export function SmsWait({ line }: { line: string | null }) {
   );
 }
 
+/** The demo's own word that a country closes before Send is answered. */
+export function SmsShuts({ closes }: { closes: readonly string[] | undefined }) {
+  return closes == null ? null : <p className="mg-sms-clock">{CTW.shuts}</p>;
+}
+
 /** The demo's clock for `checkNow`: the hour the sample is read at, which the product takes from the device. */
 export function SmsClock({ hour }: { hour: Hour | undefined }) {
-  return hour === 'live' ? <p className="mg-sms-clock">{SW.liveAtNight}</p> : null;
+  if (hour == null || hour === 'quiet') return null;
+
+  return <p className="mg-sms-clock">{hour === 'live' ? SW.liveAtNight : CTW.early}</p>;
 }

@@ -1,3 +1,4 @@
+import { ctw } from './cannotTextWords.ts';
 import { demoWords } from './demoWords.ts';
 import type { InviteSms } from './inviteSms.ts';
 import type { Ticks } from './messages.ts';
@@ -25,8 +26,8 @@ export function isSmsState(state: string | null): state is SmsState {
   return SMS_STATES.some((one) => one.key === state);
 }
 
-/** The sample's clock for a check: inside hours, 09:41 with some numbers outside them, or 23:00 while the event is Happening now. */
-export type Hour = 'quiet' | 'live';
+/** The sample's clock for a check: inside hours, 09:41 with some numbers outside them, 23:00 while the event is Happening now, or 08:20 with every number the sample can text outside them. */
+export type Hour = 'quiet' | 'live' | 'early';
 
 export type SmsSample = 'all' | 'coming' | 'notReplied';
 
@@ -38,17 +39,26 @@ export const SMS_REACH: Record<SmsSample, { reaches: number; noMobile: number; s
     notReplied: { reaches: 9, noMobile: 16, stopped: 0 },
   };
 
-export type SmsReach = (typeof SMS_REACH)[SmsSample];
+export type SmsReach = (typeof SMS_REACH)[SmsSample] & {
+  /** Guests with a mobile number in a country Soirely cannot text (sc-201616). */
+  closed?: number;
+};
 
 export function smsReachLine(sample: SmsSample | SmsReach): string {
-  const { reaches, noMobile, stopped } = typeof sample === 'string' ? SMS_REACH[sample] : sample;
+  const {
+    reaches,
+    noMobile,
+    stopped,
+    closed = 0,
+  }: SmsReach = typeof sample === 'string' ? SMS_REACH[sample] : sample;
   const cant = [
     ...(noMobile > 0 ? [sw.many('noMobile', noMobile)] : []),
     ...(stopped > 0 ? [sw.many('stoppedTexts', stopped)] : []),
+    ...(closed > 0 ? [ctw.many('closed', closed)] : []),
   ];
 
   return [
-    sw.filled(SW.smsReaches, { count: reaches, total: reaches + noMobile + stopped }),
+    sw.filled(SW.smsReaches, { count: reaches, total: reaches + noMobile + stopped + closed }),
     ...(cant.length > 0 ? [sw.listed(cant)] : []),
   ].join(' · ');
 }
