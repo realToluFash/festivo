@@ -71,11 +71,20 @@ appId: host.exp.Exponent
 - tapOn:
     id: messages.check.change
 - extendedWaitUntil:
-    visible:
-      id: 'messages\.(body|send)'
+    notVisible:
+      id: 'messages\.check(\..*)?'
     timeout: 10000
+- waitForAnimationToEnd
 - inputText: ' XYZ'
 - waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - runFlow: ../keys-away.yaml
+      - waitForAnimationToEnd
 - assertVisible:
-    id: 'messages\.(body|send)'
+    id: messages.body
+    text: 'See you all at 17:00 XYZ'
 - takeScreenshot: ${TAG}-5-typed

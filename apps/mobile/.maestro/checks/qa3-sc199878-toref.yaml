@@ -63,7 +63,7 @@ appId: host.exp.Exponent
     timeout: 20000
 - waitForAnimationToEnd
 - assertNotVisible:
-    id: messages.check.go
+    id: 'messages\.check(\..*)?'
 - takeScreenshot: ${TAG}-2-refused
 - tapOn:
     id: messages.body

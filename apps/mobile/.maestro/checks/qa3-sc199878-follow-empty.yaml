@@ -8,6 +8,10 @@ appId: host.exp.Exponent
       id: 'messages\.(mini|body|send)'
     timeout: 60000
 - waitForAnimationToEnd
+- assertVisible:
+    text: '{{t:eventMessages.noRecipientsLeft}}'
+    childOf:
+      id: messages.mini.follow
 - takeScreenshot: ${TAG}-0-sent
 - runFlow:
     when:
@@ -43,8 +47,14 @@ appId: host.exp.Exponent
       - tapOn:
           id: messages.send
       - waitForAnimationToEnd
+- assertVisible:
+    id: messages.mini.send
+    enabled: false
+- tapOn:
+    id: messages.mini.send
+- waitForAnimationToEnd
 - assertNotVisible:
-    id: messages.check.go
+    id: 'messages\.check(\..*)?'
 - assertVisible:
     id: 'messages\.(mini|body|send)'
 - takeScreenshot: ${TAG}-3-after-tap

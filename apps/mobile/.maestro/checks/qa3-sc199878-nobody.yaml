@@ -46,9 +46,29 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '.*{{t:eventMessages.nobodyMatches}}.*'
     timeout: 20000
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.send
+      enabled: true
+    timeout: 20000
+    optional: true
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: messages.send
+        enabled: true
+    commands:
+      - swipe:
+          start: 60%,75%
+          end: 60%,45%
+          duration: 600
+      - waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+    enabled: true
 - assertNotVisible:
-    id: messages.check.go
+    id: 'messages\.check(\..*)?'
 - takeScreenshot: ${TAG}-2-refused
 - tapOn:
     id: messages.body
