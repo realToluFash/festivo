@@ -143,6 +143,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
         title={DETAILS_WORDS.title}
         scrollRef={scroll}
         anchorsBand
+        showsRefreshing
         toast={toast == null ? null : { words: toast, onClose: () => setToast(null) }}
       >
         <OrganisationCard

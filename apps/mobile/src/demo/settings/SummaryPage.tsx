@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Back } from '../../components/SettingsParts.tsx';
 import { anchorsUnderBand } from '../../components/heldOffset.ts';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
+import { RefreshingTitle } from '../../components/Refreshing.tsx';
 import { PageToast, type PageToastProps } from '../../components/Summary.tsx';
 import { TitleCap } from '../../components/Text.tsx';
 import { Title, useTitleCap } from '../../components/Title.tsx';
@@ -43,6 +44,7 @@ export function SummaryPage({
   toast,
   band,
   anchorsBand = false,
+  showsRefreshing = false,
   children,
 }: {
   title?: string;
@@ -54,6 +56,7 @@ export function SummaryPage({
   /** The offline band, under the top and across the page, as the product's AppFrame places it. */
   band?: ReactNode;
   anchorsBand?: boolean;
+  showsRefreshing?: boolean;
   children: ReactNode;
 }) {
   const shell = useShell();
@@ -65,6 +68,7 @@ export function SummaryPage({
   const cap = title == null ? null : drawn.cap;
   const onDrawn = drawn.onDrawn;
   const reach = useReach();
+  const reloading = showsRefreshing ? reach?.reloading : undefined;
   const reaching = reach != null;
   const fallback = useRef<ScrollViewInstance>(null);
   const scroll = scrollRef ?? fallback;
@@ -102,7 +106,14 @@ export function SummaryPage({
   const content = landscape ? (
     <>
       {title != null && (
-        <PageTitle text={title} size={PANE_TITLE} look={paneTitle} onDrawn={onDrawn} />
+        <PageTitle
+          text={title}
+          size={PANE_TITLE}
+          look={paneTitle}
+          onDrawn={onDrawn}
+          cap={cap}
+          reloading={reloading}
+        />
       )}
       <TitleCap.Provider value={cap}>{children}</TitleCap.Provider>
     </>
@@ -123,7 +134,14 @@ export function SummaryPage({
       {title == null ? (
         <View style={styles.untitled} />
       ) : (
-        <PageTitle text={title} size={PAGE_TITLE} look={pageTitle} onDrawn={onDrawn} />
+        <PageTitle
+          text={title}
+          size={PAGE_TITLE}
+          look={pageTitle}
+          onDrawn={onDrawn}
+          cap={cap}
+          reloading={reloading}
+        />
       )}
       <TitleCap.Provider value={cap}>
         <View style={styles.blocks}>{children}</View>
@@ -220,12 +238,31 @@ function PageTitle({
   size,
   look,
   onDrawn,
+  cap,
+  reloading,
 }: {
   text: string;
   size: number;
   look: { letterSpacing: number };
   onDrawn: (size: number) => void;
+  cap: number | null;
+  reloading: boolean | undefined;
 }) {
+  if (reloading != null)
+    return (
+      <RefreshingTitle
+        size={size}
+        accessibilityRole="header"
+        style={look}
+        rowStyle={styles.title}
+        onDrawn={onDrawn}
+        cap={cap}
+        refresh={{ visible: reloading, testID: 'demo.settings.refreshing' }}
+      >
+        {text}
+      </RefreshingTitle>
+    );
+
   return (
     <Title size={size} accessibilityRole="header" style={[styles.title, look]} onDrawn={onDrawn}>
       {text}

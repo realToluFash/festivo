@@ -39,14 +39,7 @@ describe("a Settings page's title", () => {
 });
 
 describe("a Settings page's title in the pane on its side (sc-39471, #88680)", () => {
-  const panes = [
-    'organisation',
-    'sign-in-rules',
-    'account',
-    'security',
-    'notifications',
-    'personalisation',
-  ];
+  const panes = ['sign-in-rules', 'account', 'security', 'notifications', 'personalisation'];
 
   it('stands 40 from the pane’s top and 34 above the first block, as SummaryPage draws it', () => {
     const top = SETTINGS_PAGE.tabletLandscape.paddingTop + PANE_TITLE_ROW.paddingTop;
@@ -59,6 +52,32 @@ describe("a Settings page's title in the pane on its side (sc-39471, #88680)", (
     expect(readFileSync(join(settings, `${page}.tsx`), 'utf8')).toContain(
       '<View style={[besideRow.row, PANE_TITLE_ROW]}>',
     );
+  });
+
+  it('gives Organisation the title row shared with the demo on both layouts', () => {
+    const organisation = readFileSync(join(settings, 'organisation.tsx'), 'utf8');
+    const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+    const demo = readFileSync(join('src', 'demo', 'settings', 'SummaryPage.tsx'), 'utf8');
+    const refresh = readFileSync(join('src', 'components', 'Refreshing.tsx'), 'utf8');
+
+    expect(organisation).toMatch(/<RefreshingTitle\b[^>]*\browStyle=\{PANE_TITLE_ROW\}/);
+    expect(organisation).toContain('titleRefresh={alone ? titleRefresh : undefined}');
+    expect(frame).toMatch(/titleRefresh != null \? \(\s*<RefreshingTitle\b/);
+    expect(demo.match(/reloading=\{reloading\}/g)).toHaveLength(2);
+    expect(demo).toContain('<RefreshingTitle');
+    expect(refresh).toMatch(/titleRow: \{[^}]*flexWrap: 'wrap'[^}]*rowGap: tokens\.spaceXxs/);
+    expect(refresh).toContain("title: { flexGrow: 1, maxWidth: '100%' }");
+    expect(refresh).toContain('!refresh.visible && styles.idle');
+    expect(refresh).toContain('accessibilityElementsHidden={!refresh.visible}');
+    expect(refresh).toContain("refresh.visible ? 'auto' : 'no-hide-descendants'");
+  });
+
+  it('keeps the Organisation refresh mark still while its space is hidden', () => {
+    const refresh = readFileSync(join('src', 'components', 'Refreshing.tsx'), 'utf8');
+
+    expect(refresh).toMatch(/<Refreshing\b[^>]*\bactive=\{refresh\.visible\}/);
+    expect(refresh).toMatch(/if \(reduced \|\| !active\) return;\s*const run = Animated\.loop/);
+    expect(refresh).toContain('return () => run.stop();');
   });
 
   it('DataFrame puts it there too, for Plan and the Data and control pages (sc-3948, #117177)', () => {

@@ -2,13 +2,12 @@ import { type OrganisationMember } from '@soirely/api-client';
 import { confirmWith, keptBackBy, roleHolds, roleName } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Platform, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../src/api.ts';
 import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
-import { besideRow } from '../../src/components/BesideBack.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
 import { anchorsUnderBand } from '../../src/components/heldOffset.ts';
 import {
@@ -26,12 +25,13 @@ import {
 import { DomainsSection, RequestsSection } from '../../src/components/OrganisationJoining.tsx';
 import { type Candidate, OwnershipSection } from '../../src/components/OrganisationOwnership.tsx';
 import { useOrganisationChoices } from '../../src/components/OrganisationPicker.tsx';
-import { Refreshing } from '../../src/components/Refreshing.tsx';
+import { RefreshingTitle } from '../../src/components/Refreshing.tsx';
 import { PausedSettingsSection } from '../../src/components/PausedSettings.tsx';
 import { Screen } from '../../src/components/Screen.tsx';
 import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
 import { PageToast } from '../../src/components/Summary.tsx';
-import { Text, type TextHandle } from '../../src/components/Text.tsx';
+import { type TextHandle, TitleCap } from '../../src/components/Text.tsx';
+import { useTitleCap } from '../../src/components/Title.tsx';
 import { moveScreenReaderFocus } from '../../src/components/screenReaderFocus.ts';
 import { SECTION_HREF } from '../../src/kit/appNav.ts';
 import { type CardSaid, detailsOf, saveOrganisation } from '../../src/kit/organisationSave.ts';
@@ -56,6 +56,8 @@ function Organisation() {
   const insets = useSafeAreaInsets();
   const { account, organisation } = useSignedIn();
   const alone = !settingsListBeside(kind);
+  const heading = t('settings.organisation');
+  const paneTitleCap = useTitleCap(heading, PANE_TITLE);
   const title = useRef<TextHandle>(null);
   const editRef = useRef<ViewInstance>(null);
   const organisationId = organisation?.id;
@@ -105,7 +107,7 @@ function Organisation() {
     };
   }, [organisationId, owner]);
 
-  const refreshingWords = refreshing ? <Refreshing testID="organisation.refreshing" /> : null;
+  const titleRefresh = { visible: refreshing, testID: 'organisation.refreshing' };
   const listed = members != null && members.id === organisationId ? members.list : null;
   const said = saidFor != null && saidFor.id === organisationId ? saidFor.said : null;
   const toast = toastFor != null && toastFor.id === organisationId ? toastFor.words : null;
@@ -218,9 +220,9 @@ function Organisation() {
       listUnderTabs
       offline={stale}
       anchorOfflineRows={anchorsUnderBand(Platform.OS, kind, true)}
-      besideTitle={alone ? refreshingWords : undefined}
+      titleRefresh={alone ? titleRefresh : undefined}
       titleRef={alone ? title : undefined}
-      title={alone ? t('settings.organisation') : t('settings.title')}
+      title={alone ? heading : t('settings.title')}
       back={alone ? backToSettings(t('settings.title')) : undefined}
     >
       <SettingsSplit open="organisation">
@@ -231,23 +233,25 @@ function Organisation() {
           holdOfflineAtTop={!alone}
         >
           {alone && <FrameTop style={titleFoot(CONTENT[kind])} holdTopControls />}
-          {!alone && (
-            <View style={[besideRow.row, PANE_TITLE_ROW]}>
-              <View style={styles.shrink}>
-                <Text
-                  ref={title}
-                  size={PANE_TITLE}
-                  weight="bold"
-                  style={paneTitle}
-                  accessibilityRole="header"
-                >
-                  {t('settings.organisation')}
-                </Text>
-              </View>
-              {refreshingWords}
-            </View>
+          {alone ? (
+            body
+          ) : (
+            <>
+              <RefreshingTitle
+                ref={title}
+                size={PANE_TITLE}
+                style={paneTitle}
+                rowStyle={PANE_TITLE_ROW}
+                accessibilityRole="header"
+                onDrawn={paneTitleCap.onDrawn}
+                cap={paneTitleCap.cap}
+                refresh={titleRefresh}
+              >
+                {heading}
+              </RefreshingTitle>
+              <TitleCap.Provider value={paneTitleCap.cap}>{body}</TitleCap.Provider>
+            </>
           )}
-          {body}
         </Screen>
       </SettingsSplit>
       {toast != null && (
@@ -278,10 +282,6 @@ async function rereadOrganisation(
   const fresh = (await watch(api.organisations())).find((membership) => membership.id === id);
   if (fresh != null) replaceOrganisation(fresh);
 }
-
-const styles = StyleSheet.create({
-  shrink: { flexShrink: 1, minWidth: 0 },
-});
 
 const CONTENT = {
   phone: { ...SETTINGS_PAGE.phone, gap: LIST_GAP },
