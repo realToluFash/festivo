@@ -801,7 +801,7 @@ export function SecurityPage({
       {sessions.kind !== 'ready' && (
         <Section title={t('devices.title')}>
           {sessions.kind === 'loading' ? (
-            <RowShapes count={2} words={t('devices.loading')} icons />
+            <RowShapes count={2} words={t('devices.loading')} lead="icon" />
           ) : (
             <SectionFailed
               title={t('devices.failedTitle')}

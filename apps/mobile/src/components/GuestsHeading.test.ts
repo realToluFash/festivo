@@ -149,7 +149,10 @@ vi.mock('./Summary.tsx', () => ({
   COLUMN: {},
   FailedBlock: () => createElement('p', { 'data-testid': 'guests.failed' }),
 }));
-vi.mock('./GuestsCard.tsx', () => none('GuestsCard'));
+vi.mock('./GuestsCard.tsx', () => ({
+  GuestsCard: () => createElement('div', { 'data-testid': 'guests.card' }),
+  GUESTS_CARD_HEIGHT: { phone: 180, tabletPortrait: 170, tabletLandscape: 140 },
+}));
 vi.mock('./EventsSearch.tsx', () => ({
   SearchField: () => createElement('input', { 'data-testid': 'guests.search' }),
 }));
@@ -397,6 +400,29 @@ describe('Assistant in Guests’ column on a tablet on its side (sc-200735)', ()
       }
     },
   );
+
+  it('holds the card, the search field and two-line rows ruled apart while loading, in the order the list brings them', async () => {
+    await open();
+    const [card, field, rows, ...rest] = at('guests.loading').children;
+    if (card == null || field == null || rows == null) throw new Error('Expected three blocks');
+    expect(rest).toEqual([]);
+    expect(styleOf(card)).toMatchObject({ height: 140 });
+    expect(styleOf(field)).toMatchObject({ height: 48 });
+    expect(rows.children).toHaveLength(5);
+    [...rows.children].forEach((row, index) => {
+      const [disc, bars] = row.lastElementChild?.children ?? [];
+      expect(styleOf(disc ?? null)).toMatchObject({ width: 22 });
+      expect(bars?.children).toHaveLength(2);
+      expect(row.children).toHaveLength(index === 0 ? 1 : 2);
+      if (index > 0) expect(styleOf(row.firstElementChild)).toMatchObject({ height: 1 });
+    });
+
+    await act(async () => answer.arrives([guest]));
+
+    expect(find('guests.loading')).toBeNull();
+    const follows = at('guests.card').compareDocumentPosition(at('guests.search'));
+    expect(follows & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 
   it('keeps no unseen room where there is no Assistant to keep still', async () => {
     shown.assistant = false;

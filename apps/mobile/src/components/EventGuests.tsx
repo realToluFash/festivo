@@ -95,13 +95,14 @@ import {
   pickContacts,
 } from './GuestsFromContacts.tsx';
 import { AllergyMark } from './GuestNeeds.tsx';
-import { GuestsCard } from './GuestsCard.tsx';
+import { GUESTS_CARD_HEIGHT, GuestsCard } from './GuestsCard.tsx';
+import { GuestsLoading } from './GuestsLoading.tsx';
 import { type MarkRefusal, MarkInvited } from './GuestInvitation.tsx';
 import { DraftRow, useMakeLive } from './MakeLive.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import type { LayoutKind } from '../layout/useLayout.ts';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
-import { LIST_EDGES } from './listFrame.ts';
+import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
   GroupHead,
@@ -715,7 +716,7 @@ export function EventGuests({
   };
   const rows =
     load.kind === 'loading' ? (
-      <GuestsLoading />
+      <GuestsLoading cardHeight={GUESTS_CARD_HEIGHT[kind]} />
     ) : load.kind === 'failed' ? (
       <View accessibilityRole="alert">
         <FailedBlock
@@ -1673,30 +1674,6 @@ function NoMatch({ onClear }: { onClear: () => void }) {
   );
 }
 
-function GuestsLoading() {
-  const { t } = useTranslation();
-  useReadOut(t('pending.loading'));
-
-  return (
-    <View
-      style={styles.loading}
-      accessible
-      accessibilityLabel={t('pending.loading')}
-      testID="guests.loading"
-    >
-      <View style={styles.sunkField} />
-      {['58%', '46%', '64%', '50%', '54%'].map((width) => (
-        <View key={width} style={styles.sunkRow}>
-          <View style={styles.sunkDisc} />
-          <View style={[styles.barThick, { width: width as `${number}%` }]} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
-const LIST_GAP = 18;
-
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -1730,17 +1707,6 @@ const styles = StyleSheet.create({
   },
   menuPressed: { backgroundColor: tokens.colorInset },
   menuTick: { width: 18, alignItems: 'center' },
-  loading: { gap: LIST_GAP },
-  sunkField: { height: 48, borderRadius: 14, backgroundColor: tokens.colorNeutralFill },
-  sunkRow: { height: 64, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
-  sunkDisc: {
-    width: 22,
-    height: 22,
-    marginHorizontal: 3,
-    borderRadius: 11,
-    backgroundColor: tokens.colorNeutralFill,
-  },
-  barThick: { height: 14, borderRadius: 7, backgroundColor: tokens.colorNeutralFill },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   phoneList: { paddingTop: 0 },
   phoneUnderBand: { paddingTop: LIST_GAP },
