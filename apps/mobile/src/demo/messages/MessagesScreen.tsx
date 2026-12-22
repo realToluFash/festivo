@@ -1618,7 +1618,7 @@ function PhoneConversation({
       <ScrollView
         ref={page}
         style={[styles.fill, sendBeside && styles.pageBesideSend]}
-        contentContainerStyle={onePage ? styles.page : styles.fill}
+        contentContainerStyle={onePage ? styles.page : styles.pageHeld}
         scrollEnabled={onePage}
         // Upright, a drag on the stream would make this page, which never scrolls, the responder, and React Native
         // blurs the field when a responder lets go without having scrolled itself, as in the product (sc-137714).
@@ -1834,6 +1834,8 @@ const styles = StyleSheet.create({
     marginRight: 14,
   },
   page: { flexGrow: 1 },
+  // React Native keeps the height the page had while it scrolled as its flex basis, so it must be free to shrink back.
+  pageHeld: { flex: 1, flexShrink: 1 },
   wholeStream: { flexGrow: 1, flexShrink: 0 },
   toTop: { justifyContent: 'flex-start' },
   footBar: {

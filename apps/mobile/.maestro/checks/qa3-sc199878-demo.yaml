@@ -45,17 +45,28 @@ appId: host.exp.Exponent
     id: messages.send
 - extendedWaitUntil:
     visible:
-      id: messages.check.go
+      id: 'messages\.check\..*'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: ${TAG}-2-check-top
+- repeat:
+    times: 5
+    while:
+      notVisible:
+        id: messages.check.change
+    commands:
+      - swipe:
+          start: 60%,60%
+          end: 60%,32%
+          duration: 600
+      - waitForAnimationToEnd
 - swipe:
-    start: 50%,60%
-    end: 50%,25%
-- swipe:
-    start: 50%,60%
-    end: 50%,25%
+    start: 60%,60%
+    end: 60%,32%
+    duration: 600
 - waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.go
 - assertVisible:
     id: messages.check.change
 - takeScreenshot: ${TAG}-3-check-foot
@@ -63,7 +74,7 @@ appId: host.exp.Exponent
     id: messages.check.change
 - extendedWaitUntil:
     notVisible:
-      id: messages.check.go
+      id: 'messages\.check\..*'
     timeout: 10000
 - waitForAnimationToEnd
 - assertVisible:
@@ -79,7 +90,7 @@ appId: host.exp.Exponent
     id: messages.send
 - extendedWaitUntil:
     visible:
-      id: messages.check.go
+      id: 'messages\.check\..*'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: ${TAG}-6-check-again
