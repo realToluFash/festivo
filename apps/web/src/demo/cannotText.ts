@@ -292,6 +292,7 @@ export interface CannotTextSeed {
 
 const BOTH: Ticks = { email: true, sms: true, whatsApp: false };
 const SMS_ALONE: Ticks = { email: false, sms: true, whatsApp: false };
+const BEFORE_NINE: Hour = 'early';
 
 export function cannotTextSeedOf(state: CannotTextState): CannotTextSeed {
   const people = sampleOf(state);
@@ -311,7 +312,7 @@ export function cannotTextSeedOf(state: CannotTextState): CannotTextSeed {
     case 'cannotTextInvite':
       return { ...seed, step: 'write' };
     case 'cannotTextCheck':
-      return { ...seed, hour: 'early' };
+      return { ...seed, hour: BEFORE_NINE };
     case 'cannotTextNobody':
     case 'cannotTextStopped':
       return { ...seed, ticks: SMS_ALONE, closed: ALL_CLOSED };
