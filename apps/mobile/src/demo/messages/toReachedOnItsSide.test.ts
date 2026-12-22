@@ -14,7 +14,9 @@ describe('the demo’s New message on a phone on its side with the keys up (sc-3
     expect(phone).toContain(
       'const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });',
     );
-    expect(phone).toContain('const onePage = composerOnPage || whole || checkOnPage;');
+    expect(phone).toContain(
+      'const onePage = composerOnPage || whole || checkOnPage || sendOnPage;',
+    );
     expect(phone).toContain('scrollEnabled={onePage}');
     expect(phone).toContain('scrollEnabled={!onePage}');
   });
@@ -30,10 +32,10 @@ describe('the demo’s New message on a phone on its side with the keys up (sc-3
       "return draft.over.length > 0 || draft.toRefused?.at === 'send' ? 'end' : null;",
     );
     expect(phone).toMatch(
-      /const atHead =\s+refusedAt == null \? subjectRef\.current\?\.isFocused\(\) === true : refusedAt === 'head';/,
+      /const atHead =\s+refusedAt == null\s+\? typing && subjectRef\.current\?\.isFocused\(\) === true\s+: refusedAt === 'head';/,
     );
     expect(phone).toMatch(
-      /pageView\.current\.refusedAt = refusalToSettleAt\(\{[^}]+\}\);\s+pageView\.current\.kept = false;\s+settlePage\(\);\s+\}, \[onePage, refusals, settlePage\]\);/,
+      /pageView\.current\.refusedAt = refusalToSettleAt\(\{[^}]+\}\);\s+pageView\.current\.kept = false;\s+settlePage\(\);\s+\}, \[onePage, composerOnPage, refusals, settlePage\]\);/,
     );
   });
 
@@ -45,7 +47,9 @@ describe('the demo’s New message on a phone on its side with the keys up (sc-3
   });
 
   it('settles again on each refused press, not only the first', () => {
-    expect(phone).toContain('refusedRef.current = () => setRefusals((now) => now + 1);');
+    expect(phone).toMatch(
+      /refusedRef\.current = \(\) => \{[^}]*setRefusals\(\(now\) => now \+ 1\);/,
+    );
     expect(screen).toMatch(/if \(over\[0\] != null\) \{\s+refusedRef\.current\?\.\(\);/);
     expect(screen).toContain('} else refusedRef.current?.();');
   });

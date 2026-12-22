@@ -127,6 +127,7 @@ import {
 import { NW, sayNotice } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
+import { RefusedLine } from '../../components/messages/Composer.tsx';
 import { MoreActions, StoppedInset } from '../../components/messages/StopWritingParts.tsx';
 import { UnconfirmedCancelLine } from '../../components/messages/UnconfirmedCancelLine.tsx';
 import { Held } from './HoldTop.tsx';
@@ -883,25 +884,32 @@ function ownParts(talk: Talk, followUp: string): Own {
     />
   );
   const composer = (tools: boolean, onConfirm?: () => void) => (
-    <NewComposer
-      draft={draft}
-      tools={tools}
-      held={answering(draft)}
-      autoFocus={draft.cancelled}
-      locale={talk.locale}
-      subjectRef={talk.subjectRef}
-      bodyRef={talk.bodyRef}
-      sendRef={talk.refFor('send')}
-      insertRef={talk.refFor('insert')}
-      onSubject={(text) => dispatch({ type: 'subject', text })}
-      onBody={(text) => dispatch({ type: 'body', text })}
-      onCaret={talk.onCaret}
-      onInsert={talk.onInsert}
-      onPreview={() => dispatch({ type: 'preview' })}
-      previewOff={previewOffOf(m)}
-      onSend={talk.onSend}
-      onConfirm={onConfirm}
-    />
+    <>
+      {draft.numbersLost != null && (
+        <View style={styles.numbersLost} testID="messages.numbersLost">
+          <RefusedLine key={draft.numbersLost} words={W.figuresFailed} />
+        </View>
+      )}
+      <NewComposer
+        draft={draft}
+        tools={tools}
+        held={answering(draft)}
+        autoFocus={draft.cancelled}
+        locale={talk.locale}
+        subjectRef={talk.subjectRef}
+        bodyRef={talk.bodyRef}
+        sendRef={talk.refFor('send')}
+        insertRef={talk.refFor('insert')}
+        onSubject={(text) => dispatch({ type: 'subject', text })}
+        onBody={(text) => dispatch({ type: 'body', text })}
+        onCaret={talk.onCaret}
+        onInsert={talk.onInsert}
+        onPreview={() => dispatch({ type: 'preview' })}
+        previewOff={previewOffOf(m)}
+        onSend={talk.onSend}
+        onConfirm={onConfirm}
+      />
+    </>
   );
 
   if (draft.step === 'write')
@@ -1509,6 +1517,7 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
 const styles = StyleSheet.create({
   goesOverFoot: { marginBottom: tokens.spaceSm },
   stopFoot: { gap: tokens.spaceSm },
+  numbersLost: { paddingBottom: tokens.spaceSm },
   goes: {
     alignSelf: 'flex-end',
     maxWidth: '86%',

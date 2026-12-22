@@ -91,6 +91,7 @@ import {
   canSend,
   overOf,
   refusalToSettleAt,
+  refusedForTo,
   subjectTopAt,
   resendRefusedOff,
   resultOf,
@@ -1486,6 +1487,8 @@ function PhoneConversation({
   const page = useRef<ScrollViewInstance>(null);
   const pageView = useRef({
     on: false,
+    typing: false,
+    atTo: false,
     toFoot: false,
     refusedAt: null as RefusedAt,
     refusedNow: null as RefusedAt,
@@ -1513,7 +1516,11 @@ function PhoneConversation({
   if (!keysUp && (heldWindow.width !== fullSize.width || heldWindow.height !== fullSize.height))
     setHeldWindow(fullSize);
   const whole = open.kind === 'guest' && conversationScrollsWhole(true, fontScale, heldWindow);
-  const onePage = composerOnPage || whole || checkOnPage;
+  // With the keys down a line above the composer cut Send off on a phone on its side, with nothing to scroll: To, the
+  // channels and the composer scroll as one page under the bar (sc-199878, dev2 #200936).
+  const sendOnPage =
+    !keysUp && parts.send != null && phoneOnItsSide({ phone: true, width, height });
+  const onePage = composerOnPage || whole || checkOnPage || sendOnPage;
   // A short phone on its side keeps under 90 above the keys, less than the bar and one row, so the bar scrolls with the
   // page and Send stands beside it, whole whichever field has the focus (sc-199878, dev2 #200590).
   const barScrolls = whole || sideways;
@@ -1521,26 +1528,34 @@ function PhoneConversation({
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
   // a follow-up's To row, which stays pinned as in the product (sc-188197).
-  const headFixed = headFixedOf({
-    head: parts.head != null,
-    headPinned: parts.headPinned === true,
-    keysUp,
-    sideways,
-  });
+  const headFixed =
+    !sendOnPage &&
+    headFixedOf({
+      head: parts.head != null,
+      headPinned: parts.headPinned === true,
+      keysUp,
+      sideways,
+    });
   // The field stays in the foot as the lines move, or it remounts and the keys go down (sc-190829).
   const linesInStream = keysUp && !onePage && parts.footLines != null;
   const draft = talk.m.draft;
   const refusedAt = refusedAtOf(draft);
+  const toRefused = draft != null && refusedForTo(draft);
   const [refusals, setRefusals] = useState(0);
   const { subjectRef } = talk;
   const settlePage = useCallback(() => {
-    const { on, toFoot, refusedAt, content, height, footAt, under, composer, kept } =
+    const { on, typing, atTo, toFoot, refusedAt, content, height, footAt, under, composer, kept } =
       pageView.current;
     if (!on || checkOnPage || kept || height === 0) return;
     stream.current?.scrollTo({ y: 0, animated: false });
     const atHead =
-      refusedAt == null ? subjectRef.current?.isFocused() === true : refusedAt === 'head';
-    if (toFoot) page.current?.scrollTo({ y: Math.max(0, footAt - height), animated: false });
+      refusedAt == null ? typing && subjectRef.current?.isFocused() === true : refusedAt === 'head';
+    if (atTo && !typing)
+      page.current?.scrollTo({
+        y: scrollTopAt({ top: pageView.current.streamAt + pageView.current.head, content, height }),
+        animated: false,
+      });
+    else if (toFoot) page.current?.scrollTo({ y: Math.max(0, footAt - height), animated: false });
     else if (atHead)
       page.current?.scrollTo({
         y: scrollTopAt({
@@ -1550,7 +1565,7 @@ function PhoneConversation({
         }),
         animated: false,
       });
-    else if (under != null && refusedAt == null)
+    else if (typing && under != null && refusedAt == null)
       page.current?.scrollTo({
         y: messageFootScrollTop(content, height, tokens.spaceMd + under),
         animated: false,
@@ -1567,13 +1582,14 @@ function PhoneConversation({
   );
   // Neither a drag nor a refusal under the Message keeps a Subject tapped with the keys up from opening whole.
   const onSubjectFocus = useCallback(() => {
+    pageView.current.atTo = false;
     pageView.current.kept = false;
     pageView.current.refusedAt = null;
     settlePage();
   }, [settlePage]);
   const besideSend = useMemo(
-    () => (sendBeside ? { onUnder, onSubjectFocus } : null),
-    [sendBeside, onUnder, onSubjectFocus],
+    () => (sendBeside || sendOnPage ? { beside: sendBeside, onUnder, onSubjectFocus } : null),
+    [sendBeside, sendOnPage, onUnder, onSubjectFocus],
   );
   const held = useHeldStream(stream, toEnd, pageView);
   const heldPage = useHeldStream(page, checkOnPage);
@@ -1592,6 +1608,10 @@ function PhoneConversation({
     if (refusedAt == null) pageView.current.refusedAt = null;
   }, [refusedAt]);
 
+  useLayoutEffect(() => {
+    if (!toRefused || !onePage) pageView.current.atTo = false;
+  }, [toRefused, onePage]);
+
   // The one scroll opens with the transcript's end above the foot, or at the reply when a tap ends it, as the product's
   // ConversationScroll lands. The keys coming up bring Write your answer back above them; going down keeps the place.
   const wholeTyping = whole && keysUp;
@@ -1603,21 +1623,24 @@ function PhoneConversation({
   }, [toFoot]);
 
   useLayoutEffect(() => {
-    if (sendBeside) return;
+    if (besideSend != null) return;
     pageView.current.under = null;
     pageView.current.composer = null;
-  }, [sendBeside]);
+  }, [besideSend]);
 
   useLayoutEffect(() => {
-    const opening = onePage && !pageView.current.on;
+    const opening =
+      onePage && (!pageView.current.on || (composerOnPage && !pageView.current.typing));
     pageView.current.on = onePage;
+    pageView.current.typing = composerOnPage;
+    if (composerOnPage) pageView.current.atTo = false;
     pageView.current.refusedAt = refusalToSettleAt({
       refused: pageView.current.refusedNow,
       opening,
     });
     pageView.current.kept = false;
     settlePage();
-  }, [onePage, refusals, settlePage]);
+  }, [onePage, composerOnPage, refusals, settlePage]);
 
   // The page keeps its offset as it stops scrolling, so a check opened with the keys up on a phone on its side showed
   // its actions with its top off screen; the product puts the page back and opens the check at its top (sc-199878).
@@ -1639,21 +1662,25 @@ function PhoneConversation({
   }, [wholeTyping, settlePage]);
 
   useEffect(() => {
-    if (!sideways) return;
+    if (!sideways && !sendOnPage) return;
     toHeadRef.current = () => {
       pageView.current.kept = true;
+      pageView.current.atTo = true;
       page.current?.scrollTo({
         y: pageView.current.streamAt + pageView.current.head,
         animated: !reduced,
       });
     };
-    refusedRef.current = () => setRefusals((now) => now + 1);
+    refusedRef.current = () => {
+      pageView.current.atTo = false;
+      setRefusals((now) => now + 1);
+    };
 
     return () => {
       toHeadRef.current = null;
       refusedRef.current = null;
     };
-  }, [sideways, reduced, toHeadRef, refusedRef]);
+  }, [sideways, sendOnPage, reduced, toHeadRef, refusedRef]);
 
   const bar = (
     <>
@@ -1732,6 +1759,7 @@ function PhoneConversation({
           onLayout={(event) => {
             pageView.current.streamAt = event.nativeEvent.layout.y;
             held.onLayout(event);
+            if (pageView.current.atTo) settlePage();
           }}
           onContentSizeChange={held.onContentSizeChange}
         >
@@ -1747,6 +1775,7 @@ function PhoneConversation({
             <View
               onLayout={(event) => {
                 pageView.current.head = event.nativeEvent.layout.y;
+                if (pageView.current.atTo) settlePage();
               }}
             >
               {parts.head}

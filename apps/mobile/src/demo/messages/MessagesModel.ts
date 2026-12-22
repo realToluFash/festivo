@@ -322,6 +322,7 @@ export const MESSAGES_STATES = [
   'automaticSentBoth',
   'automaticSentWhatsApp',
   ...BEFORE_SENT_STATES,
+  'numbersNotLoaded',
   'checkNoTicks',
   ...CANCELLED_AWAY_STATES,
   FOLLOW_UP_ON_REACHED,
@@ -443,6 +444,8 @@ export interface Draft {
   zero: readonly ToGroup[];
   /** The fields over their limit at the last Send, kept until each is short enough. */
   over: readonly LongField[];
+  /** sc-199878: how many Sends could not load the check's numbers since the host last typed, said above the composer. */
+  numbersLost?: number | undefined;
   /** sc-134174: the Cancel did not stop it; said under the message until the next send. */
   notCancelled?: NotCancelled | undefined;
   /** sc-185392: a Cancel the app could not confirm either way; shown once its wait runs out, until it settles. */
@@ -710,6 +713,8 @@ export interface Messages {
   toUnloaded?: readonly Unloaded[];
   toAddresses?: boolean;
   soirelyStop?: SoirelyStop;
+  /** sc-199878: no connection, so no Send can load its check's numbers. */
+  numbersOffline?: boolean;
   /** Where Soirely's stop last refused a Send: the composer, a guest's answer box, Tell guests, or Who it reached's Resend or one person's send. */
   stopRefusedIn?: StopRefusedIn;
 }
@@ -788,6 +793,11 @@ export function overOf(draft: Draft): LongField[] {
 
 export function matchesNobody(draft: Draft): boolean {
   return !isRich(draft) && draft.zero.includes(draft.to);
+}
+
+/** Whether To itself holds Send back: nobody matches it, or no guest is chosen. */
+export function refusedForTo(draft: Draft): boolean {
+  return matchesNobody(draft) || draft.toRefused?.at === 'to';
 }
 
 export function isRich(draft: Pick<Draft, 'audience' | 'book'>): boolean {
@@ -1454,6 +1464,11 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
+  if (state === 'numbersNotLoaded')
+    return reduce(
+      { ...startOf('write', wide), changeRow: START_ROW, numbersOffline: true },
+      { type: 'send' },
+    );
   const drafted = state == null ? undefined : DRAFTED[state];
   if (drafted != null)
     return {
@@ -1950,6 +1965,14 @@ function withDraft(m: Messages, change: (draft: Draft) => Draft): Messages {
 
 function stepped(m: Messages, from: readonly Step[], step: Step): Messages {
   return withDraft(m, (draft) => (from.includes(draft.step) ? { ...draft, step } : draft));
+}
+
+/** sc-199878: a change to the message takes the line about its numbers down, as in the product. */
+function rewritten(draft: Draft): Draft {
+  if (draft.numbersLost == null) return draft;
+  const { numbersLost: _gone, ...rest } = draft;
+
+  return rest;
 }
 
 export function canSend(draft: Draft): boolean {
@@ -2449,7 +2472,18 @@ function sendPressed(m: Messages, draft: Draft): Messages {
   const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
   if (toRefused != null) return { ...m, picking: false, draft: { ...draft, toRefused } };
   const over = overOf(draft);
-  if (over.length > 0) return { ...m, draft: { ...draft, step: 'write', over } };
+  if (over.length > 0) return { ...m, draft: { ...rewritten(draft), step: 'write', over } };
+  if (m.numbersOffline === true)
+    return {
+      ...m,
+      picking: false,
+      draft: {
+        ...draft,
+        step: 'write',
+        cancelled: false,
+        numbersLost: (draft.numbersLost ?? 0) + 1,
+      },
+    };
 
   return stepped(m, ['write', 'preview'], 'check');
 }
@@ -2508,7 +2542,7 @@ export function reduce(m: Messages, action: Action): Messages {
         const base = toBaseOf(action.audience, bookOf(m));
 
         return {
-          ...draft,
+          ...rewritten(draft),
           audience: action.audience,
           to: base ?? draft.to,
           toRefused: undefined,
@@ -2524,7 +2558,7 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'chooseTo': {
       const next = {
         ...withDraft(m, (draft) => ({
-          ...draft,
+          ...rewritten(draft),
           to: action.to,
           audience: undefined,
           toRefused: undefined,
@@ -2541,19 +2575,19 @@ export function reduce(m: Messages, action: Action): Messages {
         answering(draft)
           ? draft
           : {
-              ...draft,
+              ...rewritten(draft),
               channels: { ...draft.channels, [action.key]: !draft.channels[action.key] },
             },
       );
     case 'subject':
       return m.draft != null && answering(m.draft)
         ? m
-        : withDraft(m, (draft) => stillOver({ ...draft, subject: action.text }));
+        : withDraft(m, (draft) => stillOver({ ...rewritten(draft), subject: action.text }));
     case 'body':
       return m.draft != null && answering(m.draft)
         ? m
         : withDraft(m, (draft) => {
-            const next = stillOver({ ...draft, body: action.text, cancelled: false });
+            const next = stillOver({ ...rewritten(draft), body: action.text, cancelled: false });
             if (action.text.trim() !== '' || next.failedBeside == null) return next;
             const { failedBeside: _emptied, ...kept } = next;
 
