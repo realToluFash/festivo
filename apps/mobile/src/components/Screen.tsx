@@ -1530,16 +1530,16 @@ export function Screen({
       refreshControl={refreshControl}
       {...scrollInsets(LIFT, docked != null)}
     >
-      {bandInset == null ? (
-        <>
-          {content}
-          {tabsGap}
-        </>
-      ) : (
+      {holdOfflineScroll ? (
         <OfflineAnchoredPage inset={bandInset} onLayout={anchor.onRowsLayout}>
           {content}
           {tabsGap}
         </OfflineAnchoredPage>
+      ) : (
+        <>
+          {content}
+          {tabsGap}
+        </>
       )}
     </ScrollView>
   ) : (
