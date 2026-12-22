@@ -1,4 +1,4 @@
-# sc-188919 (qa3): centres the row so the tap clears the tab bar. Settings > Members > a member as the owner. Remove fully visible, the API paused mid leads check, the band comes; dismiss the failed Ask, the API back, Try again if needed, the band clears. Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, MID.
+# sc-188919 (qa3): centres the row so the tap clears the tab bar. Settings > Members > a member as the owner. Remove fully visible, the API paused mid leads check, the band comes; dismiss the failed Ask, the API back, the band clears by itself (no Try again tap: it can land on the bell the band uncovers). Frames are taken by a screenshot loop outside Maestro. Vars: METRO_URL, HELPER_URL, ORIENT, MID.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -47,10 +47,6 @@ onFlowComplete:
     file: ../batch/helper.js
     env:
       ASK: /api?to=up
-- runFlow:
-    when: { visible: { id: 'offline.retry' } }
-    commands:
-      - tapOn: { id: 'offline.retry', optional: true }
 - extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
 - waitForAnimationToEnd
 - assertVisible: { id: 'members.remove' }
