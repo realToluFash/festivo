@@ -215,6 +215,27 @@ final class PackAdjustmentsTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith([5000, 750])]
+    #[TestWith([7500, 1000])]
+    public function aRefundThenAReversalOfThePacksOtherLineTakeBothOnceAndTheReinstatementLeavesTheRefund(int $reversed, int $taken): void
+    {
+        $this->bought('txn_1');
+        $this->adjust('adj_1', 'refund', 2500, lines: ['txnitm_1']);
+        self::assertSame([750, false], [$this->balance(), $this->overlapUnclear()]);
+
+        $this->adjust('adj_2', 'chargeback', $reversed, lines: ['txnitm_2']);
+        $this->adjust('adj_2', 'chargeback', $reversed, lines: ['txnitm_2']);
+        $this->adjust('adj_1', 'refund', 2500, lines: ['txnitm_1']);
+
+        self::assertSame([['bought', 1000], ['refunded', -250], ['reversed', 250 - $taken]], $this->ledger());
+        self::assertSame([1000 - $taken, false], [$this->balance(), $this->overlapUnclear()]);
+
+        $this->adjust('adj_3', 'chargeback_reverse', -$reversed, lines: ['txnitm_2']);
+
+        self::assertSame([750, false], [$this->balance(), $this->overlapUnclear()]);
+    }
+
+    #[Test]
     public function aDeclinedRefundAndAPlansRefundOrReversalLeavePacksAlone(): void
     {
         $this->bought('txn_1');
@@ -418,7 +439,13 @@ final class PackAdjustmentsTest extends ApiTestCase
             'subscription_id' => null,
             'currency_code' => 'GBP',
             'custom_data' => 'txn_plan' === $id ? ['plan' => 'solo'] : ['credits' => 1000],
-            'details' => ['totals' => ['subtotal' => '8000', 'tax' => '2000', 'total' => '10000', 'grand_total' => '10000']],
+            'details' => [
+                'totals' => ['subtotal' => '8000', 'tax' => '2000', 'total' => '10000', 'grand_total' => '10000'],
+                'line_items' => [
+                    ['id' => 'txnitm_1', 'totals' => ['subtotal' => '2000', 'tax' => '500', 'total' => '2500']],
+                    ['id' => 'txnitm_2', 'totals' => ['subtotal' => '6000', 'tax' => '1500', 'total' => '7500']],
+                ],
+            ],
         ];
     }
 
