@@ -171,6 +171,20 @@ describe('a sent message on a phone on its side keeps Write a follow-up in reach
     expect(phone).toContain('[onePage, composerOnPage, miniOnPage, refusals, settlePage]');
   });
 
+  it('does so for a New message just sent, opened as its own conversation', () => {
+    const own = conversation.slice(
+      conversation.indexOf('function ownParts('),
+      conversation.indexOf('function draftParts('),
+    );
+    const draft = conversation.slice(
+      conversation.indexOf('function draftParts('),
+      conversation.indexOf('function manyMark('),
+    );
+
+    expect(own.match(/^ {4}mini: !talk\.m\.resending,$/gmu)).toHaveLength(1);
+    expect(draft.match(/^ {4}mini: own\.mini,$/gmu)).toHaveLength(1);
+  });
+
   it('has the stop notice over Write a follow-up, on every kind of sent message', () => {
     expect(conversation.match(/stopFoot\(\s+m,\s+<MiniComposer/gu)).toHaveLength(2);
     expect(conversation.match(/^ {6}mini,$/gmu)).toHaveLength(3);

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { chosenAudience } from './ToAudience.ts';
 import { type Messages, reduce, startOf } from './MessagesModel.ts';
-import { bandTried, connectionBack } from './PreviewModel.ts';
+import { bandTried, connectionBack, connectionFoundNext, type Previewing } from './PreviewModel.ts';
 
 const start = () => startOf('numbersNotLoaded', false);
 const lost = (m: Messages) => m.draft?.numbersLost;
@@ -57,12 +57,32 @@ describe('Send with no connection to load the check’s numbers (sc-199878, dev2
     expect(reduce(tried, { type: 'followUp', base: 'parking' }).preview?.offline).toBeDefined();
   });
 
-  it('opens the check once the connection is back', () => {
-    const m = start();
-    const back = reduce(m, { type: 'previewing', previewing: connectionBack(m.preview!) });
+  it.each([
+    ['comes back by itself', connectionBack],
+    ['is found by Try again', (now: Previewing) => bandTried(connectionFoundNext(now))],
+  ])('opens the check without the line once the connection %s in Preview', (_how, found) => {
+    const preview = reduce(start(), { type: 'preview' });
+    expect(preview.draft).toMatchObject({ step: 'preview', numbersLost: 1 });
 
+    const back = reduce(preview, { type: 'previewing', previewing: found(preview.preview!) });
     expect(back.preview?.offline).toBeUndefined();
-    expect(reduce(back, { type: 'send' }).draft?.step).toBe('check');
+
+    const check = reduce(back, { type: 'send' });
+    expect(check.draft?.step).toBe('check');
+    expect(lost(check)).toBeUndefined();
+  });
+
+  it('opens the check without the line after a Send refused from a preview that failed', () => {
+    const refused = reduce(startOf('previewFailed', false), { type: 'send' });
+    expect(refused.draft).toMatchObject({ step: 'write', numbersLost: 1 });
+
+    const back = reduce(refused, {
+      type: 'previewing',
+      previewing: connectionBack(refused.preview!),
+    });
+    const check = reduce(back, { type: 'send' });
+    expect(check.draft?.step).toBe('check');
+    expect(lost(check)).toBeUndefined();
   });
 
   it('says it in the foot, above the composer and outside the height the Subject opens by', () => {

@@ -1967,7 +1967,7 @@ function stepped(m: Messages, from: readonly Step[], step: Step): Messages {
   return withDraft(m, (draft) => (from.includes(draft.step) ? { ...draft, step } : draft));
 }
 
-/** sc-199878: a change to the message takes the line about its numbers down, as in the product. */
+/** sc-199878: a change to the message, or a Send that opens the check, takes the line about its numbers down, as in the product. */
 function rewritten(draft: Draft): Draft {
   if (draft.numbersLost == null) return draft;
   const { numbersLost: _gone, ...rest } = draft;
@@ -2485,7 +2485,7 @@ function sendPressed(m: Messages, draft: Draft): Messages {
       },
     };
 
-  return stepped(m, ['write', 'preview'], 'check');
+  return stepped(withDraft(m, rewritten), ['write', 'preview'], 'check');
 }
 
 export function reduce(m: Messages, action: Action): Messages {
