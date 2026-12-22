@@ -16,6 +16,7 @@ interface Drawn {
   onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
 }
 
+let assistantOn = true;
 const layouts = new WeakMap<Element, NonNullable<Drawn['onLayout']>>();
 
 vi.mock('react-native', () => ({
@@ -39,10 +40,13 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('./BellButton.tsx', () => ({
   BellInPane: createContext(true),
   PaneBell: () => null,
-  usePaneAssistant: () => ({
-    assistant: createElement('button', { 'data-testid': 'assistant.button' }),
-    bell: createElement('i'),
-  }),
+  usePaneAssistant: () =>
+    assistantOn
+      ? {
+          assistant: createElement('button', { 'data-testid': 'assistant.button' }),
+          bell: createElement('i'),
+        }
+      : null,
 }));
 vi.mock('./Text.tsx', () => ({ TitleCap: createContext(null) }));
 vi.mock('./Title.tsx', () => ({
@@ -82,7 +86,7 @@ const measure = (element: Element | null, width: number) => {
   if (onLayout == null) throw new Error('Expected a measured element');
   act(() => onLayout({ nativeEvent: { layout: { width } } }));
 };
-const draw = (coming: boolean) =>
+const draw = (held: boolean) =>
   act(() =>
     root.render(
       createElement(GuestsHeading, {
@@ -92,13 +96,14 @@ const draw = (coming: boolean) =>
         exports: createElement('button', { 'data-testid': 'guests.export' }),
         exportsWidest: null,
         onAdd: () => {},
-        coming,
+        held,
         addRef: null,
       }),
     ),
   );
 
 beforeEach(() => {
+  assistantOn = true;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   container = document.createElement('div');
   root = createRoot(container);
@@ -108,7 +113,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Assistant in Guests’ column while the list loads (sc-200735)', () => {
+describe('Assistant in Guests’ column whatever the list turns out to be (sc-200735)', () => {
   it('is the same button in the same row once the list arrives, so a press on it is kept', () => {
     draw(true);
     measure(at('measure.title'), 80);
@@ -134,12 +139,22 @@ describe('Assistant in Guests’ column while the list loads (sc-200735)', () =>
     expect(at('guests.add').parentElement?.hasAttribute('data-pointer')).toBe(false);
   });
 
-  it('stands in the list’s column from the start, as /demo/guests?state=loading draws it', () => {
+  it('holds no room for Export and the + where there is no Assistant to keep still', () => {
+    assistantOn = false;
+    draw(true);
+    expect(container.querySelector('[data-testid="guests.export"]')).toBeNull();
+    expect(container.querySelector('[data-testid="guests.add"]')).toBeNull();
+
+    draw(false);
+    expect(at('guests.export')).toBeTruthy();
+    expect(at('guests.add')).toBeTruthy();
+  });
+
+  it('stands in the list’s column, its room held, for a list still read, empty or failed, as the demo draws them', () => {
     const guests = readFileSync(join('src', 'components', 'EventGuests.tsx'), 'utf8');
 
-    expect(guests).toMatch(/pageless=\{load\.kind === 'failed' \|\| empty\}/u);
-    expect(guests).toMatch(
-      /const coming = load\.kind === 'loading' && kind === 'tabletLandscape';/u,
-    );
+    expect(guests).not.toMatch(/pageless/u);
+    expect(guests).toMatch(/const listShown = loaded && !empty;/u);
+    expect(guests).toMatch(/const held = !listShown && kind === 'tabletLandscape';/u);
   });
 });

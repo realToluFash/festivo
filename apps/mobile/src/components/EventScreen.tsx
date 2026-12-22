@@ -214,7 +214,7 @@ export function EventScreen({
     exports: null,
     back: null,
     toSearch: false,
-    coming: false,
+    held: false,
   });
   const guestsAdd = useRef<ViewInstance>(null);
   const guestsExport = useRef<ViewInstance>(null);
@@ -765,7 +765,7 @@ export function EventScreen({
                 exports={exportGuests}
                 exportsWidest={exportWidest}
                 onAdd={guestsTop.add ?? null}
-                coming={guestsTop.coming}
+                held={guestsTop.held}
                 addRef={guestsAdd}
               />
               {switched}

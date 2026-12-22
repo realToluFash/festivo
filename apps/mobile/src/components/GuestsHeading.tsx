@@ -38,10 +38,10 @@ export function GuestsHeading({
   kind,
   titleRef,
   refreshing,
-  exports,
-  exportsWidest,
-  onAdd,
-  coming = false,
+  exports: listExports,
+  exportsWidest: listExportsWidest,
+  onAdd: listAdd,
+  held = false,
   addRef,
 }: {
   kind: LayoutKind;
@@ -52,8 +52,8 @@ export function GuestsHeading({
   /** Export again, drawn hidden and never pressed, measured at its widest. */
   exportsWidest: ReactNode;
   onAdd: (() => void) | null;
-  /** Export and the + hold their room, unseen and out of reach, until the list is read. */
-  coming?: boolean;
+  /** Export and the + hold their room beside Assistant, unseen and out of reach, while there is no list for them. */
+  held?: boolean;
   addRef: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
@@ -62,6 +62,12 @@ export function GuestsHeading({
   const size = kind === 'tabletLandscape' ? COLUMN_TITLE : PAGE_TITLE;
   const style = kind === 'tabletLandscape' ? columnTitle : pageTitle;
   const rowStyle = [styles.row, phone && styles.phoneRow];
+  const bell = useContext(BellInPane);
+  const pane = usePaneAssistant();
+  const drawsActions = !held || pane != null;
+  const exports = drawsActions ? listExports : null;
+  const exportsWidest = drawsActions ? listExportsWidest : null;
+  const onAdd = drawsActions ? listAdd : null;
   const label = usePrimaryLabel({
     title,
     size,
@@ -70,8 +76,6 @@ export function GuestsHeading({
     gap: tokens.spaceMd,
     labelled: !phone,
   });
-  const bell = useContext(BellInPane);
-  const pane = usePaneAssistant();
   const [assistantWidth, setAssistantWidth] = useState(0);
   // With the assistant on, Assistant ends the row with the bell and counts in its fit (sc-3983, Decided 13 Dec).
   const ends = !bell
@@ -208,19 +212,15 @@ export function GuestsHeading({
     <>
       {exports != null && (
         <View
-          {...(coming && unseen)}
-          style={[under && styles.shrink, coming && styles.unseen]}
+          {...(held && unseen)}
+          style={[under && styles.shrink, held && styles.unseen]}
           onLayout={widthOf(setExportWidth)}
         >
           {exports}
         </View>
       )}
       {onAdd != null && (
-        <View
-          {...(coming && unseen)}
-          style={coming && styles.unseen}
-          onLayout={widthOf(setPlusWidth)}
-        >
+        <View {...(held && unseen)} style={held && styles.unseen} onLayout={widthOf(setPlusWidth)}>
           <TopPrimary
             ref={addRef}
             label={t('guestList.addGuest')}
