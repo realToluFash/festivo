@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
 import { verifiedWords } from '../../kit/accountPage.ts';
+import { CODE_CASES, NIGERIA_PHONE, US_NUMBER, US_PHONE } from '../numberNoText.ts';
 import { SAMPLE } from '../samples.ts';
 import {
   ACCOUNT_STATES,
@@ -13,6 +14,9 @@ import {
   accountStart,
   accountStateOf,
   addRefusal,
+  editing,
+  entered,
+  numberRefusal,
   confirmSays,
   PRIMARY_EMAIL_ID,
   SECOND_EMAIL_ID,
@@ -35,7 +39,7 @@ const start = (state: (typeof ACCOUNT_STATES)[number]) => accountStart(state, t)
 
 describe('a state link', () => {
   it('opens the state it names, and the page at rest for anything else', () => {
-    expect(ACCOUNT_STATES).toHaveLength(21);
+    expect(ACCOUNT_STATES).toHaveLength(31);
     expect(accountStateOf('verifyPhoneExpired')).toBe('verifyPhoneExpired');
     expect(accountStateOf('done')).toBe('rest');
     expect(accountStateOf(undefined)).toBe('rest');
@@ -140,6 +144,55 @@ describe('adding', () => {
       t('contacts.alreadyLinkedPhone'),
     );
     expect(addRefusal('email', 'folake@lumen.studio', EMAILS, t)).toBeNull();
+  });
+});
+
+describe('a number no code can reach (sc-201615)', () => {
+  it('is refused before anything is saved, naming saved numbers only when there are some', () => {
+    expect(numberRefusal(US_NUMBER, 'US', PHONES, t)).toEqual({
+      words: expect.stringMatching(/Your saved numbers have not changed\.$/u),
+      closed: true,
+    });
+    expect(numberRefusal(US_NUMBER, 'US', [], t)?.words).toMatch(/Use a different number\.$/u);
+    expect(numberRefusal('416 555 0134', 'CA', PHONES, t)).toBeNull();
+    expect(numberRefusal(SAMPLE.phone, 'GB', PHONES, t)).toEqual({
+      words: t('contacts.alreadyLinkedPhone'),
+      closed: false,
+    });
+  });
+
+  it('opens the add form on its refusal, the list as it was', () => {
+    expect(start('addPhoneNoText')).toMatchObject({ phones: [], screen: 'addPhone' });
+    expect(start('replacePhoneNoText')).toMatchObject({
+      phones: PHONES,
+      screen: 'addPhone',
+      draft: { country: 'US', number: US_NUMBER, tried: true },
+    });
+  });
+
+  it('opens each code state on an unverified second number', () => {
+    for (const state of CODE_CASES) {
+      const { phones, screen, verifying } = start(state);
+      expect(screen).toBe('verify');
+      expect(phones[1]).toMatchObject({ shown: verifying?.code?.phone, verified: false });
+    }
+    expect(start('codeResendRefused').phones[1]?.shown).toBe(US_PHONE);
+  });
+
+  it('puts the new number in the failed one’s place, the primary untouched', () => {
+    const { phones, draft } = start('editFailedPhone');
+    expect(phones[1]?.shown).toBe(NIGERIA_PHONE);
+    expect(draft).toEqual({
+      country: 'NG',
+      number: '0803 555 0142',
+      replaces: SECOND_PHONE_ID,
+      tried: false,
+    });
+
+    const row = { id: 'phone-new', shown: SECOND_PHONE, verified: false, primary: false };
+    expect(entered(phones, row, SECOND_PHONE_ID)).toEqual([phones[0], row]);
+    expect(entered(PHONES, row, null)).toEqual([...PHONES, row]);
+    expect(editing(row)).toMatchObject({ country: 'GB', replaces: 'phone-new' });
   });
 });
 

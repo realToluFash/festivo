@@ -1218,6 +1218,56 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         what: 'Both numbers verified',
         href: '/demo/settings/account?state=verifyPhoneDone',
       },
+      {
+        title: 'Your account · add a number we can’t text',
+        what: 'No number saved yet',
+        href: '/demo/settings/account?state=addPhoneNoText',
+      },
+      {
+        title: 'Your account · add a number we can’t text, one saved',
+        what: 'The saved numbers have not changed',
+        href: '/demo/settings/account?state=replacePhoneNoText',
+      },
+      {
+        title: 'Your account · WhatsApp only',
+        what: 'No Text it to me instead',
+        href: '/demo/settings/account?state=codeWhatsAppOnly',
+      },
+      {
+        title: 'Your account · WhatsApp fails after 3 s',
+        what: 'And again after each new code',
+        href: '/demo/settings/account?state=codeWhatsAppFails',
+      },
+      {
+        title: 'Your account · WhatsApp did not deliver',
+        what: 'And we can’t text the number',
+        href: '/demo/settings/account?state=codeWhatsAppFailed',
+      },
+      {
+        title: 'Your account · texts close while it is open',
+        what: 'Press Text it to me instead',
+        href: '/demo/settings/account?state=codeTextCloses',
+      },
+      {
+        title: 'Your account · a text refused',
+        what: 'Text it to me instead has gone',
+        href: '/demo/settings/account?state=codeTextRefused',
+      },
+      {
+        title: 'Your account · a new code refused',
+        what: 'After a text; the last code still works',
+        href: '/demo/settings/account?state=codeResendRefused',
+      },
+      {
+        title: 'Your account · a Canadian number',
+        what: '+1 as well, and texted as usual',
+        href: '/demo/settings/account?state=codeCanada',
+      },
+      {
+        title: 'Your account · use a different number',
+        what: 'Both places taken: the new one replaces the failed one',
+        href: '/demo/settings/account?state=editFailedPhone',
+      },
       { title: 'Security', what: 'Ways in, two-factor, devices', href: '/demo/settings/security' },
       {
         title: 'Security · Google only',
@@ -4102,6 +4152,46 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Your mobile number · no code',
         what: 'The device names none: Choose a country.',
         href: '/demo/mobile?region=none',
+      },
+      {
+        title: 'Your mobile number · we can’t text it',
+        what: 'A US number refused: Carry on without it',
+        href: '/demo/mobile?state=detailsNoText',
+      },
+      {
+        title: 'Mobile code · WhatsApp only',
+        what: 'No Text it to me instead',
+        href: '/demo/phone-code?state=codeWhatsAppOnly',
+      },
+      {
+        title: 'Mobile code · WhatsApp fails after 3 s',
+        what: 'And again after each new code',
+        href: '/demo/phone-code?state=codeWhatsAppFails',
+      },
+      {
+        title: 'Mobile code · WhatsApp did not deliver',
+        what: 'And we can’t text the number',
+        href: '/demo/phone-code?state=codeWhatsAppFailed',
+      },
+      {
+        title: 'Mobile code · texts close while it is open',
+        what: 'Press Text it to me instead',
+        href: '/demo/phone-code?state=codeTextCloses',
+      },
+      {
+        title: 'Mobile code · a text refused',
+        what: 'Text it to me instead has gone',
+        href: '/demo/phone-code?state=codeTextRefused',
+      },
+      {
+        title: 'Mobile code · a new code refused',
+        what: 'After a text; the last code still works',
+        href: '/demo/phone-code?state=codeResendRefused',
+      },
+      {
+        title: 'Mobile code · a Canadian number',
+        what: '+1 as well, and texted as usual',
+        href: '/demo/phone-code?state=codeCanada',
       },
       { title: 'Join link · signed out', what: 'The same choices as welcome', href: '/demo/join' },
       {
