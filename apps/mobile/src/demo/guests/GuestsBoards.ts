@@ -49,7 +49,7 @@ const GUESTS: Record<GuestsState, Board> = {
   ],
   loading: [
     'loading',
-    'The card, the field and five rows in Sunk; on iPad landscape Export and the + too, with Assistant where it will stay (sc-200735)',
+    'The card, the field and five rows in Sunk; on iPad landscape Export and the + too, with Assistant at the row’s end, where it stays (sc-200735)',
   ],
   listArriving: [
     'the list arriving',
@@ -626,6 +626,16 @@ export const GUESTS_BOARDS: readonly { title: string; what: string; href: string
     title: 'Guests · the list arriving, with Assistant',
     what: 'sc-200735: on iPad landscape, Assistant stands beside Export’s and the +’s Sunk shapes and does not move as the list arrives after five seconds',
     href: '/demo/events/evt-wed-4?area=guests&state=listArriving',
+  },
+  {
+    title: 'Guests · no guests yet, with Assistant',
+    what: 'sc-200735: on iPad landscape, Assistant stands at the row’s end, under the bell, where it stood while the list loaded',
+    href: '/demo/events/evt-wed-4?area=guests&state=first',
+  },
+  {
+    title: 'Guests · failed, with Assistant',
+    what: 'sc-200735: on iPad landscape, Assistant stands in the same place, and stays there as Try again brings the list',
+    href: '/demo/events/evt-wed-4?area=guests&state=failed',
   },
   {
     title: 'Scan a code · offline, 1 waiting',

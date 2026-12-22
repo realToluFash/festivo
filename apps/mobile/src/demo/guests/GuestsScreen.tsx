@@ -514,7 +514,7 @@ export function GuestsScreen({
           headerIn.plus === 'en' ? W.addGuest : i18n.getFixedT(headerIn.plus)('guestList.addGuest')
         }
         plus={titleActions.plus}
-        coming={titleActions.coming}
+        held={titleActions.held}
         onPlus={() => show('add', 'plus')}
         extra={
           exportShown ? (
