@@ -240,11 +240,11 @@ describe('room for Settings controls below the Offline band (sc-188919)', () => 
     },
   );
 
-  it('uses the shared Offline page hold when the Android layout gate allows it', () => {
+  it('uses the shared Offline page anchor on opted-in iPhone pages and Android layouts', () => {
     const summaryPage = readFileSync(join(demoSettings, 'SummaryPage.tsx'), 'utf8');
 
-    expect(summaryPage).toContain(
-      'anchorsUnderBand(Platform.OS, kindOf(shell.layout), anchorsBand)',
+    expect(summaryPage).toMatch(
+      /demoAnchorsUnderBand\(\s*Platform\.OS,\s*kindOf\(shell\.layout\),\s*anchorsBand,?\s*\)/,
     );
     expect(summaryPage).toContain(
       'useOfflinePageAnchor(anchored ? scrollInset.inset : undefined, scroll, landscape)',
