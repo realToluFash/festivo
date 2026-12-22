@@ -255,9 +255,18 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /var asksOnKeys = false\s*set\(value\) \{\s*field = value\s*if \(!value\) finishPickerKeysBack\(\)\s*\}/,
     );
     expect(module()).toMatch(
-      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[\s\S]*?if \(heldBackDue\(at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)/,
+      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER\s*if \(shouldDeliverPickerBack\(at, lastChoice\.at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)\s*\}/,
     );
     expect(module()).toMatch(/Prop\("asksOnKeys"\)[^\n]*\n\s*Events\("onKeysBack"\)/);
+  });
+
+  it('only spends a held window Back on the picker if JS has yet to accept the choice', () => {
+    expect(module()).toMatch(
+      /fun hideKeysBeforeLeaving\(promise: Promise\) \{\s*lastChoice\.accept\(\)/,
+    );
+    expect(module()).toMatch(
+      /private fun choiceBackLate\(at: Long\) \{\s*if \(pickerKeysBackAt != at \|\| !asksOnKeys \|\| lastChoice\.accepted\) return\s*pickerKeysBackAt = NEVER\s*passBack\(\)/,
+    );
   });
 
   it("asks its keys callback first on the window's Back dispatcher", () => {

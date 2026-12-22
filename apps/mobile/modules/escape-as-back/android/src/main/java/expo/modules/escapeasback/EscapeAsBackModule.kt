@@ -85,8 +85,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private fun finishPickerKeysBack() {
     val at = pickerKeysBackAt
     pickerKeysBackAt = NEVER
-    // The native prop is updated after JS commits the choice. The key event can beat the tap to JS.
-    if (heldBackDue(at, SystemClock.uptimeMillis())) onKeysBack(mapOf())
+    if (shouldDeliverPickerBack(at, lastChoice.at, SystemClock.uptimeMillis())) onKeysBack(mapOf())
   }
 
   private fun passes() = backBeneath || leaving
@@ -376,6 +375,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   fun hideKeysBeforeLeaving(promise: Promise) {
+    lastChoice.accept()
     finishKeysHide()
     if (!isAttachedToWindow || readyToLeave(SystemClock.uptimeMillis())) {
       promise.resolve(null)
@@ -383,7 +383,6 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     }
     // The hide loses its IME target if Country's dialog gives up focus first (qa2 #200309).
     keysHide = promise
-    // Leave time for JS to commit the choice before the held Back expires.
     finishKeysHideAt = keysHideDeadline(lastChoice.at, SystemClock.uptimeMillis())
     hideKeys()
     watchKeysHide.run()
@@ -468,7 +467,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
    * goes on late rather than not at all.
    */
   private fun choiceBackLate(at: Long) {
-    if (pickerKeysBackAt != at || !asksOnKeys) return
+    if (pickerKeysBackAt != at || !asksOnKeys || lastChoice.accepted) return
     pickerKeysBackAt = NEVER
     passBack()
   }
