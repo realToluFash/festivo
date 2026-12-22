@@ -12,11 +12,13 @@ use App\Domain\User\TwoFactor\SecretBox;
 use App\Domain\User\UnverifiedAccountPruner;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\PhoneCodeChannels;
+use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Entity\EmailAddress;
 use App\Entity\EmailDomain;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\PhoneNumber;
+use App\Entity\PhoneSignIn;
 use App\Entity\ProviderIdentity;
 use App\Entity\RefreshToken;
 use App\Entity\Role;
@@ -24,6 +26,7 @@ use App\Entity\SsoProvider;
 use App\Entity\StaffMember;
 use App\Entity\TwoFactorFactor;
 use App\Entity\User;
+use App\Entity\VerificationChallenge;
 use App\Enum\AccountOrigin;
 use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
@@ -64,6 +67,8 @@ final class StaffLinkSignInTest extends ApiTestCase
     private const string PASSWORD = 'a decent passphrase';
 
     private const string NUMBER = '+2348031110009';
+
+    private const string AMERICAN = '+12015550123';
 
     private User $owner;
 
@@ -478,6 +483,40 @@ final class StaffLinkSignInTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), 'the code still signs in');
     }
 
+    /** sc-201615: a link's sign-in saves no country, so the number's own decides. */
+    #[Test]
+    public function aFirstSendToANumberNoCodeCanReachIsRefusedAndLeavesNothing(): void
+    {
+        $token = $this->americanLink();
+        $this->textsClosed('US');
+
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token]);
+        self::assertSame(ErrorCode::PhoneCodeUndeliverable->type(), $this->last()['type'] ?? null);
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(0, self::em()->getRepository(PhoneSignIn::class)->count([]));
+
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token]);
+        self::assertSame(422, $this->statusCode(), 'no cooldown for a code that never went');
+    }
+
+    #[Test]
+    public function aResendRefusedOnceTheRouteClosesKeepsTheCodeAlreadyTexted(): void
+    {
+        $token = $this->americanLink();
+        $this->textsClosed('');
+        $handle = $this->send($token);
+        $code = $this->codeTo(self::AMERICAN);
+        self::em()->getConnection()->executeStatement('UPDATE verification_challenges SET created_at = :at', ['at' => new DateTimeImmutable('-61 seconds')->format('Y-m-d H:i:s')]);
+        $this->textsClosed('US');
+
+        $this->post('/api/auth/phone-sign-in/resend', ['handle' => $handle]);
+        self::assertSame(ErrorCode::PhoneCodeUndeliverable->type(), $this->last()['type'] ?? null);
+        self::assertSame(1, self::em()->getRepository(VerificationChallenge::class)->count(['phoneSignIn' => self::em()->getRepository(PhoneSignIn::class)->findOneBy([])]));
+
+        $this->signIn($token, $handle, $code);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
     #[Test]
     public function signedInAsTheEntrysAccountTheLinkSaysYoursAndAnotherAccountIsToldWhoseItIs(): void
     {
@@ -833,6 +872,25 @@ final class StaffLinkSignInTest extends ApiTestCase
         return Str\after_last(Type\string()->coerce($answer['url'] ?? null), '/') ?? self::fail('no token');
     }
 
+    private function americanLink(): string
+    {
+        $jobId = $this->newJob('Side door', 'check_in');
+        $staffId = $this->person('Ben Cole', self::AMERICAN, $jobId, 'US');
+        $this->onShift($staffId, $jobId);
+
+        return $this->link($staffId);
+    }
+
+    /** A change of configuration is a new boot, keeping what was sent. */
+    private function textsClosed(string $countries): void
+    {
+        $texts = self::service(RecordingTextMessageSender::class);
+        self::$kernel?->shutdown();
+        self::$kernel?->boot();
+        self::getContainer()->set(RecordingTextMessageSender::class, $texts);
+        self::getContainer()->set(PhoneCodeChannels::class, new PhoneCodeChannels(true, 'US', $countries));
+    }
+
     private function send(#[SensitiveParameter] string $token): string
     {
         $this->post('/api/staff-links/sign-in/send', ['token' => $token]);
@@ -951,9 +1009,9 @@ final class StaffLinkSignInTest extends ApiTestCase
         self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
     }
 
-    private function person(string $name, string $mobile, string $jobId): string
+    private function person(string $name, string $mobile, string $jobId, string $country = 'NG'): string
     {
-        $this->as($this->owner, 'POST', $this->path(''), ['fullName' => $name, 'job' => $jobId, 'mobile' => ['countryCode' => 'NG', 'number' => $mobile]]);
+        $this->as($this->owner, 'POST', $this->path(''), ['fullName' => $name, 'job' => $jobId, 'mobile' => ['countryCode' => $country, 'number' => $mobile]]);
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
 
         return Type\shape(['id' => Type\string()], true)->coerce($this->last()['staff'] ?? null)['id'];

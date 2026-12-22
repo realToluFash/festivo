@@ -55,6 +55,20 @@ export function useFocusOnceShown(): (find: Find) => void {
   }, []);
 }
 
+/** A control that goes while it holds focus hands it to what `find` returns, never to the page's body. */
+export function useFocusWhenGone(shown: boolean, find: Find): void {
+  const was = useRef(shown);
+
+  useLayoutEffect(() => {
+    const went = was.current && !shown;
+    was.current = shown;
+    if (!went) return;
+
+    const held = document.activeElement;
+    if (held == null || held === document.body) find()?.focus();
+  });
+}
+
 /** The next notice's words, or else the page's heading: what a person reads on to once `notice` closes. */
 export function afterNotice(notice: HTMLElement | null): HTMLElement | null {
   if (notice == null) return null;

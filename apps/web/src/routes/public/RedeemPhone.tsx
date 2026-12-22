@@ -255,7 +255,8 @@ export function PhoneCodeStep<Signed>({
   }
 
   async function sendNew(): Promise<void> {
-    if ((await check.resend()) === 'failed') check.fail();
+    const resent = await check.resend();
+    if (resent === 'failed' || resent === 'refused') check.fail();
     setDigits('');
   }
 
@@ -321,7 +322,9 @@ export function PhoneCodeStep<Signed>({
               <p className="rd-quiet is-off">{check.resending.label}</p>
             )}
             <Says id="rd-text-failed" alert>
-              {check.textingFailed ? t('verifyPhone.textInsteadFailed') : null}
+              {check.textingFailed || check.noText === 'text'
+                ? t('verifyPhone.textInsteadFailed')
+                : null}
             </Says>
           </div>
         </>

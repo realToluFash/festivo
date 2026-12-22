@@ -1176,7 +1176,15 @@
     "codeBlankWhatsApp": "Introduzca el código de 6 dígitos de WhatsApp.",
     "wrongWhatsApp": "Ese código no coincide. Revise el mensaje de WhatsApp más reciente de Soirely e inténtelo de nuevo.",
     "textInstead": "Enviármelo por SMS",
-    "textInsteadFailed": "No se ha podido enviar el SMS. Inténtelo de nuevo en un momento."
+    "textInsteadFailed": "No se ha podido enviar el SMS. Inténtelo de nuevo en un momento.",
+    "noText": "We can’t text codes to numbers in {{country}} at the moment. Use a different number, or carry on without one.",
+    "textRefused": "We can’t text this number. If the WhatsApp code arrives, you can still use it.",
+    "resendRefused": "We can’t text this number. If the last code arrives, you can still use it.",
+    "cannotText": "We can’t text this number.",
+    "undelivered": "WhatsApp didn’t reach you on {{number}}, and we can’t text this number.",
+    "useAnother": "Use a different number",
+    "haveAnother": "Have another number?",
+    "noOther": "No other number?"
   },
   "security": {
     "authenticator": "Aplicación de autenticación",
@@ -2184,7 +2192,9 @@
     "adding": "Añadiendo…",
     "loadingEmails": "Cargando sus direcciones de correo electrónico…",
     "loadingPhones": "Cargando sus números de teléfono…",
-    "removing": "Quitando…"
+    "removing": "Quitando…",
+    "noTextFirst": "We can’t text codes to numbers in {{country}} at the moment. Use a different number.",
+    "noTextSaved": "We can’t text codes to numbers in {{country}} at the moment. Your saved numbers have not changed."
   },
   "join": {
     "registerTitle": "Unirse a {{organisation}}",

@@ -83,6 +83,10 @@ class VerificationChallenge
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $whatsAppDelivered = false;
 
+    /** WhatsApp said it could not deliver this code, and no text has taken its place (sc-201615). */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $whatsAppFailed = false;
+
     public function __construct(
         EmailAddress|TextableContact $subject,
         string $codeHash,
@@ -202,6 +206,24 @@ class VerificationChallenge
         $this->sealedCode = $sealedCode;
     }
 
+    /** Refused as it was sent: the code is on WhatsApp's route with no message behind it, until a text or a new code. */
+    public function refusedByWhatsApp(string $sealedCode): void
+    {
+        $this->route = PhoneCodeRoute::WhatsApp;
+        $this->sealedCode = $sealedCode;
+        $this->whatsAppFailed = true;
+    }
+
+    public function failedOnWhatsApp(): void
+    {
+        $this->whatsAppFailed = !$this->whatsAppDelivered;
+    }
+
+    public function isWhatsAppFailed(): bool
+    {
+        return $this->whatsAppFailed;
+    }
+
     /** By text, for good: the sealed code is no longer needed. */
     public function texted(PhoneCodeRoute $route): void
     {
@@ -218,6 +240,7 @@ class VerificationChallenge
     public function deliveredByWhatsApp(): void
     {
         $this->whatsAppDelivered = true;
+        $this->whatsAppFailed = false;
     }
 
     /** "Text it to me instead" works for the whole life of a code that is on WhatsApp alone. */
@@ -229,6 +252,6 @@ class VerificationChallenge
     /** The fallback, by contrast, stops once Meta says it arrived. */
     public function fallbackDue(bool $failed, DateTimeImmutable $silentSince): bool
     {
-        return $this->mayBeTexted() && !$this->whatsAppDelivered && ($failed || $this->getCreatedAt() <= $silentSince);
+        return $this->mayBeTexted() && !$this->whatsAppDelivered && ($failed || $this->whatsAppFailed || $this->getCreatedAt() <= $silentSince);
     }
 }

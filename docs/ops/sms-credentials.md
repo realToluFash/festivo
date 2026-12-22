@@ -35,6 +35,8 @@ card limit are set as sc-556's AC says; ops shows each one on the story.
 | `SMS_EVENTS_FROM`           | owner        | a number the events subaccount holds, in E.164                              |
 | `SMS_ALPHANUMERIC_SENDERS`  | ops          | the countries texted from `Soirely`: see **Senders by country**             |
 
+`PHONE_CODES_SMS_CLOSED_COUNTRIES` is also ops': see **Countries closed to codes**.
+
 "Who makes it" is whoever can, in the console: until the release that is the owner alone,
 the only administrator. Ops puts each value in the secret store and deploys. No key secret or
 token goes into the repository, a log, a comment or a ticket; name them by variable only. A
@@ -111,6 +113,21 @@ or a verified social media account.
 
 For the release on 15 February 2027, the four-week registrations are filed by 18 January, with
 no time left for a refusal. Record each filing and approval, per subaccount, on sc-556.
+
+## Countries closed to codes
+
+`PHONE_CODES_SMS_CLOSED_COUNTRIES` lists, as ISO codes, the countries whose geo permission is
+off on the codes subaccount (sc-201615). A host whose number is there is told before a code
+screen opens that we cannot text it, WhatsApp still goes where it goes first, and no text is
+tried. A number's country is read from the whole number, so `US` leaves Canada open.
+
+- **It follows the geo permission, and does not read it.** Opening a country: open its geo
+  permission on the codes subaccount, then take it out of the list and deploy. Closing one:
+  add it and deploy, then turn the permission off. A country closed at Twilio and missing here
+  is offered a code that never comes.
+- **Production starts with** `NG,US,AT,BG,CZ,FI,IE,RO`, the countries still waiting on a
+  registration above, and any other country the permission is off for.
+- No client update is needed either way: the apps ask the API on every send.
 
 ## Making each key
 

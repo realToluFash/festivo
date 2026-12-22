@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const TAPS = [
   ['src/steps/useCodeCheck.ts', 'const resend = useCallback(async (): Promise<Resent> => {'],
-  ['src/steps/useCodeCheck.ts', 'const textInstead = useCallback(async (): Promise<void> => {'],
+  ['src/steps/useCodeCheck.ts', 'const textInstead = useCallback(async (): Promise<Resent> => {'],
   ['src/components/RedeemPhone.tsx', 'async function sendNew(): Promise<void> {'],
   ['src/components/RedeemPhone.tsx', 'async function textInstead(): Promise<void> {'],
   ['app/lost-two-factor.tsx', 'async function resend(): Promise<void> {'],

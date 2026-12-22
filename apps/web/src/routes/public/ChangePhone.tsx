@@ -2,21 +2,24 @@ import {
   type Account,
   ApiError,
   ApiUnreachableError,
+  phoneAwaitingCode,
   primaryEmailAddress,
 } from '@soirely/api-client';
 import {
   deviceCountry,
   formatPhone,
+  phoneFields,
   phoneLengthProblem,
   phoneScreenCountry,
   refusedPhoneField,
 } from '@soirely/domain';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../api.ts';
-import { phoneProblemMessage } from '../../phoneProblem.ts';
+import { finishWithoutPhone } from '../../finishWithoutPhone.ts';
+import { noTextMessage, phoneProblemMessage } from '../../phoneProblem.ts';
 import { focusWhereSent } from '../../offField.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { ColumnBack, SignedInAs } from '../../components/Onboarding.tsx';
@@ -33,6 +36,8 @@ export function ChangePhone() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const onboarding = params.get('from') === 'onboarding';
+  // Use a different number, after WhatsApp failed: it opens on the number it could not reach (sc-201615).
+  const edits = (useLocation().state as { edits?: boolean } | null)?.edits === true;
   const [account, setAccount] = useState<Account | 'none' | 'unreachable' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { signOut, unreached } = useSignOut(() => navigate('/sign-in'));
@@ -73,6 +78,8 @@ export function ChangePhone() {
   if (account == null) return <PendingPage />;
 
   const current = account.phoneNumbers.find((phone) => phone.primary) ?? null;
+  const draft = edits ? phoneFields(phoneAwaitingCode(account)?.number ?? '') : null;
+  const { name } = account;
   const toCode = onboarding ? '/verify-phone?from=onboarding' : '/verify-phone';
 
   return (
@@ -100,8 +107,20 @@ export function ChangePhone() {
       {unreached && <StillSignedIn />}
 
       <NumberForm
-        initialCountry={phoneScreenCountry(account, deviceCountry(navigator.languages))}
+        initialCountry={
+          draft?.country ?? phoneScreenCountry(account, deviceCountry(navigator.languages))
+        }
+        draft={draft?.number ?? null}
+        saved={current != null}
         onTexted={() => navigate(toCode)}
+        onCarryOn={
+          onboarding
+            ? async () => {
+                await finishWithoutPhone(name);
+                navigate('/app');
+              }
+            : null
+        }
       />
 
       {current != null && (
@@ -115,16 +134,48 @@ export function ChangePhone() {
 
 function NumberForm({
   initialCountry,
+  draft,
+  saved,
   onTexted,
+  onCarryOn,
 }: {
   initialCountry: string;
+  /** The number it opens on, ready to edit. */
+  draft: string | null;
+  saved: boolean;
   onTexted: () => void;
+  /** Null outside sign-up, where there is nothing to carry on to. */
+  onCarryOn: (() => Promise<void>) | null;
 }) {
   const { t } = useTranslation();
   const [country, setCountry] = useState(initialCountry);
-  const [number, setNumber] = useState('');
+  const [number, setNumber] = useState(draft ?? '');
   const [error, setError] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
   const [sending, setSending] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (draft != null) field.current?.focus();
+  }, [draft]);
+
+  function edited(): void {
+    setError(null);
+    setClosed(false);
+  }
+
+  async function carryOn(finish: () => Promise<void>): Promise<void> {
+    if (sending) return;
+    setSending(true);
+
+    try {
+      await finish();
+    } catch {
+      setSending(false);
+      setClosed(false);
+      setError(t('verifyPhone.failedBody'));
+    }
+  }
 
   async function send(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -134,6 +185,7 @@ function NumberForm({
     const problem = phoneProblemMessage(found, country, t);
 
     if (problem != null) {
+      setClosed(false);
       setError(problem);
       document
         .getElementById(refusedPhoneField(found) === 'country' ? 'phone-country' : 'phone-number')
@@ -151,7 +203,17 @@ function NumberForm({
       setSending(false);
       land('phone-number');
 
-      if (refusal instanceof ApiError && refusal.is('phone_taken')) {
+      const undeliverable = refusal instanceof ApiError && refusal.is('phone_code_undeliverable');
+      setClosed(undeliverable);
+      if (undeliverable) {
+        const key =
+          onCarryOn != null
+            ? 'verifyPhone.noText'
+            : saved
+              ? 'contacts.noTextSaved'
+              : 'contacts.noTextFirst';
+        setError(noTextMessage(key, number, country, t));
+      } else if (refusal instanceof ApiError && refusal.is('phone_taken')) {
         setError(t('verifyPhone.taken'));
       } else if (refusal instanceof ApiError && refusal.is('validation_failed')) {
         setError(Object.values(refusal.fieldErrors())[0] ?? t('verifyPhone.failedBody'));
@@ -170,13 +232,16 @@ function NumberForm({
         error={error}
         disabled={sending}
         help={t('verifyPhone.numberHelp')}
+        inputRef={field}
+        closed={closed}
+        onCarryOn={onCarryOn == null ? undefined : () => void carryOn(onCarryOn)}
         onCountry={(code) => {
           setCountry(code);
-          setError(null);
+          edited();
         }}
         onNumber={(typed) => {
           setNumber(typed);
-          setError(null);
+          edited();
         }}
       />
 

@@ -1270,6 +1270,15 @@ span {
   margin: 0;
 }
 
+.phone-carry-on {
+  align-self: flex-start;
+}
+
+/* The line stays in the page, so what is put in it is read out. */
+.code-refused:not(:empty) {
+  margin-top: var(--spaceSm);
+}
+
 .button-primary:disabled,
 .button-primary[data-off] {
   background: var(--colorBorder);
@@ -7352,4 +7361,8 @@ button.members-row {
 .ho-anyway {
   width: 100%;
   min-height: var(--sizeHit);
+}
+
+.auth-heading .field-error p {
+  color: inherit;
 }

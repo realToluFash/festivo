@@ -436,7 +436,7 @@ function PhoneCode({ state, flow }: { state: string; flow: Flow }) {
                 Text it to me instead
               </button>
             )}
-            <div className="number-no-text-said" role="status">
+            <div className="code-refused" role="status">
               {refused != null && <FieldError id="code-refused" quiet message={NO_TEXT[refused]} />}
             </div>
           </>

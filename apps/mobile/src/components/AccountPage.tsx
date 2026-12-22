@@ -9,6 +9,7 @@ import {
   formatTimeOfDay,
   listedContacts,
   lockLiftsAt,
+  phoneFields,
   PROOF_MINUTES,
   rereadAfterRefusal,
   zoneLabel,
@@ -31,12 +32,16 @@ import {
   type Contact,
   type ContactKind,
   KIND_KEYS,
+  noTextWords,
+  type NotAdded,
+  type NumberDraft,
   promotedWords,
   verifiedWords,
   verifyWords,
   zoneLine,
 } from '../kit/accountPage.ts';
 import { codeHelp } from '../kit/waysProof.ts';
+import { noTextMessage } from '../phoneProblem.ts';
 import { PROVIDER_NAMES } from '../providerSignIn.ts';
 import { heldProof } from '../recentProof.ts';
 import { rereadAccount } from '../signedIn.ts';
@@ -91,6 +96,7 @@ export function AccountPage({
   const [acting, setActing] = useState(false);
   const [screen, setScreen] = useState<Screen | null>(null);
   const [verifying, setVerifying] = useState<{ kind: ContactKind; id: string } | null>(null);
+  const [draft, setDraft] = useState<NumberDraft | null>(null);
   const [visit, setVisit] = useState(0);
   const blocks = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const changes = useRef<Partial<Record<string, ViewInstance | null>>>({});
@@ -243,6 +249,18 @@ export function AccountPage({
     }
   }
 
+  /** The number WhatsApp could not reach, opened to be edited; the new one takes its place (sc-201615). */
+  function editFailed(id: string): void {
+    const held = account.phoneNumbers.find((phone) => phone.id === id);
+    const fields = phoneFields(held?.number ?? '');
+    setDraft({
+      country: fields?.country ?? held?.countryCode ?? '',
+      number: fields?.number ?? held?.number ?? '',
+      replaces: id,
+    });
+    show('addPhone', 'addPhone');
+  }
+
   /** While there is room, the add screen; at the most an account holds, the address that is not primary, opened in place. */
   function changeFrom(row: Contact): void {
     changed.current = row.id;
@@ -286,7 +304,10 @@ export function AccountPage({
         sendRef={targets.send}
         promoteRef={targets.promote}
         removeRef={targets.remove}
-        onAdd={() => show(adding, adding)}
+        onAdd={() => {
+          setDraft(null);
+          show(adding, adding);
+        }}
         onBlock={(id, block) => {
           blocks.current[id] = block;
         }}
@@ -451,13 +472,14 @@ export function AccountPage({
           kind={kind}
           open={screen === (kind === 'email' ? 'addEmail' : 'addPhone')}
           startCountry={account.organisationCountry ?? ''}
+          draft={kind === 'phone' ? draft : null}
           opener={opener}
           onClose={() => setScreen(null)}
           onAdd={async ({ typed, country }, sendingSaid) => {
             try {
               await (kind === 'email'
                 ? api.addEmailAddress(typed)
-                : api.addPhoneNumber(country, typed));
+                : api.addPhoneNumber(country, typed, draft?.replaces ?? undefined));
               await sendingSaid();
               await onChanged();
               done(t('contacts.added'));
@@ -466,7 +488,9 @@ export function AccountPage({
             } catch (refusal) {
               await rereadAfterRefusal(codeOf(refusal), rereadAccount);
 
-              return addRefusal(refusal, kind, t);
+              return kind === 'phone'
+                ? numberRefusal(refusal, { typed, country, saved: phones.length > 0 }, t)
+                : { words: addRefusal(refusal, kind, t), closed: false };
             }
           }}
         />
@@ -490,6 +514,7 @@ export function AccountPage({
           row={verifyRow}
           opener={opener}
           onClose={() => setScreen(null)}
+          onUseAnother={() => editFailed(verifyRow.id)}
           onVerified={async (primary) => {
             await onChanged();
             done(verifiedWords({ ...verifyRow, primary }, verifying.kind, t));
@@ -575,6 +600,7 @@ function VerifyStep({
   row,
   opener,
   onClose,
+  onUseAnother,
   onVerified,
 }: {
   open: boolean;
@@ -582,6 +608,7 @@ function VerifyStep({
   row: Contact;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
+  onUseAnother: () => void;
   onVerified: (primary: boolean) => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -598,6 +625,11 @@ function VerifyStep({
       : status.kind === 'exhausted'
         ? words.exhausted
         : null;
+  const refusedWords = noTextWords(
+    check.noText?.which ?? null,
+    { spent: spent != null, undelivered: wording.undelivered },
+    t,
+  );
 
   return (
     <VerifyScreen
@@ -630,7 +662,7 @@ function VerifyStep({
         const resent = await check.resend();
         setResendFailed(resent === 'failed' ? {} : null);
 
-        return resent === 'sent';
+        return resent;
       }}
       onTextInstead={
         !email && wording.offerText
@@ -640,12 +672,16 @@ function VerifyStep({
             }
           : null
       }
+      undelivered={wording.undelivered ? t('verifyPhone.undelivered', { number: row.shown }) : null}
+      onUseAnother={onUseAnother}
       note={
-        resendFailed != null
-          ? { words: t('verifyEmail.failedBody'), answer: resendFailed }
-          : check.textingFailed != null
-            ? { words: t('verifyPhone.textInsteadFailed'), answer: check.textingFailed }
-            : null
+        check.noText != null && refusedWords != null
+          ? { words: refusedWords, answer: check.noText }
+          : resendFailed != null
+            ? { words: t('verifyEmail.failedBody'), answer: resendFailed }
+            : check.textingFailed != null
+              ? { words: t('verifyPhone.textInsteadFailed'), answer: check.textingFailed }
+              : null
       }
     />
   );
@@ -667,6 +703,27 @@ function rowRefusal(refusal: unknown, kind: ContactKind, t: TFunction): string {
     return email ? t('contacts.refusedLastVerified') : t('contacts.refusedLastVerifiedPhone');
 
   return t('contacts.failed');
+}
+
+function numberRefusal(
+  refusal: unknown,
+  { typed, country, saved }: { typed: string; country: string; saved: boolean },
+  t: TFunction,
+): NotAdded {
+  if (refusal instanceof ApiError && refusal.is('phone_code_undeliverable'))
+    return {
+      words: noTextMessage(
+        saved ? 'contacts.noTextSaved' : 'contacts.noTextFirst',
+        typed,
+        country,
+        t,
+      ),
+      closed: true,
+    };
+  if (refusal instanceof ApiError && refusal.is('conflict'))
+    return { words: refusal.problem.detail ?? t('contacts.failed'), closed: false };
+
+  return { words: addRefusal(refusal, 'phone', t), closed: false };
 }
 
 function addRefusal(refusal: unknown, kind: ContactKind, t: TFunction): string {

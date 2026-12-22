@@ -8,7 +8,9 @@ import {
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import type { NoText } from './codeCheck.ts';
 import { dateLocale } from './i18n/index.ts';
+import { noTextMessage } from './phoneProblem.ts';
 
 export type ContactKind = 'email' | 'phone';
 
@@ -171,6 +173,45 @@ export function rowRefusal(refusal: unknown, kind: ContactKind, t: TFunction): s
     return email ? t('contacts.refusedLastVerified') : t('contacts.refusedLastVerifiedPhone');
 
   return t('contacts.failed');
+}
+
+/** Why a number was not added; `closed` when no code can reach its country (sc-201615). */
+export interface NotAdded {
+  words: string;
+  closed: boolean;
+}
+
+export function numberRefusal(
+  refusal: unknown,
+  { typed, country, saved }: { typed: string; country: string; saved: boolean },
+  t: TFunction,
+): NotAdded {
+  if (refusal instanceof ApiError && refusal.is('phone_code_undeliverable'))
+    return {
+      words: noTextMessage(
+        saved ? 'contacts.noTextSaved' : 'contacts.noTextFirst',
+        typed,
+        country,
+        t,
+      ),
+      closed: true,
+    };
+  if (refusal instanceof ApiError && refusal.is('conflict'))
+    return { words: refusal.problem.detail ?? t('contacts.failed'), closed: false };
+
+  return { words: addRefusal(refusal, 'phone', t), closed: false };
+}
+
+/** The line under a code that no text can follow (sc-201615): a code no longer usable is not promised, nor one WhatsApp then failed to deliver. */
+export function noTextWords(
+  noText: NoText | null,
+  { spent, undelivered }: { spent: boolean; undelivered: boolean },
+  t: TFunction,
+): string | null {
+  if (noText == null || (noText === 'text' && undelivered)) return null;
+  if (spent) return t('verifyPhone.cannotText');
+
+  return t(noText === 'text' ? 'verifyPhone.textRefused' : 'verifyPhone.resendRefused');
 }
 
 export function addRefusal(refusal: unknown, kind: ContactKind, t: TFunction): string {

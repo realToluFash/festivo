@@ -9,6 +9,7 @@ use App\Domain\Organisation\SignInRules\SignInRules;
 use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\TimeZone\AccountTimeZone;
 use App\Domain\User\Verification\ContactVerifier;
+use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Domain\User\Verification\PhoneCodeDispatch;
 use App\Domain\User\Verification\ResendCooldown;
 use App\Domain\User\Verification\VerificationCodeIssuer;
@@ -61,6 +62,7 @@ final readonly class PhoneSignIns
         private Auditor $auditor,
         private SignInRules $signInRules,
         private ClockInterface $clock,
+        private PhoneCodeChannels $phoneCodeChannels,
     ) {
     }
 
@@ -81,6 +83,12 @@ final readonly class PhoneSignIns
 
         if ($left > 0) {
             throw self::wait($left);
+        }
+
+        $refusal = $this->phoneCodeChannels->nextCodeRefusal($signIn);
+
+        if (null !== $refusal) {
+            throw $refusal;
         }
 
         $this->entityManager->persist($signIn);

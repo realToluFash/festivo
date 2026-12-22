@@ -37,7 +37,7 @@ import { useInvitationAnswers } from '../../invitations.ts';
 import { offButton } from '../../offButton.ts';
 import { focusWhereSent, offField } from '../../offField.ts';
 import { notAvailableLine } from '../../notAvailable.ts';
-import { phoneProblemMessage } from '../../phoneProblem.ts';
+import { noTextMessage, phoneProblemMessage } from '../../phoneProblem.ts';
 import {
   adoptAccount,
   landingFor,
@@ -249,6 +249,8 @@ function Details({
   // sc-150613's line is an alert once the person chose the country, and plain text when the page opened on it.
   const [countryChosen, setCountryChosen] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
+  // The refusal of a number no code can reach (sc-201615), until the number or its country changes.
+  const [noText, setNoText] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [askingToJoin, setAskingToJoin] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -305,10 +307,17 @@ function Details({
   const terms = termsNamed ?? termsRead;
   const termsShown = founding && terms != null;
   const notAvailable = founding ? notAvailableLine(values.countryCode, t) : null;
+  const closed = noText != null && errors.phoneNumber == null && errors.phoneCountryCode == null;
   const countryError = errors.countryCode ?? notAvailable;
 
   function change(field: Exclude<Field, 'timezone'>, value: string): void {
     if (field === 'countryCode') setCountryChosen(true);
+    if (
+      field === 'phoneNumber' ||
+      field === 'phoneCountryCode' ||
+      (field === 'countryCode' && !phonePicked)
+    )
+      setNoText(null);
     setValues((previous) => {
       const next = { ...previous, [field]: value };
 
@@ -341,8 +350,9 @@ function Details({
     await send(null);
   }
 
-  /** Saving, or asking to join `askToJoin` instead of founding: the same checks either way. */
-  async function send(askToJoin: string | null): Promise<void> {
+  /** Saving, or asking to join `askToJoin` instead of founding: the same checks either way. An ask sends no number, since its field is hidden. */
+  async function send(askToJoin: string | null, phoneNumber = values.phoneNumber): Promise<void> {
+    if (saving) return;
     const founds = founding && askToJoin == null;
     setTermsRefused(false);
     // Checked before sending, every field at once, and the first one that needs attention is focused.
@@ -359,9 +369,9 @@ function Details({
       checked.countryCode = t('forms.countryBlank');
     }
     // Optional: an empty field is no phone, so only a typed number is checked.
-    if (values.phoneNumber.trim() !== '') {
+    if (phoneNumber.trim() !== '') {
       const problem = phoneProblemMessage(
-        phoneLengthProblem(values.phoneNumber, values.phoneCountryCode),
+        phoneLengthProblem(phoneNumber, values.phoneCountryCode),
         values.phoneCountryCode,
         t,
       );
@@ -403,7 +413,7 @@ function Details({
             }
           : {}),
         phoneCountryCode: values.phoneCountryCode,
-        phoneNumber: values.phoneNumber.trim(),
+        phoneNumber: phoneNumber.trim(),
       });
 
       if (firstJoined != null) rememberOrganisation(saved.account.id, firstJoined);
@@ -439,6 +449,15 @@ function Details({
       if (named != null) {
         setTermsNamed(named);
         setTermsRefused(true);
+        return;
+      }
+
+      if (error instanceof ApiError && error.is('phone_code_undeliverable')) {
+        setErrors({});
+        setNoText(
+          noTextMessage('verifyPhone.noText', values.phoneNumber, values.phoneCountryCode, t),
+        );
+        land('phone-number');
         return;
       }
 
@@ -550,7 +569,7 @@ function Details({
                   aria-label={t('domainJoining.askLabel', { organisation: offer.name })}
                   disabled={saving && askingToJoin !== offer.id}
                   {...offButton(saving && askingToJoin === offer.id)}
-                  onClick={() => void send(offer.id)}
+                  onClick={() => void send(offer.id, '')}
                 >
                   {t('domainJoining.ask')}
                 </button>
@@ -666,7 +685,11 @@ function Details({
             }
             country={values.phoneCountryCode}
             number={values.phoneNumber}
-            error={errors.phoneNumber ?? errors.phoneCountryCode ?? null}
+            error={errors.phoneNumber ?? errors.phoneCountryCode ?? noText}
+            closed={closed}
+            onCarryOn={() => {
+              if (!answering) void send(null, '');
+            }}
             disabled={saving}
             help={t('completeProfile.mobileHelp')}
             inputRef={phoneInput}

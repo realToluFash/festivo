@@ -27,7 +27,9 @@ import {
   type ContactKind,
   type ContactRow,
   type CodeError,
+  type NotAdded,
   type VerifyWords,
+  noTextWords,
   verifyWords,
 } from '../accountPage.ts';
 import { type CodeSource, useCodeCheck } from '../codeCheck.ts';
@@ -38,7 +40,7 @@ import { codeChoice, phoneProblemMessage } from '../phoneProblem.ts';
 import { PROVIDER_NAMES, type ReturnPurpose, startProviderSignIn } from '../providerSignIn.ts';
 import { askPasskey, canUsePasskeys } from '../passkey.ts';
 import { type ProveWith, type Second, useProving } from '../proving.ts';
-import { useStepFocus } from '../stepFocus.ts';
+import { useFocusWhenGone, useStepFocus } from '../stepFocus.ts';
 import { ExpiredCode } from './AccountParts.tsx';
 import { FieldError } from './FieldError.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -342,14 +344,17 @@ export function AddEmailDialog({
 
 export function AddPhoneDialog({
   startCountry,
+  edits = false,
   start,
   onClose,
   onAdd,
 }: {
   startCountry: string;
+  /** It opens on a number the account already holds, so leaving it as it is changes nothing (sc-201615). */
+  edits?: boolean;
   start?: Opening;
   onClose: () => void;
-  onAdd: (country: string, number: string) => Saving;
+  onAdd: (country: string, number: string) => Promise<NotAdded | null>;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -362,18 +367,22 @@ export function AddPhoneDialog({
   );
   const [country, setCountry] = useState(startCountry);
   const [typed, setTyped] = useState(start?.typed ?? '');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<NotAdded | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(start?.discarding ?? false);
-  const changed = typed.trim() !== '' || country !== startCountry;
-  const told = [`${id}-help`, error == null ? null : `${id}-error`].filter(Boolean).join(' ');
+  const changed =
+    (edits ? typed !== start?.typed : typed.trim() !== '') || country !== startCountry;
+  const helps = error?.closed !== true;
+  const told = [helps ? `${id}-help` : null, error == null ? null : `${id}-error`]
+    .filter(Boolean)
+    .join(' ');
 
   async function add(): Promise<void> {
     if (busy) return;
     const found = phoneLengthProblem(typed, country);
     const problem = phoneProblemMessage(found, country, t);
     if (problem != null) {
-      setError(problem);
+      setError({ words: problem, closed: false });
       return (refusedPhoneField(found) === 'country' ? select : input).current?.focus();
     }
     setBusy(true);
@@ -445,12 +454,14 @@ export function AddPhoneDialog({
             {error != null && (
               <p id={`${id}-error`} className="desk-error">
                 <Glyph name="alert" size={15} weight={2.2} />
-                {error}
+                {error.words}
               </p>
             )}
-            <p id={`${id}-help`} className="desk-help">
-              {t('contacts.phoneHelp')}
-            </p>
+            {helps && (
+              <p id={`${id}-help`} className="desk-help">
+                {t('contacts.phoneHelp')}
+              </p>
+            )}
           </div>
         </div>
       </Dialog>
@@ -710,6 +721,7 @@ export function VerifyDialog({
   row,
   source,
   start,
+  onUseAnother,
   onClose,
   onVerified,
 }: {
@@ -717,6 +729,8 @@ export function VerifyDialog({
   row: ContactRow;
   source: CodeSource;
   start?: Opening;
+  /** Use a different number, once WhatsApp failed and no text can follow (sc-201615). */
+  onUseAnother?: () => void;
   onClose: () => void;
   onVerified: (primary: boolean) => Promise<void>;
 }) {
@@ -741,6 +755,8 @@ export function VerifyDialog({
         ? words.exhausted
         : null;
   const busy = status.kind === 'verifying' || status.kind === 'verified';
+
+  useFocusWhenGone(wording.offerText || !wording.fromWhatsApp, () => input.current);
 
   // The opening may answer spent after the code field took focus: the field goes, and focus with it.
   useLayoutEffect(() => {
@@ -774,6 +790,7 @@ export function VerifyDialog({
     const resent = await check.resend();
     if (resent == null) return;
     setResendFailed(resent === 'failed');
+    if (resent === 'refused') return input.current?.focus();
     if (resent === 'failed') return;
     setTyped('');
     setError(null);
@@ -781,9 +798,17 @@ export function VerifyDialog({
   }
 
   async function textInstead(): Promise<void> {
-    if (await check.textInstead()) arriveAtTexted();
+    setResendFailed(false);
+    const answer = await check.textInstead();
+    if (answer === 'texted') arriveAtTexted();
+    if (answer === 'refused') input.current?.focus();
   }
 
+  const refusedWords = noTextWords(
+    check.noText,
+    { spent: spent != null, undelivered: wording.undelivered },
+    t,
+  );
   const note = check.textingFailed
     ? t('verifyPhone.textInsteadFailed')
     : resendFailed
@@ -800,9 +825,22 @@ export function VerifyDialog({
       onDismiss={onClose}
       onConfirm={() => void verify()}
     >
-      <Note ref={textedLine} tabIndex={check.texted ? -1 : undefined}>
-        {words.lead}
-      </Note>
+      <div>
+        <div role="status">
+          {wording.undelivered && (
+            <FieldError
+              id={`verify-${row.id}-undelivered`}
+              quiet
+              message={t('verifyPhone.undelivered', { number: row.shown })}
+            />
+          )}
+        </div>
+        {!wording.undelivered && (
+          <Note ref={textedLine} tabIndex={check.texted ? -1 : undefined}>
+            {words.lead}
+          </Note>
+        )}
+      </div>
       {spent != null ? (
         <ExpiredCode title={spent.title} line={spent.line} />
       ) : (
@@ -822,25 +860,37 @@ export function VerifyDialog({
           {!email && <PasteCode field={input} />}
         </div>
       )}
-      <div className="desk-red">
-        <button
-          ref={resendButton}
-          type="button"
-          className={cooldown > 0 ? 'desk-text account-wait' : 'desk-text'}
-          {...offButton(cooldown > 0, { dim: false })}
-          onClick={() => void resend()}
-        >
-          {resending.label}
-        </button>
-        <p className="desk-note">{t('verifyEmail.resendNote')}</p>
-        <span className="visually-hidden" role="status">
-          {resending.status}
-        </span>
-        {!email && wording.offerText && spent == null && (
-          <button type="button" className="desk-text" onClick={() => void textInstead()}>
-            {t('verifyPhone.textInstead')}
+      <div>
+        <div className="desk-red">
+          <button
+            ref={resendButton}
+            type="button"
+            className={cooldown > 0 ? 'desk-text account-wait' : 'desk-text'}
+            {...offButton(cooldown > 0, { dim: false })}
+            onClick={() => void resend()}
+          >
+            {resending.label}
           </button>
-        )}
+          <p className="desk-note">{t('verifyEmail.resendNote')}</p>
+          <span className="visually-hidden" role="status">
+            {resending.status}
+          </span>
+          {wording.undelivered && onUseAnother != null && (
+            <button type="button" className="desk-text" onClick={onUseAnother}>
+              {t('verifyPhone.useAnother')}
+            </button>
+          )}
+          {!email && wording.offerText && spent == null && (
+            <button type="button" className="desk-text" onClick={() => void textInstead()}>
+              {t('verifyPhone.textInstead')}
+            </button>
+          )}
+        </div>
+        <div className="code-refused" role="status">
+          {refusedWords != null && (
+            <FieldError id={`verify-${row.id}-refused`} quiet message={refusedWords} />
+          )}
+        </div>
       </div>
       {note != null && <FieldError id={`verify-${row.id}-failed`} message={note} />}
     </Dialog>

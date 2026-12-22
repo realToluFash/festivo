@@ -6,6 +6,7 @@ import {
   zoneLabel,
 } from '@soirely/domain';
 import { useLocalSearchParams } from 'expo-router';
+import type { TFunction } from 'i18next';
 import { createRef, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { type ScrollViewInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -31,6 +32,7 @@ import {
   type Contact,
   type ContactKind,
   KIND_KEYS,
+  type NotAdded,
   promotedWords,
   verifiedWords,
   verifyWords,
@@ -50,7 +52,7 @@ import {
   COUNTDOWN_SECONDS,
   editing,
   entered,
-  type NumberDraft,
+  type NumberStart,
   numberRefusal,
   PART_CODE,
   sampleContinue,
@@ -64,7 +66,6 @@ import { saveName, useSavedName, useStarts } from './savedName.ts';
 import { SummaryPage } from './SummaryPage.tsx';
 import { codeCase, NO_TEXT } from '../numberNoText.ts';
 import { useWhatsAppFails } from '../useWhatsAppFails.ts';
-import { AddNumberScreen } from './AccountAddNumber.tsx';
 
 export { ACCOUNT_STATES } from './AccountModel.ts';
 
@@ -107,7 +108,7 @@ function AccountPage({ start }: { start: AccountStart }) {
   const [ask, setAsk] = useState(start.ask);
   const [screen, setScreen] = useState<AccountScreen | null>(start.screen);
   const [verifying, setVerifying] = useState<Verifying | null>(start.verifying);
-  const [draft, setDraft] = useState<NumberDraft | null>(start.draft);
+  const [draft, setDraft] = useState<NumberStart | null>(start.draft);
   const [visit, setVisit] = useState(0);
   const zoneWaiting = useZoneHeld(start.zoneHeld);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -381,13 +382,14 @@ function AccountPage({ start }: { start: AccountStart }) {
         opener={opener}
         onClose={() => setScreen(null)}
         onAdd={({ typed }) =>
-          afterSending(addRefusal('email', typed, emails, t), () => {
+          afterSending(emailRefusal(typed, emails, t), () => {
             setEmails([...emails, unverified('email', typed)]);
             done(t('contacts.added'));
           })
         }
       />
-      <AddNumberScreen
+      <AddScreen
+        kind="phone"
         key={`phone.${visit}`}
         open={screen === 'addPhone'}
         startCountry={first ? start.phoneCountry : PHONE_COUNTRY}
@@ -446,6 +448,12 @@ function AccountPage({ start }: { start: AccountStart }) {
 
 function unverified(kind: ContactKind, shown: string): Contact {
   return { id: `${kind}-${shown}`, shown, verified: false, primary: false };
+}
+
+function emailRefusal(typed: string, rows: readonly Contact[], t: TFunction): NotAdded | null {
+  const words = addRefusal('email', typed, rows, t);
+
+  return words == null ? null : { words, closed: false };
 }
 
 /** The sample's add answer, after the time it takes: why it was refused, or null once `taken` has run. */

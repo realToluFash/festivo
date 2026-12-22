@@ -7,6 +7,7 @@ import {
   formatPhone,
   initials,
   listedContacts,
+  phoneFields,
   rereadAfterRefusal,
   zoneLabel,
   zoneValue,
@@ -26,6 +27,7 @@ import {
   codeOf,
   contactLine,
   contactsFoot,
+  numberRefusal,
   promotedWords,
   rowRefusal,
   verifiedWords,
@@ -62,7 +64,8 @@ import {
 import '../../../components/SettingsParts.css';
 
 type Opened =
-  | { kind: 'name' | 'zone' | 'addEmail' | 'addPhone' }
+  | { kind: 'name' | 'zone' | 'addEmail' }
+  | { kind: 'addPhone'; replaces?: { id: string; country: string; number: string } }
   | { kind: 'confirm'; id: string }
   | { kind: 'verify'; contact: ContactKind; id: string };
 
@@ -507,11 +510,16 @@ export function AccountDesk() {
       )}
       {dialog?.kind === 'addPhone' && (
         <AddPhoneDialog
-          startCountry={loaded ? (account.organisationCountry ?? '') : ''}
+          key={dialog.replaces?.id}
+          startCountry={
+            dialog.replaces?.country ?? (loaded ? (account.organisationCountry ?? '') : '')
+          }
+          edits={dialog.replaces != null}
+          start={{ typed: dialog.replaces?.number ?? '' }}
           onClose={() => setDialog(null)}
           onAdd={async (country, number) => {
             try {
-              await api.addPhoneNumber(country, number);
+              await api.addPhoneNumber(country, number, dialog.replaces?.id);
               await reread();
               done(t('contacts.added'));
 
@@ -519,7 +527,11 @@ export function AccountDesk() {
             } catch (refusal) {
               await rereadAfterRefusal(codeOf(refusal), reread);
 
-              return addRefusal(refusal, 'phone', t);
+              return numberRefusal(
+                refusal,
+                { typed: number, country, saved: phones.length > 0 },
+                t,
+              );
             }
           }}
         />
@@ -553,6 +565,20 @@ export function AccountDesk() {
           kind={dialog.contact}
           row={verifyRow}
           source={apiCodeSource(dialog.contact, verifyRow.id)}
+          onUseAnother={() => {
+            const held = loaded
+              ? account.phoneNumbers.find((phone) => phone.id === verifyRow.id)
+              : undefined;
+            const fields = phoneFields(held?.number ?? '');
+            setDialog({
+              kind: 'addPhone',
+              replaces: {
+                id: verifyRow.id,
+                country: fields?.country ?? held?.countryCode ?? '',
+                number: fields?.number ?? held?.number ?? '',
+              },
+            });
+          }}
           onClose={() => setDialog(null)}
           onVerified={async (primary) => {
             const kind = dialog.contact;

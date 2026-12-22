@@ -367,6 +367,72 @@ describe('a few details', () => {
     expect(screen.getByLabelText(/Mobile number/).getAttribute('aria-invalid')).toBe('true');
   });
 
+  describe('a mobile no code can reach (sc-201615)', () => {
+    const NO_TEXT =
+      'We can’t text codes to numbers in the United States at the moment. Use a different number, or carry on without one.';
+
+    function refusing(): ReturnType<typeof answering> {
+      const sent = answering({
+        'PATCH /api/auth/complete-profile': (body) =>
+          (body as { phoneNumber: string }).phoneNumber === ''
+            ? json({ account: ACCOUNT, verificationNeeded: false })
+            : json(
+                {
+                  type: 'https://soirely.com/errors/phone_code_undeliverable',
+                  title: 'No.',
+                  status: 422,
+                },
+                422,
+              ),
+        'GET /api/orgs': () => json({ organisations: [] }),
+        'GET /api/auth/me': () => json(ACCOUNT),
+      });
+      at('/complete-profile', { ...FOLAKE, needsOrganisation: false });
+      fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Folake A.' } });
+      fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'US' } });
+      fireEvent.change(screen.getByLabelText(/Mobile number/), {
+        target: { value: '202 555 0148' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+      return sent;
+    }
+
+    it('says so in place of the help, with every entry kept, until the number changes', async () => {
+      refusing();
+
+      expect(await screen.findByText(NO_TEXT)).toBeDefined();
+      const field = screen.getByLabelText(/Mobile number/);
+      expect(document.activeElement).toBe(field);
+      expect(field).toHaveProperty('value', '202 555 0148');
+      expect(screen.getByLabelText('Full name')).toHaveProperty('value', 'Folake A.');
+      expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toMatch(
+        NO_TEXT,
+      );
+      expect(screen.getByRole('heading', { name: 'A few details' })).toBeDefined();
+
+      fireEvent.change(field, { target: { value: '416 555 0134' } });
+      expect(screen.queryByText(NO_TEXT)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Carry on without it' })).toBeNull();
+      expect(document.getElementById('phone-help')).not.toBeNull();
+    });
+
+    it('finishes with the other details and no phone from Carry on without it', async () => {
+      const sent = refusing();
+      fireEvent.click(await screen.findByRole('button', { name: 'Carry on without it' }));
+
+      await waitFor(() =>
+        expect(sent.filter((one) => one.method === 'PATCH').at(-1)?.body).toMatchObject({
+          name: 'Folake A.',
+          phoneNumber: '',
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('heading', { name: 'A few details' })).toBeNull(),
+      );
+    });
+  });
+
   it('sends an unverified account to verify first', async () => {
     answering({});
     at('/complete-profile', { ...FOLAKE, verified: false, awaiting: 'email' });
@@ -485,6 +551,32 @@ describe('an organisation at the domain of the address (sc-561)', () => {
       screen.getByRole('button', { name: 'Ask to join an organisation at ire.events instead' }),
     );
     expect(screen.getByText('Ìrè Events uses Soirely')).toBeDefined();
+  });
+
+  it('sends no number typed before going back to ask, since its field is hidden (sc-201615)', async () => {
+    const sent = answering({
+      'GET /api/join-offers': () => json(OFFERS),
+      'PATCH /api/auth/complete-profile': () =>
+        json({
+          account: { ...ACCOUNT, name: 'Ada Okeke', waitingFor: REQUEST },
+          verificationNeeded: false,
+        }),
+      'GET /api/orgs': () => json({ organisations: [] }),
+    });
+    at('/complete-profile', ADA);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start my own organisation' }));
+    fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: '202 555 0148' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Ask to join an organisation at ire.events instead' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ask to join Ìrè Events' }));
+
+    await waitFor(() =>
+      expect(sent.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+        askToJoin: 'org_ire',
+        phoneNumber: '',
+      }),
+    );
   });
 
   it('checks the name before asking, and sends nothing without it', async () => {
