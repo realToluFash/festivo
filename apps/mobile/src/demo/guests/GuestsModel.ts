@@ -1932,6 +1932,30 @@ export function titleRowOf(state: GuestsState | null): { locale: 'en' | 'pt'; ex
   };
 }
 
+/** What Guests' title row draws beside the title. `coming`, on a tablet on its side while the list loads: Export and the + are Sunk shapes in their own room, so Assistant beside them does not move as the list arrives (sc-200735). */
+export function titleActionsOf({
+  layout,
+  phase,
+  owner,
+  empty,
+  exportShown,
+}: {
+  layout: 'phone' | 'portrait' | 'landscape';
+  phase: 'ok' | 'loading' | 'failed';
+  owner: boolean;
+  empty: boolean;
+  exportShown: boolean;
+}): { exports: boolean; plus: boolean; coming: boolean } {
+  const coming = phase === 'loading' && layout === 'landscape';
+  const acts = owner && !empty;
+
+  return {
+    exports: acts && exportShown && (phase === 'ok' || coming),
+    plus: acts && (phase !== 'loading' || coming),
+    coming,
+  };
+}
+
 /** The languages Guests' header is drawn in: the frame's when ?lang= sets one (sc-199588, qa's #199975), else the title row's; a French Draft notice puts the title and Export in French. */
 export function guestsHeaderIn(
   frameIn: FrameIn,

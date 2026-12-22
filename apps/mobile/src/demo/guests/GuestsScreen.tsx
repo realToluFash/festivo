@@ -68,6 +68,7 @@ import {
   refreshingAt,
   draftNoticeOf,
   guestsHeaderIn,
+  titleActionsOf,
   titleRowOf,
   chooseChanged,
 } from './GuestsModel.ts';
@@ -494,7 +495,13 @@ export function GuestsScreen({
       />
     );
 
-  const exportShown = owner && phase === 'ok' && !empty && titleRow.export;
+  const titleActions = titleActionsOf({
+    layout,
+    phase,
+    owner,
+    empty,
+    exportShown: titleRow.export,
+  });
   const list = (
     <>
       <GuestsTitle
@@ -505,10 +512,11 @@ export function GuestsScreen({
         plusLabel={
           headerIn.plus === 'en' ? W.addGuest : i18n.getFixedT(headerIn.plus)('guestList.addGuest')
         }
-        plus={owner && phase !== 'loading' && !empty}
+        plus={titleActions.plus}
+        coming={titleActions.coming}
         onPlus={() => show('add', 'plus')}
         extra={
-          exportShown ? (
+          titleActions.exports ? (
             <ExportButton
               ref={refFor('export')}
               layout={layout}
@@ -519,7 +527,7 @@ export function GuestsScreen({
           ) : null
         }
         extraWidest={
-          exportShown ? (
+          titleActions.exports ? (
             <ExportButton
               layout={layout}
               offline={offline}

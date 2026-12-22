@@ -47,7 +47,10 @@ const GUESTS: Record<GuestsState, Board> = {
     'changed since you looked, failed',
     'We could not load what changed, and Try again',
   ],
-  loading: ['loading', 'The card, the field and five rows in Sunk'],
+  loading: [
+    'loading',
+    'The card, the field and five rows in Sunk; on iPad landscape Export and the + too, with Assistant where it will stay (sc-200735)',
+  ],
   failed: ['failed', 'We could not load the guests, with Try again'],
   offline: ['offline', 'Offline · as of 09:32; the list as last loaded'],
   viewer: ['Can view', 'No step, no plus, no contact details; the group, and no Allergy'],

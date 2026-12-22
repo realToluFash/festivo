@@ -328,6 +328,7 @@ export function GuestsTitle({
   plusLabel = W.addGuest,
   extra = null,
   extraWidest = null,
+  coming = false,
   refreshing = null,
 }: {
   layout: Layout;
@@ -338,6 +339,8 @@ export function GuestsTitle({
   extra?: ReactNode;
   /** Export again, drawn hidden and never pressed, measured at its widest (sc-71821). */
   extraWidest?: ReactNode;
+  /** Export and the + are Sunk shapes, neither pressed nor read out, until the list arrives (sc-200735). */
+  coming?: boolean;
   /** Refreshing… while it shows; `row` where main draws it on this row, a tablet's (sc-71821). */
   refreshing?: { node: ReactNode; row: boolean } | null;
 }) {
@@ -479,18 +482,28 @@ export function GuestsTitle({
   const actions = (
     <>
       {extra != null && (
-        <View style={under && styles.shrink} onLayout={widthOf(setExtraWidth)}>
-          {extra}
+        <View
+          {...(coming && waiting)}
+          style={[under && styles.shrink, coming && styles.sunkAction]}
+          onLayout={widthOf(setExtraWidth)}
+        >
+          <View style={coming && styles.unseen}>{extra}</View>
         </View>
       )}
       {plus && (
-        <View onLayout={widthOf(setPlusWidth)}>
-          <TopPrimary
-            label={plusLabel}
-            onPress={onPlus}
-            wide={label.wide && !under}
-            testID="guests.add"
-          />
+        <View
+          {...(coming && waiting)}
+          style={coming && styles.sunkAction}
+          onLayout={widthOf(setPlusWidth)}
+        >
+          <View style={coming && styles.unseen}>
+            <TopPrimary
+              label={plusLabel}
+              onPress={onPlus}
+              wide={label.wide && !under}
+              testID="guests.add"
+            />
+          </View>
         </View>
       )}
     </>
@@ -596,7 +609,15 @@ export function useLayoutKind(): Layout {
 
 export { DoneLine };
 
+const waiting = {
+  pointerEvents: 'none',
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
+
 const styles = StyleSheet.create({
+  sunkAction: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorNeutralFill },
+  unseen: { opacity: 0 },
   grow: { flex: 1, minWidth: 0 },
   white: { color: tokens.colorInkOnDark },
   secondary: { color: tokens.colorInkSecondary },
