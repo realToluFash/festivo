@@ -495,7 +495,6 @@ export interface Draft {
   toRefused?: ToRefusal | undefined;
   /** sc-31556: the event's saved audiences as this message last saw them, so its chip names the one picked. */
   book?: Book | undefined;
-  /** sc-201616: the countries Soirely cannot text, for a message to chosen guests. */
   cannotText?: CannotText | undefined;
 }
 
@@ -3174,9 +3173,7 @@ export interface Check {
   /** WhatsApp's reach line, only while it is ticked. */
   reach?: string;
   smsReach?: string;
-  /** Under SMS's reach line: the guests it can't reach whom another channel can (sc-201616). */
   smsNames?: readonly string[];
-  /** No ticked channel tells anyone (sc-201616). */
   nobody?: boolean;
   instead?: string;
 }
@@ -3388,7 +3385,6 @@ function cannotTextCheckOf(draft: Draft, countries: CannotText, check: Check): C
   };
 }
 
-/** The guests named under SMS's reach line while a country is closed (sc-201616). */
 export function smsNamesOf(draft: Draft): readonly string[] {
   return draft.cannotText == null || !draft.channels.sms
     ? []
@@ -3399,7 +3395,6 @@ export function headNamesOf(draft: Draft): readonly string[] {
   return draft.step === 'write' ? smsNamesOf(draft) : [];
 }
 
-/** The check's quiet-hours line: the sample group's mobiles, or the guests a text can go to. */
 export function quietOf(draft: Draft, clock: string | undefined): string | null {
   if (draft.cannotText == null) return quietLineOf(MOBILES[draft.to], draft.channels, clock);
 

@@ -71,7 +71,6 @@ export const CANNOT_TEXT_BOARDS: Record<CannotTextState, readonly [string, strin
 
 export type Closed = readonly string[];
 
-/** What is closed as Who it reached is read, after the send, and by the time Send by SMS reaches Soirely. */
 export interface Since {
   closed: Closed;
   closes?: Closed | undefined;
@@ -191,7 +190,6 @@ export interface Routes {
   line: string;
   names: readonly string[];
   more: string | null;
-  /** Every guest has a mobile in a closed country, so an email address is the only remedy. */
   onlyEmailHelps: boolean;
 }
 
@@ -261,7 +259,6 @@ export interface CannotTextSeed {
   channels: Record<ChannelKey, boolean>;
   countries: CannotText;
   clock?: string;
-  /** The guest whose Try SMS instead is open. */
   trying?: `guest:${string}`;
 }
 
@@ -312,12 +309,10 @@ export function cannotTextSeedOf(state: CannotTextState): CannotTextSeed {
   }
 }
 
-/** Send as Soirely answers it: a country that closed while the check was open is closed from here on. */
 export function closedNow(countries: CannotText): CannotText {
   return countries.closes == null ? countries : { closed: countries.closes };
 }
 
-/** The demo's own word for what the host cannot see: the hour, or a country closing before Send is answered. */
 export function cannotTextNote(
   countries: CannotText | undefined,
   clock: string | undefined,
