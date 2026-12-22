@@ -602,8 +602,8 @@ function EventsForOrganisation({
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: tokens.spaceMd },
-  afterSearch: { marginTop: tokens.spaceMd },
+  stack: { gap: LIST_GAP },
+  afterSearch: { marginTop: LIST_GAP },
   underTitle: { marginTop: tokens.spaceHair },
   loading: { gap: LIST_GAP },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
