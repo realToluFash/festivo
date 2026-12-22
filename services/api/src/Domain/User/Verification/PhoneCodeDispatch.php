@@ -21,7 +21,6 @@ use App\Repository\VerificationChallengeRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
-use libphonenumber\PhoneNumberUtil;
 use Psl\Type;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
@@ -47,9 +46,9 @@ final readonly class PhoneCodeDispatch
 
     public function send(TextableContact $phone, IssuedVerificationCode $issued): void
     {
-        $country = self::countryOf($phone);
+        $country = PhoneCodeChannels::countryOf($phone);
 
-        if ($phone->wantsCodesByText() || !$this->phoneCodeChannels->whatsAppFirst($country)) {
+        if (!$this->phoneCodeChannels->byWhatsApp($phone)) {
             if ($this->textsClosed($phone)) {
                 throw PhoneCodeChannels::undeliverable();
             }
@@ -230,7 +229,7 @@ final readonly class PhoneCodeDispatch
 
             if ($this->phoneCodeTextGate->textRefused($phone)) {
                 $challenge->texted($route);
-                $this->record(self::countryOf($phone), $route);
+                $this->record(PhoneCodeChannels::countryOf($phone), $route);
                 $this->entityManager->flush();
 
                 return true;
@@ -249,7 +248,7 @@ final readonly class PhoneCodeDispatch
 
         $challenge->texted($route);
         $this->phoneCodeTextGate->texted($phone, $sid);
-        $this->record(self::countryOf($phone), $route);
+        $this->record(PhoneCodeChannels::countryOf($phone), $route);
         $this->entityManager->flush();
 
         return true;
@@ -269,20 +268,5 @@ final readonly class PhoneCodeDispatch
     private function record(?string $country, PhoneCodeRoute $route): void
     {
         $this->entityManager->persist(new PhoneCodeDelivery($country, $route, new DateTimeImmutable()));
-    }
-
-    private static function countryOf(TextableContact $phone): ?string
-    {
-        if (null !== $phone->getCountryCode()) {
-            return $phone->getCountryCode();
-        }
-
-        try {
-            $util = PhoneNumberUtil::getInstance();
-
-            return $util->getRegionCodeForNumber($util->parse($phone->getNumber()));
-        } catch (Throwable) {
-            return null;
-        }
     }
 }

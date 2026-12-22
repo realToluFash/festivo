@@ -44,15 +44,19 @@ final readonly class PhoneCodeChannels
             return true;
         }
 
-        $util = PhoneNumberUtil::getInstance();
+        return !Iter\contains($this->smsClosed, self::regionOf($number) ?? '');
+    }
 
-        try {
-            $country = $util->getRegionCodeForNumber($util->parse($number));
-        } catch (NumberParseException) {
-            return true;
-        }
+    /** Whether this number's next code goes by WhatsApp: the one decision the refusal and the send both read. */
+    public function byWhatsApp(TextableContact $phone): bool
+    {
+        return !$phone->wantsCodesByText() && $this->whatsAppFirst(self::countryOf($phone));
+    }
 
-        return !Iter\contains($this->smsClosed, $country ?? '');
+    /** The saved country, or the number's own where none was saved, as on a staff link. */
+    public static function countryOf(TextableContact $phone): ?string
+    {
+        return $phone->getCountryCode() ?? self::regionOf($phone->getNumber());
     }
 
     /** Why a first code cannot go to this number, or null when a channel is open. */
@@ -64,14 +68,23 @@ final readonly class PhoneCodeChannels
     /** The same for the next code to a number already held, which stays on texts once they were chosen. */
     public function nextCodeRefusal(TextableContact $phone): ?ApiException
     {
-        $byWhatsApp = !$phone->wantsCodesByText() && $this->whatsAppFirst($phone->getCountryCode());
-
-        return $byWhatsApp || $this->textsOpen($phone->getNumber()) ? null : self::undeliverable();
+        return $this->byWhatsApp($phone) || $this->textsOpen($phone->getNumber()) ? null : self::undeliverable();
     }
 
     public static function undeliverable(): ApiException
     {
         return new ApiException(ErrorCode::PhoneCodeUndeliverable, 'code.undeliverable');
+    }
+
+    private static function regionOf(string $number): ?string
+    {
+        $util = PhoneNumberUtil::getInstance();
+
+        try {
+            return $util->getRegionCodeForNumber($util->parse($number));
+        } catch (NumberParseException) {
+            return null;
+        }
     }
 
     /** @return list<string> */
