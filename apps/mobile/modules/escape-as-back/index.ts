@@ -4,6 +4,7 @@ import type { ViewProps } from 'react-native';
 
 export type EscapeAsBackHandle = {
   hideKeysBeforeLeaving?: () => Promise<void>;
+  untilSwipeEnds?: () => Promise<void>;
 };
 
 /** Android only, and absent from a build made before it was added. */

@@ -45,6 +45,22 @@ describe('a choice waiting for the keyboard to hide', () => {
     await newKeys.promise;
     expect(commit.mock.calls).toEqual([['GB']]);
   });
+
+  it('commits a waiting choice once when Back comes before the hide settles', async () => {
+    const keys = Promise.withResolvers<void>();
+    const commit = vi.fn();
+    const choice = createPickerChoice();
+    expect(choice.settle()).toBe(false);
+
+    choice.choose(() => keys.promise, commit);
+    expect(choice.settle()).toBe(true);
+    expect(commit).toHaveBeenCalledTimes(1);
+
+    keys.resolve();
+    await keys.promise;
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(choice.settle()).toBe(false);
+  });
 });
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');

@@ -243,13 +243,53 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private fun passThrough() {
     val window = dialog?.window ?: return
     val passThrough = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-    if (leaving) window.addFlags(passThrough) else window.clearFlags(passThrough)
+    if (!leaving) window.clearFlags(passThrough)
+    else if (!swipe.pending(SystemClock.uptimeMillis())) window.addFlags(passThrough)
+  }
+
+  private val swipe = EdgeSwipe()
+
+  private var swiping = false
+
+  private fun startsSwipe(event: MotionEvent): Boolean {
+    if (!asksAfterTap(asksOnKeys || leaving, event.eventTime, lastChoice.at)) return false
+    val decor = dialog?.window?.decorView ?: return false
+    val edges = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.systemGestures()) ?: return false
+    return onSystemEdge(event.x, decor.width, edges.left, edges.right)
+  }
+
+  private fun followSwipe(event: MotionEvent) {
+    val now = SystemClock.uptimeMillis()
+    val wait =
+        when (event.actionMasked) {
+          MotionEvent.ACTION_DOWN -> LATE.also { swipe.started(now) }
+          MotionEvent.ACTION_UP -> SETTLE.also { swipe.lifted(now) }
+          else -> return
+        }
+    dialog?.window?.decorView?.postDelayed(::passThrough, wait)
+  }
+
+  private fun endSwipe() {
+    swipe.ended()
+    passThrough()
+  }
+
+  fun untilSwipeEnds(promise: Promise) {
+    val wait =
+        object : Runnable {
+          override fun run() {
+            if (isAttachedToWindow && swipe.pending(SystemClock.uptimeMillis())) postOnAnimation(this)
+            else promise.resolve(null)
+          }
+        }
+    wait.run()
   }
 
   override fun onDetachedFromWindow() {
     dialog?.window?.decorView?.viewTreeObserver?.removeOnGlobalLayoutListener(keysWatch)
     finishKeysHide()
     imeAnimations.clear()
+    swipe.ended()
     pickerKeysBackAt = NEVER
     forgetTap()
     super.onDetachedFromWindow()
@@ -320,10 +360,13 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private val watchKeysHide = object : Runnable {
     override fun run() {
-      if (keysAreHidden() || SystemClock.uptimeMillis() >= finishKeysHideAt) finishKeysHide()
+      val now = SystemClock.uptimeMillis()
+      if (readyToLeave(now) || now >= finishKeysHideAt) finishKeysHide()
       else postOnAnimation(this)
     }
   }
+
+  private fun readyToLeave(now: Long) = keysAreHidden() && !swipe.pending(now)
 
   private fun keysAreHidden() = imeAnimations.isEmpty() && !imeVisible()
 
@@ -334,7 +377,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   fun hideKeysBeforeLeaving(promise: Promise) {
     finishKeysHide()
-    if (!isAttachedToWindow || keysAreHidden()) {
+    if (!isAttachedToWindow || readyToLeave(SystemClock.uptimeMillis())) {
       promise.resolve(null)
       return
     }
@@ -440,6 +483,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
       val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+      if (back && event.action == KeyEvent.ACTION_UP) endSwipe()
       // The keys it hides are still in the insets until the next layout, and the key is the next layer's.
       val keysHidden = pressed && hideWaiting()
       if (pressed) forgetTap()
@@ -488,8 +532,16 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+      if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        startPress()
+        swiping = startsSwipe(event)
+      }
+      if (swiping) {
+        // React Native never hears a touch end once its page has gone, and then ignores the next press (qa #200840).
+        followSwipe(event)
+        return true
+      }
       if (event.actionMasked == MotionEvent.ACTION_UP) lastTap = event.eventTime
-      if (event.actionMasked == MotionEvent.ACTION_DOWN) startPress()
       hideKeysOnChoice(event)
       return inner.dispatchTouchEvent(event)
     }
@@ -509,6 +561,9 @@ class EscapeAsBackModule : Module() {
       Events("onKeysBack")
       AsyncFunction("hideKeysBeforeLeaving") { view: EscapeAsBackView, promise: Promise ->
         view.hideKeysBeforeLeaving(promise)
+      }
+      AsyncFunction("untilSwipeEnds") { view: EscapeAsBackView, promise: Promise ->
+        view.untilSwipeEnds(promise)
       }
     }
   }
