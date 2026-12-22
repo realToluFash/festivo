@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "15efa2c6a2c690d1b7979cc57452c4a3",
+    "content-hash": "daec73335afbb42a6d900ade369f6b7d",
     "packages": [
         {
             "name": "anthropic-ai/sdk",
@@ -3019,16 +3019,16 @@
         },
         {
             "name": "giggsey/libphonenumber-for-php",
-            "version": "9.0.44",
+            "version": "9.0.46",
             "source": {
                 "type": "git",
                 "url": "https://github.com/giggsey/libphonenumber-for-php.git",
-                "reference": "fd4063b9954c6ac452832573ab41d91c49ac799c"
+                "reference": "656d778c295d086af87171ef2055712ece453852"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/giggsey/libphonenumber-for-php/zipball/fd4063b9954c6ac452832573ab41d91c49ac799c",
-                "reference": "fd4063b9954c6ac452832573ab41d91c49ac799c",
+                "url": "https://api.github.com/repos/giggsey/libphonenumber-for-php/zipball/656d778c295d086af87171ef2055712ece453852",
+                "reference": "656d778c295d086af87171ef2055712ece453852",
                 "shasum": ""
             },
             "require": {
@@ -3091,7 +3091,8 @@
                 "issues": "https://github.com/giggsey/libphonenumber-for-php/issues",
                 "source": "https://github.com/giggsey/libphonenumber-for-php"
             },
-            "time": "2026-11-23T08:41:24+00:00"
+            "time": "2026-12-21T14:12:41+00:00",
+            "published-time": "2026-12-21T14:23:25+00:00"
         },
         {
             "name": "giggsey/locale",
@@ -4609,16 +4610,16 @@
         },
         {
             "name": "phpseclib/phpseclib",
-            "version": "3.0.59",
+            "version": "3.0.60",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpseclib/phpseclib.git",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9"
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/527959f6f26591d532c07cf1c426585ef7279fa9",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9",
+                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
                 "shasum": ""
             },
             "require": {
@@ -4627,6 +4628,7 @@
                 "php": ">=5.6.1"
             },
             "require-dev": {
+                "brianium/paratest": "*",
                 "phpunit/phpunit": "*"
             },
             "suggest": {
@@ -4699,7 +4701,7 @@
             ],
             "support": {
                 "issues": "https://github.com/phpseclib/phpseclib/issues",
-                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.59"
+                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.60"
             },
             "funding": [
                 {
@@ -4715,7 +4717,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-20T07:39:42+00:00"
+            "time": "2026-12-21T05:12:34+00:00",
+            "published-time": "2026-12-21T05:20:24+00:00"
         },
         {
             "name": "psr/cache",

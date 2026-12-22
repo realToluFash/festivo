@@ -97,6 +97,7 @@ import {
   BAND_CLEARED_BOARDS,
   BAND_HOLDS_BOARDS,
 } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
+import { HELD_REFRESH_BOARDS } from '../../src/demo/settings/heldRefresh.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -405,6 +406,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Offline band · what you were using stays in place as the band comes and goes (sc-188919)',
     boards: BAND_HOLDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Settings · Refreshing… comes and goes beside or under a page’s title and moves nothing (sc-200744)',
+    boards: HELD_REFRESH_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -1209,6 +1218,61 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         what: 'Both numbers verified',
         href: '/demo/settings/account?state=verifyPhoneDone',
       },
+      {
+        title: 'Your account · add a number we can’t text',
+        what: 'No number saved yet',
+        href: '/demo/settings/account?state=addPhoneNoText',
+      },
+      {
+        title: 'Your account · add a number we can’t text, one saved',
+        what: 'The saved numbers have not changed',
+        href: '/demo/settings/account?state=replacePhoneNoText',
+      },
+      {
+        title: 'Your account · WhatsApp only',
+        what: 'No Text it to me instead',
+        href: '/demo/settings/account?state=codeWhatsAppOnly',
+      },
+      {
+        title: 'Your account · WhatsApp fails after 3 s',
+        what: 'And again after each new code',
+        href: '/demo/settings/account?state=codeWhatsAppFails',
+      },
+      {
+        title: 'Your account · WhatsApp did not deliver',
+        what: 'And we can’t text the number',
+        href: '/demo/settings/account?state=codeWhatsAppFailed',
+      },
+      {
+        title: 'Your account · texts close while it is open',
+        what: 'Press Text it to me instead',
+        href: '/demo/settings/account?state=codeTextCloses',
+      },
+      {
+        title: 'Your account · a text refused',
+        what: 'Text it to me instead has gone',
+        href: '/demo/settings/account?state=codeTextRefused',
+      },
+      {
+        title: 'Your account · a new code refused',
+        what: 'After a text; the last code still works',
+        href: '/demo/settings/account?state=codeResendRefused',
+      },
+      {
+        title: 'Your account · an expired code, a new one refused',
+        what: 'Press Send a new code: no last code to use',
+        href: '/demo/settings/account?state=codeSpentRefused',
+      },
+      {
+        title: 'Your account · a Canadian number',
+        what: '+1 as well, and texted as usual',
+        href: '/demo/settings/account?state=codeCanada',
+      },
+      {
+        title: 'Your account · use a different number',
+        what: 'Both places taken: the new one replaces the failed one',
+        href: '/demo/settings/account?state=editFailedPhone',
+      },
       { title: 'Security', what: 'Ways in, two-factor, devices', href: '/demo/settings/security' },
       {
         title: 'Security · Google only',
@@ -1612,13 +1676,33 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Organisation · time zone, no match',
-        what: '“Atlantis”: the list empty, as today',
+        what: '“Atlantis”: the line Account shows',
         href: '/demo/settings/organisation?state=zoneNone',
       },
       {
         title: 'Organisation · time zone, no offset match',
-        what: '“+13:15”: the list empty',
+        what: '“+13:15”: the same line',
         href: '/demo/settings/organisation?state=zoneOffsetNone',
+      },
+      {
+        title: 'Organisation · time zone, no match, a long search',
+        what: 'Forty letters with no space: the line wraps whole',
+        href: '/demo/settings/organisation?state=zoneNoneLong',
+      },
+      {
+        title: 'Organisation · country, no match',
+        what: '“zzqq”: No country matches',
+        href: '/demo/settings/organisation?state=countryNone',
+      },
+      {
+        title: 'Organisation · currency, no match',
+        what: '“zzqq”: No currency matches',
+        href: '/demo/settings/organisation?state=currencyNone',
+      },
+      {
+        title: 'Organisation · language for invitations, no match',
+        what: '“zzqq”: No language matches',
+        href: '/demo/settings/organisation?state=languageNone',
       },
       {
         title: 'Organisation · time zone, a held zone the list lacks',
@@ -2141,6 +2225,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Events · searching',
         what: '“lucia”, across every tab',
         href: '/demo/events?state=search',
+      },
+      {
+        title: 'Events · typing in Search, Android phone',
+        what: 'sc-201410 upright, sc-201460 on its side: tap Search and the bottom navigation hides while the keyboard is up; Android Back brings it back, the query and results kept; on its side, typing after a scroll brings Search back',
+        href: '/demo/events',
       },
       {
         title: 'Events · filtered',
@@ -4068,6 +4157,46 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Your mobile number · no code',
         what: 'The device names none: Choose a country.',
         href: '/demo/mobile?region=none',
+      },
+      {
+        title: 'Your mobile number · we can’t text it',
+        what: 'A US number refused: Carry on without it',
+        href: '/demo/mobile?state=detailsNoText',
+      },
+      {
+        title: 'Mobile code · WhatsApp only',
+        what: 'No Text it to me instead',
+        href: '/demo/phone-code?state=codeWhatsAppOnly',
+      },
+      {
+        title: 'Mobile code · WhatsApp fails after 3 s',
+        what: 'And again after each new code',
+        href: '/demo/phone-code?state=codeWhatsAppFails',
+      },
+      {
+        title: 'Mobile code · WhatsApp did not deliver',
+        what: 'And we can’t text the number',
+        href: '/demo/phone-code?state=codeWhatsAppFailed',
+      },
+      {
+        title: 'Mobile code · texts close while it is open',
+        what: 'Press Text it to me instead',
+        href: '/demo/phone-code?state=codeTextCloses',
+      },
+      {
+        title: 'Mobile code · a text refused',
+        what: 'Text it to me instead has gone',
+        href: '/demo/phone-code?state=codeTextRefused',
+      },
+      {
+        title: 'Mobile code · a new code refused',
+        what: 'After a text; the last code still works',
+        href: '/demo/phone-code?state=codeResendRefused',
+      },
+      {
+        title: 'Mobile code · a Canadian number',
+        what: '+1 as well, and texted as usual',
+        href: '/demo/phone-code?state=codeCanada',
       },
       { title: 'Join link · signed out', what: 'The same choices as welcome', href: '/demo/join' },
       {

@@ -130,7 +130,7 @@ import { MenuLibraryPage } from './MenuLibrary.tsx';
 import { LIBRARY_PAGES } from './menuLibrary.ts';
 import { CHANGES_PAGES, KITCHEN_PAGES, SHEET_A_PAGES } from './kitchen.ts';
 import { LegalPage } from './Legal.tsx';
-import { LEGAL_PAGES } from './legal.ts';
+import { LEGAL_PAGES, REFUND_PAGES } from './legal.ts';
 import { FrontPage } from './FrontPage.tsx';
 import { FrontPricing } from './FrontPricing.tsx';
 import { FRONT_PAGES } from './frontPage.ts';
@@ -378,6 +378,7 @@ export default function Demo() {
       <Route path={BREAK_GLASS_PATH.replace('/demo/', '')} element={<BreakGlass />} />
       <Route path="terms" element={<LegalPage doc="terms" />} />
       <Route path="privacy" element={<LegalPage doc="privacy" />} />
+      <Route path="refund-policy" element={<LegalPage doc="refund-policy" />} />
       <Route path="pricing" element={<PricingPage />} />
       <Route path="front-pricing" element={<FrontPricing />} />
       <Route path="front-page" element={<FrontPage />} />
@@ -1083,6 +1084,10 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={PRICING_PAGES} />
           <h3>The front page · desktop and a phone’s width (sc-166422)</h3>
           <BoardPages pages={FRONT_PAGES} />
+          <h3>
+            The Refund policy and its links · desktop and a phone’s width · sample text (sc-201508)
+          </h3>
+          <BoardPages pages={REFUND_PAGES} />
         </DemoPage>
       </HomeContext>
     </main>

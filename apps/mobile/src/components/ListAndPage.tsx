@@ -1,7 +1,9 @@
-import type { ReactElement, ReactNode } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useContext } from 'react';
 import {
   Animated,
+  type LayoutChangeEvent,
   type RefreshControlProps,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   View,
@@ -20,11 +22,11 @@ import {
 import { pageTakesBack } from '../kit/systemBack.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FrameTop } from './AppFrame.tsx';
-import { LIST_EDGES, SETTINGS_COLUMN, titleFoot } from './listFrame.ts';
+import { LIST_EDGES, SETTINGS_COLUMN, pageBackReplacesFrameTop, titleFoot } from './listFrame.ts';
 import { COLUMN } from './Summary.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { QuietButton } from './Buttons.tsx';
-import { BandTopControls } from './OfflineScrollHold.tsx';
+import { BandTopControls, OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { type ColumnRows, Screen, ScrollColumn } from './Screen.tsx';
 import { Back } from './SettingsParts.tsx';
 import { useEdgeSwipeBack } from './useEdgeSwipeBack.ts';
@@ -51,6 +53,10 @@ export type ListAndPageProps<Item = never> = {
   /** Beside the heading on a tablet on its side, and nowhere otherwise. */
   besideHeading?: ReactNode;
   list: ReactNode;
+  hideListScrollIndicator?: boolean;
+  listScrollRef?: RefObject<ScrollViewInstance | null>;
+  onListLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+  listContentStyle?: StyleProp<ViewStyle>;
   /** Pulling the list down. */
   listRefresh?: ReactElement<RefreshControlProps> | undefined;
   page: ReactNode;
@@ -75,6 +81,7 @@ export type ListAndPageProps<Item = never> = {
   };
   /** The frame's top already carries the back, so the upright tablet's page draws none of its own. */
   backInFrame?: boolean;
+  portraitPageBackOnly?: boolean;
   spacing: ListAndPageSpacing;
   /** The screen's own `useListAndPageLayout`, so the two never decide apart. */
   kind: LayoutKind;
@@ -114,6 +121,10 @@ export function ListAndPage<Item = never>({
   heading,
   besideHeading,
   list,
+  hideListScrollIndicator = false,
+  listScrollRef,
+  onListLayout,
+  listContentStyle,
   offlineAnchoredRows,
   listRefresh,
   listRows,
@@ -125,6 +136,7 @@ export function ListAndPage<Item = never>({
   pageless = false,
   back,
   backInFrame = false,
+  portraitPageBackOnly = false,
   spacing,
   kind,
   settingsColumn = false,
@@ -150,7 +162,10 @@ export function ListAndPage<Item = never>({
       : spacing.tabletPortrait;
   const pageColumn = kind === 'phone' ? (spacing.phonePage ?? column) : column;
   const topStyle = spacing.settingsTitle ? titleFoot(column) : undefined;
+  const backOnly = pageBackReplacesFrameTop(frame, portraitPageBackOnly, backInFrame);
   const holdsPage = holdOfflineScroll === 'page' && page != null;
+  const band = useContext(OfflineBandMeasure);
+  const listInset = split && holdsPage ? (band?.inset ?? 0) : 0;
   const PageBackRow = holdsPage ? BandTopControls : View;
   const columnRows = listRows === undefined ? { offlineAnchoredRows } : { rows: listRows };
 
@@ -168,17 +183,21 @@ export function ListAndPage<Item = never>({
       )}
       <View style={split ? [styles.split, { gap: bare ? 0 : spacing.between }] : styles.fill}>
         <View
+          onLayout={onListLayout}
           style={[
             split ? { width: listWidth } : styles.fill,
             inColumn && SETTINGS_COLUMN,
             ruled != null && styles.rule,
             !landscape && pageInFront && !listUnder && styles.behind,
+            listInset > 0 && { marginTop: listInset },
           ]}
         >
           <ScrollColumn
             {...columnRows}
             style={styles.fill}
-            contentContainerStyle={inColumn ? COLUMN : (ruled?.list ?? column)}
+            contentContainerStyle={[inColumn ? COLUMN : (ruled?.list ?? column), listContentStyle]}
+            scrollRef={listScrollRef}
+            hideScrollIndicator={hideListScrollIndicator}
             refreshControl={listRefresh}
             away={!landscape && pageInFront}
             holdOfflineScroll={holdOfflineScroll === 'list'}
@@ -202,19 +221,20 @@ export function ListAndPage<Item = never>({
             <ScrollColumn
               key={pageKey}
               holdOfflineScroll={holdsPage}
+              holdOfflineAtTop={landscape}
               style={styles.fill}
               contentContainerStyle={
                 inColumn ? [LIST_EDGES.tabletLandscape, column] : (ruled?.page ?? pageColumn)
               }
             >
-              {!landscape && pageInFront && (
+              {!landscape && pageInFront && !backOnly && (
                 <FrameTop
                   style={topStyle}
                   holdTopControls={holdsPage && (kind === 'phone' || backInFrame)}
                 />
               )}
               {kind === 'tabletPortrait' && !backInFrame && (
-                <PageBackRow style={styles.start}>
+                <PageBackRow style={[styles.start, backOnly && topStyle]}>
                   {back.pill === true ? (
                     <Back label={back.label} onPress={back.onPress} testID={back.testID} />
                   ) : (

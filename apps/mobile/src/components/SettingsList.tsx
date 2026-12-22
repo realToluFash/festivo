@@ -1,7 +1,7 @@
 import { primaryEmailAddress } from '@soirely/api-client';
 import { initials, roleName } from '@soirely/domain';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useContext, useRef } from 'react';
 import {
   type LayoutRectangle,
   ScrollView,
@@ -39,6 +39,7 @@ import { tokens } from '../theme/tokens.ts';
 import { FrameTop } from './AppFrame.tsx';
 import { DataTile } from './DataParts.tsx';
 import { LegalLinks } from './LegalLinks.tsx';
+import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { PlanTile } from './PlanParts.tsx';
 import { SETTINGS_COLUMN } from './listFrame.ts';
 import { Caps } from './SettingsParts.tsx';
@@ -189,6 +190,7 @@ export function SettingsListBody({
   columnStyle?: StyleProp<ViewStyle>;
 }) {
   const dense = size === 'column';
+  const inset = useContext(OfflineBandMeasure)?.inset;
   const scroll = useRef<ScrollViewInstance>(null);
   // Each section mounts the list afresh at its top, so the open row is brought into view once.
   const seen = useRef<{ viewport?: number; row?: LayoutRectangle; revealed?: boolean }>({});
@@ -262,7 +264,7 @@ export function SettingsListBody({
 
   // The column sizes the frame and the list fills it, so a list taller than the card scrolls down to Terms · Privacy (sc-29938).
   return (
-    <View style={[styles.columnFrame, columnStyle]}>
+    <View style={[styles.columnFrame, columnStyle, inset != null && { marginTop: inset }]}>
       <ScrollView
         ref={scroll}
         style={styles.columnScroll}

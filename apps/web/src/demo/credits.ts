@@ -12,6 +12,7 @@ export type LedgerEntry = { id: string; at: string; credits: number } & (
   | { kind: 'bought' | 'included' | 'lapsed' | 'granted' }
   | { kind: 'used'; channel: Channel; units: number }
   | { kind: 'refunded'; of: 'usage' | 'pack' }
+  | { kind: 'reversed' | 'restored' }
 );
 
 export interface Line {
@@ -85,6 +86,10 @@ function wordsOf(entry: LedgerEntry): Line['words'] {
         return w.granted;
       case 'refunded':
         return entry.of === 'usage' ? w.returned : w.packRefunded;
+      case 'reversed':
+        return w.packReversed;
+      case 'restored':
+        return w.packRestored;
       default:
         return '';
     }
@@ -162,6 +167,8 @@ export const CREDITS_WORDS = {
     lapsed: 'Included credits not carried over',
     returned: 'Credits returned for failed messages',
     packRefunded: 'Credit pack refunded',
+    packReversed: 'Credit pack payment reversed',
+    packRestored: 'Credit pack payment restored',
     granted: 'Added by Soirely support',
     pageLoading: 'Loading plan and billing…',
     cardFailed: 'Credits did not load.',
@@ -195,6 +202,8 @@ export const CREDITS_WORDS = {
     lapsed: 'Crédits inclus non reportés',
     returned: 'Crédits restitués pour les messages en échec',
     packRefunded: 'Pack de crédits remboursé',
+    packReversed: 'Paiement du pack de crédits annulé',
+    packRestored: 'Paiement du pack de crédits rétabli',
     granted: 'Ajoutés par l’assistance Soirely',
     pageLoading: 'Chargement du forfait et de la facturation…',
     cardFailed: 'Les crédits ne se sont pas chargés.',
@@ -375,6 +384,21 @@ export const SAMPLE_ENTRIES: readonly LedgerEntry[] = withOpening(
   SAMPLE_BALANCE,
 );
 
+/** A pack bought after the refunded one, its payment then reversed with every credit unspent: the refund stays among the card's 10 lines. */
+export const REVERSED_ENTRIES: readonly LedgerEntry[] = [
+  { id: 'e-pack-reversal', at: at('2026-11-27', '08:00'), kind: 'reversed', credits: -1000 },
+  { id: 'e-pack-reversed', at: at('2026-11-21', '10:00'), kind: 'bought', credits: 1000 },
+  ...SAMPLE_ENTRIES,
+];
+
+/** The payment taken back, then reinstated in full: the debit stays, and both are among the card's 10 lines. */
+export const RESTORED_ENTRIES: readonly LedgerEntry[] = [
+  { id: 'e-pack-restored', at: at('2026-11-27', '08:00'), kind: 'restored', credits: 1000 },
+  { id: 'e-pack-reversal', at: at('2026-11-23', '08:00'), kind: 'reversed', credits: -1000 },
+  { id: 'e-pack-reversed', at: at('2026-11-21', '10:00'), kind: 'bought', credits: 1000 },
+  ...SAMPLE_ENTRIES,
+];
+
 /** Fewer than 10 lines: the card has no All credit entries, and the page no Show more. */
 export const FEW_ENTRIES: readonly LedgerEntry[] = [
   { id: 'f-pack', at: at('2026-11-22', '10:00'), kind: 'bought', credits: 1000 },
@@ -396,6 +420,8 @@ export function boughtNow(id: number, credits: number): LedgerEntry {
 export const CREDITS_PAGE_STATES = [
   'none',
   'few',
+  'reversed',
+  'restored',
   'empty',
   'loading',
   'failed',
@@ -411,6 +437,18 @@ export function creditsPageStateOf(raw: string | null): CreditsPageState {
 export const BILLING_PATH = '/demo/settings/plan-and-billing';
 export const CREDITS_PATH = `${BILLING_PATH}/credits`;
 
+/** The states that change the entries themselves, so the card and the page keep them between each other. */
+const SHARED_STATES: readonly string[] = ['few', 'reversed', 'restored', 'empty'];
+
+export function carrying(path: string, state: string, lang: Lang): string {
+  const query = new URLSearchParams({
+    ...(SHARED_STATES.includes(state) && { state }),
+    ...(lang === 'fr' && { lang }),
+  }).toString();
+
+  return query === '' ? path : `${path}?${query}`;
+}
+
 export const CREDITS_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'The Credits card',
@@ -420,6 +458,22 @@ export const CREDITS_PAGES: readonly { name: string; states: readonly DemoLink[]
         name: 'The last 10 lines, newest first, and All credit entries',
       },
       { to: `${BILLING_PATH}?state=few`, name: '10 lines or fewer: no All credit entries' },
+      {
+        to: `${BILLING_PATH}?state=reversed`,
+        name: 'A pack’s payment reversed, and another pack refunded (sc-201663)',
+      },
+      {
+        to: `${BILLING_PATH}?state=reversed&lang=fr`,
+        name: 'A payment reversed, in French (check at 320 px)',
+      },
+      {
+        to: `${BILLING_PATH}?state=restored`,
+        name: 'A reversed payment reinstated, its credits returned (sc-201663)',
+      },
+      {
+        to: `${BILLING_PATH}?state=restored&lang=fr`,
+        name: 'A payment reinstated, in French (check at 320 px)',
+      },
       { to: `${BILLING_PATH}?state=empty`, name: 'No ledger entry: the balance alone' },
       { to: `${BILLING_PATH}?state=loading`, name: 'Loading plan and billing…' },
       { to: `${BILLING_PATH}?state=credits_failed`, name: 'Credits did not load, then Try again' },
@@ -433,6 +487,22 @@ export const CREDITS_PAGES: readonly { name: string; states: readonly DemoLink[]
       { to: `${CREDITS_PATH}?state=none`, name: '50 lines, Show more' },
       { to: `${CREDITS_PATH}?state=more_fails`, name: 'More credit entries did not load' },
       { to: `${CREDITS_PATH}?state=few`, name: 'Opened by its address with 10 lines or fewer' },
+      {
+        to: `${CREDITS_PATH}?state=reversed`,
+        name: 'A pack’s payment reversed, and another pack refunded (sc-201663)',
+      },
+      {
+        to: `${CREDITS_PATH}?state=reversed&lang=fr`,
+        name: 'A payment reversed, in French (check at 320 px)',
+      },
+      {
+        to: `${CREDITS_PATH}?state=restored`,
+        name: 'A reversed payment reinstated, its credits returned (sc-201663)',
+      },
+      {
+        to: `${CREDITS_PATH}?state=restored&lang=fr`,
+        name: 'A payment reinstated, in French (check at 320 px)',
+      },
       { to: `${CREDITS_PATH}?state=empty`, name: 'No credit entries yet' },
       { to: `${CREDITS_PATH}?state=loading`, name: 'Loading credit entries…' },
       { to: `${CREDITS_PATH}?state=failed`, name: 'Credit entries did not load' },

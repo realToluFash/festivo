@@ -482,10 +482,127 @@ class Scratch(unittest.TestCase):
         self.assertEqual([s for s in self.said if "Maestro runs" in s], [])
         self.assertFalse((self.home / ".maestro").exists())
 
+    def test_the_daily_sweep_covers_the_simulators_logs(self):
+        with mock.patch("soirely_queue.local.sweep_simulator_logs") as swept:
+            self.sweep()
+            self.sweep()
+        swept.assert_called_once_with(self.said.append)
+
     def test_a_machine_without_testers_sweeps_nothing(self):
         (self.root / "soirely-ops").mkdir()
         self.sweep()
         self.assertEqual(self.said, [])
+
+
+class SimulatorLogs(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.devices = pathlib.Path(self.folder.name) / "Devices"
+        patcher = mock.patch.object(local, "DEVICES", (str(self.devices),))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.said, self.asked = [], []
+
+    def logs(self, udid, size=500_000_001):
+        path = self.devices / udid / local.SIMULATOR_LOGS
+        (path / "Persist").mkdir(parents=True)
+        log = path / "Persist" / "1.tracev3"
+        log.touch()
+        # Sparse, and less the folder's own size, which differs by file system.
+        os.truncate(log, size - local.footprint(path)[1])
+        return path
+
+    def sweep(self, states, system="darwin"):
+        def look(udid):
+            self.asked.append(udid)
+            state = states.get(udid)
+            return state and {"udid": udid, "name": f"iPhone {udid}", "state": state}
+        local.sweep_simulator_logs(self.said.append, look, system)
+
+    def test_an_oversized_shut_down_simulator_is_emptied_and_named(self):
+        logs = self.logs("A")
+        app = self.devices / "A" / "data" / "Containers" / "app.db"
+        app.parent.mkdir()
+        app.write_text("kept")
+        self.sweep({"A": "Shutdown"})
+        self.assertEqual(list(logs.iterdir()), [])
+        self.assertEqual(app.read_text(), "kept")
+        self.assertEqual(len(self.said), 1)
+        self.assertRegex(self.said[0], r"^swept 500 MB of system logs from simulator iPhone A \(A\)$")
+
+    def test_a_store_at_the_limit_is_kept(self):
+        at, over = self.logs("A", 500_000_000), self.logs("B")
+        self.sweep({"A": "Shutdown", "B": "Shutdown"})
+        self.assertTrue(any(at.iterdir()))
+        self.assertFalse(any(over.iterdir()))
+        self.assertEqual(self.asked, ["B"])
+
+    def test_a_simulator_not_known_to_be_shut_down_is_kept(self):
+        for state in ("Booted", "Booting", "Shutting Down", None):
+            with self.subTest(state=state):
+                logs = self.logs(f"S{state}")
+                self.sweep({f"S{state}": state})
+                self.assertTrue(any(logs.iterdir()))
+        self.assertEqual(self.said, [])
+
+    def test_no_store_no_simulators_and_linux_complete_quietly(self):
+        self.sweep({})
+        (self.devices / "A" / "data").mkdir(parents=True)
+        self.sweep({"A": "Shutdown"})
+        logs = self.logs("B")
+        self.sweep({"B": "Shutdown"}, system="linux")
+        self.assertTrue(any(logs.iterdir()))
+        self.assertEqual((self.said, self.asked), ([], []))
+
+    def refuse(self, name):
+        """Refuses to delete any file of this name, as the system would."""
+        unlink = os.unlink
+
+        def refusing(path, *args, **kwargs):
+            if pathlib.Path(path).name == name:
+                raise PermissionError("not permitted")
+            unlink(path, *args, **kwargs)
+        patcher = mock.patch("os.unlink", side_effect=refusing)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_failed_cleanup_is_named_and_the_next_simulator_is_still_swept(self):
+        kept = self.logs("A") / "Persist" / "1.tracev3"
+        kept = kept.rename(kept.with_name("refused"))
+        after = self.logs("B")
+        self.refuse("refused")
+        self.sweep({"A": "Shutdown", "B": "Shutdown"})
+        self.assertTrue(kept.exists())
+        self.assertEqual(len(self.said), 2)
+        self.assertIn("simulator iPhone A (A): not permitted", self.said[0])
+        self.assertIn("from simulator iPhone B (B)", self.said[1])
+        self.assertFalse(any(after.iterdir()))
+
+    def test_a_refused_file_leaves_only_itself_and_the_rest_is_counted(self):
+        logs = self.logs("A")
+        for name in ("Special/a", "Special/refused", "Special/z", "Persist/refused", "Persist/z"):
+            path = logs / name
+            path.parent.mkdir(exist_ok=True)
+            path.touch()
+            os.truncate(path, 400_000_000)
+        self.refuse("refused")
+        self.sweep({"A": "Shutdown"})
+        self.assertEqual(sorted(str(p.relative_to(logs)) for p in logs.rglob("*") if p.is_file()),
+                         ["Persist/refused", "Special/refused"])
+        self.assertEqual(len(self.said), 2)
+        self.assertIn("simulator iPhone A (A): not permitted", self.said[0])
+        self.assertRegex(self.said[1], r"^swept 1\.7 GB of system logs from simulator iPhone A")
+
+    def test_the_state_is_unknown_when_simctl_fails_or_does_not_list_it(self):
+        listed = mock.Mock(stdout='{"devices": {"iOS": [{"udid": "A", "state": "Shutdown"}]}}')
+        with mock.patch("soirely_queue.local.subprocess.run", return_value=listed):
+            self.assertEqual(local.simulator("A")["state"], "Shutdown")
+            self.assertIsNone(local.simulator("B"))
+        for error in (FileNotFoundError(), subprocess.TimeoutExpired("xcrun", 20),
+                      subprocess.CalledProcessError(1, "xcrun")):
+            with mock.patch("soirely_queue.local.subprocess.run", side_effect=error):
+                self.assertIsNone(local.simulator("A"))
 
 
 class FinishedEvidence(Scratch):

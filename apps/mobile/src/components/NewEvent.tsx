@@ -649,6 +649,7 @@ export function NewEventScreen({
           title: t('eventForm.type'),
           body: (
             <TypeChoices
+              closesPicker
               type={draft.type === '' ? null : draft.type}
               onPick={(type) => {
                 assistant?.touch('type');
@@ -664,6 +665,7 @@ export function NewEventScreen({
             title: t('eventForm.timeZone'),
             body: (
               <ZoneChoices
+                closesPicker
                 held={from.timeZone}
                 value={timeZone}
                 onPick={(zone) => {
@@ -680,6 +682,7 @@ export function NewEventScreen({
               title: t('eventForm.currency'),
               body: (
                 <CurrencyView
+                  closesPicker
                   code={currency}
                   choices={currencies}
                   refused={false}

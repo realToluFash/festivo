@@ -229,6 +229,7 @@ final class OrganisationExportTest extends ApiTestCase
         'phone_sign_ins' => "sign-in credentials (sc-611's rule)",
         'plate_changes' => "the night's service as it ran: its working state, like the run of show's presses",
         'provider_events' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'first_us_subscription_alerts' => 'billing: one operational alert containing only the payment date (sc-201645)',
         'provider_identities' => "sign-in credentials (sc-611's rule)",
         'push_targets' => "notifications: one person's, or deliveries",
         'recovery_codes' => "sign-in credentials (sc-611's rule)",

@@ -20,7 +20,19 @@ import {
 } from '@soirely/domain';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  AppState,
+  Dimensions,
+  Keyboard,
+  type LayoutChangeEvent,
+  Platform,
+  RefreshControl,
+  type ScrollViewInstance,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -40,6 +52,7 @@ import { DUPLICATING } from '../kit/eventDuplicate.ts';
 import { ENQUIRIES_HREF, enquiriesUnlocked } from '../kit/enquiries.ts';
 import { takeDeleted } from '../kit/eventSaved.ts';
 import { hasNoEvents } from '../kit/eventsOpen.ts';
+import { barAwayForSearch } from '../kit/eventsSearchKeyboard.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { useOffline, usePullToRefresh } from '../offline.ts';
 import { afterFailedLoad } from '../offlineLoad.ts';
@@ -64,6 +77,7 @@ import {
   useFilterWords,
 } from './EventsSearch.tsx';
 import { EventsFirstRun } from './EventsList.tsx';
+import { useKeysOn, useSearchAtTop } from './eventsSearchKeyboard.ts';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
 import { phoneTabBarClearance } from './TodayCover.tsx';
 import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
@@ -162,6 +176,11 @@ function EventsForOrganisation({
   const [searchAttempt, setSearchAttempt] = useState(0);
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const filterRef = useRef<ViewInstance>(null);
+  const searchInput = useRef<TextInputInstance>(null);
+  const searchBox = useRef<ViewInstance>(null);
+  const listScroll = useRef<ScrollViewInstance>(null);
+  const listHeightBeforeKeyboard = useRef<{ screenHeight: number; height: number }>(null);
+  const searchKeysUp = useKeysOn(searchInput);
   const filterWords = useFilterWords(filters, locale);
   // The rows stay in place while they reload; a failed load gives way to loading.
   const reload = useCallback(() => {
@@ -180,6 +199,30 @@ function EventsForOrganisation({
   const pull = usePullToRefresh(load.kind === 'loaded' && load.refreshing, stale?.retry ?? freshen);
 
   const searchOff = stale != null;
+  const showsSearch = load.kind === 'loaded' && !hasNoEvents(load);
+  const keyboardSearch =
+    reads &&
+    showsSearch &&
+    !searchOff &&
+    !newOpen &&
+    barAwayForSearch(Platform.OS, kind === 'phone', searchKeysUp);
+  const searchRest = useSearchAtTop(
+    listScroll,
+    keyboardSearch ? searchBox : null,
+    typed,
+    listHeightBeforeKeyboard,
+  );
+  function recordListLayout({ nativeEvent: { layout } }: LayoutChangeEvent) {
+    if (Keyboard.isVisible()) return;
+    const { height: screenHeight } = Dimensions.get('screen');
+    const before = listHeightBeforeKeyboard.current;
+    // Android can lay out the smaller list before it reports that the keyboard opened.
+    const height =
+      before?.screenHeight === screenHeight
+        ? Math.max(before.height, layout.height)
+        : layout.height;
+    listHeightBeforeKeyboard.current = { screenHeight, height };
+  }
   const search = searchOff
     ? null
     : eventsSearchOf({ q: searched, filters }, calendar.today, calendar.firstDay);
@@ -391,6 +434,8 @@ function EventsForOrganisation({
       withBand
       field={
         <SearchField
+          ref={searchInput}
+          boxRef={searchBox}
           typed={typed}
           off={off}
           width={SEARCH_WIDTH[kind]}
@@ -446,7 +491,6 @@ function EventsForOrganisation({
         onTile={(next) => setTile(tile === next ? null : next)}
       />
     );
-  const showsSearch = load.kind === 'loaded' && !hasNoEvents(load);
   const list = !reads ? null : load.kind === 'loading' ? (
     <View style={styles.loading}>
       {searchRow(true, true)}
@@ -556,9 +600,21 @@ function EventsForOrganisation({
           : undefined
       }
       listUnderTabs
+      hidePhoneTabs={keyboardSearch}
     >
       <ListAndPage
         kind={kind}
+        hideListScrollIndicator={keyboardSearch}
+        listScrollRef={listScroll}
+        onListLayout={Platform.OS === 'android' && kind === 'phone' ? recordListLayout : undefined}
+        listContentStyle={
+          searchRest == null
+            ? undefined
+            : {
+                paddingBottom: searchRest.covered + tokens.space6xl,
+                minHeight: searchRest.minHeight,
+              }
+        }
         list={
           <>
             {wayIn}
@@ -602,8 +658,8 @@ function EventsForOrganisation({
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: tokens.spaceMd },
-  afterSearch: { marginTop: tokens.spaceMd },
+  stack: { gap: LIST_GAP },
+  afterSearch: { marginTop: LIST_GAP },
   underTitle: { marginTop: tokens.spaceHair },
   loading: { gap: LIST_GAP },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },

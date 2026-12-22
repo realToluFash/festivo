@@ -6,10 +6,14 @@ import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
 import { BoardPage, HaveAccount, OrLine, Providers, SignedInAs } from './BoardPage.tsx';
 import { NEW_ORG } from './createOrg.ts';
+import { NO_TEXT, US_NUMBER, closedCountry, codeCase, isCodeCase } from './numberNoText.ts';
+import { useWhatsAppFails } from './useWhatsAppFails.ts';
+import './numberNoText.css';
 import { ManagedBanner } from './managed.tsx';
 import { CUBAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
 import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
 import { TermsLine } from './TermsLine.tsx';
+import { FieldError } from '../components/FieldError.tsx';
 import { Notice as Refusal } from '../components/Notice.tsx';
 import {
   type TermsAsk,
@@ -43,6 +47,7 @@ import {
   codeChoice,
   fullNumber,
   numberLine,
+  sampleFields,
   timeOfDay,
   way,
 } from './rules.ts';
@@ -52,6 +57,8 @@ export type Flow = {
   name: string;
   email: string;
   phone: string;
+  /** Use a different number: the number opens in the form to be edited. */
+  edits?: boolean;
   /** Where the sign-up ends: a managed account with nothing to join has no organisation (sc-563). */
   landing?: string;
 };
@@ -334,9 +341,44 @@ function EmailCode({ state, flow }: { state: string; flow: Flow }) {
 
 function PhoneCode({ state, flow }: { state: string; flow: Flow }) {
   const navigate = useNavigate();
+  const [start] = useState(() => codeCase(state, flow.phone));
+  const { phone } = start;
+  const byText = start.sent === 'text';
   const [verified, setVerified] = useState(state === 'verified');
   const [texted, setTexted] = useState(state === 'texted');
+  const [refused, setRefused] = useState(start.refused);
+  const { failed, sentAgain } = useWhatsAppFails(start.fails);
   const [busy, after] = useBusy();
+  const field = useRef<HTMLInputElement>(null);
+  const offersText = !byText && !texted && !failed && start.text !== 'closed' && refused !== 'text';
+
+  useEffect(() => {
+    if (isCodeCase(state)) field.current?.focus();
+  }, [state]);
+
+  function textInstead(): void {
+    if (busy) return;
+
+    after(() => {
+      if (start.text === 'open') {
+        setTexted(true);
+        return;
+      }
+
+      setRefused('text');
+      field.current?.focus();
+    });
+  }
+
+  function sendNew(): boolean {
+    if ((byText || texted) && start.text !== 'open') {
+      setRefused('resend');
+      return false;
+    }
+
+    sentAgain();
+    return true;
+  }
 
   if (verified) {
     return (
@@ -344,7 +386,7 @@ function PhoneCode({ state, flow }: { state: string; flow: Flow }) {
         <Verified
           step={2}
           title="Number verified"
-          body={`Soirely can reach you on ${flow.phone} if something goes wrong on the day.`}
+          body={`Soirely can reach you on ${phone} if something goes wrong on the day.`}
           action="Continue to Soirely"
           onContinue={() => void navigate(flow.landing ?? '/demo/today')}
         />
@@ -355,47 +397,66 @@ function PhoneCode({ state, flow }: { state: string; flow: Flow }) {
   return (
     <BoardPage end={<SignedInAs email={flow.email} />}>
       <Heading step={2} title="Check your messages">
-        <p className="demo-muted" role={texted ? 'status' : undefined}>
-          {texted
-            ? `We texted the same code to ${flow.phone}. The one on WhatsApp works too.`
-            : `We sent a code to your WhatsApp on ${flow.phone}.`}
-        </p>
+        <div role="status">
+          {failed ? (
+            <FieldError id="code-failed" quiet message={NO_TEXT.failed(phone)} />
+          ) : (
+            <p className="demo-muted">
+              {texted
+                ? `We texted the same code to ${phone}. The one on WhatsApp works too.`
+                : byText
+                  ? `We texted a code to ${phone}.`
+                  : `We sent a code to your WhatsApp on ${phone}.`}
+            </p>
+          )}
+        </div>
       </Heading>
       <CodeForm
         opening={state}
-        label="Code from WhatsApp"
+        field={field}
+        label={byText ? 'Code from the text' : 'Code from WhatsApp'}
         submit="Verify number"
         pastes
-        from="WhatsApp"
-        wrong="That code does not match. Check the newest WhatsApp message from Soirely and try again."
+        from={byText ? 'the text' : 'WhatsApp'}
+        wrong={`That code does not match. Check the newest ${byText ? 'text' : 'WhatsApp message'} from Soirely and try again.`}
         expired="Codes only work for a while. Send a new one and use the code in the newest message."
         onVerified={() => setVerified(true)}
+        wait={start.refused === 'resend' ? 0 : undefined}
+        onSendNew={sendNew}
+        deadNote={refused === 'resend' ? NO_TEXT.spent : null}
         resendNote={
-          !texted && (
-            <button
-              className="link-button demo-link"
-              type="button"
-              aria-busy={busy}
-              onClick={() => {
-                if (!busy) after(() => setTexted(true));
-              }}
-            >
-              Text it to me instead
-            </button>
-          )
+          <>
+            {offersText && (
+              <button
+                className="link-button demo-link"
+                type="button"
+                aria-busy={busy}
+                onClick={textInstead}
+              >
+                Text it to me instead
+              </button>
+            )}
+            <div className="number-no-text-said" role="status">
+              {refused != null && <FieldError id="code-refused" quiet message={NO_TEXT[refused]} />}
+            </div>
+          </>
         }
       />
       <div className="demo-asides">
         <p className="demo-aside">
-          <span>Wrong number?</span>
-          <Link className="link-button demo-link" to={at('change')} state={flow}>
-            Change it
+          <span>{failed ? 'Have another number?' : 'Wrong number?'}</span>
+          <Link
+            className="link-button demo-link"
+            to={at('change')}
+            state={{ ...flow, phone, edits: failed } satisfies Flow}
+          >
+            {failed ? NO_TEXT.useAnother : 'Change it'}
           </Link>
         </p>
         <p className="demo-aside">
-          <span>Can’t get texts on this number?</span>
+          <span>{failed ? 'No other number?' : 'Can’t get texts on this number?'}</span>
           <Link className="link-button demo-link" to={flow.landing ?? '/demo/today'}>
-            Carry on without it
+            {NO_TEXT.carryOn}
           </Link>
         </p>
       </div>
@@ -414,6 +475,7 @@ function NumberRow({
   help,
   optional = false,
   numberField,
+  onCarryOn,
 }: {
   code: string;
   onCode: (code: string) => void;
@@ -423,6 +485,8 @@ function NumberRow({
   help: string;
   optional?: boolean;
   numberField: RefObject<HTMLInputElement | null>;
+  /** The way on beside a number no code can reach. */
+  onCarryOn?: (() => void) | undefined;
 }) {
   return (
     <div className="demo-number">
@@ -465,9 +529,16 @@ function NumberRow({
           {help}
         </p>
       ) : (
-        <p className="demo-line" id="phone-line">
-          {line}
-        </p>
+        <div className="number-no-text">
+          <p className="demo-line" id="phone-line">
+            {line}
+          </p>
+          {onCarryOn != null && (
+            <button className="link-button demo-link" type="button" onClick={onCarryOn}>
+              {NO_TEXT.carryOn}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -495,6 +566,7 @@ const NOT_AVAILABLE_STATES: Record<string, { saved: boolean; three?: boolean }> 
   'country-not-available-three': { saved: true, three: true },
 };
 
+const DETAILS_NO_TEXT = 'detailsNoText';
 const SHORT_NUMBER = '7400 12';
 const SHORT_ANYWHERE = '7400';
 
@@ -527,9 +599,11 @@ export function Details({
   const opening = TERMS_STATES[state];
   const refusedHere = NOT_AVAILABLE_STATES[state];
   const three = refusedHere?.three === true;
+  const cannotText = state === DETAILS_NO_TEXT;
   const [name, setName] = useState(flow.name);
   const [organisation, setOrganisation] = useState(
-    opening?.organisation ?? (refusedHere?.saved === true && !three ? SAMPLE.organisation : ''),
+    opening?.organisation ??
+      (cannotText || (refusedHere?.saved === true && !three) ? SAMPLE.organisation : ''),
   );
   const termsAsk = opening?.ask ?? null;
   const [lined, setLined] = useState(linedAtOpening(termsAsk));
@@ -541,10 +615,13 @@ export function Details({
   );
   const [country, setCountry] = useState<string>(startedOn);
   const [chosen, setChosen] = useState(false);
-  const [phone, setPhone] = useState(() => followCountry({ code: '', picked: false }, startedOn));
-  const [number, setNumber] = useState(
-    refusedAtOpening ? SHORT_NUMBER : three ? SHORT_ANYWHERE : '',
+  const [phone, setPhone] = useState(() =>
+    cannotText ? pickPhoneCountry('US') : followCountry({ code: '', picked: false }, startedOn),
   );
+  const [number, setNumber] = useState(
+    cannotText ? US_NUMBER : refusedAtOpening ? SHORT_NUMBER : three ? SHORT_ANYWHERE : '',
+  );
+  const [noText, setNoText] = useState(() => (cannotText ? noTextLine(US_NUMBER, 'US') : null));
   const [lines, setLines] = useState(() =>
     refusedAtOpening
       ? detailsLines(name, '', SHORT_NUMBER, SAMPLE.country)
@@ -562,11 +639,12 @@ export function Details({
   const countryLine = founds ? notAvailableLine(country) : null;
 
   useEffect(() => {
+    if (cannotText) numberField.current?.focus();
     if (refusedAtOpening) organisationField.current?.focus();
     if (three) organisationField.current?.focus();
     else if (refusedHere?.saved === true) countryField.current?.focus();
     if (arrival != null && nameField.current?.value === '') nameField.current.focus();
-  }, [refusedAtOpening, arrival, refusedHere, three]);
+  }, [cannotText, refusedAtOpening, arrival, refusedHere, three]);
 
   function ask(): void {
     if (busy) return;
@@ -596,10 +674,14 @@ export function Details({
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    save(number);
+  }
+
+  function save(sent: string): void {
     if (busy || offer === 'company') return;
     setRefused(false);
 
-    const found = detailsLines(name, founds ? organisation : null, number, phone.code);
+    const found = detailsLines(name, founds ? organisation : null, sent, phone.code);
     setLines(found);
     const first =
       found.name != null
@@ -624,13 +706,20 @@ export function Details({
         setRefused(true);
         return;
       }
-      if (number.trim() === '') {
+      if (sent.trim() === '') {
         void navigate(landing ?? '/demo/today');
         return;
       }
 
+      const refusal = noTextLine(sent, phone.code);
+      setNoText(refusal);
+      if (refusal != null) {
+        numberField.current?.focus();
+        return;
+      }
+
       void navigate(at('phone'), {
-        state: { ...flow, name, phone: fullNumber(number, phone.code), landing },
+        state: { ...flow, name, phone: fullNumber(sent, phone.code), landing },
       });
     });
   }
@@ -734,6 +823,7 @@ export function Details({
                         setCountry(event.target.value);
                         setChosen(true);
                         setPhone((was) => followCountry(was, event.target.value));
+                        if (!phone.picked) setNoText(null);
                       }}
                     >
                       {COUNTRIES.map((each) => (
@@ -751,10 +841,17 @@ export function Details({
 
               <NumberRow
                 code={phone.code}
-                onCode={(code) => setPhone(pickPhoneCountry(code))}
+                onCode={(code) => {
+                  setPhone(pickPhoneCountry(code));
+                  setNoText(null);
+                }}
                 number={number}
-                onNumber={setNumber}
-                line={lines.number ?? null}
+                onNumber={(typed) => {
+                  setNumber(typed);
+                  setNoText(null);
+                }}
+                line={lines.number ?? noText}
+                onCarryOn={lines.number == null && noText != null ? () => save('') : undefined}
                 help="How you are reached on the day if something goes wrong. If you add one, we text it a code to check it."
                 optional
                 numberField={numberField}
@@ -905,6 +1002,12 @@ function AcceptedInvitation() {
   );
 }
 
+function noTextLine(typed: string, code: string): string | null {
+  const country = closedCountry(typed, code);
+
+  return country == null ? null : NO_TEXT.signUp(country);
+}
+
 function detailsLines(
   name: string,
   organisation: string | null,
@@ -924,12 +1027,18 @@ function detailsLines(
 
 function ChangeNumber({ flow }: { flow: Flow }) {
   const navigate = useNavigate();
-  const [code, setCode] = useState<string>(SAMPLE.country);
-  const [number, setNumber] = useState('');
+  const [draft] = useState(() => (flow.edits === true ? sampleFields(flow.phone) : null));
+  const [code, setCode] = useState<string>(draft?.country ?? SAMPLE.country);
+  const [number, setNumber] = useState(draft?.number ?? '');
   const [line, setLine] = useState<string | null>(null);
+  const [noText, setNoText] = useState<string | null>(null);
   const [busy, after] = useBusy();
   const numberField = useRef<HTMLInputElement>(null);
-  const toCode = { to: at('phone'), state: flow };
+  const toCode = { to: at('phone'), state: { ...flow, edits: false } };
+
+  useEffect(() => {
+    if (draft != null) numberField.current?.focus();
+  }, [draft]);
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -942,9 +1051,16 @@ function ChangeNumber({ flow }: { flow: Flow }) {
       return;
     }
 
-    after(
-      () => void navigate(at('phone'), { state: { ...flow, phone: fullNumber(number, code) } }),
-    );
+    after(() => {
+      const refusal = noTextLine(number, code);
+      setNoText(refusal);
+      if (refusal != null) {
+        numberField.current?.focus();
+        return;
+      }
+
+      void navigate(at('phone'), { state: { ...toCode.state, phone: fullNumber(number, code) } });
+    });
   }
 
   return (
@@ -958,10 +1074,21 @@ function ChangeNumber({ flow }: { flow: Flow }) {
       <form className="demo-form" noValidate onSubmit={submit}>
         <NumberRow
           code={code}
-          onCode={setCode}
+          onCode={(picked) => {
+            setCode(picked);
+            setNoText(null);
+          }}
           number={number}
-          onNumber={setNumber}
-          line={line}
+          onNumber={(typed) => {
+            setNumber(typed);
+            setNoText(null);
+          }}
+          line={line ?? noText}
+          onCarryOn={
+            line == null && noText != null
+              ? () => void navigate(flow.landing ?? '/demo/today')
+              : undefined
+          }
           help="Choose the country code, then type the number any way you like."
           numberField={numberField}
         />

@@ -47,3 +47,4 @@
 59 3 * * * php /app/bin/console app:billing:end-read-only --no-interaction
 0 8 * * 1 php /app/bin/console app:people-in-nigeria:count --no-interaction
 0 8 * * 1 php /app/bin/console app:organisations-by-country:count --no-interaction
+* * * * * php /app/bin/console app:billing:first-us-subscription-alert --no-interaction

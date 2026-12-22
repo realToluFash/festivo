@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
-import { Text } from './Text.tsx';
+import { Text, TitleCap } from './Text.tsx';
+import { Title } from './Title.tsx';
 
 const MARK = 16;
 const TURN_MS = 800;
@@ -15,11 +16,13 @@ export function Refreshing({
   testID,
   words,
   wraps = false,
+  active = true,
 }: {
   testID: string;
   /** Its words in a language other than the app's, as the demo's Portuguese states. */
   words?: string | undefined;
   wraps?: boolean;
+  active?: boolean;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
@@ -28,7 +31,7 @@ export function Refreshing({
 
   useEffect(() => {
     turn.setValue(0);
-    if (reduced) return;
+    if (reduced || !active) return;
     const run = Animated.loop(
       Animated.timing(turn, {
         toValue: 1,
@@ -40,7 +43,7 @@ export function Refreshing({
     run.start();
 
     return () => run.stop();
-  }, [reduced, turn]);
+  }, [active, reduced, turn]);
 
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
@@ -93,8 +96,51 @@ export function Refreshing({
   );
 }
 
+export interface TitleRefresh {
+  visible: boolean;
+  testID: string;
+}
+
+export function RefreshingTitle({
+  cap,
+  refresh,
+  rowStyle,
+  ...title
+}: ComponentProps<typeof Title> & {
+  cap: number | null;
+  refresh: TitleRefresh;
+  rowStyle?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.titleRow, rowStyle]}>
+      <View style={styles.title}>
+        <Title {...title} />
+      </View>
+      <View
+        style={[styles.status, !refresh.visible && styles.idle]}
+        accessibilityElementsHidden={!refresh.visible}
+        importantForAccessibility={refresh.visible ? 'auto' : 'no-hide-descendants'}
+      >
+        <TitleCap.Provider value={cap}>
+          <Refreshing testID={refresh.testID} wraps active={refresh.visible} />
+        </TitleCap.Provider>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, flexShrink: 0 },
   wraps: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm, flexShrink: 1 },
   markLine: { justifyContent: 'center' },
+  titleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: tokens.spaceMd,
+    rowGap: tokens.spaceXxs,
+  },
+  title: { flexGrow: 1, maxWidth: '100%' },
+  status: { maxWidth: '100%' },
+  idle: { opacity: 0 },
 });

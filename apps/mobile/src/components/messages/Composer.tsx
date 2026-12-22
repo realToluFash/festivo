@@ -3,7 +3,9 @@ import { INSERTABLE_TOKENS, MESSAGE_MAXIMUM, SUBJECT_MAXIMUM } from '@soirely/do
 import {
   type Ref,
   type RefObject,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -49,6 +51,33 @@ import { keptFollowUp } from './keptFollowUp.ts';
 import { LetThemKnowBy, ReachLines } from './LetThemKnowBy.tsx';
 
 const INK2 = tokens.colorInkSecondary;
+
+export const LandscapeComposer = createContext<{
+  beside: boolean;
+  onFieldFocus: () => void;
+  onComposerLayout: (height: number, underMessage: number | null) => void;
+} | null>(null);
+
+export function ComposerSend({
+  written,
+  busy,
+  sendRef,
+  onSend,
+}: {
+  written: Written;
+  busy: boolean;
+  sendRef: RefObject<ViewInstance | null>;
+  onSend: () => void;
+}) {
+  return (
+    <SendButton
+      ref={sendRef}
+      on={!busy && written.message.trim() !== ''}
+      onPress={onSend}
+      testID="messages.send"
+    />
+  );
+}
 
 export function SendButton({
   on,
@@ -243,6 +272,17 @@ export function NewComposer({
   const requestedMessageFocus = useRef(false);
   const [room, setRoom] = useState<number | null>(null);
   const [needs, setNeeds] = useState<number | null>(null);
+  const landscape = useContext(LandscapeComposer);
+  const fieldLayout = useRef({ height: 0, messageBottom: 0 });
+  const reportComposerLayout = useCallback(() => {
+    const { height, messageBottom } = fieldLayout.current;
+    if (height > 0) {
+      const underMessage =
+        height >= messageBottom && messageBottom > 0 ? height - messageBottom : null;
+      landscape?.onComposerLayout(height, underMessage);
+    }
+  }, [landscape]);
+  useLayoutEffect(reportComposerLayout, [reportComposerLayout]);
   // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
   const pageLineBeside = room == null || needs == null || needs <= room;
   const on = written.message.trim() !== '';
@@ -286,11 +326,20 @@ export function NewComposer({
   }, [bodyRef, messageKeysUp, recoverMessage]);
 
   return (
-    <View style={[styles.composer, focused != null && styles.composerOn, shrinks && styles.shrink]}>
+    <View
+      style={[styles.composer, focused != null && styles.composerOn, shrinks && styles.shrink]}
+      onLayout={(event) => {
+        fieldLayout.current.height = event.nativeEvent.layout.height;
+        reportComposerLayout();
+      }}
+    >
       <View style={styles.subjectRow}>
         <TextField
           ref={subjectRef}
-          onFocus={() => setFocused('subject')}
+          onFocus={() => {
+            setFocused('subject');
+            landscape?.onFieldFocus();
+          }}
           onBlur={() => setFocused((field) => (field === 'subject' ? null : field))}
           submitting={held}
           wrong={refused.subject != null}
@@ -316,6 +365,12 @@ export function NewComposer({
         onFocus={() => {
           requestedMessageFocus.current = false;
           setFocused('message');
+          landscape?.onFieldFocus();
+        }}
+        onLayout={(event) => {
+          const { y, height } = event.nativeEvent.layout;
+          fieldLayout.current.messageBottom = y + height;
+          reportComposerLayout();
         }}
         onBlur={() => setFocused((field) => (field === 'subject' ? field : null))}
         submitting={held}
@@ -385,7 +440,9 @@ export function NewComposer({
                   </Text>
                 )}
               </View>
-              <SendButton ref={sendRef} on={!busy && on} onPress={onSend} testID="messages.send" />
+              {landscape?.beside !== true && (
+                <ComposerSend written={written} busy={busy} sendRef={sendRef} onSend={onSend} />
+              )}
             </>
           ) : (
             <>

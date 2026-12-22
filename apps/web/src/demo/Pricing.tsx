@@ -136,7 +136,12 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
         </div>
       </main>
       <I18nextProvider i18n={local}>
-        <PageFooter language={lang} onChoose={(code) => setLang(pageLangOf(code))} shown={lang} />
+        <PageFooter
+          language={lang}
+          onChoose={(code) => setLang(pageLangOf(code))}
+          shown={lang}
+          refund
+        />
       </I18nextProvider>
       <div className="demo-way-in">
         <Link className="link-button" to="/demo">

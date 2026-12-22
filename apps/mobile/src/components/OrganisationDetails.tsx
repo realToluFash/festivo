@@ -453,6 +453,7 @@ export function DetailsScreen({
           />
         ) : (
           <PickerList
+            field={picking}
             choices={choices[picking]}
             search={pickers[picking].search}
             testID={pickers[picking].testID}

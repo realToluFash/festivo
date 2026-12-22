@@ -106,13 +106,13 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
     expect(page).toMatch(
       /step: \{ \.\.\.was\.step, going: WAITING \},\s*line: null,\s*cancelled: false,?\s*\}/,
     );
-    expect(page).toMatch(/line: t\('eventMessages\.lost'\),\s*cancelled: false,/);
+    expect(page).toMatch(/line: \{ words: t\('eventMessages\.lost'\) \},\s*cancelled: false,/);
   });
 
   it('drops it on every refusal that puts the box back, Check, Send and Later alike (#5438)', () => {
     expect(page).toContain("step: { kind: 'write' }, cancelled: false }));");
     expect(page).toMatch(/step: \{ kind: 'write' \},\s*refused: problem,\s*cancelled: false/);
-    expect(page).toMatch(/step: \{ kind: 'write' \},\s*line,\s*cancelled: false/);
+    expect(page).toMatch(/step: \{ kind: 'write' \},\s*line: \{ words \},\s*cancelled: false/);
   });
 
   it('stands Write a follow-up off under a message sent from here before it is read (pm, 6 Dec)', () => {

@@ -8,13 +8,17 @@ use App\Domain\User\RevokedSessions;
 use App\Integrations\Sentry\LineKind;
 use App\Integrations\Sentry\SendWindow;
 use App\Integrations\Sentry\SentryHandler;
+use App\Integrations\Sentry\SentryOwnerAlertSender;
+use App\Tests\Double\RecordingLogger;
 use App\Tests\Double\RecordingSentryTransport;
 use DateTimeImmutable;
 use Monolog\Level;
 use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Psl\Filesystem;
 use Psl\Json;
 use Psl\SecureRandom;
 use Psl\Str;
@@ -52,6 +56,72 @@ final class SentryHandlerTest extends TestCase
         self::assertEquals(Severity::fatal(), $event->getLevel());
         self::assertSame(['context' => ['waiting' => 12]], $event->getExtra());
         self::assertSame(['Notifications are behind: <n> waiting, the oldest due at <time>, over <n> minutes ago.'], $event->getFingerprint());
+    }
+
+    #[Test]
+    #[TestWith(['prod', 'production', 'https://api.paddle.com', true, true])]
+    #[TestWith(['prod', 'production', 'https://sandbox-api.paddle.com', false, false])]
+    #[TestWith(['prod', 'qa', 'https://api.paddle.com', false, false])]
+    #[TestWith(['prod', 'qa', 'https://sandbox-api.paddle.com', true, false])]
+    #[TestWith(['dev', 'qa', 'http://smocker:8080/paddle', true, false])]
+    #[TestWith(['test', 'production', 'https://api.paddle.com', false, false])]
+    public function theOwnerDestinationOnlyReceivesLiveProductionAlerts(string $appEnv, string $deployKind, string $paddleBase, bool $enabled, bool $sentToSentry): void
+    {
+        $capture = new RecordingLogger();
+        $sender = new SentryOwnerAlertSender($this->handler(), $capture, $appEnv, $deployKind, $paddleBase, $sentToSentry ? __FILE__ : $this->directory . '/pause');
+        $message = 'First paid subscription from a US organisation on 2027-01-30 (UTC). See sc-201497.';
+        $eventId = '00000000-0000-4000-8000-000000000001';
+
+        self::assertSame($enabled, $sender->enabled());
+        self::assertSame($enabled, $sender->send($message, $eventId));
+        self::assertCount($sentToSentry ? 1 : 0, $this->transport->sent);
+        self::assertCount($enabled && !$sentToSentry ? 1 : 0, $capture->records);
+
+        if ($sentToSentry) {
+            $event = $this->transport->sent[0];
+            self::assertSame($message, $event->getMessage());
+            self::assertSame('00000000000040008000000000000001', (string) $event->getId());
+            self::assertSame(['first-us-subscription-payment'], $event->getFingerprint());
+            self::assertSame([], $event->getExtra());
+            self::assertSame([], $event->getRequest());
+            self::assertNull($event->getUser());
+        }
+    }
+
+    #[Test]
+    public function qaCanPauseCaptureAndRetryWithTheSameMessage(): void
+    {
+        $pauseFile = Filesystem\create_temporary_file();
+        $capture = new RecordingLogger();
+        $sender = new SentryOwnerAlertSender($this->handler(), $capture, 'dev', 'qa', 'http://smocker:8080/paddle', $pauseFile);
+        $message = 'First paid subscription from a US organisation on 2027-01-30 (UTC). See sc-201497.';
+        $eventId = '00000000-0000-4000-8000-000000000001';
+
+        try {
+            self::assertTrue($sender->enabled());
+            self::assertFalse($sender->send($message, $eventId));
+            self::assertSame([], $capture->records);
+        } finally {
+            Filesystem\delete_file($pauseFile);
+        }
+
+        self::assertTrue($sender->send($message, $eventId));
+        self::assertCount(1, $capture->records);
+        self::assertSame([], $this->transport->sent);
+    }
+
+    #[Test]
+    public function anOwnerAlertReportsTransportFailureAndReusesTheEventIdOnRetry(): void
+    {
+        $handler = $this->handler();
+        $eventId = '00000000-0000-4000-8000-000000000001';
+        $this->transport->available = false;
+        self::assertFalse($handler->sendOwnerAlert('Owner alert', $eventId));
+
+        $this->transport->available = true;
+        self::assertTrue($handler->sendOwnerAlert('Owner alert', $eventId));
+        self::assertCount(2, $this->transport->sent);
+        self::assertSame((string) $this->transport->sent[0]->getId(), (string) $this->transport->sent[1]->getId());
     }
 
     #[Test]

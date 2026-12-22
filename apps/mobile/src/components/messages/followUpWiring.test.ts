@@ -103,9 +103,9 @@ describe('Write a follow-up in the app (sc-129290)', () => {
   });
 
   it('says a closed event’s 409 over the follow-up being written, in the API’s words', () => {
-    expect(page).toContain('const line = refusalWords(problem, t);');
+    expect(page).toContain('const words = refusalWords(problem, t);');
     expect(followFootWritten).toContain(
-      '{draft.line != null && <RefusedLine words={draft.line} />}',
+      '{draft.line != null && <DraftRefusalLine line={draft.line} />}',
     );
   });
 
@@ -166,7 +166,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toContain('const pinsComposer = !composerInList && !followToFolded;');
     expect(page).toMatch(/\{pinsComposer && \(\s*<View\s+style=\{\[styles\.phoneFoot,/u);
     expect(opened).toMatch(
-      /detail=\{\s*followCheck != null \|\| scrollsWithComposer\s*\? null\s*:/,
+      /detail=\{\s*followCheck != null \|\| scrollsWithComposer \|\| sendOnPage\s*\? null\s*:/,
     );
   });
 

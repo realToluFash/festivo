@@ -323,11 +323,12 @@ export function ShownLine({
 export function GuestsTitle({
   layout,
   title = W.guests,
-  plus,
+  plus: adds,
   onPlus,
   plusLabel = W.addGuest,
-  extra = null,
+  extra: exports = null,
   extraWidest = null,
+  held = null,
   refreshing = null,
 }: {
   layout: Layout;
@@ -338,11 +339,17 @@ export function GuestsTitle({
   extra?: ReactNode;
   /** Export again, drawn hidden and never pressed, measured at its widest (sc-71821). */
   extraWidest?: ReactNode;
+  /** Export and the + keep their room, neither pressed nor read out: Sunk shapes until the list arrives, unseen beside Assistant where there is none (sc-200735). */
+  held?: 'sunk' | 'unseen' | null;
   /** Refreshing… while it shows; `row` where main draws it on this row, a tablet's (sc-71821). */
   refreshing?: { node: ReactNode; row: boolean } | null;
 }) {
   const size = layout === 'landscape' ? 26 : 30;
   const titleStyle = { letterSpacing: size * -0.02 };
+  const pane = usePaneAssistant();
+  const holds = held !== 'unseen' || pane != null;
+  const plus = adds && holds;
+  const extra = holds ? exports : null;
   const label = usePrimaryLabel({
     title,
     size,
@@ -353,7 +360,6 @@ export function GuestsTitle({
   });
   const bell = useBellInPane();
   // With the assistant on, Assistant ends the row with the bell and counts in its fit; where the row cannot hold them all, it goes under with Export and the + (sc-3983, Decided 13 Dec).
-  const pane = usePaneAssistant();
   const [assistantWidth, setAssistantWidth] = useState(0);
   const ends = !bell
     ? 0
@@ -465,7 +471,12 @@ export function GuestsTitle({
     </View>
   );
   const assistant = pane != null && (
-    <View onLayout={widthOf(setAssistantWidth)}>{pane.assistant}</View>
+    <View
+      style={under && layout === 'landscape' && styles.atEnd}
+      onLayout={widthOf(setAssistantWidth)}
+    >
+      {pane.assistant}
+    </View>
   );
   const rowEnd =
     pane == null ? (
@@ -479,18 +490,28 @@ export function GuestsTitle({
   const actions = (
     <>
       {extra != null && (
-        <View style={under && styles.shrink} onLayout={widthOf(setExtraWidth)}>
-          {extra}
+        <View
+          {...(held != null && waiting)}
+          style={[under && styles.shrink, held === 'sunk' && styles.sunkAction]}
+          onLayout={widthOf(setExtraWidth)}
+        >
+          <View style={held != null && styles.unseen}>{extra}</View>
         </View>
       )}
       {plus && (
-        <View onLayout={widthOf(setPlusWidth)}>
-          <TopPrimary
-            label={plusLabel}
-            onPress={onPlus}
-            wide={label.wide && !under}
-            testID="guests.add"
-          />
+        <View
+          {...(held != null && waiting)}
+          style={held === 'sunk' && styles.sunkAction}
+          onLayout={widthOf(setPlusWidth)}
+        >
+          <View style={held != null && styles.unseen}>
+            <TopPrimary
+              label={plusLabel}
+              onPress={onPlus}
+              wide={label.wide && !under}
+              testID="guests.add"
+            />
+          </View>
         </View>
       )}
     </>
@@ -596,7 +617,16 @@ export function useLayoutKind(): Layout {
 
 export { DoneLine };
 
+const waiting = {
+  pointerEvents: 'none',
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
+
 const styles = StyleSheet.create({
+  sunkAction: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorNeutralFill },
+  unseen: { opacity: 0 },
+  atEnd: { marginLeft: 'auto' },
   grow: { flex: 1, minWidth: 0 },
   white: { color: tokens.colorInkOnDark },
   secondary: { color: tokens.colorInkSecondary },

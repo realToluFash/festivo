@@ -11,8 +11,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Back } from '../../components/SettingsParts.tsx';
-import { anchorsUnderBand } from '../../components/heldOffset.ts';
-import { useShell } from '../../components/settingsShell.ts';
+import { demoAnchorsUnderBand } from '../../components/heldOffset.ts';
+import { kindOf, useShell } from '../../components/settingsShell.ts';
+import { RefreshingTitle } from '../../components/Refreshing.tsx';
 import { PageToast, type PageToastProps } from '../../components/Summary.tsx';
 import { TitleCap } from '../../components/Text.tsx';
 import { Title, useTitleCap } from '../../components/Title.tsx';
@@ -32,6 +33,7 @@ import {
   useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
 import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
+import { useHeldRefresh } from './HeldRefresh.tsx';
 
 /** A section page in B, summary first: back and the bell on top, the title, then the card and the lists. Back draws no larger than the title (sc-67471). */
 export function SummaryPage({
@@ -43,6 +45,7 @@ export function SummaryPage({
   toast,
   band,
   anchorsBand = false,
+  showsRefreshing = false,
   children,
 }: {
   title?: string;
@@ -54,6 +57,7 @@ export function SummaryPage({
   /** The offline band, under the top and across the page, as the product's AppFrame places it. */
   band?: ReactNode;
   anchorsBand?: boolean;
+  showsRefreshing?: boolean;
   children: ReactNode;
 }) {
   const shell = useShell();
@@ -65,6 +69,8 @@ export function SummaryPage({
   const cap = title == null ? null : drawn.cap;
   const onDrawn = drawn.onDrawn;
   const reach = useReach();
+  const heldRefresh = useHeldRefresh();
+  const reloading = showsRefreshing ? (heldRefresh ?? reach?.reloading) : undefined;
   const reaching = reach != null;
   const fallback = useRef<ScrollViewInstance>(null);
   const scroll = scrollRef ?? fallback;
@@ -72,17 +78,19 @@ export function SummaryPage({
   const landscape = shell.layout === 'landscape';
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const banded = band != null || reach?.band != null;
-  const anchored = reaching && anchorsUnderBand(Platform.OS, shell.layout, anchorsBand);
+  const anchored = reaching && demoAnchorsUnderBand(Platform.OS, kindOf(shell.layout), anchorsBand);
   const fixedTop = phone && (anchored || banded);
   const hold = useBandHold(scroll, false, banded);
   const scrollInset = useOfflineScrollInset(anchored && banded);
-  const anchor = useOfflinePageAnchor(anchored ? scrollInset.inset : undefined, scroll);
-  const slot =
-    reaching && !anchored ? (
-      <BandSlot onLayout={hold.onBand}>{band ?? <ReachBand />}</BandSlot>
-    ) : (
-      band
-    );
+  const anchor = useOfflinePageAnchor(anchored ? scrollInset.inset : undefined, scroll, landscape);
+  const slot = anchored ? null : reaching ? (
+    <BandSlot onLayout={hold.onBand}>{band ?? <ReachBand />}</BandSlot>
+  ) : (
+    band
+  );
+  const bandOverlay = anchored && (
+    <OfflineBandOverlay {...scrollInset}>{band ?? <ReachBand />}</OfflineBandOverlay>
+  );
   const topControls = anchored ? anchor.topControls : reaching ? hold.topControls : null;
   const contentStyle = landscape
     ? styles.pane
@@ -100,9 +108,18 @@ export function SummaryPage({
   const content = landscape ? (
     <>
       {title != null && (
-        <PageTitle text={title} size={PANE_TITLE} look={paneTitle} onDrawn={onDrawn} />
+        <PageTitle
+          text={title}
+          size={PANE_TITLE}
+          look={paneTitle}
+          onDrawn={onDrawn}
+          cap={cap}
+          reloading={reloading}
+        />
       )}
-      <TitleCap.Provider value={cap}>{children}</TitleCap.Provider>
+      <TitleCap.Provider key="blocks" value={cap}>
+        <View style={styles.blocks}>{children}</View>
+      </TitleCap.Provider>
     </>
   ) : (
     <>
@@ -121,9 +138,16 @@ export function SummaryPage({
       {title == null ? (
         <View style={styles.untitled} />
       ) : (
-        <PageTitle text={title} size={PAGE_TITLE} look={pageTitle} onDrawn={onDrawn} />
+        <PageTitle
+          text={title}
+          size={PAGE_TITLE}
+          look={pageTitle}
+          onDrawn={onDrawn}
+          cap={cap}
+          reloading={reloading}
+        />
       )}
-      <TitleCap.Provider value={cap}>
+      <TitleCap.Provider key="blocks" value={cap}>
         <View style={styles.blocks}>{children}</View>
       </TitleCap.Provider>
     </>
@@ -134,7 +158,15 @@ export function SummaryPage({
       maintainVisibleContentPosition={anchored ? anchor.maintainVisibleContentPosition : undefined}
       onContentSizeChange={anchored ? anchor.onContentSizeChange : undefined}
       onScrollBeginDrag={anchored ? anchor.onScrollBeginDrag : undefined}
-      onLayout={reaching && !anchored ? hold.onViewport : undefined}
+      onLayout={
+        anchored
+          ? landscape
+            ? anchor.onViewport
+            : undefined
+          : reaching
+            ? hold.onViewport
+            : undefined
+      }
       onScroll={(event) => {
         if (anchored) anchor.onScroll(event);
         else hold.onScroll(event);
@@ -160,22 +192,32 @@ export function SummaryPage({
     </ScrollView>
   );
 
-  if (landscape)
+  if (!phone)
     return (
-      <Landscape column={column ?? shell.listColumn} band={slot}>
+      <Landscape
+        column={column ?? shell.listColumn}
+        band={slot}
+        bandOverlay={bandOverlay}
+        columnInset={scrollInset.inset}
+        uprightTop={landscape ? undefined : <PortraitTop />}
+      >
         {scroller}
-        {toast != null && <PageToast {...toast} bottom={tokens.spaceLg} />}
+        {toast != null && (
+          <PageToast
+            {...toast}
+            bottom={landscape ? tokens.spaceLg : Math.max(insets.bottom, tokens.spaceLg)}
+          />
+        )}
       </Landscape>
     );
 
   return (
     <View style={styles.page}>
-      {!phone && <PortraitTop />}
       {fixedTop && <View style={{ height: insets.top }} />}
       {anchored ? (
         <View style={styles.grow}>
           {scroller}
-          <OfflineBandOverlay {...scrollInset}>{band ?? <ReachBand />}</OfflineBandOverlay>
+          {bandOverlay}
         </View>
       ) : (
         <>
@@ -183,19 +225,10 @@ export function SummaryPage({
           {scroller}
         </>
       )}
-      {phone && (
-        <>
-          <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
-          {bar > 0 && <TabBarFade />}
-          <SettingsTabBar bottom={foot} />
-        </>
-      )}
-      {toast != null && (
-        <PageToast
-          {...toast}
-          bottom={phone ? foot + bar + tokens.spaceLg : Math.max(insets.bottom, tokens.spaceLg)}
-        />
-      )}
+      <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
+      {bar > 0 && <TabBarFade />}
+      <SettingsTabBar bottom={foot} />
+      {toast != null && <PageToast {...toast} bottom={foot + bar + tokens.spaceLg} />}
     </View>
   );
 }
@@ -205,12 +238,31 @@ function PageTitle({
   size,
   look,
   onDrawn,
+  cap,
+  reloading,
 }: {
   text: string;
   size: number;
   look: { letterSpacing: number };
   onDrawn: (size: number) => void;
+  cap: number | null;
+  reloading: boolean | undefined;
 }) {
+  if (reloading != null)
+    return (
+      <RefreshingTitle
+        size={size}
+        accessibilityRole="header"
+        style={look}
+        rowStyle={styles.title}
+        onDrawn={onDrawn}
+        cap={cap}
+        refresh={{ visible: reloading, testID: 'demo.settings.refreshing' }}
+      >
+        {text}
+      </RefreshingTitle>
+    );
+
   return (
     <Title size={size} accessibilityRole="header" style={[styles.title, look]} onDrawn={onDrawn}>
       {text}

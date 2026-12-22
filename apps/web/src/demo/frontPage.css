@@ -16,3 +16,48 @@
   line-height: 1.5;
   color: var(--colorInkSecondary);
 }
+
+/* The footer (sc-201508): how to reach Soirely at one end, the policies and Service status at the other. */
+.fp-footer {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceXs) var(--space3xl);
+}
+
+.fp-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--spaceSm);
+  margin: 0;
+}
+
+.fp-contact-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+.fp-address {
+  font: var(--typeBody);
+  color: var(--colorInkSecondary);
+  user-select: text;
+}
+
+.fp-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space3xl);
+}
+
+@media (width <= 40rem) {
+  .fp-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .fp-footer-links {
+    column-gap: var(--spaceXl);
+  }
+}

@@ -76,6 +76,18 @@ export function scrollTopAt({
   return Math.min(top, Math.max(content - height, 0));
 }
 
+export function subjectTopAt(
+  footAt: number,
+  footHeight: number,
+  composerHeight: number | null,
+): number {
+  return composerHeight == null ? footAt : Math.max(footAt, footAt + footHeight - composerHeight);
+}
+
+export function messageFootScrollTop(content: number, height: number, under: number): number {
+  return Math.max(0, content - under - height);
+}
+
 /** How far the whole page scrolls for a refusal beside To: To's row at the top of the room, or on until its line sits at the room's foot when the row is too tall to show both (ux, #153894 on sc-31556). `lineFoot` is from the row's top. */
 export function toHeadAt({
   top,

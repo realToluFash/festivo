@@ -9,6 +9,7 @@
 parameters:
     env(ENTERPRISE_OFFER_LAST_START): ''
     env(SIGNUP_SOURCE_NOTICE_PUBLISHED): '0'
+    env(DEPLOY_KIND): ''
     app.refresh_token_ttl: '%env(int:REFRESH_TOKEN_TTL)%'
 
 services:
@@ -140,6 +141,13 @@ services:
     App\Integrations\Sentry\SendWindow:
         arguments:
             $directory: '%kernel.project_dir%/var/sentry-sent'
+    App\Domain\Billing\Interfaces\OwnerAlertSenderInterface: '@App\Integrations\Sentry\SentryOwnerAlertSender'
+    App\Integrations\Sentry\SentryOwnerAlertSender:
+        arguments:
+            $deployKind: '%env(DEPLOY_KIND)%'
+            $paddleApiBase: '%env(PADDLE_API_BASE)%'
+            $billingAlertCaptureLogger: '@monolog.logger.billing_alert_capture'
+            $qaCapturePauseFile: '%kernel.project_dir%/var/pause-billing-alert-capture'
 
     # A provider account for each payer (TextPayer, sc-556), and no default: each sender names the one it texts from.
     # In development both reach the SMS mock, whose history shows each request under its account.

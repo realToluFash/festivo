@@ -383,17 +383,19 @@ export function EventFrame({
         : way === 'events'
           ? { label: frameWord('events'), onPress: backToEvents }
           : null;
-  // Keyed on Assistant's row, as the app's EventHeaderRow is, so the name refits the room it gains when Assistant moves under (sc-3983, qa3's #193606).
+  // ‹ is heard in the frame's language, as the bell is (sc-190507). Keyed on Assistant's row, as the app's EventHeaderRow is, so the name refits the room it gains when Assistant moves under (sc-3983, qa3's #193606).
   const backNode = (drawn: boolean) =>
     back == null && behind != null ? (
-      <NameOrBack
-        key={assistantUnder ? 'back-beside-bell' : 'back'}
-        place={behind.name}
-        plain={behind.short}
-        onPress={behind.onPress}
-        fullSize
-        {...(drawn ? { testID: 'event.behind.back' } : {})}
-      />
+      <I18nextProvider i18n={frameI18n}>
+        <NameOrBack
+          key={assistantUnder ? 'back-beside-bell' : 'back'}
+          place={behind.name}
+          plain={behind.short}
+          onPress={behind.onPress}
+          fullSize
+          {...(drawn ? { testID: 'event.behind.back' } : {})}
+        />
+      </I18nextProvider>
     ) : (
       back != null &&
       ('plain' in back && back.plain === true ? (
@@ -419,7 +421,11 @@ export function EventFrame({
       back: backWidth,
       assistant: assistantWidth,
     });
-  const bell = <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />;
+  const bell = (
+    <I18nextProvider i18n={frameI18n}>
+      <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+    </I18nextProvider>
+  );
   const top = (ends: ReactNode) => (
     <View
       style={[

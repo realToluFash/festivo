@@ -162,7 +162,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     expect(picker).toMatch(/pendingChoice\.choose\([\s\S]*?\bcommit,\s*\)/);
     expect(module()).toContain('imeAnimations.isEmpty() && !imeVisible()');
     expect(module()).toContain(
-      'if (keysAreHidden() || SystemClock.uptimeMillis() >= finishKeysHideAt) finishKeysHide()',
+      'if (readyToLeave(now) || now >= finishKeysHideAt) finishKeysHide()',
     );
     expect(module()).toContain(
       'finishKeysHideAt = keysHideDeadline(lastChoice.at, SystemClock.uptimeMillis())',
@@ -223,7 +223,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
     expect(module()).toMatch(/override fun onDetachedFromWindow\(\) \{[^}]*forgetTap\(\)/);
     expect(module()).toMatch(/if \(pressed\) forgetTap\(\)/);
-    expect(module()).toMatch(/MotionEvent\.ACTION_DOWN\) startPress\(\)/);
+    expect(module()).toMatch(/MotionEvent\.ACTION_DOWN\) \{\s*startPress\(\)/);
     expect(module()).toMatch(
       /private fun startPress\(\) \{\s*forgetTap\(\)\s*keysAsked = false\s*pickerKeysBackAt = NEVER/,
     );
@@ -255,9 +255,18 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /var asksOnKeys = false\s*set\(value\) \{\s*field = value\s*if \(!value\) finishPickerKeysBack\(\)\s*\}/,
     );
     expect(module()).toMatch(
-      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[\s\S]*?if \(heldBackDue\(at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)/,
+      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER\s*if \(shouldDeliverPickerBack\(at, lastChoice\.at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)\s*\}/,
     );
     expect(module()).toMatch(/Prop\("asksOnKeys"\)[^\n]*\n\s*Events\("onKeysBack"\)/);
+  });
+
+  it('only spends a held window Back on the picker if JS has yet to accept the choice', () => {
+    expect(module()).toMatch(
+      /fun hideKeysBeforeLeaving\(promise: Promise\) \{\s*lastChoice\.accept\(\)/,
+    );
+    expect(module()).toMatch(
+      /private fun choiceBackLate\(at: Long\) \{\s*if \(pickerKeysBackAt != at \|\| !asksOnKeys \|\| lastChoice\.accepted\) return\s*pickerKeysBackAt = NEVER\s*passBack\(\)/,
+    );
   });
 
   it("asks its keys callback first on the window's Back dispatcher", () => {
@@ -383,6 +392,46 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     expect(native).toMatch(/ACTION_CANCEL -> choiceTap\.drop\(\)\n/);
     expect(native).toMatch(/ACTION_UP -> \{\s*lastChoice\.forget\(\)\s*if \(!choiceTap\.up\(/);
     expect(native).toContain('if (!lastChoice.holdsBack(asksOnKeys, now)) return passBack()');
+  });
+
+  it('keeps the window and its focus until an edge swipe after a choice has given its Back (qa #200840)', () => {
+    const native = module();
+    expect(native).toContain(
+      'private fun readyToLeave(now: Long) = keysAreHidden() && !swipe.pending(now)',
+    );
+    expect(native).toMatch(
+      /if \(!leaving\) window\.clearFlags\(passThrough\)\s*else if \(!swipe\.pending\([^\n]*\)\) window\.addFlags\(passThrough\)/,
+    );
+    expect(native).toContain('if (back && event.action == KeyEvent.ACTION_UP) endSwipe()');
+    expect(native).toContain('AsyncFunction("untilSwipeEnds")');
+  });
+
+  it('releases the swipe hold on predictive Back completion or cancellation', () => {
+    const native = module();
+    expect(native).toMatch(
+      /private val passing =\s*object : OnBackPressedCallback\(false\) \{\s*override fun handleOnBackPressed\(\) \{\s*endSwipe\(\)\s*passBackAfterChoice\(\)\s*\}\s*override fun handleOnBackCancelled\(\) = endSwipe\(\)\s*\}/,
+    );
+    expect(native).toMatch(
+      /private val keysAway =\s*object : OnBackPressedCallback\(false\) \{\s*override fun handleOnBackPressed\(\) \{\s*endSwipe\(\)[\s\S]*?override fun handleOnBackCancelled\(\) = endSwipe\(\)\s*\}\s*private val keysWatch/,
+    );
+  });
+
+  it('hears a swipe after the picker closes in the same window (qa3 #201458)', () => {
+    const native = module();
+    const startsSwipe = native.slice(
+      native.indexOf('private fun startsSwipe('),
+      native.indexOf('private fun followSwipe('),
+    );
+    expect(startsSwipe).toContain(
+      'if (!swipeFollowsChoice(event.eventTime, lastChoice.at)) return false',
+    );
+    expect(startsSwipe).not.toMatch(/asksOnKeys|passes\(\)/);
+  });
+
+  it('keeps that swipe from React Native, which would ignore the next press (qa #200840)', () => {
+    expect(module()).toMatch(
+      /swiping = startsSwipe\(event\)\s*\}\s*if \(swiping\) \{\s*(?:\/\/[^\n]*\s*)?followSwipe\(event\)\s*return true\s*\}[\s\S]*hideKeysOnChoice\(event\)\s*return inner\.dispatchTouchEvent\(event\)/,
+    );
   });
 
   it('uses a TalkBack click as the picker press when no touch reaches the window (qa2 #197781)', () => {

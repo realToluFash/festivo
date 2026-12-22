@@ -501,7 +501,7 @@ function SecurityPage({ start }: { start: SecurityStart }) {
 
   return (
     <>
-      <SummaryPage title={t('security.title')} scrollRef={scroll}>
+      <SummaryPage title={t('security.title')} scrollRef={scroll} showsRefreshing>
         {factor === 'ready' ? (
           <SecurityCard
             says={cardSays(twoFactor, t)}

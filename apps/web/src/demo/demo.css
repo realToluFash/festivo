@@ -256,7 +256,7 @@
 
   .demo-page-links {
     flex-wrap: wrap;
-    column-gap: var(--spaceXl);
+    gap: 0 var(--spaceXl);
   }
 
   .demo-page-links .demo-link,

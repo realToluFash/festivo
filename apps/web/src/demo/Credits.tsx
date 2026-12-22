@@ -14,7 +14,10 @@ import {
   type Lang,
   type Line,
   PAGE_LINES,
+  RESTORED_ENTRIES,
+  REVERSED_ENTRIES,
   SAMPLE_ENTRIES,
+  carrying,
   creditsPageStateOf,
   langOf,
   ledgerLines,
@@ -66,11 +69,13 @@ export function CardLedger({
   lang,
   locale,
   dropped,
+  state,
 }: {
   lines: readonly Line[];
   lang: Lang;
   locale: string;
   dropped: string | null;
+  state: string;
 }) {
   const w = CREDITS_WORDS[lang];
   if (lines.length === 0) return null;
@@ -87,7 +92,7 @@ export function CardLedger({
       {lines.length > CARD_LINES && (
         <Link
           className="desk-text bl-all"
-          to={`${CREDITS_PATH}${lang === 'fr' ? '?lang=fr' : ''}`}
+          to={carrying(CREDITS_PATH, state, lang)}
           state={{ fromBilling: true }}
         >
           {w.all}
@@ -141,6 +146,8 @@ type Phase = 'loading' | 'failed' | 'loaded';
 function entriesFor(state: CreditsPageState) {
   if (state === 'empty') return [];
   if (state === 'few') return FEW_ENTRIES;
+  if (state === 'reversed') return REVERSED_ENTRIES;
+  if (state === 'restored') return RESTORED_ENTRIES;
 
   return SAMPLE_ENTRIES;
 }
@@ -193,7 +200,7 @@ function CreditsPage({ state, lang, tell }: { state: CreditsPageState; lang: Lan
 
   const back = () => {
     if (location.state?.fromBilling === true) void navigate(-1);
-    else void navigate(`${BILLING_PATH}${lang === 'fr' ? '?lang=fr' : ''}`);
+    else void navigate(carrying(BILLING_PATH, state, lang));
   };
 
   return (

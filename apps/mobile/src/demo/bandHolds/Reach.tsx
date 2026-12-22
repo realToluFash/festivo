@@ -43,6 +43,7 @@ interface ReachValue {
   answersNow: () => boolean;
   lost: () => void;
   refreshing: boolean;
+  reloading: boolean;
   refresh: () => void;
   /** Told when a Try again is answered, so the page can move focus to its title (sc-22586). */
   onAnswered: (then: (() => void) | null) => void;
@@ -81,6 +82,7 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
   const [reach, setReachNow] = useState<Reach>(session.start.reach);
   const [band, setBand] = useState<Band | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadsOut, setLoadsOut] = useState(session.carried ? 1 : 0);
   const now = useRef(reach);
   const answered = useRef<(() => void) | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -123,6 +125,7 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
   const reload = useCallback(
     (how: Reload, done: (cameIn: boolean) => void, reach: Reach = now.current) => {
       later(() => {
+        setLoadsOut((out) => out - 1);
         const cameIn = answers(now.current);
         // The band's time is always the last load Soirely answered (sc-188919, 20 Dec).
         if (cameIn) {
@@ -142,26 +145,35 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
     if (session.carried) reload('reopened', () => undefined, session.start.reach);
   }, [session, reload]);
 
+  const reloadNow = useCallback<typeof reload>(
+    (...load) => {
+      setLoadsOut((out) => out + 1);
+      reload(...load);
+    },
+    [reload],
+  );
+
   const value = useMemo<ReachValue>(
     () => ({
       band,
       answersNow: () => answers(now.current),
       lost,
       refreshing,
+      reloading: loadsOut > 0,
       refresh: () => {
         setRefreshing(true);
-        reload('pulled', () => setRefreshing(false));
+        reloadNow('pulled', () => setRefreshing(false));
       },
       onAnswered: (then) => {
         answered.current = then;
       },
       tryAgain: () =>
-        reload('pressed', (cameIn) => {
+        reloadNow('pressed', (cameIn) => {
           if (cameIn) answered.current?.();
         }),
       onBandBounds,
     }),
-    [band, lost, refreshing, reload, onBandBounds],
+    [band, lost, refreshing, loadsOut, reloadNow, onBandBounds],
   );
 
   const setDevice = (device: boolean) => {
@@ -169,7 +181,7 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
     setReach(next);
     // Airplane mode on, the page's watch hears the connection fall silent; off, the page loads again by itself.
     if (!device) lost();
-    else if (band != null) reload('itself', () => undefined, next);
+    else if (band != null) reloadNow('itself', () => undefined, next);
   };
 
   const setSoirely = (soirely: boolean) => {
@@ -177,7 +189,7 @@ function Reaching({ mode, children }: { mode: ReachMode; children: ReactNode }) 
     setReach(next);
     // On the journey through Today, Soirely and its live connection come back together, and the page loads again by itself.
     if (soirely && band != null && recoversByItself(session.start.board))
-      reload('itself', () => undefined, next);
+      reloadNow('itself', () => undefined, next);
   };
 
   return (
@@ -246,7 +258,29 @@ const DOCK_WORDS = {
   soirely: { on: 'Soirely answers', off: 'Soirely silent' },
 };
 
-/** The demo's dashed dock: the device's connection and whether Soirely answers, each a switch with its word, over the page's foot and right of its controls. */
+/** The demo's dashed dock, over the page's foot and right of its controls. */
+export function DemoDock({ testID, children }: { testID: string; children: ReactNode }) {
+  const { kind } = useLayout();
+  const insets = useSafeAreaInsets();
+  const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
+  const bottom =
+    kind === 'phone'
+      ? foot + PHONE_TAB_BAR + tokens.spaceMd
+      : Math.max(insets.bottom, tokens.spaceLg);
+
+  return (
+    <View style={[styles.dock, { bottom }]} pointerEvents="box-none" testID={testID}>
+      <View style={styles.box}>
+        <Text size={12} weight="semibold" style={styles.title}>
+          {DOCK_WORDS.title}
+        </Text>
+        {children}
+      </View>
+    </View>
+  );
+}
+
+/** The device's connection and whether Soirely answers, each a switch with its word. */
 function ReachDock({
   reach,
   guard,
@@ -258,43 +292,30 @@ function ReachDock({
   onDevice: (on: boolean) => void;
   onSoirely: (on: boolean) => void;
 }) {
-  const { kind } = useLayout();
-  const insets = useSafeAreaInsets();
-  const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
-  const bottom =
-    kind === 'phone'
-      ? foot + PHONE_TAB_BAR + tokens.spaceMd
-      : Math.max(insets.bottom, tokens.spaceLg);
-
   return (
-    <View style={[styles.dock, { bottom }]} pointerEvents="box-none" testID="demo.reach">
-      <View style={styles.box}>
-        <Text size={12} weight="semibold" style={styles.title}>
-          {DOCK_WORDS.title}
+    <DemoDock testID="demo.reach">
+      <DockSwitch
+        on={reach.device}
+        words={DOCK_WORDS.device}
+        onPress={() => onDevice(!reach.device)}
+        testID="demo.reach.device"
+      />
+      <DockSwitch
+        on={reach.soirely}
+        words={DOCK_WORDS.soirely}
+        onPress={() => onSoirely(!reach.soirely)}
+        testID="demo.reach.soirely"
+      />
+      {guard != null && (
+        <Text size={12} weight="semibold" style={styles.title} testID="demo.reach.guarded">
+          {guard}
         </Text>
-        <DockSwitch
-          on={reach.device}
-          words={DOCK_WORDS.device}
-          onPress={() => onDevice(!reach.device)}
-          testID="demo.reach.device"
-        />
-        <DockSwitch
-          on={reach.soirely}
-          words={DOCK_WORDS.soirely}
-          onPress={() => onSoirely(!reach.soirely)}
-          testID="demo.reach.soirely"
-        />
-        {guard != null && (
-          <Text size={12} weight="semibold" style={styles.title} testID="demo.reach.guarded">
-            {guard}
-          </Text>
-        )}
-      </View>
-    </View>
+      )}
+    </DemoDock>
   );
 }
 
-function DockSwitch({
+export function DockSwitch({
   on,
   words,
   onPress,

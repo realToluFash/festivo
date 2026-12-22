@@ -2,6 +2,7 @@ import type { ExpoConfig } from 'expo/config';
 
 import { withAuthenticatorQueried } from './plugins/withAuthenticatorQueried.ts';
 import { withFontScaleKept } from './plugins/withFontScaleKept.ts';
+import { withPredictiveBackOnAndroid17 } from './plugins/withPredictiveBackOnAndroid17.ts';
 import { withScheme } from './src/theme/tokens.ts';
 
 // icon.png and splash-icon.png are drawn on the base, so the native shell keeps it under every scheme.
@@ -193,4 +194,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default withAuthenticatorQueried(withFontScaleKept(config));
+export default withPredictiveBackOnAndroid17(withAuthenticatorQueried(withFontScaleKept(config)));

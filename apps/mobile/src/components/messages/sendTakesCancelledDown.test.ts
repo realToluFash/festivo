@@ -27,7 +27,7 @@ describe('on a phone, Send takes a Cancel’s banner down (sc-170623)', () => {
       "step: { kind: 'checking' }",
     ])
       expect(check.indexOf(refusal)).toBeGreaterThan(at);
-    expect(page.match(/onSend=\{check\}/g)).toHaveLength(2);
+    expect(page.match(/onSend=\{check\}/g)).toHaveLength(3);
   });
 
   it('leaves it up while Send is off on a blank body', () => {

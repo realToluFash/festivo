@@ -47,25 +47,28 @@ class BackBeforeKeysTest {
   }
 
   @Test
-  fun `delivers a held Back before the release window ends`() {
-    assertTrue(heldBackDue(at = tap, now = tap + LATE - 1))
+  fun `delivers a held Back after a choice even once the window has passed`() {
+    val backAt = tap + 300
+    assertTrue(shouldDeliverPickerBack(backAt, choseAt = tap, now = backAt + LATE + 1))
   }
 
   @Test
-  fun `drops a held Back at the end of the release window`() {
-    assertFalse(heldBackDue(at = tap, now = tap + LATE))
+  fun `expires a held Back at the end of the window when no choice was made`() {
+    val backAt = tap + 300
+    assertTrue(shouldDeliverPickerBack(backAt, choseAt = NEVER, now = backAt + LATE - 1))
+    assertFalse(shouldDeliverPickerBack(backAt, choseAt = NEVER, now = backAt + LATE))
+    assertFalse(shouldDeliverPickerBack(backAt, choseAt = NEVER, now = backAt + LATE + 1))
   }
 
   @Test
-  fun `delivers nothing when no Back was held`() {
-    assertFalse(heldBackDue(at = NEVER, now = tap))
+  fun `a choice alone does not deliver Back`() {
+    assertFalse(shouldDeliverPickerBack(NEVER, choseAt = tap, now = tap + 300))
   }
 
   @Test
-  fun `leaves time to commit before Back expires even when JS starts the hide late`() {
+  fun `bounds the hide from the native choice even when JS starts it late`() {
     val deadline = keysHideDeadline(choseAt = tap, now = tap + 347)
     assertEquals(tap + LATE - SETTLE, deadline)
-    assertTrue(heldBackDue(at = tap + 1, now = deadline + SETTLE))
   }
 
   @Test
@@ -109,5 +112,16 @@ class BackBeforeKeysTest {
     choice.chose(tap)
     choice.forget()
     assertFalse(choice.holdsBack(asks = true, now = tap + 200))
+  }
+
+  @Test
+  fun `a new choice starts without the previous choice's acceptance`() {
+    val choice = LastChoice()
+    choice.chose(tap)
+    assertFalse(choice.accepted)
+    choice.accept()
+    assertTrue(choice.accepted)
+    choice.chose(tap + 200)
+    assertFalse(choice.accepted)
   }
 }

@@ -176,13 +176,25 @@ down or its month is used up, the journal has every line.
   On a paid plan its pay-as-you-go budget is USD 0. Seer and every other paid add-on stay
   off. Its one user is the owner's alert address (sc-86645).
 
-**How each kind alerts.** The first email comes within 5 minutes of the first line. While
-lines of that kind keep coming, it repeats at most once an hour, or once a day for the two
-kinds marked so below, which last until a person pays or raises a limit. A kind that has
-had no email for its interval emails again within 5 minutes of its next line. Ops sets
-this as two issue alert rules, each emailing the organisation's user: _daily_, for issues
-whose message is one of the two daily lines, with the action interval at one day; _hourly_,
-for every other issue, at one hour. Both fire on any event of the issue.
+**How each kind alerts.** For the daily and hourly rules, the first email comes within
+5 minutes of the first line. While lines of that kind keep coming, it repeats at most
+once per action interval. After that interval, the next line emails within 5 minutes.
+Ops sets three issue alert rules, each emailing the owner.
+
+- **Daily** fires on any event for the two daily lines below, with an action interval of one day.
+- **Hourly** fires on any event for the remaining lines, with an action interval of one hour.
+  Exclude the daily lines and add a **message does not start with** filter for
+  `First paid subscription from a US organisation on`.
+- **First paid US subscription** uses the **A new issue is created** trigger, the
+  production `API_HOST` as its environment, and a **message starts with** filter for
+  `First paid subscription from a US organisation on`. Set the action to email the owner.
+  Events with the `first-us-subscription-payment` fingerprint share one issue, including retries.
+
+Before enabling production payments (sc-127564), inspect the saved rule settings and
+verify email delivery with a different message and fingerprint. Keep the first paid US
+subscription event out of the production project during testing. A test event with its
+fixed fingerprint would create the issue early, so the real payment could join that issue
+without triggering an email.
 
 | Story     | The line's message                                                                                                                                                                                                                                                                                                                                             | Alert                         |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
@@ -196,6 +208,7 @@ for every other issue, at one hour. Both fire on any event of the issue.
 | sc-80876  | `Anthropic refused an assistant request: the organisation's monthly usage cap for its tier is reached.`                                                                                                                                                                                                                                                        | within 5 minutes, then hourly |
 | sc-150600 | `People in Nigeria on guest lists are at <count>; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).`, from `app:people-in-nigeria:count` every Monday at 08:00 UTC, at 150 or more distinct `+234` guest mobiles                                                                                                                              | within 5 minutes, then hourly |
 | sc-158866 | `Soirely has <organisations> organisations and <contracts> contracts in <country code>; [legal] reads its law before more are sold there (sc-127912).`, from `app:organisations-by-country:count` every Monday at 08:00 UTC, for a billing country outside `services/api/config/legal/countries-read.yaml` with 5 or more organisations or 1 or more contracts | within 5 minutes, then hourly |
+| sc-201645 | `First paid subscription from a US organisation on <YYYY-MM-DD> (UTC). See sc-201497.`                                                                                                                                                                                                                                                                         | Once on issue creation        |
 | —         | every other `critical` line, such as `Billing reconciliation: …` and `An organisation's storage is above twice its included amount: …`                                                                                                                                                                                                                         | within 5 minutes, then hourly |
 
 ### How long a log line is kept
