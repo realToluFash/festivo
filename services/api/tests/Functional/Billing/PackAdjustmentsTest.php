@@ -154,41 +154,39 @@ final class PackAdjustmentsTest extends ApiTestCase
         self::assertSame([['bought', 1000], ['refunded', -250], ['reversed', -750], ['restored', 500]], $this->ledger());
     }
 
-    /** @param list<array{0: string, 1: int}> $lines */
     #[Test]
-    #[TestWith([5000, 'partial', null, [['refunded', -250], ['reversed', -250]], true])]
-    #[TestWith([5000, 'full', null, [['refunded', -250], ['reversed', -250]], true])]
-    #[TestWith([5000, 'partial', 7500, [['refunded', -250], ['reversed', -500]], false])]
-    #[TestWith([5000, 'full', 7500, [['refunded', -250], ['reversed', -500]], false])]
-    #[TestWith([7500, 'full', 10000, [['refunded', -250], ['reversed', -750]], false])]
-    #[TestWith([2500, 'full', 2500, [['refunded', -250]], false])]
-    public function aRefundAndAReversalAddUpOnlyAsFarAsPaddlesTotalForThePaymentConfirms(int $reversed, string $type, ?int $returned, array $lines, bool $unclear): void
+    #[TestWith([5000, 'partial', null, 500])]
+    #[TestWith([5000, 'full', null, 500])]
+    #[TestWith([5000, 'partial', 7500, 500])]
+    #[TestWith([5000, 'full', 7500, 500])]
+    #[TestWith([7500, 'partial', 10000, 750])]
+    #[TestWith([7500, 'full', 10000, 750])]
+    public function aRefundAndAReversalThatMayOverlapCountTheLargerWhateverPaddlesTotalForThePaymentImplies(int $reversed, string $type, ?int $returned, int $taken): void
     {
         $this->bought('txn_1');
-        $this->adjust('adj_1', 'refund', 2500);
+        $this->adjust('adj_1', 'refund', 2500, lines: ['txnitm_1']);
         $this->returned = $returned;
-        $this->adjust('adj_2', 'chargeback', $reversed, type: $type);
-        $this->adjust('adj_2', 'chargeback', $reversed, type: $type);
+        $this->adjust('adj_2', 'chargeback', $reversed, type: $type, lines: ['txnitm_1']);
+        $this->adjust('adj_2', 'chargeback', $reversed, type: $type, lines: ['txnitm_1']);
+        $this->adjust('adj_1', 'refund', 2500, lines: ['txnitm_1']);
 
-        self::assertSame([['bought', 1000], ...$lines], $this->ledger());
-        self::assertSame($unclear, $this->overlapUnclear());
+        self::assertSame([['bought', 1000], ['refunded', -250], ['reversed', 250 - $taken]], $this->ledger());
+        self::assertTrue($this->overlapUnclear());
 
-        $this->returned = 2500;
-        $this->adjust('adj_3', 'chargeback_reverse', -$reversed, type: $type);
+        $this->adjust('adj_3', 'chargeback_reverse', -$reversed, type: $type, lines: ['txnitm_1']);
 
         self::assertSame(750, $this->balance(), 'the refund still stands');
         self::assertFalse($this->overlapUnclear());
     }
 
     #[Test]
-    public function aWarningUndoneBesideAChargebackConfirmedSeparateFromARefundReturnsOnlyTheRest(): void
+    public function aWarningUndoneBesideAChargebackOfAnotherLineThanTheRefundReturnsOnlyTheRest(): void
     {
         $this->bought('txn_1');
-        $this->adjust('adj_1', 'refund', 2500);
-        $this->adjust('adj_2', 'chargeback_warning', 10000);
-        $this->adjust('adj_3', 'chargeback', 5000);
-        $this->returned = 7500;
-        $this->adjust('adj_4', 'chargeback_warning_reverse', -10000);
+        $this->adjust('adj_1', 'refund', 2500, lines: ['txnitm_1']);
+        $this->adjust('adj_2', 'chargeback_warning', 10000, lines: ['txnitm_1', 'txnitm_2']);
+        $this->adjust('adj_3', 'chargeback', 5000, lines: ['txnitm_2']);
+        $this->adjust('adj_2', 'chargeback_warning', 10000, 'reversed', lines: ['txnitm_1', 'txnitm_2']);
 
         self::assertSame([['bought', 1000], ['refunded', -250], ['reversed', -750], ['restored', 250]], $this->ledger());
     }
@@ -196,22 +194,22 @@ final class PackAdjustmentsTest extends ApiTestCase
     #[Test]
     #[TestWith(['refund', 2500, 'chargeback', 5000, 'adj_1'])]
     #[TestWith(['refund', 2500, 'chargeback', 5000, 'adj_2'])]
+    #[TestWith(['chargeback', 5000, 'refund', 2500, 'adj_1'])]
     #[TestWith(['chargeback', 5000, 'refund', 2500, 'adj_2'])]
-    public function coverageConfirmedLaterTakesTheRestOnceAndItsReinstatementReturnsIt(string $first, int $one, string $second, int $two, string $again): void
+    public function aLaterDeliveryThatNamesSeparateLinesTakesTheRestOnceAndItsReinstatementReturnsIt(string $first, int $one, string $second, int $two, string $late): void
     {
         $this->bought('txn_1');
-        $this->adjust('adj_1', $first, $one);
-        $this->adjust('adj_2', $second, $two);
+        $this->adjust('adj_1', $first, $one, lines: 'adj_1' === $late ? [] : ['txnitm_1']);
+        $this->adjust('adj_2', $second, $two, lines: 'adj_2' === $late ? [] : ['txnitm_2']);
         self::assertSame([500, true], [$this->balance(), $this->overlapUnclear()]);
 
-        $this->returned = 7500;
-        $repeat = 'adj_1' === $again ? [$first, $one] : [$second, $two];
-        $this->adjust($again, ...$repeat);
-        $this->adjust($again, ...$repeat);
+        [$action, $total, $line] = 'adj_1' === $late ? [$first, $one, 'txnitm_1'] : [$second, $two, 'txnitm_2'];
+        $this->adjust($late, $action, $total, lines: [$line]);
+        $this->adjust($late, $action, $total, lines: [$line]);
+        $this->adjust($late, $action, $total);
         self::assertSame([250, false], [$this->balance(), $this->overlapUnclear()]);
         self::assertSame(['reversed', -250], Iter\last($this->ledger()));
 
-        $this->returned = 2500;
         $this->adjust('adj_3', 'chargeback_reverse', -5000);
         self::assertSame(750, $this->balance());
     }
@@ -385,7 +383,8 @@ final class PackAdjustmentsTest extends ApiTestCase
         $this->deliver('transaction.paid', self::transaction($transactionId));
     }
 
-    private function adjust(string $id, string $action, int $total, string $status = 'approved', string $transaction = 'txn_1', string $currency = 'GBP', string $type = 'partial'): void
+    /** @param list<string> $lines the transaction lines it adjusts */
+    private function adjust(string $id, string $action, int $total, string $status = 'approved', string $transaction = 'txn_1', string $currency = 'GBP', string $type = 'partial', array $lines = []): void
     {
         $this->deliver('adjustment.updated', [
             'id' => $id,
@@ -394,6 +393,7 @@ final class PackAdjustmentsTest extends ApiTestCase
             'type' => $type,
             'transaction_id' => $transaction,
             'currency_code' => $currency,
+            'items' => Vec\map($lines, static fn (string $line): array => ['id' => 'adjitm_1', 'item_id' => $line, 'type' => 'partial']),
             'totals' => ['subtotal' => (string) ($total - Math\div($total, 5)), 'tax' => (string) Math\div($total, 5), 'total' => (string) $total, 'currency_code' => $currency],
         ]);
     }

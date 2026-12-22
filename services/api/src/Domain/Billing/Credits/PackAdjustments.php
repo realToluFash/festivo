@@ -55,8 +55,12 @@ final readonly class PackAdjustments
             $adjustment->setAppliedAt(null);
         }
 
+        // A delivery that leaves them out takes back nothing an earlier one said.
+        if ([] !== $heard->getLineRefs()) {
+            $adjustment->setLineRefs($heard->getLineRefs());
+        }
+
         $this->entityManager->flush();
-        $this->returned($heard);
         $purchase = $this->entityManager->find(CreditPackPurchase::class, $adjustment->getTransactionRef());
 
         if (null === $purchase) {
@@ -68,17 +72,6 @@ final readonly class PackAdjustments
         }
 
         $this->settle($purchase);
-    }
-
-    /** What the provider now says the payment has returned, on every adjustment of it. */
-    private function returned(CreditPackAdjustment $heard): void
-    {
-        foreach ($this->creditPackAdjustmentRepository->findOn($heard->getTransactionRef()) as $one) {
-            $one->setReturnedTotal($heard->getReturnedTotal());
-            $one->setReturnedTax($heard->getReturnedTax());
-        }
-
-        $this->entityManager->flush();
     }
 
     /** Every adjustment of a paid pack not worked out yet, under {@see lock()}. Reinstatements first, so a reversal delivered after its own reinstatement takes nothing. */
@@ -106,7 +99,7 @@ final readonly class PackAdjustments
         $more = $coverage->credits - $purchase->getCreditsCovered();
         $reversal = Iter\last(Vec\filter($all, static fn (CreditPackAdjustment $one): bool => $one->getAction()->isReversal() && !$one->isReversed()));
 
-        // More confirmed of adjustments already worked out. It goes on the reversal, whose credits a reinstatement gives back.
+        // A later delivery showed that adjustments already worked out cover more. It goes on the reversal, whose credits a reinstatement gives back.
         if ($more > 0 && null !== $reversal) {
             $purchase->setCreditsCovered($coverage->credits);
             $this->takeBack($purchase, $reversal, $more);

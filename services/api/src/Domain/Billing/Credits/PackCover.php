@@ -59,14 +59,30 @@ final readonly class PackCover
 
         $overlapping = Math\minva($price, Math\maxva($refunded, $reversed));
         $separate = Math\minva($price, $refunded + $reversed);
-        // No adjustment says whether it returns money another already did. Only the payment's own total after them all can, when it lies between the two.
-        $returned = $first->getReturnedTotal();
-        $returned = $beforeTax && null !== $returned ? $returned - ($first->getReturnedTax() ?? 0) : $returned;
-        $confirmed = null !== $returned && $returned >= $overlapping && $returned <= $separate;
+        $apart = self::areApart($comparable);
 
         return new PackCoverage(
-            Math\div($credits * ($confirmed ? $returned : $overlapping), $price),
-            !$confirmed && $overlapping !== $separate,
+            Math\div($credits * ($apart ? $separate : $overlapping), $price),
+            !$apart && $overlapping !== $separate,
         );
+    }
+
+    /**
+     * Whether the refunds and the reversals return different lines of the payment, the only record the provider keeps of which part each covers. Its total after them all can count the same money twice.
+     *
+     * @param list<CreditPackAdjustment> $adjustments
+     */
+    private static function areApart(array $adjustments): bool
+    {
+        $refunds = Vec\filter($adjustments, static fn (CreditPackAdjustment $one): bool => CreditPackAdjustmentAction::Refund === $one->getAction());
+        $reversals = Vec\filter($adjustments, static fn (CreditPackAdjustment $one): bool => $one->getAction()->isReversal() && !$one->isReversed());
+
+        if (Iter\any([...$refunds, ...$reversals], static fn (CreditPackAdjustment $one): bool => [] === $one->getLineRefs())) {
+            return false;
+        }
+
+        $refunded = Vec\flat_map($refunds, static fn (CreditPackAdjustment $one): array => $one->getLineRefs());
+
+        return !Iter\any($reversals, static fn (CreditPackAdjustment $one): bool => Iter\any($one->getLineRefs(), static fn (string $line): bool => Iter\contains($refunded, $line)));
     }
 }

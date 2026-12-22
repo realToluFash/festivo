@@ -370,12 +370,13 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   returns the money for both), and the reinstatement of either. The transaction is read for the
   price paid; both totals include tax. Pending and declined ones, and a plan's, leave no row.
 - **What they cover** (`PackCover`) is worked out again over all of them each time: the share of the
-  price returned, of the pack's credits, rounded down once and never more than the pack. No
-  adjustment says whether it returns money another already did, so a refund and a reversal add up
-  only as far as the transaction's `details.adjusted_totals` confirms, read again with each
-  adjustment. When it is missing, or is not between the larger of the two and their sum, the larger
-  counts and `credit_pack_purchases.overlap_unclear` marks the pack for reconciliation. A later
-  delivery that confirms more takes the rest. An adjustment's `type` counts for nothing: Paddle's
+  price returned, of the pack's credits, rounded down once and never more than the pack. A refund
+  and a reversal can return the same money, so they add up only when Paddle's record puts them on
+  different lines of the payment (`items.item_id`, kept as `line_refs`). Otherwise the larger counts
+  and `credit_pack_purchases.overlap_unclear` marks the pack for reconciliation. A pack is sold as one
+  line, so today that is every pack with both, unless one of them returns it all. The transaction's
+  `details.adjusted_totals` proves nothing: it can count the same money twice. A later delivery that
+  names separate lines takes the rest, once. An adjustment's `type` counts for nothing: Paddle's
   `full` can mean what was left. Paddle undoes a reversal twice, by the original's status and by a
   new adjustment that names no original, so the larger of the two counts.
 - **What is unspent of a pack** (`PackReplay`) is read off the account's ledger from its first

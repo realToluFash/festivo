@@ -57,11 +57,13 @@ class CreditPackAdjustment
         private int $paidTax,
         #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
         private DateTimeImmutable $occurredAt,
-        /** What the provider last said the whole payment has returned, over all its adjustments: the same on every row of a transaction. Null when it did not say. */
-        #[ORM\Column(type: Types::INTEGER, nullable: true)]
-        private ?int $returnedTotal = null,
-        #[ORM\Column(type: Types::INTEGER, nullable: true)]
-        private ?int $returnedTax = null,
+        /**
+         * The lines of the payment it returns, as the provider names them. Empty when it did not say.
+         *
+         * @var list<string>
+         */
+        #[ORM\Column(type: Types::JSON)]
+        private array $lineRefs = [],
     ) {
     }
 
@@ -115,24 +117,16 @@ class CreditPackAdjustment
         return $this->occurredAt;
     }
 
-    public function getReturnedTotal(): ?int
+    /** @return list<string> */
+    public function getLineRefs(): array
     {
-        return $this->returnedTotal;
+        return $this->lineRefs;
     }
 
-    public function setReturnedTotal(?int $returnedTotal): void
+    /** @param list<string> $lineRefs */
+    public function setLineRefs(array $lineRefs): void
     {
-        $this->returnedTotal = $returnedTotal;
-    }
-
-    public function getReturnedTax(): ?int
-    {
-        return $this->returnedTax;
-    }
-
-    public function setReturnedTax(?int $returnedTax): void
-    {
-        $this->returnedTax = $returnedTax;
+        $this->lineRefs = $lineRefs;
     }
 
     public function isComparable(): bool

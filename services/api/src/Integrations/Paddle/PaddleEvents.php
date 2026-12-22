@@ -33,6 +33,7 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Uid\Uuid;
@@ -288,7 +289,6 @@ final readonly class PaddleEvents
 
         if (CreditPackAdjustmentAction::Refund !== $action) {
             if (true === $settled || 'reversed' === $adjustment['status']) {
-                $this->packAdjustments->lock($adjustment['transaction_id']);
                 $this->packAdjustment($action, $occurredAt, $data, ($this->paddleApi)()->transaction($adjustment['transaction_id']));
             }
 
@@ -308,8 +308,6 @@ final readonly class PaddleEvents
             return;
         }
 
-        // Before the read, so the last one heard is the last one read.
-        $this->packAdjustments->lock($adjustment['transaction_id']);
         $transaction = ($this->paddleApi)()->transaction($adjustment['transaction_id']);
 
         if (null === self::contractOf($transaction)) {
@@ -321,7 +319,7 @@ final readonly class PaddleEvents
         $this->packAdjustment($action, $occurredAt, $data, $transaction);
     }
 
-    /** Totals with tax on both sides, in the transaction's currency (Adjustments, `totals.total`; Transactions, `details.totals.total`, and `details.adjusted_totals` for what is left after every adjustment). Paddle's own reversals can carry negative ones. */
+    /** Totals with tax on both sides, in the transaction's currency (Adjustments, `totals.total`; Transactions, `details.totals.total`), and the transaction lines it adjusts (`items.item_id`). Paddle's own reversals can carry negative ones. */
     private function packAdjustment(CreditPackAdjustmentAction $action, DateTimeImmutable $occurredAt, mixed $data, mixed $transaction): void
     {
         $credits = Type\shape([
@@ -334,11 +332,9 @@ final readonly class PaddleEvents
         }
 
         $totals = Type\shape(['total' => Type\int(), 'tax' => Type\int()], true);
-        $adjustment = Type\shape(['id' => Type\non_empty_string(), 'status' => Type\string(), 'currency_code' => Type\string(), 'totals' => $totals], true)->coerce($data);
-        $paid = Type\shape(['currency_code' => Type\string(), 'details' => Type\shape(['totals' => $totals, 'adjusted_totals' => Type\optional(Type\nullable(Type\shape(['total' => Type\optional(Type\int()), 'tax' => Type\optional(Type\int())], true)))], true)], true)->coerce($transaction);
-        $left = $paid['details']['adjusted_totals']['total'] ?? null;
-        $leftTax = $paid['details']['adjusted_totals']['tax'] ?? null;
-        $says = null !== $left && null !== $leftTax;
+        $adjustment = Type\shape(['id' => Type\non_empty_string(), 'status' => Type\string(), 'currency_code' => Type\string(), 'totals' => $totals, 'items' => Type\optional(Type\nullable(Type\vec(Type\shape(['item_id' => Type\optional(Type\nullable(Type\string()))], true))))], true)->coerce($data);
+        $paid = Type\shape(['currency_code' => Type\string(), 'details' => Type\shape(['totals' => $totals], true)], true)->coerce($transaction);
+        $lines = Vec\map($adjustment['items'] ?? [], static fn (array $item): string => $item['item_id'] ?? '');
 
         $this->packAdjustments->hear(new CreditPackAdjustment(
             $adjustment['id'],
@@ -352,8 +348,7 @@ final readonly class PaddleEvents
             $paid['details']['totals']['total'],
             $paid['details']['totals']['tax'],
             $occurredAt->setTimezone(new DateTimeZone('UTC')),
-            $says ? $paid['details']['totals']['total'] - $left : null,
-            $says ? $paid['details']['totals']['tax'] - $leftTax : null,
+            Iter\contains($lines, '') ? [] : $lines,
         ));
     }
 
