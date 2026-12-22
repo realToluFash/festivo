@@ -13,6 +13,7 @@ export const EscapeAsBackView: ComponentType<
     backBeneath?: boolean;
     leaving?: boolean;
     asksOnKeys?: boolean;
+    deferBackUntilDecorDetach?: boolean | undefined;
     onKeysBack?: (() => void) | undefined;
     ref?: Ref<EscapeAsBackHandle> | undefined;
   }

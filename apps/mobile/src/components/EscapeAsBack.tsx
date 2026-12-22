@@ -14,12 +14,14 @@ export type KeysBackAsk = {
 export function EscapeAsBack({
   backBeneath = false,
   leaving = false,
+  deferBackUntilDecorDetach,
   keysBack,
   viewRef,
   children,
 }: {
   backBeneath?: boolean;
   leaving?: boolean;
+  deferBackUntilDecorDetach?: boolean | undefined;
   keysBack?: KeysBackAsk | undefined;
   viewRef?: Ref<EscapeAsBackHandle>;
   /** Given with `keysBack`: the keys take Back ahead of the window, and only a view round their field hears it first (qa2 #194827). */
@@ -34,6 +36,7 @@ export function EscapeAsBack({
         collapsable={false}
         backBeneath={backBeneath}
         leaving={leaving}
+        deferBackUntilDecorDetach={deferBackUntilDecorDetach}
         asksOnKeys={keysBack?.asks ?? false}
         onKeysBack={keysBack?.onBack}
         ref={viewRef}

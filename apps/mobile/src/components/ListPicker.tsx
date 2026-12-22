@@ -94,12 +94,15 @@ export function ListPicker({
   const [pendingChoice] = useState(createPickerChoice);
   const pickerShown = useModalOpen(open);
   const reduced = useReducedMotion();
-  const earlyCountryClose =
-    process.env.EXPO_PUBLIC_COUNTRY_EARLY_CLOSE === '1' &&
+  const api36EnquiryCountry =
     Platform.OS === 'android' &&
     Platform.Version === 36 &&
     testID === 'enquiry.form.phone.country' &&
     onBackAfterPicker != null;
+  const earlyCountryClose =
+    api36EnquiryCountry && process.env.EXPO_PUBLIC_COUNTRY_EARLY_CLOSE === '1';
+  const deferBackUntilDecorDetach =
+    api36EnquiryCountry && process.env.EXPO_PUBLIC_COUNTRY_BACK_AFTER_DETACH === '1';
   const { windowUp, rise, risen } = usePickerRise(
     pickerShown,
     reduced,
@@ -273,6 +276,7 @@ export function ListPicker({
           backBeneath
           keysBack={onBackAfterPicker == null ? undefined : back}
           leaving={!open && !readerOn}
+          deferBackUntilDecorDetach={deferBackUntilDecorDetach}
           viewRef={windowRef}
         >
           {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}

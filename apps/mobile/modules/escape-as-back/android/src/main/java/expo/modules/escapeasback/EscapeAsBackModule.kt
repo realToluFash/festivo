@@ -2,6 +2,8 @@ package expo.modules.escapeasback
 
 import android.content.Context
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -225,6 +227,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private var dialog: ComponentDialog? = null
 
+  var deferBackUntilDecorDetach = false
+
   private fun trace(event: String) {
     BackTiming.mark("window=${System.identityHashCode(this)} $event")
   }
@@ -235,6 +239,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
         override fun onViewDetachedFromWindow(view: View) {
           trace("decor_detached")
+          backKey?.replayAfterDecorDetach()
           view.removeOnAttachStateChangeListener(this)
         }
       }
@@ -515,7 +520,49 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
+    private var heldDown: KeyEvent? = null
+    private var heldUp: KeyEvent? = null
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+      if (deferBackUntilDecorDetach && holdBackForDetach(event)) return true
+      return dispatchPickerKey(event)
+    }
+
+    private fun holdBackForDetach(event: KeyEvent): Boolean {
+      if (event.keyCode != KeyEvent.KEYCODE_BACK) return false
+      val down = heldDown
+      if (down != null && event.downTime == down.downTime) {
+        if (event.action == KeyEvent.ACTION_UP) {
+          heldUp = KeyEvent(event)
+          trace("compat_back_held action=up input_ms=${event.eventTime} canceled=${event.isCanceled}")
+        }
+        return true
+      }
+      if (down != null || event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0 ||
+          lastChoice.at == NEVER || event.downTime < lastChoice.at) return false
+      heldDown = KeyEvent(event)
+      trace("compat_back_held action=down input_ms=${event.eventTime}")
+      return true
+    }
+
+    fun replayAfterDecorDetach() {
+      val down = heldDown ?: return
+      val up = heldUp
+      heldDown = null
+      heldUp = null
+      if (!lastChoice.accepted || up == null || up.isCanceled) {
+        trace("compat_back_incomplete accepted=${lastChoice.accepted} missing_up=${up == null}")
+        return
+      }
+      // The attach listener runs inside teardown, before the main thread returns from detaching.
+      Handler(Looper.getMainLooper()).post {
+        trace("compat_back_replay input_ms=${up.eventTime}")
+        dispatchPickerKey(down)
+        dispatchPickerKey(up)
+      }
+    }
+
+    private fun dispatchPickerKey(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
       if (back && BackTiming.enabled) trace("picker_back_key action=${event.action} input_ms=${event.eventTime}")
       val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
@@ -593,6 +640,9 @@ class EscapeAsBackModule : Module() {
         view.backBeneath = backBeneath ?: false
       }
       Prop("leaving") { view: EscapeAsBackView, leaving: Boolean? -> view.leaving = leaving ?: false }
+      Prop("deferBackUntilDecorDetach") { view: EscapeAsBackView, defer: Boolean? ->
+        view.deferBackUntilDecorDetach = BackTiming.enabled && defer == true
+      }
       Prop("asksOnKeys") { view: EscapeAsBackView, asks: Boolean? -> view.asksOnKeys = asks ?: false }
       Events("onKeysBack")
       AsyncFunction("hideKeysBeforeLeaving") { view: EscapeAsBackView, promise: Promise ->
