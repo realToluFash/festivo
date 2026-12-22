@@ -340,6 +340,10 @@ describe('the QA .env', () => {
     expect(values.COMPOSE_PROJECT_NAME).toBe(COMPOSE_PROJECT);
   });
 
+  it('sets the QA deployment kind in the generated environment', () => {
+    expect(values.DEPLOY_KIND).toBe('qa');
+  });
+
   it('asks the address stand-in, never Google (sc-141233)', () => {
     expect(values.ADDRESS_ENDPOINT).toBe('http://smocker:8080/google');
   });
