@@ -555,20 +555,44 @@ class SimulatorLogs(unittest.TestCase):
         self.assertTrue(any(logs.iterdir()))
         self.assertEqual((self.said, self.asked), ([], []))
 
-    def test_a_failed_cleanup_is_named_and_the_next_simulator_is_still_swept(self):
-        self.logs("A")
-        after = self.logs("B")
-        remove = local.shutil.rmtree
+    def refuse(self, name):
+        """Refuses to delete any file of this name, as the system would."""
+        unlink = os.unlink
 
-        def fail_on_a(path):
-            if "/A/" in str(path):
+        def refusing(path, *args, **kwargs):
+            if pathlib.Path(path).name == name:
                 raise PermissionError("not permitted")
-            remove(path)
-        with mock.patch("soirely_queue.local.shutil.rmtree", side_effect=fail_on_a):
-            self.sweep({"A": "Shutdown", "B": "Shutdown"})
+            unlink(path, *args, **kwargs)
+        patcher = mock.patch("os.unlink", side_effect=refusing)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_failed_cleanup_is_named_and_the_next_simulator_is_still_swept(self):
+        kept = self.logs("A") / "Persist" / "1.tracev3"
+        kept = kept.rename(kept.with_name("refused"))
+        after = self.logs("B")
+        self.refuse("refused")
+        self.sweep({"A": "Shutdown", "B": "Shutdown"})
+        self.assertTrue(kept.exists())
+        self.assertEqual(len(self.said), 2)
         self.assertIn("simulator iPhone A (A): not permitted", self.said[0])
         self.assertIn("from simulator iPhone B (B)", self.said[1])
         self.assertFalse(any(after.iterdir()))
+
+    def test_a_refused_file_leaves_only_itself_and_the_rest_is_counted(self):
+        logs = self.logs("A")
+        for name in ("Special/a", "Special/refused", "Special/z", "Persist/refused", "Persist/z"):
+            path = logs / name
+            path.parent.mkdir(exist_ok=True)
+            path.touch()
+            os.truncate(path, 400_000_000)
+        self.refuse("refused")
+        self.sweep({"A": "Shutdown"})
+        self.assertEqual(sorted(str(p.relative_to(logs)) for p in logs.rglob("*") if p.is_file()),
+                         ["Persist/refused", "Special/refused"])
+        self.assertEqual(len(self.said), 2)
+        self.assertIn("simulator iPhone A (A): not permitted", self.said[0])
+        self.assertRegex(self.said[1], r"^swept 1\.7 GB of system logs from simulator iPhone A")
 
     def test_the_state_is_unknown_when_simctl_fails_or_does_not_list_it(self):
         listed = mock.Mock(stdout='{"devices": {"iOS": [{"udid": "A", "state": "Shutdown"}]}}')

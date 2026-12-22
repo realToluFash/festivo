@@ -310,30 +310,38 @@ def simulator(udid):
 
 def sweep_simulator_logs(say=print, look=simulator, system=sys.platform):
     """Empties the system log store of each iOS simulator that holds over 500 MB of it and is
-    shut down when asked just before. The folder stays, for the next boot to log into."""
+    shut down when asked just before. The folder stays, for the next boot to log into. What
+    cannot be deleted is named and passed over, and only what is really gone is counted."""
     if system != "darwin":
         return
     devices = pathlib.Path(DEVICES[0]).expanduser()
     for logs in sorted(devices.glob(f"*/{SIMULATOR_LOGS}")):
         udid = logs.relative_to(devices).parts[0]
-        named, freed = udid, 0
+        named, freed, errors = udid, 0, []
         try:
-            if logs.is_symlink() or footprint(logs)[1] <= SIMULATOR_LOG_BYTES:
+            if logs.is_symlink():
+                continue
+            before = footprint(logs)[1]
+            if before <= SIMULATOR_LOG_BYTES:
                 continue
             device = look(udid) or {}
             if device.get("state") != "Shutdown":
                 continue
             named = f"{device.get('name')} ({udid})"
             for entry in list(logs.iterdir()):
-                size = footprint(entry)[1]
-                if entry.is_dir() and not entry.is_symlink():
-                    shutil.rmtree(entry)
-                else:
-                    entry.unlink()
-                freed += size
+                try:
+                    if entry.is_dir() and not entry.is_symlink():
+                        shutil.rmtree(entry, onerror=lambda _, __, info: errors.append(info[1]))
+                    else:
+                        entry.unlink()
+                except OSError as error:
+                    errors.append(error)
+            freed = before - footprint(logs)[1]
         except OSError as error:
-            say(f"warning: could not sweep the system logs of simulator {named}: {error}")
-        if freed:
+            errors.append(error)
+        if errors:
+            say(f"warning: could not sweep the system logs of simulator {named}: {errors[0]}")
+        if freed > 0:
             say(f"swept {amount(freed)} of system logs from simulator {named}")
 
 
