@@ -179,6 +179,7 @@ export function EventsList({
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const filterRef = useRef<ViewInstance>(null);
   const field = useRef<TextInputInstance>(null);
+  const searchBox = useRef<ViewInstance>(null);
   const searchKeysUp = useKeysOn(field);
   const asks = state === 'firstAsk';
   const [making, setMaking] = useState(() => (isNewState(state) ? 1 : 0));
@@ -508,7 +509,7 @@ export function EventsList({
       held
       typing={
         barAwayForSearch(Platform.OS, shell.layout, Dimensions.get('screen'), searchKeysUp)
-          ? field
+          ? searchBox
           : null
       }
       rows={afterSearch}
@@ -532,15 +533,17 @@ export function EventsList({
         offline={offline}
         withBand
         field={
-          <SearchField
-            typed={typed}
-            off={offline}
-            width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
-            onTyped={setTyped}
-            onSearch={() => setSearched(typed)}
-            onClear={clearSearch}
-            ref={field}
-          />
+          <View ref={searchBox} style={shell.layout === 'phone' && styles.searchBox}>
+            <SearchField
+              typed={typed}
+              off={offline}
+              width={shell.layout === 'portrait' ? 420 : shell.layout === 'landscape' ? 440 : null}
+              onTyped={setTyped}
+              onSearch={() => setSearched(typed)}
+              onClear={clearSearch}
+              ref={field}
+            />
+          </View>
         }
         filter={
           <FilterButton
@@ -570,7 +573,7 @@ export function ListFrame({
   /** The loaded list: with the demo's connection on, its band comes and goes with the rows held still, and it pulls to refresh (sc-188919). */
   held?: boolean;
   /** Search, while an Android phone's keyboard is up for it: the bottom navigation hides and the field goes to the top of the list (sc-201410). */
-  typing?: RefObject<TextInputInstance | null> | null;
+  typing?: RefObject<ViewInstance | null> | null;
   rows?: ReactNode;
   overlay?: ReactNode;
   children: ReactNode;
@@ -900,6 +903,7 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   figures: { fontVariant: ['tabular-nums'] },
   blocks: { gap: LIST_GAP },
+  searchBox: { flexDirection: 'row', flexGrow: 1, flexBasis: 220 },
   pane: { paddingBottom: tokens.space6xl * 2, gap: LIST_GAP },
   guests: { flexDirection: 'row', gap: tokens.spaceMd },
   guest: {

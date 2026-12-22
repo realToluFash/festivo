@@ -20,14 +20,14 @@ export interface SearchRest {
   covered: number;
 }
 
-/** Where Search rests while it is typed in, `gap` under the top of the list. `fieldY` is in the list's content; `list` and `keyboardTop` are in the window. */
+/** Where Search rests while it is typed in, `gap` under the top of the list. `boxY`, the top of the field's border, is in the list's content; `list` and `keyboardTop` are in the window. */
 export function searchRest(
-  fieldY: number,
+  boxY: number,
   gap: number,
   list: Rect,
   keyboardTop: number | null,
 ): SearchRest {
-  const to = Math.max(0, fieldY - gap);
+  const to = Math.max(0, boxY - gap);
 
   return { to, minHeight: to + list.height, covered: keysOver(list, keyboardTop) };
 }
