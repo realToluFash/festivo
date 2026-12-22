@@ -94,7 +94,7 @@ export function ListPicker({
   const [pendingChoice] = useState(createPickerChoice);
   const pickerShown = useModalOpen(open);
   const reduced = useReducedMotion();
-  const { windowUp, rise, risen } = usePickerRise(pickerShown, reduced);
+  const { windowUp, rise, risen } = usePickerRise(pickerShown, reduced, windowRef);
   const windowShown = useModalOpen(open || windowUp);
   useLayoutEffect(() => {
     if (windowShown) return;
@@ -155,8 +155,12 @@ export function ListPicker({
   };
   useOpenSheet(open, close);
   const back = keysBack(onBackAfterPicker ?? backBeneath);
+  const closeOnBack = () => {
+    if (pendingChoice.settle()) back.onBack();
+    else close();
+  };
   const backFromWindow = () => {
-    if (Platform.OS === 'android') back.onWindowBack?.(close);
+    if (Platform.OS === 'android') back.onWindowBack?.(closeOnBack);
     else close();
   };
 
@@ -223,7 +227,7 @@ export function ListPicker({
           show(true);
           if (Platform.OS === 'android') {
             heldBack.current?.release();
-            heldBack.current = holdPickerBack(close);
+            heldBack.current = holdPickerBack(closeOnBack);
           }
         }}
         {...fieldEdge.edging}
@@ -347,7 +351,11 @@ const SLIDES_INSIDE = Platform.OS === 'android';
 const RISE_EASING = Easing.inOut(Easing.sin);
 
 /** Whether the menu's window is up, and how far its menu has risen in it, 1 in place; on iOS the window slides itself. */
-function usePickerRise(shown: boolean, reduced: boolean) {
+function usePickerRise(
+  shown: boolean,
+  reduced: boolean,
+  windowRef: RefObject<EscapeAsBackHandle | null>,
+) {
   const [windowUp, setWindowUp] = useState(false);
   const [rise] = useState(() => new Animated.Value(SLIDES_INSIDE ? 0 : 1));
   if (!SLIDES_INSIDE && !shown && windowUp) setWindowUp(false);
@@ -364,13 +372,23 @@ function usePickerRise(shown: boolean, reduced: boolean) {
     motion.start();
     if (shown) return () => motion.stop();
     // Android can lose a native animation's end, so the window goes on a timer of its own.
-    const gone = setTimeout(() => setWindowUp(false), duration);
+    let current = true;
+    const takeDown = () => {
+      if (current) setWindowUp(false);
+    };
+    const gone = setTimeout(() => {
+      // A window that goes during an edge swipe takes the swipe's Back with it (sc-199003).
+      const swipe = windowRef.current?.untilSwipeEnds?.();
+      if (swipe == null) takeDown();
+      else void swipe.then(takeDown, takeDown);
+    }, duration);
 
     return () => {
+      current = false;
       motion.stop();
       clearTimeout(gone);
     };
-  }, [windowUp, shown, reduced, rise]);
+  }, [windowUp, shown, reduced, rise, windowRef]);
 
   return {
     windowUp,
