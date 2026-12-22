@@ -821,10 +821,10 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_or
 namespace = "App\\Integrations\\SingleSignOn\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc", "OneLogin\\**"]
 
-# Critical lines on to Sentry (sc-86645). A log handler: it sees nothing of ours.
+# Critical lines and the first paid US subscription alert go to Sentry.
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Sentry\\"
-permit = ["@layer:native", "@layer:external", "App\\Integrations\\Sentry\\**"]
+permit = ["@layer:native", "@layer:external", "App\\Integrations\\Sentry\\**", "App\\Domain\\Billing\\Interfaces\\OwnerAlertSenderInterface"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Google\\"

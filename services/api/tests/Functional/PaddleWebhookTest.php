@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Domain\Billing\Account\BillingAccountMoves;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Billing\Command\ReconcileCommand;
+use App\Domain\Billing\FirstUsSubscriptionAlert;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\SubscriptionChanger;
@@ -33,6 +34,7 @@ use App\Repository\CatalogueVersionRepository;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RecordingLogger;
+use App\Tests\Double\RecordingOwnerAlertSender;
 use App\Tests\Double\ScriptedPaymentProvider;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -83,6 +85,71 @@ final class PaddleWebhookTest extends ApiTestCase
         self::onboard($this->owner, withOrganisation: false);
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ire Events', 'GB', 'Europe/London');
         self::em()->flush();
+    }
+
+    #[Test]
+    public function theFirstUsPaymentRetriesWithItsCaptureDateAndNeverQueuesAgain(): void
+    {
+        $sender = new RecordingOwnerAlertSender();
+        $sender->available = false;
+        $alert = new FirstUsSubscriptionAlert(self::connection(), $sender, new RecordingLogger());
+        $this->client->disableReboot();
+        self::getContainer()->set(FirstUsSubscriptionAlert::class, $alert);
+
+        $payer = $this->organisation;
+        $us = self::service(OrganisationFounder::class)->found($this->owner, 'US Events', 'US', 'America/New_York');
+        self::em()->flush();
+        self::connection()->executeStatement(
+            'UPDATE subscriptions SET billing_account_id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = :payer) WHERE organisation_id = :us',
+            ['payer' => $payer->getId()->toRfc4122(), 'us' => $us->getId()->toRfc4122()],
+        );
+        self::em()->clear();
+
+        $this->deliver($this->alertPayment('evt_non_us', $payer));
+        $this->deliver($this->alertPayment('evt_zero', $us, amount: '0'));
+        $this->deliver($this->alertPayment('evt_free', $us, plan: Plan::Free));
+        $this->deliver($this->alertPayment('evt_pending', $us, type: 'transaction.paid', status: 'ready'));
+        $this->deliver($this->alertPayment('evt_failed', $us, type: 'transaction.payment_failed', status: 'past_due'));
+        $this->deliver($this->alertPayment('evt_pack', $us, custom: ['credits' => 100]));
+        $this->deliver($this->alertPayment('evt_contract_entry', $us, custom: ['contract_id' => 'unknown']));
+        self::assertSame([], $sender->attempts);
+        self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM first_us_subscription_alerts'));
+
+        $payment = $this->alertPayment('evt_paid', $us, type: 'transaction.paid', status: 'paid');
+        $this->deliver($payment);
+        self::assertCount(1, $sender->attempts);
+        $this->deliver($payment);
+        $completion = $this->alertPayment('evt_completed', $us, transactionId: 'txn_evt_paid');
+        $this->deliver($completion);
+        $this->deliver($this->alertPayment('evt_later', $us));
+        self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM provider_events WHERE event_id = 'evt_paid'"));
+        self::assertCount(1, $sender->attempts);
+        self::assertSame('First paid subscription from a US organisation on 2027-01-30 (UTC). See sc-201497.', $sender->attempts[0]['message']);
+
+        $sender->available = true;
+        $restarted = new FirstUsSubscriptionAlert(self::connection(), $sender, new RecordingLogger());
+        self::assertTrue($restarted->deliver());
+        self::assertTrue($restarted->deliver());
+        $this->deliver($this->alertPayment('evt_after_delivery', $us));
+        self::assertSame([$sender->attempts[0], $sender->attempts[0]], $sender->attempts);
+    }
+
+    #[Test]
+    public function aPaymentAfterTheRolloutSuppressionSendsNothing(): void
+    {
+        $sender = new RecordingOwnerAlertSender();
+        $alert = new FirstUsSubscriptionAlert(self::connection(), $sender, new RecordingLogger());
+        $this->client->disableReboot();
+        self::getContainer()->set(FirstUsSubscriptionAlert::class, $alert);
+
+        $this->organisation->setCountryCode('US');
+        self::em()->flush();
+        $alert->markHandled();
+        $this->deliver($this->alertPayment('evt_after_mark', $this->organisation));
+
+        self::assertTrue($alert->deliver());
+        self::assertSame([], $sender->attempts);
+        self::assertSame(['payment_date' => null, 'handled' => true], self::connection()->fetchAssociative('SELECT payment_date, handled FROM first_us_subscription_alerts'));
     }
 
     #[Test]
@@ -698,6 +765,27 @@ final class PaddleWebhookTest extends ApiTestCase
                 'subscription_id' => $subscriptionRef,
                 'custom_data' => ['organisation_id' => ($soldTo ?? $this->organisation)->getId()->toRfc4122(), 'plan' => 'enterprise'],
                 'payments' => [['status' => $paymentStatus, 'method_details' => $methodDetails]],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $custom
+     *
+     * @return array<string, mixed>
+     */
+    private function alertPayment(string $id, Organisation $organisation, string $amount = '1200', Plan $plan = Plan::Solo, string $type = 'transaction.completed', string $status = 'completed', array $custom = [], ?string $transactionId = null): array
+    {
+        return [
+            'event_id' => $id,
+            'event_type' => $type,
+            'occurred_at' => '2027-01-31T09:00:00Z',
+            'data' => [
+                'id' => $transactionId ?? 'txn_' . $id,
+                'status' => $status,
+                'subscription_id' => 'sub_alert',
+                'custom_data' => $custom + ['organisation_id' => $organisation->getId()->toRfc4122(), 'plan' => $plan->value],
+                'payments' => [['status' => 'captured', 'amount' => $amount, 'captured_at' => '2027-01-31T00:15:00+01:00']],
             ],
         ];
     }

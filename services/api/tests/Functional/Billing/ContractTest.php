@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Contract\Command\RunContractsCommand;
+use App\Domain\Billing\FirstUsSubscriptionAlert;
 use App\Domain\Billing\Pricing\FoundingOffer;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
@@ -29,6 +30,8 @@ use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\RecordingLogger;
+use App\Tests\Double\RecordingOwnerAlertSender;
 use App\Tests\Traits\OnboardsAccounts;
 use Closure;
 use DateTimeImmutable;
@@ -778,6 +781,22 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCapturedPaymentOfAUsContractInvoiceAlertsTheOwner(): void
+    {
+        $sender = new RecordingOwnerAlertSender();
+        self::getContainer()->set(FirstUsSubscriptionAlert::class, new FirstUsSubscriptionAlert(self::connection(), $sender, new RecordingLogger()));
+        $this->started();
+        self::assertSame(0, self::connection()->fetchOne('SELECT count(*) FROM first_us_subscription_alerts'));
+
+        self::mockTime(new DateTimeImmutable('2026-11-02T09:00:00Z'));
+        $this->deliver($this->invoiceEvent('evt_contract_paid', 'transaction.completed', '2026-11-02T09:00:00Z', 'completed', '0'));
+
+        self::assertSame(['paid', 0], $this->listedAndOwed());
+        self::assertCount(1, $sender->attempts);
+        self::assertSame('First paid subscription from a US organisation on 2026-11-02 (UTC). See sc-201497.', $sender->attempts[0]['message']);
+    }
+
+    #[Test]
     public function aPastDueOlderThanThePaymentChangesNeitherTheListNorTheBanner(): void
     {
         $this->started();
@@ -1382,7 +1401,12 @@ final class ContractTest extends ApiTestCase
                 'subscription_id' => null,
                 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'contract_id' => Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM contracts ORDER BY created_at LIMIT 1'))],
                 'details' => ['totals' => ['grand_total' => '249000', 'balance' => $balance]],
-                'payments' => [['status' => 'captured', 'method_details' => ['type' => 'wire_transfer']]],
+                'payments' => '0' === $balance ? [[
+                    'status' => 'captured',
+                    'amount' => '249000',
+                    'captured_at' => $occurredAt,
+                    'method_details' => ['type' => 'wire_transfer'],
+                ]] : [],
             ],
         ];
     }

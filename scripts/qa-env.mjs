@@ -227,6 +227,7 @@ export function qaConfig(
     app.EAS_PROJECT_ID = realPush.push.EAS_PROJECT_ID;
   }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
+  overrides.DEPLOY_KIND = 'qa';
   // No scheduler profile: `qa-env scheduler on` starts it for a story that needs a timed job.
   // Its jobs start every minute, and stacks on one machine must not start theirs together.
   overrides.SCHEDULER_DELAY_SECONDS = String((slot - 1) * 6);
@@ -7603,6 +7604,8 @@ export function paddleEvent(
         payments: [
           {
             status: 'captured',
+            amount,
+            captured_at: paddleTime(now),
             method_details: {
               type: 'card',
               card: {
