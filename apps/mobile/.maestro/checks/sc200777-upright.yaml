@@ -1,7 +1,7 @@
-# sc-200777: Country and Language for invitations with no match, in the batch's language, upright.
+# sc-200777: Country and Language for invitations with no match, in the batch's language, a tablet upright. Pass ORIENT=PORTRAIT on an iPad or a portrait-natural tablet, ORIENT=LANDSCAPE_LEFT on a landscape-natural one. Vars: METRO_URL, ORIENT.
 appId: host.exp.Exponent
 ---
-- setOrientation: LANDSCAPE_LEFT
+- setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/settings/organisation
 - extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
 - tapOn: { id: 'organisation.edit' }
