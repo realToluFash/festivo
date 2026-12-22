@@ -42,9 +42,6 @@ class CreditPackAdjustment
         /** The provider's status for one a later adjustment undid. */
         #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
         private bool $reversed,
-        /** The provider's type: all of the payment, or all that was left of it. */
-        #[ORM\Column(name: 'is_full', type: Types::BOOLEAN, options: ['default' => false])]
-        private bool $full,
         #[ORM\Column(type: Types::STRING, length: 3)]
         private string $currency,
         /** In minor units, tax included, never negative. */
@@ -60,6 +57,11 @@ class CreditPackAdjustment
         private int $paidTax,
         #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
         private DateTimeImmutable $occurredAt,
+        /** What the provider last said the whole payment has returned, over all its adjustments: the same on every row of a transaction. Null when it did not say. */
+        #[ORM\Column(type: Types::INTEGER, nullable: true)]
+        private ?int $returnedTotal = null,
+        #[ORM\Column(type: Types::INTEGER, nullable: true)]
+        private ?int $returnedTax = null,
     ) {
     }
 
@@ -88,11 +90,6 @@ class CreditPackAdjustment
         $this->reversed = $reversed;
     }
 
-    public function isFull(): bool
-    {
-        return $this->full;
-    }
-
     public function getTotal(): int
     {
         return $this->total;
@@ -116,6 +113,26 @@ class CreditPackAdjustment
     public function getOccurredAt(): DateTimeImmutable
     {
         return $this->occurredAt;
+    }
+
+    public function getReturnedTotal(): ?int
+    {
+        return $this->returnedTotal;
+    }
+
+    public function setReturnedTotal(?int $returnedTotal): void
+    {
+        $this->returnedTotal = $returnedTotal;
+    }
+
+    public function getReturnedTax(): ?int
+    {
+        return $this->returnedTax;
+    }
+
+    public function setReturnedTax(?int $returnedTax): void
+    {
+        $this->returnedTax = $returnedTax;
     }
 
     public function isComparable(): bool

@@ -27,6 +27,7 @@ use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Math;
 use Psl\Str;
@@ -53,6 +54,8 @@ final class PackAdjustmentsTest extends ApiTestCase
     private User $owner;
     private Organisation $organisation;
     private int $event = 0;
+    /** What Paddle says every adjustment of a payment has returned, when it says. */
+    private ?int $returned = null;
 
     protected function setUp(): void
     {
@@ -151,15 +154,66 @@ final class PackAdjustmentsTest extends ApiTestCase
         self::assertSame([['bought', 1000], ['refunded', -250], ['reversed', -750], ['restored', 500]], $this->ledger());
     }
 
+    /** @param list<array{0: string, 1: int}> $lines */
     #[Test]
-    public function aFullReversalOfWhatARefundLeftTakesTheRestAndReturnsItOnceReinstated(): void
+    #[TestWith([5000, 'partial', null, [['refunded', -250], ['reversed', -250]], true])]
+    #[TestWith([5000, 'full', null, [['refunded', -250], ['reversed', -250]], true])]
+    #[TestWith([5000, 'partial', 7500, [['refunded', -250], ['reversed', -500]], false])]
+    #[TestWith([5000, 'full', 7500, [['refunded', -250], ['reversed', -500]], false])]
+    #[TestWith([7500, 'full', 10000, [['refunded', -250], ['reversed', -750]], false])]
+    #[TestWith([2500, 'full', 2500, [['refunded', -250]], false])]
+    public function aRefundAndAReversalAddUpOnlyAsFarAsPaddlesTotalForThePaymentConfirms(int $reversed, string $type, ?int $returned, array $lines, bool $unclear): void
     {
         $this->bought('txn_1');
         $this->adjust('adj_1', 'refund', 2500);
-        $this->adjust('adj_2', 'chargeback', 7500, type: 'full');
-        $this->adjust('adj_3', 'chargeback_reverse', -7500, type: 'full');
+        $this->returned = $returned;
+        $this->adjust('adj_2', 'chargeback', $reversed, type: $type);
+        $this->adjust('adj_2', 'chargeback', $reversed, type: $type);
 
-        self::assertSame([['bought', 1000], ['refunded', -250], ['reversed', -750], ['restored', 750]], $this->ledger());
+        self::assertSame([['bought', 1000], ...$lines], $this->ledger());
+        self::assertSame($unclear, $this->overlapUnclear());
+
+        $this->returned = 2500;
+        $this->adjust('adj_3', 'chargeback_reverse', -$reversed, type: $type);
+
+        self::assertSame(750, $this->balance(), 'the refund still stands');
+        self::assertFalse($this->overlapUnclear());
+    }
+
+    #[Test]
+    public function aWarningUndoneBesideAChargebackConfirmedSeparateFromARefundReturnsOnlyTheRest(): void
+    {
+        $this->bought('txn_1');
+        $this->adjust('adj_1', 'refund', 2500);
+        $this->adjust('adj_2', 'chargeback_warning', 10000);
+        $this->adjust('adj_3', 'chargeback', 5000);
+        $this->returned = 7500;
+        $this->adjust('adj_4', 'chargeback_warning_reverse', -10000);
+
+        self::assertSame([['bought', 1000], ['refunded', -250], ['reversed', -750], ['restored', 250]], $this->ledger());
+    }
+
+    #[Test]
+    #[TestWith(['refund', 2500, 'chargeback', 5000, 'adj_1'])]
+    #[TestWith(['refund', 2500, 'chargeback', 5000, 'adj_2'])]
+    #[TestWith(['chargeback', 5000, 'refund', 2500, 'adj_2'])]
+    public function coverageConfirmedLaterTakesTheRestOnceAndItsReinstatementReturnsIt(string $first, int $one, string $second, int $two, string $again): void
+    {
+        $this->bought('txn_1');
+        $this->adjust('adj_1', $first, $one);
+        $this->adjust('adj_2', $second, $two);
+        self::assertSame([500, true], [$this->balance(), $this->overlapUnclear()]);
+
+        $this->returned = 7500;
+        $repeat = 'adj_1' === $again ? [$first, $one] : [$second, $two];
+        $this->adjust($again, ...$repeat);
+        $this->adjust($again, ...$repeat);
+        self::assertSame([250, false], [$this->balance(), $this->overlapUnclear()]);
+        self::assertSame(['reversed', -250], Iter\last($this->ledger()));
+
+        $this->returned = 2500;
+        $this->adjust('adj_3', 'chargeback_reverse', -5000);
+        self::assertSame(750, $this->balance());
     }
 
     #[Test]
@@ -368,10 +422,33 @@ final class PackAdjustmentsTest extends ApiTestCase
         ];
     }
 
+    /**
+     * @param array<string, mixed> $transaction
+     *
+     * @return array<string, mixed>
+     */
+    private function adjusted(array $transaction): array
+    {
+        if (null === $this->returned) {
+            return $transaction;
+        }
+
+        $left = 10000 - $this->returned;
+
+        $details = Type\dict(Type\string(), Type\mixed())->coerce($transaction['details'] ?? []);
+
+        return [...$transaction, 'details' => [...$details, 'adjusted_totals' => ['total' => (string) $left, 'tax' => (string) Math\div($left, 5), 'grand_total' => (string) $left]]];
+    }
+
+    private function overlapUnclear(): bool
+    {
+        return Type\bool()->coerce(self::connection()->fetchOne("SELECT overlap_unclear FROM credit_pack_purchases WHERE transaction_ref = 'txn_1'"));
+    }
+
     private function paddle(): PaddleApi
     {
         return new PaddleApi(
-            new MockHttpClient(static fn (string $method, string $url): MockResponse => new MockResponse(Json\encode(['data' => self::transaction(Str\strip_prefix($url, 'https://paddle.test/transactions/'))]))),
+            new MockHttpClient(fn (string $method, string $url): MockResponse => new MockResponse(Json\encode(['data' => $this->adjusted(self::transaction(Str\strip_prefix($url, 'https://paddle.test/transactions/')))]))),
             self::em(),
             self::service(PaddleSubscriptions::class),
             self::service(PaddleInvoices::class),

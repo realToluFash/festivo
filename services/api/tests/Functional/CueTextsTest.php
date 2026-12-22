@@ -1618,7 +1618,7 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(4, $this->holds('whatsapp'));
 
         self::service(EntityManagerInterface::class)->wrapInTransaction(static function (): void {
-            self::service(PackAdjustments::class)->hear(new CreditPackAdjustment('adj_1', 'txn_1', CreditPackAdjustmentAction::Refund, false, true, 'NGN', 900, 0, 'NGN', 900, 0, new DateTimeImmutable('2027-03-06T11:30:00Z')));
+            self::service(PackAdjustments::class)->hear(new CreditPackAdjustment('adj_1', 'txn_1', CreditPackAdjustmentAction::Refund, false, 'NGN', 900, 0, 'NGN', 900, 0, new DateTimeImmutable('2027-03-06T11:30:00Z')));
         });
 
         self::assertSame(1, $this->holds('whatsapp'), 'only the code keeps its hold');

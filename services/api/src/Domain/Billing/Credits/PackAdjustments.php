@@ -14,6 +14,7 @@ use App\Enum\CreditPackAdjustmentAction;
 use App\Enum\CreditPackAdjustmentOutcome;
 use App\Repository\CreditPackAdjustmentRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Iter;
 use Psl\Math;
 use Psl\Type;
 use Psl\Vec;
@@ -55,6 +56,7 @@ final readonly class PackAdjustments
         }
 
         $this->entityManager->flush();
+        $this->returned($heard);
         $purchase = $this->entityManager->find(CreditPackPurchase::class, $adjustment->getTransactionRef());
 
         if (null === $purchase) {
@@ -66,6 +68,17 @@ final readonly class PackAdjustments
         }
 
         $this->settle($purchase);
+    }
+
+    /** What the provider now says the payment has returned, on every adjustment of it. */
+    private function returned(CreditPackAdjustment $heard): void
+    {
+        foreach ($this->creditPackAdjustmentRepository->findOn($heard->getTransactionRef()) as $one) {
+            $one->setReturnedTotal($heard->getReturnedTotal());
+            $one->setReturnedTax($heard->getReturnedTax());
+        }
+
+        $this->entityManager->flush();
     }
 
     /** Every adjustment of a paid pack not worked out yet, under {@see lock()}. Reinstatements first, so a reversal delivered after its own reinstatement takes nothing. */
@@ -88,6 +101,26 @@ final readonly class PackAdjustments
             $adjustment->setAppliedAt($this->clock->now());
             $this->entityManager->flush();
         }
+
+        $coverage = PackCover::of($purchase->getCredits(), $all);
+        $more = $coverage->credits - $purchase->getCreditsCovered();
+        $reversal = Iter\last(Vec\filter($all, static fn (CreditPackAdjustment $one): bool => $one->getAction()->isReversal() && !$one->isReversed()));
+
+        // More confirmed of adjustments already worked out. It goes on the reversal, whose credits a reinstatement gives back.
+        if ($more > 0 && null !== $reversal) {
+            $purchase->setCreditsCovered($coverage->credits);
+            $this->takeBack($purchase, $reversal, $more);
+        }
+
+        if ($coverage->overlapUnclear && !$purchase->isOverlapUnclear()) {
+            $this->logger->error('A credit pack was refunded and reversed, and the provider has not said how far the two overlap: the larger counts.', [
+                'transactionId' => $purchase->getTransactionRef(),
+                'adjustments' => Vec\map($all, static fn (CreditPackAdjustment $one): string => $one->getAdjustmentRef()),
+            ]);
+        }
+
+        $purchase->setOverlapUnclear($coverage->overlapUnclear);
+        $this->entityManager->flush();
     }
 
     /** @param list<CreditPackAdjustment> $inForce */
@@ -100,7 +133,7 @@ final readonly class PackAdjustments
             return;
         }
 
-        $covered = PackCover::of($purchase->getCredits(), $inForce);
+        $covered = PackCover::of($purchase->getCredits(), $inForce)->credits;
         $before = $purchase->getCreditsCovered();
 
         if ($covered > $before) {
@@ -128,7 +161,7 @@ final readonly class PackAdjustments
             $this->usageMeter->unfund($account->getId());
         }
 
-        $adjustment->setOutcome($taken > 0 ? CreditPackAdjustmentOutcome::Deducted : CreditPackAdjustmentOutcome::Unchanged);
+        $adjustment->setOutcome($adjustment->getCredits() < 0 ? CreditPackAdjustmentOutcome::Deducted : CreditPackAdjustmentOutcome::Unchanged);
 
         if (null === $balance['closed_at']) {
             return;
@@ -175,7 +208,8 @@ final readonly class PackAdjustments
             $purchase->getOrganisation()->getId(),
             $kind,
             $credits,
-            self::reference($purchase) . $adjustment->getAdjustmentRef(),
+            // A line's reference is written once, and an adjustment takes more when the provider says later that it covers more.
+            self::reference($purchase) . $adjustment->getAdjustmentRef() . ($adjustment->getCredits() < 0 && $credits < 0 ? '/' . Uuid::v7()->toRfc4122() : ''),
         );
         $adjustment->setCredits($adjustment->getCredits() + $credits);
     }

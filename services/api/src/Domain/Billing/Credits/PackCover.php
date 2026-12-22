@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Credits;
 
+use App\Domain\Billing\Credits\Model\PackCoverage;
 use App\Entity\CreditPackAdjustment;
 use App\Enum\CreditPackAdjustmentAction;
 use Psl\Iter;
@@ -14,13 +15,13 @@ use Psl\Vec;
 final readonly class PackCover
 {
     /** @param list<CreditPackAdjustment> $adjustments */
-    public static function of(int $credits, array $adjustments): int
+    public static function of(int $credits, array $adjustments): PackCoverage
     {
         $comparable = Vec\filter($adjustments, static fn (CreditPackAdjustment $one): bool => $one->isComparable());
         $first = Iter\first($comparable);
 
         if (null === $first) {
-            return 0;
+            return new PackCoverage(0, false);
         }
 
         // A refund of the tax alone returns none of the price, and leaves a later full refund short of the total: both sides then leave tax out.
@@ -28,10 +29,10 @@ final readonly class PackCover
         $price = $beforeTax ? $first->getPaidTotal() - $first->getPaidTax() : $first->getPaidTotal();
 
         if ($price <= 0) {
-            return 0;
+            return new PackCoverage(0, false);
         }
 
-        $sum = static function (callable $counts) use ($comparable, $beforeTax, $price): int {
+        $sum = static function (callable $counts) use ($comparable, $beforeTax): int {
             $total = 0;
 
             foreach ($comparable as $one) {
@@ -39,8 +40,7 @@ final readonly class PackCover
                     continue;
                 }
 
-                // A full reversal after a part refund can carry only what was left to return: the whole price is back either way.
-                $total += $one->isFull() && $one->getAction()->isReversal() ? $price : $one->getTotal() - ($beforeTax ? $one->getTax() : 0);
+                $total += $one->getTotal() - ($beforeTax ? $one->getTax() : 0);
             }
 
             return $total;
@@ -57,7 +57,16 @@ final readonly class PackCover
             $standing(CreditPackAdjustmentAction::ChargebackWarning, CreditPackAdjustmentAction::ChargebackWarningReverse),
         );
 
-        // Nothing the provider sends says whether a part refund and a part reversal are the same money, so they count as it: the larger, never the sum.
-        return Math\div($credits * Math\minva($price, Math\maxva($refunded, $reversed)), $price);
+        $overlapping = Math\minva($price, Math\maxva($refunded, $reversed));
+        $separate = Math\minva($price, $refunded + $reversed);
+        // No adjustment says whether it returns money another already did. Only the payment's own total after them all can, when it lies between the two.
+        $returned = $first->getReturnedTotal();
+        $returned = $beforeTax && null !== $returned ? $returned - ($first->getReturnedTax() ?? 0) : $returned;
+        $confirmed = null !== $returned && $returned >= $overlapping && $returned <= $separate;
+
+        return new PackCoverage(
+            Math\div($credits * ($confirmed ? $returned : $overlapping), $price),
+            !$confirmed && $overlapping !== $separate,
+        );
     }
 }
