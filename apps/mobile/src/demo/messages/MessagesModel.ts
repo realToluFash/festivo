@@ -841,6 +841,20 @@ export function headFixedOf({
   return head && (!keysUp || (headPinned && !sideways));
 }
 
+/** Where a refused Send's line is: under the Subject at the composer's head, or under the Message at its end. */
+export type RefusedAt = 'head' | 'end' | null;
+
+/** The refusal the page settles at: none as the keys come up, so the field they come up for wins (sc-199878). */
+export function refusalToSettleAt({
+  refused,
+  opening,
+}: {
+  refused: RefusedAt;
+  opening: boolean;
+}): RefusedAt {
+  return opening ? null : refused;
+}
+
 /** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
 export function toWordsOf(draft: Draft): string {
   return draft.audience != null && isRich(draft)

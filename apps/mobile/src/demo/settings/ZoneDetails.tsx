@@ -30,7 +30,6 @@ import {
   type Choices,
   choiceName,
   type Picked,
-  PickerList,
   usePickers,
 } from '../../components/OrganisationPicker.tsx';
 import { PickerEdge } from '../../components/PickerEdge.tsx';
@@ -54,6 +53,7 @@ import { ZoneSearchList } from '../zoneRow/ZoneLists.tsx';
 import { NotAvailableLine } from '../countryNotAvailable/NotAvailableLine.tsx';
 import { refusedChange } from '../countryNotAvailable/rules.ts';
 import type { ZoneLanguage } from '../zoneRow/zoneRows.ts';
+import { PickerSearchList } from './PickerSearchList.tsx';
 
 type Typed = 'name' | 'contactAddress';
 
@@ -62,13 +62,14 @@ export interface ZoneOpening {
   language: ZoneLanguage;
 }
 
-/** DetailsScreen with sc-125903's Time zone list in place of its picker, until dev builds it in. */
+/** DetailsScreen with sc-125903's Time zone list and sc-200765's no-match lines in its pickers, until dev builds them in. */
 export function ZoneDetailsScreen({
   saved,
   choices,
   open,
   opening = FRESH_DETAILS,
   zone = null,
+  searched = '',
   pickedCountry = null,
   opener,
   onSave,
@@ -80,6 +81,8 @@ export function ZoneDetailsScreen({
   open: boolean;
   opening?: DetailsOpening;
   zone?: ZoneOpening | null;
+  /** What the picker a state opens on already has in its search. */
+  searched?: string;
   pickedCountry?: string | null;
   opener: RefObject<ScreenReaderTarget | null>;
   onSave: (values: OrganisationDetails) => Promise<DetailsOutcome>;
@@ -104,7 +107,7 @@ export function ZoneDetailsScreen({
     show: setPicking,
     keysBack: pickerKeysBack,
   } = usePickerBack<Picked>(zone == null ? opening.picking : 'timezone');
-  const [zoneTyped, setZoneTyped] = useState(zone?.typed ?? '');
+  const [startTyped, setStartTyped] = useState(zone?.typed ?? searched);
   const refusalOf = (country: string) =>
     refusedChange(saved.countryCode, country) ? t('forms.countryNotReleased') : null;
   const countryRefused = pickedCountry == null ? null : refusalOf(pickedCountry);
@@ -190,7 +193,7 @@ export function ZoneDetailsScreen({
   function backFrom(field: Picked, code?: string): void {
     cameBack.current = field;
     setPicking(null);
-    if (field === 'timezone') setZoneTyped('');
+    setStartTyped('');
     if (code == null) return;
     const next = { ...picked, [field]: code };
     setPicked(next);
@@ -276,14 +279,16 @@ export function ZoneDetailsScreen({
             value={picked.timezone}
             search={pickers.timezone.search}
             language={zone?.language ?? 'en'}
-            startTyped={zoneTyped}
+            startTyped={startTyped}
             testID="organisation.zone"
             onChoose={(code) => backFrom('timezone', code)}
           />
         ) : (
-          <PickerList
+          <PickerSearchList
+            field={picking}
             choices={choices[picking]}
             search={pickers[picking].search}
+            startTyped={startTyped}
             testID={pickers[picking].testID}
             value={picked[picking]}
             onChoose={(code) => backFrom(picking, code)}
