@@ -30,6 +30,7 @@ import {
   type Choices,
   choiceName,
   type Picked,
+  PickerList,
   usePickers,
 } from '../../components/OrganisationPicker.tsx';
 import { PickerEdge } from '../../components/PickerEdge.tsx';
@@ -53,7 +54,6 @@ import { ZoneSearchList } from '../zoneRow/ZoneLists.tsx';
 import { NotAvailableLine } from '../countryNotAvailable/NotAvailableLine.tsx';
 import { refusedChange } from '../countryNotAvailable/rules.ts';
 import type { ZoneLanguage } from '../zoneRow/zoneRows.ts';
-import { PickerSearchList } from './PickerSearchList.tsx';
 
 type Typed = 'name' | 'contactAddress';
 
@@ -62,7 +62,7 @@ export interface ZoneOpening {
   language: ZoneLanguage;
 }
 
-/** DetailsScreen with sc-125903's Time zone list and sc-200765's no-match lines in its pickers, until dev builds them in. */
+/** DetailsScreen with sample data for the time zone and country refusal fixtures. */
 export function ZoneDetailsScreen({
   saved,
   choices,
@@ -284,7 +284,7 @@ export function ZoneDetailsScreen({
             onChoose={(code) => backFrom('timezone', code)}
           />
         ) : (
-          <PickerSearchList
+          <PickerList
             field={picking}
             choices={choices[picking]}
             search={pickers[picking].search}

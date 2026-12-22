@@ -79,7 +79,6 @@ const element = (source: string, testID: string) => {
 const routes = {
   'Organisation General': read('./ZoneLists.tsx'),
   'Organisation General’s other pickers': read('./OrganisationPicker.tsx'),
-  'the French zone demo': read('../demo/zoneRow/ZoneLists.tsx'),
   'Add guest’s Group': read('./GuestGroup.tsx'),
   'New enquiry’s Country': read('./ListPicker.tsx'),
 };
@@ -90,10 +89,12 @@ describe('the rows a tap puts the keys away on (sc-199003)', () => {
   });
 
   it('marks the zone and choice rows, and nothing else in their lists', () => {
-    expect(marks(block(routes['Organisation General'], 'ZoneSearchList'))).toBe(1);
+    expect(marks(block(routes['Organisation General'], 'ZonePickerList'))).toBe(1);
     expect(marks(routes['Organisation General'])).toBe(1);
     expect(marks(block(routes['Organisation General’s other pickers'], 'PickerList'))).toBe(1);
-    expect(marks(block(routes['the French zone demo'], 'ZoneSearchList'))).toBe(1);
+    const demo = read('../demo/zoneRow/ZoneLists.tsx');
+    expect(block(demo, 'ZoneSearchList')).toContain('<ZonePickerList');
+    expect(marks(demo)).toBe(0);
     expect(marks(routes['New enquiry’s Country'])).toBe(1);
     expect(element(routes['New enquiry’s Country'], 'testID={`${testID}.${item.code}`}')).toContain(
       'nativeID={PICKER_CHOICE}',
