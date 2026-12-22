@@ -10,6 +10,7 @@ import { api } from '../../src/api.ts';
 import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
 import { besideRow } from '../../src/components/BesideBack.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
+import { anchorsUnderBand } from '../../src/components/heldOffset.ts';
 import {
   LIST_GAP,
   PANE_TITLE_ROW,
@@ -216,7 +217,7 @@ function Organisation() {
       top="scrolls"
       listUnderTabs
       offline={stale}
-      anchorOfflineRows={Platform.OS === 'android' && kind === 'phone'}
+      anchorOfflineRows={anchorsUnderBand(Platform.OS, kind, true)}
       besideTitle={alone ? refreshingWords : undefined}
       titleRef={alone ? title : undefined}
       title={alone ? t('settings.organisation') : t('settings.title')}

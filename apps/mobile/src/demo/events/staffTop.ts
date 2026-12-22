@@ -1,8 +1,9 @@
 import { type Start, startOf } from '../assistant/assistantModel.ts';
 import type { RosterState } from '../staffLink/StaffRosterModel.ts';
 import type { AreaKey } from './EventsSample.ts';
+import { frameInOf } from './everyAreaAssistant.ts';
 
-/** sc-198028: Staff heads with sc-3983's controls, Assistant closed and ‹ Overview on a phone, in French with ?lang=fr; only the controls stay fixed while the title and roster scroll. Null for every area but Staff, and for Staff without staff.read, which opens the event page instead (sc-77903). */
+/** sc-198028: Staff heads with sc-3983's controls, Assistant closed and ‹ Overview on a phone, in the language ?lang= asks for; only the controls stay fixed while the title and roster scroll. Null for every area but Staff, and for Staff without staff.read, which opens the event page instead (sc-77903). */
 export function staffTopStart(
   area: AreaKey | null,
   staff: RosterState | null,
@@ -10,7 +11,7 @@ export function staffTopStart(
 ): Start | null {
   if (area !== 'staff' || staff === 'noRead') return null;
 
-  return { ...startOf(lang === 'fr' ? 'closedOverviewFr' : 'closedOverview'), area: 'staff' };
+  return { ...startOf('closedOverview'), area: 'staff', titleIn: frameInOf(lang) };
 }
 
 const STAFF = '/demo/events/evt-wed-4?area=staff';

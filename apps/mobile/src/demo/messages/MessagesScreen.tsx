@@ -29,9 +29,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
-import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { blurNatively, putKeysDownThen, useKeysUp } from '../../components/keyboardWatch.ts';
 import { scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
+import { phoneOnItsSide } from '../../kit/keyboard.ts';
 import {
   conversationScrollsWhole,
   fullWindow,
@@ -78,6 +79,7 @@ import {
   checkOf,
   dayWords,
   draftTitle,
+  followsUp,
   bookOf,
   matchesNobody,
   canSend,
@@ -367,6 +369,14 @@ export function MessagesScreen({
   };
   const ownDesign = (what: string) => dispatch({ type: 'told', words: say.ownDesign(what) });
   const draft = m.draft;
+  const cancelSend = useRef<(() => void) | null>(null);
+  useLayoutEffect(
+    () => () => {
+      cancelSend.current?.();
+      cancelSend.current = null;
+    },
+    [draft, m.open],
+  );
   const step = draft?.step;
   const seconds = draft == null || unconfirmedShown(draft) ? undefined : draft.seconds;
   const count = draft == null ? 0 : resultOf(draft).count;
@@ -704,7 +714,7 @@ export function MessagesScreen({
       }, 350);
     },
     onSend: () => {
-      if (draft == null) return;
+      if (draft == null || cancelSend.current != null) return;
       if (onSendPress(m.soirelyStop) === 'refuse') {
         dispatch({ type: 'send' });
         return;
@@ -718,9 +728,20 @@ export function MessagesScreen({
         return;
       }
       // sc-199878: Send ends typing, whether it opens the check or is refused; Change it resumes it in the body.
-      if (canSend(draft)) Keyboard.dismiss();
+      const field =
+        Platform.OS === 'android' &&
+        phone &&
+        m.thread != null &&
+        followsUp(m.thread) &&
+        Keyboard.isVisible()
+          ? subjectRef.current?.isFocused()
+            ? subjectRef.current
+            : bodyRef.current
+          : null;
+      if (canSend(draft) && field == null) Keyboard.dismiss();
       const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
       if (toRefused != null) {
+        if (field != null && canSend(draft)) blurNatively(field);
         dispatch({ type: 'send' });
         if (toRefused.at === 'to') {
           toHeadRef.current?.();
@@ -729,6 +750,18 @@ export function MessagesScreen({
         return;
       }
       const over = overOf(draft);
+      if (field != null && canSend(draft) && over[0] == null) {
+        cancelSend.current = putKeysDownThen(
+          () => {
+            cancelSend.current = null;
+            dispatch({ type: 'send' });
+          },
+          SETTLED_MS,
+          field,
+        );
+        return;
+      }
+      if (field != null && canSend(draft)) blurNatively(field);
       dispatch({ type: 'send' });
       if (over[0] != null) {
         refusedRef.current?.();
@@ -1461,6 +1494,10 @@ function PhoneConversation({
   // On a phone on its side the keys leave the stream 0 high, so the whole page under the bar scrolls, the composer with
   // it. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556, #153893).
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
+  const locked = parts.headPinned === true;
+  const checking = locked && talk.m.draft?.step === 'check';
+  const checkOnPage = checking && phoneOnItsSide({ phone: true, width, height });
+  const composerOnPage = sideways || (Platform.OS === 'android' && locked && keysUp && !checking);
   // A guest's conversation is the product's one scroll from 1.35, or on a phone under 660 tall: the bar, transcript,
   // notice and Write your answer scroll together, chosen from the window before the keys came up (sc-191235, #195740).
   const fullSize = fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));
@@ -1468,7 +1505,7 @@ function PhoneConversation({
   if (!keysUp && (heldWindow.width !== fullSize.width || heldWindow.height !== fullSize.height))
     setHeldWindow(fullSize);
   const whole = open.kind === 'guest' && conversationScrollsWhole(true, fontScale, heldWindow);
-  const onePage = sideways || whole;
+  const onePage = composerOnPage || whole || checkOnPage;
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
   // a follow-up's To row, which stays pinned as in the product (sc-188197).
@@ -1486,7 +1523,7 @@ function PhoneConversation({
   const { subjectRef } = talk;
   const settlePage = useCallback(() => {
     const { on, toFoot, refusedAt, content, height, footAt, kept } = pageView.current;
-    if (!on || kept || height === 0) return;
+    if (!on || checkOnPage || kept || height === 0) return;
     stream.current?.scrollTo({ y: 0, animated: false });
     const atHead =
       refusedAt == null ? subjectRef.current?.isFocused() === true : refusedAt === 'head';
@@ -1497,8 +1534,17 @@ function PhoneConversation({
         animated: false,
       });
     else page.current?.scrollToEnd({ animated: false });
-  }, [subjectRef]);
+  }, [checkOnPage, subjectRef]);
   const held = useHeldStream(stream, toEnd, pageView);
+  const heldPage = useHeldStream(page, checkOnPage);
+  const { settle: settleHeldPage, resume: resumeHeldPage } = heldPage;
+  useLayoutEffect(() => {
+    if (checkOnPage) {
+      stream.current?.scrollTo({ y: 0, animated: false });
+      resumeHeldPage();
+      settleHeldPage();
+    }
+  }, [checkOnPage, resumeHeldPage, settleHeldPage]);
 
   // Typing changes the refusal, but the page keeps the place a refused press or a turn gave it (#154171).
   useLayoutEffect(() => {
@@ -1596,7 +1642,7 @@ function PhoneConversation({
       <ScrollView
         ref={page}
         style={styles.fill}
-        contentContainerStyle={onePage ? styles.page : styles.fill}
+        contentContainerStyle={onePage ? styles.page : styles.pageHeld}
         scrollEnabled={onePage}
         // Upright, a drag on the stream would make this page, which never scrolls, the responder, and React Native
         // blurs the field when a responder lets go without having scrolled itself, as in the product (sc-137714).
@@ -1604,13 +1650,16 @@ function PhoneConversation({
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
           pageView.current.kept = true;
+          heldPage.keep();
         }}
         onLayout={(event) => {
           pageView.current.height = event.nativeEvent.layout.height;
+          heldPage.onLayout(event);
           settlePage();
         }}
-        onContentSizeChange={(_, height) => {
+        onContentSizeChange={(width, height) => {
           pageView.current.content = height;
+          heldPage.onContentSizeChange(width, height);
           settlePage();
         }}
       >
@@ -1624,10 +1673,13 @@ function PhoneConversation({
             parts.align === 'end' ? styles.toFoot : styles.toTop,
           ]}
           keyboardShouldPersistTaps="handled"
+          onScrollBeginDrag={checking ? held.keep : undefined}
           onLayout={held.onLayout}
           onContentSizeChange={held.onContentSizeChange}
         >
-          <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
+          <HoldTop.Provider value={checkOnPage ? heldPage.hold : held.hold}>
+            {parts.stream}
+          </HoldTop.Provider>
           {linesInStream && (
             <View style={styles.linesInStream} testID="messages.answer.linesInStream">
               {parts.footLines}
@@ -1796,6 +1848,8 @@ const styles = StyleSheet.create({
   },
   toFoot: { justifyContent: 'flex-end' },
   page: { flexGrow: 1 },
+  // React Native keeps the height the page had while it scrolled as its flex basis, so it must be free to shrink back.
+  pageHeld: { flex: 1, flexShrink: 1 },
   wholeStream: { flexGrow: 1, flexShrink: 0 },
   toTop: { justifyContent: 'flex-start' },
   footBar: {

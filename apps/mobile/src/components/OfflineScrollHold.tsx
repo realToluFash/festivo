@@ -196,6 +196,36 @@ export function OfflineAnchoredRows({
   );
 }
 
+export function useOfflinePageAnchor(
+  inset: number | undefined,
+  scroll: RefObject<ScrollViewInstance | null>,
+) {
+  const [controlsEnd, setControlsEnd] = useState<number | null>(null);
+  const anchor = useOfflineRowsAnchor(inset ?? 0, controlsEnd);
+  const topControls = useMemo(() => ({ scroll, setControlsEnd, inset }), [inset, scroll]);
+
+  return { ...anchor, topControls };
+}
+
+export function OfflineAnchoredPage({
+  inset,
+  onLayout,
+  children,
+}: {
+  inset: number;
+  onLayout: ReturnType<typeof useOfflineRowsAnchor>['onRowsLayout'];
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <View collapsable={false} style={{ height: inset }} />
+      <OfflineAnchoredRows inset={inset} onLayout={onLayout}>
+        {children}
+      </OfflineAnchoredRows>
+    </>
+  );
+}
+
 export function useBandHold(
   scroll: RefObject<ScrollViewInstance | null>,
   followsFrame = false,

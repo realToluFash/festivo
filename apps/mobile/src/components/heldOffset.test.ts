@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { endKept, heldAcross, heldOffset, viewportFloor } from './heldOffset.ts';
+import { anchorsUnderBand, endKept, heldAcross, heldOffset, viewportFloor } from './heldOffset.ts';
+
+it('anchors only opted-in Android phone pages under the Offline band (sc-188919)', () => {
+  expect(anchorsUnderBand('android', 'phone', true)).toBe(true);
+  expect(anchorsUnderBand('android', 'phone', false)).toBe(false);
+  expect(anchorsUnderBand('ios', 'phone', true)).toBe(false);
+  for (const layout of ['portrait', 'landscape', 'tabletPortrait', 'tabletLandscape']) {
+    expect(anchorsUnderBand('android', layout, true)).toBe(false);
+  }
+});
 
 describe('scroll room for a page shorter than its viewport', () => {
   it('preserves the prior floor when a short page resizes before the band is measured', () => {

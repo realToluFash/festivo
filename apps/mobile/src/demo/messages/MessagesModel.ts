@@ -3417,6 +3417,16 @@ export function channelsWords(keys: readonly ChannelKey[], locale = 'en-US'): st
   );
 }
 
+export function checkLine(
+  to: string,
+  channels: Record<ChannelKey, boolean>,
+  locale = 'en-US',
+): string {
+  const on = (['email', 'sms', 'wa'] as const).filter((key) => channels[key]);
+
+  return on.length === 0 ? to : `${to} · ${channelsWords(on, locale)}`;
+}
+
 export function draftLine(draft: Draft, thread: Thread | null = null, locale = 'en-US'): string {
   const result = resultOf(draft);
   if (draft.step === 'cancelled')

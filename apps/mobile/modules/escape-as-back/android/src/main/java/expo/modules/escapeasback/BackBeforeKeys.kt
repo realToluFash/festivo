@@ -18,6 +18,32 @@ internal fun backAfterChoice(asks: Boolean, at: Long, choseAt: Long) =
     if (asksAfterTap(asks, at, choseAt)) AfterChoice.HOLD else AfterChoice.PASS
 
 /**
+ * When a tap chose from the picker, for a Back that reaches the window before JS has read it. Only a finished
+ * tap ends it: an edge swipe touches the window before Android claims it as Back and cancels the touch, so a
+ * choice forgotten as a touch lands is gone when that Back comes (qa #200482).
+ */
+internal class LastChoice {
+  var at = NEVER
+    private set
+
+  private var backHeld = false
+
+  fun chose(at: Long) {
+    this.at = at
+    backHeld = false
+  }
+
+  fun forget() = chose(NEVER)
+
+  /** Holds one Back per choice; a second goes on at once. */
+  fun holdsBack(asks: Boolean, now: Long): Boolean {
+    if (backHeld || backAfterChoice(asks, now, at) == AfterChoice.PASS) return false
+    backHeld = true
+    return true
+  }
+}
+
+/**
  * Whether this view hears a Back before the field's keys spend it: one pressed hard after a tap while the
  * keys are up and the screen asks, and the rest of a Back it already took that way (qa2 #194827).
  */

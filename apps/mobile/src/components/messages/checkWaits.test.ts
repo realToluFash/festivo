@@ -97,9 +97,19 @@ describe('keyboard transitions into and out of the send check (sc-199878)', () =
 
   it('dismisses the keyboard before validating the draft or asking for a check', () => {
     expect(check).toMatch(
-      /if \(draft\.follows != null && followRecipients === 0\) return;[\s\S]*putKeysAway\(\);\s+const \{ written \} = draft;/u,
+      /if \(draft\.follows != null && followRecipients === 0\) return;[\s\S]*if \(keyboardField == null\) putKeysAway\(\);\s+const \{ written \} = draft;/u,
     );
     expect(page.match(/onSend=\{check\}/gu)).toHaveLength(2);
+  });
+
+  it('uses the mounted follow-up field to put Android keys away even when focus was lost', () => {
+    expect(check).toMatch(
+      /Platform\.OS === 'android' && phone && draft\.follows != null && keysUp/u,
+    );
+    expect(check).toMatch(
+      /putKeysDownThen\([\s\S]*?if \(asks\.keeps\(asked\)\) void ask\(\)\.then/u,
+    );
+    expect(check).toContain('if (keyboardField != null) blurNatively(keyboardField);');
   });
 
   it('moves accessibility focus for a field refusal without restoring input focus', () => {

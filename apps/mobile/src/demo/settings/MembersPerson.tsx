@@ -80,7 +80,7 @@ export function PersonPage({
   }, [person.id, visit]);
 
   return (
-    <SummaryPage back={back} column={column} scrollRef={scroll}>
+    <SummaryPage back={back} column={column} scrollRef={scroll} anchorsBand>
       <PersonBody key={`${person.id}.${visit}`} person={person} {...rest} />
     </SummaryPage>
   );

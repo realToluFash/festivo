@@ -16,8 +16,12 @@ describe('the send check opens with the keys down and Change it raises them in t
     const past = send.slice(send.indexOf('if (matchesNobody(draft))'));
     expect(past).toMatch(/if \(matchesNobody\(draft\)\) \{\s+Keyboard\.dismiss\(\);/u);
     expect(past).toMatch(
-      /if \(canSend\(draft\)\) Keyboard\.dismiss\(\);\s+const toRefused = toRefusalOf/u,
+      /if \(canSend\(draft\) && field == null\) Keyboard\.dismiss\(\);\s+const toRefused = toRefusalOf/u,
     );
+  });
+
+  it('waits for native dismissal on Android follow-ups', () => {
+    expect(send).toMatch(/putKeysDownThen\([\s\S]*?dispatch\(\{ type: 'send' \}\)/u);
   });
 
   it('leaves the keys down on a refusal that names a field too long', () => {

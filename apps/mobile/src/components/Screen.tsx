@@ -75,9 +75,11 @@ import { useUnderTabs } from './underTabs.ts';
 import {
   HoldsAbove,
   HoldsTopControls,
+  OfflineAnchoredPage,
   OfflineAnchoredRows,
   OfflineBandMeasure,
   useBandHold,
+  useOfflinePageAnchor,
   useOfflineRowsAnchor,
 } from './OfflineScrollHold.tsx';
 import {
@@ -1184,33 +1186,6 @@ export interface ColumnRows<Item> {
 // Hold five screens of rows mounted, not the default 21 (sc-49170).
 const ROWS_FIRST = 12;
 const ROWS_WINDOW = 5;
-
-function useOfflinePageAnchor(inset: number | undefined, scroll: ScreenScrollView['ref']) {
-  const [controlsEnd, setControlsEnd] = useState<number | null>(null);
-  const anchor = useOfflineRowsAnchor(inset ?? 0, controlsEnd);
-  const topControls = useMemo(() => ({ scroll, setControlsEnd, inset }), [inset, scroll]);
-
-  return { ...anchor, topControls };
-}
-
-function OfflineAnchoredPage({
-  inset,
-  onLayout,
-  children,
-}: {
-  inset: number;
-  onLayout: ReturnType<typeof useOfflineRowsAnchor>['onRowsLayout'];
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <View collapsable={false} style={{ height: inset }} />
-      <OfflineAnchoredRows inset={inset} onLayout={onLayout}>
-        {children}
-      </OfflineAnchoredRows>
-    </>
-  );
-}
 
 /** A scrolling column inside a Screen that does not scroll, so what it holds can bring itself into view. */
 export function ScrollColumn<Item>({

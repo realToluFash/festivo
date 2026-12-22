@@ -92,4 +92,22 @@ class BackBeforeKeysTest {
   fun `passes on a Back when no choice was made`() {
     assertEquals(AfterChoice.PASS, backAfterChoice(asks = true, at = tap + 300, choseAt = NEVER))
   }
+
+  @Test
+  fun `holds one Back for a choice and passes the next`() {
+    val choice = LastChoice()
+    choice.chose(tap)
+    assertTrue(choice.holdsBack(asks = true, now = tap + 200))
+    assertFalse(choice.holdsBack(asks = true, now = tap + 300))
+    choice.chose(tap + 400)
+    assertTrue(choice.holdsBack(asks = true, now = tap + 500))
+  }
+
+  @Test
+  fun `passes a Back once another tap has ended the choice`() {
+    val choice = LastChoice()
+    choice.chose(tap)
+    choice.forget()
+    assertFalse(choice.holdsBack(asks = true, now = tap + 200))
+  }
 }

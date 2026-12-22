@@ -26,6 +26,7 @@ import { api } from '../../src/api.ts';
 import { SEARCHED_MEMBER } from '../../src/kit/searchLinks.ts';
 import { AppFrame } from '../../src/components/AppFrame.tsx';
 import { besideRow } from '../../src/components/BesideBack.tsx';
+import { anchorsUnderBand } from '../../src/components/heldOffset.ts';
 import {
   type ListAndPageSpacing,
   ListAndPage,
@@ -657,7 +658,7 @@ export default function MembersScreen() {
       top="scrolls"
       listUnderTabs
       offline={stale}
-      anchorOfflineRows={Platform.OS === 'android' && phone && listBehind && page != null}
+      anchorOfflineRows={anchorsUnderBand(Platform.OS, kind, listBehind && page != null)}
       besideTitle={alone ? refreshingWords : undefined}
       untitled={listBehind}
       shownTitle={member?.user.name ?? null}
