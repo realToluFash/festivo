@@ -42,6 +42,19 @@ class EdgeSwipeTest {
   }
 
   @Test
+  fun `follows a choice the picker has already committed, while its window still passes Back on`() {
+    assertTrue(swipeFollowsChoice(asks = true, passes = false, at = start + 500, choseAt = start))
+    assertTrue(swipeFollowsChoice(asks = false, passes = true, at = start + 500, choseAt = start))
+    assertFalse(swipeFollowsChoice(asks = false, passes = false, at = start + 500, choseAt = start))
+  }
+
+  @Test
+  fun `follows no choice when none was made or it is a second old`() {
+    assertFalse(swipeFollowsChoice(asks = true, passes = true, at = start, choseAt = NEVER))
+    assertFalse(swipeFollowsChoice(asks = true, passes = true, at = start + LATE, choseAt = start))
+  }
+
+  @Test
   fun `takes only a touch in the system's gesture strips for a swipe`() {
     assertTrue(onSystemEdge(1f, width = 1080, left = 80, right = 80))
     assertTrue(onSystemEdge(1079f, width = 1080, left = 80, right = 80))
