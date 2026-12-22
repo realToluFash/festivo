@@ -1195,6 +1195,7 @@ export function ScrollColumn<Item>({
   refreshControl,
   away = false,
   holdOfflineScroll = false,
+  holdOfflineAtTop = false,
   rows,
   offlineAnchoredRows,
 }: {
@@ -1205,6 +1206,7 @@ export function ScrollColumn<Item>({
   /** Out of the layout behind another column; back in, it shows where it was left. */
   away?: boolean;
   holdOfflineScroll?: boolean;
+  holdOfflineAtTop?: boolean;
 } & (
   | { rows?: ColumnRows<Item> | undefined; offlineAnchoredRows?: undefined }
   | { rows?: undefined; offlineAnchoredRows: ReactNode }
@@ -1230,7 +1232,7 @@ export function ScrollColumn<Item>({
   const bandInset = band?.inset ?? 0;
   const anchorsRows = offlineAnchoredRows !== undefined;
   const rowAnchor = useOfflineRowsAnchor(anchorsRows ? bandInset : 0);
-  const pageAnchor = useOfflinePageAnchor(pageInset, screenScroll.ref);
+  const pageAnchor = useOfflinePageAnchor(pageInset, screenScroll.ref, holdOfflineAtTop);
   const underTabs = useUnderTabs();
   const left = useRef<number | null>(null);
   const restore = () => {
@@ -1369,6 +1371,10 @@ export function ScrollColumn<Item>({
           },
         ]}
         {...(pageInset != null && {
+          onLayout: (event: LayoutChangeEvent) => {
+            scrollProps.onLayout(event);
+            if (holdOfflineAtTop) pageAnchor.onViewport(event);
+          },
           maintainVisibleContentPosition: pageAnchor.maintainVisibleContentPosition,
           scrollEventThrottle: 16,
         })}
@@ -1432,6 +1438,7 @@ export interface ScreenProps {
   /** Pull to refresh on a scrolling screen. */
   refreshControl?: ReactElement<RefreshControlProps> | undefined;
   holdOfflineScroll?: boolean;
+  holdOfflineAtTop?: boolean;
 }
 
 const ALL_EDGES = ['top', 'bottom', 'left', 'right'] as const;
@@ -1444,13 +1451,14 @@ export function Screen({
   contentStyle,
   refreshControl,
   holdOfflineScroll = false,
+  holdOfflineAtTop = false,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const band = useContext(OfflineBandMeasure);
   const bandInset = holdOfflineScroll ? band?.inset : undefined;
   const { screenScroll, scrollProps, heldStyle, onContentLayout, topControls } =
     useScreenScrollView(0, scroll && holdOfflineScroll && bandInset == null);
-  const anchor = useOfflinePageAnchor(bandInset, screenScroll.ref);
+  const anchor = useOfflinePageAnchor(bandInset, screenScroll.ref, holdOfflineAtTop);
   const tabs = useUnderTabs();
   // A screen that insets the bottom itself, as a sheet does, ends above the tab bar already.
   const underTabs = edges.includes('bottom') ? 0 : tabs;
@@ -1482,6 +1490,10 @@ export function Screen({
     <ScrollView
       {...scrollProps}
       {...(bandInset != null && {
+        onLayout: (event: LayoutChangeEvent) => {
+          scrollProps.onLayout(event);
+          if (holdOfflineAtTop) anchor.onViewport(event);
+        },
         maintainVisibleContentPosition: anchor.maintainVisibleContentPosition,
         onContentSizeChange: anchor.onContentSizeChange,
         onScrollBeginDrag: anchor.onScrollBeginDrag,

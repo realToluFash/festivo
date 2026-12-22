@@ -59,6 +59,8 @@ export function Landscape({
   at = 'Settings',
   sidebar,
   band,
+  bandOverlay,
+  columnInset = 0,
   search = true,
 }: {
   column: ReactNode;
@@ -68,6 +70,8 @@ export function Landscape({
   sidebar?: ReactNode;
   /** The offline band, across the column and the pane beside it. */
   band?: ReactNode;
+  bandOverlay?: ReactNode;
+  columnInset?: number;
   /** False drops the sidebar's Search row, as a member paused in the organisation in use has none (sc-82858). */
   search?: boolean;
 }) {
@@ -81,7 +85,7 @@ export function Landscape({
   const columns = (
     <>
       {column != null && (
-        <View style={[styles.column, { width: columnWidth }]}>
+        <View style={[styles.column, { width: columnWidth, marginTop: columnInset }]}>
           <TitleCap.Provider value={titleSize(PAGE_TITLE, fontScale)}>{column}</TitleCap.Provider>
         </View>
       )}
@@ -111,7 +115,10 @@ export function Landscape({
           </TodayShellProvider>
         ))}
       {band == null ? (
-        <View style={[styles.main, side.card, fromNone != null && side.alone]}>{columns}</View>
+        <View style={[styles.main, side.card, fromNone != null && side.alone]}>
+          {columns}
+          {bandOverlay}
+        </View>
       ) : (
         <View style={[styles.grow, side.card, fromNone != null && side.alone]}>
           {band}

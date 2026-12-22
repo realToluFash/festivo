@@ -12,6 +12,11 @@ export const BAND_HOLDS_BOARDS: readonly BandHoldsBoard[] = [
     href: '/demo/settings/organisation?as=member&reach=on',
   },
   {
+    title: 'Settings › Organisation · Refreshing… moves nothing',
+    what: 'At the top of the page, Airplane mode for the band, then Connection on: Refreshing… shows at the end of the title’s row, or, where the two do not fit, on the line kept for it under the title. The title keeps its size and nothing under it moves as Refreshing… comes and goes; the page moves only as the band goes',
+    href: '/demo/settings/organisation?as=member&reach=on',
+  },
+  {
     title: 'Settings › Members › Priya · Remove from Ire Events…',
     what: 'The same on a member’s page, from Remove. Upright, where the page is too short to scroll, it starts below the band instead: ‹ Members and the bell stay clear and work, Remove moves down with the page, and all of it goes back as the band goes',
     href: '/demo/settings/members?state=priya&reach=on',

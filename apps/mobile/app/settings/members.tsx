@@ -658,7 +658,11 @@ export default function MembersScreen() {
       top="scrolls"
       listUnderTabs
       offline={stale}
-      anchorOfflineRows={anchorsUnderBand(Platform.OS, kind, listBehind && page != null)}
+      anchorOfflineRows={anchorsUnderBand(
+        Platform.OS,
+        kind,
+        page != null && (landscape || listBehind),
+      )}
       besideTitle={alone ? refreshingWords : undefined}
       untitled={listBehind}
       shownTitle={member?.user.name ?? null}

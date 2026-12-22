@@ -10,7 +10,7 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { ledEvents } from './MembersHandover.ts';
 import { MANAGED_WORDS } from './DataWords.ts';
 import { HandoverAsk, LeadsBlock, LeadsNotIn } from './MembersHandover.tsx';
-import { CheckingAction, NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
+import { NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
 import type { LeadsCheckStart } from './leadsCheck.ts';
 import { handedLines, HANDOVER_WORDS } from './MembersHandoverWords.ts';
 import { useLoad } from './MembersLoading.tsx';
@@ -253,7 +253,9 @@ function PersonBody({
       />
       {acts && (
         <View>
-          <CheckingAction
+          <TextAction
+            removes
+            wraps
             ref={removeRef}
             label={`Remove from ${organisation}…`}
             consequence={`They lose access on their next request. Their events stay with ${organisation}.`}

@@ -1,11 +1,11 @@
 import { useFocusEffect } from 'expo-router';
-import { type Ref, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
-import { Ask, TextAction, TurningMark } from '../../components/Summary.tsx';
+import { Ask, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -65,55 +65,6 @@ export function useLeadsCheck(start: LeadsCheckStart, onIn: () => void) {
   };
 }
 
-/** A red opener that checks before its Ask: the label stays put with the turning mark after it, its line becomes the checking words, read out, and a second tap opens nothing. */
-export function CheckingAction({
-  label,
-  consequence,
-  checking,
-  onPress,
-  testID,
-  ref,
-}: {
-  label: string;
-  consequence: string;
-  checking: string | null;
-  onPress: () => void;
-  testID: string;
-  ref?: Ref<ViewInstance> | undefined;
-}) {
-  const busy = checking != null;
-
-  return (
-    <View>
-      <Pressable
-        ref={ref}
-        onPress={busy ? undefined : onPress}
-        style={({ pressed }) => [styles.action, pressed && !busy && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityState={busy ? { busy: true } : undefined}
-        accessibilityLabel={label}
-        testID={testID}
-      >
-        <Text size={15} weight="semibold" accessible={false} style={styles.label}>
-          {label}
-        </Text>
-        {busy && <TurningMark side={14} />}
-      </Pressable>
-      {busy ? (
-        <ReadOut words={checking} testID={`${testID}.checking`}>
-          <Text size={14} weight="medium" style={styles.line}>
-            {checking}
-          </Text>
-        </ReadOut>
-      ) : (
-        <Text size={14} weight="medium" style={styles.line}>
-          {consequence}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 /** The list did not come: the failed line and Try again in the body, and only the way back in the row, so no verb lands where it was. */
 export function NotLoadedAsk({
   open,
@@ -164,19 +115,6 @@ export function NotLoadedAsk({
 }
 
 const styles = StyleSheet.create({
-  action: {
-    minHeight: tokens.sizeHit,
-    minWidth: tokens.sizeHit,
-    maxWidth: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: tokens.spaceSm,
-    paddingVertical: 11,
-  },
-  pressed: { opacity: tokens.opacityPressed },
-  label: { flexShrink: 1, lineHeight: 22, color: tokens.colorBroken },
-  line: { color: tokens.colorInkSecondary, lineHeight: 14 * 1.45 },
   notLoaded: { alignItems: 'flex-start', gap: tokens.spaceXxs },
   failed: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   failedMark: { marginTop: tokens.spaceHair },

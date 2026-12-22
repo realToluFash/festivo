@@ -39,14 +39,7 @@ describe("a Settings page's title", () => {
 });
 
 describe("a Settings page's title in the pane on its side (sc-39471, #88680)", () => {
-  const panes = [
-    'organisation',
-    'sign-in-rules',
-    'account',
-    'security',
-    'notifications',
-    'personalisation',
-  ];
+  const panes = ['sign-in-rules', 'account', 'security', 'notifications', 'personalisation'];
 
   it('stands 40 from the pane’s top and 34 above the first block, as SummaryPage draws it', () => {
     const top = SETTINGS_PAGE.tabletLandscape.paddingTop + PANE_TITLE_ROW.paddingTop;
@@ -59,6 +52,32 @@ describe("a Settings page's title in the pane on its side (sc-39471, #88680)", (
     expect(readFileSync(join(settings, `${page}.tsx`), 'utf8')).toContain(
       '<View style={[besideRow.row, PANE_TITLE_ROW]}>',
     );
+  });
+
+  it('gives Organisation the title row shared with the demo on both layouts', () => {
+    const organisation = readFileSync(join(settings, 'organisation.tsx'), 'utf8');
+    const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+    const demo = readFileSync(join('src', 'demo', 'settings', 'SummaryPage.tsx'), 'utf8');
+    const refresh = readFileSync(join('src', 'components', 'Refreshing.tsx'), 'utf8');
+
+    expect(organisation).toMatch(/<RefreshingTitle\b[^>]*\browStyle=\{PANE_TITLE_ROW\}/);
+    expect(organisation).toContain('titleRefresh={alone ? titleRefresh : undefined}');
+    expect(frame).toMatch(/titleRefresh != null \? \(\s*<RefreshingTitle\b/);
+    expect(demo.match(/reloading=\{reloading\}/g)).toHaveLength(2);
+    expect(demo).toContain('<RefreshingTitle');
+    expect(refresh).toMatch(/titleRow: \{[^}]*flexWrap: 'wrap'[^}]*rowGap: tokens\.spaceXxs/);
+    expect(refresh).toContain("title: { flexGrow: 1, maxWidth: '100%' }");
+    expect(refresh).toContain('!refresh.visible && styles.idle');
+    expect(refresh).toContain('accessibilityElementsHidden={!refresh.visible}');
+    expect(refresh).toContain("refresh.visible ? 'auto' : 'no-hide-descendants'");
+  });
+
+  it('keeps the Organisation refresh mark still while its space is hidden', () => {
+    const refresh = readFileSync(join('src', 'components', 'Refreshing.tsx'), 'utf8');
+
+    expect(refresh).toMatch(/<Refreshing\b[^>]*\bactive=\{refresh\.visible\}/);
+    expect(refresh).toMatch(/if \(reduced \|\| !active\) return;\s*const run = Animated\.loop/);
+    expect(refresh).toContain('return () => run.stop();');
   });
 
   it('DataFrame puts it there too, for Plan and the Data and control pages (sc-3948, #117177)', () => {
@@ -87,10 +106,58 @@ describe('room for Settings controls below the Offline band (sc-188919)', () => 
 
     expect(members).toMatch(/<ListAndPage\b[^>]*\bholdOfflineScroll="page"/);
     expect(members).toMatch(
-      /<AppFrame\b[^>]*\banchorOfflineRows=\{anchorsUnderBand\(Platform\.OS, kind, listBehind && page != null\)\}/,
+      /<AppFrame\b[^>]*\banchorOfflineRows=\{anchorsUnderBand\(\s*Platform\.OS,\s*kind,\s*page != null && \(landscape \|\| listBehind\),?\s*\)\}/,
     );
     expect(readFileSync(join('src', 'components', 'ListAndPage.tsx'), 'utf8')).toMatch(
       /<FrameTop\b[^>]*\bholdTopControls=\{holdsPage && \(kind === 'phone' \|\| backInFrame\)\}\s*\/>/,
+    );
+  });
+
+  it('holds both Settings detail panes at the top on a tablet on its side', () => {
+    const organisation = readFileSync(join(settings, 'organisation.tsx'), 'utf8');
+    const listAndPage = readFileSync(join('src', 'components', 'ListAndPage.tsx'), 'utf8');
+
+    expect(organisation).toMatch(/<Screen\b[^>]*\bholdOfflineScroll\s+holdOfflineAtTop=\{!alone\}/);
+    expect(listAndPage).toMatch(
+      /<ScrollColumn\b[^>]*\bholdOfflineScroll=\{holdsPage\}\s+holdOfflineAtTop=\{landscape\}/,
+    );
+  });
+
+  it('passes the hold at the top to the Offline anchor in both scroll paths', () => {
+    const screen = readFileSync(join('src', 'components', 'Screen.tsx'), 'utf8');
+
+    expect(screen).toContain(
+      'const pageAnchor = useOfflinePageAnchor(pageInset, screenScroll.ref, holdOfflineAtTop);',
+    );
+    expect(screen).toContain(
+      'const anchor = useOfflinePageAnchor(bandInset, screenScroll.ref, holdOfflineAtTop);',
+    );
+  });
+
+  it('measures the viewport of both held scroll paths so short pages can scroll past the band', () => {
+    const screen = readFileSync(join('src', 'components', 'Screen.tsx'), 'utf8');
+
+    expect(screen).toMatch(
+      /onLayout: \(event: LayoutChangeEvent\) => \{\s*scrollProps\.onLayout\(event\);\s*if \(holdOfflineAtTop\) pageAnchor\.onViewport\(event\);/,
+    );
+    expect(screen).toMatch(
+      /onLayout: \(event: LayoutChangeEvent\) => \{\s*scrollProps\.onLayout\(event\);\s*if \(holdOfflineAtTop\) anchor\.onViewport\(event\);/,
+    );
+  });
+
+  it('keeps the Settings and Members list columns clear of the band over the held pane', () => {
+    const settingsList = readFileSync(join('src', 'components', 'SettingsList.tsx'), 'utf8');
+    const listAndPage = readFileSync(join('src', 'components', 'ListAndPage.tsx'), 'utf8');
+
+    expect(settingsList).toContain('const inset = useContext(OfflineBandMeasure)?.inset;');
+    expect(settingsList).toContain(
+      'style={[styles.columnFrame, columnStyle, inset != null && { marginTop: inset }]}',
+    );
+    expect(listAndPage).toMatch(
+      /const listInset = split && holdsPage \? \(band\?\.inset \?\? 0\) : 0;/,
+    );
+    expect(listAndPage).toMatch(
+      /listInset > 0 && \{ marginTop: listInset \},\s*\]\}\s*>\s*<ScrollColumn\b/,
     );
   });
 
@@ -112,14 +179,14 @@ describe('room for Settings controls below the Offline band (sc-188919)', () => 
     },
   );
 
-  it('uses the shared Offline page hold only when the Android phone gate allows it', () => {
+  it('uses the shared Offline page hold when the Android layout gate allows it', () => {
     const summaryPage = readFileSync(join(demoSettings, 'SummaryPage.tsx'), 'utf8');
 
     expect(summaryPage).toContain(
-      'const anchored = reaching && anchorsUnderBand(Platform.OS, shell.layout, anchorsBand);',
+      'anchorsUnderBand(Platform.OS, kindOf(shell.layout), anchorsBand)',
     );
     expect(summaryPage).toContain(
-      'useOfflinePageAnchor(anchored ? scrollInset.inset : undefined, scroll)',
+      'useOfflinePageAnchor(anchored ? scrollInset.inset : undefined, scroll, landscape)',
     );
     expect(summaryPage).toContain('maintainVisibleContentPosition={anchored ?');
     expect(summaryPage).toContain('<OfflineBandOverlay {...scrollInset}>');
@@ -128,14 +195,18 @@ describe('room for Settings controls below the Offline band (sc-188919)', () => 
     );
   });
 
-  it('keeps the measured slot above both Settings demo landscape columns', () => {
+  it('puts the band across both landscape columns and gives the inactive column room', () => {
     const summaryPage = readFileSync(join(demoSettings, 'SummaryPage.tsx'), 'utf8');
     const frame = readFileSync(join(demoSettings, 'Frame.tsx'), 'utf8');
 
     expect(summaryPage).toMatch(
-      /reaching && !anchored \? \(\s*<BandSlot onLayout=\{hold\.onBand\}>/,
+      /anchored\s*\? null\s*:\s*reaching\s*\? \(\s*<BandSlot onLayout=\{hold\.onBand\}>/,
     );
-    expect(summaryPage).toContain('<Landscape column={column ?? shell.listColumn} band={slot}>');
+    expect(summaryPage).toMatch(
+      /<Landscape\b[^>]*\bband=\{slot\}[^>]*\bbandOverlay=\{bandOverlay\}[^>]*\bcolumnInset=\{scrollInset\.inset\}/,
+    );
+    expect(frame).toContain('{ width: columnWidth, marginTop: columnInset }');
+    expect(frame).toMatch(/\{columns\}\s*\{bandOverlay\}/);
     expect(frame).toMatch(/\{band\}\s*<View style=\{styles\.main\}>\{columns\}<\/View>/);
   });
 });

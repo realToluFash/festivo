@@ -150,6 +150,7 @@ import { type TextHandle, Text, TitleCap } from './Text.tsx';
 import { titleAtTop } from '../kit/shownTitles.ts';
 import { useShownTitle } from './useShownTitle.ts';
 import { PageTitleDrawn, Title, useTitleCap } from './Title.tsx';
+import { RefreshingTitle, type TitleRefresh } from './Refreshing.tsx';
 import { PAGE_TITLE, pageTitle } from './topTitle.ts';
 import { TopPrimary, type TopPrimaryProps, usePrimaryLabel } from './TopPrimary.tsx';
 import { ListTop, PortraitRow, PortraitTop, usePillRowWidths } from './ListTop.tsx';
@@ -325,6 +326,7 @@ export function AppFrame({
   primary,
   underTitle,
   besideTitle,
+  titleRefresh,
   bellUnder = false,
   besideBack,
   top,
@@ -342,6 +344,7 @@ export function AppFrame({
   underTitle?: ReactNode;
   /** At the end of the title's row, as Members' Refreshing… (sc-27046). */
   besideTitle?: ReactNode;
+  titleRefresh?: TitleRefresh | undefined;
   /** On its side, the bell under the title and what is under it, as the Calendar's at the accessibility sizes (sc-79265). */
   bellUnder?: boolean;
   /** At the end of the header's back row, where it has one, as an event page's Refreshing… (sc-27046); or one that gives way to the pill, as Guests' (sc-71821). */
@@ -772,6 +775,7 @@ export function AppFrame({
     primary: standIn == null ? primary : undefined,
     underTitle: standIn == null ? underTitle : undefined,
     besideTitle: standIn == null ? besideTitle : undefined,
+    titleRefresh: standIn == null ? titleRefresh : undefined,
     bellUnder,
     besideBack: standIn == null || besideBack === undefined ? besideBack : null,
     switched: ownTop ? switchedNotice : null,
@@ -1118,6 +1122,7 @@ interface FrameHeaderProps {
   primary: TopPrimaryProps | undefined;
   underTitle: ReactNode;
   besideTitle: ReactNode;
+  titleRefresh: TitleRefresh | undefined;
   bellUnder: boolean;
   besideBack: BesideBackNode;
   entries: readonly NavEntry[];
@@ -1258,6 +1263,7 @@ function ScreenTop({
   primary,
   underTitle,
   besideTitle,
+  titleRefresh,
   bellUnder,
   besideBack,
   switched,
@@ -1352,25 +1358,39 @@ function ScreenTop({
       </>
     );
 
-  const titleRow = (
-    <View style={[styles.topRow, styles.pageRow, rowStyle]}>
-      <View style={styles.fill} onLayout={label.onSlot}>
-        {label.measure}
-        <Title
-          size={PAGE_TITLE}
-          accessibilityRole="header"
-          ref={read}
-          style={pageTitle}
-          onDrawn={onTitleDrawn}
-        >
-          {title}
-        </Title>
+  const titleRow =
+    titleRefresh != null ? (
+      <RefreshingTitle
+        size={PAGE_TITLE}
+        accessibilityRole="header"
+        ref={read}
+        style={pageTitle}
+        rowStyle={[styles.pageRow, rowStyle]}
+        onDrawn={onTitleDrawn}
+        cap={cap}
+        refresh={titleRefresh}
+      >
+        {title}
+      </RefreshingTitle>
+    ) : (
+      <View style={[styles.topRow, styles.pageRow, rowStyle]}>
+        <View style={styles.fill} onLayout={label.onSlot}>
+          {label.measure}
+          <Title
+            size={PAGE_TITLE}
+            accessibilityRole="header"
+            ref={read}
+            style={pageTitle}
+            onDrawn={onTitleDrawn}
+          >
+            {title}
+          </Title>
+        </View>
+        {besideTitle}
+        {primary != null && <TopPrimary {...primary} wide={label.wide} />}
+        {kind === 'tabletLandscape' && <BellButton />}
       </View>
-      {besideTitle}
-      {primary != null && <TopPrimary {...primary} wide={label.wide} />}
-      {kind === 'tabletLandscape' && <BellButton />}
-    </View>
-  );
+    );
 
   const TopControlsRow = holdTopControls ? BandTopControls : View;
   if (kind === 'phone')

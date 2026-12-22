@@ -42,9 +42,9 @@ import { SAMPLE } from '../samples.ts';
 import { ledEvents } from './MembersHandover.ts';
 import { HandoverAsk } from './MembersHandover.tsx';
 import { HANDOVER_WORDS } from './MembersHandoverWords.ts';
-import { CheckingAction, NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
+import { NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
 import type { LeadsCheck } from './leadsCheck.ts';
-import { Ask, RowList, SectionHead } from '../../components/Summary.tsx';
+import { Ask, RowList, SectionHead, TextAction } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { ProviderTransferScreen } from './ProviderTransfer.tsx';
 import { ZoneDetailsScreen } from './ZoneDetails.tsx';
@@ -143,6 +143,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
         title={DETAILS_WORDS.title}
         scrollRef={scroll}
         anchorsBand
+        showsRefreshing
         toast={toast == null ? null : { words: toast, onClose: () => setToast(null) }}
       >
         <OrganisationCard
@@ -359,7 +360,8 @@ function LeaveSection({
             key: 'leave',
             row: (
               <View style={styles.step}>
-                <CheckingAction
+                <TextAction
+                  removes
                   ref={leaveRef}
                   label={t('ownership.leaveOpener', { organisation })}
                   consequence={t('ownership.leaveNote', { organisation })}
