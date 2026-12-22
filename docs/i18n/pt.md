@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Política de reembolso** (sc-202262, `web:legal.refund`). Use o mesmo nome na ligação do rodapé, no título da página e no separador. «Contacto» abre um e-mail para a assistência. A navegação no rodapé da página inicial anuncia-se como «Informação legal e estado do serviço».
+
 - **sc-190946.** Use «oferta de lançamento» e «preço normal». Nas instruções, cite o campo «Desconto, %» e mantenha «Founding customer», o motivo exato a introduzir.
 
 - **Seguimento de uma alteração enviada** (sc-198316, `web|mobile:tellGuests.chip*`). Junto de «Para», a linha de seguimento e o editor mostram o mesmo grupo original. O número indica quantos destinatários ainda estão na lista e é omitido se for zero.
