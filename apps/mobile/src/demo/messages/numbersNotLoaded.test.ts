@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { chosenAudience } from './ToAudience.ts';
 import { type Messages, reduce, startOf } from './MessagesModel.ts';
 
 const start = () => startOf('numbersNotLoaded', false);
@@ -24,7 +25,9 @@ describe('Send with no connection to load the check’s numbers (sc-199878, dev2
   it('takes the line down as the message, its audience or its channels change', () => {
     expect(lost(reduce(start(), { type: 'subject', text: 'Parking' }))).toBeUndefined();
     expect(lost(reduce(start(), { type: 'body', text: 'Use the north gate.' }))).toBeUndefined();
-    expect(lost(reduce(start(), { type: 'chooseTo', to: 'all' }))).toBeUndefined();
+    expect(
+      lost(reduce(start(), { type: 'audience', audience: chosenAudience([]) })),
+    ).toBeUndefined();
     expect(lost(reduce(start(), { type: 'channel', key: 'sms' }))).toBeUndefined();
   });
 

@@ -47,12 +47,14 @@ describe('a phone on its side with the keys up keeps the focused field and a who
   });
 
   it('draws one Send at a time', () => {
-    expect(composers).toMatch(/\{sendBeside == null && \(\s+<SendButton ref=\{sendRef\}/u);
+    expect(composers).toMatch(
+      /\{sendBeside\?\.beside !== true && \(\s+<SendButton ref=\{sendRef\}/u,
+    );
   });
 
   it('opens a focused Message at its own foot, not at Insert and Preview under it', () => {
     expect(phone).toMatch(
-      /else if \(under != null && refusedAt == null\)\s+page\.current\?\.scrollTo\(\{\s+y: messageFootScrollTop\(content, height, tokens\.spaceMd \+ under\),/u,
+      /else if \(typing && under != null && refusedAt == null\)\s+page\.current\?\.scrollTo\(\{\s+y: messageFootScrollTop\(content, height, tokens\.spaceMd \+ under\),/u,
     );
   });
 
@@ -63,7 +65,9 @@ describe('a phone on its side with the keys up keeps the focused field and a who
     expect(phone).toMatch(
       /const onSubjectFocus = useCallback\(\(\) => \{\s+pageView\.current\.kept = false;\s+pageView\.current\.refusedAt = null;\s+settlePage\(\);/u,
     );
-    expect(phone).toContain('sendBeside ? { onUnder, onSubjectFocus } : null');
+    expect(phone).toContain(
+      'sendBeside || sendOnPage ? { beside: sendBeside, onUnder, onSubjectFocus } : null',
+    );
   });
 
   it('opens a tapped Subject at the composer’s top, under a stop notice in the same foot (dev2 #200905)', () => {
@@ -82,7 +86,7 @@ describe('a phone on its side with the keys up keeps the focused field and a who
     expect(refusalToSettleAt({ refused: 'end', opening: true })).toBeNull();
     expect(refusalToSettleAt({ refused: 'head', opening: true })).toBeNull();
     expect(phone).toMatch(
-      /const opening = onePage && !pageView\.current\.on;\s+pageView\.current\.on = onePage;\s+pageView\.current\.refusedAt = refusalToSettleAt\(\{\s+refused: pageView\.current\.refusedNow,\s+opening,\s+\}\);/u,
+      /const opening =\s+onePage && \(!pageView\.current\.on \|\| \(composerOnPage && !pageView\.current\.typing\)\);\s+pageView\.current\.on = onePage;\s+pageView\.current\.typing = composerOnPage;\s+if \(composerOnPage\) pageView\.current\.atTo = false;\s+pageView\.current\.refusedAt = refusalToSettleAt\(\{\s+refused: pageView\.current\.refusedNow,\s+opening,\s+\}\);/u,
     );
   });
 
@@ -98,5 +102,27 @@ describe('a phone on its side with the keys up keeps the focused field and a who
 
   it('finds To under the bar once the bar scrolls with the page', () => {
     expect(phone).toContain('y: pageView.current.streamAt + pageView.current.head,');
+  });
+});
+
+describe('a phone on its side with the keys down keeps Send in reach (sc-199878, dev2 #200936)', () => {
+  it('scrolls To, the channels and the composer as one page under the bar, while a composer is open', () => {
+    expect(phone).toMatch(
+      /const sendOnPage =\s+!keysUp && parts\.send != null && phoneOnItsSide\(\{ phone: true, width, height \}\);/u,
+    );
+    expect(phone).toContain('composerOnPage || whole || checkOnPage || sendOnPage;');
+    expect(phone).toMatch(/const headFixed =\s+!sendOnPage &&\s+headFixedOf\(/u);
+  });
+
+  it('opens at the composer’s last row, where Send is, unless the Subject was refused', () => {
+    expect(phone).toMatch(/\? typing && subjectRef\.current\?\.isFocused\(\) === true/u);
+    expect(phone).toContain('else if (typing && under != null && refusedAt == null)');
+  });
+
+  it('brings To into sight when nobody matches, and stays there as Send puts the keys down', () => {
+    expect(phone).toMatch(/pageView\.current\.kept = true;\s+pageView\.current\.atTo = true;/u);
+    expect(phone).toMatch(/if \(atTo && !typing\)\s+page\.current\?\.scrollTo\(/u);
+    expect(phone).toContain('if (composerOnPage) pageView.current.atTo = false;');
+    expect(phone).toMatch(/if \(!sideways && !sendOnPage\) return;\s+toHeadRef\.current = /u);
   });
 });
