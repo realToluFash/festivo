@@ -6,6 +6,14 @@ export function barAwayForSearch(os: string, layout: CoverLayout, searchKeysUp: 
   return searchKeysUp && os === 'android' && layout === 'phone';
 }
 
+/** The query whose every change brings Search back to its place: on a phone on its side only (sc-201460). Upright the list stays where it was scrolled (sc-201410). `screen` is the whole screen, as the window can shrink above the keyboard and then be wider than it is tall. */
+export function editToFollow(
+  typed: string,
+  screen: { width: number; height: number },
+): string | null {
+  return screen.width > screen.height ? typed : null;
+}
+
 export interface SearchRest {
   /** Where the list scrolls to. */
   to: number;

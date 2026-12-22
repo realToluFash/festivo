@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { barAwayForSearch, searchRest } from './searchBar.ts';
+import { barAwayForSearch, editToFollow, searchRest } from './searchBar.ts';
 
 describe('The bottom navigation while Search is typed in (sc-201410, sc-201460)', () => {
   it('hides on an Android phone while Search has the keyboard', () => {
@@ -15,6 +15,16 @@ describe('The bottom navigation while Search is typed in (sc-201410, sc-201460)'
     expect(barAwayForSearch('ios', 'phone', true)).toBe(false);
     expect(barAwayForSearch('android', 'portrait', true)).toBe(false);
     expect(barAwayForSearch('android', 'landscape', true)).toBe(false);
+  });
+});
+
+describe('What brings Search back as it is typed in (sc-201460)', () => {
+  it('is each change of the query on a phone on its side', () => {
+    expect(editToFollow('luc', { width: 640, height: 360 })).toBe('luc');
+  });
+
+  it('is nothing upright, where the list stays as it was scrolled', () => {
+    expect(editToFollow('luc', { width: 360, height: 640 })).toBeNull();
   });
 });
 

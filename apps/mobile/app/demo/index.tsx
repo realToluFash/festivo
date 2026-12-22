@@ -2173,7 +2173,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Events · typing in Search, Android phone',
-        what: 'sc-201410 upright, sc-201460 on its side: tap Search and the bottom navigation hides while the keyboard is up; Android Back brings it back, the query and results kept',
+        what: 'sc-201410 upright, sc-201460 on its side: tap Search and the bottom navigation hides while the keyboard is up; Android Back brings it back, the query and results kept; on its side, typing after a scroll brings Search back',
         href: '/demo/events',
       },
       {
