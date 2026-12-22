@@ -4105,6 +4105,46 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     ],
   },
   {
+    page: 'Onboarding · sign-up closed (sc-202137)',
+    boards: [
+      {
+        title: 'Welcome · sign-up closed',
+        what: 'Create an account, Apple or Google with no account: the closed screen',
+        href: '/demo/welcome?signUp=closed',
+      },
+      {
+        title: 'A join link · sign-up closed',
+        what: 'The same screen, from Ask to join Ire Events',
+        href: '/demo/join?state=closed',
+      },
+      {
+        title: 'Create an account · refused as closed',
+        what: 'The form was already open: Create account opens the closed screen in its place',
+        href: '/demo/create?state=closed',
+      },
+      {
+        title: 'Sign-up closed',
+        what: 'Pricing, the support address and Sign in, in the app’s language',
+        href: '/demo/sign-up-closed',
+      },
+      {
+        title: 'Sign-up closed · French',
+        what: 'The longest words, [bracketed] until l10n writes them',
+        href: '/demo/sign-up-closed?lang=fr',
+      },
+      {
+        title: 'Sign-up closed · Spanish',
+        what: '[Bracketed] until l10n writes them',
+        href: '/demo/sign-up-closed?lang=es',
+      },
+      {
+        title: 'Sign-up closed · Portuguese',
+        what: '[Bracketed] until l10n writes them',
+        href: '/demo/sign-up-closed?lang=pt',
+      },
+    ],
+  },
+  {
     page: 'Onboarding · a new account',
     boards: [
       {

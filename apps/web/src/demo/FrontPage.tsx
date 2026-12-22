@@ -15,6 +15,7 @@ import {
   lastStartDate,
   pageLangOf,
 } from './pricing.ts';
+import { getStartedPath } from './signUpClosed.ts';
 import './frontPage.css';
 
 /** / as sc-166422 draws it: the guest list that keeps up, three supports, the ask, the second order. Signed in it is the same page. */
@@ -27,6 +28,7 @@ export function FrontPage() {
 }
 
 function FrontPageBoard({ state, browser }: { state: FrontState; browser: string }) {
+  const [params] = useSearchParams();
   const [chosen, setChosen] = useState<PricingLang | null>(null);
   const lang = chosen ?? pageLangOf(browser);
   const w = frontWords(lang);
@@ -82,7 +84,7 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
       <FrontPageContent
         words={w}
         language={lang}
-        registerPath="/demo/create-account"
+        registerPath={getStartedPath(params, lang)}
         pricingPath={PRICING_PATH}
         founding={founding}
         forceAskFirst={state.askUp === true}
