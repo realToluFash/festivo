@@ -89,6 +89,8 @@ import {
   bookOf,
   matchesNobody,
   canSend,
+  reachLines,
+  smsNamesOf,
   overOf,
   refusalToSettleAt,
   refusedForTo,
@@ -681,7 +683,17 @@ export function MessagesScreen({
     onMatch: () => dispatch({ type: 'matching', open: true }),
     onChannel: (key) => {
       dispatch({ type: 'channel', key });
-      if (draft?.step !== 'check') return;
+      if (draft == null) return;
+      if (
+        draft.step === 'write' &&
+        key === 'sms' &&
+        draft.cannotText != null &&
+        !draft.channels.sms
+      ) {
+        const ticked = { ...draft, channels: { ...draft.channels, sms: true } };
+        readOut([reachLines(ticked).sms, ...smsNamesOf(ticked)].join('. '));
+      }
+      if (draft.step !== 'check') return;
       const next = { ...draft, channels: { ...draft.channels, [key]: !draft.channels[key] } };
       const check = waitsCheckOf(next, m.balance, locale)?.check ?? checkOf(next);
       const told = check.told.map((one) => `${CHANNEL_WORD[one.key]} · ${one.count}`);

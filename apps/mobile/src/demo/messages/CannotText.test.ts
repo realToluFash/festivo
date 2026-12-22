@@ -1,0 +1,301 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  ALL_CLOSED,
+  CANNOT_TEXT_STATES,
+  type CannotTextState,
+  TWO_CLOSED,
+  cannotTextNote,
+  routesOf,
+  smsWhyWords,
+} from './CannotText.ts';
+import { CTW } from './CannotTextWords.ts';
+import { MESSAGES_BOARDS } from './MessagesBoards.ts';
+import {
+  type Draft,
+  type Messages,
+  checkOf,
+  quietOf,
+  reachLines,
+  reduce,
+  resultOf,
+  smsNamesOf,
+  startOf,
+} from './MessagesModel.ts';
+import { reachViewOf, resendOf } from './Reach.ts';
+import { matching } from './ToAudience.ts';
+
+const RYAN = 'Ryan Cole · Texts to the United States are unavailable';
+const TOLA = 'Tola Bakare · Texts to Nigeria are unavailable';
+
+function draftOf(m: Messages): Draft {
+  if (m.draft == null) throw new Error('no draft');
+
+  return m.draft;
+}
+const draftIn = (state: CannotTextState) => draftOf(startOf(state, false));
+const ticked = (m: Messages, times: number) =>
+  Array.from({ length: times }).reduce<Messages>((now) => reduce(now, { type: 'tick' }), m);
+const rowsOf = (m: Messages) =>
+  reachViewOf(m, 'draft').groups.map((group) => ({
+    group: group.word,
+    people: group.people.map((one) => ({
+      name: one.name,
+      lines: one.lines.map((line) => [line.word, line.reason].filter(Boolean).join(' · ')),
+      fixes: one.fixes,
+      trySms: one.trySms === true,
+    })),
+  }));
+
+describe('sc-201616’s states', () => {
+  it('each opens from ?state= and has its board on the demo home', () => {
+    for (const state of CANNOT_TEXT_STATES)
+      expect(MESSAGES_BOARDS.find((board) => board.state === state)?.href).toBe(
+        `/demo/events/evt-wed-4?area=messages&state=${state}`,
+      );
+  });
+
+  it('keep the demo’s own notes to the two that need one', () => {
+    const notes = CANNOT_TEXT_STATES.map((state) => {
+      const m = startOf(state, false);
+
+      return cannotTextNote(m.draft?.cannotText, m.clock);
+    });
+
+    expect(notes.filter((note) => note != null)).toEqual([CTW.early, CTW.shuts]);
+    expect(cannotTextNote(undefined, startOf('cannotTextCheck', false).clock)).toBeNull();
+  });
+});
+
+describe('while SMS is ticked', () => {
+  it('counts who a text reaches and names the rest with their country', () => {
+    const draft = draftIn('cannotTextLine');
+
+    expect(reachLines(draft).sms).toBe('SMS reaches 1 of 3 · 2 in countries we can’t text');
+    expect(smsNamesOf(draft)).toEqual([RYAN, TOLA]);
+  });
+
+  it('names nobody once SMS is unticked, or the audience is one it can text', () => {
+    const m = startOf('cannotTextLine', false);
+    const off = reduce(m, { type: 'channel', key: 'sms' });
+    const all = reduce(m, { type: 'chooseTo', to: 'all' });
+
+    expect(smsNamesOf(draftOf(off))).toEqual([]);
+    expect(smsNamesOf(draftOf(all))).toEqual([]);
+  });
+
+  it('lists the state’s guests in Choose guests', () => {
+    startOf('cannotTextLine', false);
+
+    expect(matching('Tola Bakare', false).map((one) => one.id)).toEqual(['ct-tola']);
+  });
+});
+
+describe('the check', () => {
+  it('counts only the texts that go, their credits and the one that waits', () => {
+    const m = startOf('cannotTextCheck', false);
+    const check = checkOf(draftOf(m));
+
+    expect(check).toMatchObject({
+      count: 3,
+      told: [
+        { key: 'email', count: 3 },
+        { key: 'sms', count: 1 },
+      ],
+      cantTell: 0,
+      smsNames: [RYAN, TOLA],
+      credits: 9,
+      after: '1,491',
+      nobody: false,
+    });
+    expect(quietOf(draftOf(m), m.clock)).toBe(
+      'The text to 1 person waits until 09:00, their time.',
+    );
+  });
+
+  it('says nobody can be told by SMS alone once every country is closed, each named once', () => {
+    expect(checkOf(draftIn('cannotTextNobody'))).toMatchObject({
+      smsReach: 'SMS reaches 0 of 3 · 3 in countries we can’t text',
+      told: [{ key: 'sms', count: 0 }],
+      cantTell: 3,
+      names: ['Grace Mensah · Texts to the United Kingdom are unavailable', RYAN],
+      seeAll: true,
+      smsNames: [],
+      nobody: true,
+      credits: 0,
+    });
+  });
+
+  it('gives Stopped texts as the one reason, while the country is closed and once it opens', () => {
+    expect(checkOf(draftIn('cannotTextStopped'))).toMatchObject({
+      smsReach: 'SMS reaches 0 of 3 · 1 stopped texts and 2 in countries we can’t text',
+      names: ['Grace Mensah · Stopped texts', RYAN],
+    });
+    expect(checkOf(draftIn('cannotTextReopened'))).toMatchObject({
+      smsReach: 'SMS reaches 2 of 3 · 1 stopped texts',
+      names: ['Grace Mensah · Stopped texts'],
+      cantTell: 1,
+      credits: 64,
+      nobody: false,
+    });
+  });
+
+  it('finds the last country closed only once Send is answered', () => {
+    const m = startOf('cannotTextCloses', false);
+    const pressed = reduce(m, { type: 'confirm' });
+    const answered = ticked(pressed, 2);
+
+    expect(resultOf(draftOf(m)).reached).toBe(1);
+    expect(draftOf(pressed).cannotText?.closed).toEqual(TWO_CLOSED);
+    expect(draftOf(answered)).toMatchObject({
+      step: 'countdown',
+      cannotText: { closed: ALL_CLOSED },
+    });
+    expect(resultOf(draftOf(answered))).toMatchObject({ count: 3, reached: 0 });
+  });
+});
+
+describe('who it reached', () => {
+  it('counts each guest once, reached by email whatever their text did', () => {
+    const m = startOf('cannotTextNotSent', false);
+
+    expect(reachViewOf(m, 'draft')).toMatchObject({
+      title: 'Reached 2 of 4',
+      line: '1 bounced · 1 can’t be told',
+      resend: 2,
+    });
+    expect(resultOf(draftOf(m)).reached).toBe(2);
+    expect(rowsOf(m)).toEqual([
+      {
+        group: 'Bounced',
+        people: [
+          {
+            name: 'Tola Bakare',
+            lines: [
+              'Email · Bounced · This address doesn’t exist (5.1.1)',
+              'SMS · Not sent · Texts to Nigeria are unavailable',
+              'Their page · Not seen yet',
+            ],
+            fixes: ['Fix email address', 'Mark as told in person'],
+            trySms: false,
+          },
+        ],
+      },
+      {
+        group: 'Can’t be told',
+        people: [
+          {
+            name: 'Sade Okafor',
+            lines: [
+              'No email address',
+              'SMS · Not sent · Texts to Nigeria are unavailable',
+              'Their page · Not seen yet',
+            ],
+            fixes: ['Add an email address', 'Mark as told in person'],
+            trySms: false,
+          },
+        ],
+      },
+      {
+        group: 'Reached',
+        people: [
+          {
+            name: 'Grace Mensah',
+            lines: [
+              'Email · Delivered · 09:41',
+              'SMS · Delivered · 09:42',
+              'Their page · Not seen yet',
+            ],
+            fixes: [],
+            trySms: false,
+          },
+          {
+            name: 'Ryan Cole',
+            lines: [
+              'Email · Delivered · 09:41',
+              'SMS · Not sent · Texts to the United States are unavailable',
+              'Their page · Seen 09:42',
+            ],
+            fixes: [],
+            trySms: false,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('reads Failed, with Twilio’s code, when Twilio refused the country', () => {
+    const m = startOf('cannotTextFailed', false);
+
+    expect(reachViewOf(m, 'draft').line).toBe('1 bounced · 1 failed');
+    expect(rowsOf(m).map((one) => one.group)).toEqual(['Bounced', 'Failed', 'Reached']);
+    expect(rowsOf(m)[1]?.people[0]).toMatchObject({
+      name: 'Sade Okafor',
+      lines: [
+        'No email address',
+        'SMS · Failed · Texts to Nigeria are unavailable (21408)',
+        'Their page · Not seen yet',
+      ],
+      trySms: false,
+    });
+  });
+
+  it('can tell Sade Okafor by email once an address is added, and never by text', () => {
+    const m = startOf('cannotTextNotSent', false);
+    const added = reduce(m, {
+      type: 'fixed',
+      key: 'guest:ct-sade',
+      address: 'sade.okafor@gmail.com',
+      how: 'addEmail',
+    });
+
+    expect(resendOf(m, 'draft')).toMatchObject({
+      n: 2,
+      count: 0,
+      names: [
+        'Tola Bakare · This address doesn’t exist (5.1.1) · Texts to Nigeria are unavailable',
+        'Sade Okafor · No email address · Texts to Nigeria are unavailable',
+      ],
+    });
+    expect(resendOf(added, 'draft')).toMatchObject({ n: 2, count: 1, texts: 0 });
+  });
+
+  it('is still on its way while Soirely sends it', () => {
+    const sending = ticked(reduce(startOf('cannotTextCheck', false), { type: 'confirm' }), 12);
+
+    expect(draftOf(sending).step).toBe('sending');
+    expect(reachViewOf(sending, 'draft')).toMatchObject({
+      title: 'Reached 0 of 3 so far',
+      line: '3 in progress',
+    });
+  });
+});
+
+describe('an invitation’s reach', () => {
+  const guest = (name: string, country: string | null, email: boolean) => ({
+    name,
+    email,
+    mobile: country != null,
+    ...(country == null ? {} : { country }),
+  });
+
+  it('is left out while no guest’s country is closed', () => {
+    expect(routesOf([guest('Ana Cruz', null, false)], ALL_CLOSED)).toBeNull();
+    expect(routesOf([guest('Ryan Cole', 'US', true)], [])).toBeNull();
+  });
+
+  it('says 1 in a country, and that only an email address helps', () => {
+    expect(routesOf([guest('Tola Bakare', 'NG', true)], TWO_CLOSED)).toEqual({
+      line: 'SMS reaches 0 of 1 · 1 in a country we can’t text',
+      names: [TOLA],
+      more: null,
+      onlyEmailHelps: true,
+    });
+  });
+
+  it('puts Stopped texts before the country', () => {
+    expect(smsWhyWords({ mobile: true, country: 'GB', stopped: true }, ALL_CLOSED)).toBe(
+      'Stopped texts',
+    );
+  });
+});

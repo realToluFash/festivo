@@ -55,7 +55,8 @@ export type PersonKey =
   | 'lea'
   | 'joao'
   | 'ngozi'
-  | `before${number}`;
+  | `before${number}`
+  | `guest:${string}`;
 export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change' | 'auto';
 export type ToGroup = 'all' | 'coming' | 'notReplied';
 export type Token = 'Greeting' | 'Event' | 'Date' | 'Hosts';

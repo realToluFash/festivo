@@ -6,6 +6,7 @@ import {
   type ReachFilter,
   type ReachedOf,
   blankDraft,
+  cannotTextReachOf,
   channelsWords,
   countOf,
   dayWords,
@@ -408,6 +409,19 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       progress: 0,
     };
   if (isPageOnly(m, of)) return pageOnlyBase(m);
+  const cannotText = of === 'draft' ? cannotTextReachOf(m.draft, m.clock) : null;
+  if (cannotText != null) {
+    const { groups, reachedRows } = cannotText;
+    const missed = groups.reduce((sum, group) => sum + group.people.length, 0);
+
+    return {
+      reached: reachedRows.length,
+      of: reachedRows.length + missed,
+      groups,
+      reachedRows,
+      progress: groups.find((group) => group.key === 'inProgress')?.people.length ?? 0,
+    };
+  }
   if (of === 'draft')
     return {
       reached: SENDING_REACH.reached,
@@ -676,8 +690,9 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     .find((person) => person.key === said)?.name;
 
   const pageOnly = isPageOnly(m, of);
+  const drawnWhole = pageOnly || (of === 'draft' && m.draft?.cannotText != null);
   const line =
-    pageOnly || of === 'before'
+    drawnWhole || of === 'before'
       ? counts.join(' · ')
       : of === 'draft'
         ? [say.inProgressCount(count('inProgress')), say.cantBeToldCount(count('cant'))].join(' · ')
@@ -686,7 +701,7 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
   return {
     of,
     title:
-      of === 'draft' && (!pageOnly || count('inProgress') > 0)
+      of === 'draft' && (!drawnWhole || count('inProgress') > 0)
         ? say.soFar(c.reachedCount, c.base.of)
         : say.reached(c.reachedCount, c.base.of),
     line,

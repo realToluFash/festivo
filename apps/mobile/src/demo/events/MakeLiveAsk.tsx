@@ -10,7 +10,9 @@ import { tokens } from '../../theme/tokens.ts';
 import type { RemindersTick, WaLang } from '../messages/AutomaticModel.ts';
 import { OWNER, type WaitsCheck } from '../messages/CheckWaits.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
+import type { Routes } from '../messages/CannotText.ts';
 import { WaitBlock } from '../messages/WaitBlock.tsx';
+import { ChannelReach } from '../messages/WhatsAppParts.tsx';
 import { onSendPress, refusalOf } from '../messages/SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { LIVE, t } from './EventsWords.ts';
@@ -24,6 +26,7 @@ import {
   makeLiveStart,
   reachedOf,
   reduceMakeLive,
+  routesIn,
 } from './MakeLive.ts';
 import { offerRemindersLine, offerRemindersTick, offerWhatsAppTick } from './MakeLiveReminders.ts';
 
@@ -138,6 +141,8 @@ export function MakeLiveAsk({
   onChangeDates: () => void;
 }) {
   const alert = liveAlertOf(live.turn, reach, name, hosts);
+  const routes = routesIn(live.turn, reach);
+  const laterLast = routes != null && alert?.turn === 'stopped' ? alert.later : null;
   const [typed, setTyped] = useState(() =>
     live.turn.at === 'question' ? (live.turn.host?.kept ?? '') : '',
   );
@@ -162,6 +167,18 @@ export function MakeLiveAsk({
   const extra = [
     offer && live.soirelyStop != null && (
       <StopNotice key="stop" stop={live.soirelyStop} testID="event.makeLive.soirelyStop.notice" />
+    ),
+    routes != null && <OfferReach key="reach" routes={routes} />,
+    laterLast != null && (
+      <Text
+        key="later"
+        size={15}
+        weight="medium"
+        style={[styles.label, styles.secondary]}
+        testID="event.makeLive.later"
+      >
+        {laterLast}
+      </Text>
     ),
     credits?.line != null && (
       <Text
@@ -231,6 +248,7 @@ export function MakeLiveAsk({
           ? null
           : {
               ...alert,
+              later: laterLast == null ? alert.later : null,
               host:
                 alert.host == null
                   ? null
@@ -250,6 +268,20 @@ export function MakeLiveAsk({
       onConfirm={confirm}
       testID="event.makeLive"
     />
+  );
+}
+
+/** Who a text reaches and, by name, who it can't (sc-201616). */
+function OfferReach({ routes }: { routes: Routes }) {
+  return (
+    <View style={styles.reach} testID="event.makeLive.reach">
+      <ChannelReach channel="sms" line={routes.line} />
+      {[...routes.names, routes.more].filter(Boolean).map((words) => (
+        <Text key={words} size={13.5} weight="medium" style={[styles.small, styles.secondary]}>
+          {words}
+        </Text>
+      ))}
+    </View>
   );
 }
 
@@ -310,6 +342,7 @@ const styles = StyleSheet.create({
   label: { lineHeight: 15 * 1.4 },
   secondary: { color: tokens.colorInkSecondary },
   grow: { flex: 1, gap: 2 },
+  reach: { gap: 3 },
   box: {
     flexDirection: 'row',
     alignItems: 'flex-start',

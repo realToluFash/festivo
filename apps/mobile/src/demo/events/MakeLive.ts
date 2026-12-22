@@ -2,6 +2,15 @@ import { makeLiveHostError } from '@soirely/domain';
 
 import type { AskConfirm } from '../../components/AskLayer.tsx';
 import { DRAFT_COUNTS, DRAFT_GUESTS } from '../guests/GuestsSample.ts';
+import {
+  ALL_CLOSED,
+  type Closed,
+  type Routes,
+  TWO_CLOSED,
+  routesOf,
+  smsWhyOf,
+} from '../messages/CannotText.ts';
+import { CTW } from '../messages/CannotTextWords.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
 import { W as MW } from '../messages/MessagesWords.ts';
 import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
@@ -39,6 +48,11 @@ export const MAKE_LIVE_STATES = [
   'makeLiveOfferRefused',
   'makeLiveOfferForbidden',
   'makeLiveOfferNotAvailable',
+  'makeLiveCannotText',
+  'makeLiveCannotTextOne',
+  'makeLiveCannotTextNobody',
+  'makeLiveCannotTextMixed',
+  'makeLiveCannotTextCloses',
   'makeLiveEndPassed',
   'makeLivePlanLimit',
   'makeLiveNoOffer',
@@ -104,6 +118,11 @@ const SEEDS: Record<MakeLiveState, LiveSeed> = {
   makeLiveOfferRefused: HOSTED_LIVE,
   makeLiveOfferForbidden: HOSTED_LIVE,
   makeLiveOfferNotAvailable: HOSTED_LIVE,
+  makeLiveCannotText: HOSTED_LIVE,
+  makeLiveCannotTextOne: HOSTED_LIVE,
+  makeLiveCannotTextNobody: HOSTED_LIVE,
+  makeLiveCannotTextMixed: HOSTED_LIVE,
+  makeLiveCannotTextCloses: HOSTED_LIVE,
   makeLiveEndPassed: { event: PASSED_EVENT, hosts: null, live: false },
   makeLivePlanLimit: HOSTED,
   makeLiveNoOffer: NO_OFFER,
@@ -130,6 +149,10 @@ export interface Reach {
   maySend: boolean;
   /** Each WhatsApp invitation sent in place of a text (sc-45251), at its number's country's rate. */
   whatsApp: readonly number[];
+  /** Who a text reaches, while a guest's country is closed (sc-201616). */
+  routes?: Routes;
+  /** The same guests once the last country closes, which Send them finds. */
+  closes?: Reach;
 }
 
 const GSM_7 =
@@ -313,6 +336,85 @@ export function sampleReach(event: Invited, wa: WhatsAppAgreed | null = null): R
   };
 }
 
+export interface CannotTextOffer {
+  guests: readonly { name: string; email: string | null; phone: string | null }[];
+  closed: Closed;
+}
+
+const ABROAD = ['Ryan Cole', 'Tola Bakare', 'Grace Mensah'];
+
+function draftGuests(names: readonly string[], email: boolean): CannotTextOffer['guests'] {
+  return names.flatMap((name) =>
+    DRAFT_GUESTS.filter((one) => one.name === name).map((one) => ({
+      name,
+      email: email ? one.email : null,
+      phone: one.phone,
+    })),
+  );
+}
+
+/** The guests of the states with a country Soirely cannot text; null in every other. */
+export function cannotTextOfferOf(state: string | null): CannotTextOffer | null {
+  switch (makeLiveStateOf(state)) {
+    case 'makeLiveCannotText':
+      return { guests: draftGuests(ABROAD, true), closed: TWO_CLOSED };
+    case 'makeLiveCannotTextOne':
+      return { guests: draftGuests(['Tola Bakare'], true), closed: TWO_CLOSED };
+    case 'makeLiveCannotTextNobody':
+      return { guests: draftGuests(ABROAD, false), closed: ALL_CLOSED };
+    case 'makeLiveCannotTextMixed':
+      return {
+        guests: [
+          { name: 'Joaquín Ruiz', email: null, phone: null },
+          ...draftGuests(['Ryan Cole', 'Tola Bakare'], false),
+        ],
+        closed: ALL_CLOSED,
+      };
+    case 'makeLiveCannotTextCloses':
+      return { guests: draftGuests(ABROAD, false), closed: TWO_CLOSED };
+    default:
+      return null;
+  }
+}
+
+const textedAs = ({ phone }: { phone: string | null }) => ({
+  mobile: phone != null,
+  country: phone == null ? undefined : (countryOf(phone) ?? undefined),
+});
+
+/** The offer's guests a text can go to. */
+export function textableIn({ guests, closed }: CannotTextOffer): readonly {
+  name: string;
+  email: string | null;
+  phone: string;
+}[] {
+  return guests.flatMap(({ name, email, phone }) =>
+    phone == null || smsWhyOf(textedAs({ phone }), closed) != null ? [] : [{ name, email, phone }],
+  );
+}
+
+function cannotTextReachIn(event: Invited, offer: CannotTextOffer): Reach {
+  const texted = textableIn(offer);
+  const routes = routesOf(
+    offer.guests.map((one) => ({ name: one.name, email: one.email != null, ...textedAs(one) })),
+    offer.closed,
+  );
+
+  return {
+    guests: offer.guests.length,
+    unreachable: offer.guests.filter(
+      (one) => one.email == null && !texted.some(({ name }) => name === one.name),
+    ).length,
+    texts: texted.map(({ name, phone }) =>
+      textCost({ phone, parts: inviteTextOf(event, name).parts }),
+    ),
+    balance: OFFER_BALANCE,
+    maySend: true,
+    whatsApp: [],
+    ...(routes == null ? {} : { routes }),
+  };
+}
+
 const NOBODY_ON_LIST: Reach = {
   guests: 0,
   unreachable: 0,
@@ -325,6 +427,14 @@ const NOBODY_ON_LIST: Reach = {
 export function reachOf(state: string | null, event: SampleEvent): Reach {
   if (event.id !== MAKE_LIVE_EVENT) return NOBODY_ON_LIST;
   const live = makeLiveStateOf(state);
+  const offer = cannotTextOfferOf(live);
+  if (offer != null)
+    return {
+      ...cannotTextReachIn(event, offer),
+      ...(live === 'makeLiveCannotTextCloses'
+        ? { closes: cannotTextReachIn(event, { ...offer, closed: ALL_CLOSED }) }
+        : {}),
+    };
   const reach = sampleReach(event, live == null ? null : (WHATSAPP[live] ?? null));
 
   switch (live) {
@@ -468,6 +578,11 @@ const STARTS: Record<MakeLiveState, MakeLive> = {
   makeLiveOfferRefused: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
   makeLiveOfferForbidden: LIVE_NOW({ at: 'stopped', why: 'forbidden' }),
   makeLiveOfferNotAvailable: LIVE_NOW({ at: 'stopped', why: 'notAvailable' }),
+  makeLiveCannotText: LIVE_NOW(OFFER),
+  makeLiveCannotTextOne: LIVE_NOW(OFFER),
+  makeLiveCannotTextNobody: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
+  makeLiveCannotTextMixed: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
+  makeLiveCannotTextCloses: LIVE_NOW(OFFER),
   makeLiveEndPassed: DRAFT({ at: 'told', why: 'endPassed' }),
   makeLivePlanLimit: DRAFT({ at: 'told', why: 'planLimit' }),
   makeLiveNoOffer: DRAFT(QUESTION),
@@ -524,7 +639,10 @@ export function reduceMakeLive(s: MakeLive, action: LiveAction, reach: Reach): M
         return { ...s, soirelyStop: refusedNow(s.soirelyStop) };
       return { ...s, turn: { ...turn, sending: true, failed: false } };
     case 'sent':
-      return turn.at === 'offer' && turn.sending ? { ...s, turn: CLOSED, toast: 'queued' } : s;
+      if (turn.at !== 'offer' || !turn.sending) return s;
+      return reach.closes != null && reachedOf(reach.closes) === 0
+        ? LIVE_NOW({ at: 'stopped', why: 'nobody' })
+        : { ...s, turn: CLOSED, toast: 'queued' };
     case 'toastClosed':
       return { ...s, toast: null };
   }
@@ -631,7 +749,7 @@ export function liveAlertOf(
         turn: 'stopped',
         title: liveCounted('cannotTitle', reach.guests),
         line: sayLive.isLive(name),
-        reason: stoppedReason(turn.why, reach.guests),
+        reason: stoppedReason(turn.why, reach),
         later: turn.why === 'nobody' ? liveCounted('later', reach.guests) : null,
         keep: close,
         confirm: null,
@@ -660,9 +778,20 @@ export const INVITATION_HREF = '/demo/events/evt-wed-4?area=messages&state=invit
 export const MAKING_MS = 900;
 export const SENDING_MS = 900;
 
-function stoppedReason(why: 'nobody' | 'forbidden' | 'notAvailable', guests: number): string {
+/** Who a text reaches as the alert stands: once Send them is refused, as Soirely counted it then (sc-201616). */
+export function routesIn(turn: Turn, reach: Reach): Routes | null {
+  if (turn.at === 'offer') return reach.routes ?? null;
+
+  return turn.at === 'stopped' && turn.why === 'nobody'
+    ? ((reach.closes ?? reach).routes ?? null)
+    : null;
+}
+
+function stoppedReason(why: 'nobody' | 'forbidden' | 'notAvailable', reach: Reach): string {
   if (why === 'forbidden') return LIVE.forbidden;
   if (why === 'notAvailable') return MW.sendRefusedDeleted;
 
-  return liveCounted('nobody', guests);
+  return (reach.closes ?? reach).routes?.onlyEmailHelps === true
+    ? CTW.noneReached(reach.guests)
+    : liveCounted('nobody', reach.guests);
 }

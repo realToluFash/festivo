@@ -38,12 +38,13 @@ import {
   followChip,
   matchesNobody,
   reachLines,
+  smsNamesOf,
 } from './MessagesModel.ts';
 import { formatCount, piecesOf } from './MessagesSample.ts';
 import { fieldHint, typedBraces } from './PreviewModel.ts';
 import { PW } from './PreviewWords.ts';
 import { keepWhole, outsideToken, tokenText } from './TokenText.ts';
-import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
+import { ChannelReach, InsteadLine, SmsNames } from './WhatsAppParts.tsx';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -195,6 +196,7 @@ export function ToHead({
       {draft.channels.sms && !matchesNobody(draft) && (
         <ChannelReach channel="sms" line={lines.sms} />
       )}
+      <SmsNames names={smsNamesOf(draft)} />
       {draft.channels.wa && <ChannelReach channel="wa" line={lines.wa} />}
       {instead != null && <InsteadLine line={instead} />}
     </View>
