@@ -165,8 +165,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(followUpPage.match(/\breturn\s*\(\s*</gu)).toHaveLength(1);
     expect(opened).toContain('sideways={composerOnPage || checkOnPage}');
     expect(followUpPage).toContain(
-      'contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.fill}',
+      'contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.pageHeld}',
     );
+    expect(messages).toContain('pageHeld: { flex: 1, flexShrink: 1 }');
     expect(followUpPage).toContain('top: checkAt, content, height');
     expect(followUpPage).toContain("holdAfter(hold.current, { kind: 'drag', kept: true })");
     expect(followUpPage).toMatch(
@@ -216,7 +217,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('wires the measured portrait follow-up check to the shared settling rules on both platforms', () => {
     expect(opened).toMatch(/<FollowUpCheckPosition>\s*<CheckCard\s+check=\{draft.step.check\}/);
+    expect(foot).toContain('const holdCheck = revealCheck;');
     expect(foot).toContain('value={holdCheck ? onCheckLayout : outerCheck}');
+    expect(foot).toContain('heldAtTop: holdCheck');
     expect(foot).toContain('const to = settleTo({');
     expect(foot).toContain("kind: failed ? 'pressFailed' : 'pressAgain'");
     expect(opened).toContain("going={draft?.step.kind === 'check' ? draft.step.going : undefined}");

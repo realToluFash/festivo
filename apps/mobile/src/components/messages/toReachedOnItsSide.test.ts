@@ -20,7 +20,10 @@ const outer = page.slice(
 describe('New message on a phone on its side with the keys up (sc-31556, on qa6’s #153517)', () => {
   it('scrolls the whole page, To over the composer, only there', () => {
     expect(page).toContain('hasPageScroller && onItsSideTyping({ phone, ...frame, keysUp })');
-    expect(outer).toContain('contentContainerStyle={sideways ? styles.wholePage : styles.fill}');
+    expect(outer).toContain(
+      'contentContainerStyle={sideways ? styles.wholePage : styles.pageHeld}',
+    );
+    expect(messages).toContain('pageHeld: { flex: 1, flexShrink: 1 }');
     expect(compose).toContain('scrollEnabled={!sideways}');
     expect(compose.indexOf('{!toFixed && !toFolded && toHead}')).toBeGreaterThan(0);
     expect(compose.indexOf('<NewComposer')).toBeGreaterThan(compose.indexOf('toHead}'));

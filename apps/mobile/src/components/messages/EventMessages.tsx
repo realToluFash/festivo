@@ -4748,7 +4748,7 @@ function FollowUpScroll({
     <ScrollView
       ref={page}
       style={styles.fill}
-      contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.fill}
+      contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.pageHeld}
       scrollEnabled={sideways || checkOnPage || Platform.OS === 'android'}
       scrollsChildToFocus={landscape && !sideways && !checking}
       disableScrollViewPanResponder={!sideways && !checkOnPage}
@@ -5394,7 +5394,7 @@ function NewPage({
         <ScrollView
           ref={page}
           style={styles.fill}
-          contentContainerStyle={sideways ? styles.wholePage : styles.fill}
+          contentContainerStyle={sideways ? styles.wholePage : styles.pageHeld}
           // A disabled Android scroll view swallows hover events, even when its content fits (sc-199322).
           scrollEnabled={sideways || androidPhoneOnItsSide}
           scrollsChildToFocus={!sideways}
@@ -5466,6 +5466,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   wholePage: { flexGrow: 1 },
+  // React Native can keep the scrolling page's height as its flex basis when the keyboard closes.
+  pageHeld: { flex: 1, flexShrink: 1 },
   wholeStream: { flexGrow: 1, flexShrink: 0 },
   grow: { flex: 1, minWidth: 0 },
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
