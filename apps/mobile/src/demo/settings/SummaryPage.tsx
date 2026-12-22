@@ -33,6 +33,7 @@ import {
   useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
 import { ReachBand, useReach } from '../bandHolds/Reach.tsx';
+import { useHeldRefresh } from './HeldRefresh.tsx';
 
 /** A section page in B, summary first: back and the bell on top, the title, then the card and the lists. Back draws no larger than the title (sc-67471). */
 export function SummaryPage({
@@ -68,7 +69,8 @@ export function SummaryPage({
   const cap = title == null ? null : drawn.cap;
   const onDrawn = drawn.onDrawn;
   const reach = useReach();
-  const reloading = showsRefreshing ? reach?.reloading : undefined;
+  const heldRefresh = useHeldRefresh();
+  const reloading = showsRefreshing ? (heldRefresh ?? reach?.reloading) : undefined;
   const reaching = reach != null;
   const fallback = useRef<ScrollViewInstance>(null);
   const scroll = scrollRef ?? fallback;

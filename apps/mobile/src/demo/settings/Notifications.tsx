@@ -70,7 +70,7 @@ function NotificationsScreen({
   const [start] = useState(() => firstPage(state));
 
   return (
-    <SummaryPage title={t('notificationSettings.title')}>
+    <SummaryPage title={t('notificationSettings.title')} showsRefreshing>
       <I18nextProvider i18n={proposed}>
         <NotificationsBody
           client={client}

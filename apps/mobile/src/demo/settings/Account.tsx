@@ -258,7 +258,7 @@ function AccountPage({ start }: { start: AccountStart }) {
 
   return (
     <>
-      <SummaryPage title={t('account.title')} scrollRef={scroll}>
+      <SummaryPage title={t('account.title')} scrollRef={scroll} showsRefreshing>
         <YouCard
           name={name}
           email={primaryEmail}
