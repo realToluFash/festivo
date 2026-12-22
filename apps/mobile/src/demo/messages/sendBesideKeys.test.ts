@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const read = (name: string) => readFileSync(join('src', 'demo', 'messages', name), 'utf8');
+const screen = read('MessagesScreen.tsx');
+const phone = screen.slice(
+  screen.indexOf('function PhoneConversation('),
+  screen.indexOf('function PaneConversation('),
+);
+const composers = read('Composers.tsx');
+const conversation = read('Conversation.tsx');
+
+describe('a phone on its side with the keys up keeps the focused field and a whole Send (sc-199878, dev2 #200590)', () => {
+  it('scrolls the bar away with the page, so all the room above the keys is the composer’s', () => {
+    expect(phone).toContain('const barScrolls = whole || sideways;');
+    expect(phone).toContain('{!barScrolls && bar}');
+    expect(phone).toContain('{barScrolls && bar}');
+  });
+
+  it('stands Send outside the page, so no scroll or focus can cut it', () => {
+    expect(phone).toContain('const sendBeside = sideways && parts.send != null;');
+    expect(phone).toMatch(
+      /<\/ScrollView>\s+\{sendBeside && <View style=\{styles\.sendBeside\}>\{parts\.send\}<\/View>\}\s+<\/KeysClear>/u,
+    );
+    expect(screen).toContain('pageBesideSend: { marginRight: tokens.sizeHit + 14 }');
+  });
+
+  it('draws one Send at a time', () => {
+    expect(composers).toMatch(/\{sendBeside == null && \(\s+<SendButton ref=\{sendRef\}/u);
+  });
+
+  it('opens a focused Message at its own foot, not at Insert and Preview under it', () => {
+    expect(phone).toMatch(
+      /else if \(under != null && refusedAt == null\)\s+page\.current\?\.scrollTo\(\{\s+y: Math\.max\(0, content - tokens\.spaceMd - under - height\),/u,
+    );
+  });
+
+  it('hands Send over for New and for a follow-up to a sent message, a sent change and the invitation', () => {
+    expect(conversation.match(/\bsend: own\.send,/gu)).toHaveLength(1);
+    expect(conversation.match(/\bsend: own\?\.send,/gu)).toHaveLength(3);
+  });
+
+  it('finds To under the bar once the bar scrolls with the page', () => {
+    expect(phone).toContain('y: pageView.current.streamAt + pageView.current.head,');
+  });
+});

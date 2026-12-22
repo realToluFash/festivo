@@ -57,7 +57,7 @@ import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
-import { AnswerLinesInStream, MiniComposer } from './Composers.tsx';
+import { AnswerLinesInStream, MiniComposer, SendBeside } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
@@ -1454,7 +1454,9 @@ function PhoneConversation({
     content: 0,
     height: 0,
     head: 0,
+    streamAt: 0,
     footAt: 0,
+    under: null as number | null,
     kept: false,
   });
   const toEnd = parts.align === 'end';
@@ -1469,6 +1471,10 @@ function PhoneConversation({
     setHeldWindow(fullSize);
   const whole = open.kind === 'guest' && conversationScrollsWhole(true, fontScale, heldWindow);
   const onePage = sideways || whole;
+  // A short phone on its side keeps under 90 above the keys, less than the bar and one row, so the bar scrolls with the
+  // page and Send stands beside it, whole whichever field has the focus (sc-199878, dev2 #200590).
+  const barScrolls = whole || sideways;
+  const sendBeside = sideways && parts.send != null;
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
   // a follow-up's To row, which stays pinned as in the product (sc-188197).
@@ -1485,7 +1491,7 @@ function PhoneConversation({
   const [refusals, setRefusals] = useState(0);
   const { subjectRef } = talk;
   const settlePage = useCallback(() => {
-    const { on, toFoot, refusedAt, content, height, footAt, kept } = pageView.current;
+    const { on, toFoot, refusedAt, content, height, footAt, under, kept } = pageView.current;
     if (!on || kept || height === 0) return;
     stream.current?.scrollTo({ y: 0, animated: false });
     const atHead =
@@ -1496,8 +1502,20 @@ function PhoneConversation({
         y: scrollTopAt({ top: footAt, content, height }),
         animated: false,
       });
+    else if (under != null && refusedAt == null)
+      page.current?.scrollTo({
+        y: Math.max(0, content - tokens.spaceMd - under - height),
+        animated: false,
+      });
     else page.current?.scrollToEnd({ animated: false });
   }, [subjectRef]);
+  const onUnder = useCallback(
+    (under: number) => {
+      pageView.current.under = under;
+      settlePage();
+    },
+    [settlePage],
+  );
   const held = useHeldStream(stream, toEnd, pageView);
 
   // Typing changes the refusal, but the page keeps the place a refused press or a turn gave it (#154171).
@@ -1518,6 +1536,7 @@ function PhoneConversation({
 
   useLayoutEffect(() => {
     pageView.current.on = onePage;
+    if (!onePage) pageView.current.under = null;
     pageView.current.refusedAt = pageView.current.refusedNow;
     pageView.current.kept = false;
     settlePage();
@@ -1546,7 +1565,10 @@ function PhoneConversation({
     if (!sideways) return;
     toHeadRef.current = () => {
       pageView.current.kept = true;
-      page.current?.scrollTo({ y: pageView.current.head, animated: !reduced });
+      page.current?.scrollTo({
+        y: pageView.current.streamAt + pageView.current.head,
+        animated: !reduced,
+      });
     };
     refusedRef.current = () => setRefusals((now) => now + 1);
 
@@ -1569,7 +1591,7 @@ function PhoneConversation({
         action={parts.rightBelow === true ? undefined : parts.right}
         detailActions={parts.rightBelow === true ? parts.right : undefined}
         below={band}
-        onBottom={whole ? scrollsAway : onNavBottom}
+        onBottom={barScrolls ? scrollsAway : onNavBottom}
         detail={
           headFixed ? (
             parts.head
@@ -1592,10 +1614,10 @@ function PhoneConversation({
         narrow != null && [styles.narrow, { width: narrow }],
       ]}
     >
-      {!whole && bar}
+      {!barScrolls && bar}
       <ScrollView
         ref={page}
-        style={styles.fill}
+        style={[styles.fill, sendBeside && styles.pageBesideSend]}
         contentContainerStyle={onePage ? styles.page : styles.fill}
         scrollEnabled={onePage}
         // Upright, a drag on the stream would make this page, which never scrolls, the responder, and React Native
@@ -1614,7 +1636,7 @@ function PhoneConversation({
           settlePage();
         }}
       >
-        {whole && bar}
+        {barScrolls && bar}
         <ScrollView
           ref={stream}
           style={onePage ? styles.wholeStream : styles.fill}
@@ -1624,7 +1646,10 @@ function PhoneConversation({
             parts.align === 'end' ? styles.toFoot : styles.toTop,
           ]}
           keyboardShouldPersistTaps="handled"
-          onLayout={held.onLayout}
+          onLayout={(event) => {
+            pageView.current.streamAt = event.nativeEvent.layout.y;
+            held.onLayout(event);
+          }}
           onContentSizeChange={held.onContentSizeChange}
         >
           <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
@@ -1657,11 +1682,14 @@ function PhoneConversation({
             }}
           >
             <AnswerLinesInStream.Provider value={linesInStream}>
-              {parts.foot}
+              <SendBeside.Provider value={sendBeside ? onUnder : null}>
+                {parts.foot}
+              </SendBeside.Provider>
             </AnswerLinesInStream.Provider>
           </View>
         )}
       </ScrollView>
+      {sendBeside && <View style={styles.sendBeside}>{parts.send}</View>}
     </KeysClear>
   );
 }
@@ -1795,6 +1823,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
   },
   toFoot: { justifyContent: 'flex-end' },
+  pageBesideSend: { marginRight: tokens.sizeHit + 14 },
+  // Drawn up over the page's foot, so it takes none of the height above the keys.
+  sendBeside: {
+    alignSelf: 'flex-end',
+    height: tokens.sizeHit + tokens.spaceMd,
+    marginTop: -(tokens.sizeHit + tokens.spaceMd),
+    marginRight: 14,
+  },
   page: { flexGrow: 1 },
   wholeStream: { flexGrow: 1, flexShrink: 0 },
   toTop: { justifyContent: 'flex-start' },

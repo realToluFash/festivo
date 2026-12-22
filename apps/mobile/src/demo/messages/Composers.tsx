@@ -3,6 +3,7 @@ import {
   type Ref,
   type RefObject,
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -200,6 +201,9 @@ export function ToHead({
   );
 }
 
+/** Set on a phone on its side with the keys up, where Send stands beside the composer: takes how much of the composer is under its message (sc-199878). */
+export const SendBeside = createContext<((under: number) => void) | null>(null);
+
 /** The one composer, open to write to many: the Subject over a hairline, the words, then Insert, Preview and Send. */
 export function NewComposer({
   draft,
@@ -248,6 +252,13 @@ export function NewComposer({
   const [needs, setNeeds] = useState<number | null>(null);
   // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
   const pageLineBeside = room == null || needs == null || needs <= room;
+  const sendBeside = useContext(SendBeside);
+  const laid = useRef({ height: 0, toolsAt: 0 });
+  const tellUnder = useCallback(
+    () => sendBeside?.(laid.current.height - laid.current.toolsAt),
+    [sendBeside],
+  );
+  useLayoutEffect(tellUnder, [tellUnder]);
   const on = draft.body.trim() !== '';
   const most = (count: number) => new Intl.NumberFormat(locale).format(count);
   const subjectOver = draft.over.includes('subject');
@@ -258,7 +269,13 @@ export function NewComposer({
   };
 
   return (
-    <View style={[styles.composer, focused > 0 && styles.composerOn]}>
+    <View
+      style={[styles.composer, focused > 0 && styles.composerOn]}
+      onLayout={(event) => {
+        laid.current.height = event.nativeEvent.layout.height;
+        tellUnder();
+      }}
+    >
       <View style={styles.subjectRow}>
         <TextField
           {...focus}
@@ -327,7 +344,13 @@ export function NewComposer({
         <ReadOutAlertLine text={draft.toRefused.words} testID="messages.sendRefused" />
       )}
       {tools && (
-        <View style={[styles.tools, editing != null && styles.toolsWrap]}>
+        <View
+          style={[styles.tools, editing != null && styles.toolsWrap]}
+          onLayout={(event) => {
+            laid.current.toolsAt = event.nativeEvent.layout.y;
+            tellUnder();
+          }}
+        >
           <TextAction
             ref={insertRef}
             label={W.insert}
@@ -354,7 +377,9 @@ export function NewComposer({
                   </Text>
                 )}
               </View>
-              <SendButton ref={sendRef} on={on} onPress={onSend} testID="messages.send" />
+              {sendBeside == null && (
+                <SendButton ref={sendRef} on={on} onPress={onSend} testID="messages.send" />
+              )}
             </>
           ) : (
             <>

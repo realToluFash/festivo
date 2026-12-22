@@ -18,6 +18,7 @@ import {
   MiniComposer,
   NewComposer,
   PreviewBar,
+  SendButton,
   ToHead,
 } from './Composers.tsx';
 import { HeldSentLine } from './HeldPage.tsx';
@@ -208,6 +209,8 @@ export interface Parts {
   head?: ReactNode;
   /** A follow-up's head, To alone, stays under the bar with the keys up, as the product's does (sc-188197). */
   headPinned?: boolean | undefined;
+  /** The composer's Send, for a phone on its side with the keys up to stand beside it (sc-199878). */
+  send?: ReactNode;
   under?: ReactNode;
   stream: ReactNode;
   align: 'end' | 'start';
@@ -843,6 +846,7 @@ function SentMessage({
 interface Own {
   head?: ReactNode;
   headPinned?: boolean | undefined;
+  send?: ReactNode;
   line?: string | undefined;
   stream: ReactNode;
   bare?: boolean | undefined;
@@ -904,6 +908,14 @@ function ownParts(talk: Talk, followUp: string): Own {
     return {
       head,
       headPinned: locked,
+      send: (
+        <SendButton
+          ref={talk.refFor('send')}
+          on={draft.body.trim() !== ''}
+          onPress={talk.onSend}
+          testID="messages.send"
+        />
+      ),
       stream: (
         <>
           {earlier}
@@ -1238,6 +1250,7 @@ function draftParts(talk: Talk): Parts {
     lead: <GroupTile side={44} />,
     head: own.head,
     headPinned: own.headPinned,
+    send: own.send,
     bare: own.bare,
     stream:
       own.bare === true || (own.writing && !sent) ? (
@@ -1338,6 +1351,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
       headPinned: own?.headPinned,
+      send: own?.send,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1393,6 +1407,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       right: own?.writing === true ? undefined : mark.right,
       head: own?.writing === true ? own.head : undefined,
       headPinned: own?.headPinned,
+      send: own?.send,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1438,6 +1453,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       lead: <GroupTile side={44} />,
       head: own?.writing === true ? own.head : undefined,
       headPinned: own?.headPinned,
+      send: own?.send,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
