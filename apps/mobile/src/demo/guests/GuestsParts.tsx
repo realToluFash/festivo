@@ -18,6 +18,7 @@ import {
 
 import { eventColour } from '../../components/EventMesh.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { GUESTS_CARD_HEIGHT } from '../../components/GuestsCard.tsx';
 import {
   BodyTitle,
   MeasuredWords,
@@ -58,7 +59,11 @@ import { titleSize } from '../../layout/textSize.ts';
 export type Layout = 'phone' | 'portrait' | 'landscape';
 
 const CARD_SIZE = { phone: 'page', portrait: 'wide', landscape: 'compact' } as const;
-export const CARD_HEIGHT = { phone: 180, portrait: 170, landscape: 140 } as const;
+export const CARD_HEIGHT: Record<Layout, number> = {
+  phone: GUESTS_CARD_HEIGHT.phone,
+  portrait: GUESTS_CARD_HEIGHT.tabletPortrait,
+  landscape: GUESTS_CARD_HEIGHT.tabletLandscape,
+};
 
 /** The count on a day card: "41 of 98" at 40/700 and "arrived" at 17/600, read as one. */
 export function ArrivedCount({ arrived, expected }: { arrived: number; expected: number }) {

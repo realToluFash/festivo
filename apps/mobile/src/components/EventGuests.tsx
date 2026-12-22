@@ -102,7 +102,7 @@ import { DraftRow, useMakeLive } from './MakeLive.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import type { LayoutKind } from '../layout/useLayout.ts';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
-import { LIST_EDGES } from './listFrame.ts';
+import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
   GroupHead,
@@ -1673,8 +1673,6 @@ function NoMatch({ onClear }: { onClear: () => void }) {
     </View>
   );
 }
-
-const LIST_GAP = 18;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
