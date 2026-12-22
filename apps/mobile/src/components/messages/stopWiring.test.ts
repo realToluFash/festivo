@@ -74,7 +74,7 @@ describe('Send while Soirely has stopped the organisation’s messages (sc-15615
     expect(page).toContain("useStopRefusal('stillHere')");
     expect(page).toMatch(/\{stopped\}\s+\{!toFixed && !toFolded && toHead\}/);
     expect(page).toMatch(
-      /<MessagesStopNotice timeZone=\{event\.timeZone\} testID="messages\.stop\.notice" \/>\s+<\/View>\s+\)\}\s+\{draft\.line != null && <RefusedLine/,
+      /<MessagesStopNotice timeZone=\{event\.timeZone\} testID="messages\.stop\.notice" \/>\s+<\/View>\s+\)\}\s+\{draft\.line != null && <DraftRefusalLine/,
     );
     expect(page).toMatch(
       /<MessagesStopNotice timeZone=\{event\.timeZone\} testID="messages\.stop\.notice" \/>\s+<\/View>\s+\{composerFoot\}/,
