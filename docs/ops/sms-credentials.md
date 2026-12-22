@@ -33,7 +33,7 @@ card limit are set as sc-556's AC says; ops shows each one on the story.
 | `SMS_EVENTS_API_KEY_SECRET` | owner        | the production secret store: that key's secret, shown once at creation      |
 | `SMS_EVENTS_AUTH_TOKEN`     | owner        | the production secret store: the events subaccount's primary auth token     |
 | `SMS_EVENTS_FROM`           | owner        | a number the events subaccount holds, in E.164                              |
-| `SMS_ALPHANUMERIC_SENDERS`  | ops          | `234=Soirely` once Nigeria has approved the id, listing both subaccounts    |
+| `SMS_ALPHANUMERIC_SENDERS`  | ops          | the countries texted from `Soirely`: see **Senders by country**             |
 
 "Who makes it" is whoever can, in the console: until the release that is the owner alone,
 the only administrator. Ops puts each value in the secret store and deploys. No key secret or
@@ -56,6 +56,52 @@ Each credential has one job (sc-556, bullet 5, decided 10 Dec):
   store must be the primary one once a rotation ends.
 
 The parent account's auth token is in none of the API's settings.
+
+## Senders by country
+
+`SMS_ALPHANUMERIC_SENDERS` lists the dialling codes texted from the name `Soirely`, by both
+subaccounts. Every other country gets the sending subaccount's own number (`SMS_CODES_FROM` or
+`SMS_EVENTS_FROM`). The rules are Twilio's, read on 22 Dec 2026 at
+`twilio.com/en-us/guidelines/<cc>/sms`; read a country's page again before opening it.
+
+| Country                                         | Code                     | Sender    | Before its geo permission is opened        |
+| ----------------------------------------------- | ------------------------ | --------- | ------------------------------------------ |
+| Cyprus, France, Greece, Italy, Poland, Slovakia | 357, 33, 30, 39, 48, 421 | `Soirely` | nothing to register                        |
+| Austria                                         | 43                       | `Soirely` | registered, up to 4 weeks                  |
+| Bulgaria                                        | 359                      | `Soirely` | registered, 4 weeks; see below             |
+| Czechia                                         | 420                      | `Soirely` | registered, 3 weeks                        |
+| Finland                                         | 358                      | `Soirely` | registered, up to 3 weeks                  |
+| Ireland                                         | 353                      | `Soirely` | registered, 2 weeks                        |
+| Romania                                         | 40                       | `Soirely` | registered, 4 weeks, and our links allowed |
+| Nigeria                                         | 234                      | `Soirely` | registered and tested, on sc-201496        |
+| United Kingdom and the other 13 EU countries    | none                     | a number  | the UK number is held by that subaccount   |
+| United States                                   | none                     | a number  | brand and campaigns approved, on sc-201497 |
+
+- **Production starts with the first row**:
+  `357=Soirely,33=Soirely,30=Soirely,39=Soirely,48=Soirely,421=Soirely`. Add a country's pair,
+  deploy, and only then open its geo permission on both subaccounts. The other order texts it
+  from a number. Local and QA stacks list every country, as production will once all are open.
+- **Bulgaria**: Twilio's page says the operators refuse to register an international brand's
+  name as a national one, even with a local office. Ask Twilio whether `Soirely` can be
+  registered at all before filing.
+- **Romania**: the operators block texts with links. Ask Twilio's support to allow
+  `https://soirely.com` links, and wait for the confirmation. Registering carries a fee.
+- **Belgium and Hungary**: the networks replace the number. Record what the handset shows.
+- **A fee** for any registration goes to `[bm]` and the owner before ops files.
+- A name takes no replies, so an event text that must offer an opt-out carries a stop link in
+  place of "Reply STOP". The API does this for every country in the variable.
+
+**Filing for two subaccounts.** Twilio's public pages do not say whether a sender registration
+made in one account covers another, so check in the console's registration form, or with
+Twilio's support, before the first filing. Until that is answered, plan on filing once per
+subaccount. A **UK number bundle** belongs to one account. Once approved, it can be
+[cloned](https://www.twilio.com/docs/phone-numbers/regulatory/api/clones-resource) to another
+account in the same organisation and arrives approved. The page does not name subaccounts, so
+confirm the clone on the second one before counting on it. The bundle asks for a public website
+or a verified social media account.
+
+For the release on 15 February 2027, the four-week registrations are filed by 18 January, with
+no time left for a refusal. Record each filing and approval, per subaccount, on sc-556.
 
 ## Making each key
 
@@ -134,6 +180,16 @@ key made in the parent by mistake is deleted.
 
 ## Smoke test after the first deploy
 
-The production bullets of sc-556 (bullet 11): verifying a Nigerian, a UK and a US number each
-delivers the code within one minute, the Nigerian one from `Soirely`, and an event text to
-each of the three numbers arrives from Soirely's sender for that country.
+The production bullet of sc-556, with a UK (+44) and a French (+33) test number. On each:
+
+1. Verify the number and choose **Text it to me instead**. The code arrives within one minute.
+2. Send it an event invitation by SMS. It arrives, and its status in Soirely reaches Delivered.
+
+| Handset | The code shows                | The invitation shows           |
+| ------- | ----------------------------- | ------------------------------ |
+| +44     | the codes subaccount's number | the events subaccount's number |
+| +33     | `Soirely`                     | `Soirely`, with a stop link    |
+
+Record on sc-556, for each text: the destination, the subaccount (from its **Messaging logs**),
+the sender on the handset and the result. Nigeria's smoke test is on sc-201496 and the US one on
+sc-201497.
