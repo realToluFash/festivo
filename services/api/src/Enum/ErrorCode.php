@@ -225,6 +225,8 @@ enum ErrorCode: string
     case VerificationCodeInvalid = 'verification_code_invalid';
     case VerificationCodeExpired = 'verification_code_expired';
     case VerificationCodeExhausted = 'verification_code_exhausted';
+    /** No open channel carries a code to where this number is (sc-201615). */
+    case PhoneCodeUndeliverable = 'phone_code_undeliverable';
 
     case TwoFactorCodeInvalid = 'two_factor_code_invalid';
     case RecoveryCodeUsed = 'recovery_code_used';
@@ -299,7 +301,7 @@ enum ErrorCode: string
             self::OAuthOnly, self::OAuthOnlyUnlinked, self::SsoSignInRequired, self::OrganisationTwoFactorRequired, self::OrganisationTwoFactorOverdue, self::OwnerRequired, self::AssistantOff, self::AssistantNotOffered => 403,
             self::TooManyAttempts => 429,
             self::VerificationCodeInvalid, self::VerificationCodeExpired => 422,
-            self::VerificationCodeExhausted => 422,
+            self::VerificationCodeExhausted, self::PhoneCodeUndeliverable => 422,
             self::TwoFactorCodeInvalid, self::RecoveryCodeUsed, self::PasskeyRefused => 422,
             self::InternalError => 500,
             self::ServiceUnavailable => 503,

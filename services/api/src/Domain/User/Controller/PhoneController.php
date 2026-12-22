@@ -94,7 +94,7 @@ final readonly class PhoneController
         return new JsonResponse([
             'cooldownSeconds' => $this->resendCooldown->secondsLeftFor($phone),
             'codeState' => $this->contactVerifier->codeState($phone)->value,
-            'route' => $this->phoneCodeDispatch->routeOf($phone)?->value,
+            ...$this->phoneCodeDispatch->deliveryOf($phone),
         ]);
     }
 

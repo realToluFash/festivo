@@ -172,6 +172,15 @@ table's, from the same code** (`ContactVerifier`, `VerificationCodeResender`,
   number again changes nothing and sends nothing.
 - A number refused for its shape is `422` against `number`, naming the country: required,
   too short, too long, or not a number there.
+- **A number no code can reach is `422 phone_code_undeliverable`** (sc-201615), with no
+  violations: texts to its country are closed (`PHONE_CODES_SMS_CLOSED_COUNTRIES`, read from
+  the whole number, so Canada stays open while the United States is shut) and WhatsApp does
+  not go there first. Nothing is saved, texted or counted against the cooldown. The same
+  answer meets the details screen, an added number, `/text-instead`, a resend that has to go
+  by text, and a phone sign-in or recovery that starts on such a number.
+- The resend `GET` also answers `textAvailable`, false once the texts are closed, and
+  `whatsAppFailed`, true while the newest code could not be delivered by WhatsApp and no text
+  may follow it. A client offers "Text it to me instead" only while `textAvailable` holds.
 
 The details screen (`PATCH /api/auth/complete-profile`) takes the same number as
 optional `phoneCountryCode` and `phoneNumber`, under the same rules. An empty number means
@@ -258,6 +267,10 @@ never does: the primary phone is the one on the profile and the one texted.
 - `POST /api/auth/emails` (`address`) and `POST /api/auth/phones` (`countryCode`,
   `number`) link one unverified and not primary, normalised as registration and
   `PUT /api/auth/phone` normalise, and send its code. `201` with the row.
+- `POST /api/auth/phones` also takes `replaces`, the id of an unverified number of this
+  account that the new one takes the place of, its primary flag kept. They change together or
+  not at all. An id that is not this account's is `404`, and a number verified meanwhile stays
+  and is `409`.
 - **Two of each per account, primary included** (`LinkedContacts::MOST`), held by the
   service under the account's row lock: a third is `409 address_limit_reached`, the
   detail naming the limit. A pending replacement number is not counted.

@@ -5,6 +5,7 @@
     "not_found": "No hemos encontrado lo que ha solicitado.",
     "conflict": "Eso entra en conflicto con algo que ya existe.",
     "phone_taken": "Este número ya está verificado en otra cuenta de Soirely.",
+    "phone_code_undeliverable": "No podemos enviar un código a este número en este momento.",
     "own_event_role": "No puede cambiar su propio rol en un evento.",
     "last_owner": "Una organización siempre tiene al menos un propietario.",
     "owner_required": "Solo alguien con el rol Propietario en la organización puede hacerlo.",

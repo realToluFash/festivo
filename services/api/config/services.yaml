@@ -206,6 +206,7 @@ services:
         arguments:
             $whatsAppEnabled: '%env(bool:WHATSAPP_ENABLED)%'
             $smsOnlyCountries: '%env(PHONE_CODES_SMS_ONLY_COUNTRIES)%'
+            $smsClosedCountries: '%env(PHONE_CODES_SMS_CLOSED_COUNTRIES)%'
     # Basic-auth credentials as user:password, and the provider's published ranges, comma-separated (sc-4332).
     App\Domain\Messaging\Controller\MailWebhookController:
         arguments:
