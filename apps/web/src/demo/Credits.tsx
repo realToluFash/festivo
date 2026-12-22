@@ -14,6 +14,7 @@ import {
   type Lang,
   type Line,
   PAGE_LINES,
+  REVERSED_ENTRIES,
   SAMPLE_ENTRIES,
   creditsPageStateOf,
   langOf,
@@ -66,14 +67,20 @@ export function CardLedger({
   lang,
   locale,
   dropped,
+  reversed = false,
 }: {
   lines: readonly Line[];
   lang: Lang;
   locale: string;
   dropped: string | null;
+  reversed?: boolean;
 }) {
   const w = CREDITS_WORDS[lang];
   if (lines.length === 0) return null;
+  const carried = new URLSearchParams({
+    ...(reversed && { state: 'reversed' }),
+    ...(lang === 'fr' && { lang }),
+  }).toString();
 
   return (
     <>
@@ -87,7 +94,7 @@ export function CardLedger({
       {lines.length > CARD_LINES && (
         <Link
           className="desk-text bl-all"
-          to={`${CREDITS_PATH}${lang === 'fr' ? '?lang=fr' : ''}`}
+          to={carried === '' ? CREDITS_PATH : `${CREDITS_PATH}?${carried}`}
           state={{ fromBilling: true }}
         >
           {w.all}
@@ -141,6 +148,7 @@ type Phase = 'loading' | 'failed' | 'loaded';
 function entriesFor(state: CreditsPageState) {
   if (state === 'empty') return [];
   if (state === 'few') return FEW_ENTRIES;
+  if (state === 'reversed') return REVERSED_ENTRIES;
 
   return SAMPLE_ENTRIES;
 }

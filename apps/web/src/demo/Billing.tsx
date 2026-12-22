@@ -37,6 +37,7 @@ import {
   FEW_ENTRIES,
   type Lang,
   type LedgerEntry,
+  REVERSED_ENTRIES,
   SAMPLE_BALANCE,
   SAMPLE_ENTRIES,
   balanceOf,
@@ -158,6 +159,8 @@ function startOf(state: BillingState, now: number): Start {
       return { ...base, waits: [waiting(20_000)], offline: true };
     case 'few':
       return { ...base, entries: FEW_ENTRIES, balance: balanceOf(FEW_ENTRIES) };
+    case 'reversed':
+      return { ...base, entries: REVERSED_ENTRIES, balance: balanceOf(REVERSED_ENTRIES) };
     case 'empty':
       return { ...base, entries: [], balance: 0 };
     case 'loading':
@@ -573,7 +576,13 @@ function BillingPage({
                       </div>
                     </>
                   )}
-                  <CardLedger lines={lines} lang={lang} locale={locale} dropped={dropped} />
+                  <CardLedger
+                    lines={lines}
+                    lang={lang}
+                    locale={locale}
+                    dropped={dropped}
+                    reversed={state === 'reversed'}
+                  />
                 </>
               )}
             </section>

@@ -12,6 +12,7 @@ export type LedgerEntry = { id: string; at: string; credits: number } & (
   | { kind: 'bought' | 'included' | 'lapsed' | 'granted' }
   | { kind: 'used'; channel: Channel; units: number }
   | { kind: 'refunded'; of: 'usage' | 'pack' }
+  | { kind: 'reversed' }
 );
 
 export interface Line {
@@ -85,6 +86,8 @@ function wordsOf(entry: LedgerEntry): Line['words'] {
         return w.granted;
       case 'refunded':
         return entry.of === 'usage' ? w.returned : w.packRefunded;
+      case 'reversed':
+        return w.packReversed;
       default:
         return '';
     }
@@ -162,6 +165,7 @@ export const CREDITS_WORDS = {
     lapsed: 'Included credits not carried over',
     returned: 'Credits returned for failed messages',
     packRefunded: 'Credit pack refunded',
+    packReversed: 'Credit pack payment reversed',
     granted: 'Added by Soirely support',
     pageLoading: 'Loading plan and billing…',
     cardFailed: 'Credits did not load.',
@@ -195,6 +199,7 @@ export const CREDITS_WORDS = {
     lapsed: 'Crédits inclus non reportés',
     returned: 'Crédits restitués pour les messages en échec',
     packRefunded: 'Pack de crédits remboursé',
+    packReversed: 'Paiement du pack de crédits annulé',
     granted: 'Ajoutés par l’assistance Soirely',
     pageLoading: 'Chargement du forfait et de la facturation…',
     cardFailed: 'Les crédits ne se sont pas chargés.',
@@ -375,6 +380,13 @@ export const SAMPLE_ENTRIES: readonly LedgerEntry[] = withOpening(
   SAMPLE_BALANCE,
 );
 
+/** A pack bought after the refunded one, its payment then reversed with every credit unspent: the refund stays among the card's 10 lines. */
+export const REVERSED_ENTRIES: readonly LedgerEntry[] = [
+  { id: 'e-pack-reversal', at: at('2026-11-27', '08:00'), kind: 'reversed', credits: -1000 },
+  { id: 'e-pack-reversed', at: at('2026-11-21', '10:00'), kind: 'bought', credits: 1000 },
+  ...SAMPLE_ENTRIES,
+];
+
 /** Fewer than 10 lines: the card has no All credit entries, and the page no Show more. */
 export const FEW_ENTRIES: readonly LedgerEntry[] = [
   { id: 'f-pack', at: at('2026-11-22', '10:00'), kind: 'bought', credits: 1000 },
@@ -396,6 +408,7 @@ export function boughtNow(id: number, credits: number): LedgerEntry {
 export const CREDITS_PAGE_STATES = [
   'none',
   'few',
+  'reversed',
   'empty',
   'loading',
   'failed',
@@ -420,6 +433,14 @@ export const CREDITS_PAGES: readonly { name: string; states: readonly DemoLink[]
         name: 'The last 10 lines, newest first, and All credit entries',
       },
       { to: `${BILLING_PATH}?state=few`, name: '10 lines or fewer: no All credit entries' },
+      {
+        to: `${BILLING_PATH}?state=reversed`,
+        name: 'A pack’s payment reversed, and another pack refunded (sc-201663)',
+      },
+      {
+        to: `${BILLING_PATH}?state=reversed&lang=fr`,
+        name: 'A payment reversed, in French (check at 320 px)',
+      },
       { to: `${BILLING_PATH}?state=empty`, name: 'No ledger entry: the balance alone' },
       { to: `${BILLING_PATH}?state=loading`, name: 'Loading plan and billing…' },
       { to: `${BILLING_PATH}?state=credits_failed`, name: 'Credits did not load, then Try again' },
@@ -433,6 +454,14 @@ export const CREDITS_PAGES: readonly { name: string; states: readonly DemoLink[]
       { to: `${CREDITS_PATH}?state=none`, name: '50 lines, Show more' },
       { to: `${CREDITS_PATH}?state=more_fails`, name: 'More credit entries did not load' },
       { to: `${CREDITS_PATH}?state=few`, name: 'Opened by its address with 10 lines or fewer' },
+      {
+        to: `${CREDITS_PATH}?state=reversed`,
+        name: 'A pack’s payment reversed, and another pack refunded (sc-201663)',
+      },
+      {
+        to: `${CREDITS_PATH}?state=reversed&lang=fr`,
+        name: 'A payment reversed, in French (check at 320 px)',
+      },
       { to: `${CREDITS_PATH}?state=empty`, name: 'No credit entries yet' },
       { to: `${CREDITS_PATH}?state=loading`, name: 'Loading credit entries…' },
       { to: `${CREDITS_PATH}?state=failed`, name: 'Credit entries did not load' },

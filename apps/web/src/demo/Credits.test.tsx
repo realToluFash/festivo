@@ -47,6 +47,17 @@ describe('Plan and billing › the Credits card’s ledger (sc-99054)', () => {
     expect(within(card).getByRole('link', { name: 'All credit entries' })).toBeDefined();
   });
 
+  it('tells a reversed payment from a refund, each with a minus sign (sc-201663)', async () => {
+    await open(`${BILLING}?state=reversed`, 'Plan and billing');
+    const card = credits();
+    const shown = Array.from(lines(card)).map((line) => line.textContent ?? '');
+
+    expect(shown).toHaveLength(10);
+    expect(shown[0]).toMatch(/Credit pack payment reversed−1,000$/u);
+    expect(shown.filter((line) => /Credit pack refunded−1,000$/u.test(line))).toHaveLength(1);
+    expect(within(card).getByText('5,920 credits')).toBeDefined();
+  });
+
   it('has no All credit entries with 10 lines or fewer', async () => {
     await open(`${BILLING}?state=few`, 'Plan and billing');
 
@@ -153,6 +164,16 @@ describe('Plan and billing › All credit entries (sc-99054)', () => {
     await open(`${BILLING}/credits?state=few`, 'All credit entries');
     expect(lines(document.body)).toHaveLength(3);
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+
+  it('lists a reversed payment above a refund, opened from the card (sc-201663)', async () => {
+    await open(`${BILLING}?state=reversed`, 'Plan and billing');
+    fireEvent.click(screen.getByRole('link', { name: 'All credit entries' }));
+    await screen.findByRole('heading', { level: 1, name: 'All credit entries' });
+    const shown = Array.from(lines(document.body)).map((line) => line.textContent ?? '');
+
+    expect(shown[0]).toMatch(/Credit pack payment reversed−1,000$/u);
+    expect(shown.findIndex((line) => line.includes('Credit pack refunded'))).toBeGreaterThan(0);
   });
 
   it('says No credit entries yet with none', async () => {

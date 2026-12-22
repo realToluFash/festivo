@@ -26,6 +26,7 @@ export const BILLING_STATES = [
   'refused',
   'offline_wait',
   'few',
+  'reversed',
   'empty',
   'loading',
   'credits_failed',
