@@ -2,7 +2,6 @@ import { filtered, formattingLocale, searching, wallDay } from '@soirely/domain'
 import { getLocales } from 'expo-localization';
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Dimensions,
   Platform,
   Pressable,
   RefreshControl,
@@ -507,11 +506,8 @@ export function EventsList({
     <ListFrame
       offline={offlineState ? () => setOffline(false) : null}
       held
-      typing={
-        barAwayForSearch(Platform.OS, shell.layout, Dimensions.get('screen'), searchKeysUp)
-          ? searchBox
-          : null
-      }
+      typing={barAwayForSearch(Platform.OS, shell.layout, searchKeysUp) ? searchBox : null}
+      typed={typed}
       rows={afterSearch}
       overlay={
         <>
@@ -565,6 +561,7 @@ export function ListFrame({
   offline,
   held = false,
   typing = null,
+  typed = '',
   rows,
   overlay,
   children,
@@ -574,6 +571,7 @@ export function ListFrame({
   held?: boolean;
   /** Search, while an Android phone's keyboard is up for it: the bottom navigation hides and the field goes to the top of the list (sc-201410). */
   typing?: RefObject<ViewInstance | null> | null;
+  typed?: string;
   rows?: ReactNode;
   overlay?: ReactNode;
   children: ReactNode;
@@ -583,7 +581,7 @@ export function ListFrame({
   const reach = useReach();
   const reaching = reach != null && held;
   const list = useRef<ScrollViewInstance>(null);
-  const rest = useSearchAtTop(list, typing);
+  const rest = useSearchAtTop(list, typing, typed);
   const at = useSampleOfflineTime(OFFLINE_AS_OF);
   const stale =
     offline != null

@@ -1,23 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
-import { barAwayForSearch, searchRest } from './searchBar.ts';
+import { barAwayForSearch, editToFollow, searchRest } from './searchBar.ts';
 
-const UPRIGHT = { width: 360, height: 640 };
-const ON_ITS_SIDE = { width: 640, height: 360 };
-
-describe('The bottom navigation while Search is typed in (sc-201410)', () => {
-  it('hides on an Android phone in portrait while Search has the keyboard', () => {
-    expect(barAwayForSearch('android', 'phone', UPRIGHT, true)).toBe(true);
+describe('The bottom navigation while Search is typed in (sc-201410, sc-201460)', () => {
+  it('hides on an Android phone while Search has the keyboard', () => {
+    expect(barAwayForSearch('android', 'phone', true)).toBe(true);
   });
 
   it('is there with the keyboard down', () => {
-    expect(barAwayForSearch('android', 'phone', UPRIGHT, false)).toBe(false);
+    expect(barAwayForSearch('android', 'phone', false)).toBe(false);
   });
 
-  it('stays on an Android phone on its side, on an iPhone and on a tablet', () => {
-    expect(barAwayForSearch('android', 'phone', ON_ITS_SIDE, true)).toBe(false);
-    expect(barAwayForSearch('ios', 'phone', UPRIGHT, true)).toBe(false);
-    expect(barAwayForSearch('android', 'portrait', { width: 800, height: 1280 }, true)).toBe(false);
+  it('stays on an iPhone and on a tablet', () => {
+    expect(barAwayForSearch('ios', 'phone', true)).toBe(false);
+    expect(barAwayForSearch('android', 'portrait', true)).toBe(false);
+    expect(barAwayForSearch('android', 'landscape', true)).toBe(false);
+  });
+});
+
+describe('What brings Search back as it is typed in (sc-201460)', () => {
+  it('is each change of the query on a phone on its side', () => {
+    expect(editToFollow('luc', { width: 640, height: 360 })).toBe('luc');
+  });
+
+  it('is nothing upright, where the list stays as it was scrolled', () => {
+    expect(editToFollow('luc', { width: 360, height: 640 })).toBeNull();
   });
 });
 
@@ -27,6 +34,14 @@ describe('Where Search rests while it is typed in (sc-201410)', () => {
       to: 282,
       minHeight: 282 + 616,
       covered: 24 + 616 - 341,
+    });
+  });
+
+  it('has the same gap on its side, where the keyboard leaves a short strip', () => {
+    expect(searchRest(120, 18, { y: 24, height: 336 }, 121)).toEqual({
+      to: 102,
+      minHeight: 102 + 336,
+      covered: 24 + 336 - 121,
     });
   });
 
