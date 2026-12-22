@@ -1,12 +1,13 @@
 import { filtered, formattingLocale, searching, wallDay } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -109,7 +110,7 @@ import {
   useOfflineScrollInset,
 } from '../../components/OfflineScrollHold.tsx';
 import { BandBounds, useReach } from '../bandHolds/Reach.tsx';
-import { useKeysOn } from './searchKeys.ts';
+import { useKeysOn, useSearchAtTop } from './searchKeys.ts';
 import { barAwayForSearch } from './searchBar.ts';
 import { createsIn, readerTakes, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
@@ -505,7 +506,11 @@ export function EventsList({
     <ListFrame
       offline={offlineState ? () => setOffline(false) : null}
       held
-      barAway={barAwayForSearch(Platform.OS, shell.layout, Dimensions.get('screen'), searchKeysUp)}
+      typing={
+        barAwayForSearch(Platform.OS, shell.layout, Dimensions.get('screen'), searchKeysUp)
+          ? field
+          : null
+      }
       rows={afterSearch}
       overlay={
         <>
@@ -556,7 +561,7 @@ export function EventsList({
 export function ListFrame({
   offline,
   held = false,
-  barAway = false,
+  typing = null,
   rows,
   overlay,
   children,
@@ -564,8 +569,8 @@ export function ListFrame({
   offline: (() => void) | null;
   /** The loaded list: with the demo's connection on, its band comes and goes with the rows held still, and it pulls to refresh (sc-188919). */
   held?: boolean;
-  /** The phone's bottom navigation is hidden, as while Search is typed in (sc-201410). */
-  barAway?: boolean;
+  /** Search, while an Android phone's keyboard is up for it: the bottom navigation hides and the field goes to the top of the list (sc-201410). */
+  typing?: RefObject<TextInputInstance | null> | null;
   rows?: ReactNode;
   overlay?: ReactNode;
   children: ReactNode;
@@ -574,6 +579,8 @@ export function ListFrame({
   const insets = useSafeAreaInsets();
   const reach = useReach();
   const reaching = reach != null && held;
+  const list = useRef<ScrollViewInstance>(null);
+  const rest = useSearchAtTop(list, typing);
   const at = useSampleOfflineTime(OFFLINE_AS_OF);
   const stale =
     offline != null
@@ -664,6 +671,7 @@ export function ListFrame({
         {reaching && band}
         <View style={[styles.grow, phone && sideInsets('phone', insets)]}>
           <ScrollView
+            ref={list}
             {...scroll}
             style={styles.grow}
             contentContainerStyle={[
@@ -680,6 +688,10 @@ export function ListFrame({
                   scrollInset.inset,
                 minHeight: anchor.minHeight,
               },
+              rest != null && {
+                paddingBottom: rest.covered + tokens.space6xl,
+                minHeight: Math.max(rest.minHeight, anchor.minHeight ?? 0),
+              },
             ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -688,7 +700,7 @@ export function ListFrame({
           </ScrollView>
         </View>
       </View>
-      {phone && !barAway && (
+      {phone && typing == null && (
         <>
           <TabBarFade />
           <PhoneTabBar bottom={foot} onTab={shell.onTab} at="Events" />
