@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { sideInsets } from '../../components/bodyEdges.ts';
+import { refusalToSettleAt } from './MessagesModel.ts';
 
 const read = (name: string) => readFileSync(join('src', 'demo', 'messages', name), 'utf8');
 const screen = read('MessagesScreen.tsx');
@@ -55,7 +56,7 @@ describe('a phone on its side with the keys up keeps the focused field and a who
     );
   });
 
-  it('brings the Subject whole as it takes focus, after a drag or a refusal under the Message', () => {
+  it('brings the Subject whole as it takes focus with the keys up, after a drag or a refusal under the Message', () => {
     expect(composers).toMatch(
       /onFocus=\{\(\) => \{\s+focus\.onFocus\(\);\s+sendBeside\?\.onSubjectFocus\(\);\s+\}\}\s+ref=\{subjectRef\}/u,
     );
@@ -63,6 +64,20 @@ describe('a phone on its side with the keys up keeps the focused field and a who
       /const onSubjectFocus = useCallback\(\(\) => \{\s+pageView\.current\.kept = false;\s+pageView\.current\.refusedAt = null;\s+settlePage\(\);/u,
     );
     expect(phone).toContain('sendBeside ? { onUnder, onSubjectFocus } : null');
+  });
+
+  it('brings the Subject whole as the keys come up for it, after a Send refused under the Message put them down', () => {
+    const typing = { opening: true, subjectFocused: true };
+    expect(refusalToSettleAt({ ...typing, refused: 'end' })).toBeNull();
+    expect(refusalToSettleAt({ ...typing, refused: 'head' })).toBe('head');
+    expect(refusalToSettleAt({ ...typing, subjectFocused: false, refused: 'end' })).toBe('end');
+    expect(phone).toMatch(
+      /const opening = onePage && !pageView\.current\.on;\s+pageView\.current\.on = onePage;\s+pageView\.current\.refusedAt = refusalToSettleAt\(\{\s+refused: pageView\.current\.refusedNow,\s+opening,\s+subjectFocused: subjectRef\.current\?\.isFocused\(\) === true,/u,
+    );
+  });
+
+  it('settles at the line under the Message when Send is refused with the keys up, even from the Subject', () => {
+    expect(refusalToSettleAt({ refused: 'end', opening: false, subjectFocused: true })).toBe('end');
   });
 
   it('hands Send over for New and for a follow-up to a sent message, a sent change and the invitation', () => {

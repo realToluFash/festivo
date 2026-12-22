@@ -72,6 +72,7 @@ import {
   type Messages,
   type Open,
   type ReachedOf,
+  type RefusedAt,
   type RowId,
   anyOnItsWay,
   headFixedOf,
@@ -85,6 +86,7 @@ import {
   matchesNobody,
   canSend,
   overOf,
+  refusalToSettleAt,
   resendRefusedOff,
   resultOf,
   awaySaidAtOpen,
@@ -1436,9 +1438,6 @@ function Pushed({ children }: { children: ReactNode }) {
 
 type Opened = Exclude<Open, null | { kind: 'reached' }>;
 
-/** Where a refused Send's line is: under the Subject at the composer's head, or under the Message at its end. */
-type RefusedAt = 'head' | 'end' | null;
-
 function refusedAtOf(draft: Talk['m']['draft']): RefusedAt {
   if (draft == null) return null;
   if (draft.over.includes('subject')) return 'head';
@@ -1596,11 +1595,16 @@ function PhoneConversation({
   }, [sendBeside]);
 
   useLayoutEffect(() => {
+    const opening = onePage && !pageView.current.on;
     pageView.current.on = onePage;
-    pageView.current.refusedAt = pageView.current.refusedNow;
+    pageView.current.refusedAt = refusalToSettleAt({
+      refused: pageView.current.refusedNow,
+      opening,
+      subjectFocused: subjectRef.current?.isFocused() === true,
+    });
     pageView.current.kept = false;
     settlePage();
-  }, [onePage, refusals, settlePage]);
+  }, [onePage, refusals, settlePage, subjectRef]);
 
   // The page keeps its offset as it stops scrolling, so a check opened with the keys up on a phone on its side showed
   // its actions with its top off screen; the product puts the page back and opens the check at its top (sc-199878).
