@@ -2,23 +2,15 @@ import type { SignInRulesPage, SingleSignOnPage } from '@soirely/api-client';
 import { roleName, ssoLiveOf } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../src/api.ts';
-import { AnswerHeading } from '../../src/components/AnswerHeading.tsx';
 import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
-import { besideRow } from '../../src/components/BesideBack.tsx';
-import { Refreshing } from '../../src/components/Refreshing.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
-import {
-  LIST_GAP,
-  PANE_TITLE_ROW,
-  SETTINGS_PAGE,
-  titleFoot,
-} from '../../src/components/listFrame.ts';
+import { LIST_GAP, SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
 import { PausedSettingsSection } from '../../src/components/PausedSettings.tsx';
 import { Screen } from '../../src/components/Screen.tsx';
+import { SettingsPaneTitle } from '../../src/components/SettingsPaneTitle.tsx';
 import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
 import { StandChanges, StandRules } from '../../src/components/SignInRulesStand.tsx';
 import { SingleSignOnRow } from '../../src/components/SingleSignOnRow.tsx';
@@ -50,7 +42,6 @@ import { type LayoutKind, settingsListBeside, useLayout } from '../../src/layout
 import { PROVIDER_NAMES } from '../../src/providerSignIn.ts';
 import { markRulesSeen, useRulesSeen } from '../../src/signInRulesSeen.ts';
 import { rereadOrganisations, useSignedIn } from '../../src/signedIn.ts';
-import { PANE_TITLE, paneTitle } from '../../src/components/topTitle.ts';
 
 /** `tapped` when it answers Try again, so focus moves to it (sc-11173). */
 type Load =
@@ -147,7 +138,10 @@ function SignInRules() {
   }, [organisationId, manages, attempt, refresh]);
 
   const title = t('settings.signInRules');
-  const refreshingWords = refreshing ? <Refreshing testID="signInRules.refreshing" /> : null;
+  const titleRefresh =
+    load.kind === 'loaded' && organisation != null
+      ? { visible: refreshing, testID: 'signInRules.refreshing' }
+      : undefined;
   const locale = dateLocale();
   const now = new Date();
 
@@ -244,7 +238,7 @@ function SignInRules() {
       top="scrolls"
       listUnderTabs
       offline={stale}
-      besideTitle={alone ? refreshingWords : undefined}
+      titleRefresh={alone ? titleRefresh : undefined}
       title={alone ? title : t('settings.title')}
       titleRef={alone ? heading : undefined}
       back={alone ? backToSettings(t('settings.title')) : undefined}
@@ -253,20 +247,13 @@ function SignInRules() {
         <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]}>
           {alone && <FrameTop style={titleFoot(CONTENT[kind])} />}
           {!alone && (
-            <View style={[besideRow.row, PANE_TITLE_ROW]}>
-              <View style={styles.shrink}>
-                <AnswerHeading
-                  ref={heading}
-                  size={PANE_TITLE}
-                  weight="bold"
-                  style={paneTitle}
-                  answer={load.kind === 'loaded' && load.tapped ? load : undefined}
-                >
-                  {title}
-                </AnswerHeading>
-              </View>
-              {refreshingWords}
-            </View>
+            <SettingsPaneTitle
+              ref={heading}
+              refresh={titleRefresh}
+              answer={load.kind === 'loaded' && load.tapped ? load : undefined}
+            >
+              {title}
+            </SettingsPaneTitle>
           )}
           {body}
         </Screen>
@@ -274,10 +261,6 @@ function SignInRules() {
     </AppFrame>
   );
 }
-
-const styles = StyleSheet.create({
-  shrink: { flexShrink: 1, minWidth: 0 },
-});
 
 const CONTENT = {
   phone: { ...SETTINGS_PAGE.phone, gap: LIST_GAP },

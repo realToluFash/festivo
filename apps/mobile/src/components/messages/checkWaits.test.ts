@@ -99,7 +99,7 @@ describe('keyboard transitions into and out of the send check (sc-199878)', () =
     expect(check).toMatch(
       /if \(draft\.follows != null && followRecipients === 0\) return;[\s\S]*if \(keyboardField == null\) putKeysAway\(\);\s+const \{ written \} = draft;/u,
     );
-    expect(page.match(/onSend=\{check\}/gu)).toHaveLength(2);
+    expect(page.match(/onSend=\{check\}/gu)).toHaveLength(3);
   });
 
   it('uses the mounted follow-up field to put Android keys away even when focus was lost', () => {
@@ -117,6 +117,23 @@ describe('keyboard transitions into and out of the send check (sc-199878)', () =
     expect(check).not.toContain('focusChecked');
     expect(check).toContain('refuse(problem, { keepKeyboardDown: true })');
     expect(page).toMatch(/if \(keepKeyboardDown\) setTimeout\(\(\) => moveScreenReaderFocus/u);
+  });
+
+  it('marks the numbers refusal on both the initial check and a channel recheck', () => {
+    const recheck = between('const recheck =', 'const tick =');
+    const refusal = "line: { words: t('eventMessages.figuresFailed'), figuresFailed: true }";
+
+    expect(check).toContain(refusal);
+    expect(recheck).toContain(refusal);
+  });
+
+  it('adds spaceSm below the numbers refusal before the composer', () => {
+    const refusal = between('function DraftRefusalLine(', 'function NewPage(');
+
+    expect(refusal).toMatch(
+      /line\.figuresFailed === true \? \(\s*<View style=\{styles\.figuresRefusal\}>\{refusal\}<\/View>/u,
+    );
+    expect(page).toContain('figuresRefusal: { paddingBottom: tokens.spaceSm }');
   });
 
   it('restores the cursor at the displayed body’s end from either check', () => {

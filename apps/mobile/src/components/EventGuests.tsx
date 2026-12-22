@@ -82,6 +82,7 @@ import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { Glyph } from './Glyph.tsx';
+import type { HeldActions } from './GuestsHeading.tsx';
 import { GuestDetails, type GuestNotice, type GuestPane } from './GuestDetails.tsx';
 import { GuestRecord } from './GuestRecord.tsx';
 import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
@@ -164,6 +165,8 @@ export interface GuestsTop {
   exports: (() => void) | null;
   back: (() => void) | null;
   toSearch: boolean;
+  /** On a tablet on its side with no list to show: Export and the + keep their room, as Sunk shapes while the list is read and unseen once it is empty or failed, so Assistant does not move whichever way the read ends (sc-200735). */
+  held: HeldActions;
 }
 
 /** An event's Guests in the app (sc-3785): the list to find and read a guest, and the small edits; planning at scale stays on the web. */
@@ -650,8 +653,12 @@ export function EventGuests({
   const leavesFromGuest = leave != null && open != null && open === opening;
   const guestBack = leavesFromGuest ? leaveGuest : closeGuest;
   const back = pasted != null ? closeWhose : guestBack;
-  const adds = manages && loaded && !empty && !guestInFront;
-  const exports = loaded && !empty && !guestInFront && exportsGuests(event);
+  const listShown = loaded && !empty;
+  const unlisted = load.kind === 'loading' ? 'sunk' : 'unseen';
+  const held = listShown || kind !== 'tabletLandscape' ? null : unlisted;
+  const listed = held != null || (listShown && !guestInFront);
+  const adds = manages && listed;
+  const exports = listed && exportsGuests(event);
   const openExport = useCallback(() => {
     setExportRound((was) => was + 1);
     setExporting(true);
@@ -664,10 +671,11 @@ export function EventGuests({
       exports: exports ? openExport : null,
       back: guestInFront ? back : null,
       toSearch: guestInFront && leavesFromGuest,
+      held,
     });
-  }, [onTop, adds, add, exports, openExport, guestInFront, back, leavesFromGuest]);
+  }, [onTop, adds, add, exports, openExport, guestInFront, back, leavesFromGuest, held]);
   useLayoutEffect(
-    () => () => onTop({ add: null, exports: null, back: null, toSearch: false }),
+    () => () => onTop({ add: null, exports: null, back: null, toSearch: false, held: null }),
     [onTop],
   );
 
@@ -948,11 +956,11 @@ export function EventGuests({
         kind={kind}
         heading={heading}
         list={list}
-        listRefresh={loaded ? <RefreshControl {...pull} /> : undefined}
+        // From the start: a ScrollView given one later mounts its content anew, and a press on Assistant in it is lost (sc-200735).
+        listRefresh={<RefreshControl {...pull} />}
         page={page}
         pageKey={exporting && docked ? 'export' : pasted != null ? 'paste' : (open ?? '')}
         pageInFront={pageOpen}
-        pageless={!loaded || empty}
         back={{
           label: leavesFromGuest ? t('todayScreen.search') : t('guestList.backToGuests'),
           onPress: back,

@@ -47,7 +47,14 @@ const GUESTS: Record<GuestsState, Board> = {
     'changed since you looked, failed',
     'We could not load what changed, and Try again',
   ],
-  loading: ['loading', 'The card, the field and five rows in Sunk'],
+  loading: [
+    'loading',
+    'The card, the field and five rows in Sunk; on iPad landscape Export and the + too, with Assistant at the row’s end, where it stays (sc-200735)',
+  ],
+  listArriving: [
+    'the list arriving',
+    'sc-200735: loading, then the list after five seconds; on iPad landscape Export and the + take the place of their Sunk shapes',
+  ],
   failed: ['failed', 'We could not load the guests, with Try again'],
   offline: ['offline', 'Offline · as of 09:32; the list as last loaded'],
   viewer: ['Can view', 'No step, no plus, no contact details; the group, and no Allergy'],
@@ -615,6 +622,21 @@ export const GUESTS_BOARDS: readonly { title: string; what: string; href: string
     what,
     href: `/demo/guests/scan?state=${state}`,
   })),
+  {
+    title: 'Guests · the list arriving, with Assistant',
+    what: 'sc-200735: on iPad landscape, Assistant stands beside Export’s and the +’s Sunk shapes and does not move as the list arrives after five seconds',
+    href: '/demo/events/evt-wed-4?area=guests&state=listArriving',
+  },
+  {
+    title: 'Guests · no guests yet, with Assistant',
+    what: 'sc-200735: on iPad landscape, Assistant stands at the row’s end, under the bell, where it stood while the list loaded',
+    href: '/demo/events/evt-wed-4?area=guests&state=first',
+  },
+  {
+    title: 'Guests · failed, with Assistant',
+    what: 'sc-200735: on iPad landscape, Assistant stands in the same place, and stays there as Try again brings the list',
+    href: '/demo/events/evt-wed-4?area=guests&state=failed',
+  },
   {
     title: 'Scan a code · offline, 1 waiting',
     what: '1 arrival waiting to sync',

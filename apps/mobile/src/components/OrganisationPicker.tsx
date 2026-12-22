@@ -18,6 +18,7 @@ import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { LIFT } from './keyboardWatch.ts';
 import { PICKER_CHOICE } from './pickerChoice.ts';
+import { PickerNoMatchLine, usePickerNoMatch } from './PickerNoMatchLine.tsx';
 import { Row } from './Summary.tsx';
 
 export type Picked = Exclude<OrganisationField, 'name' | 'contactAddress'>;
@@ -96,20 +97,24 @@ const hidden = {
 
 /** A field's list in the details screen's own surface: search, then rows of 52, the current one ticked. */
 export function PickerList({
+  field,
   choices,
   search,
+  startTyped = '',
   testID,
   value,
   onChoose,
 }: {
+  field: Exclude<Picked, 'timezone'>;
   choices: readonly Choice[];
   search: string;
+  startTyped?: string;
   testID: string;
   value: string;
   onChoose: (code: string) => void;
 }) {
   const locale = currentLocale();
-  const [needle, setNeedle] = useState('');
+  const [needle, setNeedle] = useState(startTyped);
   const wanted = needle.trim().toLocaleLowerCase(locale);
   const shown =
     wanted === ''
@@ -119,7 +124,10 @@ export function PickerList({
             said.toLocaleLowerCase(locale).includes(wanted),
           ),
         );
-  const [current] = useState(() => choices.findIndex((choice) => choice.code === value));
+  const none = usePickerNoMatch(field, needle, shown.length);
+  const [current] = useState(() =>
+    startTyped === '' ? choices.findIndex((choice) => choice.code === value) : -1,
+  );
 
   return (
     <View style={styles.fill}>
@@ -127,7 +135,7 @@ export function PickerList({
         <TextField
           accessibilityLabel={search}
           placeholder={search}
-          defaultValue=""
+          defaultValue={startTyped}
           onChangeText={setNeedle}
           autoCapitalize="none"
           autoCorrect={false}
@@ -151,6 +159,9 @@ export function PickerList({
         style={styles.list}
         contentContainerStyle={styles.rows}
         ItemSeparatorComponent={Hairline}
+        ListEmptyComponent={
+          none == null ? undefined : <PickerNoMatchLine words={none} testID={`${testID}.noMatch`} />
+        }
         renderItem={({ item }) => {
           const on = item.code === value;
 

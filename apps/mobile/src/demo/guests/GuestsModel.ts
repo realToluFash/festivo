@@ -66,6 +66,7 @@ export const LIST_STATES = [
   'changedFails',
   'changedFailed',
   'loading',
+  'listArriving',
   'failed',
   'offline',
   'viewer',
@@ -1932,6 +1933,28 @@ export function titleRowOf(state: GuestsState | null): { locale: 'en' | 'pt'; ex
   };
 }
 
+/** How long `listArriving` holds the list back: long enough to press Assistant before and as it arrives (sc-200735). */
+export const LIST_ARRIVES_MS = 5000;
+
+/** What Guests' title row draws beside the title. `held`, on a tablet on its side with no list to show: Export and the + keep their room, as Sunk shapes while the list loads and unseen once it is empty or failed, so Assistant does not move whichever way the load ends (sc-200735). */
+export function titleActionsOf({
+  layout,
+  phase,
+  owner,
+  empty,
+}: {
+  layout: 'phone' | 'portrait' | 'landscape';
+  phase: 'ok' | 'loading' | 'failed';
+  owner: boolean;
+  empty: boolean;
+}): { exports: boolean; plus: boolean; held: 'sunk' | 'unseen' | null } {
+  if (layout === 'landscape' && (phase !== 'ok' || empty))
+    return { exports: owner, plus: owner, held: phase === 'loading' ? 'sunk' : 'unseen' };
+  const acts = owner && !empty;
+
+  return { exports: acts && phase === 'ok', plus: acts && phase !== 'loading', held: null };
+}
+
 /** The languages Guests' header is drawn in: the frame's when ?lang= sets one (sc-199588, qa's #199975), else the title row's; a French Draft notice puts the title and Export in French. */
 export function guestsHeaderIn(
   frameIn: FrameIn,
@@ -1998,6 +2021,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'changedFailed':
       return { ...base, looked: null, changeFails: 'failed' };
     case 'loading':
+    case 'listArriving':
     case 'draftLoading':
     case 'draftLoadingFr':
       return { ...base, phase: 'loading' };

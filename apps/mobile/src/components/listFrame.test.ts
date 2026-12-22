@@ -3,7 +3,14 @@ import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { LIST_GAP, PANE_TITLE_ROW, SETTINGS_PAGE, titleFoot } from './listFrame.ts';
+import { SETTINGS_LIST_WIDTH, classifyLayout, listAndPageKind } from '../layout/classify.ts';
+import {
+  LIST_GAP,
+  PANE_TITLE_ROW,
+  SETTINGS_PAGE,
+  pageBackReplacesFrameTop,
+  titleFoot,
+} from './listFrame.ts';
 
 vi.mock('react', () => ({ useMemo: vi.fn() }));
 vi.mock('react-native', () => ({
@@ -38,9 +45,36 @@ describe("a Settings page's title", () => {
   });
 });
 
-describe("a Settings page's title in the pane on its side (sc-39471, #88680)", () => {
-  const panes = ['sign-in-rules', 'account', 'security', 'notifications', 'personalisation'];
+describe('the Back row on the Members detail (sc-201069)', () => {
+  it('replaces the frame top and leaves 16 to the card on an upright tablet', () => {
+    expect(pageBackReplacesFrameTop('tabletPortrait', true, false)).toBe(true);
+    expect(titleFoot({ gap: LIST_GAP }).marginBottom).toBe(16 - LIST_GAP);
+  });
 
+  it('keeps the frame top on a 1024 × 768 landscape tablet that shows one pane at a time', () => {
+    const window = { width: 1024, height: 768, fontScale: 1 };
+    const frame = classifyLayout(window);
+    const pane = listAndPageKind(window, 'settingsList', {
+      margins: 60,
+      list: SETTINGS_LIST_WIDTH,
+      between: 0,
+    });
+
+    expect(frame).toBe('tabletLandscape');
+    expect(pane).toBe('tabletPortrait');
+    expect(pageBackReplacesFrameTop(frame, true, false)).toBe(false);
+  });
+
+  it.each([
+    ['on a phone', 'phone', true, false],
+    ['on an upright tablet when the screen has not opted in', 'tabletPortrait', false, false],
+    ['when the frame already shows Back', 'tabletPortrait', true, true],
+  ] as const)('keeps the frame top %s', (_label, frame, optedIn, backInFrame) => {
+    expect(pageBackReplacesFrameTop(frame, optedIn, backInFrame)).toBe(false);
+  });
+});
+
+describe("a Settings page's title in the pane on its side (sc-39471, #88680)", () => {
   it('stands 40 from the pane’s top and 34 above the first block, as SummaryPage draws it', () => {
     const top = SETTINGS_PAGE.tabletLandscape.paddingTop + PANE_TITLE_ROW.paddingTop;
     const under = PANE_TITLE_ROW.paddingBottom + SETTINGS_PAGE.tabletLandscape.gap;
@@ -48,10 +82,37 @@ describe("a Settings page's title in the pane on its side (sc-39471, #88680)", (
     expect([top, under]).toEqual([40, 34]);
   });
 
-  it.each(panes)('%s puts its pane title in that row', (page) => {
-    expect(readFileSync(join(settings, `${page}.tsx`), 'utf8')).toContain(
+  it('Personalisation puts its pane title in that row', () => {
+    expect(readFileSync(join(settings, 'personalisation.tsx'), 'utf8')).toContain(
       '<View style={[besideRow.row, PANE_TITLE_ROW]}>',
     );
+  });
+
+  it.each(['account', 'security', 'notifications', 'sign-in-rules'])(
+    '%s gives both layouts the same refresh state',
+    (page) => {
+      const route = readFileSync(join(settings, `${page}.tsx`), 'utf8');
+
+      expect(route).toContain('titleRefresh={alone ? titleRefresh : undefined}');
+      expect(route).toMatch(/<SettingsPaneTitle\b[^>]*\brefresh=\{titleRefresh\}/);
+    },
+  );
+
+  it.each(['account', 'security'])('%s reserves refresh space when its card can render', (page) => {
+    const route = readFileSync(join(settings, `${page}.tsx`), 'utf8');
+
+    expect(route).toMatch(/const titleRefresh\s*=\s*account != null\s*\?/);
+  });
+
+  it('uses the shared refreshing row for Data and control and keeps the row spacing', () => {
+    const hub = readFileSync(join(settings, 'data-and-control', 'index.tsx'), 'utf8');
+    const frame = readFileSync(join('src', 'components', 'DataAndControl.tsx'), 'utf8');
+    const pane = readFileSync(join('src', 'components', 'SettingsPaneTitle.tsx'), 'utf8');
+
+    expect(hub).toContain('titleRefresh={titleRefresh}');
+    expect(frame).toContain('titleRefresh={alone ? titleRefresh : undefined}');
+    expect(frame).toMatch(/<SettingsPaneTitle\b[^>]*\brefresh=\{titleRefresh\}/);
+    expect(pane).toMatch(/<RefreshingTitle\b[^>]*\browStyle=\{PANE_TITLE_ROW\}/);
   });
 
   it('gives Organisation the title row shared with the demo on both layouts', () => {

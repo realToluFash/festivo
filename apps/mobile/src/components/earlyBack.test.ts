@@ -255,9 +255,18 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /var asksOnKeys = false\s*set\(value\) \{\s*field = value\s*if \(!value\) finishPickerKeysBack\(\)\s*\}/,
     );
     expect(module()).toMatch(
-      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[\s\S]*?if \(heldBackDue\(at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)/,
+      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER\s*if \(shouldDeliverPickerBack\(at, lastChoice\.at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)\s*\}/,
     );
     expect(module()).toMatch(/Prop\("asksOnKeys"\)[^\n]*\n\s*Events\("onKeysBack"\)/);
+  });
+
+  it('only spends a held window Back on the picker if JS has yet to accept the choice', () => {
+    expect(module()).toMatch(
+      /fun hideKeysBeforeLeaving\(promise: Promise\) \{\s*lastChoice\.accept\(\)/,
+    );
+    expect(module()).toMatch(
+      /private fun choiceBackLate\(at: Long\) \{\s*if \(pickerKeysBackAt != at \|\| !asksOnKeys \|\| lastChoice\.accepted\) return\s*pickerKeysBackAt = NEVER\s*passBack\(\)/,
+    );
   });
 
   it("asks its keys callback first on the window's Back dispatcher", () => {
@@ -407,13 +416,16 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     );
   });
 
-  it('hears a swipe that starts after the choice commits, with TalkBack on too (qa #200840)', () => {
-    const picker = readFileSync(join(import.meta.dirname, 'ListPicker.tsx'), 'utf8');
-    expect(module()).toContain(
-      'if (!swipeFollowsChoice(asksOnKeys, passes(), event.eventTime, lastChoice.at)) return false',
+  it('hears a swipe after the picker closes in the same window (qa3 #201458)', () => {
+    const native = module();
+    const startsSwipe = native.slice(
+      native.indexOf('private fun startsSwipe('),
+      native.indexOf('private fun followSwipe('),
     );
-    expect(module()).toContain('private fun passes() = backBeneath || leaving');
-    expect(picker).toMatch(/<EscapeAsBack\s+backBeneath\s/);
+    expect(startsSwipe).toContain(
+      'if (!swipeFollowsChoice(event.eventTime, lastChoice.at)) return false',
+    );
+    expect(startsSwipe).not.toMatch(/asksOnKeys|passes\(\)/);
   });
 
   it('keeps that swipe from React Native, which would ignore the next press (qa #200840)', () => {

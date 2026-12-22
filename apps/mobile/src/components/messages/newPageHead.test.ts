@@ -40,7 +40,7 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
     expect(screen).toContain('offline={opened.stale}');
   });
 
-  it('keeps the heading out of the stream, so the keys coming up move only To', () => {
+  it('keeps the heading outside the inner stream while To scrolls with it', () => {
     const start = page.lastIndexOf('<ScrollView', page.indexOf('ref={stream}'));
     const stream = page.slice(start, page.indexOf('</ScrollView>', start));
     expect(stream).not.toContain('newMessage');
@@ -50,7 +50,7 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
   it('folds To into one line over the check on a phone, so its chips show once (sc-126757, qa3’s #131502)', () => {
     expect(page).toContain('const toFolded = phone && checking;');
     expect(page).toMatch(
-      /<\/OfflineBandBounds>\s*\{preview == null && toFolded && \(\s*<CheckToBand\s+to=\{t\('eventMessages\.toAudience', \{ audience: miniTo \}\)\}\s+channels=\{written.channels\}\s+\/>\s*\)\}\s*\{page\}/,
+      /\{!sendBeside && phoneHead\}\s*\{preview == null && toFolded && \(\s*<CheckToBand\s+to=\{t\('eventMessages\.toAudience', \{ audience: miniTo \}\)\}\s+channels=\{written.channels\}\s+\/>\s*\)\}\s*\{page\}/,
     );
     expect(page).toContain('{!toFolded && toFixed && (');
     expect(page).toContain('{!toFixed && !toFolded && toHead}');

@@ -201,10 +201,12 @@ export function ToHead({
   );
 }
 
-/** Set on a phone on its side with the keys up, where Send stands beside the composer (sc-199878). */
+/** Set on a phone on its side, where the page scrolls to the composer (sc-199878). */
 export const SendBeside = createContext<{
-  /** Takes how much of the composer is under its message. */
-  onUnder: (under: number) => void;
+  /** With the keys up, Send stands beside the composer instead of in its last row. */
+  beside: boolean;
+  /** Takes how much of the composer is under its message, and the composer's height. */
+  onUnder: (under: number, composer: number) => void;
   onSubjectFocus: () => void;
 } | null>(null);
 
@@ -259,7 +261,7 @@ export function NewComposer({
   const sendBeside = useContext(SendBeside);
   const laid = useRef({ height: 0, toolsAt: 0 });
   const tellUnder = useCallback(
-    () => sendBeside?.onUnder(laid.current.height - laid.current.toolsAt),
+    () => sendBeside?.onUnder(laid.current.height - laid.current.toolsAt, laid.current.height),
     [sendBeside],
   );
   useLayoutEffect(tellUnder, [tellUnder]);
@@ -385,7 +387,7 @@ export function NewComposer({
                   </Text>
                 )}
               </View>
-              {sendBeside == null && (
+              {sendBeside?.beside !== true && (
                 <SendButton ref={sendRef} on={on} onPress={onSend} testID="messages.send" />
               )}
             </>

@@ -127,6 +127,7 @@ import {
 import { NW, sayNotice } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
+import { RefusedLine } from '../../components/messages/Composer.tsx';
 import { MoreActions, StoppedInset } from '../../components/messages/StopWritingParts.tsx';
 import { UnconfirmedCancelLine } from '../../components/messages/UnconfirmedCancelLine.tsx';
 import { Held } from './HoldTop.tsx';
@@ -211,6 +212,8 @@ export interface Parts {
   headPinned?: boolean | undefined;
   /** The composer's Send, for a phone on its side with the keys up to stand beside it (sc-199878). */
   send?: ReactNode;
+  /** The foot is Write a follow-up, closed: on a phone on its side it scrolls with the page (sc-199878, qa3 #201152). */
+  mini?: boolean | undefined;
   under?: ReactNode;
   stream: ReactNode;
   align: 'end' | 'start';
@@ -852,6 +855,7 @@ interface Own {
   bare?: boolean | undefined;
   align: 'end' | 'start';
   foot: ReactNode;
+  mini?: boolean | undefined;
   writing: boolean;
 }
 
@@ -883,25 +887,32 @@ function ownParts(talk: Talk, followUp: string): Own {
     />
   );
   const composer = (tools: boolean, onConfirm?: () => void) => (
-    <NewComposer
-      draft={draft}
-      tools={tools}
-      held={answering(draft)}
-      autoFocus={draft.cancelled}
-      locale={talk.locale}
-      subjectRef={talk.subjectRef}
-      bodyRef={talk.bodyRef}
-      sendRef={talk.refFor('send')}
-      insertRef={talk.refFor('insert')}
-      onSubject={(text) => dispatch({ type: 'subject', text })}
-      onBody={(text) => dispatch({ type: 'body', text })}
-      onCaret={talk.onCaret}
-      onInsert={talk.onInsert}
-      onPreview={() => dispatch({ type: 'preview' })}
-      previewOff={previewOffOf(m)}
-      onSend={talk.onSend}
-      onConfirm={onConfirm}
-    />
+    <>
+      {draft.numbersLost != null && (
+        <View style={styles.numbersLost} testID="messages.numbersLost">
+          <RefusedLine key={draft.numbersLost} words={W.figuresFailed} />
+        </View>
+      )}
+      <NewComposer
+        draft={draft}
+        tools={tools}
+        held={answering(draft)}
+        autoFocus={draft.cancelled}
+        locale={talk.locale}
+        subjectRef={talk.subjectRef}
+        bodyRef={talk.bodyRef}
+        sendRef={talk.refFor('send')}
+        insertRef={talk.refFor('insert')}
+        onSubject={(text) => dispatch({ type: 'subject', text })}
+        onBody={(text) => dispatch({ type: 'body', text })}
+        onCaret={talk.onCaret}
+        onInsert={talk.onInsert}
+        onPreview={() => dispatch({ type: 'preview' })}
+        previewOff={previewOffOf(m)}
+        onSend={talk.onSend}
+        onConfirm={onConfirm}
+      />
+    </>
   );
 
   if (draft.step === 'write')
@@ -1008,17 +1019,21 @@ function ownParts(talk: Talk, followUp: string): Own {
       </>
     ),
     align: 'end',
-    foot: talk.m.resending ? null : (
-      <MiniComposer
-        to={followChip(draft)}
-        placeholder={followUp}
-        locked
-        off={draft.step !== 'sent' && draft.step !== 'sending'}
-        follow={composerFollowOf(draft)}
-        kept={draft.followLeft === 0 ? talk.m.followRefused : undefined}
-        onOpen={() => talk.onFollowUp(thread.base)}
-      />
-    ),
+    foot: talk.m.resending
+      ? null
+      : stopFoot(
+          m,
+          <MiniComposer
+            to={followChip(draft)}
+            placeholder={followUp}
+            locked
+            off={draft.step !== 'sent' && draft.step !== 'sending'}
+            follow={composerFollowOf(draft)}
+            kept={draft.followLeft === 0 ? talk.m.followRefused : undefined}
+            onOpen={() => talk.onFollowUp(thread.base)}
+          />,
+        ),
+    mini: !talk.m.resending,
     writing: false,
   };
 }
@@ -1251,6 +1266,7 @@ function draftParts(talk: Talk): Parts {
     head: own.head,
     headPinned: own.headPinned,
     send: own.send,
+    mini: own.mini,
     bare: own.bare,
     stream:
       own.bare === true || (own.writing && !sent) ? (
@@ -1315,7 +1331,9 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   const gone = key === 'change' ? changeFollowOf(m) : null;
   const follow = gone == null ? followCountOf(m, key) : gone.follow;
   const followUp = (placeholder: string) =>
-    own?.foot ?? (
+    own?.foot ??
+    stopFoot(
+      m,
       <MiniComposer
         to={gone?.to ?? allFollowChip(follow)}
         toWord={gone?.toWord}
@@ -1325,8 +1343,9 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         follow={follow}
         kept={key === 'parking' ? m.followRefused : undefined}
         onOpen={() => talk.onFollowUp(key)}
-      />
+      />,
     );
+  const mini = !m.resending && !readsOnly(m) && own?.writing !== true;
   const today =
     own == null || (own.writing && (m.thread?.earlier.length ?? 0) === 0) ? null : (
       <DayRule text={W.today} />
@@ -1352,6 +1371,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       head: own?.writing === true ? own.head : undefined,
       headPinned: own?.headPinned,
       send: own?.send,
+      mini,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1408,6 +1428,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       head: own?.writing === true ? own.head : undefined,
       headPinned: own?.headPinned,
       send: own?.send,
+      mini,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1454,6 +1475,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       head: own?.writing === true ? own.head : undefined,
       headPinned: own?.headPinned,
       send: own?.send,
+      mini,
       bare: own?.bare,
       stream:
         own?.bare === true ? (
@@ -1509,6 +1531,7 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
 const styles = StyleSheet.create({
   goesOverFoot: { marginBottom: tokens.spaceSm },
   stopFoot: { gap: tokens.spaceSm },
+  numbersLost: { paddingBottom: tokens.spaceSm },
   goes: {
     alignSelf: 'flex-end',
     maxWidth: '86%',

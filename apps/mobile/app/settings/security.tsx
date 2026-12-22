@@ -3,14 +3,13 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppFrame, FrameTop } from '../../src/components/AppFrame.tsx';
-import { besideRow } from '../../src/components/BesideBack.tsx';
-import { Refreshing } from '../../src/components/Refreshing.tsx';
 import { bodyEdges } from '../../src/components/bodyEdges.ts';
-import { PANE_TITLE_ROW, SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
+import { SETTINGS_PAGE, titleFoot } from '../../src/components/listFrame.ts';
 import { Screen } from '../../src/components/Screen.tsx';
 import { SecurityPage } from '../../src/components/SecurityPage.tsx';
+import { SettingsPaneTitle } from '../../src/components/SettingsPaneTitle.tsx';
 import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
-import { Text, type TextHandle } from '../../src/components/Text.tsx';
+import type { TextHandle } from '../../src/components/Text.tsx';
 import { moveScreenReaderFocus } from '../../src/components/screenReaderFocus.ts';
 import { useOffline } from '../../src/offline.ts';
 import { settingsListBeside, useLayout } from '../../src/layout/useLayout.ts';
@@ -21,7 +20,6 @@ import {
   signOutHere,
   useSignedIn,
 } from '../../src/signedIn.ts';
-import { PANE_TITLE, paneTitle } from '../../src/components/topTitle.ts';
 
 /** Settings > Security in the app, summary first: the card, the ways in, two-factor and the devices (sc-30411). */
 export default function Security() {
@@ -39,7 +37,8 @@ export default function Security() {
     focusTitle: () => moveScreenReaderFocus(title.current),
   });
 
-  const refreshingWords = refreshing ? <Refreshing testID="security.refreshing" /> : null;
+  const titleRefresh =
+    account != null ? { visible: refreshing, testID: 'security.refreshing' } : undefined;
 
   return (
     <AppFrame
@@ -48,7 +47,7 @@ export default function Security() {
       listUnderTabs
       aboutTheAccount
       offline={stale}
-      besideTitle={alone ? refreshingWords : undefined}
+      titleRefresh={alone ? titleRefresh : undefined}
       titleRef={alone ? title : undefined}
       title={alone ? t('security.title') : t('settings.title')}
       back={alone ? backToSettings(t('settings.title')) : undefined}
@@ -57,20 +56,9 @@ export default function Security() {
         <Screen edges={bodyEdges(kind)} contentStyle={SETTINGS_PAGE[kind]}>
           {alone && <FrameTop style={titleFoot(SETTINGS_PAGE[kind])} />}
           {!alone && (
-            <View style={[besideRow.row, PANE_TITLE_ROW]}>
-              <View style={styles.shrink}>
-                <Text
-                  ref={title}
-                  size={PANE_TITLE}
-                  weight="bold"
-                  accessibilityRole="header"
-                  style={paneTitle}
-                >
-                  {t('security.title')}
-                </Text>
-              </View>
-              {refreshingWords}
-            </View>
+            <SettingsPaneTitle ref={title} refresh={titleRefresh}>
+              {t('security.title')}
+            </SettingsPaneTitle>
           )}
           {account != null && (
             <View style={styles.blocks}>
@@ -94,6 +82,5 @@ export default function Security() {
 }
 
 const styles = StyleSheet.create({
-  shrink: { flexShrink: 1, minWidth: 0 },
   blocks: { gap: 18 },
 });

@@ -14,7 +14,7 @@ describe('On a phone on its side the check opens at its top as Send puts the key
   });
 
   it('keeps the page reset out of the effect that re-settles the page, so toEnd never resets it (#8012)', () => {
-    expect(screen).toMatch(/\}, \[onePage, refusals, settlePage\]\);/u);
+    expect(screen).toMatch(/\}, \[onePage, composerOnPage, miniOnPage, refusals, settlePage\]\);/u);
   });
 
   it('lets the page shrink back to the screen once the keys go, so the check scrolls to its actions (qa3 #200588)', () => {
@@ -29,7 +29,9 @@ describe('On a phone on its side the check opens at its top as Send puts the key
   });
 
   it('measures the landscape follow-up check on the page that receives the drag', () => {
-    expect(screen).toContain('const onePage = composerOnPage || whole || checkOnPage;');
+    expect(screen).toContain(
+      'const onePage = composerOnPage || whole || checkOnPage || sendOnPage || miniOnPage;',
+    );
     expect(screen).toContain('value={checkOnPage ? heldPage.hold : held.hold}');
     expect(screen).toContain('heldPage.keep();');
     expect(holdTop).toContain('paused.current.on || kept.current');

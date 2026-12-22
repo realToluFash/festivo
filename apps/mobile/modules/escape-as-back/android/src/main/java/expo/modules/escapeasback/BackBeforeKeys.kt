@@ -6,7 +6,8 @@ internal const val NEVER = Long.MIN_VALUE / 2
 
 internal fun asksAfterTap(asks: Boolean, at: Long, lastTap: Long) = asks && at - lastTap < LATE
 
-internal fun heldBackDue(at: Long, now: Long) = at != NEVER && now - at < LATE
+internal fun shouldDeliverPickerBack(backAt: Long, choseAt: Long, now: Long) =
+    backAt != NEVER && (choseAt != NEVER || now - backAt < LATE)
 
 internal fun keysHideDeadline(choseAt: Long, now: Long) =
     (if (choseAt == NEVER) now else choseAt) + LATE - SETTLE
@@ -28,12 +29,20 @@ internal class LastChoice {
 
   private var backHeld = false
 
+  var accepted = false
+    private set
+
   fun chose(at: Long) {
     this.at = at
     backHeld = false
+    accepted = false
   }
 
   fun forget() = chose(NEVER)
+
+  fun accept() {
+    accepted = true
+  }
 
   /** Holds one Back per choice; a second goes on at once. */
   fun holdsBack(asks: Boolean, now: Long): Boolean {
