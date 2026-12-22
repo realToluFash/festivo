@@ -2,7 +2,6 @@ import { filtered, formattingLocale, searching, wallDay } from '@soirely/domain'
 import { getLocales } from 'expo-localization';
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Dimensions,
   Platform,
   Pressable,
   RefreshControl,
@@ -507,11 +506,7 @@ export function EventsList({
     <ListFrame
       offline={offlineState ? () => setOffline(false) : null}
       held
-      typing={
-        barAwayForSearch(Platform.OS, shell.layout, Dimensions.get('screen'), searchKeysUp)
-          ? searchBox
-          : null
-      }
+      typing={barAwayForSearch(Platform.OS, shell.layout, searchKeysUp) ? searchBox : null}
       rows={afterSearch}
       overlay={
         <>

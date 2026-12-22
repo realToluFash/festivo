@@ -1,14 +1,9 @@
 import type { CoverLayout } from '../../components/TodayCover.tsx';
 import { keysOver, type Rect } from '../../kit/keyboard.ts';
 
-/** sc-201410: whether the bottom navigation is hidden while Search has the on-screen keyboard: on an Android phone in portrait only. `screen` is the whole screen, as the window can shrink above the keyboard and then be wider than it is tall. */
-export function barAwayForSearch(
-  os: string,
-  layout: CoverLayout,
-  screen: { width: number; height: number },
-  searchKeysUp: boolean,
-): boolean {
-  return searchKeysUp && os === 'android' && layout === 'phone' && screen.height > screen.width;
+/** Whether the bottom navigation is hidden while Search has the on-screen keyboard: on an Android phone, upright (sc-201410) or on its side (sc-201460). */
+export function barAwayForSearch(os: string, layout: CoverLayout, searchKeysUp: boolean): boolean {
+  return searchKeysUp && os === 'android' && layout === 'phone';
 }
 
 export interface SearchRest {
