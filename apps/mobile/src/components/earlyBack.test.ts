@@ -406,13 +406,16 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     expect(native).toContain('AsyncFunction("untilSwipeEnds")');
   });
 
-  it('hears a swipe that starts after the choice commits, with TalkBack on too (qa #200840)', () => {
-    const picker = readFileSync(join(import.meta.dirname, 'ListPicker.tsx'), 'utf8');
-    expect(module()).toContain(
-      'if (!swipeFollowsChoice(asksOnKeys, passes(), event.eventTime, lastChoice.at)) return false',
+  it('hears a swipe after the picker closes in the same window (qa3 #201458)', () => {
+    const native = module();
+    const startsSwipe = native.slice(
+      native.indexOf('private fun startsSwipe('),
+      native.indexOf('private fun followSwipe('),
     );
-    expect(module()).toContain('private fun passes() = backBeneath || leaving');
-    expect(picker).toMatch(/<EscapeAsBack\s+backBeneath\s/);
+    expect(startsSwipe).toContain(
+      'if (!swipeFollowsChoice(event.eventTime, lastChoice.at)) return false',
+    );
+    expect(startsSwipe).not.toMatch(/asksOnKeys|passes\(\)/);
   });
 
   it('keeps that swipe from React Native, which would ignore the next press (qa #200840)', () => {

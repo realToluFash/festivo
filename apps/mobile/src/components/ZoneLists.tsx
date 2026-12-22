@@ -137,11 +137,13 @@ export function ZoneChoices({
   value,
   testID,
   onPick,
+  closesPicker = false,
 }: {
   held: string;
   value: string;
   testID: string;
   onPick: (zone: string) => void;
+  closesPicker?: boolean;
 }) {
   const rows = useZoneRows(held, value, '');
 
@@ -160,6 +162,7 @@ export function ZoneChoices({
               accessibilityLabel={heard(row)}
               accessibilityRole="radio"
               accessibilityState={{ checked: row.id === value }}
+              nativeID={closesPicker ? PICKER_CHOICE : undefined}
               testID={`${testID}.${row.id}`}
             />
           ),
