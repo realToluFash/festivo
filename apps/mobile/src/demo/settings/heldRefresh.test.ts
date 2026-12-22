@@ -44,7 +44,26 @@ describe('a Settings page’s held reload (sc-200744)', () => {
       const source = readFileSync(join('src', 'demo', 'settings', PAGE_FILES[page]), 'utf8');
 
       expect(source).toMatch(
-        /<SummaryPage title=\{(?:t\('[^']+'\)|title)\}[^>]* showsRefreshing>/u,
+        /<SummaryPage title=\{(?:t\('[^']+'\)|title)\}[^>]* showsRefreshing(?:=\{loaded\})?>/u,
+      );
+    },
+  );
+
+  it('keeps no room on Notifications until its settings have loaded', () => {
+    const source = readFileSync(join('src', 'demo', 'settings', PAGE_FILES.notifications), 'utf8');
+
+    expect(source).toContain('showsRefreshing={loaded}');
+    expect(source).toContain("useState(start.grid.status === 'loaded')");
+    expect(source).toContain('onLoaded={setLoaded}');
+  });
+
+  it.each(['SignInRules.tsx', 'DataHub.tsx'])(
+    'keeps no room in %s while it loads or could not load',
+    (file) => {
+      const source = readFileSync(join('src', 'demo', 'settings', file), 'utf8');
+
+      expect(source).toMatch(
+        /<SummaryPage title=\{(?:t\('[^']+'\)|title)\}>\s*\{load === 'failed'/u,
       );
     },
   );
