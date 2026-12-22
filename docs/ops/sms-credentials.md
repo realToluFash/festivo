@@ -64,26 +64,35 @@ subaccounts. Every other country gets the sending subaccount's own number (`SMS_
 `SMS_EVENTS_FROM`). The rules are Twilio's, read on 22 Dec 2026 at
 `twilio.com/en-us/guidelines/<cc>/sms`; read a country's page again before opening it.
 
-| Country                                         | Code                     | Sender    | Before its geo permission is opened        |
-| ----------------------------------------------- | ------------------------ | --------- | ------------------------------------------ |
-| Cyprus, France, Greece, Italy, Poland, Slovakia | 357, 33, 30, 39, 48, 421 | `Soirely` | nothing to register                        |
-| Austria                                         | 43                       | `Soirely` | registered, up to 4 weeks                  |
-| Bulgaria                                        | 359                      | `Soirely` | registered, 4 weeks; see below             |
-| Czechia                                         | 420                      | `Soirely` | registered, 3 weeks                        |
-| Finland                                         | 358                      | `Soirely` | registered, up to 3 weeks                  |
-| Ireland                                         | 353                      | `Soirely` | registered, 2 weeks                        |
-| Romania                                         | 40                       | `Soirely` | registered, 4 weeks, and our links allowed |
-| Nigeria                                         | 234                      | `Soirely` | registered and tested, on sc-201496        |
-| United Kingdom and the other 13 EU countries    | none                     | a number  | the UK number is held by that subaccount   |
-| United States                                   | none                     | a number  | brand and campaigns approved, on sc-201497 |
+| Country                                                                                                                  | Code                     | Sender                               | Before its geo permission is opened                                                  |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------ |
+| Cyprus, France, Greece, Italy, Poland, Slovakia                                                                          | 357, 33, 30, 39, 48, 421 | `Soirely`                            | nothing to register                                                                  |
+| Austria                                                                                                                  | 43                       | `Soirely`                            | registered, up to 4 weeks                                                            |
+| Bulgaria                                                                                                                 | 359                      | `Soirely`                            | registered for both subaccounts, 4 weeks; for customers, the Vivacom test passed too |
+| Czechia                                                                                                                  | 420                      | `Soirely`                            | registered, 3 weeks                                                                  |
+| Finland                                                                                                                  | 358                      | `Soirely`                            | registered, up to 3 weeks                                                            |
+| Ireland                                                                                                                  | 353                      | `Soirely`                            | registered, 2 weeks                                                                  |
+| Romania                                                                                                                  | 40                       | `Soirely`                            | registered, 4 weeks, and our links allowed                                           |
+| Nigeria                                                                                                                  | 234                      | `Soirely`                            | registered and tested, on sc-201496                                                  |
+| United Kingdom                                                                                                           | none                     | a number                             | the UK number is held by that subaccount                                             |
+| Croatia, Denmark, Estonia, Germany, Latvia, Lithuania, Luxembourg, Malta, Netherlands, Portugal, Slovenia, Spain, Sweden | none                     | a number                             | the UK number is held by that subaccount                                             |
+| Belgium, Hungary                                                                                                         | none                     | a number, which the networks replace | the UK number is held by that subaccount                                             |
+| United States                                                                                                            | none                     | a number                             | brand and campaigns approved, on sc-201497                                           |
 
 - **Production starts with the first row**:
   `357=Soirely,33=Soirely,30=Soirely,39=Soirely,48=Soirely,421=Soirely`. Add a country's pair,
   deploy, and only then open its geo permission on both subaccounts. The other order texts it
-  from a number. Local and QA stacks list every country, as production will once all are open.
-- **Bulgaria**: Twilio's page says the operators refuse to register an international brand's
-  name as a national one, even with a local office. Ask Twilio whether `Soirely` can be
-  registered at all before filing.
+  from a number. Bulgaria has one more step, below. Local and QA stacks list every country, as
+  production will once all are open.
+- **Bulgaria stays closed to customer SMS on both subaccounts** until `Soirely` is registered for
+  both and the +359 Vivacom check in the smoke test below has passed. Vivacom replaces an
+  unregistered name with a generic one, and no other sender will do. Twilio's page says the
+  operators refuse to register an international brand's name as a national one, even with a local
+  office, so first get Twilio's written answer on whether Soirely Ltd can register `Soirely` and
+  whether the approval covers both subaccounts, and record it on sc-556. If Twilio declines, or
+  approval is still pending, Bulgaria stays closed: leave `359=Soirely` out of production and its
+  geo permission off. Only the owner can approve a release without Bulgaria, in writing on
+  sc-127742.
 - **Romania**: the operators block texts with links. Ask Twilio's support to allow
   `https://soirely.com` links, and wait for the confirmation. Registering carries a fee.
 - **Belgium and Hungary**: the networks replace the number. Record what the handset shows.
@@ -193,3 +202,19 @@ The production bullet of sc-556, with a UK (+44) and a French (+33) test number.
 Record on sc-556, for each text: the destination, the subaccount (from its **Messaging logs**),
 the sender on the handset and the result. Nigeria's smoke test is on sc-201496 and the US one on
 sc-201497.
+
+### Bulgaria, before it is opened
+
+Run this once `Soirely` is registered for both subaccounts, on a +359 handset on the **Vivacom**
+network. A geo permission opens a country for everyone, so run it before the public release, or
+keep the time it is open to the minutes the test takes.
+
+1. Add `359=Soirely`, deploy, and open Bulgaria's geo permission on both subaccounts.
+2. Send the handset a code and an event invitation, as in the two steps above. Both must show
+   `Soirely`, and the invitation's stop link must open and turn that guest's texts off.
+3. Close the geo permission on both subaccounts again.
+4. Record on sc-556, for each text: the carrier, the subaccount, the sender on the handset and the
+   outcome.
+
+If both texts pass, open the geo permission on both subaccounts for customers. If either fails, it
+stays closed, and `359=Soirely` comes out of production.
