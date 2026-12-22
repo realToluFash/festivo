@@ -261,6 +261,7 @@ export function SearchField({
   height,
   testID = 'events.search',
   ref,
+  boxRef,
 }: {
   typed: string;
   off: boolean;
@@ -272,6 +273,7 @@ export function SearchField({
   height?: number;
   testID?: string;
   ref?: Ref<TextInputInstance>;
+  boxRef?: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
@@ -280,6 +282,7 @@ export function SearchField({
   return (
     <View accessibilityRole="search" style={width == null ? styles.searchPhone : { width }}>
       <View
+        ref={boxRef}
         style={[
           styles.search,
           height != null && { height },

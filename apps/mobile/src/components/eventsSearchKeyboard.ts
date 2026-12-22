@@ -7,11 +7,11 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { keyboardTopNow, settledLift, watchKeyboardTop } from '../../components/keyboardWatch.ts';
-import { LIST_GAP } from '../../components/listFrame.ts';
-import { watchTurn } from '../../components/turnWatch.ts';
-import { useReducedMotion } from '../../reducedMotion.ts';
-import { editToFollow, type SearchRest, searchRest } from './searchBar.ts';
+import { editToFollow, type SearchRest, searchRest } from '../kit/eventsSearchKeyboard.ts';
+import { useReducedMotion } from '../reducedMotion.ts';
+import { keyboardTopNow, settledLift, watchKeyboardTop } from './keyboardWatch.ts';
+import { LIST_GAP } from './listFrame.ts';
+import { watchTurn } from './turnWatch.ts';
 
 /** Whether the on-screen keyboard is up for `field`. Android Back puts the keyboard away and leaves the field focused, so focus alone does not say. */
 export function useKeysOn(field: RefObject<TextInputInstance | null>): boolean {
@@ -36,54 +36,68 @@ export function useKeysOn(field: RefObject<TextInputInstance | null>): boolean {
 export function useSearchAtTop(
   list: RefObject<ScrollViewInstance | null>,
   box: RefObject<ViewInstance | null> | null,
-  typed: string,
+  typed?: string,
+  listHeightBeforeKeyboard?: RefObject<{ screenHeight: number; height: number } | null>,
 ): SearchRest | null {
   const on = box != null;
-  const edit = editToFollow(typed, Dimensions.get('screen'));
+  const edit = typed == null ? null : editToFollow(typed, Dimensions.get('screen'));
   const reduced = useReducedMotion();
-  const [brought, setBrought] = useState<SearchRest | null>(null);
-  const [covered, setCovered] = useState(0);
+  const [position, setPosition] = useState<{ brought: { to: number }; rest: SearchRest } | null>(
+    null,
+  );
+  if (!on && position != null) setPosition(null);
+  const brought = position?.brought;
 
   useEffect(() => {
     if (box == null) return undefined;
+    let live = true;
     const measured = (then: (rest: SearchRest) => void) => {
       const content = list.current?.getInnerViewRef();
       const host = list.current?.getNativeScrollRef();
       if (content == null || host == null) return;
       box.current?.measureLayout(content, (_x, boxY) =>
-        host.measureInWindow((_sx, y, _width, height) =>
-          then(searchRest(boxY, LIST_GAP, { y, height }, keyboardTopNow(0))),
-        ),
+        host.measureInWindow((_sx, y, _width, height) => {
+          if (!live) return;
+          const screenHeight = Dimensions.get('screen').height;
+          const before = listHeightBeforeKeyboard?.current;
+          const fullHeight =
+            listHeightBeforeKeyboard == null || before?.screenHeight === screenHeight
+              ? before?.height
+              : screenHeight;
+          then(searchRest(boxY, LIST_GAP, { y, height }, keyboardTopNow(0), fullHeight));
+        }),
       );
     };
     const bring = settledLift(() =>
       measured((rest) => {
-        setCovered(rest.covered);
-        setBrought(rest);
+        setPosition({ brought: { to: rest.to }, rest });
       }),
     );
-    const cover = settledLift(() => measured((rest) => setCovered(rest.covered)));
+    const resize = settledLift(() =>
+      measured((rest) => setPosition((before) => (before == null ? before : { ...before, rest }))),
+    );
     bring.lift();
     const unwatchTurn = watchTurn(bring.lift);
     const unwatch = watchKeyboardTop(
       () => 0,
       (top) => {
-        if (top != null) cover.lift();
+        if (top != null) resize.lift();
       },
     );
 
     return () => {
+      live = false;
       bring.cancel();
-      cover.cancel();
+      resize.cancel();
       unwatchTurn();
       unwatch();
     };
-  }, [list, box]);
+  }, [list, box, listHeightBeforeKeyboard]);
 
   // Scrolled once the room is laid out: with few results the list is otherwise too short to go this far.
   useEffect(() => {
     if (on && brought != null) list.current?.scrollTo({ y: brought.to, animated: !reduced });
   }, [on, brought, edit, list, reduced]);
 
-  return on && brought != null ? { ...brought, covered } : null;
+  return on ? (position?.rest ?? null) : null;
 }
