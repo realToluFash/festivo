@@ -74,9 +74,9 @@ function Organisation() {
     focusTitle: () => moveScreenReaderFocus(title.current),
   });
   const owner = organisation?.role.seededAs === 'owner';
-  const choices = useOrganisationChoices(
-    organisation == null ? EMPTY_DETAILS : detailsOf(organisation),
-  );
+  const manages = organisation != null && roleHolds(organisation, 'organisation.manage');
+  const details = organisation == null ? EMPTY_DETAILS : detailsOf(organisation);
+  const choices = useOrganisationChoices(details);
 
   // The page draws the signed-in organisation; this read is what the offline band dates.
   useEffect(() => {
@@ -123,14 +123,12 @@ function Organisation() {
 
   const body = (() => {
     if (organisation == null) return null;
-    const manages = roleHolds(organisation, 'organisation.manage');
     const rules = keptBackBy(organisation, 'organisation.manage');
     const held: HeldBack | null = manages
       ? null
       : rules.length > 0
         ? { by: 'rules', rules }
         : { by: 'role', role: roleName(t, organisation.role) };
-    const details = detailsOf(organisation);
     const managesMembers = roleHolds(organisation, 'members.manage');
     const say = (next: CardSaid) => setSaidFor({ id: organisation.id, said: next });
     const onToast = (words: string) => setToastFor({ id: organisation.id, words });
@@ -182,33 +180,6 @@ function Organisation() {
           }}
           onGone={() => router.replace('/')}
         />
-        {(manages || editing) && (
-          <DetailsScreen
-            key={`details-${organisation.id}-${editVisit}`}
-            saved={details}
-            choices={choices}
-            open={editing}
-            opener={editRef}
-            onSave={async (values) => {
-              const outcome = await saveOrganisation(
-                (id, changes) => api.updateOrganisation(id, changes),
-                organisation,
-                values,
-              );
-              if (outcome.kind === 'forbidden')
-                void rereadOrganisation(organisation.id).catch(() => {});
-              if (outcome.kind !== 'saved') return outcome;
-              replaceOrganisation(outcome.organisation);
-
-              return { kind: 'saved', details: detailsOf(outcome.organisation) };
-            }}
-            onClose={() => setEditing(false)}
-            onSaved={(_, words) => {
-              setEditing(false);
-              say({ kind: 'saved', words });
-            }}
-          />
-        )}
       </>
     );
   })();
@@ -254,6 +225,33 @@ function Organisation() {
           )}
         </Screen>
       </SettingsSplit>
+      {organisation != null && (manages || editing) && (
+        <DetailsScreen
+          key={`details-${organisation.id}-${editVisit}`}
+          saved={details}
+          choices={choices}
+          open={editing}
+          opener={editRef}
+          onSave={async (values) => {
+            const outcome = await saveOrganisation(
+              (id, changes) => api.updateOrganisation(id, changes),
+              organisation,
+              values,
+            );
+            if (outcome.kind === 'forbidden')
+              void rereadOrganisation(organisation.id).catch(() => {});
+            if (outcome.kind !== 'saved') return outcome;
+            replaceOrganisation(outcome.organisation);
+
+            return { kind: 'saved', details: detailsOf(outcome.organisation) };
+          }}
+          onClose={() => setEditing(false)}
+          onSaved={(_, words) => {
+            setEditing(false);
+            setSaidFor({ id: organisation.id, said: { kind: 'saved', words } });
+          }}
+        />
+      )}
       {toast != null && (
         <PageToast
           words={toast}
