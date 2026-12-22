@@ -1,0 +1,28 @@
+# sc-178918 (qa6): opens ${EV}'s ${AREA} assistant, shoots the header before a question (${SHOT}-pre), asks one, and shoots it with Start again showing (${SHOT}-asked).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=${AREA}
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 30000 }
+- runFlow: ../../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+      - waitForAnimationToEnd
+- assertNotVisible: { id: assistant.startAgain }
+- takeScreenshot: ${SHOT}-pre
+- tapOn: { id: assistant.input }
+- inputText: 'How many guests are coming'
+- tapOn: { id: assistant.ask }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: { id: assistant.startAgain }, direction: UP, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.startAgain }
+- takeScreenshot: ${SHOT}-asked

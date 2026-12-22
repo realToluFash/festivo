@@ -1,0 +1,24 @@
+# sc-3937, Android release build, Contacts allowed: From contacts into a draft while read-only. Pick one contact, Add, the refusal, then Back to the list keeps the review.
+# Run: sign in first (release-sign-in.yaml), adb pm grant android.permission.READ_CONTACTS, then pass EVENT_ID of a draft event that is read-only.
+appId: com.soirely.app
+---
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: '(guests\.add|guest\.form\.fromContacts)' }, timeout: 30000 }
+- runFlow:
+    when: { visible: { id: 'guests.add' } }
+    commands:
+      - tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fromContacts' }, timeout: 15000 }
+- tapOn: { id: 'guest.form.fromContacts' }
+- extendedWaitUntil: { visible: { id: 'guests.android.0' }, timeout: 15000 }
+- tapOn: { id: 'guests.android.0' }
+- tapOn: { id: 'guests.android.review' }
+- extendedWaitUntil: { visible: { id: 'guests.review.add' }, timeout: 15000 }
+- tapOn: { id: 'guests.review.add' }
+- extendedWaitUntil: { visible: { id: 'guests.review.readOnly.back' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- tapOn: { id: 'guests.review.readOnly.back' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guests.review.add' }
+- takeScreenshot: after-back

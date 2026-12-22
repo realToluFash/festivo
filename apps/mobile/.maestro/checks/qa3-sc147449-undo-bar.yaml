@@ -1,0 +1,52 @@
+# sc-147449 (qa3): with a proposal pending, GUEST (proposed) seated by hand at TABLE from Without a seat: Seating's Undo bar and the assistant's bar both show, the bar above the Undo bar. Pass EVENT, GUEST, TABLE, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.without'
+    timeout: 40000
+- takeScreenshot: ${SHOT}-bar-before
+- scrollUntilVisible:
+    element:
+      id: 'seating\.without'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'seating\.without'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.party\.${GUEST}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'seating\.party\.${GUEST}'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.act\.${TABLE}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'seating\.act\.${TABLE}'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.bar\.undo'
+    timeout: 10000
+- assertVisible:
+    id: seat.bar
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-both-bars
+- tapOn:
+    id: seat.review
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-review-after-hand

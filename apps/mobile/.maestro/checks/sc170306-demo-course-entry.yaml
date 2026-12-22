@@ -1,0 +1,8 @@
+# sc-170306: the app demo's entry for a course edit, with Served at and Choose by, for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_course
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '.*19:30 → 20:30.*', timeout: 30000 }
+- assertVisible: '.*Choose by: .* → .*'
+- takeScreenshot: demo-course-entry

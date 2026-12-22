@@ -1,0 +1,19 @@
+# sc-66580: Event day's Push switch in the app's Notifications, toggled once. Takes SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/notifications
+- extendedWaitUntil:
+    visible: { id: 'notifications\.event_day' }
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn: { id: 'notifications\.event_day' }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: { id: 'notifications\.event_day\.push' }
+    timeout: 10000
+- assertVisible: { id: 'notifications\.event_day\.push' }
+- takeScreenshot: ${SHOT}-before
+- tapOn: { id: 'notifications\.event_day\.push' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: { id: 'notifications\.event_day\.push' }
+- takeScreenshot: ${SHOT}-after
