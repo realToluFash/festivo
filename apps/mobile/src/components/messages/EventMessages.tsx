@@ -394,6 +394,8 @@ type Step =
       going?: Going | undefined;
     };
 
+type DraftRefusal = { words: string; figuresFailed?: true };
+
 interface Draft {
   /** A follow-up, written under the conversation's first message: it goes to whom that message went (sc-3942). */
   follows: { id: string; people: number } | null;
@@ -401,7 +403,7 @@ interface Draft {
   step: Step;
   over: readonly ('subject' | 'message')[];
   refused: FieldWords;
-  line: string | null;
+  line: DraftRefusal | null;
   cancelled?: boolean;
   rowId?: string;
   scheduling?: boolean;
@@ -1496,9 +1498,9 @@ export function EventMessages({
 
       return;
     }
-    const line = refusalWords(problem, t);
+    const words = refusalWords(problem, t);
 
-    refuseSend({ step: { kind: 'write' }, line, cancelled: false });
+    refuseSend({ step: { kind: 'write' }, line: { words }, cancelled: false });
   };
 
   const chooseNone = () => {
@@ -1519,7 +1521,7 @@ export function EventMessages({
     const count = quickOf(to) == null ? countOf(to, counts) : null;
     const refusal = audienceRefusal(to, deletedGroups(to, groups), count);
     if (refusal == null) return false;
-    refuseSend({ line: refusalLine(refusal, t) });
+    refuseSend({ line: { words: refusalLine(refusal, t) } });
 
     return true;
   };
@@ -1629,7 +1631,10 @@ export function EventMessages({
 
         if (problem.kind === 'nobody') nobody(written.to);
         else if (problem.kind === 'lost')
-          refuseSend({ step: { kind: 'write' }, line: t('eventMessages.figuresFailed') });
+          refuseSend({
+            step: { kind: 'write' },
+            line: { words: t('eventMessages.figuresFailed'), figuresFailed: true },
+          });
         else refuse(problem, { keepKeyboardDown: true });
       },
     );
@@ -1661,7 +1666,10 @@ export function EventMessages({
 
         if (problem.kind === 'nobody') nobody(written.to);
         else if (problem.kind === 'lost')
-          refuseSend({ step: { kind: 'write' }, line: t('eventMessages.figuresFailed') });
+          refuseSend({
+            step: { kind: 'write' },
+            line: { words: t('eventMessages.figuresFailed'), figuresFailed: true },
+          });
         else refuse(problem);
       },
     );
@@ -2335,7 +2343,7 @@ export function EventMessages({
         if (problem.kind === 'lost')
           refuseSend({
             step: { kind: 'write' },
-            line: t('eventMessages.lost'),
+            line: { words: t('eventMessages.lost') },
             cancelled: false,
           });
         else if (problem.kind === 'nobody') nobody(written.to);
@@ -3886,7 +3894,7 @@ export function EventMessages({
         <OnlySendCard />
       ) : followingOpen && draft != null ? (
         <>
-          {draft.line != null && <RefusedLine words={draft.line} />}
+          {draft.line != null && <DraftRefusalLine line={draft.line} />}
           <NewComposer
             written={draft.written}
             refused={followRefused}
@@ -4992,6 +5000,16 @@ function CheckToBand({ to, channels }: { to: string; channels: readonly GuestMes
   );
 }
 
+function DraftRefusalLine({ line }: { line: DraftRefusal }) {
+  const refusal = <RefusedLine words={line.words} />;
+
+  return line.figuresFailed === true ? (
+    <View style={styles.figuresRefusal}>{refusal}</View>
+  ) : (
+    refusal
+  );
+}
+
 function NewPage({
   phone,
   landscape,
@@ -5483,7 +5501,7 @@ function NewPage({
             <MessagesStopNotice timeZone={event.timeZone} testID="messages.stop.notice" />
           </View>
         )}
-        {draft.line != null && <RefusedLine words={draft.line} />}
+        {draft.line != null && <DraftRefusalLine line={draft.line} />}
         <View ref={composer} collapsable={false} onLayout={measureFoot}>
           <LandscapeComposer.Provider value={landscapeComposer}>
             <NewComposer
@@ -5679,6 +5697,7 @@ const styles = StyleSheet.create({
   },
   phonePad: { paddingHorizontal: 14 },
   stopAbove: { marginBottom: tokens.spaceSm },
+  figuresRefusal: { paddingBottom: tokens.spaceSm },
   phoneStream: { paddingHorizontal: tokens.spaceXxl },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceLg },
   paneStream: { paddingVertical: 14 },
