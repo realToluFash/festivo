@@ -65,6 +65,17 @@ describe('Guests’ title row while the list loads (sc-200735)', () => {
     expect(parts).toMatch(/pointerEvents: 'none',\s+accessibilityElementsHidden: true,/u);
   });
 
+  it('draws neither where no list comes, and keeps their room only beside Assistant', () => {
+    const parts = readFileSync(join('src', 'demo', 'guests', 'GuestsParts.tsx'), 'utf8');
+
+    expect(parts).toMatch(/<View style=\{held != null && styles\.unseen\}>\{extra\}<\/View>/u);
+    expect(parts).toMatch(/<View style=\{held != null && styles\.unseen\}>\s*<TopPrimary/u);
+    expect(parts).toMatch(/unseen: \{ opacity: 0 \}/u);
+    expect(parts).toMatch(
+      /const holds = held !== 'unseen' \|\| pane != null;\s+const plus = adds && holds;\s+const extra = holds \? exports : null;/u,
+    );
+  });
+
   it('ends the row with Assistant, under the bell, whatever stands before it', () => {
     const parts = readFileSync(join('src', 'demo', 'guests', 'GuestsParts.tsx'), 'utf8');
 
