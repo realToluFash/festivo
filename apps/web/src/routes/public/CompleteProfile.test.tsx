@@ -553,6 +553,32 @@ describe('an organisation at the domain of the address (sc-561)', () => {
     expect(screen.getByText('Ìrè Events uses Soirely')).toBeDefined();
   });
 
+  it('sends no number typed before going back to ask, since its field is hidden (sc-201615)', async () => {
+    const sent = answering({
+      'GET /api/join-offers': () => json(OFFERS),
+      'PATCH /api/auth/complete-profile': () =>
+        json({
+          account: { ...ACCOUNT, name: 'Ada Okeke', waitingFor: REQUEST },
+          verificationNeeded: false,
+        }),
+      'GET /api/orgs': () => json({ organisations: [] }),
+    });
+    at('/complete-profile', ADA);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start my own organisation' }));
+    fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: '202 555 0148' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Ask to join an organisation at ire.events instead' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ask to join Ìrè Events' }));
+
+    await waitFor(() =>
+      expect(sent.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+        askToJoin: 'org_ire',
+        phoneNumber: '',
+      }),
+    );
+  });
+
   it('checks the name before asking, and sends nothing without it', async () => {
     const sent = answering({ 'GET /api/join-offers': () => json(OFFERS) });
     at('/complete-profile', ADA);

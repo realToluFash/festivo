@@ -942,6 +942,26 @@ describe('a number whose texts are closed (sc-201615)', () => {
     expect(await screen.findByRole('heading', { name: 'Number verified' })).toBeDefined();
   });
 
+  it('drops the promise of a WhatsApp code once WhatsApp has failed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let opening = { ...WHATSAPP, textAvailable: true };
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json(opening),
+      'POST /api/auth/verify/phone/text-instead': REFUSED,
+    });
+    at('/verify-phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'Text it to me instead' }));
+    expect(await screen.findByText(TEXT_REFUSED)).toBeDefined();
+
+    opening = { ...WHATSAPP, whatsAppFailed: true };
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect(await screen.findByText(FAILED)).toBeDefined();
+    expect(screen.queryByText(TEXT_REFUSED)).toBeNull();
+    vi.useRealTimers();
+  });
+
   it('starts no countdown for a new code that cannot go, and keeps the last one', async () => {
     answering({
       'GET /api/auth/me': () => json(account()),
@@ -955,6 +975,7 @@ describe('a number whose texts are closed (sc-201615)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
 
     expect(await screen.findByText(RESEND_REFUSED)).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(field));
     expect(offered('Send a new code')).not.toBeNull();
     expect(field).toHaveProperty('value', '482');
     expect(screen.queryByText('That did not work')).toBeNull();

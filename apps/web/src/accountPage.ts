@@ -202,8 +202,13 @@ export function numberRefusal(
   return { words: addRefusal(refusal, 'phone', t), closed: false };
 }
 
-/** The line under a code that no text can follow (sc-201615): a code no longer usable is not promised. */
-export function noTextWords(noText: NoText, spent: boolean, t: TFunction): string {
+/** The line under a code that no text can follow (sc-201615): a code no longer usable is not promised, nor one WhatsApp then failed to deliver. */
+export function noTextWords(
+  noText: NoText | null,
+  { spent, undelivered }: { spent: boolean; undelivered: boolean },
+  t: TFunction,
+): string | null {
+  if (noText == null || (noText === 'text' && undelivered)) return null;
   if (spent) return t('verifyPhone.cannotText');
 
   return t(noText === 'text' ? 'verifyPhone.textRefused' : 'verifyPhone.resendRefused');

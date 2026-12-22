@@ -804,6 +804,11 @@ export function VerifyDialog({
     if (answer === 'refused') input.current?.focus();
   }
 
+  const refusedWords = noTextWords(
+    check.noText,
+    { spent: spent != null, undelivered: wording.undelivered },
+    t,
+  );
   const note = check.textingFailed
     ? t('verifyPhone.textInsteadFailed')
     : resendFailed
@@ -882,12 +887,8 @@ export function VerifyDialog({
           )}
         </div>
         <div className="code-refused" role="status">
-          {check.noText != null && (
-            <FieldError
-              id={`verify-${row.id}-refused`}
-              quiet
-              message={noTextWords(check.noText, spent != null, t)}
-            />
+          {refusedWords != null && (
+            <FieldError id={`verify-${row.id}-refused`} quiet message={refusedWords} />
           )}
         </div>
       </div>

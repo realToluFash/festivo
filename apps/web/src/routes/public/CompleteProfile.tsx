@@ -350,7 +350,7 @@ function Details({
     await send(null);
   }
 
-  /** Saving, or asking to join `askToJoin` instead of founding: the same checks either way. */
+  /** Saving, or asking to join `askToJoin` instead of founding: the same checks either way. An ask sends no number, since its field is hidden. */
   async function send(askToJoin: string | null, phoneNumber = values.phoneNumber): Promise<void> {
     if (saving) return;
     const founds = founding && askToJoin == null;
@@ -569,7 +569,7 @@ function Details({
                   aria-label={t('domainJoining.askLabel', { organisation: offer.name })}
                   disabled={saving && askingToJoin !== offer.id}
                   {...offButton(saving && askingToJoin === offer.id)}
-                  onClick={() => void send(offer.id)}
+                  onClick={() => void send(offer.id, '')}
                 >
                   {t('domainJoining.ask')}
                 </button>

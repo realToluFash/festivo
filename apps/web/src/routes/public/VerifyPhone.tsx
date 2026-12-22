@@ -141,7 +141,11 @@ export function VerifyPhone() {
   async function resend(inPlace: boolean): Promise<void> {
     const resent = await check.resend();
 
-    if (resent == null || resent === 'refused') return;
+    if (resent == null) return;
+    if (resent === 'refused') {
+      document.getElementById('code')?.focus();
+      return;
+    }
     if (resent === 'failed') {
       check.fail();
       setAnswered(inPlace);
@@ -179,11 +183,14 @@ export function VerifyPhone() {
   const fieldError =
     codeError != null ? words[codeError] : status.kind === 'wrong' ? words.wrong : null;
   const line = words.lead;
+  const refusedWords = noTextWords(
+    check.noText,
+    { spent: dead, undelivered: wording.undelivered },
+    t,
+  );
   const refusal = (
     <div className="code-refused" role="status">
-      {check.noText != null && (
-        <FieldError id="code-refused" quiet message={noTextWords(check.noText, dead, t)} />
-      )}
+      {refusedWords != null && <FieldError id="code-refused" quiet message={refusedWords} />}
     </div>
   );
 
