@@ -164,6 +164,8 @@ export interface GuestsTop {
   exports: (() => void) | null;
   back: (() => void) | null;
   toSearch: boolean;
+  /** On a tablet on its side, the list is still being read: Export and the + keep their room, unseen, so Assistant beside them does not move as it arrives (sc-200735). */
+  coming: boolean;
 }
 
 /** An event's Guests in the app (sc-3785): the list to find and read a guest, and the small edits; planning at scale stays on the web. */
@@ -650,8 +652,10 @@ export function EventGuests({
   const leavesFromGuest = leave != null && open != null && open === opening;
   const guestBack = leavesFromGuest ? leaveGuest : closeGuest;
   const back = pasted != null ? closeWhose : guestBack;
-  const adds = manages && loaded && !empty && !guestInFront;
-  const exports = loaded && !empty && !guestInFront && exportsGuests(event);
+  const coming = load.kind === 'loading' && kind === 'tabletLandscape';
+  const listed = coming || (loaded && !empty && !guestInFront);
+  const adds = manages && listed;
+  const exports = listed && exportsGuests(event);
   const openExport = useCallback(() => {
     setExportRound((was) => was + 1);
     setExporting(true);
@@ -664,10 +668,11 @@ export function EventGuests({
       exports: exports ? openExport : null,
       back: guestInFront ? back : null,
       toSearch: guestInFront && leavesFromGuest,
+      coming,
     });
-  }, [onTop, adds, add, exports, openExport, guestInFront, back, leavesFromGuest]);
+  }, [onTop, adds, add, exports, openExport, guestInFront, back, leavesFromGuest, coming]);
   useLayoutEffect(
-    () => () => onTop({ add: null, exports: null, back: null, toSearch: false }),
+    () => () => onTop({ add: null, exports: null, back: null, toSearch: false, coming: false }),
     [onTop],
   );
 
@@ -952,7 +957,7 @@ export function EventGuests({
         page={page}
         pageKey={exporting && docked ? 'export' : pasted != null ? 'paste' : (open ?? '')}
         pageInFront={pageOpen}
-        pageless={!loaded || empty}
+        pageless={load.kind === 'failed' || empty}
         back={{
           label: leavesFromGuest ? t('todayScreen.search') : t('guestList.backToGuests'),
           onPress: back,

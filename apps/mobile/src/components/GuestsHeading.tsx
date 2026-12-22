@@ -41,6 +41,7 @@ export function GuestsHeading({
   exports,
   exportsWidest,
   onAdd,
+  coming = false,
   addRef,
 }: {
   kind: LayoutKind;
@@ -51,6 +52,8 @@ export function GuestsHeading({
   /** Export again, drawn hidden and never pressed, measured at its widest. */
   exportsWidest: ReactNode;
   onAdd: (() => void) | null;
+  /** Export and the + hold their room, unseen and out of reach, until the list is read. */
+  coming?: boolean;
   addRef: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
@@ -204,12 +207,20 @@ export function GuestsHeading({
   const actions = (
     <>
       {exports != null && (
-        <View style={under && styles.shrink} onLayout={widthOf(setExportWidth)}>
+        <View
+          {...(coming && unseen)}
+          style={[under && styles.shrink, coming && styles.unseen]}
+          onLayout={widthOf(setExportWidth)}
+        >
           {exports}
         </View>
       )}
       {onAdd != null && (
-        <View onLayout={widthOf(setPlusWidth)}>
+        <View
+          {...(coming && unseen)}
+          style={coming && styles.unseen}
+          onLayout={widthOf(setPlusWidth)}
+        >
           <TopPrimary
             ref={addRef}
             label={t('guestList.addGuest')}
@@ -275,7 +286,14 @@ export function GuestsHeading({
   );
 }
 
+const unseen = {
+  pointerEvents: 'none',
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
+
 const styles = StyleSheet.create({
+  unseen: { opacity: 0 },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
