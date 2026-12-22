@@ -1,3 +1,7 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+
+import configPlugins from 'expo/config-plugins';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 async function androidConfig() {
@@ -21,6 +25,51 @@ describe('the Android Firebase file', () => {
     vi.stubEnv('GOOGLE_SERVICES_JSON', undefined);
 
     expect(await androidConfig()).not.toHaveProperty('googleServicesFile');
+  });
+});
+
+describe('Android predictive Back', () => {
+  it('replaces Expo’s disabled flag with the versioned resource in the exported manifest', async () => {
+    vi.resetModules();
+    const { default: config } = await import('./app.config.ts');
+    const { AndroidConfig, compileModsAsync } = configPlugins;
+    const compiled = await compileModsAsync(
+      AndroidConfig.PredictiveBackGesture.withPredictiveBackGesture(config),
+      {
+        projectRoot: fileURLToPath(new URL('.', import.meta.url)),
+        platforms: ['android'],
+        introspect: true,
+        ignoreExistingNativeFiles: true,
+      },
+    );
+
+    expect(compiled._internal).toMatchObject({
+      modResults: {
+        android: {
+          manifest: {
+            manifest: {
+              application: [
+                { $: { 'android:enableOnBackInvokedCallback': '@bool/soirely_predictive_back' } },
+              ],
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it.each([
+    ['values', 'false'],
+    ['values-v37', 'true'],
+  ])('sets the flag in %s to %s', async (directory, enabled) => {
+    const resource = new URL(
+      `./modules/escape-as-back/android/src/main/res/${directory}/predictive_back.xml`,
+      import.meta.url,
+    );
+
+    expect(await readFile(resource, 'utf8')).toContain(
+      `<bool name="soirely_predictive_back">${enabled}</bool>`,
+    );
   });
 });
 
