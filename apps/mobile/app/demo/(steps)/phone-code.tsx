@@ -16,15 +16,22 @@ import { SAMPLE } from '../../../src/demo/samples.ts';
 import { useCountdown } from '../../../src/steps/useCountdown.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
-/** WhatsApp first, and by text on asking; the right code ends the flow on Home. */
+type Given = {
+  via?: string;
+  phone?: string;
+  end?: string;
+  state?: string;
+  from?: string;
+};
+
 export default function PhoneCode() {
-  const params = useLocalSearchParams<{
-    via?: string;
-    phone?: string;
-    end?: string;
-    state?: string;
-    from?: string;
-  }>();
+  const params = useLocalSearchParams<Given>();
+
+  return <Code key={params.state} params={params} />;
+}
+
+/** WhatsApp first, and by text on asking; the right code ends the flow on Home. */
+function Code({ params }: { params: Given }) {
   const finish = () => router.replace(signUpLanding(signUpEndOf(params.end)));
   const short = params.via === 'google' || params.via === 'apple';
   const sample = codeCase(params.state ?? '', params.phone ?? SAMPLE.phoneShown);
