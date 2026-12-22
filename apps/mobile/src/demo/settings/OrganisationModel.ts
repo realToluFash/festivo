@@ -50,6 +50,10 @@ export const ORGANISATION_STATES = [
   'zoneUtc',
   'zoneNone',
   'zoneOffsetNone',
+  'zoneNoneLong',
+  'countryNone',
+  'currencyNone',
+  'languageNone',
   'zoneHeld',
   'zoneFr',
   'zonePt',
@@ -78,10 +82,20 @@ export const ZONE_STATES: Partial<
   zoneUtc: { typed: 'UTC', language: 'en' },
   zoneNone: { typed: 'Atlantis', language: 'en' },
   zoneOffsetNone: { typed: '+13:15', language: 'en' },
+  zoneNoneLong: { typed: 'zzqq'.repeat(10), language: 'en' },
   zoneHeld: { typed: '', language: 'en' },
   zoneFr: { typed: '+5', language: 'fr' },
   zonePt: { typed: 'Terr', language: 'pt' },
 };
+
+/** The other pickers open on a search that finds nothing (sc-200765). */
+const NO_MATCH: Partial<Record<OrganisationState, Picked>> = {
+  countryNone: 'countryCode',
+  currencyNone: 'currency',
+  languageNone: 'locale',
+};
+
+export const NO_MATCH_TYPED = 'zzqq';
 
 /** A zone held in the spelling a venue gave it, which the list does not carry. */
 export const HELD_SPELLING = 'Asia/Calcutta';
@@ -95,6 +109,8 @@ export interface OrganisationStart {
   said: CardSaid | null;
   screen: 'details' | 'addDomain' | 'transfer' | 'delete' | null;
   picking: Picked | null;
+  /** What that picker's search already holds. */
+  searched: string;
   contactWrong: boolean;
   /** Its currency never chosen (sc-909), Save refused with "Choose a currency.". */
   currencyBlank: boolean;
@@ -164,6 +180,7 @@ const AT_REST: Omit<OrganisationStart, 'role'> = {
   said: null,
   screen: null,
   picking: null,
+  searched: '',
   contactWrong: false,
   currencyBlank: false,
   ask: null,
@@ -208,6 +225,8 @@ export function organisationStart(
       zone,
       timezone: state === 'zoneHeld' ? HELD_SPELLING : null,
     };
+  const picking = NO_MATCH[state];
+  if (picking != null) return { ...page, screen: 'details', picking, searched: NO_MATCH_TYPED };
 
   switch (state) {
     case 'edit':

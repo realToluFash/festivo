@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 
 import { TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -10,6 +11,8 @@ import { Row, RowList } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { ZoneRow } from '@soirely/domain';
 
+import { PickerNoMatchLine, useNoMatchReadOut } from '../settings/PickerNoMatchLine.tsx';
+import { pickerNoMatch } from '../settings/pickerNoMatch.ts';
 import { pickerRows, type ShownZone, ZONE_LISTS, type ZoneLanguage } from './zoneRows.ts';
 
 const hidden = {
@@ -37,8 +40,11 @@ export function ZoneSearchList({
   testID: string;
   onChoose: (zone: string) => void;
 }) {
+  const { t } = useTranslation();
   const [typed, setTyped] = useState(startTyped);
   const rows = pickerRows(ZONE_LISTS[language], value, typed, language);
+  const none = pickerNoMatch('timezone', typed, rows.length, t);
+  useNoMatchReadOut(none, typed);
 
   return (
     <View style={styles.fill}>
@@ -68,6 +74,9 @@ export function ZoneSearchList({
         style={styles.list}
         contentContainerStyle={styles.rows}
         ItemSeparatorComponent={Hairline}
+        ListEmptyComponent={
+          none == null ? undefined : <PickerNoMatchLine words={none} testID={`${testID}.noMatch`} />
+        }
         renderItem={({ item }) => {
           const on = item.id === value;
 

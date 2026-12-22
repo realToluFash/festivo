@@ -311,6 +311,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           open={editing}
           opening={opening}
           zone={editVisit === 0 ? start.zone : null}
+          searched={editVisit === 0 ? start.searched : ''}
           pickedCountry={editVisit === 0 ? (start.country?.picked ?? null) : null}
           opener={cardStep}
           onSave={(values) =>
