@@ -12,3 +12,10 @@ it('keeps the details editor outside the settings layout and keys it by edit vis
     /^<DetailsScreen\s+key=\{`details-\$\{organisation\.id\}-\$\{editVisit\}`\}/u,
   );
 });
+
+it('draws the sections in one place in either layout, so a turn keeps their open forms (sc-201723)', () => {
+  expect(route.match(/\{body\}/gu)).toHaveLength(1);
+  expect(route).toMatch(
+    /\{!alone && \(\s*<RefreshingTitle\b[\s\S]*?<\/RefreshingTitle>\s*\)\}\s*<UnderPaneTitle cap=\{alone \? undefined : paneTitleCap\.cap\}>\{body\}<\/UnderPaneTitle>\s*<\/Screen>/u,
+  );
+});

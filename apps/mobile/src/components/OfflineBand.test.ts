@@ -377,6 +377,43 @@ it.each([
   },
 );
 
+it('keeps what a held Screen holds as an Android tablet turns (sc-201723)', async () => {
+  const previousOS = Platform.OS;
+  Platform.OS = 'android';
+  nativeRecovery.available = true;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const turn = (inset: { inset?: number }) =>
+    act(() =>
+      root.render(
+        createElement(
+          OfflineBandMeasure.Provider,
+          { value: { expected: false, drawn: false, ...inset } },
+          jsx(Screen, { holdOfflineScroll: true, children: createElement('input') }),
+        ),
+      ),
+    );
+
+  try {
+    await turn({});
+    const input = host.querySelector('input');
+    expect(input).not.toBeNull();
+
+    await turn({ inset: 0 });
+    expect(host.querySelector('input')).toBe(input);
+
+    await turn({});
+    expect(host.querySelector('input')).toBe(input);
+  } finally {
+    await act(() => root.unmount());
+    renderScrollView.mockClear();
+    nativeRecovery.available = false;
+    Platform.OS = previousOS;
+    vi.unstubAllGlobals();
+  }
+});
+
 it('holds an Android Settings pane at the top and leaves room to scroll by the band', async () => {
   const previousOS = Platform.OS;
   Platform.OS = 'android';
