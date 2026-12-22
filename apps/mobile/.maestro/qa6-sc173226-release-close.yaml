@@ -1,0 +1,62 @@
+# sc-173226 on an Android release build on Sign-in rules or Single sign-on: opens Single sign-on, taps Test sign-on, closes the Custom Tab with its X (HOW=x) or Android Back (HOW=back), and expects Single sign-on as before with Test sign-on tappable again at once.
+appId: com.soirely.app
+---
+- runFlow:
+    when:
+      visible:
+        id: '(sso\.step|sso\.testAgain)'
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: 'Where you stand'
+    timeout: 10000
+- tapOn: '.*is saved.*|.*sign in through.*|.*Test sign-on.*then.*'
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: a-before
+- tapOn:
+    id: '(sso\.step|sso\.testAgain)'
+- extendedWaitUntil:
+    visible: '.*signed in as.*'
+    timeout: 20000
+- takeScreenshot: b-tab-open
+- runFlow:
+    when:
+      true: ${HOW == 'x'}
+    commands:
+      - tapOn:
+          point: 84,205
+- runFlow:
+    when:
+      true: ${HOW == 'back'}
+    commands:
+      - back
+      - runFlow:
+          when:
+            visible: '.*signed in as.*'
+          commands:
+            - back
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 15000
+- takeScreenshot: c-returned
+- waitForAnimationToEnd
+- takeScreenshot: d-settled
+- tapOn:
+    id: '(sso\.step|sso\.testAgain)'
+- extendedWaitUntil:
+    visible: '.*signed in as.*'
+    timeout: 20000
+- takeScreenshot: e-tab-again
+- tapOn:
+    point: 84,205
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: f-after

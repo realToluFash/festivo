@@ -1,0 +1,30 @@
+# sc-60716: ${EV}'s Seating on a tablet, upright (ORIENT, PORTRAIT unless the tablet's natural orientation is landscape, then LANDSCAPE_LEFT) and then on its side (SIDE, the other one), with a colleague on the plan through the harness (/colleague?event=${EV}&to=here), taken off again when the check ends.
+# The 20-second near-still swipe at the end is a hold that waits out a heartbeat, so a reconnect would show; it is not a gesture under test.
+appId: host.exp.Exponent
+env:
+  ORIENT: PORTRAIT
+  SIDE: LANDSCAPE_LEFT
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /colleague?to=gone
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: seating.roomSurface }, timeout: 30000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /colleague?event=${EV}&to=here
+- extendedWaitUntil: { visible: { id: seating.people }, timeout: 15000 }
+- takeScreenshot: portrait
+- setOrientation: ${SIDE}
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: seating.people }, timeout: 20000 }
+- takeScreenshot: landscape
+- swipe: { duration: 20000, start: '99%,99%', end: '99%,98%' }
+- assertNotVisible: { id: seating.reconnecting }
+- assertVisible: { id: seating.people }
+- takeScreenshot: landscape-held
+- setOrientation: ${ORIENT}

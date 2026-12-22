@@ -1,0 +1,24 @@
+# sc-171830: a sent change's row in Messages names WhatsApp, and Who it reached shows its WhatsApp lines. ${EV} an event whose change went by WhatsApp.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      text: '.*, SMS (and|y|et|e) WhatsApp.*'
+    timeout: 30000
+- takeScreenshot: row
+- tapOn:
+    text: '.*, SMS (and|y|et|e) WhatsApp.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: '.*{{t:eventMessages.whoItReached}}.*'
+    timeout: 15000
+- takeScreenshot: head
+- tapOn:
+    text: '.*{{t:eventMessages.whoItReached}}.*'
+- extendedWaitUntil:
+    visible:
+      text: '.*(Waiting until|En espera hasta las|En attente jusqu.à|À espera até às).*'
+    timeout: 15000
+- takeScreenshot: who

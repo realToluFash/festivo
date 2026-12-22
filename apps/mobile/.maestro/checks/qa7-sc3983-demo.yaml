@@ -1,0 +1,84 @@
+# sc-3983: the app's demo /demo/assistant in each state, one screenshot each. ${P} prefixes them.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant?state=closed
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: ${P}-closed
+- openLink: ${METRO_URL}/--/demo/assistant?state=empty
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-empty
+- openLink: ${METRO_URL}/--/demo/assistant?state=answered
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-answered
+- openLink: ${METRO_URL}/--/demo/assistant?state=nothing
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-nothing
+- openLink: ${METRO_URL}/--/demo/assistant?state=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-guests
+- openLink: ${METRO_URL}/--/demo/assistant?state=working
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-working
+- openLink: ${METRO_URL}/--/demo/assistant?state=busy
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-busy
+- openLink: ${METRO_URL}/--/demo/assistant?state=busy429
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-busy429
+- openLink: ${METRO_URL}/--/demo/assistant?state=refused
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-refused
+- openLink: ${METRO_URL}/--/demo/assistant?state=failed
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-failed
+- openLink: ${METRO_URL}/--/demo/assistant?state=unavailable
+- extendedWaitUntil:
+    visible:
+      text: '{{t:assistant.unavailable}}'
+    timeout: 30000
+- takeScreenshot: ${P}-unavailable
+- openLink: ${METRO_URL}/--/demo/assistant?state=offline
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-offline
+- openLink: ${METRO_URL}/--/demo/assistant?state=full
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 30000
+- takeScreenshot: ${P}-full

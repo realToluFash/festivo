@@ -1,0 +1,49 @@
+# sc-109776: Floor, Table 10 of the seeded event: declines the first open card with ${REASON} typed, and the line moves under Closed at this table with the reason. Needs ${EV}, ${REASON}, ${L}, ${LAND}, ${HELPER_URL}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: 'Table 10' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: 'Table 10' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'floor\.request\.decline\..*' }, timeout: 15000 }
+- tapOn: { id: 'floor\.request\.decline\..*', index: 0 }
+- tapOn: { id: 'floor\.request\.reason\..*' }
+- inputText: ${REASON}
+- extendedWaitUntil: { visible: { text: '.*${REASON}.*' }, timeout: 10000 }
+- takeScreenshot: typing-${L}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible:
+    { element: { id: 'floor\.request\.declineSend\..*' }, timeout: 10000, centerElement: true }
+- tapOn: { id: 'floor\.request\.declineSend\..*' }
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 20000 }
+- scrollUntilVisible:
+    {
+      element:
+        {
+          text: '(?:Why it can’t be done|Por qué no se puede hacer|Pourquoi ce n’est pas possible|Porque não é possível) ?: .*${REASON}.*',
+        },
+      timeout: 20000,
+    }
+- extendedWaitUntil:
+    {
+      visible:
+        {
+          text: '(?:Why it can’t be done|Por qué no se puede hacer|Pourquoi ce n’est pas possible|Porque não é possível) ?: .*${REASON}.*',
+        },
+      timeout: 15000,
+    }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: declined-${L}

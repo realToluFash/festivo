@@ -1,0 +1,22 @@
+# sc-114844: Send without from a Scheduled message's check goes into the ten seconds, shot at once; Cancel puts it back as Scheduled. Needs EV and MID as sc114844-app-check.yaml says.
+appId: host.exp.Exponent
+---
+- runFlow: sc114844-app-check.yaml
+- tapOn:
+    id: 'messages.check.without'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.countdown.cancel'
+    timeout: 10000
+- takeScreenshot: countdown
+- tapOn:
+    id: 'messages.countdown.cancel'
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages.countdown.cancel'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'messages.sched.now'
+    timeout: 10000
+- takeScreenshot: cancelled

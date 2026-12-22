@@ -1,0 +1,79 @@
+/* sc-3942's delivery shapes, always beside their word, inside Messages and outside it (sc-4328's guest column) */
+
+.mg,
+.mg-mark {
+  --mgGreen: color-mix(in srgb, var(--optionTeal) 70%, var(--colorInk));
+}
+
+.mg-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.mg-mark.is-delivered {
+  background: var(--mgGreen);
+  color: var(--colorInkOnDark);
+}
+
+.mg-mark.is-sent {
+  box-shadow: inset 0 0 0 2px var(--mgGreen);
+  color: var(--mgGreen);
+}
+
+.mg-mark.is-sending {
+  background: linear-gradient(90deg, var(--colorAttention) 50%, transparent 50%);
+  box-shadow: inset 0 0 0 2px var(--colorAttention);
+}
+
+.mg-mark.is-bounced {
+  box-shadow: inset 0 0 0 2px var(--colorBroken);
+  color: var(--colorBroken);
+}
+
+.mg-mark.is-notsent {
+  border-radius: var(--spaceXxs);
+  background: var(--colorBrokenTint);
+}
+
+.mg-mark.is-notsent::before {
+  width: 7px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--colorBroken);
+  content: '';
+}
+
+.mg-mark.is-unconfirmed {
+  box-shadow: inset 0 0 0 2px var(--colorInkSecondary);
+  color: var(--colorInkSecondary);
+}
+
+.mg-mark.is-held {
+  color: var(--colorAttentionText);
+}
+
+.mg-mark.is-optout {
+  color: var(--colorInkSecondary);
+}
+
+.mg-mark.is-none {
+  box-shadow: inset 0 0 0 2px var(--colorInkSecondary);
+}
+
+.mg-mark.is-scheduled {
+  box-shadow: inset 0 0 0 2px var(--colorInkSecondary);
+}
+
+.mg-mark.is-none::before {
+  width: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--colorInkSecondary);
+  content: '';
+}

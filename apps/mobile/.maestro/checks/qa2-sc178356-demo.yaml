@@ -1,0 +1,57 @@
+# sc-178356: the app demo's Parking conversation in followFewer, followGone and its default state, at ${ORIENT}; screenshots <state>-${LAYOUT}-demo.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: ${TURN}
+- waitForAnimationToEnd:
+    timeout: 5000
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followFewer
+- waitForAnimationToEnd: { timeout: 8000 }
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followFewer
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- tapOn:
+    text: 'Parking at The Landmark.*'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: messages.mini.follow
+    timeout: 10000
+    optional: true
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: fewer-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followGone
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- tapOn:
+    text: 'Parking at The Landmark.*'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: messages.mini.follow
+    timeout: 10000
+    optional: true
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: gone-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- tapOn:
+    text: 'Parking at The Landmark.*'
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: messages.mini.follow
+    timeout: 10000
+    optional: true
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: still-${LAYOUT}-demo

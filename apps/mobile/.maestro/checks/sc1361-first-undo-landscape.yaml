@@ -1,0 +1,27 @@
+# sc-1361: in landscape, a fresh open of Next on ${EV} with a tray offered: the top as it opens, then Start the tray (the first Undo appears), then Undo (it goes), each screenshotted at the same scroll, to see whether anything below the strip moves.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.start'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: fresh
+- tapOn:
+    id: 'next.start'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.undo'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: undo-offered
+- tapOn:
+    id: 'floor.undo.press'
+- extendedWaitUntil:
+    visible:
+      id: 'next.start'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: undone

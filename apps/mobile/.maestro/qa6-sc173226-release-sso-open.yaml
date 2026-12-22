@@ -1,0 +1,20 @@
+# sc-173226 on an Android release build: signs in as EMAIL, opens Sign-in rules by soirely:// link, taps the Single sign-on row and leaves the app on it.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- openLink: soirely://settings/sign-in-rules
+- extendedWaitUntil:
+    visible: 'Single sign-on'
+    timeout: 30000
+- takeScreenshot: sign-in-rules
+- scrollUntilVisible:
+    element: '.*(saved|Saved|switch|on for).*'
+    direction: DOWN
+    centerElement: true
+- tapOn: '.*is saved.*|.*sign in through.*|.*Test sign-on.*then.*'
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: sso-before
