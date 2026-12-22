@@ -31,11 +31,16 @@ final readonly class PackCover
             return 0;
         }
 
-        $sum = static function (callable $counts) use ($comparable, $beforeTax): int {
+        $sum = static function (callable $counts) use ($comparable, $beforeTax, $price): int {
             $total = 0;
 
             foreach ($comparable as $one) {
-                $total += $counts($one) ? $one->getTotal() - ($beforeTax ? $one->getTax() : 0) : 0;
+                if (!$counts($one)) {
+                    continue;
+                }
+
+                // A full reversal after a part refund can carry only what was left to return: the whole price is back either way.
+                $total += $one->isFull() && $one->getAction()->isReversal() ? $price : $one->getTotal() - ($beforeTax ? $one->getTax() : 0);
             }
 
             return $total;
@@ -52,6 +57,7 @@ final readonly class PackCover
             $standing(CreditPackAdjustmentAction::ChargebackWarning, CreditPackAdjustmentAction::ChargebackWarningReverse),
         );
 
-        return Math\div($credits * Math\minva($price, $refunded + $reversed), $price);
+        // Nothing the provider sends says whether a part refund and a part reversal are the same money, so they count as it: the larger, never the sum.
+        return Math\div($credits * Math\minva($price, Math\maxva($refunded, $reversed)), $price);
     }
 }

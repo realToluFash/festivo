@@ -42,6 +42,9 @@ class CreditPackAdjustment
         /** The provider's status for one a later adjustment undid. */
         #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
         private bool $reversed,
+        /** The provider's type: all of the payment, or all that was left of it. */
+        #[ORM\Column(name: 'is_full', type: Types::BOOLEAN, options: ['default' => false])]
+        private bool $full,
         #[ORM\Column(type: Types::STRING, length: 3)]
         private string $currency,
         /** In minor units, tax included, never negative. */
@@ -83,6 +86,11 @@ class CreditPackAdjustment
     public function setReversed(bool $reversed): void
     {
         $this->reversed = $reversed;
+    }
+
+    public function isFull(): bool
+    {
+        return $this->full;
     }
 
     public function getTotal(): int

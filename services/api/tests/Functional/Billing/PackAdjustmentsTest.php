@@ -125,6 +125,44 @@ final class PackAdjustmentsTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['refund', 'chargeback', [['refunded', -250]]])]
+    #[TestWith(['refund', 'chargeback_warning', [['refunded', -250]]])]
+    #[TestWith(['chargeback', 'refund', [['reversed', -250]]])]
+    #[TestWith(['chargeback_warning', 'chargeback', [['reversed', -250]]])]
+    public function twoAdjustmentsOfTheSameQuarterTakeItOnce(string $first, string $second, array $lines): void
+    {
+        $this->bought('txn_1');
+        $this->adjust('adj_1', $first, 2500);
+        $this->adjust('adj_2', $second, 2500);
+
+        self::assertSame([['bought', 1000], ...$lines], $this->ledger());
+        self::assertSame(['adj_2', 'unchanged', 0, 0], $this->adjustments()[1]);
+    }
+
+    #[Test]
+    public function aWarningUndoneWhileItsChargebackOrARefundStandsReturnsOnlyWhatNeitherCovers(): void
+    {
+        $this->bought('txn_1');
+        $this->adjust('adj_1', 'refund', 2500);
+        $this->adjust('adj_2', 'chargeback_warning', 10000);
+        $this->adjust('adj_3', 'chargeback', 5000);
+        $this->adjust('adj_4', 'chargeback_warning_reverse', -10000);
+
+        self::assertSame([['bought', 1000], ['refunded', -250], ['reversed', -750], ['restored', 500]], $this->ledger());
+    }
+
+    #[Test]
+    public function aFullReversalOfWhatARefundLeftTakesTheRestAndReturnsItOnceReinstated(): void
+    {
+        $this->bought('txn_1');
+        $this->adjust('adj_1', 'refund', 2500);
+        $this->adjust('adj_2', 'chargeback', 7500, type: 'full');
+        $this->adjust('adj_3', 'chargeback_reverse', -7500, type: 'full');
+
+        self::assertSame([['bought', 1000], ['refunded', -250], ['reversed', -750], ['restored', 750]], $this->ledger());
+    }
+
+    #[Test]
     public function aDeclinedRefundAndAPlansRefundOrReversalLeavePacksAlone(): void
     {
         $this->bought('txn_1');
@@ -293,12 +331,13 @@ final class PackAdjustmentsTest extends ApiTestCase
         $this->deliver('transaction.paid', self::transaction($transactionId));
     }
 
-    private function adjust(string $id, string $action, int $total, string $status = 'approved', string $transaction = 'txn_1', string $currency = 'GBP'): void
+    private function adjust(string $id, string $action, int $total, string $status = 'approved', string $transaction = 'txn_1', string $currency = 'GBP', string $type = 'partial'): void
     {
         $this->deliver('adjustment.updated', [
             'id' => $id,
             'action' => $action,
             'status' => $status,
+            'type' => $type,
             'transaction_id' => $transaction,
             'currency_code' => $currency,
             'totals' => ['subtotal' => (string) ($total - Math\div($total, 5)), 'tax' => (string) Math\div($total, 5), 'total' => (string) $total, 'currency_code' => $currency],

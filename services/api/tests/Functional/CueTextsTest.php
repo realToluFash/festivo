@@ -1602,7 +1602,7 @@ final class CueTextsTest extends ApiTestCase
         $this->runAt('2027-03-06T12:50:00Z');
         $this->pack('txn_2');
         self::mockTime(new DateTimeImmutable('2027-03-06T13:00:01Z'));
-        $worker = self::service(NotificationWorker::class);
+        $this->deliverDue();
 
         self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
         self::assertSame(['too_late', 'waited_for_credits'], [$this->cueDelivery()[0], $this->cueDelivery()[2]]);
@@ -1618,7 +1618,7 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(4, $this->holds('whatsapp'));
 
         self::service(EntityManagerInterface::class)->wrapInTransaction(static function (): void {
-            self::service(PackAdjustments::class)->hear(new CreditPackAdjustment('adj_1', 'txn_1', CreditPackAdjustmentAction::Refund, false, 'NGN', 900, 0, 'NGN', 900, 0, new DateTimeImmutable('2027-03-06T11:30:00Z')));
+            self::service(PackAdjustments::class)->hear(new CreditPackAdjustment('adj_1', 'txn_1', CreditPackAdjustmentAction::Refund, false, true, 'NGN', 900, 0, 'NGN', 900, 0, new DateTimeImmutable('2027-03-06T11:30:00Z')));
         });
 
         self::assertSame(1, $this->holds('whatsapp'), 'only the code keeps its hold');
@@ -1686,6 +1686,11 @@ final class CueTextsTest extends ApiTestCase
     {
         self::mockTime(new DateTimeImmutable($moment));
         self::service(CueTextRun::class)->run();
+        $this->deliverDue();
+    }
+
+    private function deliverDue(): void
+    {
         $worker = self::service(NotificationWorker::class);
         $steps = 0;
 

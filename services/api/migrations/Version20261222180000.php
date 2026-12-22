@@ -22,6 +22,7 @@ final class Version20261222180000 extends AbstractMigration
                 transaction_ref  VARCHAR(64) NOT NULL,
                 action           VARCHAR(30) NOT NULL,
                 reversed         BOOLEAN DEFAULT false NOT NULL,
+                is_full          BOOLEAN DEFAULT false NOT NULL,
                 currency         VARCHAR(3) NOT NULL,
                 total            INT NOT NULL,
                 tax              INT NOT NULL,

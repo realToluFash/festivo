@@ -331,7 +331,7 @@ final readonly class PaddleEvents
         }
 
         $totals = Type\shape(['total' => Type\int(), 'tax' => Type\int()], true);
-        $adjustment = Type\shape(['id' => Type\non_empty_string(), 'status' => Type\string(), 'currency_code' => Type\string(), 'totals' => $totals], true)->coerce($data);
+        $adjustment = Type\shape(['id' => Type\non_empty_string(), 'status' => Type\string(), 'type' => Type\optional(Type\nullable(Type\string())), 'currency_code' => Type\string(), 'totals' => $totals], true)->coerce($data);
         $paid = Type\shape(['currency_code' => Type\string(), 'details' => Type\shape(['totals' => $totals], true)], true)->coerce($transaction);
 
         $this->packAdjustments->hear(new CreditPackAdjustment(
@@ -339,6 +339,7 @@ final readonly class PaddleEvents
             $reference,
             $action,
             'reversed' === $adjustment['status'],
+            'full' === ($adjustment['type'] ?? null),
             $adjustment['currency_code'],
             Math\abs($adjustment['totals']['total']),
             Math\abs($adjustment['totals']['tax']),

@@ -17,4 +17,9 @@ enum CreditPackAdjustmentAction: string
     {
         return self::ChargebackReverse === $this || self::ChargebackWarningReverse === $this;
     }
+
+    public function isReversal(): bool
+    {
+        return self::Chargeback === $this || self::ChargebackWarning === $this;
+    }
 }

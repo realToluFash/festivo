@@ -371,7 +371,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   price paid; both totals include tax. Pending and declined ones, and a plan's, leave no row.
 - **What they cover** (`PackCover`) is worked out again over all of them each time: the share of the
   price returned, of the pack's credits, rounded down once and never more than the pack. A refund
-  and a reversal past the price count once. Paddle undoes a reversal twice, by the original's
+  and a reversal count once, as the larger of the two: Paddle never says whether they return the
+  same money. A reversal of type `full` covers the whole pack, even when a refund left it less to
+  return. Paddle undoes a reversal twice, by the original's
   status and by a new adjustment that names no original, so the larger of the two counts.
 - **What is unspent of a pack** (`PackReplay`) is read off the account's ledger from its first
   line: a send spends included credits, then the oldest pack, then what support gave. Only the
