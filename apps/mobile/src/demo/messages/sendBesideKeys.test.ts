@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { sideInsets } from '../../components/bodyEdges.ts';
-import { refusalToSettleAt } from './MessagesModel.ts';
+import { refusalToSettleAt, subjectTopAt } from './MessagesModel.ts';
 
 const read = (name: string) => readFileSync(join('src', 'demo', 'messages', name), 'utf8');
 const screen = read('MessagesScreen.tsx');
@@ -64,6 +64,18 @@ describe('a phone on its side with the keys up keeps the focused field and a who
       /const onSubjectFocus = useCallback\(\(\) => \{\s+pageView\.current\.kept = false;\s+pageView\.current\.refusedAt = null;\s+settlePage\(\);/u,
     );
     expect(phone).toContain('sendBeside ? { onUnder, onSubjectFocus } : null');
+  });
+
+  it('opens a tapped Subject at the composer’s top, under a stop notice in the same foot (dev2 #200905)', () => {
+    expect(subjectTopAt({ footAt: 300, composerFoot: 700, composer: 220 })).toBe(480);
+    expect(subjectTopAt({ footAt: 300, composerFoot: 700, composer: null })).toBe(300);
+    expect(phone).toContain(
+      'top: subjectTopAt({ footAt, composerFoot: content - tokens.spaceMd, composer }),',
+    );
+    expect(phone).toContain('pageView.current.composer = composer;');
+    expect(composers).toContain(
+      'sendBeside?.onUnder(laid.current.height - laid.current.toolsAt, laid.current.height),',
+    );
   });
 
   it('opens at the field the keys come up for, after a refused Send put them down', () => {

@@ -87,6 +87,7 @@ import {
   canSend,
   overOf,
   refusalToSettleAt,
+  subjectTopAt,
   resendRefusedOff,
   resultOf,
   awaySaidAtOpen,
@@ -1490,6 +1491,7 @@ function PhoneConversation({
     streamAt: 0,
     footAt: 0,
     under: null as number | null,
+    composer: null as number | null,
     kept: false,
   });
   const toEnd = parts.align === 'end';
@@ -1528,7 +1530,8 @@ function PhoneConversation({
   const [refusals, setRefusals] = useState(0);
   const { subjectRef } = talk;
   const settlePage = useCallback(() => {
-    const { on, toFoot, refusedAt, content, height, footAt, under, kept } = pageView.current;
+    const { on, toFoot, refusedAt, content, height, footAt, under, composer, kept } =
+      pageView.current;
     if (!on || checkOnPage || kept || height === 0) return;
     stream.current?.scrollTo({ y: 0, animated: false });
     const atHead =
@@ -1536,7 +1539,11 @@ function PhoneConversation({
     if (toFoot) page.current?.scrollTo({ y: Math.max(0, footAt - height), animated: false });
     else if (atHead)
       page.current?.scrollTo({
-        y: scrollTopAt({ top: footAt, content, height }),
+        y: scrollTopAt({
+          top: subjectTopAt({ footAt, composerFoot: content - tokens.spaceMd, composer }),
+          content,
+          height,
+        }),
         animated: false,
       });
     else if (under != null && refusedAt == null)
@@ -1547,8 +1554,9 @@ function PhoneConversation({
     else page.current?.scrollToEnd({ animated: false });
   }, [checkOnPage, subjectRef]);
   const onUnder = useCallback(
-    (under: number) => {
+    (under: number, composer: number) => {
       pageView.current.under = under;
+      pageView.current.composer = composer;
       settlePage();
     },
     [settlePage],
@@ -1591,7 +1599,9 @@ function PhoneConversation({
   }, [toFoot]);
 
   useLayoutEffect(() => {
-    if (!sendBeside) pageView.current.under = null;
+    if (sendBeside) return;
+    pageView.current.under = null;
+    pageView.current.composer = null;
   }, [sendBeside]);
 
   useLayoutEffect(() => {
