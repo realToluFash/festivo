@@ -20,6 +20,12 @@ export function createPickerChoice() {
       pending = finish;
       void keysHidden.then(finish, finish);
     },
+    /** Commits a waiting choice at once; false when none waits. */
+    settle(): boolean {
+      if (pending == null) return false;
+      pending();
+      return true;
+    },
     cancel() {
       pending = undefined;
     },

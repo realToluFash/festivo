@@ -207,7 +207,9 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
       expect(picker).toContain('const windowShown = useModalOpen(open || windowUp);');
       expect(picker).toContain('visible={windowShown}');
       expect(picker).toContain('SLIDES_INSIDE && { transform: [{ translateY: slide }] }');
-      expect(picker).toContain('const gone = setTimeout(() => setWindowUp(false), duration);');
+      expect(picker).toMatch(
+        /const gone = setTimeout\(\(\) => \{[\s\S]*?untilSwipeEnds\?\.\(\);\s*if \(swipe == null\) takeDown\(\);\s*else void swipe\.then\(takeDown, takeDown\);\s*\}, duration\);/,
+      );
     });
 
     it('moves TalkBack’s focus to its title once revealed, on Android only', () => {
@@ -223,7 +225,7 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
       );
       expect(picker.match(/show\(null\)/g)).toHaveLength(1);
       expect(picker).toContain('onRequestClose={backFromWindow}');
-      expect(picker).toContain("if (Platform.OS === 'android') back.onWindowBack?.(close);");
+      expect(picker).toContain("if (Platform.OS === 'android') back.onWindowBack?.(closeOnBack);");
       expect(picker).toContain('onAccessibilityEscape={close}');
       expect(picker).toMatch(/onPress=\{close\}[^>]*testID=\{`\$\{testID\}\.close`\}/);
       expect(picker).toMatch(
