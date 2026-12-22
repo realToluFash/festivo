@@ -65,6 +65,10 @@ final class PhoneCodeClosedRouteTest extends ApiTestCase
     #[DataProvider('firstSends')]
     public function aFirstSendWithNoOpenChannelIsRefusedAndLeavesNothing(string $method, string $path, array $body): void
     {
+        if ('POST' === $method) {
+            $this->onboarded();
+        }
+
         $this->call($method, $path, $body);
 
         $this->assertUndeliverable();
@@ -151,7 +155,7 @@ final class PhoneCodeClosedRouteTest extends ApiTestCase
         $this->call('PUT', '/api/auth/phone', self::US);
 
         $this->assertUndeliverable();
-        self::assertSame(['+2348035550142', '+447400123456'], $this->phones());
+        self::assertSame(['+447400123456', '+2348035550142'], $this->phones());
     }
 
     #[Test]
@@ -299,6 +303,7 @@ final class PhoneCodeClosedRouteTest extends ApiTestCase
     #[Test]
     public function aReplacementTakesTheUnverifiedNumbersSlot(): void
     {
+        $this->onboarded();
         $this->verifiedPrimary();
         $failed = $this->added(self::LAGOS);
 
@@ -324,18 +329,20 @@ final class PhoneCodeClosedRouteTest extends ApiTestCase
     #[DataProvider('refusedReplacements')]
     public function aRefusedReplacementKeepsTheUnverifiedNumber(array $body, ErrorCode $refusal): void
     {
+        $this->onboarded();
         $this->verifiedPrimary();
         $failed = $this->added(self::LAGOS);
 
         $this->call('POST', '/api/auth/phones', [...$body, 'replaces' => $failed]);
 
         self::assertSame($refusal->type(), $this->last()['type']);
-        self::assertSame(['+2348035550142', '+447400123456'], $this->phones());
+        self::assertSame(['+447400123456', '+2348035550142'], $this->phones());
     }
 
     #[Test]
     public function aVerifiedNumberIsNeverReplaced(): void
     {
+        $this->onboarded();
         $primary = $this->verifiedPrimary();
 
         $this->call('POST', '/api/auth/phones', ['countryCode' => 'GB', 'number' => '07400 123457', 'replaces' => $primary]);
@@ -347,6 +354,7 @@ final class PhoneCodeClosedRouteTest extends ApiTestCase
     #[Test]
     public function anotherAccountsNumberCannotBeReplaced(): void
     {
+        $this->onboarded();
         $theirs = $this->heldByAnother(verified: false);
 
         $this->call('POST', '/api/auth/phones', ['countryCode' => 'GB', 'number' => '07400 123457', 'replaces' => $theirs]);
@@ -363,7 +371,20 @@ final class PhoneCodeClosedRouteTest extends ApiTestCase
 
     private function closed(string $countries, string $smsOnly = 'US'): void
     {
+        [$texts, $whatsApp] = [self::service(RecordingTextMessageSender::class), $this->whatsApp()];
+        // A service already in use cannot be replaced, so the change of configuration is a new boot, keeping what was sent.
+        self::$kernel?->shutdown();
+        self::$kernel?->boot();
+        self::getContainer()->set(RecordingTextMessageSender::class, $texts);
+        self::getContainer()->set(RecordingWhatsAppSender::class, $whatsApp);
         self::getContainer()->set(PhoneCodeChannels::class, new PhoneCodeChannels(true, $smsOnly, $countries));
+    }
+
+    /** Settings is out of reach until the details are in. */
+    private function onboarded(): void
+    {
+        $this->call('PATCH', '/api/auth/complete-profile', ['name' => 'Ada', 'organisationName' => 'Ada Events', 'countryCode' => 'GB', 'timezone' => 'Europe/London']);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
     }
 
     /** @param array<string, string> $number */
