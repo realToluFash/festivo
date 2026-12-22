@@ -71,16 +71,18 @@ export function BoardPage({
   );
 }
 
-/** Every signed-out page's footer: the copyright, Terms, Privacy and the language, in that order (sc-28982). */
+/** Every signed-out page's footer: the copyright, Terms, Privacy and the language, in that order (sc-28982); `refund` puts Refund policy after Privacy (sc-201508). */
 export function PageFooter({
   language,
   onChoose,
   shown = 'en',
+  refund = false,
 }: {
   language: string;
   onChoose: (code: string) => void;
   /** The language the page's words are in, which the links keep. */
   shown?: LegalLang;
+  refund?: boolean;
 }) {
   const words = legalWords(shown);
 
@@ -94,6 +96,11 @@ export function PageFooter({
         <Link className="link-button demo-link" to={legalPath('privacy', shown)}>
           {words.privacy}
         </Link>
+        {refund && (
+          <Link className="link-button demo-link" to={legalPath('refund-policy', shown)}>
+            {words['refund-policy']}
+          </Link>
+        )}
         <LanguageMenu current={language} onChoose={onChoose} />
       </nav>
     </footer>

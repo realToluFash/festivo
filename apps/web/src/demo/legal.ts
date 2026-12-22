@@ -1,17 +1,18 @@
 import { LEGAL } from './guest.ts';
+import { SUPPORT } from './pricing.ts';
 
-/** Terms and Privacy (sc-28982): the page's own words, and sample documents plainly marked as sample. */
+/** Terms and Privacy (sc-28982) and the Refund policy (sc-201508): the page's own words, and sample documents plainly marked as sample. */
 
-export type LegalDoc = 'terms' | 'privacy';
+export type LegalDoc = 'terms' | 'privacy' | 'refund-policy';
 export type LegalLang = 'en' | 'es' | 'fr' | 'pt';
 
-/** A run of a paragraph: plain words, or a link to the other document. */
-export type Run = string | { words: string; to: LegalDoc };
+/** A run of a paragraph: plain words, a link to another document, or a link out of Soirely. */
+export type Run = string | { words: string; to: LegalDoc } | { words: string; href: string };
 
 export type Block =
   | { kind: 'h2' | 'h3'; words: string; middle?: true }
   | { kind: 'p'; runs: readonly Run[] }
-  | { kind: 'ul' | 'ol'; items: readonly string[] };
+  | { kind: 'ul' | 'ol'; items: readonly (string | readonly Run[])[] };
 
 export interface Document {
   title: string;
@@ -41,9 +42,19 @@ export function updatedLine(lang: LegalLang): string {
   return UPDATED[sampleLang(lang)](longDate(sampleLang(lang)));
 }
 
+/** The refund page's name, in its heading, its tab and the footers; [bracketed] until l10n writes it. */
+export const REFUND_POLICY: Record<LegalLang, string> = {
+  en: 'Refund policy',
+  es: '[Política de reembolso]',
+  fr: '[Politique de remboursement]',
+  pt: '[Política de reembolso]',
+};
+
 /** Terms and Privacy as every footer says them: the guest's page's table, so the two cannot drift. */
-export function legalWords(lang: LegalLang): { terms: string; privacy: string } {
-  return LEGAL[sampleLang(lang)];
+export function legalWords(lang: LegalLang): Record<LegalDoc, string> {
+  const shown = sampleLang(lang);
+
+  return { ...LEGAL[shown], 'refund-policy': REFUND_POLICY[shown] };
 }
 
 /** Before a document is published (sc-150305): one line in its place, [bracketed] French until l10n writes it. */
@@ -55,6 +66,10 @@ export const UNPUBLISHED: Record<LegalDoc, Record<'en' | 'fr', string>> = {
   privacy: {
     en: 'Soirely’s Privacy notice is not published yet.',
     fr: '[La politique de confidentialité de Soirely n’est pas encore publiée.]',
+  },
+  'refund-policy': {
+    en: 'Soirely’s Refund policy is not published yet.',
+    fr: '[La politique de remboursement de Soirely n’est pas encore publiée.]',
   },
 };
 
@@ -75,7 +90,12 @@ export function isSignedIn(state: string): boolean {
 export const SAMPLE_MARK: Record<LegalDoc, string> = {
   terms: 'Sample text, not Soirely’s Terms',
   privacy: 'Sample text, not Soirely’s Privacy notice',
+  'refund-policy': 'Sample text, not Soirely’s Refund policy',
 };
+
+/** The two links out that legal's draft gives (#201625 on sc-127742). */
+const PADDLE_POLICY = 'https://www.paddle.com/legal/refund-policy';
+const PADDLE_HELP = 'https://paddle.net';
 
 const TERMS_EN: Document = {
   title: 'Terms',
@@ -356,9 +376,97 @@ const PRIVACY_FR: Document = {
   ],
 };
 
+const REFUND_EN: Document = {
+  title: 'Refund policy',
+  blocks: [
+    { kind: 'h2', words: '1. About this sample' },
+    {
+      kind: 'p',
+      runs: [
+        'This is sample text, not Soirely’s Refund policy. It shows how the third document reads in the same page as the other two. It promises no refund and sets no time limit.',
+      ],
+    },
+    { kind: 'h2', words: '2. Who handles refunds', middle: true },
+    {
+      kind: 'p',
+      runs: [
+        'The real policy says here who sells Soirely’s plans and credits and who pays a refund. It links to ',
+        { words: 'Paddle’s refund policy', href: PADDLE_POLICY },
+        ' and to the ',
+        { words: 'sample Terms', to: 'terms' },
+        '.',
+      ],
+    },
+    { kind: 'h2', words: '3. How to request a refund' },
+    { kind: 'p', runs: ['The real policy gives each way to ask, with its link:'] },
+    {
+      kind: 'ul',
+      items: [
+        ['on ', { words: 'paddle.net', href: PADDLE_HELP }, ';'],
+        ['by email, to ', { words: SUPPORT, href: `mailto:${SUPPORT}` }, '.'],
+      ],
+    },
+    { kind: 'h3', words: '3.1 Steps' },
+    {
+      kind: 'ol',
+      items: [
+        'The first step.',
+        'The second step, which runs long enough to wrap onto another line on a phone.',
+        'The last step.',
+      ],
+    },
+  ],
+};
+
+const REFUND_FR: Document = {
+  title: 'Politique de remboursement',
+  blocks: [
+    { kind: 'h2', words: '1. À propos de cet exemple' },
+    {
+      kind: 'p',
+      runs: [
+        'Ceci est un texte d’exemple, pas la politique de remboursement de Soirely. Il montre comment le troisième document se lit dans la même page que les deux autres. Il ne promet aucun remboursement et ne fixe aucun délai.',
+      ],
+    },
+    { kind: 'h2', words: '2. Qui s’occupe des remboursements', middle: true },
+    {
+      kind: 'p',
+      runs: [
+        'La vraie politique indique ici qui vend les forfaits et les crédits de Soirely et qui verse un remboursement. Elle renvoie à la ',
+        { words: 'politique de remboursement de Paddle', href: PADDLE_POLICY },
+        ' et aux ',
+        { words: 'Conditions d’exemple', to: 'terms' },
+        '.',
+      ],
+    },
+    { kind: 'h2', words: '3. Comment demander un remboursement' },
+    {
+      kind: 'p',
+      runs: ['La vraie politique donne chaque façon de le demander, avec son lien\u00a0:'],
+    },
+    {
+      kind: 'ul',
+      items: [
+        ['sur ', { words: 'paddle.net', href: PADDLE_HELP }, '\u00a0;'],
+        ['par e-mail, à ', { words: SUPPORT, href: `mailto:${SUPPORT}` }, '.'],
+      ],
+    },
+    { kind: 'h3', words: '3.1 Étapes' },
+    {
+      kind: 'ol',
+      items: [
+        'La première étape.',
+        'La deuxième étape, assez longue pour passer à la ligne sur un téléphone.',
+        'La dernière étape.',
+      ],
+    },
+  ],
+};
+
 const DOCUMENTS: Record<LegalDoc, Record<'en' | 'fr', Document>> = {
   terms: { en: TERMS_EN, fr: TERMS_FR },
   privacy: { en: PRIVACY_EN, fr: PRIVACY_FR },
+  'refund-policy': { en: REFUND_EN, fr: REFUND_FR },
 };
 
 export function documentFor(doc: LegalDoc, lang: LegalLang): Document {
@@ -385,10 +493,25 @@ const STATES = [
 ] as const;
 
 /** The board's states, each at its own `?state=`. */
-export const LEGAL_PAGES = (['terms', 'privacy'] as const).map((doc) => ({
-  name: doc === 'terms' ? 'Terms' : 'Privacy',
+const statesOf = (doc: LegalDoc) => ({
+  name: legalWords('en')[doc],
   states: STATES.map(({ key, name }) => ({
     to: key === '' ? `/demo/${doc}` : `/demo/${doc}?state=${key}`,
     name,
   })),
-}));
+});
+
+export const LEGAL_PAGES = [statesOf('terms'), statesOf('privacy')];
+
+export const REFUND_PAGES = [
+  statesOf('refund-policy'),
+  {
+    name: 'The two footers that link to it, at 1280, 390 and 320',
+    states: [
+      { to: '/demo/front-page?state=en', name: 'The front page’s, with Contact' },
+      { to: '/demo/front-page?state=fr', name: 'The front page’s, in French' },
+      { to: '/demo/pricing?state=gb', name: 'Pricing’s' },
+      { to: '/demo/pricing?state=fr', name: 'Pricing’s, in French' },
+    ],
+  },
+];

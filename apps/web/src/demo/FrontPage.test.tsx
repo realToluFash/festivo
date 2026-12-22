@@ -234,6 +234,22 @@ describe('the front page (sc-166422)', () => {
     expect(screen.getByRole('link', { name: 'Começar' })).toBeTruthy();
   });
 
+  it('ends with Contact, its address to copy, then the three policies and Service status (sc-201508)', async () => {
+    await open('en');
+    const footer = within(screen.getByRole('contentinfo'));
+
+    expect(
+      footer.getAllByRole('link').map((one) => [one.textContent, one.getAttribute('href')]),
+    ).toEqual([
+      ['Contact', 'mailto:support@soirely.com'],
+      ['Terms', '/demo/terms'],
+      ['Privacy', '/demo/privacy'],
+      ['Refund policy', '/demo/refund-policy'],
+      ['Service status', '/status'],
+    ]);
+    expect(footer.getByText('support@soirely.com').closest('a')).toBeNull();
+  });
+
   it('says nothing the AC rules out, in any language', () => {
     const said = JSON.stringify(
       LANGS.map((lang) => frontWords(lang)).map((w) => ({

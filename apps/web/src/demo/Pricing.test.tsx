@@ -471,6 +471,19 @@ describe('The Pricing header (sc-197107, qa4 #198258)', () => {
   });
 });
 
+describe('The Pricing footer (sc-201508)', () => {
+  it('puts Refund policy after Terms and Privacy', async () => {
+    await open('/demo/pricing?state=gb');
+
+    const links = within(screen.getByRole('contentinfo')).getAllByRole('link');
+    expect(links.map((one) => [one.textContent, one.getAttribute('href')])).toEqual([
+      ['Terms', '/demo/terms'],
+      ['Privacy', '/demo/privacy'],
+      ['Refund policy', '/demo/refund-policy'],
+    ]);
+  });
+});
+
 describe('The front page’s header with Pricing (sc-131639)', () => {
   it('puts Pricing beside Sign in, and changes nothing else', async () => {
     render(

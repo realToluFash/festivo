@@ -180,3 +180,57 @@ describe('Terms and Privacy before their documents are published (sc-150305)', (
     expect(router.state.location.pathname).toBe('/demo/privacy');
   });
 });
+
+describe('the Refund policy in the same page (sc-201508)', () => {
+  it('opens signed out with its heading, date, sample mark and tab title', async () => {
+    await open('/demo/refund-policy', 'Refund policy');
+
+    expect(screen.getByText('Last updated November 4, 2026')).toBeDefined();
+    expect(screen.getByText('Sample text, not Soirely’s Refund policy.')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
+    await waitFor(() => expect(document.title).toBe('Refund policy – Soirely'));
+  });
+
+  it('links out to Paddle and support, and to the Terms, all in the same tab', async () => {
+    await open('/demo/refund-policy', 'Refund policy');
+    const main = within(screen.getByRole('main'));
+
+    const links = main.getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://www.paddle.com/legal/refund-policy',
+      '/demo/terms',
+      'https://paddle.net',
+      'mailto:support@soirely.com',
+    ]);
+    for (const link of links) expect(link.getAttribute('target')).toBeNull();
+  });
+
+  it('puts Refund policy after Privacy in its own footer, and leaves the Terms’ footer as it was', async () => {
+    const words = () => [...footer().getAllByRole('link')].map((link) => link.textContent);
+    await open('/demo/refund-policy', 'Refund policy');
+    expect(words()).toEqual(['Terms', 'Privacy', 'Refund policy']);
+
+    fireEvent.click(footer().getByRole('link', { name: 'Terms' }));
+    await screen.findByRole('heading', { level: 1, name: 'Terms' });
+    expect(words()).toEqual(['Terms', 'Privacy']);
+  });
+
+  it('changes to French from the language button, on the same page', async () => {
+    const router = await open('/demo/refund-policy', 'Refund policy');
+
+    fireEvent.click(footer().getByRole('button', { name: 'Language: English' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Français/u }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Politique de remboursement' });
+    expect(router.state.location.pathname).toBe('/demo/refund-policy');
+    await waitFor(() => expect(document.title).toBe('[Politique de remboursement] – Soirely'));
+  });
+
+  it('shows one line before the policy is published', async () => {
+    await open('/demo/refund-policy?state=unpublished', 'Refund policy');
+
+    expect(screen.getByText('Soirely’s Refund policy is not published yet.')).toBeDefined();
+    expect(screen.queryByText(/Sample text/u)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'paddle.net' })).toBeNull();
+  });
+});
