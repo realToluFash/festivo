@@ -1,0 +1,72 @@
+# sc-200735 regression: on a signed-in landscape iPad at ROUTE, ask, type a draft, × closes, reopening keeps both, then the bell opens Notifications. Needs ROUTE, K, BELL (the bell's name).
+appId: host.exp.Exponent
+---
+- stopApp
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}
+- extendedWaitUntil:
+    visible:
+      id: 'home\.openSettings|frame\.bell'
+    timeout: 45000
+- openLink: ${METRO_URL}/--/${ROUTE}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 45000
+- extendedWaitUntil:
+    visible: 'zzzz-never'
+    timeout: 4000
+    optional: true
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 5000
+- takeScreenshot: ${K}-1-open
+- scrollUntilVisible:
+    element:
+      id: assistant.input
+    direction: DOWN
+    optional: true
+- tapOn:
+    id: assistant.input
+- inputText: 'Who still has to reply'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.turn
+    timeout: 10000
+- extendedWaitUntil:
+    visible: 'zzzz-never'
+    timeout: 5000
+    optional: true
+- tapOn:
+    id: assistant.input
+- inputText: 'Draft kept'
+- takeScreenshot: ${K}-2-asked
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.close
+    timeout: 5000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.close
+    timeout: 5000
+- assertVisible:
+    id: assistant.turn
+- assertVisible: '.*Draft kept.*'
+- takeScreenshot: ${K}-3-reopen
+- tapOn:
+    id: assistant.close
+- tapOn: ${BELL}
+- extendedWaitUntil:
+    visible: 'zzzz-never'
+    timeout: 2000
+    optional: true
+- takeScreenshot: ${K}-4-bell
