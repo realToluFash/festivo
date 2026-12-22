@@ -88,6 +88,7 @@ services:
     # Shared with the notification worker by anchor, so the two cannot drift.
     environment: &api-environment
       APP_ENV: ${APP_ENV:-dev}
+      DEPLOY_KIND: ${DEPLOY_KIND:-}
       LOCALES_FILE: /locales.json
       EVENT_STATES_FILE: /event-states.json
       QUIET_HOURS_FILE: /quiet-hours.json
