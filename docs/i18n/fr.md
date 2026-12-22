@@ -175,6 +175,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **sc-202222.** Les trois refus par pays donnent le nom du pays entre parenthèses, par
+  exemple « (États-Unis) » ou « (Nigéria) ». Pour passer l’étape, le bouton dit « Continuer
+  sans numéro ».
+
 - **Politique de remboursement** (sc-202262, `web:legal.refund`). Reprenez le même intitulé dans le lien de pied de page, le titre de la page et celui de l’onglet. « Contact » ouvre un e-mail à l’assistance. La navigation du pied de la page d’accueil s’annonce comme « Mentions légales et état du service ».
 
 - **sc-190946.** Utilisez « offre de lancement » et « tarif standard ». Dans les consignes, citez le champ « Remise, % » et conservez « Founding customer », le motif exact à saisir.
