@@ -3,6 +3,7 @@ package expo.modules.escapeasback
 import android.content.Context
 import android.graphics.Rect
 import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -88,6 +89,15 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     if (shouldDeliverPickerBack(at, lastChoice.at, SystemClock.uptimeMillis())) onKeysBack(mapOf())
   }
 
+  private fun traceBack(event: String) {
+    Log.i(
+        "SoirelyBackTiming",
+        "uptime_ms=${SystemClock.uptimeMillis()} view=${System.identityHashCode(this)} event=$event " +
+            "asks=$asksOnKeys beneath=$backBeneath ime=${imeVisible()} last_tap=$lastTap " +
+            "choice=${lastChoice.at} held=$pickerKeysBackAt",
+    )
+  }
+
   private fun passes() = backBeneath || leaving
 
   private var backKey: BackKeyBeneath? = null
@@ -111,6 +121,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       // A double-tap clicks the row TalkBack has focused, with no touch for the window to hear.
       if (focusedChoice()) noteChoice(lastTap)
     }
+    if (BuildConfig.BACK_TIMING && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) traceBack("accessibility_click")
     return super.requestSendAccessibilityEvent(child, event)
   }
 
@@ -122,7 +133,9 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
           asks = asksOnKeys,
           lastTap = lastTap,
           takenToScreen = keysBack && keysToScreen,
-      )
+      ).also { taken ->
+        if (BuildConfig.BACK_TIMING) traceBack("pre_ime action=${event.action} down_ms=${event.downTime} key_ms=${event.eventTime} taken=$taken")
+      }
 
   private val passing =
       object : OnBackPressedCallback(false) {
@@ -139,6 +152,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
       object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
           endSwipe()
+          if (BuildConfig.BACK_TIMING) traceBack("ime_dispatch")
           pickerKeysBackAt = NEVER
           if (keysUp()) {
             val now = SystemClock.uptimeMillis()
@@ -335,6 +349,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun hideKeys() {
+    if (BuildConfig.BACK_TIMING) traceBack("app_hide_keys")
     val window = dialog?.window ?: return
     WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
   }
@@ -464,6 +479,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
    * closed anyway, also with the keys already down (qa #200104).
    */
   private fun passBackAfterChoice() {
+    if (BuildConfig.BACK_TIMING) traceBack("pass_back_after_choice")
     val now = SystemClock.uptimeMillis()
     if (!lastChoice.holdsBack(asksOnKeys, now)) return passBack()
     pickerKeysBackAt = now
@@ -489,6 +505,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
+      if (BuildConfig.BACK_TIMING && back) traceBack("window_key action=${event.action} key_ms=${event.eventTime} cancelled=${event.isCanceled}")
       val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
       if (back && event.action == KeyEvent.ACTION_UP) endSwipe()
       // The keys it hides are still in the insets until the next layout, and the key is the next layer's.
