@@ -14,7 +14,7 @@ describe('the demo’s New message on a phone on its side with the keys up (sc-3
     expect(phone).toContain(
       'const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });',
     );
-    expect(phone).toContain('const onePage = sideways || whole;');
+    expect(phone).toContain('const onePage = composerOnPage || whole || checkOnPage;');
     expect(phone).toContain('scrollEnabled={onePage}');
     expect(phone).toContain('scrollEnabled={!onePage}');
   });

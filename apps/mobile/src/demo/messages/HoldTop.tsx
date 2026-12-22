@@ -43,8 +43,15 @@ export function useHeldStream(
     height: 0,
     held: null,
   });
+  const kept = useRef(false);
+  const keep = useCallback(() => {
+    kept.current = true;
+  }, []);
+  const resume = useCallback(() => {
+    kept.current = false;
+  }, []);
   const settle = useCallback(() => {
-    if (!toEnd || paused.current.on) return;
+    if (!toEnd || paused.current.on || kept.current) return;
     const at = heldAt(view.current);
     if (at === 'end') stream.current?.scrollToEnd({ animated: false });
     else stream.current?.scrollTo({ y: at, animated: false });
@@ -53,8 +60,9 @@ export function useHeldStream(
     (y: number | null) => {
       view.current.held = y;
       if (y != null) settle();
+      else resume();
     },
-    [settle],
+    [resume, settle],
   );
   const onLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -71,7 +79,7 @@ export function useHeldStream(
     [settle],
   );
 
-  return { hold, onLayout, onContentSizeChange, settle };
+  return { hold, onLayout, onContentSizeChange, settle, keep, resume };
 }
 
 const styles = StyleSheet.create({

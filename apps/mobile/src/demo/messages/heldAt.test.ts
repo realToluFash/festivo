@@ -32,11 +32,9 @@ describe('The check opens at its heading when the stream is short (sc-184034)', 
       screen.indexOf('function PhoneConversation('),
       screen.indexOf('function PaneConversation('),
     );
-    for (const conversation of [phone, pane]) {
-      expect(conversation).toContain('useHeldStream(stream, toEnd');
-      expect(conversation).toContain(
-        '<HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>',
-      );
-    }
+    expect(phone).toContain('useHeldStream(stream, toEnd');
+    expect(phone).toContain('<HoldTop.Provider value={checkOnPage ? heldPage.hold : held.hold}>');
+    expect(pane).toContain('useHeldStream(stream, toEnd');
+    expect(pane).toContain('<HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>');
   });
 });
