@@ -80,7 +80,6 @@ is added; ops publishes them.
   `v=DMARC1; p=none; rua=mailto:<the mailbox the owner names>`. Without it,
   `soirely.com`'s record would cover the subdomain (RFC 7489 §6.6.3). Move it to
   `p=quarantine` once the aggregate reports show only Postmark sending, and pass.
-
 - **Inbound MX** (RFC 5321 §5): an MX record at `reply.mail.soirely.com`, priority 10, to
   `inbound.postmarkapp.com`. That is the value Postmark documents; check it against the one
   the account shows before publishing. Only this name gets it: an MX on `soirely.com` would
