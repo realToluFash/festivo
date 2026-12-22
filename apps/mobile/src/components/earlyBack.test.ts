@@ -161,8 +161,9 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
     );
     expect(picker).toMatch(/pendingChoice\.choose\([\s\S]*?\bcommit,\s*\)/);
     expect(module()).toContain('imeAnimations.isEmpty() && !imeVisible()');
+    expect(module()).toContain('if (keysAreHidden()) finishKeysHide("hidden")');
     expect(module()).toContain(
-      'if (keysAreHidden() || SystemClock.uptimeMillis() >= finishKeysHideAt) finishKeysHide()',
+      'else if (SystemClock.uptimeMillis() >= finishKeysHideAt) finishKeysHide("deadline")',
     );
     expect(module()).toContain(
       'finishKeysHideAt = keysHideDeadline(lastChoice.at, SystemClock.uptimeMillis())',
@@ -249,13 +250,13 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /if \(keysUp\(\)\) \{\s*val now = SystemClock\.uptimeMillis\(\)\s*if \(screenAsks\(now\)\) askScreen\(now\) else hideKeys\(\)/,
     );
     expect(module()).toMatch(
-      /private fun askScreen\(at: Long\) \{\s*hideKeys\(\)\s*keysAsked = true\s*pickerKeysBackAt = at\s*if \(!asksOnKeys\) finishPickerKeysBack\(\)\s*\}/,
+      /private fun askScreen\(at: Long\) \{[^}]*hideKeys\(\)\s*keysAsked = true\s*pickerKeysBackAt = at\s*if \(!asksOnKeys\) finishPickerKeysBack\(\)\s*\}/,
     );
     expect(module()).toMatch(
       /var asksOnKeys = false\s*set\(value\) \{\s*field = value\s*if \(!value\) finishPickerKeysBack\(\)\s*\}/,
     );
     expect(module()).toMatch(
-      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[\s\S]*?if \(heldBackDue\(at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)/,
+      /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER[\s\S]*?val now = SystemClock\.uptimeMillis\(\)\s*val due = heldBackDue\(at, now\)[\s\S]*?if \(due\) onKeysBack\(mapOf\(\)\)/,
     );
     expect(module()).toMatch(/Prop\("asksOnKeys"\)[^\n]*\n\s*Events\("onKeysBack"\)/);
   });
@@ -364,7 +365,7 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
 
   it('takes the Back ahead of the keys only when the screen asks, and keeps its release', () => {
     expect(module()).toMatch(
-      /override fun dispatchKeyEventPreIme\(event: KeyEvent\): Boolean \{\s*if \(event\.keyCode == KeyEvent\.KEYCODE_BACK && beforeKeys\(event\)\) return backKey\?\.dispatchKeyEvent\(event\) \?: false\s*return super\.dispatchKeyEventPreIme\(event\)/,
+      /override fun dispatchKeyEventPreIme\(event: KeyEvent\): Boolean \{[\s\S]*?if \(event\.keyCode == KeyEvent\.KEYCODE_BACK && beforeKeys\(event\)\) return backKey\?\.dispatchKeyEvent\(event\) \?: false\s*return super\.dispatchKeyEventPreIme\(event\)/,
     );
     expect(module()).toMatch(
       /private fun beforeKeys\(event: KeyEvent\) =\s*backBeforeKeys\(\s*pressed = event\.action == KeyEvent\.ACTION_DOWN && event\.repeatCount == 0,\s*at = event\.downTime,\s*keysUp = keysUp\(\),\s*asks = asksOnKeys,\s*lastTap = lastTap,\s*takenToScreen = keysBack && keysToScreen,/,

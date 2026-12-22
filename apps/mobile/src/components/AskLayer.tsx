@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { markBackTiming } from './backTiming.ts';
 import { Glyph } from './Glyph.tsx';
 import { holdKeysUnderLayer } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
@@ -77,6 +78,7 @@ export function AskLayer({
   const frame = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const heading = useRef<TextHandle>(null);
+  const laidOut = useRef(false);
   const confirmed = useRef(false);
   const kept = useRef(false);
   const sendingSaid = useSendingWords(confirm?.busy);
@@ -251,7 +253,13 @@ export function AskLayer({
         onAccessibilityEscape={keepAsk}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
-        onLayout={(event) => onPlaced?.(event.nativeEvent.layout.y)}
+        onLayout={(event) => {
+          if (!laidOut.current && event.nativeEvent.layout.height > 0) {
+            laidOut.current = true;
+            markBackTiming('js_prompt_first_layout');
+          }
+          onPlaced?.(event.nativeEvent.layout.y);
+        }}
         testID={testID}
       >
         <ScrollView

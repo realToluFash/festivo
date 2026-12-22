@@ -78,6 +78,7 @@ import { TextAction } from './SummaryRows.tsx';
 import { menuFigure } from './menuFigure.ts';
 import { FocusNav, type FocusVerb } from './FocusNav.tsx';
 import { useShellLayout } from './settingsShell.ts';
+import { markBackTiming } from './backTiming.ts';
 import { EscapeAsBack, type KeysBackAsk } from './EscapeAsBack.tsx';
 
 export { AskLayer, type AskProps } from './AskLayer.tsx';
@@ -174,6 +175,7 @@ function Window({
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={() => {
+        markBackTiming('js_modal_back_delivery');
         if (!pickerTookBack()) onBack();
       }}
       onShow={onShow}

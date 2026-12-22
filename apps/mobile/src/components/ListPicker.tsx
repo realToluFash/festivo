@@ -40,6 +40,7 @@ import { SilentWindowName, WINDOW_ARRIVES_MS, useUnnamedWindow } from './Sheet.t
 import { Text, type TextHandle } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { backBeneath, holdPickerBack } from './listPickerBack.ts';
+import { markBackTiming } from './backTiming.ts';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 import { usePickerBack } from './usePickerBack.ts';
 
@@ -156,6 +157,7 @@ export function ListPicker({
   useOpenSheet(open, close);
   const back = keysBack(onBackAfterPicker ?? backBeneath);
   const backFromWindow = () => {
+    markBackTiming('js_picker_modal_back_delivery');
     if (Platform.OS === 'android') back.onWindowBack?.(close);
     else close();
   };
@@ -163,6 +165,7 @@ export function ListPicker({
   const choose = (code: string) => {
     const commit = () => {
       onChange(code);
+      if (testID === 'enquiry.form.phone.country') markBackTiming('js_choice_commit route=country');
       setSearch('');
       if (Platform.OS === 'android') putKeysAway();
       if (Platform.OS === 'android' && onBackAfterPicker != null) {
@@ -172,6 +175,7 @@ export function ListPicker({
         close();
       }
     };
+    markBackTiming('js_picker_press');
     pendingChoice.choose(
       () => (onBackAfterPicker == null ? undefined : windowRef.current?.hideKeysBeforeLeaving?.()),
       commit,

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 
+import { markBackTiming } from './backTiming.ts';
 import type { KeysBackAsk } from './EscapeAsBack.tsx';
 
 export function usePickerBack<Picker>(initial: Picker | null) {
@@ -20,6 +21,7 @@ export function usePickerBack<Picker>(initial: Picker | null) {
     return {
       asks: picker != null,
       onBack: () => {
+        markBackTiming('js_picker_back_handler');
         if (active.current == null) afterPicker();
       },
       onWindowBack: (dismiss) => {
