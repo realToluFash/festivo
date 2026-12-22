@@ -563,6 +563,10 @@ export type PhoneCodeRoute =
 
 export interface PhoneCodeOpening extends CodeOpening {
   route: PhoneCodeRoute | null;
+  /** False once texts to the number's country are closed (sc-201615). */
+  textAvailable: boolean;
+  /** WhatsApp could not deliver the newest code, and no text may follow it. */
+  whatsAppFailed: boolean;
 }
 
 export type RecoveryStatus =
@@ -2565,15 +2569,11 @@ export class ApiClient {
   }
 
   async phoneOpening(phone?: string): Promise<PhoneCodeOpening> {
-    const answer = await this.get<{ route?: unknown }>(
-      `/api/auth/verify/phone/resend${phone == null ? '' : `?phone=${encodeURIComponent(phone)}`}`,
+    return phoneOpeningFrom(
+      await this.get<unknown>(
+        `/api/auth/verify/phone/resend${phone == null ? '' : `?phone=${encodeURIComponent(phone)}`}`,
+      ),
     );
-    const route = answer?.route;
-
-    return {
-      ...openingFrom(answer),
-      route: asRoute(route),
-    };
   }
 
   /** "Text it to me instead": the same code once by SMS, and later codes for this number by text. */
@@ -2644,9 +2644,20 @@ export class ApiClient {
     await this.delete(`/api/auth/emails/${encodeURIComponent(id)}`);
   }
 
-  async addPhoneNumber(countryCode: string, number: string): Promise<LinkedPhone> {
+  /** `replaces`: an unverified number of this account whose place the new one takes (sc-201615). */
+  async addPhoneNumber(
+    countryCode: string,
+    number: string,
+    replaces?: string,
+  ): Promise<LinkedPhone> {
     return linkedOrThrow(
-      asLinkedPhone(await this.post<unknown>('/api/auth/phones', { countryCode, number })),
+      asLinkedPhone(
+        await this.post<unknown>('/api/auth/phones', {
+          countryCode,
+          number,
+          ...(replaces == null ? {} : { replaces }),
+        }),
+      ),
     );
   }
 
@@ -7605,13 +7616,9 @@ export class ApiClient {
 
   /** The code step's countdown, whether the code is still worth typing, and its route; polled while it is on WhatsApp. */
   async phoneSignInOpening(handle: string): Promise<PhoneCodeOpening> {
-    const answer = await this.post<{ route?: unknown }>(
-      '/api/auth/phone-sign-in/state',
-      { handle },
-      { anonymous: true },
+    return phoneOpeningFrom(
+      await this.post<unknown>('/api/auth/phone-sign-in/state', { handle }, { anonymous: true }),
     );
-
-    return { ...openingFrom(answer), route: asRoute(answer?.route) };
   }
 
   async resendPhoneSignIn(handle: string): Promise<number> {
@@ -12135,6 +12142,17 @@ function asRecoveryRequest(raw: unknown): RecoveryRequest | null {
     asked: optionalString(candidate.asked),
     expiresAt: optionalString(candidate.expiresAt),
     expires: optionalString(candidate.expires),
+  };
+}
+
+function phoneOpeningFrom(answer: unknown): PhoneCodeOpening {
+  const { route, textAvailable, whatsAppFailed } = (answer ?? {}) as Record<string, unknown>;
+
+  return {
+    ...openingFrom(answer),
+    route: asRoute(route),
+    textAvailable: textAvailable !== false,
+    whatsAppFailed: whatsAppFailed === true,
   };
 }
 

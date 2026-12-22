@@ -4,7 +4,3 @@
   align-items: flex-start;
   gap: var(--spaceXs);
 }
-
-.number-no-text-said:not(:empty) {
-  margin-top: var(--spaceSm);
-}

@@ -39,11 +39,11 @@ import {
 } from './account.ts';
 import {
   AddEmailDialog,
+  AddPhoneDialog,
   NameDialog,
   ProveDialog,
   ZoneDialog,
 } from '../components/AccountDialogs.tsx';
-import { AddNumberDialog } from './AccountAddNumber.tsx';
 import { NO_TEXT, closedCountry, codeCase } from './numberNoText.ts';
 import { VerifyPasteDialog } from './AccountVerifyPaste.tsx';
 import { SAMPLE } from './rules.ts';
@@ -307,7 +307,7 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
         />
       )}
       {dialog?.kind === 'addPhone' && (
-        <AddNumberDialog
+        <AddPhoneDialog
           key={dialog.replaces}
           startCountry={dialog.country ?? PHONE_COUNTRY}
           edits={dialog.replaces != null}

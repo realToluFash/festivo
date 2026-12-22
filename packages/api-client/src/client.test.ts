@@ -4634,3 +4634,41 @@ describe('door codes (sc-72)', () => {
     expect(people.people[0]?.joinedAt).toBe('2026-11-14T13:31:00+00:00');
   });
 });
+
+describe('a phone code no text can follow (sc-201615)', () => {
+  function answering(body: unknown, sent: unknown[] = []) {
+    return new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async (_input, init) => {
+        sent.push(typeof init?.body === 'string' ? JSON.parse(init.body) : null);
+
+        return json(body);
+      },
+    });
+  }
+
+  test('reads whether a text may go and whether WhatsApp failed', async () => {
+    const closed = { route: 'whatsapp', textAvailable: false, whatsAppFailed: true };
+
+    await expect(answering(closed).phoneOpening()).resolves.toMatchObject(closed);
+    await expect(answering({ route: 'whatsapp' }).phoneOpening()).resolves.toMatchObject({
+      textAvailable: true,
+      whatsAppFailed: false,
+    });
+  });
+
+  test('names the number a new one replaces, and only then', async () => {
+    const sent: unknown[] = [];
+    const client = answering(
+      { id: 'p3', number: '+14165550134', countryCode: 'CA', verified: false, primary: false },
+      sent,
+    );
+    await client.addPhoneNumber('CA', '416 555 0134', 'p2');
+    await client.addPhoneNumber('CA', '416 555 0134');
+
+    expect(sent).toEqual([
+      { countryCode: 'CA', number: '416 555 0134', replaces: 'p2' },
+      { countryCode: 'CA', number: '416 555 0134' },
+    ]);
+  });
+});

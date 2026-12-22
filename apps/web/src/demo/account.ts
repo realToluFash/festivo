@@ -353,7 +353,7 @@ export function sampleCodeSource(start: DialogStart): CodeSource {
           ? 'sms_chosen'
           : 'whatsapp';
   const refuseText = () => {
-    if (sample != null && sample.text !== 'open') throw sampleRefusal('delivery_unavailable');
+    if (sample != null && sample.text !== 'open') throw sampleRefusal('phone_code_undeliverable');
   };
 
   return {

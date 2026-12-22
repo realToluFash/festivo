@@ -56,8 +56,7 @@ export function VerifyPasteDialog({
   const [typed, setTyped] = useState(start?.typed ?? '');
   const [error, setError] = useState<CodeError | null>(null);
   const { failed, sentAgain } = useWhatsAppFails(code?.fails ?? 'never');
-  const [refused, setRefused] = useState(code?.refused ?? null);
-  const textClosed = code != null && code.text !== 'open';
+  const refused = check.noText ?? code?.refused ?? null;
   const paste = usePasteCode(input, (found) => {
     setTyped(found);
     setError(null);
@@ -104,11 +103,7 @@ export function VerifyPasteDialog({
     if (cooldown > 0) return;
     const resent = await check.resend();
     if (resent == null) return;
-    if (resent === 'failed' && textClosed) {
-      setRefused('resend');
-      input.current?.focus();
-      return;
-    }
+    if (resent === 'refused') return input.current?.focus();
     setResendFailed(resent === 'failed');
     if (resent === 'failed') return;
     sentAgain();
@@ -118,10 +113,9 @@ export function VerifyPasteDialog({
   }
 
   async function textInstead(): Promise<void> {
-    if (await check.textInstead()) return arriveAtTexted();
-    if (!textClosed) return;
-    setRefused('text');
-    input.current?.focus();
+    const answer = await check.textInstead();
+    if (answer === 'texted') arriveAtTexted();
+    if (answer === 'refused') input.current?.focus();
   }
 
   const note =
@@ -213,7 +207,7 @@ export function VerifyPasteDialog({
             </button>
           )}
         </div>
-        <div className="number-no-text-said" role="status">
+        <div className="code-refused" role="status">
           {refused != null && (
             <FieldError
               id={`verify-${row.id}-refused`}

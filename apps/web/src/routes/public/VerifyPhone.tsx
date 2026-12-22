@@ -9,7 +9,7 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
-import { verifyWords } from '../../accountPage.ts';
+import { noTextWords, verifyWords } from '../../accountPage.ts';
 import { api } from '../../api.ts';
 import { apiCodeSource, useCodeCheck } from '../../codeCheck.ts';
 import { selectCode } from '../../codeScreen.ts';
@@ -23,8 +23,9 @@ import { ResendLine, SignedInAs, StepLine, Tick } from '../../components/Onboard
 import { PendingPage } from '../../components/Pending.tsx';
 import { Unreachable } from '../../components/Unreachable.tsx';
 import { StillSignedIn } from '../../components/StillSignedIn.tsx';
+import { finishWithoutPhone } from '../../finishWithoutPhone.ts';
 import { refreshAccount, useSessionState } from '../../session.ts';
-import { useFocusOnceShown, useStepFocus } from '../../stepFocus.ts';
+import { useFocusOnceShown, useFocusWhenGone, useStepFocus } from '../../stepFocus.ts';
 import { FieldError } from '../../components/FieldError.tsx';
 import { PasteCode } from '../../components/PasteCode.tsx';
 import { focusWhereSent } from '../../offField.ts';
@@ -71,6 +72,10 @@ export function VerifyPhone() {
       live = false;
     };
   }, [attempt]);
+
+  useFocusWhenGone(wording.offerText || !wording.fromWhatsApp, () =>
+    document.getElementById('code'),
+  );
 
   if (account === 'none') return <Navigate to="/sign-in" replace />;
   if (account === 'unreachable')
@@ -136,7 +141,7 @@ export function VerifyPhone() {
   async function resend(inPlace: boolean): Promise<void> {
     const resent = await check.resend();
 
-    if (resent == null) return;
+    if (resent == null || resent === 'refused') return;
     if (resent === 'failed') {
       check.fail();
       setAnswered(inPlace);
@@ -153,18 +158,19 @@ export function VerifyPhone() {
     navigate('/app');
   }
 
-  // Saving the details with no number removes the phone, so the gate rests on the email again.
   async function withoutPhone(name: string): Promise<void> {
     try {
-      await api.completeProfile({ name });
-      await carryOn();
+      await finishWithoutPhone(name);
+      navigate('/app');
     } catch {
       check.fail();
     }
   }
 
   async function textInstead(): Promise<void> {
-    if (await check.textInstead()) arriveAtTexted();
+    const answer = await check.textInstead();
+    if (answer === 'texted') arriveAtTexted();
+    if (answer === 'refused') document.getElementById('code')?.focus();
   }
 
   const entering = ['entering', 'verifying', 'wrong', 'failed'].includes(status.kind);
@@ -173,6 +179,13 @@ export function VerifyPhone() {
   const fieldError =
     codeError != null ? words[codeError] : status.kind === 'wrong' ? words.wrong : null;
   const line = words.lead;
+  const refusal = (
+    <div className="code-refused" role="status">
+      {check.noText != null && (
+        <FieldError id="code-refused" quiet message={noTextWords(check.noText, dead, t)} />
+      )}
+    </div>
+  );
 
   return (
     <AuthPage
@@ -217,13 +230,24 @@ export function VerifyPhone() {
             {onboarding && <StepLine step={2} />}
             <h1>{t('verifyPhone.title')}</h1>
             {/* One live element whose text changes, so a fallback is announced without moving focus. */}
-            <p
-              aria-live={check.texted ? 'off' : 'polite'}
-              ref={textedLine}
-              tabIndex={check.texted ? -1 : undefined}
-            >
-              {line}
-            </p>
+            {!wording.undelivered && (
+              <p
+                aria-live={check.texted ? 'off' : 'polite'}
+                ref={textedLine}
+                tabIndex={check.texted ? -1 : undefined}
+              >
+                {line}
+              </p>
+            )}
+            <div role="status">
+              {wording.undelivered && (
+                <FieldError
+                  id="code-undelivered"
+                  quiet
+                  message={t('verifyPhone.undelivered', { number })}
+                />
+              )}
+            </div>
             {dead && (
               <div className="auth-notice" role={answered ? undefined : 'alert'}>
                 <p
@@ -257,13 +281,16 @@ export function VerifyPhone() {
           </div>
 
           {dead && (
-            <button
-              className="button button-primary"
-              type="button"
-              onClick={() => void resend(true)}
-            >
-              {t('verifyPhone.resend')}
-            </button>
+            <>
+              <button
+                className="button button-primary"
+                type="button"
+                onClick={() => void resend(true)}
+              >
+                {t('verifyPhone.resend')}
+              </button>
+              {refusal}
+            </>
           )}
 
           {entering && (
@@ -321,6 +348,7 @@ export function VerifyPhone() {
                     message={t('verifyPhone.textInsteadFailed')}
                   />
                 )}
+                {refusal}
               </ResendLine>
             </>
           )}
@@ -328,14 +356,22 @@ export function VerifyPhone() {
           {alternative == null ? (
             <div className="auth-asides">
               <p className="auth-aside">
-                <span>{t('verifyPhone.wrongNumber')}</span>
-                <Link className="link-button" to={onboarding ? '/phone?from=onboarding' : '/phone'}>
-                  {t('verifyPhone.changeIt')}
+                <span>
+                  {t(wording.undelivered ? 'verifyPhone.haveAnother' : 'verifyPhone.wrongNumber')}
+                </span>
+                <Link
+                  className="link-button"
+                  to={onboarding ? '/phone?from=onboarding' : '/phone'}
+                  state={{ edits: wording.undelivered }}
+                >
+                  {t(wording.undelivered ? 'verifyPhone.useAnother' : 'verifyPhone.changeIt')}
                 </Link>
               </p>
               {onboarding && (
                 <p className="auth-aside">
-                  <span>{t('verifyPhone.cantGetTexts')}</span>
+                  <span>
+                    {t(wording.undelivered ? 'verifyPhone.noOther' : 'verifyPhone.cantGetTexts')}
+                  </span>
                   <button
                     className="link-button"
                     type="button"

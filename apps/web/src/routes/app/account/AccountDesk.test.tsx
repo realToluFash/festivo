@@ -704,6 +704,163 @@ describe('codes and proofs at a desk (sc-30411)', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  describe('a number no code can reach (sc-201615)', () => {
+    const REFUSED = () => problem('phone_code_undeliverable', 422);
+    const numbers = () =>
+      screen
+        .getByRole('heading', { level: 2, name: 'Phone numbers' })
+        .closest('section') as HTMLElement;
+    const add = (country: string, number: string) => {
+      fireEvent.change(within(dialog()).getByRole('combobox'), { target: { value: country } });
+      fireEvent.change(within(dialog()).getByLabelText('Mobile number to add'), {
+        target: { value: number },
+      });
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Add' }));
+    };
+
+    it.each([
+      [ME.phoneNumbers, 'Your saved numbers have not changed.'],
+      [[], 'Use a different number.'],
+    ])('refuses it under the field, in place of the help', async (phoneNumbers, ends) => {
+      answering({
+        'GET /api/auth/me': () => json({ ...ME, phoneNumbers }),
+        'POST /api/auth/phones': REFUSED,
+      });
+      open();
+      const opener = await screen.findByRole('button', { name: 'Add a phone number' });
+      opener.focus();
+      fireEvent.click(opener);
+      add('US', '202 555 0148');
+
+      expect(
+        await within(dialog()).findByText(
+          `We can’t text codes to numbers in the United States at the moment. ${ends}`,
+        ),
+      ).toBeDefined();
+      expect(within(dialog()).queryByText(/^We text a code to prove/)).toBeNull();
+      expect(document.activeElement).toBe(within(dialog()).getByLabelText('Mobile number to add'));
+      expect(within(numbers()).queryByText(/\+1/)).toBeNull();
+
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+
+    function failedOnWhatsApp(answers: Parameters<typeof answering>[0] = {}): Sent[] {
+      const sent = answering({
+        'GET /api/auth/me': () => json({ ...ME, phoneNumbers: [...ME.phoneNumbers, NEW_PHONE] }),
+        'GET /api/auth/verify/phone/resend': () =>
+          json({
+            cooldownSeconds: 30,
+            codeState: 'live',
+            route: 'whatsapp',
+            textAvailable: false,
+            whatsAppFailed: true,
+          }),
+        ...answers,
+      });
+      open();
+
+      return sent;
+    }
+
+    it('says WhatsApp failed in the code dialog, and Cancel leaves the number Unverified', async () => {
+      failedOnWhatsApp();
+      fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
+
+      const said = await within(dialog()).findByText(
+        'WhatsApp didn’t reach you on +234 803 555 0199, and we can’t text this number.',
+      );
+      expect(said.closest('[role=status]')).not.toBeNull();
+      expect(within(dialog()).queryByRole('button', { name: 'Text it to me instead' })).toBeNull();
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+
+      const row = within(numbers()).getByRole('button', { name: /803 555 0199/ });
+      expect(within(row).getByText('Unverified')).toBeDefined();
+      fireEvent.click(row);
+      expect(within(numbers()).getByRole('button', { name: 'Remove' })).toBeDefined();
+    });
+
+    it('replaces the failed number by id, keeping it while the new one is refused', async () => {
+      let refuses = true;
+      const sent = failedOnWhatsApp({
+        'POST /api/auth/phones': () =>
+          refuses
+            ? problem('phone_code_undeliverable', 422)
+            : json({ ...NEW_PHONE, id: 'p3', number: '+14165550134', countryCode: 'CA' }, 201),
+      });
+      fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
+      fireEvent.click(
+        await within(dialog()).findByRole('button', { name: 'Use a different number' }),
+      );
+
+      const field = await within(dialog()).findByLabelText('Mobile number to add');
+      expect(field).toHaveProperty('value', '0803 555 0199');
+      expect(within(dialog()).getByRole('combobox')).toHaveProperty('value', 'NG');
+      add('US', '202 555 0148');
+      expect(
+        await within(dialog()).findByText(/Your saved numbers have not changed\.$/),
+      ).toBeDefined();
+      expect(within(numbers()).getByText('+234 803 555 0199')).toBeDefined();
+
+      refuses = false;
+      add('CA', '416 555 0134');
+      expect(await within(card()).findByText(/^Added\. It is unverified until/)).toBeDefined();
+      expect(sent.filter((one) => one.call === 'POST /api/auth/phones').at(-1)?.body).toEqual({
+        countryCode: 'CA',
+        number: '416 555 0134',
+        replaces: 'p2',
+      });
+    });
+
+    it('closes the unchanged number without asking', async () => {
+      failedOnWhatsApp();
+      fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
+      fireEvent.click(
+        await within(dialog()).findByRole('button', { name: 'Use a different number' }),
+      );
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    it('keeps the code and its field once a stale text or a new code is refused', async () => {
+      answering({
+        'GET /api/auth/me': () => json({ ...ME, phoneNumbers: [...ME.phoneNumbers, NEW_PHONE] }),
+        'GET /api/auth/verify/phone/resend': () =>
+          json({ cooldownSeconds: 0, codeState: 'live', route: 'whatsapp' }),
+        'POST /api/auth/verify/phone/text-instead': REFUSED,
+        'POST /api/auth/verify/phone/resend': REFUSED,
+      });
+      open();
+      fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
+      const field = await within(dialog()).findByLabelText('Code from WhatsApp');
+      fireEvent.change(field, { target: { value: '482' } });
+      const text = within(dialog()).getByRole('button', { name: 'Text it to me instead' });
+      text.focus();
+      fireEvent.click(text);
+
+      expect(
+        await within(dialog()).findByText(
+          'We can’t text this number. If the WhatsApp code arrives, you can still use it.',
+        ),
+      ).toBeDefined();
+      expect(within(dialog()).queryByRole('button', { name: 'Text it to me instead' })).toBeNull();
+      expect(document.activeElement).toBe(field);
+
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Send a new code' }));
+      expect(
+        await within(dialog()).findByText(
+          'We can’t text this number. If the last code arrives, you can still use it.',
+        ),
+      ).toBeDefined();
+      expect(field).toHaveProperty('value', '482');
+      expect(within(dialog()).getByRole('button', { name: 'Send a new code' })).toBeDefined();
+    });
+  });
+
   it('sends one new code for two quick presses, and keeps Send a new code when it fails', async () => {
     let answer: (response: Response) => void = () => {};
     const sent = answering({
