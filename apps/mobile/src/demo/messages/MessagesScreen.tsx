@@ -1641,6 +1641,8 @@ function PhoneConversation({
           ref={stream}
           style={onePage ? styles.wholeStream : styles.fill}
           scrollEnabled={!onePage}
+          // As the page above does upright: a drag that scrolls the page would let go here and drop the keys (sc-199878).
+          disableScrollViewPanResponder={onePage}
           contentContainerStyle={[
             styles.streamBody,
             parts.align === 'end' ? styles.toFoot : styles.toTop,

@@ -27,6 +27,12 @@ describe('a phone on its side with the keys up keeps the focused field and a who
     expect(screen).toContain('pageBesideSend: { marginRight: tokens.sizeHit + 14 }');
   });
 
+  it('keeps the keys up as a drag over the messages scrolls the page', () => {
+    expect(phone).toMatch(
+      /scrollEnabled=\{!onePage\}[\s\S]{0,200}disableScrollViewPanResponder=\{onePage\}/u,
+    );
+  });
+
   it('draws one Send at a time', () => {
     expect(composers).toMatch(/\{sendBeside == null && \(\s+<SendButton ref=\{sendRef\}/u);
   });
