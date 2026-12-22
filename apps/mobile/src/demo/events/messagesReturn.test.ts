@@ -42,6 +42,15 @@ describe('back from a Messages conversation (sc-190507)', () => {
     expect(phone).toMatch(/back=\{phonePage === false \? null : messagesBack\}/u);
   });
 
+  it('has ‹ and the bell heard in the frame’s language', () => {
+    const frame = read('EventFrame.tsx');
+
+    expect(frame).toMatch(
+      /<I18nextProvider i18n=\{frameI18n\}>\s*<NameOrBack\s+key=[^]*?place=\{behind\.name\}/u,
+    );
+    expect(frame).toMatch(/const bell = \(\s*<I18nextProvider i18n=\{frameI18n\}>\s*<Bell\s/u);
+  });
+
   it('lists the return from Events in English and French among the story’s boards', () => {
     expect(MESSAGES_RETURN_BOARDS.map(({ href }) => href)).toEqual([
       '/demo/events/evt-wed-4?from=events&area=messages',
