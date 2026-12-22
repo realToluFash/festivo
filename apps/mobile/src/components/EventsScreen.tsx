@@ -200,18 +200,16 @@ function EventsForOrganisation({
 
   const searchOff = stale != null;
   const showsSearch = load.kind === 'loaded' && !hasNoEvents(load);
-  const portraitSearch = barAwayForSearch(
-    Platform.OS,
-    kind === 'phone',
-    true,
-    Dimensions.get('screen'),
-  );
   const keyboardSearch =
-    reads && showsSearch && !searchOff && !newOpen && portraitSearch && searchKeysUp;
+    reads &&
+    showsSearch &&
+    !searchOff &&
+    !newOpen &&
+    barAwayForSearch(Platform.OS, kind === 'phone', searchKeysUp);
   const searchRest = useSearchAtTop(
     listScroll,
     keyboardSearch ? searchBox : null,
-    undefined,
+    typed,
     listHeightBeforeKeyboard,
   );
   function recordListLayout({ nativeEvent: { layout } }: LayoutChangeEvent) {
@@ -608,7 +606,7 @@ function EventsForOrganisation({
         kind={kind}
         hideListScrollIndicator={keyboardSearch}
         listScrollRef={listScroll}
-        onListLayout={portraitSearch ? recordListLayout : undefined}
+        onListLayout={Platform.OS === 'android' && kind === 'phone' ? recordListLayout : undefined}
         listContentStyle={
           searchRest == null
             ? undefined

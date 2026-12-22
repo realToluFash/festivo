@@ -9,10 +9,13 @@ const screen = readFileSync(new URL('./Screen.tsx', import.meta.url), 'utf8');
 
 describe('Events Search with the keyboard open (sc-201410)', () => {
   it('uses the same keyboard condition for the phone navigation and Search position', () => {
-    expect(events).toMatch(/const portraitSearch = barAwayForSearch\(/u);
-    expect(events).toMatch(/const keyboardSearch\s*=[^;]+portraitSearch && searchKeysUp/u);
+    expect(events).toMatch(
+      /const keyboardSearch\s*=[^;]+barAwayForSearch\(Platform\.OS, kind === 'phone', searchKeysUp\)/u,
+    );
     expect(events).toMatch(/<AppFrame\b[\s\S]*?hidePhoneTabs=\{keyboardSearch\}/u);
-    expect(events).toMatch(/useSearchAtTop\(\s*listScroll,\s*keyboardSearch \? searchBox : null/u);
+    expect(events).toMatch(
+      /useSearchAtTop\(\s*listScroll,\s*keyboardSearch \? searchBox : null,\s*typed,/u,
+    );
   });
 
   it('gives the same list the measured scroll room and scroll ref', () => {
@@ -24,13 +27,16 @@ describe('Events Search with the keyboard open (sc-201410)', () => {
     );
   });
 
-  it('gives Search the full list height before the keyboard changes the layout', () => {
+  it('gives portrait Search the full list height before the keyboard changes the layout', () => {
     expect(events).toMatch(
       /useSearchAtTop\([^)]*listHeightBeforeKeyboard[^)]*\)[\s\S]*?recordListLayout[\s\S]*?if \(Keyboard\.isVisible\(\)\) return;[\s\S]*?listHeightBeforeKeyboard\.current = \{ screenHeight, height \}/u,
     );
-    expect(events).toContain('onListLayout={portraitSearch ? recordListLayout : undefined}');
+    expect(events).toContain(
+      "onListLayout={Platform.OS === 'android' && kind === 'phone' ? recordListLayout : undefined}",
+    );
     expect(listAndPage).toMatch(/<View\s+onLayout=\{onListLayout\}[\s\S]*?<ScrollColumn/u);
     expect(keyboard).toMatch(/searchRest\([^;]+fullHeight\)/u);
+    expect(keyboard).toContain('listHeightBeforeKeyboard != null && screen.height >= screen.width');
   });
 
   it('updates the scroll room on keyboard resize without requesting another scroll', () => {
