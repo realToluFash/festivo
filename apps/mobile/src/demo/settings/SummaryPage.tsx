@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Back } from '../../components/SettingsParts.tsx';
-import { anchorsUnderBand } from '../../components/heldOffset.ts';
+import { demoAnchorsUnderBand } from '../../components/heldOffset.ts';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
 import { RefreshingTitle } from '../../components/Refreshing.tsx';
 import { PageToast, type PageToastProps } from '../../components/Summary.tsx';
@@ -78,7 +78,7 @@ export function SummaryPage({
   const landscape = shell.layout === 'landscape';
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const banded = band != null || reach?.band != null;
-  const anchored = reaching && anchorsUnderBand(Platform.OS, kindOf(shell.layout), anchorsBand);
+  const anchored = reaching && demoAnchorsUnderBand(Platform.OS, kindOf(shell.layout), anchorsBand);
   const fixedTop = phone && (anchored || banded);
   const hold = useBandHold(scroll, false, banded);
   const scrollInset = useOfflineScrollInset(anchored && banded);

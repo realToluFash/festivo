@@ -422,10 +422,16 @@ it('holds an Android Settings pane at the top and leaves room to scroll by the b
   }
 });
 
-it.each([undefined, 80])('uses native Android anchoring (%s)', async (controlsEnd) => {
+it.each([
+  ['android', undefined],
+  ['android', 80],
+  ['ios', undefined],
+  ['ios', 80],
+] as const)('uses native scroll anchoring on %s (controls end: %s)', async (os, controlsEnd) => {
   const previousOS = Platform.OS;
-  Platform.OS = 'android';
-  nativeRecovery.available = true;
+  Platform.OS = os;
+  nativeRecovery.available = os === 'android';
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const root = createRoot(document.createElement('div'));
   const capture = vi.fn<(anchor: ReturnType<typeof useOfflineRowsAnchor>) => void>();
@@ -479,10 +485,15 @@ it.each([undefined, 80])('uses native Android anchoring (%s)', async (controlsEn
     expect(anchor().onRowsLayout).toBeUndefined();
 
     await render(0);
+    expect(anchor().minHeight).toBe(os === 'ios' ? 1337 : undefined);
+    await act(() => {
+      vi.advanceTimersToNextFrame();
+    });
     expect(anchor().minHeight).toBeUndefined();
     expect(anchor().onRowsLayout).toBeUndefined();
   } finally {
     await act(() => root.unmount());
+    vi.useRealTimers();
     nativeRecovery.available = false;
     Platform.OS = previousOS;
     vi.unstubAllGlobals();
