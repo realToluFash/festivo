@@ -126,13 +126,19 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private val passing =
       object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = passBackAfterChoice()
+        override fun handleOnBackPressed() {
+          endSwipe()
+          passBackAfterChoice()
+        }
+
+        override fun handleOnBackCancelled() = endSwipe()
       }
 
   /** The first Back puts the window's keys away and leaves what it shows as it was; Escape still closes it (sc-188405). */
   private val keysAway =
       object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+          endSwipe()
           pickerKeysBackAt = NEVER
           if (keysUp()) {
             val now = SystemClock.uptimeMillis()
@@ -143,6 +149,8 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
           isEnabled = false
           dialog?.onBackPressedDispatcher?.onBackPressed()
         }
+
+        override fun handleOnBackCancelled() = endSwipe()
       }
 
   private val keysWatch =
