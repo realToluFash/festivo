@@ -66,18 +66,17 @@ describe('a phone on its side with the keys up keeps the focused field and a who
     expect(phone).toContain('sendBeside ? { onUnder, onSubjectFocus } : null');
   });
 
-  it('brings the Subject whole as the keys come up for it, after a Send refused under the Message put them down', () => {
-    const typing = { opening: true, subjectFocused: true };
-    expect(refusalToSettleAt({ ...typing, refused: 'end' })).toBeNull();
-    expect(refusalToSettleAt({ ...typing, refused: 'head' })).toBe('head');
-    expect(refusalToSettleAt({ ...typing, subjectFocused: false, refused: 'end' })).toBe('end');
+  it('opens at the field the keys come up for, after a refused Send put them down', () => {
+    expect(refusalToSettleAt({ refused: 'end', opening: true })).toBeNull();
+    expect(refusalToSettleAt({ refused: 'head', opening: true })).toBeNull();
     expect(phone).toMatch(
-      /const opening = onePage && !pageView\.current\.on;\s+pageView\.current\.on = onePage;\s+pageView\.current\.refusedAt = refusalToSettleAt\(\{\s+refused: pageView\.current\.refusedNow,\s+opening,\s+subjectFocused: subjectRef\.current\?\.isFocused\(\) === true,/u,
+      /const opening = onePage && !pageView\.current\.on;\s+pageView\.current\.on = onePage;\s+pageView\.current\.refusedAt = refusalToSettleAt\(\{\s+refused: pageView\.current\.refusedNow,\s+opening,\s+\}\);/u,
     );
   });
 
-  it('settles at the line under the Message when Send is refused with the keys up, even from the Subject', () => {
-    expect(refusalToSettleAt({ refused: 'end', opening: false, subjectFocused: true })).toBe('end');
+  it('settles at the refusal’s line when Send is refused with the keys up', () => {
+    expect(refusalToSettleAt({ refused: 'end', opening: false })).toBe('end');
+    expect(refusalToSettleAt({ refused: 'head', opening: false })).toBe('head');
   });
 
   it('hands Send over for New and for a follow-up to a sent message, a sent change and the invitation', () => {

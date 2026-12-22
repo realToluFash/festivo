@@ -1600,11 +1600,10 @@ function PhoneConversation({
     pageView.current.refusedAt = refusalToSettleAt({
       refused: pageView.current.refusedNow,
       opening,
-      subjectFocused: subjectRef.current?.isFocused() === true,
     });
     pageView.current.kept = false;
     settlePage();
-  }, [onePage, refusals, settlePage, subjectRef]);
+  }, [onePage, refusals, settlePage]);
 
   // The page keeps its offset as it stops scrolling, so a check opened with the keys up on a phone on its side showed
   // its actions with its top off screen; the product puts the page back and opens the check at its top (sc-199878).

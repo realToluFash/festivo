@@ -14,7 +14,7 @@ describe('On a phone on its side the check opens at its top as Send puts the key
   });
 
   it('keeps the page reset out of the effect that re-settles the page, so toEnd never resets it (#8012)', () => {
-    expect(screen).toMatch(/\}, \[onePage, refusals, settlePage, subjectRef\]\);/u);
+    expect(screen).toMatch(/\}, \[onePage, refusals, settlePage\]\);/u);
   });
 
   it('lets the page shrink back to the screen once the keys go, so the check scrolls to its actions (qa3 #200588)', () => {
