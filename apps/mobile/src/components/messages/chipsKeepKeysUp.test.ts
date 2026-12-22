@@ -32,7 +32,7 @@ describe('A chip tapped with the keys up on a phone (sc-126757, ux’s #131510)'
   });
 
   it('keeps To and its chips in the stream above the composer, which keeps a handled tap’s keys', () => {
-    expect(page).toContain('const toFixed = !(phone && keysUp);');
+    expect(page).toContain('const toFixed = !sendOnPage && !(phone && keysUp);');
     const start = page.lastIndexOf('<ScrollView', page.indexOf('ref={stream}'));
     const stream = page.slice(start, page.indexOf('</ScrollView>', start));
     expect(stream).toContain('keyboardShouldPersistTaps="handled"');

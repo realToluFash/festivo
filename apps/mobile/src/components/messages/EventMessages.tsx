@@ -771,6 +771,7 @@ export function EventMessages({
   const [toRefused, setToRefused] = useState<string | null>(null);
   const [toRefusals, setToRefusals] = useState(0);
   const [sendRefusals, setSendRefusals] = useState(0);
+  const composerRefusals = sendRefusals + (stopRefused?.on === showing ? stopRefused.press : 0);
   const [failed, setFailed] = useState<Readonly<Record<Unloaded, boolean>>>({
     saved: false,
     guests: false,
@@ -3596,7 +3597,8 @@ export function EventMessages({
         laterRef={laterRef}
         onChangeIt={changeIt}
         miniTo={chip(draft.written.to)}
-        refusals={sendRefusals}
+        refusals={composerRefusals}
+        sendRefusals={sendRefusals}
         to={{
           chip: chip(draft.written.to),
           refused: toRefused,
@@ -3876,7 +3878,7 @@ export function EventMessages({
         ? ({ state: 'countdown' } as const)
         : (newestFollow ?? shown);
     const footing =
-      open.kind !== 'message' || editingOpen
+      open.kind !== 'message' || editingOpen || resending != null
         ? 'none'
         : justSent != null
           ? followFoot({ state: 'countdown' }, { state: 'countdown' }, manages)
@@ -3887,8 +3889,11 @@ export function EventMessages({
     const followBusy = draft?.step.kind === 'checking';
 
     for (const field of draft?.over ?? []) followRefused[field] = limits[field];
-    // With the keys down, the bounded foot must give up room to the stream (sc-172033).
-    const footShrinks = phone && !keysUp;
+    const sendOnPage = phoneLandscape && !keysUp && followingOpen && !followToFolded;
+    const miniOnPage =
+      phoneLandscape && !keysUp && !followingOpen && (footing === 'on' || footing === 'off');
+    // In the held layout, the foot must give up room to the stream (sc-172033).
+    const footShrinks = phone && !keysUp && !sendOnPage && !miniOnPage;
     const composerFoot =
       footing === 'none' ? null : footing === 'readOnly' ? (
         <OnlySendCard />
@@ -4131,13 +4136,14 @@ export function EventMessages({
         <FootStream
           phone={phone}
           least={phone && !keysUp ? CHECK_FOOT : 0}
-          sideways={composerOnPage || checkOnPage}
+          sideways={composerOnPage || checkOnPage || sendOnPage || miniOnPage}
           nested={Platform.OS === 'android' && phoneLandscape}
-          to={scrollsWithComposer ? lockedTo : null}
+          to={scrollsWithComposer || sendOnPage ? lockedTo : null}
           revealCheck={followToFolded && !checkOnPage}
           revealCountdown={
             Platform.OS === 'android' &&
             phone &&
+            !miniOnPage &&
             !followingOpen &&
             unconfirmedFollow == null &&
             (pendingFollow?.sendsAt != null || shownFollowUps.at(-1)?.state === 'countdown')
@@ -4190,7 +4196,7 @@ export function EventMessages({
             </>
           }
           detail={
-            followCheck != null || scrollsWithComposer
+            followCheck != null || scrollsWithComposer || sendOnPage
               ? null
               : (lockedTo ??
                 (line == null ? null : (
@@ -4322,8 +4328,13 @@ export function EventMessages({
       page = (
         <KeysClear style={styles.fill}>
           <FollowUpScroll
+            conversationId={openId}
             landscape={open.kind === 'message' && phoneLandscape}
             sideways={composerOnPage}
+            sendOnPage={sendOnPage}
+            miniOnPage={miniOnPage}
+            refusals={composerRefusals}
+            subjectRefused={followRefused.subject != null}
             checking={followToFolded}
             going={followCheck?.step.kind === 'check' ? followCheck.step.going : undefined}
             subjectRef={subjectRef}
@@ -4680,8 +4691,13 @@ function FollowUpCheckPosition({ children }: { children: ReactNode }) {
 }
 
 function FollowUpScroll({
+  conversationId,
   landscape,
   sideways,
+  sendOnPage,
+  miniOnPage,
+  refusals,
+  subjectRefused,
   checking,
   going,
   subjectRef,
@@ -4692,8 +4708,13 @@ function FollowUpScroll({
   footStyle,
   children,
 }: {
+  conversationId: string | null;
   landscape: boolean;
   sideways: boolean;
+  sendOnPage: boolean;
+  miniOnPage: boolean;
+  refusals: number;
+  subjectRefused: boolean;
   checking: boolean;
   going: Going | undefined;
   subjectRef: RefObject<TextInputInstance | null>;
@@ -4707,6 +4728,8 @@ function FollowUpScroll({
   const page = useRef<ScrollViewInstance>(null);
   const checkOnPage = landscape && checking;
   const sendBeside = send != null;
+  const composerOnPage = sideways || sendOnPage;
+  const onePage = composerOnPage || checkOnPage || miniOnPage;
   const hold = useRef<Hold>(HOLD_STARTS);
   const view = useRef({
     content: 0,
@@ -4723,7 +4746,7 @@ function FollowUpScroll({
     pending.current = null;
   }, []);
   const settle = useCallback(() => {
-    if ((!sideways && !checkOnPage) || hold.current.dragged || pending.current != null) return;
+    if (!onePage || hold.current.dragged || pending.current != null) return;
     pending.current = afterMount(() => {
       pending.current = null;
       const { content, height, footAt, footHeight, composerHeight, checkAt, underMessage } =
@@ -4734,7 +4757,9 @@ function FollowUpScroll({
         heldAtTop: checkOnPage,
         hold: hold.current,
         measured,
-        sideways: sideways ? { footFirst: subjectRef.current?.isFocused() === true } : undefined,
+        sideways: composerOnPage
+          ? { footFirst: sendOnPage ? subjectRefused : subjectRef.current?.isFocused() === true }
+          : undefined,
       });
       if (to === 'end' && checkOnPage)
         page.current?.scrollTo({ y: Math.max(0, footAt - height), animated: false });
@@ -4747,7 +4772,8 @@ function FollowUpScroll({
       else if (to === 'footTop')
         page.current?.scrollTo({
           y: scrollTopAt({
-            top: sendBeside ? subjectTopAt(footAt, footHeight, composerHeight) : footAt,
+            top:
+              sendBeside || sendOnPage ? subjectTopAt(footAt, footHeight, composerHeight) : footAt,
             content,
             height,
           }),
@@ -4759,13 +4785,15 @@ function FollowUpScroll({
           animated: false,
         });
     });
-  }, [checkOnPage, sendBeside, sideways, subjectRef]);
+  }, [checkOnPage, composerOnPage, onePage, sendBeside, sendOnPage, subjectRef, subjectRefused]);
 
   const landscapeComposer = useMemo(
     () =>
-      sendBeside
+      sendBeside || sendOnPage
         ? {
+            beside: sendBeside,
             onFieldFocus: () => {
+              if (!sendBeside) return;
               hold.current = HOLD_STARTS;
               settle();
             },
@@ -4776,7 +4804,7 @@ function FollowUpScroll({
             },
           }
         : null,
-    [sendBeside, settle],
+    [sendBeside, sendOnPage, settle],
   );
 
   const onCheckLayout = useCallback(
@@ -4790,13 +4818,23 @@ function FollowUpScroll({
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
     if (!checkOnPage) view.current.checkAt = null;
-    if (!sideways && !checkOnPage) page.current?.scrollTo({ y: 0, animated: false });
-    return cancelSettle;
-  }, [cancelSettle, checkOnPage, sideways]);
+    if (!onePage) page.current?.scrollTo({ y: 0, animated: false });
+  }, [checkOnPage, conversationId, miniOnPage, onePage, sideways, sendOnPage]);
+
+  useLayoutEffect(() => cancelSettle, [cancelSettle, settle]);
+
+  const refusalsSeen = useRef(refusals);
+  useLayoutEffect(() => {
+    if (refusalsSeen.current === refusals) return;
+    refusalsSeen.current = refusals;
+    if (!sendOnPage) return;
+    hold.current = HOLD_STARTS;
+    settle();
+  }, [refusals, sendOnPage, settle]);
 
   useLayoutEffect(() => {
     if (!checkOnPage) settle();
-  }, [checkOnPage, settle, written]);
+  }, [checkOnPage, conversationId, miniOnPage, settle, written]);
   useLayoutEffect(() => {
     if (!checkOnPage || going == null) return;
     const failed = going.notSent != null;
@@ -4823,10 +4861,10 @@ function FollowUpScroll({
       <ScrollView
         ref={page}
         style={[styles.fill, sendBeside && pageBesideSend]}
-        contentContainerStyle={sideways || checkOnPage ? styles.wholePage : styles.pageHeld}
-        scrollEnabled={sideways || checkOnPage || Platform.OS === 'android'}
-        scrollsChildToFocus={landscape && !sideways && !checking}
-        disableScrollViewPanResponder={!sideways && !checkOnPage}
+        contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}
+        scrollEnabled={onePage || Platform.OS === 'android'}
+        scrollsChildToFocus={landscape && !onePage && !checking}
+        disableScrollViewPanResponder={!onePage}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
           hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
@@ -5024,6 +5062,7 @@ function NewPage({
   limits,
   miniTo,
   refusals,
+  sendRefusals,
   headRef,
   checkRef,
   confirmRef,
@@ -5067,6 +5106,7 @@ function NewPage({
   miniTo: string;
   /** How many times the composer has refused Send, so the same refusal twice still shows its line. */
   refusals: number;
+  sendRefusals: number;
   headRef: RefObject<TextHandle | null>;
   checkRef: RefObject<TextHandle | null>;
   confirmRef: RefObject<ViewInstance | null>;
@@ -5116,7 +5156,8 @@ function NewPage({
   const inFront = useContext(ReadsAloud);
   const composeGuard = useOfflineBandGuard(offline != null, { enabled: inFront && phone });
   const frame = useWindowFrame();
-  const androidPhoneOnItsSide = Platform.OS === 'android' && phoneOnItsSide({ phone, ...frame });
+  const phoneLandscape = phoneOnItsSide({ phone, ...frame });
+  const androidPhoneOnItsSide = Platform.OS === 'android' && phoneLandscape;
   const hasPageScroller = phone && (Platform.OS !== 'android' || androidPhoneOnItsSide);
   // Keep the composer mounted as the keys come and go on a phone on its side (sc-31556).
   const sideways = hasPageScroller && onItsSideTyping({ phone, ...frame, keysUp });
@@ -5146,31 +5187,38 @@ function NewPage({
 
   // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
   // while the title stays put (sc-31370, sc-32077).
-  const toFixed = !(phone && keysUp);
   const checking = step.kind === 'check';
+  const sendOnPage = phoneLandscape && !keysUp && !checking && preview == null;
+  const onePage = sideways || sendOnPage;
+  const toFixed = !sendOnPage && !(phone && keysUp);
   const sendBeside = sideways && !checking && preview == null;
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
   const toFolded = phone && checking;
   const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
+  const nobodyMatches = written.to.kind !== 'chosen' && countOf(written.to, counts) === 0;
+  const toBlocked = to.refused != null || nobodyMatches;
+  const subjectRefused = refused.subject != null;
   const refusedField = refused.message != null ? 'end' : null;
   const refusedAt: RefusedAt | null =
-    draft.line != null || refused.subject != null ? 'head' : refusedField;
+    subjectRefused || (draft.line != null && !sendOnPage) ? 'head' : refusedField;
   const refusedNow = useRef(refusedAt);
   const settleNow = useCallback(() => {
-    const { content, height } = sideways ? pageView.current : view.current;
+    const { content, height } = onePage ? pageView.current : view.current;
     const { streamAt, footAt, footHeight, composerHeight, toAt, lineFoot, underMessage } =
       pageView.current;
     const checkAt =
-      view.current.checkAt == null ? null : view.current.checkAt + (sideways ? streamAt : 0);
-    const scroller = sideways ? page : stream;
-    const still = sideways ? stream : page;
+      view.current.checkAt == null ? null : view.current.checkAt + (onePage ? streamAt : 0);
+    const scroller = onePage ? page : stream;
+    const still = onePage ? stream : page;
     const to = settleTo({
       heldAtTop: checking,
       hold: hold.current,
       measured: checkAt != null && height > 0,
-      sideways: sideways ? { footFirst: subjectRef.current?.isFocused() === true } : undefined,
+      sideways: onePage
+        ? { footFirst: sideways && subjectRef.current?.isFocused() === true }
+        : undefined,
     });
     still.current?.scrollTo({ y: 0, animated: false });
     // A failed press's line is the check's last, over a composer that scrolls too.
@@ -5191,7 +5239,7 @@ function NewPage({
       scroller.current?.scrollTo({
         y: scrollTopAt({
           top:
-            sendBeside && hold.current.refusedAt == null
+            (sendBeside && hold.current.refusedAt == null) || sendOnPage
               ? subjectTopAt(footAt, footHeight, composerHeight)
               : footAt,
           content,
@@ -5204,11 +5252,11 @@ function NewPage({
         y: scrollTopAt({ top: checkAt, content, height }),
         animated: false,
       });
-  }, [checking, sideways, sendBeside, reduced, subjectRef]);
+  }, [checking, onePage, sideways, sendBeside, sendOnPage, reduced, subjectRef]);
 
   const pendingSettle = useRef<(() => void) | null>(null);
   const settle = useCallback(() => {
-    if (!sideways || Platform.OS !== 'android') {
+    if (!onePage || Platform.OS !== 'android') {
       settleNow();
     } else if (pendingSettle.current == null) {
       pendingSettle.current = afterMount(() => {
@@ -5216,7 +5264,7 @@ function NewPage({
         settleNow();
       });
     }
-  }, [settleNow, sideways]);
+  }, [settleNow, onePage]);
 
   useLayoutEffect(
     () => () => {
@@ -5237,20 +5285,30 @@ function NewPage({
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'written' });
-    if (sideways && Platform.OS === 'android') settle();
-  }, [settle, sideways, written]);
+    if (sendOnPage || (sideways && Platform.OS === 'android')) settle();
+  }, [settle, sendOnPage, sideways, written]);
 
   useLayoutEffect(() => {
     refusedNow.current = refusedAt;
   }, [refusedAt]);
 
   useLayoutEffect(() => {
+    if (sendOnPage && hold.current.refusedAt === 'to') {
+      settle();
+      return;
+    }
     hold.current = holdAfter(hold.current, {
       kind: 'settleAfresh',
       refusedAt: sideways ? null : refusedNow.current,
     });
-    if (sideways) settle();
-  }, [settle, sideways]);
+    if (onePage) settle();
+  }, [settle, onePage, sendOnPage, sideways]);
+
+  useLayoutEffect(() => {
+    if (!sendOnPage || toBlocked || hold.current.refusedAt !== 'to') return;
+    hold.current = holdAfter(hold.current, { kind: 'settleAfresh', refusedAt: refusedNow.current });
+    settle();
+  }, [sendOnPage, settle, toBlocked]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, {
@@ -5271,16 +5329,20 @@ function NewPage({
   useLayoutEffect(() => {
     if (sendRefusalsSeen.current === refusals) return;
     sendRefusalsSeen.current = refusals;
-    if (refusedNow.current == null) return;
-    hold.current = holdAfter(hold.current, { kind: 'refused', at: refusedNow.current });
+    if (refusedNow.current != null)
+      hold.current = holdAfter(hold.current, { kind: 'refused', at: refusedNow.current });
+    else if (sendOnPage) hold.current = HOLD_STARTS;
+    else return;
     settle();
-  }, [refusals, settle]);
+  }, [refusals, sendOnPage, settle]);
 
   const landscapeComposer = useMemo(
     () =>
-      sendBeside
+      sendBeside || sendOnPage
         ? {
+            beside: sendBeside,
             onFieldFocus: () => {
+              if (!sendBeside) return;
               hold.current = holdAfter(hold.current, { kind: 'settleAfresh', refusedAt: null });
               settle();
             },
@@ -5291,7 +5353,7 @@ function NewPage({
             },
           }
         : null,
-    [sendBeside, settle],
+    [sendBeside, sendOnPage, settle],
   );
   const send = () => {
     hold.current = holdAfter(hold.current, { kind: 'sendPressed' });
@@ -5307,7 +5369,7 @@ function NewPage({
     >
       <ToHead
         chip={to.chip}
-        nobody={written.to.kind !== 'chosen' && countOf(written.to, counts) === 0}
+        nobody={nobodyMatches}
         refused={to.refused}
         picking={picks}
         chipRef={chipRef}
@@ -5428,11 +5490,11 @@ function NewPage({
       )}
       <ScrollView
         ref={stream}
-        style={sideways ? styles.wholeStream : styles.fill}
-        scrollEnabled={!sideways}
-        scrollsChildToFocus={!sideways}
-        nestedScrollEnabled={androidPhoneOnItsSide && !sideways}
-        disableScrollViewPanResponder={sideways}
+        style={onePage ? styles.wholeStream : styles.fill}
+        scrollEnabled={!onePage}
+        scrollsChildToFocus={!onePage}
+        nestedScrollEnabled={androidPhoneOnItsSide && !onePage}
+        disableScrollViewPanResponder={onePage}
         contentContainerStyle={[
           styles.stream,
           sendBeside && styles.phonePad,
@@ -5507,7 +5569,7 @@ function NewPage({
             <NewComposer
               written={written}
               refused={refused}
-              refusalAttempt={refusals}
+              refusalAttempt={sendRefusals}
               tight={phone && keysUp}
               messageKeysUp={phone && keysUp}
               busy={step.kind === 'checking'}
@@ -5538,13 +5600,13 @@ function NewPage({
         <ScrollView
           ref={page}
           style={[styles.fill, sendBeside && pageBesideSend]}
-          contentContainerStyle={sideways ? styles.wholePage : styles.pageHeld}
+          contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}
           // A disabled Android scroll view swallows hover events, even when its content fits (sc-199322).
-          scrollEnabled={sideways || androidPhoneOnItsSide}
-          scrollsChildToFocus={!sideways}
+          scrollEnabled={onePage || androidPhoneOnItsSide}
+          scrollsChildToFocus={!onePage}
           // Upright, a drag on the conversation inside would make this page, which never scrolls, the responder, and
           // React Native blurs the composer when a responder lets go without having scrolled itself (sc-137714).
-          disableScrollViewPanResponder={!sideways}
+          disableScrollViewPanResponder={!onePage}
           keyboardShouldPersistTaps="handled"
           onScrollBeginDrag={() => {
             hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
