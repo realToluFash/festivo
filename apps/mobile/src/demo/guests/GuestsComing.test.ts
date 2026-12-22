@@ -71,4 +71,15 @@ describe('Guests’ title row while the list loads (sc-200735)', () => {
     expect(parts).toMatch(/under && layout === 'landscape' && styles\.atEnd/u);
     expect(parts).toMatch(/atEnd: \{ marginLeft: 'auto' \}/u);
   });
+
+  it('is what the screen draws, and listArriving brings the list by itself', () => {
+    const screen = readFileSync(join('src', 'demo', 'guests', 'GuestsScreen.tsx'), 'utf8');
+
+    expect(screen).toMatch(/held=\{titleActions\.held\}/u);
+    expect(screen).toMatch(/plus=\{titleActions\.plus\}/u);
+    expect(screen).toMatch(/exportShown = titleActions\.exports && /u);
+    expect(screen).toMatch(
+      /state !== 'listArriving'\) return undefined;\s+const arrives = setTimeout\(\(\) => setPhase\('ok'\), LIST_ARRIVES_MS\);/u,
+    );
+  });
 });
