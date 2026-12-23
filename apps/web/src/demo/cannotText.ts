@@ -76,7 +76,6 @@ export function unavailable(country: string): string {
   return ctw.filled(CTW.unavailable, { country: countryWords(country) });
 }
 
-/** The demo's own word that a country closes before Send is answered. */
 export function shutsNote(closed: Closed, closes: Closed): string {
   const shutting = closes.filter((country) => !closed.includes(country)).map(countryWords);
 
@@ -309,7 +308,6 @@ export interface CannotTextSeed {
   hour?: Hour;
   /** Already sent: Who it reached opens on it, with these countries refused by Twilio. */
   sent?: { refused: Closed; since?: Since };
-  /** The guest whose Try SMS instead is open. */
   trying?: string;
 }
 
