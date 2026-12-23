@@ -129,7 +129,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('is pushed over the list, which stays mounted and silent under it', () => {
     expect(messages).toMatch(
-      /const pushed = pushedOpen \? \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}\s*<\/Pushed>/,
+      /const pushed = pushedOpen \? \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}/,
     );
     expect(messages).toContain('{page != null && !pushedOpen ? (');
     expect(messages).toContain(

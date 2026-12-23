@@ -452,14 +452,21 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
 
   it('skips the heading timer for an opening from New', () => {
     expect(page).toMatch(
-      /const arrived = arrivalFocusKey\(\s*guestPhone \? '' : backKey,\s*focusPaneHeading \? conversation != null : detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*focusPaneHeading,\s*\);\s*useEffect\(\(\) => \{\s*if \(arrived === ''\) return undefined;/,
+      /const arrived = arrivalFocusKey\(\s*guestPhone \? '' : backKey,\s*focusConversationHeading \? conversation != null : detail\?\.id === openId,\s*open\?\.kind === 'message' && open\.openedOnCancel === true,\s*focusConversationHeading,\s*\);/,
     );
+    expect(page).toContain("if (arrived === '' || focusPushedHeading) return undefined;");
+    expect(page).toContain("{focusPushedHeading && arrived !== '' && (");
   });
 
-  it('uses native TalkBack focus on the selected pane heading and guards its hover fallback', () => {
-    expect(page).toMatch(
-      /if \(focusPaneHeading && heading != null\) \{\s*void focusScreenReaderWithFallback\(heading, \(\) => \(cancelled \? null : headRef\.current\)\);/,
+  it('uses native TalkBack focus on the opened heading on Android and guards its hover fallback', () => {
+    expect(page).toContain(
+      "const focusConversationHeading = Platform.OS === 'android' && open?.kind === 'message';",
     );
-    expect(page).toMatch(/key=\{focusPaneHeading \? openId : undefined\}\s*ref=\{headRef\}/);
+    expect(page).toMatch(
+      /if \(focusConversationHeading\) \{\s*void focusScreenReaderWithFallback\(heading, \(\) => \(cancelled\(\) \? null : headRef\.current\)\);/,
+    );
+    expect(page).toMatch(
+      /key=\{focusConversationHeading \? openId : undefined\}\s*ref=\{headRef\}/,
+    );
   });
 });
