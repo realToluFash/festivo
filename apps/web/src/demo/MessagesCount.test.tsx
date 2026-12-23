@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { t } from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -49,6 +50,12 @@ function pick(name: string): void {
   fireEvent.click(screen.getByRole('button', { name: 'Close To' }));
 }
 
+function pickSaved(name: string): void {
+  fireEvent.click(chip());
+  fireEvent.click(screen.getByRole('radio', { name }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close To' }));
+}
+
 const retry = (): HTMLElement | null => screen.queryByRole('button', { name: 'Try again' });
 const subject = (): HTMLInputElement =>
   screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement;
@@ -59,8 +66,8 @@ function noFailure(): void {
   expect(retry()).toBeNull();
 }
 
-function lost(): void {
-  expect(chip().textContent).toBe('Hasn’t replied');
+function lost(name = 'Hasn’t replied'): void {
+  expect(chip().textContent).toBe(name);
   expect(screen.getByRole('alert').textContent).toContain(FAILED);
   expect(retry()).not.toBeNull();
   expect(screen.queryByText(NOBODY)).toBeNull();
@@ -88,9 +95,9 @@ function send(): void {
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 }
 
-function waiting(): void {
+function waiting(name = 'Hasn’t replied'): void {
   noFailure();
-  expect(chip().textContent).toBe('Hasn’t replied');
+  expect(chip().textContent).toBe(name);
   expect(screen.queryByText(NOBODY)).toBeNull();
   expect(off()).toBe('true');
   expect(preview().getAttribute('aria-describedby')).toBeNull();
@@ -240,6 +247,57 @@ describe('New message while its guests are counted (sc-203614)', () => {
     counted25();
   });
 
+  it('clears the line for a saved audience with the same conditions too', SLOW, async () => {
+    await messages('state=countFailedAgain');
+    await ms(COUNTING_MS);
+    lost();
+    pickSaved('No reply yet');
+    waiting('No reply yet');
+    await ms(COUNTING_MS);
+    lost('No reply yet');
+    pick('Hasn’t replied');
+    waiting();
+    await ms(COUNTING_MS);
+    counted25();
+    pickSaved('No reply yet');
+    expect(chip().textContent).toBe('No reply yet · 25 guests');
+    expect(off()).toBe('false');
+    noFailure();
+  });
+
+  it('gives a saved audience its own ten seconds when it is picked mid-count', SLOW, async () => {
+    await messages('state=countTimedOut');
+    await ms(COUNT_TIMES_OUT_MS - 1000);
+    waiting();
+    pickSaved('No reply yet');
+    await ms(2000);
+    waiting('No reply yet');
+    await ms(COUNT_TIMES_OUT_MS);
+    lost('No reply yet');
+  });
+
+  it(
+    'counts again when the audience is saved under a name while the line shows',
+    SLOW,
+    async () => {
+      await messages('state=countFailed');
+      await ms(COUNTING_MS);
+      lost();
+      fireEvent.click(chip());
+      fireEvent.click(screen.getByRole('button', { name: 'Save this audience' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Name this audience' }), {
+        target: { value: 'Still to reply' },
+      });
+      lost();
+      fireEvent.click(screen.getByRole('button', { name: 'Save audience' }));
+      waiting('Still to reply');
+      await ms(COUNTING_MS);
+      expect(chip().textContent).toBe('Still to reply · 25 guests');
+      expect(off()).toBe('false');
+      noFailure();
+    },
+  );
+
   it('keeps Coming when the earlier count times out after it', SLOW, async () => {
     await messages('state=countTimedOut');
     waiting();
@@ -261,6 +319,17 @@ describe('New message while its guests are counted (sc-203614)', () => {
     await ms(COUNTING_MS);
     expect(screen.getByRole('alert').textContent).toContain(line);
     expect(screen.getByRole('button', { name: action })).toBeDefined();
+  });
+
+  it.each([['es'], ['fr'], ['pt']])('marks the nobody sentence as %s', SLOW, async (locale) => {
+    await messages(`state=countNobody&locale=${locale}`);
+    const why = document.getElementById(
+      document.querySelector('[data-focus="preview"]')?.getAttribute('aria-describedby') ?? '',
+    );
+
+    expect(why?.querySelector(`[lang="${locale}"]`)?.textContent).toBe(
+      t('eventMessages.nobodyToPreview', { lng: locale }),
+    );
   });
 
   it('lets Send through to the check while the count is held', SLOW, async () => {

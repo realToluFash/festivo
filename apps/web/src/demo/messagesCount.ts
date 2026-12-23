@@ -100,6 +100,7 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
   const groups = event.book.groups;
   const key = countKeyOf(to);
   const pick = to?.kind === 'who' ? (to.pick ?? 'who') : 'who';
+  const asking = key == null ? null : `${pick} ${key}`;
   const live = to == null ? null : countOf(to, groups, world);
   const lost = useRef(0);
   const [asks, setAsks] = useState(0);
@@ -109,10 +110,10 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
       ? null
       : { key, pick, count: live },
   );
-  const [askedFor, setAskedFor] = useState(key);
+  const [askedFor, setAskedFor] = useState(asking);
 
-  if (askedFor !== key) {
-    setAskedFor(key);
+  if (askedFor !== asking) {
+    setAskedFor(asking);
     if (got?.count == null) setGot(null);
   }
 
@@ -136,7 +137,7 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
     );
 
     return () => window.clearTimeout(timer);
-  }, [key, held, plan, asks]);
+  }, [key, pick, held, plan, asks]);
 
   const answered = key != null && got?.key === key;
   const counting = key != null && !answered;

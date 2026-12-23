@@ -440,13 +440,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
               ) : null
             }
             previewOff={
-              listFailed
-                ? null
-                : draft.nobodyLeft?.to === draft.to
-                  ? filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
-                  : !counted.unknown && (counted.count ?? 0) === 0
-                    ? words.nobodyToPreview
-                    : null
+              listFailed ? null : draft.nobodyLeft?.to === draft.to ? (
+                filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
+              ) : !counted.unknown && (counted.count ?? 0) === 0 ? (
+                <span lang={words.lang}>{words.nobodyToPreview}</span>
+              ) : null
             }
             previewWaits={counted.unknown}
             onDraft={(next) => {
@@ -658,7 +656,7 @@ export function Composer({
   onPreview: () => void;
   onDraft: (draft: Partial<Draft>) => void;
   editing?: { onChangeWhen: () => void };
-  previewOff?: string | null;
+  previewOff?: ReactNode;
   /** Off while whether To reaches anybody is not known (sc-203614). */
   previewWaits?: boolean;
   listFailed?: ReactNode;
