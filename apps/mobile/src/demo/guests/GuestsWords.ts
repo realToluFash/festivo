@@ -414,7 +414,6 @@ export const say = {
     `Replies closed on ${date}. Record a reply opens again if you let them change their reply.`,
   reopened: (who: string, date: string) =>
     `Reply reopened by ${who}, ${date}. They can answer until the event starts.`,
-  linkReplaced: (date: string) => `Link replaced ${date}`,
   replaceTitle: (name: string) => `Replace ${name}’s link?`,
   flaggedLine: (name: string) =>
     `Someone who opened ${name}’s link told us it was not meant for them. The reply is unchanged. Replace the link so the old one stops working, then send ${name} the new one.`,

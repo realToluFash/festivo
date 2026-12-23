@@ -294,8 +294,6 @@ export function EventGuests({
   const [copyFailed, setCopyFailed] = useState(false);
   const [notReplaced, setNotReplaced] = useState<ReplacedFrom | null>(null);
   const replaceFrom = useRef<ReplacedFrom>('replace');
-  const [replacedOn, setReplacedOn] = useState<Readonly<Record<string, string>>>({});
-  const [replacedSent, setReplacedSent] = useState<Readonly<Record<string, boolean>>>({});
   const [asking, setAsking] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -617,18 +615,30 @@ export function EventGuests({
     setReplacing(true);
     api.replaceGuestLink(eventId, guestId).then(
       async () => {
+        const at = new Date().toISOString();
         await sendingSaid();
         // The notice's Replace link… goes with the notice, so focus lands on Invitation's.
         replaceOpener.current = replaceButton.current;
         setReplacing(false);
         setAsking(false);
         setFlagged((was) => new Set([...was].filter((id) => id !== guestId)));
-        setReplacedOn((was) => ({ ...was, [guestId]: new Date().toISOString() }));
-        setReplacedSent((was) => ({ ...was, [guestId]: false }));
+        const refreshReplacement = () => {
+          if (openNow.current === guestId) readGuest(guestId, true);
+        };
+        if (openNow.current === guestId)
+          setPane((was) =>
+            was.kind === 'guest' && was.guest.id === guestId
+              ? {
+                  kind: 'guest',
+                  guest: { ...was.guest, linkReplacement: { at, notice: 'unsent' } },
+                }
+              : was,
+          );
+        refreshReplacement();
         void offerLink(
           guestId,
           replaceButton,
-          () => setReplacedSent((was) => ({ ...was, [guestId]: true })),
+          refreshReplacement,
           () => openNow.current === guestId,
         );
       },
@@ -875,9 +885,6 @@ export function EventGuests({
           notReplaced: notReplaced === 'notice',
           onReplaceFromNotice: () => askReplace(noticeReplace.current, 'notice'),
           rows: {
-            replacedOn:
-              replacedOn[open] == null ? null : replyDate(replacedOn[open], timeZone, locale),
-            replacedSent: replacedSent[open] === true,
             copyFailed,
             notReplaced: notReplaced === 'replace',
             onCopy: () => {
