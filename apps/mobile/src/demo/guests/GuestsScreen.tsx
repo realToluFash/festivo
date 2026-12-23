@@ -47,6 +47,13 @@ import { EditGuest, MarkInvited, RecordReply } from './GuestEdit.tsx';
 import { conversationRowOn } from './GuestConversation.ts';
 import { GuestPage } from './GuestPage.tsx';
 import { remindOffered } from './SendReminder.ts';
+import {
+  type Replacements,
+  reopened,
+  replacedNow,
+  replacementShown,
+  sendPressed,
+} from './LinkReplaced.ts';
 import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
 import {
   LIST_ARRIVES_MS,
@@ -269,8 +276,15 @@ export function GuestsScreen({
             : null,
   );
   const [replies, setReplies] = useState(start.replies);
-  const [replaced, setReplaced] = useState(start.replaced);
-  const replacedSent = start.replacedSent || tell?.sent === true;
+  const [replaced, setReplaced] = useState<Replacements>(() =>
+    start.open == null || start.replaced == null ? {} : { [start.open]: start.replaced },
+  );
+  const telling = useRef<string | null>(null);
+  const linkSent = tell?.sent === true;
+  useEffect(() => {
+    const key = telling.current;
+    if (linkSent && key != null) setReplaced((all) => sendPressed(all, key));
+  }, [linkSent]);
   const [notReplaced, setNotReplaced] = useState(start.notReplaced);
   const [flagged, setFlagged] = useState(start.flagged);
   const [copyFailed, setCopyFailed] = useState(start.copyFailed);
@@ -342,7 +356,7 @@ export function GuestsScreen({
     setCopyFailed(false);
     setUnmarked(null);
     setReplies(null);
-    setReplaced(false);
+    setReplaced((all) => reopened(all, key));
     setGuestPhase('ok');
     setExporting(false);
     setOpen(key);
@@ -638,8 +652,7 @@ export function GuestsScreen({
         layout={layout}
         locale={locale}
         replies={replies}
-        replaced={replaced}
-        replacedSent={replacedSent}
+        replaced={replacementShown(replaced[guest?.key ?? ''], owner)}
         notReplaced={notReplaced}
         flagged={guest != null && flagged.includes(guest.key)}
         copyFailed={copyFailed ? notCopiedLine(state) : null}
@@ -835,7 +848,8 @@ export function GuestsScreen({
               close();
               tell?.onReplaced(guest.name, refs.current.replace ?? null);
               setNotReplaced(null);
-              setReplaced(true);
+              telling.current = guest.key;
+              setReplaced((all) => replacedNow(all, guest.key, TODAY));
               setFlagged((keys) => keys.filter((key) => key !== guest.key));
             }}
             width={340}

@@ -31,10 +31,11 @@ import {
   ORGANISATION_LANGUAGE,
   READER,
   type SampleGuest,
-  TODAY,
   languageName,
 } from './GuestsSample.ts';
-import { guestPageShows, replacedLine } from './GuestsModel.ts';
+import { guestPageShows, recordOffered } from './GuestsModel.ts';
+import { NOTICE_LINE, NOTICE_MARK, type Replacement } from './LinkReplaced.ts';
+import { DeliveryMark } from '../../components/MessageMarks.tsx';
 import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
@@ -81,6 +82,7 @@ function cardOf(
   invites: boolean,
   replyBy: string | null,
   draft: boolean,
+  records: boolean,
 ): { line: string | null; step: { label: string; onPress: () => void } | null } {
   const owner = role === 'owner';
   if (replies === 'closed' && replyBy != null)
@@ -93,12 +95,12 @@ function cardOf(
   if (replies === 'reopened')
     return {
       line: say.reopened(READER, dayWords(REOPENED_ON, locale)),
-      step: owner ? { label: W.recordReply, onPress: actions.onRecord } : null,
+      step: records ? { label: W.recordReply, onPress: actions.onRecord } : null,
     };
   if (g.kind === 'noreply')
     return {
       line: invitedWords(g, locale),
-      step: owner ? { label: W.recordReply, onPress: actions.onRecord } : null,
+      step: records ? { label: W.recordReply, onPress: actions.onRecord } : null,
     };
   if (g.kind === 'notyet')
     return {
@@ -118,7 +120,6 @@ export function GuestPage({
   locale,
   replies,
   replaced,
-  replacedSent = false,
   notReplaced,
   flagged,
   copyFailed,
@@ -139,9 +140,8 @@ export function GuestPage({
   layout: Layout;
   locale: string;
   replies: 'closed' | 'reopened' | null;
-  replaced: boolean;
-  /** sc-4330: Send was pressed on Tell {name}? after the replace. */
-  replacedSent?: boolean;
+  /** sc-203099: their latest replacement, already kept from a member who can't manage guests. */
+  replaced: Replacement | null;
   /** sc-55558: the button the failed replace started from; its line goes under that button. */
   notReplaced: 'replace' | 'notice' | null;
   /** sc-55558: someone told us this guest's link reached the wrong person. */
@@ -171,7 +171,8 @@ export function GuestPage({
   const receipt = receiptShown(g, owner);
   const invites = eventAllows(event.phase, 'invite');
   const draft = event.phase === 'draft';
-  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, draft);
+  const records = recordOffered(event.phase, owner);
+  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, draft, records);
   const notInviting =
     event.phase === 'paused' ? W.pausedLine : event.phase === 'finished' ? W.finishedLine : null;
   const invitation = invitationWords(g, locale);
@@ -252,7 +253,7 @@ export function GuestPage({
           {receipt.due != null && (
             <DemoOnly title={receiptWaitingLine(receipt.due)}>{null}</DemoOnly>
           )}
-          {owner && (
+          {records && (
             <TextAction
               ref={refFor('record')}
               label={W.recordReply}
@@ -410,18 +411,12 @@ export function GuestPage({
                     },
                   ]
                 : []),
-              ...(replaced
+              ...(replaced != null
                 ? [
                     {
                       key: 'replaced',
                       inset: 40,
-                      row: (
-                        <Row
-                          title={say.linkReplaced(dayWords(TODAY, locale))}
-                          line={replacedLine(replacedSent)}
-                          lead={<LineIcon name="refresh" />}
-                        />
-                      ),
+                      row: <ReplacedRow one={replaced} locale={locale} />,
                     },
                   ]
                 : []),
@@ -580,6 +575,35 @@ function WrongPerson({
         />
       </View>
     </View>
+  );
+}
+
+/** sc-203099: the day of the latest replacement, and what Soirely's message about it did. */
+function ReplacedRow({ one, locale }: { one: Replacement; locale: string }) {
+  const title = say.linkReplaced(dayWords(one.day, locale));
+  const line = NOTICE_LINE[one.notice];
+  const mark = NOTICE_MARK[one.notice];
+
+  return (
+    <Row
+      title={title}
+      lead={<LineIcon name="refresh" />}
+      below={
+        <View style={styles.notice}>
+          {mark != null && (
+            <View style={styles.noticeMark}>
+              <DeliveryMark mark={mark} />
+            </View>
+          )}
+          <Text size={14} weight="medium" style={[styles.secondary, styles.noticeLine]}>
+            {line}
+          </Text>
+        </View>
+      }
+      accessibilityLabel={`${title}, ${line}`}
+      accessibilityRole="text"
+      testID="guest.replaced"
+    />
   );
 }
 
@@ -758,6 +782,9 @@ function NotFound({ onBack }: { onBack: () => void }) {
 const styles = StyleSheet.create({
   blocks: { gap: 18 },
   chose: { paddingLeft: 40, paddingBottom: 12 },
+  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  noticeMark: { paddingTop: 3 },
+  noticeLine: { flexShrink: 1, lineHeight: 20 },
   optOutMark: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   agree: { paddingLeft: 40, paddingBottom: tokens.spaceXs, alignItems: 'flex-start' },
   readOnly: {
