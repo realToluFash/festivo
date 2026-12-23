@@ -179,6 +179,7 @@ function firstFocus(state: MessagesState | null): string | null {
       return 'body';
     case 'previewNobody':
     case 'countNobody':
+    case 'inviteCountNobody':
       return 'preview';
     case 'countPending':
     case 'countPendingNobody':
@@ -240,7 +241,27 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'inviteWriteOne':
     case 'inviteNote':
     case 'inviteNoteLong':
+    case 'inviteCountPending':
+    case 'inviteCountPendingNobody':
+    case 'inviteCountFailed':
+    case 'inviteCountFailedNobody':
+    case 'inviteCountFailedAgain':
+    case 'inviteCountTimedOut':
+    case 'inviteCountTimedOutAgain':
       return 'body';
+    case 'inviteCountSwitch':
+    case 'inviteCountSwitchNobody':
+    case 'inviteCountSwitchFailed':
+      return 'to-chip';
+    case 'editCountPending':
+    case 'editCountPendingNobody':
+    case 'editCountNobody':
+    case 'editCountFailed':
+    case 'editCountFailedNobody':
+    case 'editCountFailedAgain':
+    case 'editCountTimedOut':
+    case 'editCountTimedOutAgain':
+      return 'edit';
     case 'inviteTo':
       return 'to-pick';
     case 'inviteListFailed':

@@ -75,7 +75,7 @@ import { ToPopover } from './MessagesTo.tsx';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
 import { namedIn } from './cannotText.ts';
-import { CountHeld } from './MessagesCountHeld.tsx';
+import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
 import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
 import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
@@ -223,12 +223,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   }
 
   const check = checking ? (
-    <div className="mg-check" role="status" aria-busy="true" lang={words.lang}>
-      <OnEscape then={edit} />
-      <p className="mg-check-sentence" tabIndex={-1} data-focus="check">
-        {words.loadingNumbers}
-      </p>
-    </div>
+    <CheckLoading onEscape={edit} />
   ) : (
     <CheckCard draft={draft} onChange={edit} onLater={() => setLater(true)} onGo={go} />
   );
@@ -379,8 +374,8 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
         </ol>
       ) : (
         <div className={draft.step === 'preview' ? 'mg-compose-body is-top' : 'mg-compose-body'}>
-          {event.plan?.kind === 'held' && draft.step === 'write' && (
-            <CountHeld hold={counted} asking={countKeyOf(draft.to)} />
+          {draft.step === 'write' && (
+            <CountHeld plan={event.plan} hold={counted} asking={countKeyOf(draft.to)} />
           )}
           {draft.step === 'preview' ? (
             <Preview draft={draft} />
@@ -426,17 +421,12 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   onRetry={loadList}
                 />
               ) : counted.failed ? (
-                <div lang={words.lang}>
-                  <InviteGuestListFailure
-                    message={words.countFailed}
-                    retryLabel={words.tryAgain}
-                    checking={false}
-                    onRetry={() => {
-                      counted.again();
-                      focus('preview');
-                    }}
-                  />
-                </div>
+                <CountLost
+                  onRetry={() => {
+                    counted.again();
+                    focus('preview');
+                  }}
+                />
               ) : null
             }
             previewOff={
@@ -485,6 +475,20 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** In place of the check while Send finds out whether To reaches anybody (sc-203614). */
+export function CheckLoading({ onEscape }: { onEscape: () => void }) {
+  const words = useFooterWords();
+
+  return (
+    <div className="mg-check" role="status" aria-busy="true" lang={words.lang}>
+      <OnEscape then={onEscape} />
+      <p className="mg-check-sentence" tabIndex={-1} data-focus="check">
+        {words.loadingNumbers}
+      </p>
     </div>
   );
 }
