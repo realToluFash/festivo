@@ -1651,6 +1651,14 @@ export function seedOf(state: SeatingState | null): Ui {
       return accessSeated(ui, ACCESS_REQUESTS, ['rowA', 5], ['rowA', 6]);
     case 'accessSeat':
       return accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['door', 1]);
+    case 'accessFloor':
+      return {
+        ...accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]),
+        view: 'plan',
+        listTab: null,
+        listOpen: null,
+        chosen: ['t10'],
+      };
     case 'accessLongSeated':
       return accessSeated(ui, LONG_REQUESTS, ['t10', 1], ['t10', 2]);
     case 'accessReadOnly':

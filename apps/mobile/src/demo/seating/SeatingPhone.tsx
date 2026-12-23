@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   },
   barScroll: { borderRadius: tokens.spaceXl },
   asked: { flexBasis: '100%', paddingLeft: 30 },
-  askedWords: { paddingBottom: tokens.spaceLg },
+  askedWords: { paddingTop: tokens.spaceXxs, paddingBottom: tokens.spaceXl },
   under: { gap: tokens.spaceXxs, paddingTop: tokens.spaceXxs },
   rowButtons: {
     flexDirection: 'row',

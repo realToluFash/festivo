@@ -8,11 +8,11 @@ import { requestOf } from './seatingRequests.ts';
 export function AccessRequests({
   id,
   people,
-  chair = false,
+  at = 'tray',
 }: {
   id: string;
   people: readonly string[];
-  chair?: boolean;
+  at?: 'tray' | 'chair' | 'panel';
 }) {
   const { ui } = useSeating();
   const block = useRef<HTMLDivElement>(null);
@@ -24,13 +24,13 @@ export function AccessRequests({
   const shown = asked.length > 0;
 
   useEffect(() => {
-    if (shown && !chair) block.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [shown, chair, id]);
+    if (shown && at === 'tray') block.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [shown, at, id]);
 
   if (!shown) return null;
 
   return (
-    <div ref={block} id={id} className={chair ? 'st-asked is-chair' : 'st-asked'}>
+    <div ref={block} id={id} className={at === 'tray' ? 'st-asked' : `st-asked is-${at}`}>
       <span className="st-asked-label">{FW.needsOf}</span>
       {asked.map(({ who, request }, index) => (
         <p key={index} className="st-asked-one">

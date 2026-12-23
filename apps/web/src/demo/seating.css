@@ -2034,7 +2034,8 @@
   background: var(--colorAccentTint);
 }
 
-.st-party-line:has(> .st-asked) {
+.st-party-line:has(> .st-asked),
+.st-row:has(> .st-asked) {
   flex-wrap: wrap;
 }
 
@@ -2049,6 +2050,10 @@
 
 .st-asked.is-chair {
   padding: 6px 0 12px 146px;
+}
+
+.st-asked.is-panel {
+  padding: 0 0 12px 32px;
 }
 
 .st-asked-label {

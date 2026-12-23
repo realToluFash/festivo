@@ -507,7 +507,7 @@ export function ListView() {
                             <span className="desk-unseen">{seatChosenWords(marks, index)}</span>
                           </span>
                           {asked != null && who != null && (
-                            <AccessRequests id={asked} people={[who]} chair />
+                            <AccessRequests id={asked} people={[who]} at="chair" />
                           )}
                         </td>
                         <td>

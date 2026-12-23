@@ -2168,6 +2168,11 @@ export const SEATING_STATES = [
     group: 'Seating guests',
   },
   {
+    key: 'accessFloor',
+    name: 'The Floor plan, Table 10 selected: each Access, Other on its own seat’s line in the panel',
+    group: 'Seating guests',
+  },
+  {
     key: 'accessLong',
     name: 'A party picked, a 100-character Access, Other',
     group: 'Seating guests',

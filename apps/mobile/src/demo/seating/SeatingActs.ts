@@ -48,6 +48,7 @@ import {
   seatOfPick,
   isPickedChair,
   partySize,
+  peopleOf,
   sameName,
   sectionOf,
 } from './SeatingModel.ts';
@@ -336,13 +337,9 @@ function sitting(who: string | null, reply: Party['reply']): Chair {
   return reply == null ? { state: 'taken', who } : { state: 'taken', who, reply };
 }
 
-function namesOf(party: Party): string[] {
-  return [party.lead, ...party.companions];
-}
-
 /** Seats `n` of the party in `chairs`; anyone left stays without a seat as "Guest of …". */
 function placeParty(m: Seating, party: Party, id: string, chairs: number[]): Seating {
-  const names = namesOf(party);
+  const names = peopleOf(party);
   const seatedNames = names.slice(0, chairs.length);
   const left = names.length - seatedNames.length;
   const [restId, counted] = serial(m, `${party.id}-rest`);
