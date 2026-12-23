@@ -132,12 +132,12 @@ export function nameIn(pairs: readonly (readonly [string, string])[], key: strin
 function wallShift(at: number, zone: string): number {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: zone,
+    hour: '2-digit',
+    minute: '2-digit',
     hourCycle: 'h23',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
   }).formatToParts(new Date(at));
   const of = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
 

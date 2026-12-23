@@ -150,7 +150,7 @@
   display: inline;
 }
 
-.ct-staff-page button.desk-text {
+:where(.sx-page) button {
   border: 0;
   background: none;
 }

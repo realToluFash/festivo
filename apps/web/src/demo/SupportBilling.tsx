@@ -107,7 +107,7 @@ export function SupportBilling() {
 
   return (
     <LayersContext value={layers}>
-      <div className="ct-staff-page">
+      <div className="ct-staff-page sx-page">
         <header className="ct-staff-header" inert={covered}>
           <p className="ct-strong">{W.console}</p>
           <p className="desk-line">{W.staff}</p>
