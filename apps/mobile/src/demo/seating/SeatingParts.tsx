@@ -331,7 +331,12 @@ export function MessageBar({
   const look = BAR_LOOK[bar.kind];
   return (
     <View
-      style={[styles.bar, { backgroundColor: look.fill }, bar.kind === 'white' && styles.raised]}
+      style={[
+        styles.bar,
+        { backgroundColor: look.fill },
+        bar.kind === 'white' && styles.raised,
+        under != null && under !== false && styles.barOver,
+      ]}
       testID={testID}
     >
       <View style={styles.barMark}>
@@ -767,6 +772,7 @@ const styles = StyleSheet.create({
     paddingRight: tokens.spaceXl,
     borderRadius: tokens.spaceXl,
   },
+  barOver: { rowGap: 0 },
   raised: {
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,

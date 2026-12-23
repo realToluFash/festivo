@@ -341,6 +341,29 @@ export function SeatingPhone({
   const barInPage = atAccessibilitySizes(fontScale);
   const barRoom = useSeatBarRoom();
   const barFoot = barInPage ? 0 : barRoom;
+  const pinnedBar = m.bar != null && (
+    <MessageBar
+      bar={m.bar}
+      onUndo={() => go({ type: 'undo' })}
+      onCancel={() => go({ type: 'cancelPick' })}
+      onCentre={() => undefined}
+      onStop={() => undefined}
+      under={
+        picked != null &&
+        asks && (
+          <ScrollView
+            style={[styles.asked, !barInPage && { maxHeight: height * 0.4 }]}
+            scrollEnabled={!barInPage}
+            contentContainerStyle={styles.askedWords}
+            testID="seating.bar.asked"
+          >
+            <AccessRequests m={m} people={peopleOf(picked)} testID="seating.asked" />
+          </ScrollView>
+        )
+      }
+      testID="seating.bar"
+    />
+  );
   const seatRefresh = useSeatRefresh();
   const [undoHeight, setUndoHeight] = useState(0);
   const undoRoom =
@@ -380,25 +403,16 @@ export function SeatingPhone({
               style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm }]}
               onLayout={undoMeasured}
             >
-              <MessageBar
-                bar={m.bar}
-                onUndo={() => go({ type: 'undo' })}
-                onCancel={() => go({ type: 'cancelPick' })}
-                onCentre={() => undefined}
-                onStop={() => undefined}
-                under={
-                  picked != null &&
-                  asks && (
-                    <ScrollView
-                      style={[styles.asked, { maxHeight: height * 0.4 }]}
-                      testID="seating.bar.asked"
-                    >
-                      <AccessRequests m={m} people={peopleOf(picked)} testID="seating.asked" />
-                    </ScrollView>
-                  )
-                }
-                testID="seating.bar"
-              />
+              {barInPage && asks ? (
+                <ScrollView
+                  style={[styles.barScroll, { maxHeight: height * 0.5 }]}
+                  testID="seating.bar.scroll"
+                >
+                  {pinnedBar}
+                </ScrollView>
+              ) : (
+                pinnedBar
+              )}
             </View>
           )}
         </>
@@ -468,7 +482,9 @@ const styles = StyleSheet.create({
     borderRadius: tokens.sizeHitPhonePrimary / 2,
     justifyContent: 'center',
   },
-  asked: { flexBasis: '100%', marginTop: -tokens.spaceMd, marginLeft: 30, marginBottom: 14 },
+  barScroll: { borderRadius: tokens.spaceXl },
+  asked: { flexBasis: '100%', paddingLeft: 30 },
+  askedWords: { paddingBottom: tokens.spaceLg },
   under: { gap: tokens.spaceXxs, paddingTop: tokens.spaceXxs },
   rowButtons: {
     flexDirection: 'row',
