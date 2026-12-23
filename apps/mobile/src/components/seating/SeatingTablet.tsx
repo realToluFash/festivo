@@ -547,6 +547,7 @@ export function SeatingTablet({
         onMark={onMark}
         onDeletePlan={() => setDeleting(true)}
         layoutSection={canDockSection ? layoutSection : undefined}
+        restoreSectionOpenerFocus={Platform.OS === 'android' && kind === 'tabletLandscape'}
       />
     ) : (
       <SeatingTray
