@@ -28,6 +28,7 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
+import { recordOffered } from '../../kit/replyBy.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type AreaBadge, type Behind, EventFrame, backToEvents } from '../events/EventFrame.tsx';
 import { backName } from '../events/opener.ts';
@@ -683,7 +684,11 @@ export function GuestsScreen({
             setTimeout(() => moveScreenReaderFocus(nameRef.current), FOCUS_AFTER_MS);
           },
           onAgree: () => show('whatsApp', 'whatsApp'),
-          onLetChange: () => setReplies('reopened'),
+          onLetChange: () => {
+            setReplies('reopened');
+            if (!recordOffered(event.phase, owner))
+              setTimeout(() => moveScreenReaderFocus(nameRef.current), FOCUS_AFTER_MS);
+          },
           onConversation: () => onConversation(open ?? ''),
           onRemind: () => {
             if (guest != null) onRemind(guest);
