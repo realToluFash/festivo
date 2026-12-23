@@ -78,7 +78,7 @@ import {
 } from './SeatingModel.ts';
 import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
-import { PROPOSED } from './SeatingTokens.ts';
+import { PROPOSED, VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { SP, isProposed, markedOn, proposedIn } from '../assistant/seatProposal.ts';
 import { say } from './SeatingWords.ts';
 
@@ -89,8 +89,9 @@ const hidden = {
 const TINT = tokens.colorAccentTint;
 const VIOLET = tokens.colorAccent;
 const AMBER = tokens.colorAttention;
-const VIEWS_BAND = tokens.spaceXl + 48;
+const VIEWS_BAND = tokens.spaceXl + VIEWS_HEIGHT;
 const NAME_LINE = 18;
+const NAME_BESIDE_VIEWS = tokens.spaceXl + (VIEWS_HEIGHT - NAME_LINE) / 2 - tokens.spaceXxs;
 
 export interface Look {
   lit?: boolean;
@@ -1195,7 +1196,7 @@ export function RoomSurface({
   const caption = beside
     ? {
         left: viewsEnd + tokens.spaceMd,
-        top: tokens.spaceXl + 14 - tokens.spaceXxs,
+        top: NAME_BESIDE_VIEWS,
         maxWidth: (printStart > 0 ? printStart : width) - viewsEnd - 2 * tokens.spaceMd,
       }
     : { left: v.ox, top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop };
