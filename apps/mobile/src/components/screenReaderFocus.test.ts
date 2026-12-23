@@ -8,6 +8,7 @@ const native = vi.hoisted(() => ({
   holds: vi.fn(),
   findNodeHandle: vi.fn<() => number | null>().mockReturnValue(7),
   watchFocusHandoff: vi.fn(async () => undefined),
+  arriveFocusHandoff: vi.fn(async () => undefined),
   watchListFocus: vi.fn(async () => undefined),
   unwatchListFocus: vi.fn(async () => undefined),
   keyFocus: vi.fn(async () => true),
@@ -40,6 +41,7 @@ vi.mock('react-native', () => ({
 
 const { screenReaderFocusModule } = await import('../../modules/screen-reader-focus/index.ts');
 const {
+  arriveFocusHandoff,
   focusField,
   focusScreenReaderWithFallback,
   moveFocusBack,
@@ -177,6 +179,24 @@ describe('watching focus through a New countdown', () => {
   it('reports when it dispatches the handoff to the native watcher', () => {
     expect(watchFocusHandoff(view(true), 'new', stops)).toBe(true);
     expect(native.watchFocusHandoff).toHaveBeenCalledExactlyOnceWith(7, 'new', stops);
+  });
+
+  it('uses the original watcher arguments on a build without arrival support', () => {
+    expect(watchFocusHandoff(view(true), 'new', stops, true)).toBe(true);
+    expect(native.watchFocusHandoff).toHaveBeenCalledExactlyOnceWith(7, 'new', stops);
+  });
+
+  it('defers the handoff and signals arrival with the same key on a supported build', () => {
+    const module = screenReaderFocusModule!;
+    module.arriveFocusHandoff = native.arriveFocusHandoff;
+    try {
+      expect(watchFocusHandoff(view(true), 'new', stops, true)).toBe(true);
+      expect(native.watchFocusHandoff).toHaveBeenCalledExactlyOnceWith(7, 'new', stops, true);
+      arriveFocusHandoff('new');
+      expect(native.arriveFocusHandoff).toHaveBeenCalledExactlyOnceWith('new');
+    } finally {
+      delete module.arriveFocusHandoff;
+    }
   });
 });
 

@@ -165,9 +165,13 @@ class ScreenReaderFocusModule : Module() {
       FocusKeeper.focusedIn(view) != null
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("watchFocusHandoff") { tag: Int, key: String, stops: List<String> ->
+    AsyncFunction("watchFocusHandoff") { tag: Int, key: String, stops: List<String>, waitForArrival: Boolean? ->
       val root = appContext.findView<View>(tag)?.rootView ?: return@AsyncFunction
-      if (stops.size == 2 && watchMounts()) countdownFocus.watch(root, key, stops[0], stops[1])
+      if (stops.size == 2 && watchMounts()) countdownFocus.watch(root, key, stops[0], stops[1], waitForArrival == true)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("arriveFocusHandoff") { key: String ->
+      countdownFocus.arrive(key)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("stopFocusHandoff") { key: String ->
