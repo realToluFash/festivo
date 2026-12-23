@@ -16,12 +16,14 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 import Svg, { G, Line, Rect } from 'react-native-svg';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, sizeText } from '../../kit/seatingArrange.ts';
 import { CARD_NAME_SIZE, clearStack, nameWidth, stackPlaces } from '../../kit/seatingCard.ts';
+import { fingersAfterDown, fingersAfterUp } from '../../kit/seatingHold.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { colleagueReach } from '../../kit/seatingRing.ts';
 import { sayChosen, stackOn } from '../../kit/seatingPresence.ts';
@@ -351,20 +353,21 @@ export type RoomCaption = {
 
 const VIEWS_BAND = tokens.spaceXl + SEATING_SEGMENTS_MIN_HEIGHT;
 const NAME_LINE = 18;
-const NAME_ABOVE = 26;
+const NAME_GAP = 8;
 const NAME_BESIDE_VIEWS =
   tokens.spaceXl + (SEATING_SEGMENTS_MIN_HEIGHT - NAME_LINE) / 2 - tokens.spaceXxs;
 
 function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; width: number }) {
   const { viewsEnd, printStart, bar } = caption;
+  const nameLine = NAME_LINE * useWindowDimensions().fontScale;
   const end = printStart > 0 ? printStart : width;
-  const nameTop = v.oy - NAME_ABOVE;
+  const nameTop = v.oy - NAME_GAP - nameLine;
   const beside = viewsEnd > 0 && nameTop < VIEWS_BAND + 4 && v.ox < viewsEnd + tokens.spaceMd;
   const under =
     !beside &&
     bar != null &&
     v.ox < bar.right &&
-    nameTop + NAME_LINE > bar.top &&
+    nameTop + nameLine > bar.top &&
     nameTop < bar.bottom + tokens.spaceXxs;
   const at = beside
     ? {
@@ -414,6 +417,7 @@ export function SeatingRoomSurface({
   footTops,
   caption = null,
   rings = NO_RINGS,
+  onHold,
 }: {
   plan: SeatingPlan;
   rows: readonly ListRow[];
@@ -432,11 +436,14 @@ export function SeatingRoomSurface({
   footTops: readonly number[];
   caption?: RoomCaption | null;
   rings?: Readonly<Record<string, readonly ColleagueRing[]>>;
+  /** Whether a finger is on the plan, so the page around it stays still while the plan moves. */
+  onHold: (held: boolean) => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const proposed = useProposedSeats();
   const box = useRef<ViewInstance>(null);
+  const fingers = useRef<unknown[]>([]);
   const [live, setLive] = useState<Live | null>(null);
   const [gestures] = useState(() => roomGestures(setLive));
 
@@ -453,6 +460,15 @@ export function SeatingRoomSurface({
       }),
     [gestures, view, rows, plan.widthCm, plan.lengthCm, chosen, arranging, snap, touch],
   );
+
+  useEffect(() => () => onHold(false), [onHold]);
+
+  const holdWith = (now: unknown[]) => {
+    fingers.current = now;
+    onHold(now.length > 0);
+  };
+  const lifted = (e: GestureResponderEvent) =>
+    holdWith(fingersAfterUp(fingers.current, e.nativeEvent));
 
   const measure = () =>
     box.current?.measure((_x, _y, _w, _h, pageX, pageY) => gestures.place([pageX, pageY]));
@@ -603,6 +619,13 @@ export function SeatingRoomSurface({
       style={styles.fill}
       onLayout={measure}
       {...gestures.panHandlers}
+      onStartShouldSetResponderCapture={(e) => {
+        measure();
+        return gestures.panHandlers.onStartShouldSetResponderCapture?.(e) ?? false;
+      }}
+      onTouchStart={(e) => holdWith(fingersAfterDown(fingers.current, e.nativeEvent))}
+      onTouchEnd={lifted}
+      onTouchCancel={lifted}
       testID="seating.roomSurface"
     >
       <Svg width={width} height={height} style={StyleSheet.absoluteFill} {...hidden}>

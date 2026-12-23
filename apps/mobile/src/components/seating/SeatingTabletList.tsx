@@ -6,7 +6,16 @@ import {
   ringsOnChair,
 } from '@soirely/api-client';
 import { type WaitingParty, seatingName } from '@soirely/domain';
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -27,6 +36,7 @@ import {
   listSeatedWords,
   listShapeWords,
   revealBy,
+  revealInColumn,
   stillOpen,
 } from '../../kit/seatingListOpen.ts';
 import { sayChosen } from '../../kit/seatingPresence.ts';
@@ -65,6 +75,14 @@ const NO_RINGS: readonly ColleagueRing[] = [];
 type Reveal = (view: ViewInstance | null, line: ViewInstance | null) => void;
 
 const idsOf = (key: string): string[] => (key === '' ? [] : key.split(' '));
+
+/** The column the List sits in while the strip is up, and the first thing in it, which says how far it has scrolled. */
+interface ListColumn {
+  scroller: RefObject<ScrollViewInstance | null>;
+  first: RefObject<ViewInstance | null>;
+}
+
+export const ListColumnContext = createContext<ListColumn | null>(null);
 
 export interface ShortChoice {
   id: string;
@@ -127,6 +145,7 @@ export function SeatingTabletList({
   const scroller = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const reduced = useReducedMotion();
+  const column = useContext(ListColumnContext);
   const reveal = useCallback<Reveal>(
     (view, line) => {
       const pane = scroller.current;
@@ -134,19 +153,35 @@ export function SeatingTabletList({
       pane.measureInWindow((_x, paneY, _w, paneH) => {
         line.measureInWindow((_lx, lineY) => {
           view.measureInWindow((_vx, y, _vw, height) => {
-            const by = revealBy({
+            const at = {
               pane: { y: paneY, height: paneH },
               top,
               opened: { y, height },
               gap: tokens.spaceMd,
               tapped: lineY,
+            };
+            const scrollList = (by: number) => {
+              if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
+            };
+            const around = column?.scroller.current;
+            const first = column?.first.current;
+            if (around == null || first == null) {
+              scrollList(revealBy(at));
+              return;
+            }
+            around.measureInWindow((_cx, columnY, _cw, columnH) => {
+              first.measureInWindow((_fx, firstY) => {
+                const by = revealInColumn({ ...at, column: { y: columnY, height: columnH } });
+                if (by.column > 0)
+                  around.scrollTo({ y: columnY - firstY + by.column, animated: !reduced });
+                scrollList(by.pane);
+              });
             });
-            if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
           });
         });
       });
     },
-    [top, reduced],
+    [top, column, reduced],
   );
 
   useEffect(() => {
@@ -168,11 +203,13 @@ export function SeatingTabletList({
   return (
     <ScrollView
       ref={scroller}
+      nestedScrollEnabled
       onScroll={(e) => {
         offset.current = e.nativeEvent.contentOffset.y;
       }}
       scrollEventThrottle={16}
       contentContainerStyle={[styles.listView, { paddingTop: top }]}
+      testID="seating.listPane"
     >
       <SeatingSegments
         items={TABS.map((one) => ({
