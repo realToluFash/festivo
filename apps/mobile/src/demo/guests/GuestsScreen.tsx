@@ -495,6 +495,7 @@ export function GuestsScreen({
   };
 
   const showPaste = pasteShown({
+    eventPhase: event.phase,
     phase,
     empty,
     role,

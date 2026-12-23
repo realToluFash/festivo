@@ -123,12 +123,12 @@ const GUESTS: Record<GuestsState, Board> = {
     'sc-203099: after Not now, and each time the details open again until it is sent',
   ],
   replacedPending: [
-    'link replaced, waiting to go',
+    'link replaced, waiting to be sent',
     'sc-203099: after Send, while no channel has sent it and one still waits',
   ],
   replacedSent: ['link replaced, sent', 'sc-203099: one channel or more sent the new link'],
   replacedNotSent: [
-    'link replaced, didn’t go out',
+    'link replaced, could not send',
     'sc-203099: Send was pressed, no channel sent it and none waits',
   ],
   replacedUnknown: [
@@ -160,7 +160,7 @@ const GUESTS: Record<GuestsState, Board> = {
   ],
   pausedNotYet: [
     'a Paused event’s guest, not yet invited',
-    'sc-203067: Ifeoma Obi, no Record a reply on the card or in Invitation',
+    'sc-203067: Ifeoma Obi, no Record a reply and no copy-and-mark line, on the card or in Invitation',
   ],
   pausedReopened: [
     'a Paused event’s guest, reply reopened',

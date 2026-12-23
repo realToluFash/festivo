@@ -33,7 +33,7 @@ import {
   type SampleGuest,
   languageName,
 } from './GuestsSample.ts';
-import { guestPageShows, recordOffered } from './GuestsModel.ts';
+import { guestPageShows, notYetLine, recordOffered } from './GuestsModel.ts';
 import { NOTICE_LINE, NOTICE_MARK, type Replacement } from './LinkReplaced.ts';
 import { DeliveryMark } from '../../components/MessageMarks.tsx';
 import { REPLY_WORD, W, say } from './GuestsWords.ts';
@@ -81,7 +81,7 @@ function cardOf(
   actions: GuestActions,
   invites: boolean,
   replyBy: string | null,
-  draft: boolean,
+  phase: string,
   records: boolean,
 ): { line: string | null; step: { label: string; onPress: () => void } | null } {
   const owner = role === 'owner';
@@ -104,7 +104,7 @@ function cardOf(
     };
   if (g.kind === 'notyet')
     return {
-      line: draft ? null : W.copyFirst,
+      line: notYetLine(phase),
       step: owner && invites ? { label: W.markAsInvited, onPress: actions.onMark } : null,
     };
   return { line: replyLine(g, locale, replyBy), step: null };
@@ -172,7 +172,7 @@ export function GuestPage({
   const invites = eventAllows(event.phase, 'invite');
   const draft = event.phase === 'draft';
   const records = recordOffered(event.phase, owner);
-  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, draft, records);
+  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, event.phase, records);
   const notInviting =
     event.phase === 'paused' ? W.pausedLine : event.phase === 'finished' ? W.finishedLine : null;
   const invitation = invitationWords(g, locale);
@@ -411,6 +411,22 @@ export function GuestPage({
                     },
                   ]
                 : []),
+              ...(g.kind === 'notyet' && !draft
+                ? [
+                    {
+                      key: 'notYet',
+                      inset: 40,
+                      row: (
+                        <Row
+                          title={REPLY_WORD.notyet}
+                          line={notYetLine(event.phase) ?? undefined}
+                          lead={<MarkSlot kind="notyet" />}
+                          testID="guest.notYet"
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               ...(replaced != null
                 ? [
                     {
@@ -601,7 +617,6 @@ function ReplacedRow({ one, locale }: { one: Replacement; locale: string }) {
         </View>
       }
       accessibilityLabel={`${title}, ${line}`}
-      accessibilityRole="text"
       testID="guest.replaced"
     />
   );

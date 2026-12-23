@@ -42,6 +42,7 @@ const shownAt = (state: GuestsState) => pasteShownAt(state, eventOf(state));
 
 describe('Paste a reply on Guests (sc-54450)', () => {
   const open: PasteInputs = {
+    eventPhase: 'live',
     phase: 'ok',
     empty: false,
     role: 'owner',
@@ -68,6 +69,18 @@ describe('Paste a reply on Guests (sc-54450)', () => {
     expect(shownAt('viewer')).toBe(false);
     expect(shownAt('repliesClosed')).toBe(false);
     expect(shownAt('pasteClosed')).toBe(false);
+  });
+
+  it('is hidden while the event is paused, on every paused state (sc-203067)', () => {
+    expect(pasteShown({ ...open, eventPhase: 'paused' })).toBe(false);
+    for (const state of [
+      'paused',
+      'remindPaused',
+      'pausedNotYet',
+      'pausedLink',
+      'pausedReopened',
+    ] as const)
+      expect(shownAt(state), state).toBe(false);
   });
 
   it('keeps replies open through the Reply by day and closes them after it', () => {

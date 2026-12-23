@@ -951,6 +951,7 @@ export function RecordReply({
     >
       <View
         accessible
+        accessibilityRole="header"
         accessibilityLabel={[g.name, holder].filter(Boolean).join(', ')}
         testID="guest.record.for"
       >

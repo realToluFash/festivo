@@ -75,7 +75,7 @@ export const W = {
   convRead: 'Read',
   convOneMessage: '1 message',
   recordReply: 'Record a reply',
-  recordCounts: 'It counts as their reply, marked as recorded by you.',
+  recordCounts: 'This counts as their reply and will be marked as recorded by you.',
   sendReminder: 'Send reminder',
   letThemChange: 'Let them change their reply',
   copyFirst: 'Copying their link does not mark them. Mark them once you have sent it.',

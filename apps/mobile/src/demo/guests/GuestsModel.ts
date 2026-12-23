@@ -1813,6 +1813,10 @@ const QUIET: AreaStart = {
 export const recordOffered = (phase: string, manages: boolean): boolean =>
   manages && phase !== 'paused';
 
+/** sc-203067: how a guest not yet invited comes to count as invited, on their card and in Invitation; paused, neither step it names is there. */
+export const notYetLine = (phase: string): string | null =>
+  phase === 'draft' || phase === 'paused' ? null : W.copyFirst;
+
 export function guestPageShows(
   phase: AreaStart['guestPhase'],
   hasGuest: boolean,

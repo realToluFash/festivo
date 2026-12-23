@@ -8,13 +8,13 @@ export interface Replacement {
   notice: LinkNotice;
 }
 
-/** sc-203099's words, proposals for [en]. */
+/** sc-203099's words, as l10n settled them on the story. */
 export const NOTICE_LINE: Record<LinkNotice, string> = {
-  unsent: 'Soirely hasn’t sent them the new link yet.',
-  pending: 'Soirely’s message with the new link is waiting to go.',
-  sent: 'Soirely sent them the new link.',
-  notSent: 'Soirely’s message with the new link didn’t go out.',
-  unknown: 'There’s no record of whether Soirely sent them the new link.',
+  unsent: 'Soirely has not sent the new link yet.',
+  pending: 'Soirely’s message with the new link is waiting to be sent.',
+  sent: 'Soirely sent the new link.',
+  notSent: 'Soirely could not send the new link.',
+  unknown: 'There is no record of whether Soirely sent the new link.',
 };
 
 /** The shapes Who it reached gives the same outcomes; unsent and unknown are not outcomes, so words alone. */

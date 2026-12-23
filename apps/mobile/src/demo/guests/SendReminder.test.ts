@@ -21,9 +21,11 @@ import {
   eventOf,
   guestOf,
   guestsAt,
+  notYetLine,
   recordOffered,
   roleOf,
 } from './GuestsModel.ts';
+import { W } from './GuestsWords.ts';
 import { leavesTo, remindOffered, stillOpen, wayBackOf } from './SendReminder.ts';
 
 const ENDS = '2026-11-07T15:00:00Z';
@@ -249,5 +251,15 @@ describe('Record a reply on a guest’s details while the event is paused (sc-20
     expect(phaseAt('guest')).toBe('live');
     expect(recordOffered('live', true)).toBe(true);
     expect(recordOffered('live', false)).toBe(false);
+  });
+
+  it('leaves the copy-and-mark line off a guest not yet invited, and keeps it while live', () => {
+    for (const state of ['pausedNotYet', 'notYetInvited'] as const)
+      expect(guestsAt(state).find((g) => g.key === guestOf(state))?.kind, state).toBe('notyet');
+
+    expect(phaseAt('pausedNotYet')).toBe('paused');
+    expect(notYetLine(phaseAt('pausedNotYet'))).toBeNull();
+    expect(phaseAt('notYetInvited')).toBe('live');
+    expect(notYetLine(phaseAt('notYetInvited'))).toBe(W.copyFirst);
   });
 });
