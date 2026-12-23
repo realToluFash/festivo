@@ -121,6 +121,19 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     ).toBeDefined();
   });
 
+  it('keeps a case open without notice evidence outside the UK, the EU and the EEA', async () => {
+    await open('cancelCloseNoNotice');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close without a refund' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close case' }));
+    expect(within(dialog).getByText(/^Nothing proves the notice arrived\. For a/u)).toBeDefined();
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText(/^Nothing proves the notice arrived, so the/u)).toBeDefined();
+    expect(
+      cancellations().getByText('No verified notice, so the last day is not known'),
+    ).toBeDefined();
+  });
+
   it('corrects the sending date of a late refusal, which opens it again and keeps the first date', async () => {
     await open('cancelSentCorrect');
 
@@ -169,6 +182,10 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     [
       'cancelReopenedNotice',
       /^Open again: .+ last day was 24 Nov 2027 · Paddle email, ticket 4332/u,
+    ],
+    [
+      'cancelReopenedNoNotice',
+      /^Open again: Nothing proves the notice arrived now.+Paddle email, ticket 4332/u,
     ],
     ['cancelReopenedSent', /^Open again: The buyer sent it on 20 Nov 2026/u],
     ['cancelReopenedEnded', /^Open again: Paddle ended the plan/u],

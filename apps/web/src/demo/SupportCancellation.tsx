@@ -311,6 +311,7 @@ export function CancellationsCard({
           shown={
             (start === 'cancelCloseInvalid' ||
               start === 'cancelCloseRefused' ||
+              start === 'cancelCloseNoNotice' ||
               start === 'cancelReopenInvalid') &&
             sample != null
           }
@@ -411,7 +412,7 @@ function Case({
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
   const closed = closedAs(one);
   const past = closed == null ? one.closures : one.closures.slice(1);
-  const left = closed == null ? outstanding(one, payments, purchases, coverage) : [];
+  const left = closed == null ? outstanding(one, payments, purchases, coverage, evidence) : [];
   const bought = payments.find((each) => each.invoice.id === one.invoiceId);
   const effective = effectiveOn(one);
   const due = refundDueOn(one);
@@ -531,7 +532,7 @@ function Case({
             <span className="sb-ref">{subscription}</span>
           </Fact>
           <Fact name={W.message}>{one.keptAt}</Fact>
-          <Fact name={W.notice}>{readsAs(evidence)}</Fact>
+          {purchase != null && <Fact name={W.notice}>{readsAs(purchase, evidence)}</Fact>}
         </dl>
         <ul className="sb-rows">
           <Step name={W.got[one.origin]} look="done" words={atLine(one.received)}>
@@ -1453,7 +1454,7 @@ export function NoticeEvidence({
     <div ref={box} className="sx-notice">
       <p className="sx-reads">
         <span className="sx-help">{W.noticeReads}: </span>
-        {readsAs(entries)}
+        {readsAs(purchase, entries)}
       </p>
       {entries.length > 0 && (
         <ul className="sx-list">

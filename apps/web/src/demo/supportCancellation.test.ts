@@ -4,6 +4,7 @@ import {
   type Cancellation,
   type Evidence,
   type Message,
+  type Purchase,
   SUPPORT_CANCELLATION_STATES,
   cancellationSampleFor,
   cancellationStateOf,
@@ -24,6 +25,7 @@ import {
   instantOf,
   keptWords,
   laterCharges,
+  leastLastDay,
   matchable,
   matched,
   mostKept,
@@ -70,6 +72,9 @@ const entry = (kind: Evidence['kind'], on: string | null = null): Evidence => ({
   at: '2026-12-01T09:12:00Z',
   agent: 'Ana Lima',
 });
+
+const reads = (entries: readonly Evidence[], where: Purchase['where'] = 'uk') =>
+  readsAs({ ...caseIn('cancelClose').purchase, where }, entries);
 
 const message = (
   given: Pick<Message, 'origin' | 'sent' | 'keptAt'> & Partial<Message>,
@@ -444,7 +449,9 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     const close = (held: readonly Evidence[]) => checkClose(one, elsewhere, payments, held)(form);
 
     expect(close(entries)).toEqual({});
-    expect(close([])['what']).toContain('no last day is agreed');
+    expect(close([])['what']).toContain('stays open until there is notice evidence');
+    const old = { ...elsewhere, from: '2025-11-11' };
+    expect(checkClose(one, old, payments, [])(form)['what']).toContain('however old');
     const [after] = withReopenings([one], [elsewhere], payments, {
       [one.invoiceId]: [withdrawn, ...entries],
     });
@@ -452,6 +459,71 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
       why: 'Nothing proves the notice arrived now, so the last day is not known',
       keptAt: withdrawn.source,
     });
+    const [oldAfter] = withReopenings([one], [old], payments, {
+      [one.invoiceId]: [withdrawn, ...entries],
+    });
+    expect(oldAfter?.closures[0]?.reopened?.keptAt).toBe(withdrawn.source);
+  });
+
+  it('lists missing notice evidence only where it decides whether the request was late', () => {
+    const { one, purchase, payments, purchases, entries } = caseIn('cancelCloseNoNotice');
+    const left = (
+      where: Purchase['where'],
+      held: readonly Evidence[] = [],
+      sent: Cancellation['sent'] = one.sent,
+    ) => keys(outstanding({ ...one, sent }, payments, [{ ...purchase, where }], null, held));
+
+    expect(purchases).toEqual([purchase]);
+    expect(left('elsewhere')).toContain('notice');
+    expect(left('elsewhere', [], null)).toContain('notice');
+    expect(left('elsewhere', caseIn('cancelClose').entries)).not.toContain('notice');
+    expect(entries).toEqual([]);
+    expect(left('elsewhere', [], { date: '2026-11-25', time: '09:00', zone: 'UTC' })).not.toContain(
+      'notice',
+    );
+    expect(left('uk')).not.toContain('notice');
+    expect(left('eea')).not.toContain('notice');
+
+    const settled = caseIn('cancelSettled');
+    const bought = [{ ...settled.purchase, where: 'elsewhere' as const }];
+    expect(outstanding(settled.one, settled.payments, bought, null, [])).toEqual([]);
+  });
+
+  it.each([
+    ['a late notice', 'uk', '2027-03-01', [entry('late', '2027-05-10')], '2027-05-23'],
+    [
+      'a later day given',
+      'uk',
+      '2027-03-01',
+      [entry('late', '2027-05-10'), entry('laterGiven', '2027-05-24')],
+      '2027-05-24',
+    ],
+    ['a late notice', 'eea', '2027-03-01', [entry('late', '2027-05-10')], '2027-05-24'],
+    ['a late notice', 'elsewhere', '2027-03-01', [entry('late', '2027-05-10')], '2027-05-24'],
+    ['no notice, 14th day 1 Mar', 'uk', '2027-02-15', [], '2028-02-29'],
+    ['no notice, 14th day 29 Feb', 'uk', '2028-02-15', [], '2029-02-28'],
+    ['no notice', 'eea', '2027-03-01', [], '2028-03-15'],
+  ] as const)('counts the last day from %s: %s, bought %s', (_, where, from, held, last) => {
+    const { one, purchase: sample, payments } = caseIn('cancelClose');
+    const purchase = { ...sample, where, from };
+    const refusal = (date: string) =>
+      checkClose(
+        { ...one, sent: { date, time: '09:00', zone: 'Europe/London' } },
+        purchase,
+        payments,
+        held,
+      )({
+        what: 'late',
+        lastDay: last,
+        legal: 'Legal review, ticket 4331',
+        reason: 'Sent after the last day',
+        keptAt: 'Support ticket 4311',
+      });
+    const next = new Date(Date.parse(`${last}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+    expect(leastLastDay(purchase, held)).toBe(last);
+    expect(refusal(last)['lastDay']).toContain('so it was in time');
+    expect(refusal(next)).toEqual({});
   });
 
   it('refuses to close as a mistake what Paddle has done for the case', () => {
@@ -624,18 +696,19 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
   it('reads notice evidence so that nothing shortens the buyer’s window', () => {
     const none = 'No verified notice, so the longest limit applies';
 
-    expect(readsAs([])).toBe(none);
-    expect(readsAs([entry('onTime')])).toBe('Notice received on time');
-    expect(readsAs([entry('missing'), entry('onTime')])).toBe(none);
-    expect(readsAs([entry('lateUnknown')])).toBe(none);
-    expect(readsAs([entry('onTime'), entry('late', '2026-11-30')])).toContain('30 Nov 2026');
-    expect(readsAs([entry('laterReported'), entry('onTime')])).toContain('route stays up');
+    expect(reads([])).toBe(none);
+    expect(reads([], 'elsewhere')).toBe('No verified notice, so the last day is not known');
+    expect(reads([entry('onTime')])).toBe('Notice received on time');
+    expect(reads([entry('missing'), entry('onTime')])).toBe(none);
+    expect(reads([entry('lateUnknown')])).toBe(none);
+    expect(reads([entry('onTime'), entry('late', '2026-11-30')])).toContain('30 Nov 2026');
+    expect(reads([entry('laterReported'), entry('onTime')])).toContain('route stays up');
     expect(
-      readsAs([entry('laterGiven', '2027-01-05'), entry('laterReported'), entry('onTime')]),
+      reads([entry('laterGiven', '2027-01-05'), entry('laterReported'), entry('onTime')]),
     ).toContain('route stays up');
-    expect(
-      readsAs([entry('laterGiven', '2026-12-20'), entry('laterGiven', '2027-01-05')]),
-    ).toContain('5 Jan 2027');
+    expect(reads([entry('laterGiven', '2026-12-20'), entry('laterGiven', '2027-01-05')])).toContain(
+      '5 Jan 2027',
+    );
   });
 
   it('reads a corrected entry in place of the one it supersedes', () => {
@@ -650,12 +723,12 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     const again = correct(entry('late', '2026-11-30'), withdrawn);
     const reported = entry('laterReported');
 
-    expect(readsAs([withdrawn, onTime])).toBe(none);
-    expect(readsAs([again, withdrawn, onTime])).toBe('Notice received late, on 30 Nov 2026');
-    expect(readsAs([correct(entry('laterGiven', '2027-01-05'), reported), reported, onTime])).toBe(
+    expect(reads([withdrawn, onTime])).toBe(none);
+    expect(reads([again, withdrawn, onTime])).toBe('Notice received late, on 30 Nov 2026');
+    expect(reads([correct(entry('laterGiven', '2027-01-05'), reported), reported, onTime])).toBe(
       'Notice received on time. Later last day given to the buyer: 5 Jan 2027',
     );
-    expect(readsAs([correct(entry('noLater'), reported), reported, onTime])).toBe(
+    expect(reads([correct(entry('noLater'), reported), reported, onTime])).toBe(
       'Notice received on time',
     );
   });

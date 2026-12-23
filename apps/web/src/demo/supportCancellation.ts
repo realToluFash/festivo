@@ -1,3 +1,4 @@
+import { yearAfter } from './cancelNow.ts';
 import type { DemoLink } from './settings.ts';
 import { type Invoice, PLAN_NAMES, type SupportBilling, day, sampleFor } from './supportBilling.ts';
 import { AGENT, NOW, OTHER_AGENT, atLine } from './supportCredits.ts';
@@ -34,6 +35,7 @@ export const SUPPORT_CANCELLATION_STATES = [
   'cancelCloseInvalid',
   'cancelCloseRefused',
   'cancelCloseUnrelated',
+  'cancelCloseNoNotice',
   'cancelClosed',
   'cancelClosedMistake',
   'cancelReopen',
@@ -41,6 +43,7 @@ export const SUPPORT_CANCELLATION_STATES = [
   'cancelReopened',
   'cancelReopenedInTime',
   'cancelReopenedNotice',
+  'cancelReopenedNoNotice',
   'cancelReopenedSent',
   'cancelReopenedEnded',
   'cancelReopenedDeclined',
@@ -239,7 +242,6 @@ export function refundDueOn(one: Cancellation): string | null {
   return effective == null ? null : addDays(effective, REFUND_DAYS);
 }
 
-/** Legal's ceiling (#203240): whole 24-hour periods from the start of the paid period to the first message, over the calendar days in it. */
 export function mostKept(
   taken: number,
   purchase: Purchase,
@@ -291,7 +293,6 @@ export function shareAllowed(
   };
 }
 
-/** What Paddle still holds of the amount recorded as kept: money it has returned since is no longer kept. */
 export function keptNow(one: Cancellation, payment: Payment): number {
   return Math.min(one.kept?.cents ?? 0, Math.max(0, payment.taken - payment.refunded));
 }
@@ -321,7 +322,6 @@ export function dueBack(
   return payment.taken - Math.min(keptNow(one, payment), allowed);
 }
 
-/** Charges taken after the first message, even the same day. With no sending date, every charge since the purchase. */
 export function laterCharges(
   one: Cancellation,
   payments: readonly Payment[],
@@ -403,6 +403,7 @@ export function outstanding(
   payments: readonly Payment[],
   purchases: readonly Purchase[],
   coverage: Coverage = null,
+  entries: readonly Evidence[] = [],
 ): Left[] {
   const left: Left[] = [];
   const add = (key: string, words: string | null) => {
@@ -446,6 +447,14 @@ export function outstanding(
         ? `${words} If the buyer wrote after it, record when it was sent.`
         : words,
     );
+  }
+  if (left.length > 0 && purchase != null && lastDayUnknown(purchase, entries)) {
+    const inTime = effective != null && effective <= leastLastDay(purchase, entries);
+    if (!inTime)
+      add(
+        'notice',
+        'Nothing proves the notice arrived, so the last day to cancel is not known. Add notice evidence under Payments and invoices when there is some.',
+      );
   }
 
   return left;
@@ -587,16 +596,18 @@ function noNotice(entries: readonly Evidence[]): boolean {
   );
 }
 
-export function readsAs(entries: readonly Evidence[]): string {
+export function readsAs(purchase: Purchase, entries: readonly Evidence[]): string {
   const late = latestDay(entries, 'late');
   const given = latestDay(entries, 'laterGiven');
   const base = hasStanding(entries, 'laterReported')
     ? 'A later last day is reported and not verified, so the buyer’s route stays up'
     : late != null
       ? `Notice received late, on ${day(late)}`
-      : noNotice(entries)
-        ? 'No verified notice, so the longest limit applies'
-        : 'Notice received on time';
+      : lastDayUnknown(purchase, entries)
+        ? 'No verified notice, so the last day is not known'
+        : noNotice(entries)
+          ? 'No verified notice, so the longest limit applies'
+          : 'Notice received on time';
 
   return given == null ? base : `${base}. Later last day given to the buyer: ${day(given)}`;
 }
@@ -610,22 +621,28 @@ export function needsLegal(purchase: Purchase, entries: readonly Evidence[]): bo
   );
 }
 
-function yearAfter(date: string): string {
-  const [year = '', month = '', dayOf = ''] = date.split('-');
+function lastOfYearBeginning(date: string): string {
+  const at = new Date(`${date}T00:00:00Z`);
+  at.setUTCFullYear(at.getUTCFullYear() + 1);
 
-  return `${String(Number(year) + 1)}-${month}-${month === '02' && dayOf === '29' ? '28' : dayOf}`;
+  return addDays(at.toISOString().slice(0, 10), -1);
 }
 
 /** Legal on sc-134204: with no verified notice, 12 months after the 14th day in the EU and EEA, and 12 months beginning with it in the UK. None is agreed elsewhere. */
 function longestLastDay(purchase: Purchase): string | null {
+  const fourteenth = addDays(purchase.from, REFUND_DAYS);
   switch (purchase.where) {
     case 'eea':
-      return yearAfter(addDays(purchase.from, REFUND_DAYS));
+      return yearAfter(fourteenth);
     case 'uk':
-      return yearAfter(addDays(purchase.from, REFUND_DAYS - 1));
+      return lastOfYearBeginning(fourteenth);
     case 'elsewhere':
       return null;
   }
+}
+
+function lateLastDay(purchase: Purchase, received: string): string {
+  return addDays(received, purchase.where === 'uk' ? REFUND_DAYS - 1 : REFUND_DAYS);
 }
 
 export function lastDayUnknown(purchase: Purchase, entries: readonly Evidence[]): boolean {
@@ -637,7 +654,7 @@ export function leastLastDay(purchase: Purchase, entries: readonly Evidence[]): 
   const days = [
     addDays(purchase.from, REFUND_DAYS),
     noNotice(entries) ? longestLastDay(purchase) : null,
-    late == null ? null : addDays(late, REFUND_DAYS),
+    late == null ? null : lateLastDay(purchase, late),
     latestDay(entries, 'laterGiven'),
   ];
 
@@ -730,7 +747,7 @@ function shownInTime(
       (unproven && (kind === 'missing' || kind === 'lateUnknown' || kind === 'notProven')) ||
       (on != null &&
         ((kind === 'laterGiven' && on === least) ||
-          (kind === 'late' && addDays(on, REFUND_DAYS) === least))),
+          (kind === 'late' && lateLastDay(purchase, on) === least))),
   );
 
   return entry == null
@@ -1044,7 +1061,7 @@ function closingBlock(
     return 'A later last day is reported and not verified. Correct that entry in Notice evidence first.';
 
   return lastDayUnknown(purchase, entries)
-    ? 'Nothing proves the notice arrived, and no last day is agreed for a purchase outside the UK, the EU and the EEA. The case stays open until Notice evidence shows when it arrived.'
+    ? 'Nothing proves the notice arrived. For a purchase outside the UK, the EU and the EEA, the case stays open until there is notice evidence, however old the request is.'
     : null;
 }
 
@@ -1589,14 +1606,21 @@ const LATE_ENTRY: Evidence = {
 const LATE_REQUESTS: readonly SupportCancellationState[] = [
   'cancelClose',
   'cancelCloseInvalid',
+  'cancelCloseNoNotice',
   'cancelClosed',
   'cancelReopen',
   'cancelReopenInvalid',
   'cancelReopened',
   'cancelReopenedInTime',
   'cancelReopenedNotice',
+  'cancelReopenedNoNotice',
   'cancelReopenedSent',
   'cancelSentCorrect',
+];
+
+const ELSEWHERE: readonly SupportCancellationState[] = [
+  'cancelCloseNoNotice',
+  'cancelReopenedNoNotice',
 ];
 
 export function cancellationSampleFor(state: SupportCancellationState): Sample {
@@ -1607,6 +1631,7 @@ export function cancellationSampleFor(state: SupportCancellationState): Sample {
     to: '2027-11-11',
     startsAt: '2026-11-11T10:13:00Z',
     paidAt: '2026-11-11T10:14:00Z',
+    where: ELSEWHERE.includes(state) ? 'elsewhere' : 'uk',
   };
   const renewed: readonly Purchase[] = [
     {
@@ -1716,6 +1741,7 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
     case 'cancelClose':
     case 'cancelCloseInvalid':
     case 'cancelCloseUnrelated':
+    case 'cancelCloseNoNotice':
       return [{ ...BASE, acknowledged: null, ended: null }];
     case 'cancelSentCorrect':
       return [MISDATED];
@@ -1735,6 +1761,7 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
     case 'cancelReopened':
     case 'cancelReopenedInTime':
     case 'cancelReopenedNotice':
+    case 'cancelReopenedNoNotice':
       return [
         {
           ...BASE,
@@ -1944,7 +1971,7 @@ function evidenceFor(state: SupportCancellationState): Sample['evidence'] {
         inWindow,
       ],
     };
-  if (state === 'cancelReopenedNotice')
+  if (state === 'cancelReopenedNotice' || state === 'cancelReopenedNoNotice')
     return {
       [PURCHASE]: [
         {
@@ -1961,8 +1988,8 @@ function evidenceFor(state: SupportCancellationState): Sample['evidence'] {
         inWindow,
       ],
     };
-  if (LATE_REQUESTS.includes(state) && state !== 'cancelCloseInvalid')
-    return { [PURCHASE]: [inWindow] };
+  if (state === 'cancelCloseInvalid' || state === 'cancelCloseNoNotice') return {};
+  if (LATE_REQUESTS.includes(state)) return { [PURCHASE]: [inWindow] };
   if (state === 'cancelSettled' || state === 'cancelNoticeCorrect') return { [PURCHASE]: [onTime] };
 
   return {};
@@ -2024,6 +2051,14 @@ export function closeFormAt(state: SupportCancellationState | null): Form | null
       return {};
     case 'cancelCloseInvalid':
       return { what: 'late', reason: 'Sent after the last day', keptAt: 'Support ticket 4311' };
+    case 'cancelCloseNoNotice':
+      return {
+        what: 'late',
+        lastDay: '2026-11-25',
+        legal: 'Legal review, ticket 4331',
+        reason: 'Sent after the last day',
+        keptAt: 'Support ticket 4311',
+      };
     case 'cancelCloseRefused':
       return {
         what: 'mistake',
@@ -2101,6 +2136,8 @@ const NAMES: Record<SupportCancellationState, string> = {
   cancelCloseRefused: 'Recorded by mistake, not saved: Paddle ended the plan and a refund is owed',
   cancelCloseUnrelated:
     'Recorded by mistake, allowed: the £10 refund on this payment is not for the case',
+  cancelCloseNoNotice:
+    'Refused as late, not saved: bought outside the UK, EU and EEA, and nothing proves the notice arrived',
   cancelClosed: 'Closed without a refund: refused as late, with the decision kept',
   cancelClosedMistake:
     'Closed without a refund: recorded by mistake. Match a refund, or end the plan, to open it again',
@@ -2110,6 +2147,8 @@ const NAMES: Record<SupportCancellationState, string> = {
   cancelReopenedInTime: 'Opened again by itself: a later last day shows the request was in time',
   cancelReopenedNotice:
     'Opened again by itself: nothing proves the notice arrived now, so the longest limit applies',
+  cancelReopenedNoNotice:
+    'Opened again by itself, outside the UK, EU and EEA: the only proof of the notice was withdrawn',
   cancelReopenedSent: 'Opened again by itself: the corrected sending date was in time',
   cancelReopenedEnded: 'Closed as a mistake, opened again by itself: Paddle ended the plan',
   cancelReopenedDeclined: 'Closed as a mistake, opened again by itself: Paddle declined a refund',
