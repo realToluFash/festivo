@@ -103,7 +103,6 @@ export interface Purchase {
   period: Period;
   /** The organisation's zone at the purchase or renewal, which a later change leaves as it was. */
   orgZone: string;
-  /** The cancellation information and any renewal notice: on time, late with the day it reached the buyer, or missing or unproven. */
   notice: 'timely' | 'unverified' | { receivedOn: string };
   /** A later last day Paddle or Soirely gave an EU or EEA buyer, in the buyer's local days. */
   given: string | 'unverified' | null;
@@ -120,7 +119,6 @@ function yearAfter(day: string): string {
   return at.toISOString().slice(0, 10);
 }
 
-/** The day itself, or the next working day where it falls on a weekend or public holiday; none where that year's holidays are not listed. */
 function workingDay(country: string, day: string): string | null {
   const holidays = CALENDARS[country]?.holidays[day.slice(0, 4)];
   if (holidays == null) return null;
@@ -149,7 +147,6 @@ export function eeaLastDay({ country, boughtAt, notice, given }: Purchase): Last
   return { day: given != null && given > day ? given : day, zone };
 }
 
-/** What the page shows at a moment: the last day to cancel, the undated route where no deadline is reliable, or nothing once the window has passed. */
 export function nowRoute(purchase: Purchase, at: string): NowRoute | null {
   const { country, boughtAt, renewedAt, period, orgZone, notice, confirmed } = purchase;
   const passed = (last: LastDay) => dayIn(at, last.zone) > last.day;
