@@ -447,7 +447,7 @@ function TimeCard({
               wrong={timeLine != null}
               keyboardType="numbers-and-punctuation"
               autoCorrect={false}
-              accessibilityLabel={`${name}, ${t('staffHours.time')}`}
+              accessibilityLabel={t('staffHours.time')}
               testID={`${testID}.time`}
             />
           </Field>
