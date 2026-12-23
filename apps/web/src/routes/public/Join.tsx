@@ -13,6 +13,7 @@ import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'rea
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 
+import { goToClosedSignup, isSignupClosed } from '../../signupClosed.ts';
 import { api } from '../../api.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { LimitRefusalDialog } from '../../components/LimitRefusal.tsx';
@@ -81,6 +82,7 @@ export function Join() {
 /** The page an invitation's email links to (sc-67): register, sign in, or answer it. */
 function Invited({ token }: { token: string }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const session = useSessionState();
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [stepHeading, arriveAtStep] = useStepFocus();
@@ -116,6 +118,10 @@ function Invited({ token }: { token: string }) {
       },
       (error: unknown) => {
         if (!current) return;
+        if (isSignupClosed(error)) {
+          goToClosedSignup(navigate);
+          return;
+        }
         const missing = error instanceof ApiError && error.is('invitation_not_found');
         setView({ kind: missing ? 'notFound' : 'unreachable' });
         if (missing && reloadArrives.current) {
@@ -129,7 +135,7 @@ function Invited({ token }: { token: string }) {
     return () => {
       current = false;
     };
-  }, [settled, token, attempt, arriveAtStep]);
+  }, [settled, token, attempt, arriveAtStep, navigate]);
 
   if (session.status === 'unreachable') return <Unreachable signedIn={false} bare />;
   if (view.kind === 'unreachable') {
@@ -345,6 +351,7 @@ function Register({
   onChange: (next: View) => void;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -388,6 +395,11 @@ function Register({
       if (preview.organisation.id != null) switchOrganisation(preview.organisation.id);
       onChange({ kind: 'accepted', preview });
     } catch (error) {
+      if (isSignupClosed(error)) {
+        goToClosedSignup(navigate);
+        return;
+      }
+
       setBusy(false);
       settle(error, land);
     }

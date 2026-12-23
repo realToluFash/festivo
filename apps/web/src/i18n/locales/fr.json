@@ -963,6 +963,13 @@
     "termsNewTab": "Conditions, s’ouvre dans un nouvel onglet",
     "privacyNewTab": "Confidentialité, s’ouvre dans un nouvel onglet"
   },
+  "signupClosed": {
+    "title": "Soirely n’a pas encore ouvert",
+    "body": "Vous ne pouvez pas créer de compte pour le moment.",
+    "support": "Des questions ? Écrivez à <email>{{address}}</email>",
+    "pricing": "La page Tarifs détaille chaque formule.",
+    "button": "Voir les tarifs"
+  },
   "register": {
     "title": "Créez votre compte",
     "intro": "Ensuite, nous vous envoyons un code par e-mail pour vérifier que l’adresse est la vôtre.",

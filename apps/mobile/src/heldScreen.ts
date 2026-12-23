@@ -51,6 +51,7 @@ export const OPEN_SCREENS = [
   '/forgot-password',
   '/reset-password',
   '/register',
+  '/sign-up-closed',
   '/verify-email',
   '/verify-phone',
   '/phone',
