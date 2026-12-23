@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -844,13 +845,10 @@ describe('a number whose texts are closed (sc-201615)', () => {
     whatsAppFailed: false,
   };
   const REFUSED = () => problem(422, 'phone_code_undeliverable');
-  const TEXT_REFUSED =
-    'We can’t text this number. If the WhatsApp code arrives, you can still use it.';
-  const RESEND_REFUSED =
-    'We can’t text this number. If the last code arrives, you can still use it.';
-  const FAILED = 'WhatsApp didn’t reach you on +234 803 555 0142, and we can’t text this number.';
-  const NO_TEXT =
-    'We can’t text codes to numbers in the United States at the moment. Use a different number, or carry on without one.';
+  const TEXT_REFUSED = i18next.t('verifyPhone.textRefused');
+  const RESEND_REFUSED = i18next.t('verifyPhone.resendRefused');
+  const FAILED = i18next.t('verifyPhone.undelivered', { number: '+234 803 555 0142' });
+  const NO_TEXT = i18next.t('verifyPhone.noText', { country: 'the United States' });
   const offered = (name: string) => screen.queryByRole('button', { name });
 
   it('offers no text once the server says none can go', async () => {
@@ -991,7 +989,7 @@ describe('a number whose texts are closed (sc-201615)', () => {
     at('/verify-phone');
     fireEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
 
-    expect(await screen.findByText('We can’t text this number.')).toBeDefined();
+    expect(await screen.findByText(i18next.t('verifyPhone.cannotText'))).toBeDefined();
     expect(screen.queryByText(RESEND_REFUSED)).toBeNull();
   });
 });

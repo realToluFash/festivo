@@ -719,9 +719,9 @@ describe('codes and proofs at a desk (sc-30411)', () => {
     };
 
     it.each([
-      [ME.phoneNumbers, 'Your saved numbers have not changed.'],
-      [[], 'Use a different number.'],
-    ])('refuses it under the field, in place of the help', async (phoneNumbers, ends) => {
+      [ME.phoneNumbers, 'contacts.noTextSaved'],
+      [[], 'contacts.noTextFirst'],
+    ])('refuses it under the field, in place of the help', async (phoneNumbers, key) => {
       answering({
         'GET /api/auth/me': () => json({ ...ME, phoneNumbers }),
         'POST /api/auth/phones': REFUSED,
@@ -733,9 +733,7 @@ describe('codes and proofs at a desk (sc-30411)', () => {
       add('US', '202 555 0148');
 
       expect(
-        await within(dialog()).findByText(
-          `We can’t text codes to numbers in the United States at the moment. ${ends}`,
-        ),
+        await within(dialog()).findByText(i18next.t(key, { country: 'the United States' })),
       ).toBeDefined();
       expect(within(dialog()).queryByText(/^We text a code to prove/)).toBeNull();
       expect(document.activeElement).toBe(within(dialog()).getByLabelText('Mobile number to add'));
@@ -770,7 +768,7 @@ describe('codes and proofs at a desk (sc-30411)', () => {
       fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
 
       const said = await within(dialog()).findByText(
-        'WhatsApp didn’t reach you on +234 803 555 0199, and we can’t text this number.',
+        i18next.t('verifyPhone.undelivered', { number: '+234 803 555 0199' }),
       );
       expect(said.closest('[role=status]')).not.toBeNull();
       expect(within(dialog()).queryByRole('button', { name: 'Text it to me instead' })).toBeNull();
@@ -800,7 +798,9 @@ describe('codes and proofs at a desk (sc-30411)', () => {
       expect(within(dialog()).getByRole('combobox')).toHaveProperty('value', 'NG');
       add('US', '202 555 0148');
       expect(
-        await within(dialog()).findByText(/Your saved numbers have not changed\.$/),
+        await within(dialog()).findByText(
+          i18next.t('contacts.noTextSaved', { country: 'the United States' }),
+        ),
       ).toBeDefined();
       expect(within(numbers()).getByText('+234 803 555 0199')).toBeDefined();
 
@@ -842,19 +842,13 @@ describe('codes and proofs at a desk (sc-30411)', () => {
       text.focus();
       fireEvent.click(text);
 
-      expect(
-        await within(dialog()).findByText(
-          'We can’t text this number. If the WhatsApp code arrives, you can still use it.',
-        ),
-      ).toBeDefined();
+      expect(await within(dialog()).findByText(i18next.t('verifyPhone.textRefused'))).toBeDefined();
       expect(within(dialog()).queryByRole('button', { name: 'Text it to me instead' })).toBeNull();
       expect(document.activeElement).toBe(field);
 
       fireEvent.click(within(dialog()).getByRole('button', { name: 'Send a new code' }));
       expect(
-        await within(dialog()).findByText(
-          'We can’t text this number. If the last code arrives, you can still use it.',
-        ),
+        await within(dialog()).findByText(i18next.t('verifyPhone.resendRefused')),
       ).toBeDefined();
       expect(field).toHaveProperty('value', '482');
       expect(within(dialog()).getByRole('button', { name: 'Send a new code' })).toBeDefined();
