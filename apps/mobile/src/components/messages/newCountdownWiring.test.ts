@@ -458,7 +458,7 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
 
   it('uses native TalkBack focus on the selected pane heading and guards its hover fallback', () => {
     expect(page).toMatch(
-      /if \(focusPaneHeading && heading != null\) \{\s*void takeScreenReaderFocus\(heading\)\.then\(\(focused\) => \{\s*if \(!focused && !cancelled && headRef.current === heading\) moveScreenReaderFocus\(heading\);/,
+      /if \(focusPaneHeading && heading != null\) \{\s*void focusScreenReaderWithFallback\(heading, \(\) => \(cancelled \? null : headRef\.current\)\);/,
     );
     expect(page).toMatch(/key=\{focusPaneHeading \? openId : undefined\}\s*ref=\{headRef\}/);
   });
