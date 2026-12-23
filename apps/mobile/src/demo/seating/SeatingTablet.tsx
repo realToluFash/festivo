@@ -54,6 +54,7 @@ import { SeatingKeysPanel } from './SeatingKeysPanel.tsx';
 import { headGivesWay } from './seatingHeadRoom.ts';
 import {
   type Seating,
+  type ViewName,
   addBarShown,
   editable,
   itemOf,
@@ -97,16 +98,13 @@ import {
 } from './SeatingParts.tsx';
 import { type BarBox, MiniMap, RoomSurface } from './SeatingRoom.tsx';
 import { COLOURS, type Kind, OFFLINE_AT } from './SeatingSample.ts';
+import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { FailedView, ListView, OfflinePill, PrintSheet, TablesView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
 
-const VIEWS = [
-  { key: 'Floor plan', label: W.floorPlan },
-  { key: 'Tables', label: W.tables },
-  { key: 'List', label: W.list },
-] as const;
+const VIEWS: readonly ViewName[] = ['Floor plan', 'Tables', 'List'];
 const VIEW_GLYPHS = { 'Floor plan': 'map', Tables: 'cards', List: 'list' } as const;
 const ADD: readonly [Kind, string][] = [
   ['round', 'Round table · 180 cm · 10 seats'],
@@ -346,14 +344,17 @@ function Pop({
   );
 }
 
+/** Each view as wide as its words: an equal share of a track with no width of its own is no width on Android (sc-203089). */
 function ViewSwitch({ m, go }: { m: Seating; go: Go }) {
+  const { views } = useSeatingFrameWords();
   return (
     <Segments
-      items={VIEWS}
+      items={VIEWS.map((key) => ({ key, label: views[key] }))}
       on={m.view}
       onPick={(view) => (m.load === 'ready' ? go({ type: 'setView', view }) : undefined)}
-      height={48}
+      height={VIEWS_HEIGHT}
       glyphs={VIEW_GLYPHS}
+      fit
       testID="seating.view"
     />
   );

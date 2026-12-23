@@ -78,7 +78,7 @@ import {
 } from './SeatingModel.ts';
 import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
-import { PROPOSED } from './SeatingTokens.ts';
+import { PROPOSED, VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { SP, isProposed, markedOn, proposedIn } from '../assistant/seatProposal.ts';
 import { say } from './SeatingWords.ts';
 
@@ -89,7 +89,7 @@ const hidden = {
 const TINT = tokens.colorAccentTint;
 const VIOLET = tokens.colorAccent;
 const AMBER = tokens.colorAttention;
-const VIEWS_BAND = tokens.spaceXl + 48;
+const VIEWS_BAND = tokens.spaceXl + VIEWS_HEIGHT;
 const NAME_LINE = 18;
 
 export interface Look {
