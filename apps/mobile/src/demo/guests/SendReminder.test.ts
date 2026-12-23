@@ -225,8 +225,12 @@ describe('The way back from a reminder (sc-155983)', () => {
 });
 
 describe('Record a reply on a guest’s details while the event is paused (sc-203067)', () => {
-  const phaseAt = (state: GuestsState) =>
-    shownEvent(sampleEvent(eventOf(state)), clockOf(state)).phase;
+  const phaseAt = (state: GuestsState) => {
+    const sample = sampleEvent(eventOf(state));
+    if (sample == null) throw new Error(`${state} opens no event`);
+
+    return shownEvent(sample, clockOf(state)).phase;
+  };
 
   it('is absent for a guest who has not replied, one not yet invited, one who replied and one whose reply was reopened', () => {
     for (const [state, kind] of [
