@@ -157,6 +157,140 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     await focused(() => within(card()).getByLabelText('Mobile number'));
   });
 
+  const PANEL = { selector: '.rv-act' };
+  const WAITING = 'The text for Speeches is waiting for credits, so it may not arrive.';
+  const ENTRANCE_WAITING =
+    'The text for Grand entrance is waiting for credits, so it may not arrive.';
+  const waitingLines = () =>
+    [...card().querySelectorAll('.tm-aside')].map((line) => line.textContent);
+
+  it('6d: a cue’s text waits for credits and clears when they return, texts staying on', async () => {
+    await open('on', 'Texts on');
+    const status = within(card()).getByRole('status');
+    expect(waitingLines()).toEqual([]);
+
+    fireEvent.click(
+      screen.getByText('A refund or reversal takes the credits for the Speeches text', PANEL),
+    );
+    expect(waitingLines()).toEqual([WAITING]);
+    expect(status.textContent).toBe(WAITING);
+    expect(within(card()).getByRole('heading', { name: 'Texts on' })).toBeDefined();
+    expect(button('Change number')).toBeDefined();
+    expect(button('Stop texts')).toBeDefined();
+
+    fireEvent.click(screen.getByText('Credits return for the Speeches text', PANEL));
+    expect(waitingLines()).toEqual([]);
+    expect(status.textContent).toBe('The text for Speeches is no longer waiting for credits.');
+    expect(within(card()).getByRole('heading', { name: 'Texts on' })).toBeDefined();
+  });
+
+  it('6e: a text already due keeps waiting until its cue starts, then the card is gone', async () => {
+    await open('onWaitingDue', 'Texts on');
+    expect(waitingLines()).toEqual([WAITING]);
+
+    fireEvent.click(screen.getByText('Start Speeches', PANEL));
+    expect(document.querySelector('.tm-card')).toBeNull();
+  });
+
+  it('6f: each waiting cue has its own line, and one that starts takes only its own away', async () => {
+    await open('onWaitingBoth', 'Texts on');
+    expect(waitingLines()).toEqual([ENTRANCE_WAITING, WAITING]);
+
+    fireEvent.click(screen.getByText('Start Grand entrance', PANEL));
+    expect(waitingLines()).toEqual([WAITING]);
+  });
+
+  it('6f: one refund that takes the credits for each cue says each line, in running order', async () => {
+    await open('onWaitingBoth', 'Texts on');
+    const status = within(card()).getByRole('status');
+    expect(status.textContent).toBe('');
+
+    fireEvent.click(screen.getByText('Credits return for every text ahead', PANEL));
+    expect(waitingLines()).toEqual([]);
+    expect(status.textContent).toBe(
+      'The text for Grand entrance is no longer waiting for credits. The text for Speeches is no longer waiting for credits.',
+    );
+
+    fireEvent.click(
+      screen.getByText('A refund or reversal takes the credits for every text ahead', PANEL),
+    );
+    expect(waitingLines()).toEqual([ENTRANCE_WAITING, WAITING]);
+    expect(status.textContent).toBe(`${ENTRANCE_WAITING} ${WAITING}`);
+  });
+
+  it.each(['Start Grand entrance', 'Skip Grand entrance'])(
+    '6f: %s empties the announcement with its line',
+    async (press) => {
+      await open('onWaitingBoth', 'Texts on');
+      const status = within(card()).getByRole('status');
+      fireEvent.click(screen.getByText('Credits return for the Grand entrance text', PANEL));
+      fireEvent.click(
+        screen.getByText(
+          'A refund or reversal takes the credits for the Grand entrance text',
+          PANEL,
+        ),
+      );
+      expect(status.textContent).toBe(ENTRANCE_WAITING);
+
+      fireEvent.click(screen.getByText(press, PANEL));
+      expect(waitingLines()).toEqual([WAITING]);
+      expect(status.textContent).toBe('');
+    },
+  );
+
+  it('6d: an offline page learns of the credits only when it reconnects', async () => {
+    await open('on', 'Texts on');
+    const status = within(card()).getByRole('status');
+
+    fireEvent.click(screen.getByText('Lose the connection', PANEL));
+    fireEvent.click(
+      screen.getByText('A refund or reversal takes the credits for the Speeches text', PANEL),
+    );
+    expect(waitingLines()).toEqual([]);
+    expect(status.textContent).toBe('');
+
+    fireEvent.click(screen.getByText('Reconnect', PANEL));
+    expect(waitingLines()).toEqual([WAITING]);
+    expect(status.textContent).toBe(WAITING);
+  });
+
+  it('6e: an offline page keeps its lines when the cue starts, until it reconnects', async () => {
+    await open('onWaitingDue', 'Texts on');
+
+    fireEvent.click(screen.getByText('Lose the connection', PANEL));
+    fireEvent.click(screen.getByText('Start Speeches', PANEL));
+    expect(waitingLines()).toEqual([WAITING]);
+
+    fireEvent.click(screen.getByText('Reconnect', PANEL));
+    expect(document.querySelector('.tm-card')).toBeNull();
+  });
+
+  it('7: a new number’s texts are funded in full, so nothing waits after Change number', async () => {
+    await open('onWaiting', 'Texts on');
+    expect(waitingLines()).toEqual([WAITING]);
+
+    fireEvent.click(button('Change number'));
+    type('Mobile number', '07700 900677');
+    fireEvent.click(button('Send code'));
+    await within(card()).findByLabelText('Code from WhatsApp', {}, ANSWERED);
+    type('Code from WhatsApp', SAMPLE.code);
+    fireEvent.click(button('Use this number'));
+    await within(card()).findByRole('heading', { name: 'Texts on' }, ANSWERED);
+    expect(waitingLines()).toEqual([]);
+  });
+
+  it.each([
+    ['es', 'Avisos activados', /a la espera de créditos/, 'Detener avisos'],
+    ['fr', 'Messages activés', /en attente de crédits/, 'Arrêter les messages'],
+    ['pt', 'Avisos ativados', /à espera de créditos/, 'Parar avisos'],
+  ])('6f: reads in %s with the controls', async (lang, heading, waits, stop) => {
+    await open(`onWaitingBoth&lang=${lang}`, heading);
+    expect(waitingLines()).toHaveLength(2);
+    for (const line of waitingLines()) expect(line).toMatch(waits);
+    expect(card().textContent).not.toMatch(/\{\{/);
+    expect(button(stop)).toBeDefined();
+  });
+
   it('takes the no-answer line off the code step once anything is typed', async () => {
     await open('noAnswerCode', 'Text me 10 minutes before I’m on');
     const said = 'Soirely didn’t answer. Nothing changed. Try again.';

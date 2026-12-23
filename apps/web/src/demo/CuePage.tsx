@@ -22,9 +22,17 @@ import {
 import { TextMeCard, TextMeDemo, TextMePreview } from './TextMeCard.tsx';
 import { EVENT_WORDS } from './events.ts';
 import { laterBy } from './guestProgramme.ts';
-import { type TextMeState, textLine, textMeState, tooCloseAt, upcomingOf } from './textMe.ts';
+import {
+  ON_WORDS,
+  type TextMeState,
+  textLine,
+  textMeState,
+  tooCloseAt,
+  upcomingOf,
+  waitingSaid,
+} from './textMe.ts';
 import { useLoad } from './useDataControl.ts';
-import { useTextMe } from './useTextMe.ts';
+import { type Card, useTextMe } from './useTextMe.ts';
 import '../components/SettingsParts.css';
 import './runView.css';
 import './cuePage.css';
@@ -35,13 +43,15 @@ export function CuePageRoute() {
   const [params] = useSearchParams();
   const raw = params.get('state');
   const text = textMeState(params.get('text'));
+  const lang = params.get('lang');
 
   return (
     <CueLive
-      key={`${who ?? ''}|${raw ?? ''}|${params.get('text') ?? ''}`}
+      key={`${who ?? ''}|${raw ?? ''}|${params.get('text') ?? ''}|${lang ?? ''}`}
       who={who}
       raw={raw}
       text={text}
+      locale={lang}
     />
   );
 }
@@ -92,19 +102,23 @@ export function CuePreviewRoute() {
   );
 }
 
+/** What an offline page still shows, and what the server did to the card meanwhile. */
 interface Held {
-  shown: CueAnswer;
-  asOf: string;
+  world: CueWorld;
+  missed: Partial<Card>;
 }
 
 function CueLive({
   who,
   raw,
   text,
+  locale,
 }: {
   who: string | undefined;
   raw: string | null;
   text: TextMeState | null;
+  /** ?lang=, over the state's own language. */
+  locale: string | null;
 }) {
   const start = cueStart(text?.cue ?? raw);
   const [world, setWorld] = useState<CueWorld>(() => ({
@@ -115,36 +129,61 @@ function CueLive({
   const key = keyOfSlug(world.items, who);
   const live = cuePage(world, key ?? '');
   const [held, setHeld] = useState<Held | null>(() =>
-    start.offline ? { shown: live, asOf: world.at } : null,
+    start.offline ? { world, missed: {} } : null,
   );
   const wake = useWakeLock(start.wake);
-  const shown = held?.shown ?? live;
-  const lang: CueLang = start.lang;
+  const seen = held?.world ?? world;
+  const shown = cuePage(seen, key ?? '');
+  const lang: CueLang = locale == null ? start.lang : langOf(locale);
   const on = live.kind === 'cues' ? world.items.find((one) => one.id === live.on.id) : undefined;
   const running = on != null && world.marks[on.id] != null && world.marks[on.id]?.ended == null;
   const [card, setCard] = useTextMe(text?.card ?? { step: 'off' });
-  const upcoming = upcomingOf(world, key ?? '');
+  const server: Card = { ...card, ...held?.missed };
+  const setServer = (next: Partial<Card>) => {
+    if (held == null) setCard(next);
+    else setHeld({ ...held, missed: { ...held.missed, ...next } });
+  };
+  const upcoming = upcomingOf(seen, key ?? '');
+  const ahead = upcomingOf(world, key ?? '').map((one) => one.title);
   const textMe =
     text == null ? null : (
       <TextMeCard
         card={card}
         set={setCard}
-        line={textLine(upcoming, world.at)}
+        line={textLine(upcoming, seen.at)}
         offline={held != null}
-        tooClose={() => tooCloseAt(upcoming, world.at)}
+        tooClose={() => tooCloseAt(upcoming, seen.at)}
+        waiting={upcoming
+          .map((one) => one.title)
+          .filter((title) => card.on?.waiting.includes(title))}
+        words={ON_WORDS[lang]}
       />
     );
 
-  const mark = (id: string, started: string, ended?: string) =>
+  const reconnect = () => {
+    const stopped = card.on != null && server.on == null;
+
+    setHeld(null);
+    setCard({
+      ...held?.missed,
+      said: stopped
+        ? ON_WORDS[lang].stopped
+        : waitingSaid(card.on?.waiting ?? [], server.on?.waiting ?? [], ahead, ON_WORDS[lang]),
+    });
+  };
+
+  const mark = (id: string, started: string, ended?: string) => {
+    setServer({ said: '' });
     setWorld({
       ...world,
       started: true,
       marks: { ...world.marks, [id]: ended == null ? { started } : { started, ended } },
     });
+  };
 
   return (
     <div className="cue-shell">
-      <CueView shown={shown} lang={lang} asOf={held?.asOf ?? null} wake={wake} card={textMe} />
+      <CueView shown={shown} lang={lang} asOf={held?.world.at ?? null} wake={wake} card={textMe} />
       <details className="rv-demo-only cue-demo">
         <summary>Demo only: what the event does</summary>
         <p>{`The clock reads ${cueTime(world.at, 'en')}. The page follows at once here; the product within 10 seconds of a press, within 60 when an item overruns, and within 60 when the link is replaced.`}</p>
@@ -167,7 +206,10 @@ function CueLive({
             <button
               type="button"
               className="rv-act"
-              onClick={() => setWorld({ ...world, skipped: [...world.skipped, on.id] })}
+              onClick={() => {
+                setServer({ said: '' });
+                setWorld({ ...world, skipped: [...world.skipped, on.id] });
+              }}
             >
               {`Skip ${on.title}`}
             </button>
@@ -182,7 +224,7 @@ function CueLive({
           <button
             type="button"
             className="rv-act"
-            onClick={() => setHeld(held == null ? { shown: live, asOf: world.at } : null)}
+            onClick={() => (held == null ? setHeld({ world, missed: {} }) : reconnect())}
           >
             {held == null ? 'Lose the connection' : 'Reconnect'}
           </button>
@@ -206,7 +248,9 @@ function CueLive({
           )}
         </div>
         <p>{`Screen wake lock: ${wake === 'held' ? 'held' : 'not held by this browser'}.`}</p>
-        {text != null && <TextMeDemo card={card} set={setCard} />}
+        {text != null && (
+          <TextMeDemo card={server} set={setServer} ahead={ahead} words={ON_WORDS[lang]} />
+        )}
       </details>
     </div>
   );

@@ -18,6 +18,7 @@ export interface OnNumber {
   channel: Channel;
   noText: readonly NoText[];
   noCredits: readonly string[];
+  waiting: readonly string[];
 }
 
 export type Press = 'offline' | 'noAnswer';

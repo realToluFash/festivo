@@ -1,6 +1,16 @@
 import { callingCode, phoneE164 } from '@soirely/domain';
 
-import { CUE_ORGANISATION, type CueStateName, type CueWorld, ownerKey } from './cueLinks.ts';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
+import {
+  CUE_ORGANISATION,
+  type CueLang,
+  type CueStateName,
+  type CueWorld,
+  ownerKey,
+} from './cueLinks.ts';
+import { demoWords } from './demoWords.ts';
 import { type Mark, LIVE_MARKS, liveStarts } from './guestProgramme.ts';
 import { numberLine, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
@@ -169,6 +179,8 @@ export const TEXT_ME_WORDS = {
       ? `${one.title} is in about 1 minute, so there’s no text for it.`
       : `${one.title} is in about ${one.n} minutes, so there’s no text for it.`,
   noCredits: (title: string) => `There’s no text for ${title}: the credits have run out.`,
+  waiting: (title: string) => `The text for ${title} is waiting for credits, so it may not arrive.`,
+  funded: (title: string) => `The text for ${title} is no longer waiting for credits.`,
   changeNumber: 'Change number',
   stopTexts: 'Stop texts',
   stopping: 'Stopping…',
@@ -181,6 +193,85 @@ export const TEXT_ME_WORDS = {
   preview: 'Preview: this button does nothing here.',
 } as const;
 
+type OnWord =
+  | 'offer'
+  | 'textMe'
+  | 'textsOn'
+  | 'onLine'
+  | 'tooClose'
+  | 'noCredits'
+  | 'waiting'
+  | 'funded'
+  | 'changeNumber'
+  | 'stopTexts'
+  | 'stopping'
+  | 'stopped'
+  | 'offline'
+  | 'noAnswer';
+
+/** The words of the card with texts on, and of Off after Stop texts; the steps between are the board's English. */
+export type OnWords = {
+  [K in OnWord]: (typeof TEXT_ME_WORDS)[K] extends (...args: infer A) => string
+    ? (...args: A) => string
+    : string;
+};
+
+/** The shipped words come from the locale files, never retyped; only sc-201663's two lines are new. */
+function onWordsOf(
+  locale: CueLang,
+  { cueTexts }: typeof es | typeof fr | typeof pt,
+  added: Pick<OnWords, 'waiting' | 'funded'>,
+): OnWords {
+  const { filled, many } = demoWords(cueTexts, { locale });
+
+  return {
+    offer: cueTexts.offer,
+    textMe: cueTexts.textMe,
+    textsOn: cueTexts.textsOn,
+    onLine: (number) => filled(cueTexts.onLine, { number }),
+    tooClose: ({ title, n }) => many('tooClose', n, { title }),
+    noCredits: (title) => filled(cueTexts.noCredits, { title }),
+    changeNumber: cueTexts.changeNumber,
+    stopTexts: cueTexts.stopTexts,
+    stopping: cueTexts.stopping,
+    stopped: cueTexts.stopped,
+    offline: cueTexts.offline,
+    noAnswer: cueTexts.noAnswer,
+    ...added,
+  };
+}
+
+export const ON_WORDS: Record<CueLang, OnWords> = {
+  en: TEXT_ME_WORDS,
+  es: onWordsOf('es', es, {
+    waiting: (title) =>
+      `El aviso para ${title} está a la espera de créditos y puede que no llegue.`,
+    funded: (title) => `El aviso para ${title} ya no está a la espera de créditos.`,
+  }),
+  fr: onWordsOf('fr', fr, {
+    waiting: (title) =>
+      `Le message pour ${title} est en attente de crédits et risque de ne pas arriver.`,
+    funded: (title) => `Le message pour ${title} n’est plus en attente de crédits.`,
+  }),
+  pt: onWordsOf('pt', pt, {
+    waiting: (title) => `O aviso para ${title} está à espera de créditos e pode não chegar.`,
+    funded: (title) => `O aviso para ${title} já não está à espera de créditos.`,
+  }),
+};
+
+/** One announcement for every cue ahead whose text started or stopped waiting, in running order. */
+export function waitingSaid(
+  was: readonly string[],
+  now: readonly string[],
+  ahead: readonly string[],
+  words: OnWords,
+): string {
+  return ahead
+    .filter((title) => was.includes(title) !== now.includes(title))
+    .map((title) => (now.includes(title) ? words.waiting(title) : words.funded(title)))
+    .join(' ');
+}
+
 export type Step =
   'off' | 'entering' | 'code' | 'unreachable' | 'kept' | 'cantSend' | 'stopped' | 'on';
 
@@ -191,7 +282,14 @@ export type CodeOpening = 'blank' | 'short' | 'wrong' | 'right' | 'expired' | 'e
 export interface CardStart {
   step: Step;
   /** The number texts are on, kept through Change number until the new code is entered. */
-  on?: { e164: string; channel: Channel; noText: readonly NoText[]; noCredits: readonly string[] };
+  on?: {
+    e164: string;
+    channel: Channel;
+    noText: readonly NoText[];
+    noCredits: readonly string[];
+    /** The cues whose text lost its credits to a refund or a reversal, and can still get others (sc-201663). */
+    waiting: readonly string[];
+  };
   changing?: boolean;
   country?: string;
   typed?: string;
@@ -217,7 +315,7 @@ const TYPED = '07700 900142';
 const NUMBER = '+447700900142';
 const NEW_NUMBER = '+447700900677';
 
-const ON = { e164: NUMBER, channel: 'whatsapp' as const, noText: [], noCredits: [] };
+const ON = { e164: NUMBER, channel: 'whatsapp' as const, noText: [], noCredits: [], waiting: [] };
 
 const DINNER_RUNNING: Readonly<Record<string, Mark>> = {
   ...LIVE_MARKS,
@@ -336,6 +434,20 @@ export const TEXT_ME_STATES = {
     step: 'on',
     on: { ...ON, noCredits: ['First dance'] },
   }),
+  onWaiting: state('6d On, with the text for Speeches waiting for credits a refund took back', {
+    step: 'on',
+    on: { ...ON, waiting: ['Speeches'] },
+  }),
+  onWaitingDue: state(
+    '6e On, with the text for Speeches due and still waiting for credits, 7 minutes before it',
+    { step: 'on', on: { ...ON, waiting: ['Speeches'] } },
+    { marks: DINNER_RUNNING, at: '2026-11-06T19:08' },
+  ),
+  onWaitingBoth: state(
+    '6f On, two days before the event, with the text for each cue waiting for credits',
+    { step: 'on', on: { ...ON, waiting: ['Grand entrance', 'Speeches'] } },
+    { cue: 'before' },
+  ),
   change: state('7a Change number: entering, the current number kept', {
     step: 'entering',
     on: ON,
@@ -423,6 +535,10 @@ export const TEXT_ME_PAGES: readonly { name: string; states: readonly DemoLink[]
         to: '/demo/events/evt-wed-4/schedule/cues/kemi-adebayo?text=preview',
         name: '10 Preview as Kemi Adebayo: Text me does nothing, and says so',
       },
+      ...(['es', 'fr', 'pt'] as const).map((lang) => ({
+        to: `${textAt('onWaitingBoth')}&lang=${lang}`,
+        name: `6f Each text waiting for credits, read in ${lang}`,
+      })),
     ],
   },
 ];
