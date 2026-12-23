@@ -18,7 +18,7 @@ import {
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 
-/** Scrolls the List, or the upright iPad's panel, just far enough to show what a tap opened under a row, never past the line tapped (sc-138425, #145123). */
+/** Scrolls the List, or the upright iPad's panel (its page at the accessibility sizes), just far enough to show what a tap opened under a row, never past the line tapped (sc-138425, #145123). */
 export const RevealContext = createContext<
   (view: ViewInstance | null, line: ViewInstance | null) => void
 >(() => undefined);

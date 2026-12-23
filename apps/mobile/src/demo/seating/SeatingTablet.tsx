@@ -1044,6 +1044,7 @@ export function SeatingTablet({
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
   const { scroller: panelScroll, onScroll: panelScrolled, reveal } = useReveal(0);
+  const { scroller: pageScroll, onScroll: pageScrolled, reveal: pageReveal } = useReveal(0);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const formUp =
@@ -1217,21 +1218,26 @@ export function SeatingTablet({
       }
     >
       {out ? (
-        <ScrollView
-          style={styles.upright}
-          contentContainerStyle={[
-            styles.uprightAll,
-            styles.uprightPanel,
-            { paddingBottom: UPRIGHT_PANEL_END + barRoom },
-          ]}
-          scrollEnabled={!held}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          testID="seating.pageScroll"
-        >
-          {top}
-          {panel && panelBody}
-        </ScrollView>
+        <RevealContext.Provider value={pageReveal}>
+          <ScrollView
+            ref={pageScroll}
+            onScroll={pageScrolled}
+            scrollEventThrottle={16}
+            style={styles.upright}
+            contentContainerStyle={[
+              styles.uprightAll,
+              styles.uprightPanel,
+              { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+            ]}
+            scrollEnabled={!held}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            testID="seating.pageScroll"
+          >
+            {top}
+            {panel && panelBody}
+          </ScrollView>
+        </RevealContext.Provider>
       ) : (
         <View style={[styles.upright, styles.uprightAll]}>
           {top}
