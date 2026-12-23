@@ -239,6 +239,7 @@ import {
   focusField,
   focusScreenReaderWithFallback,
   moveScreenReaderFocus,
+  arriveFocusHandoff,
   stopFocusHandoff,
   watchFocusHandoff,
   watchListFocus,
@@ -1345,6 +1346,10 @@ export function EventMessages({
   const guestPhone = phone && open?.kind === 'person' && open.key.startsWith('guest:');
   const focusConversationHeading = Platform.OS === 'android' && open?.kind === 'message';
   const focusPushedHeading = phone && focusConversationHeading;
+  const countdownFocus = open?.kind === 'message' ? open.countdownFocus : undefined;
+  const focusCountdownOnArrival = useCallback(() => {
+    if (countdownFocus != null) arriveFocusHandoff(countdownFocus);
+  }, [countdownFocus]);
   const arrived = arrivalFocusKey(
     guestPhone ? '' : backKey,
     focusConversationHeading ? conversation != null : detail?.id === openId,
@@ -1777,10 +1782,12 @@ export function EventMessages({
     if (follows == null && Platform.OS === 'android') {
       const handoffKey = randomUUID();
       if (
-        watchFocusHandoff(confirmRef.current, handoffKey, [
-          `${handoffKey}.cancel`,
-          `${handoffKey}.bubble`,
-        ])
+        watchFocusHandoff(
+          confirmRef.current,
+          handoffKey,
+          [`${handoffKey}.cancel`, `${handoffKey}.bubble`],
+          phone,
+        )
       ) {
         countdownFocus = handoffKey;
         focusHandoff.current = handoffKey;
@@ -3334,7 +3341,6 @@ export function EventMessages({
       </Screen>
     );
 
-  const countdownFocus = open?.kind === 'message' ? open.countdownFocus : undefined;
   const pendingNew = sent != null && sent.id === openId && open?.kind === 'message' ? sent : null;
   const waiting = messageFailed ? (
     <Failed
@@ -4466,6 +4472,9 @@ export function EventMessages({
       {page}
       {focusPushedHeading && arrived !== '' && (
         <PushedConversationFocus key={arrived} move={focusOnArrival} />
+      )}
+      {countdownFocus != null && (
+        <PushedConversationFocus key={countdownFocus} move={focusCountdownOnArrival} />
       )}
     </Pushed>
   ) : null;
