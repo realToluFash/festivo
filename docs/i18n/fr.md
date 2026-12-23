@@ -175,6 +175,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Destinations sans SMS** (sc-203179). « SMS indisponibles ({{country}}) »,
+  avec le nom du pays tel qu’il apparaît dans le sélecteur. Ajoutez le code de
+  l’opérateur dans la même parenthèse. Sans pays ni code, le web, l’application
+  et l’API affichent « SMS indisponibles pour cette destination ».
+
 - **sc-202222.** Les trois refus par pays donnent le nom du pays entre parenthèses, par
   exemple « (États-Unis) » ou « (Nigéria) ». Pour passer l’étape, le bouton dit « Continuer
   sans numéro ».
