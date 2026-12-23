@@ -304,11 +304,16 @@ function Result({
   );
 }
 
-function OfflineStrip({ waiting, width }: { waiting: number; width: number | null }) {
+/** The strip fits its words on an upright iPad, where the corner it hangs in is only as wide as the count above it. */
+function OfflineStrip({ waiting, fits }: { waiting: number; fits: boolean }) {
   return (
-    <View style={[styles.strip, width == null ? null : { width }]} testID="scan.offline">
+    <View style={styles.strip} testID="scan.offline">
       <Glyph name="alert" size={17} ink={tokens.colorAttentionText} weight={2.3} />
-      <Text size={14.5} weight="semibold" style={[styles.grow, styles.figures, styles.stripWords]}>
+      <Text
+        size={14.5}
+        weight="semibold"
+        style={[fits ? styles.fits : styles.grow, styles.figures, styles.stripWords]}
+      >
         {say.offlineSince(OFFLINE_SINCE, waiting)}
       </Text>
     </View>
@@ -478,7 +483,9 @@ export function ScannerScreen({
       />
     );
   const strip =
-    offline && state !== 'offlineNoList' ? <OfflineStrip waiting={kept} width={null} /> : null;
+    offline && state !== 'offlineNoList' ? (
+      <OfflineStrip waiting={kept} fits={layout === 'portrait'} />
+    ) : null;
   const showChip = state !== 'offlineNoList';
 
   if (layout === 'landscape')
@@ -579,6 +586,7 @@ const CORNER = {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  fits: { flexShrink: 1 },
   white: { color: tokens.colorInkOnDark },
   secondary: { color: tokens.colorInkSecondary },
   seat: { lineHeight: 15 * 1.35, marginBottom: 2 },
