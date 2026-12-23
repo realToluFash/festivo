@@ -93,6 +93,9 @@ describe('Guests’ title row while the list loads (sc-200735)', () => {
     expect(parts).toMatch(
       / titleRow: \{ flexDirection: 'row', alignItems: 'center', gap: tokens\.spaceMd \},\s+phoneTitleRow: \{ minHeight: tokens\.sizeHitPhonePrimary \},/u,
     );
+    const line = /line=\{(?:layout === 'phone'|phone) \? 1\.12 : undefined\}/u;
+    expect(parts).toMatch(line);
+    expect(readFileSync(join('src', 'components', 'GuestsHeading.tsx'), 'utf8')).toMatch(line);
   });
 
   it('is what the screen draws, and listArriving brings the list by itself', () => {

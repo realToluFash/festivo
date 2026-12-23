@@ -464,7 +464,7 @@ export function GuestsTitle({
           <BodyTitle
             size={size}
             accessibilityRole="header"
-            line={1.12}
+            line={layout === 'phone' ? 1.12 : undefined}
             style={titleStyle}
             room={titleRoom}
             onTextLayout={onTitleLines}
