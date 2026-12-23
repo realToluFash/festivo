@@ -51,6 +51,14 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
     },
   );
 
+  it('names whose it is when only one of the party wrote any', SLOW, async () => {
+    await seating('accessPickedOne');
+
+    expect(saidWith(screen.getByRole('button', { name: /Kwame Mensah \+ 1/u }))).toBe(
+      `Access needsGuest of Kwame Mensah${COMPANION}`,
+    );
+  });
+
   it('is the companion’s own once the lead has a seat', SLOW, async () => {
     await seating('accessCompanion');
 
@@ -83,7 +91,7 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
     );
   });
 
-  it.each(['accessNone', 'accessNoGuests', 'accessReadOnly'])(
+  it.each(['accessNone', 'accessPickedNone', 'accessNoGuests', 'accessReadOnly'])(
     'leaves no text and no label, %s',
     SLOW,
     async (state) => {

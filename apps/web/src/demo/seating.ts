@@ -2133,6 +2133,16 @@ export const SEATING_STATES = [
     group: 'Seating guests',
   },
   {
+    key: 'accessPickedOne',
+    name: 'A party picked, only the unnamed companion wrote in Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessPickedNone',
+    name: 'A party picked, neither wrote in Access, Other: no text and no label',
+    group: 'Seating guests',
+  },
+  {
     key: 'accessCompanion',
     name: 'The unnamed companion picked, their own Access, Other',
     group: 'Seating guests',

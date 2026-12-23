@@ -20,6 +20,17 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
     ]);
   });
 
+  it.each(LAYOUTS)('is left out for whoever in the party wrote nothing, %s', (layout) => {
+    const requests = (state: 'accessPickedOne' | 'accessPickedNone') => {
+      const m = startOf(state, layout);
+      const party = partyOf(m, m.picked);
+      return party == null ? [] : peopleOf(party).map((who) => requestOf(m, who));
+    };
+
+    expect(requests('accessPickedOne')).toEqual([null, 'Lip-reads, so a seat facing the speeches']);
+    expect(requests('accessPickedNone')).toEqual([null, null]);
+  });
+
   it.each(LAYOUTS)('is only the companion’s once the lead has a seat, %s', (layout) => {
     const m = startOf('accessCompanion', layout);
     const party = partyOf(m, m.picked);

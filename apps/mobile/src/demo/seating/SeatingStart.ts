@@ -277,6 +277,11 @@ function accessStates(
       return { ...picked, requests: asked(lead) };
     case 'accessLong':
       return { ...picked, requests: asked(lead, true) };
+    case 'accessPickedOne': {
+      const companion = `Guest of ${lead}`;
+      return { ...picked, requests: { [companion]: asked(lead)[companion] ?? '' } };
+    }
+    case 'accessPickedNone':
     case 'accessNoGuests':
       return picked;
     case 'accessNone':
@@ -854,6 +859,8 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'listChair':
       return { ...seat, view: 'List', listOpen: 't4', chair: 1 };
     case 'accessPicked':
+    case 'accessPickedOne':
+    case 'accessPickedNone':
     case 'accessCompanion':
     case 'accessNone':
     case 'accessTable':
@@ -1116,6 +1123,8 @@ function phone(state: SeatingState, b: Seating): Seating {
     case 'refresh':
       return { ...b, refreshing: true };
     case 'accessPicked':
+    case 'accessPickedOne':
+    case 'accessPickedNone':
     case 'accessCompanion':
     case 'accessNone':
     case 'accessTable':

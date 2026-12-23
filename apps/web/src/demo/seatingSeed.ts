@@ -1620,6 +1620,9 @@ export function seedOf(state: SeatingState | null): Ui {
       return accessPicked(ui, ACCESS_REQUESTS);
     case 'accessLong':
       return accessPicked(ui, LONG_REQUESTS);
+    case 'accessPickedOne':
+      return accessPicked(ui, { [COMPANION]: ACCESS_REQUESTS[COMPANION] ?? '' });
+    case 'accessPickedNone':
     case 'accessNoGuests':
       return accessPicked(ui, {});
     case 'accessNone':
