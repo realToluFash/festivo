@@ -2,7 +2,6 @@ import type { ChannelKey } from './MessagesWords.ts';
 import type { Draft } from './MessagesModel.ts';
 import type { Language } from './Unconfirmed.ts';
 
-/** sc-203546: a New message whose Send reached Soirely, or may have, and whose answer the app never got. */
 export const UNSURE_SEND_STATES = [
   'sendUnsure',
   'sendUnsureStill',
@@ -21,7 +20,6 @@ export const UNSURE_SEND_STATES = [
 
 export type UnsureSendState = (typeof UNSURE_SEND_STATES)[number];
 
-/** What the demo's next Check status finds of the original attempt; `nothing` leaves it unconfirmed. */
 export type SendFinds = 'countdown' | 'sent' | 'nobody' | 'nothing' | 'refused' | 'noAccess';
 
 export interface UnsureSend {
@@ -124,7 +122,6 @@ interface Opens {
   finds: SendFinds;
   tries?: number;
   language?: Language;
-  /** The app was closed there and opened again, so the state starts on the Messages list. */
   reopened?: true;
 }
 
@@ -179,7 +176,6 @@ export function unsureLine(unsure: UnsureSend): string {
   return unsure.tries > 0 ? words.still : words.status;
 }
 
-/** Soirely's answer to Send never came: the check stays as pressed, with the original attempt to look up. */
 export function answerLost(draft: Draft, finds: SendFinds): Draft {
   const { loses: _loses, ...rest } = draft;
 
@@ -199,7 +195,6 @@ export function afterReopen(draft: Draft): Draft {
   return answerLost(pressed, draft.loses ?? 'countdown');
 }
 
-/** Check status; a press while one is running starts no other. */
 export function lookedUp(draft: Draft): Draft {
   return draft.unsure == null || looking(draft)
     ? draft
