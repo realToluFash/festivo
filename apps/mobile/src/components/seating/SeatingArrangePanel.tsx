@@ -25,6 +25,7 @@ import {
   Pressable,
   StyleSheet,
   type TextInputInstance,
+  useWindowDimensions,
   View,
   type ViewInstance,
 } from 'react-native';
@@ -1245,6 +1246,8 @@ function SectionForm({
   const nameField = useRef<TextInputInstance>(null);
   const cancelClose = useRef<(() => void) | null>(null);
   const adding = useRef(false);
+  const { fontScale } = useWindowDimensions();
+  const alone = fontScale > 1;
 
   useLayoutEffect(() => () => cancelClose.current?.(), []);
 
@@ -1365,7 +1368,7 @@ function SectionForm({
               if (editing != null) changeSection({ colour: one });
             }}
             disabled={off}
-            style={styles.colour}
+            style={[styles.colour, alone && styles.colourAlone]}
             accessibilityRole="radio"
             accessibilityState={{ checked: colour === one, disabled: off }}
             accessibilityLabel={t(`seating.colours.${one}`)}
@@ -1377,9 +1380,11 @@ function SectionForm({
               size={15}
               weight={colour === one ? 'semibold' : 'medium'}
               accessible={false}
-              numberOfLines={linesFor(t(`seating.colours.${one}`))}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
+              {...(!alone && {
+                numberOfLines: linesFor(t(`seating.colours.${one}`)),
+                adjustsFontSizeToFit: true,
+                minimumFontScale: 0.75,
+              })}
               style={[styles.grow, off && styles.offInk]}
             >
               {breakableName(t(`seating.colours.${one}`))}
@@ -1543,5 +1548,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceMd,
   },
+  colourAlone: { width: '100%' },
   colourFill: { width: 16, height: 16, borderRadius: 8 },
 });

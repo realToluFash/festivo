@@ -46,6 +46,7 @@ const seen = vi.hoisted(() => ({
   kind: 'phone',
   platform: 'ios',
   largeText: false,
+  fontScale: 1,
   boxes: null as Record<string, { y: number; height: number }> | null,
   scrolled: vi.fn(),
   keyboardCover: 0,
@@ -118,7 +119,7 @@ vi.mock('react-native', () => ({
   View: LaidOut,
   RefreshControl: () => null,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-  useWindowDimensions: () => ({ fontScale: 1, width: 1180, height: 820 }),
+  useWindowDimensions: () => ({ fontScale: seen.fontScale, width: 1180, height: 820 }),
 }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock('react-i18next', () => {
@@ -403,7 +404,8 @@ const call = async (id: string, name: string, ...given: unknown[]) => {
     (drawn.get(id)?.[name] as (...args: unknown[]) => void)(...given);
   });
 };
-const shown = (id: string) => box.querySelector(`[data-testid="${id}"]`);
+const shown = <Shown extends Element = Element>(id: string) =>
+  box.querySelector<Shown>(`[data-testid="${id}"]`);
 const inkOf = (id: string) =>
   Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).color as string | undefined;
 const fillOf = (id: string) =>
@@ -422,6 +424,7 @@ beforeEach(() => {
   seen.view = 'plan';
   seen.platform = 'ios';
   seen.largeText = false;
+  seen.fontScale = 1;
   seen.boxes = null;
   seen.keyboardCover = 0;
   seen.keyboardRoom = null;
@@ -711,6 +714,41 @@ describe('Add a section on a tablet (sc-184323)', () => {
     expect(shown('seating.section.dock')).toBeNull();
     for (const action of actions) {
       expect(shown('seating.sidePanel')?.contains(shown(action))).toBe(true);
+    }
+  });
+
+  const nameProps = (colour: string) => {
+    const children = drawn.get(`seating.colour.${colour}`)?.children as unknown as {
+      props: Props;
+    }[];
+    return children[2]?.props;
+  };
+
+  it('gives each colour a full-width row with no line limit or fit above the default text size (sc-203932)', async () => {
+    seen.fontScale = 2;
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+
+    for (const colour of SECTION_COLOURS) {
+      expect(shown<HTMLElement>(`seating.colour.${colour}`)?.style.width).toBe('100%');
+      expect(nameProps(colour)?.children).toBe(`seating.colours.${colour}`);
+      expect(nameProps(colour)).not.toHaveProperty('numberOfLines');
+      expect(nameProps(colour)).not.toHaveProperty('adjustsFontSizeToFit');
+      expect(nameProps(colour)).not.toHaveProperty('minimumFontScale');
+    }
+  });
+
+  it('keeps two fitted columns at the default text size (sc-203932)', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+
+    for (const colour of SECTION_COLOURS) {
+      expect(shown<HTMLElement>(`seating.colour.${colour}`)?.style.width).toBe('46%');
+      expect(nameProps(colour)).toMatchObject({
+        numberOfLines: 1,
+        adjustsFontSizeToFit: true,
+        minimumFontScale: 0.75,
+      });
     }
   });
 
