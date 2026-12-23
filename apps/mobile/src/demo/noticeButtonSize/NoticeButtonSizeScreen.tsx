@@ -57,6 +57,12 @@ export function NoticeButtonSizeScreen({ start }: { start: NoticeButtonSizeStart
     fired === 0 ? null : `Demo: the check was pressed ${fired === 1 ? 'once' : `${fired} times`}.`;
   useReadOut(firedWords, { answer: fired });
   const check = () => setFired((n) => n + 1);
+  const choosing =
+    <Choice,>(set: (choice: Choice) => void) =>
+    (choice: Choice) => {
+      set(choice);
+      setFired(0);
+    };
   const onDrawn = (part: string) => (size: number) =>
     setDrawn((now) => (now[part] === size ? now : { ...now, [part]: size }));
 
@@ -118,7 +124,7 @@ export function NoticeButtonSizeScreen({ start }: { start: NoticeButtonSizeStart
               { key: 'app', label: 'The app’s shared parts' },
             ]}
             chosen={as}
-            onChoose={setAs}
+            onChoose={choosing(setAs)}
             id="as"
             prefix="demo.noticeButton"
           />
@@ -129,7 +135,7 @@ export function NoticeButtonSizeScreen({ start }: { start: NoticeButtonSizeStart
               { key: 'unconfirmed', label: 'Unconfirmed' },
             ]}
             chosen={state}
-            onChoose={setState}
+            onChoose={choosing(setState)}
             id="state"
             prefix="demo.noticeButton"
           />
@@ -137,7 +143,7 @@ export function NoticeButtonSizeScreen({ start }: { start: NoticeButtonSizeStart
             heading="Language"
             options={LANGUAGES}
             chosen={language}
-            onChoose={setLanguage}
+            onChoose={choosing(setLanguage)}
             id="language"
             prefix="demo.noticeButton"
           />
