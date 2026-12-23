@@ -1,0 +1,28 @@
+# sc-39703: Set password and sign in from a reset link lands on the step the account owes, never on welcome. Pass METRO_URL, TOKEN (a reset token for an account owing its details, in no organisation), NEW_PASSWORD, and WARM=1 to open the link over welcome with the app in the background (otherwise the app is closed first).
+appId: host.exp.Exponent
+---
+- stopApp
+- runFlow:
+    when:
+      true: ${WARM == '1'}
+    commands:
+      - openLink: ${METRO_URL}
+      - extendedWaitUntil: { visible: { id: 'welcome.email' }, timeout: 120000 }
+      - takeScreenshot: reset-00-welcome-before
+      - pressKey: home
+- openLink: ${METRO_URL}/--/reset-password?token=${TOKEN}
+- extendedWaitUntil: { visible: { id: 'recovery.password' }, timeout: 120000 }
+- tapOn: { id: 'recovery.password' }
+- inputText: ${NEW_PASSWORD}
+- tapOn: { id: 'recovery.save' }
+- extendedWaitUntil: { visible: '{{t:any:recovery.changed}}', timeout: 30000 }
+- takeScreenshot: reset-01-toast
+- extendedWaitUntil: { visible: { id: 'completeProfile.left' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: reset-02-landed
+- assertNotVisible: { id: 'welcome.email' }
+- openLink: ${METRO_URL}
+- extendedWaitUntil: { visible: { id: 'completeProfile.left' }, timeout: 120000 }
+- takeScreenshot: reset-03-reloaded
+- assertNotVisible: '{{t:any:recovery.changed}}'
+- runFlow: sign-out-from-complete-profile.yaml

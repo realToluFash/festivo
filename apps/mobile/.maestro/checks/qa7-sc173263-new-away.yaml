@@ -1,0 +1,184 @@
+# sc-173263 (qa7): a New message's Cancel answered after the host has moved on. Requests go through scripts/qa-slow-proxy.mjs on ${PROXY} (DELAY ms on every request while the Cancel is out). EV is a live event with a sent message titled FIRSTTITLE. MODE is followup (open FIRSTTITLE and type FUTXT in Write a follow-up) or new (press New and type NEWSUBJ in Subject). Waits are proxied /api/health calls, WAITS of them. Screenshots named for ${LAYOUT}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- tapOn:
+    id: messages.subject
+- inputText: Band call at five
+- tapOn:
+    id: messages.body
+- inputText: The band plays from 17:00 in the garden.
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- evalScript: ${http.get(PROXY + '/__qa/mode/delay%3A2000')}
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '.*(?:Sending in|Envío en|Envoi dans|Envio dentro de) [${AT}]….*'
+    timeout: 40000
+- evalScript: ${http.get(PROXY + '/__qa/mode/delay%3A' + DELAY)}
+- tapOn:
+    id: messages.countdown.cancel
+- assertVisible: '.*(?:Sending in|Envío en|Envoi dans|Envio dentro de) [${AT}]….*'
+- takeScreenshot: cancelHeld-${LAYOUT}-product
+- runFlow:
+    when:
+      true: ${MODE == 'followup'}
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: messages.conversation.back
+          commands:
+            - tapOn:
+                id: messages.conversation.back
+      - runFlow:
+          when:
+            visible:
+              id: messages.new.back
+          commands:
+            - tapOn:
+                id: messages.new.back
+      - extendedWaitUntil:
+          visible: '${FIRSTTITLE}'
+          timeout: 5000
+      - takeScreenshot: list-after-back-${LAYOUT}-product
+      - tapOn: '${FIRSTTITLE}'
+      - extendedWaitUntil:
+          visible:
+            id: messages.mini
+          timeout: 30000
+      - tapOn:
+          id: messages.mini
+      - extendedWaitUntil:
+          visible:
+            id: messages.body
+          timeout: 10000
+      - tapOn:
+          id: messages.body
+      - inputText: ${FUTXT}
+- runFlow:
+    when:
+      true: ${MODE == 'new'}
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: messages.conversation.back
+          commands:
+            - tapOn:
+                id: messages.conversation.back
+      - runFlow:
+          when:
+            visible:
+              id: messages.new.back
+          commands:
+            - tapOn:
+                id: messages.new.back
+      - extendedWaitUntil:
+          visible:
+            id: 'messages\.(new|mini)'
+          timeout: 30000
+      - runFlow:
+          when:
+            visible:
+              id: messages.new
+          commands:
+            - tapOn:
+                id: messages.new
+      - runFlow:
+          when:
+            notVisible:
+              id: messages.subject
+          commands:
+            - tapOn:
+                id: messages.mini
+      - extendedWaitUntil:
+          visible:
+            id: messages.subject
+          timeout: 10000
+      - tapOn:
+          id: messages.subject
+      - inputText: ${NEWSUBJ}
+- assertVisible:
+    id: messages.body
+- takeScreenshot: typing-${LAYOUT}-product
+- evalScript: ${(function(){for(var i=0;i<Number(WAITS);i++){http.get(PROXY + '/api/health')}})()}
+- runFlow:
+    when:
+      true: ${MODE == 'followup'}
+    commands:
+      - assertVisible:
+          id: messages.body
+          text: '.*${FUTXT}.*'
+- runFlow:
+    when:
+      true: ${MODE == 'new'}
+    commands:
+      - assertVisible:
+          id: messages.subject
+          text: '${NEWSUBJ}'
+- takeScreenshot: answered-${LAYOUT}-product
+- assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+- runFlow:
+    when:
+      visible:
+        id: messages.new.back
+    commands:
+      - tapOn:
+          id: messages.new.back
+- extendedWaitUntil:
+    visible: 'Band call at five.*'
+    timeout: 10000
+- takeScreenshot: list-${LAYOUT}-product
+- tapOn: 'Band call at five.*'
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+      text: 'Band call at five'
+    timeout: 10000
+- takeScreenshot: opened-${LAYOUT}-product
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- inputText: X
+- assertVisible:
+    id: messages.body
+    text: '.*garden\.X'
+- takeScreenshot: opened-typed-${LAYOUT}-product

@@ -1,0 +1,38 @@
+/* Inside the event the page is inset as the product's card pads it (.shell-content.is-card), so the band and the header under it sit where the event's other areas put theirs (QA #181801). */
+.sie-top {
+  padding: var(--space3xl) var(--space6xl) 0;
+  background: var(--colorCard);
+}
+
+@media (width > 40rem) {
+  .sie :is(.hig-header, .hig-service-line, .hig-views, .hig-scroll) {
+    padding-inline: var(--space6xl);
+  }
+}
+
+/* 641 to 960 px the demo's event areas are inset by 20 (narrowDesk.css), and so is this one. */
+@media (40rem < width <= 60rem) {
+  .sie-top,
+  .sie :is(.hig-header, .hig-service-line, .hig-views, .hig-scroll) {
+    padding-inline: var(--spaceXxl);
+  }
+}
+
+@media (width <= 40rem) {
+  .sie-top {
+    padding: var(--spaceXl) var(--spaceXl) 0;
+  }
+
+  .sie-top .ev-crumb-row {
+    flex-wrap: wrap;
+  }
+
+  .sie-top .ev-crumb ol {
+    flex-wrap: wrap;
+  }
+
+  .sie-top .ev-crumb-name {
+    overflow: visible;
+    white-space: normal;
+  }
+}

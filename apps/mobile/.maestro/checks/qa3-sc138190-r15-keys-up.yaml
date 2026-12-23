@@ -1,0 +1,70 @@
+# sc-138190 (qa3, r15): Edit the rules on a phone with the keys up: the sheet with its foot, then scrolled to Save changes. Needs EV_EDIT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV_EDIT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- tapOn:
+    id: 'briefing\.rules'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.view|briefing\.rules\.editing'
+    timeout: 15000
+- runFlow:
+    when:
+      notVisible:
+        id: 'briefing\.rules\.box'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'briefing\.rules\.edit'
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          id: 'briefing\.rules\.edit'
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.editing'
+    timeout: 5000
+- tapOn:
+    id: 'briefing\.rules\.box'
+- inputText: 'Arrive by six. Black shoes.'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Arrive by six.*'
+    timeout: 5000
+- takeScreenshot: r15-keys-1-typing
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules\.save'
+    direction: DOWN
+    timeout: 10000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.save'
+    timeout: 5000
+- takeScreenshot: r15-keys-2-save
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules\.cancel'
+    direction: DOWN
+    timeout: 10000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.cancel'
+    timeout: 5000
+- takeScreenshot: r15-keys-3-foot

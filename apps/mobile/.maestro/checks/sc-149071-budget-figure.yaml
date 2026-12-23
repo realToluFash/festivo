@@ -1,0 +1,38 @@
+# sc-149071: the Budget card's figure and the sentence under it, on each event and beside the demo.
+# Pass FIXED_ID, PERHEAD_ID, PENNIES_ID and NOCOSTS_ID: the event ids of a stack's own events.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${FIXED_ID}?area=budget
+- extendedWaitUntil: { visible: 'Budget', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '£.*', timeout: 30000 }
+- takeScreenshot: ${LAYOUT}-fixed
+- openLink: ${METRO_URL}/--/events/${PERHEAD_ID}?area=budget
+- extendedWaitUntil: { visible: 'Budget', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '£.*', timeout: 30000 }
+- takeScreenshot: ${LAYOUT}-perhead
+- openLink: ${METRO_URL}/--/events/${PENNIES_ID}?area=budget
+- extendedWaitUntil: { visible: 'Budget', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '£.*', timeout: 30000 }
+- takeScreenshot: ${LAYOUT}-pennies
+- openLink: ${METRO_URL}/--/events/${NOCOSTS_ID}?area=budget
+- extendedWaitUntil: { visible: 'Budget', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: 'No costs yet.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: ${LAYOUT}-nocosts
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=one_figure
+- waitForAnimationToEnd: { timeout: 10000 }
+- extendedWaitUntil: { visible: '.*', timeout: 10000 }
+- takeScreenshot: ${LAYOUT}-demo-one_figure
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=populated
+- waitForAnimationToEnd: { timeout: 10000 }
+- extendedWaitUntil: { visible: '.*', timeout: 10000 }
+- takeScreenshot: ${LAYOUT}-demo-populated
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=no_lines
+- waitForAnimationToEnd: { timeout: 10000 }
+- extendedWaitUntil: { visible: '.*', timeout: 10000 }
+- takeScreenshot: ${LAYOUT}-demo-no_lines

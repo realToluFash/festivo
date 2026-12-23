@@ -1,0 +1,52 @@
+# sc-29938: iPad Settings at ${ORIENT}; with OPEN set (a row key such as security), that section opens beside the list first. Terms opens Safari's view; Done returns with the section still open. Needs ORIENT, OPEN (or none) and SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow: ../open-settings.yaml
+- runFlow:
+    when:
+      true: ${OPEN != 'none'}
+    commands:
+      - tapOn:
+          id: 'settings.${OPEN}'
+      - waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when:
+      notVisible:
+        id: 'legal.privacy'
+    commands:
+      - swipe:
+          start: 31%, 80%
+          end: 31%, 30%
+          duration: 800
+      - waitForAnimationToEnd: { timeout: 3000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    visible:
+      id: 'legal.privacy'
+    timeout: 10000
+- takeScreenshot: settings-${SHOT}-product
+- tapOn:
+    id: 'legal.terms'
+- extendedWaitUntil:
+    visible:
+      id: 'Close'
+    timeout: 30000
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil:
+    visible:
+      id: 'Close'
+    timeout: 5000
+- takeScreenshot: settings-${SHOT}-terms-open
+- tapOn:
+    id: 'Close'
+- extendedWaitUntil:
+    visible:
+      id: 'legal.terms'
+    timeout: 15000
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    visible:
+      id: 'legal.terms'
+    timeout: 5000
+- takeScreenshot: settings-${SHOT}-back
