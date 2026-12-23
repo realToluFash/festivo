@@ -641,10 +641,15 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   useEffect(() => {
     let current = true;
+    const found = arrived.current;
 
     keptLoad(keptKeys.seating(event.id), api.seating(event.id)).then(
       (seating) => {
         if (!current) return;
+        if (arrived.current !== found) {
+          setAttempt((n) => n + 1);
+          return;
+        }
         arrived.current += 1;
         setLoad({ kind: 'loaded', seating });
       },

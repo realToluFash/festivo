@@ -187,6 +187,7 @@ export function EventSeating({
   const readsAccessRequests = manages && event.permissions.includes('guests.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const writeVersion = useRef(0);
+  const heardPlans = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [start] = useState(() => seatingOpening(opens, manages));
   const [{ picked, panel }, setPick] = useState<SeatingPick>({
@@ -228,6 +229,7 @@ export function EventSeating({
   const live = {
     heard: (heard: PlanHeard) => {
       if (heard.kind === 'reread') return reload();
+      if (heard.kind === 'seating') heardPlans.current += 1;
       setLoad((was) => withHeard(was, heard));
       const shown = load.kind === 'loaded' ? load.seating : null;
       if (readsAccessRequests && heard.kind === 'seating' && bringsNewGuests(heard.seating, shown))
@@ -244,6 +246,7 @@ export function EventSeating({
   useEffect(() => {
     let live = true;
     const version = writeVersion.current;
+    const heardBefore = heardPlans.current;
     const isCurrent = () => live && version === writeVersion.current;
 
     watch(
@@ -251,6 +254,11 @@ export function EventSeating({
     ).then(
       ([seating, numbers]) => {
         if (!isCurrent()) return;
+        if (heardPlans.current !== heardBefore) {
+          setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'loaded', seating, numbers }));
+          reload();
+          return;
+        }
         keepPlan(event.id, { seating, numbers });
         setLoad({ kind: 'loaded', seating, numbers });
       },
@@ -272,7 +280,7 @@ export function EventSeating({
     return () => {
       live = false;
     };
-  }, [event.id, attempt, watch, keep]);
+  }, [event.id, attempt, watch, keep, reload]);
 
   useEffect(() => {
     if (load.kind === 'loaded')

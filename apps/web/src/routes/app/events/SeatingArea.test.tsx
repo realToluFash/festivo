@@ -8905,6 +8905,39 @@ describe('The List and the summary line (sc-4016)', () => {
     vi.unstubAllGlobals();
   });
 
+  it('reads again rather than putting an older plan over a colleague’s later change (sc-202198)', async () => {
+    const room = listRoom();
+    const [ada, bo] = room.guests as ReturnType<typeof guest>[];
+    const later = { ...bo, fullName: 'Bo Adeyemi' };
+    const held: ((answer: Response) => void)[] = [];
+    let holding = false;
+    const { source, restore } = await onLiveList(room, {
+      [READ]: () =>
+        holding
+          ? new Promise<Response>((answer) => held.push(answer))
+          : seating({ ...room, guests: [ada] }),
+    });
+
+    holding = true;
+    source.publish({ measurementSystem: 'metric', plan: room });
+    await waitFor(() => expect(held).toHaveLength(1));
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    source.publish({ measurementSystem: 'metric', plan: { ...room, guests: [ada, later] } });
+    expect(await screen.findByRole('button', { name: /Bo Adeyemi/ })).toBeDefined();
+
+    await act(async () => held[0]!(seating(room)));
+    await waitFor(() => expect(held).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: /Bo Adeyemi/ }));
+
+    await act(async () =>
+      held[1]!(seating({ ...room, guests: [ada, { ...later, accessRequest: asks }] })),
+    );
+    expect(await screen.findByText(asks)).toBeDefined();
+    expect(held).toHaveLength(2);
+    restore();
+    vi.unstubAllGlobals();
+  });
+
   it('keeps the open row, the picked guest and the tab when a plan is published', async () => {
     const { source, restore } = await onLiveList(listRoom());
 
