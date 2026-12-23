@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
+  type LayoutRectangle,
   Platform,
   Pressable,
   ScrollView,
@@ -97,8 +98,29 @@ import { COLOURS, type Kind, OFFLINE_AT } from './SeatingSample.ts';
 import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { FailedView, ListView, OfflinePill, PrintSheet, TablesView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
+import { NO_WIDTHS, stripShown, widthLaid } from './seatingStrip.ts';
 
 type Go = (action: Action) => void;
+
+/** Whether the view switch and Print sit in the strip, and where each reports its width. */
+interface Strip {
+  shown: boolean;
+  onViews: (width: number) => void;
+  onPrint: (width: number) => void;
+  onRoom: (width: number) => void;
+}
+
+function useStrip(): Strip {
+  const { fontScale } = useWindowDimensions();
+  const [widths, setWidths] = useState(NO_WIDTHS);
+  const [laid] = useState(() => ({
+    onViews: (width: number) => setWidths((now) => widthLaid(now, 'views', width)),
+    onPrint: (width: number) => setWidths((now) => widthLaid(now, 'print', width)),
+    onRoom: (width: number) => setWidths((now) => widthLaid(now, 'room', width)),
+  }));
+
+  return { ...laid, shown: stripShown(fontScale, widths) };
+}
 
 const VIEWS: readonly ViewName[] = ['Floor plan', 'Tables', 'List'];
 const VIEW_GLYPHS = { 'Floor plan': 'map', Tables: 'cards', List: 'list' } as const;
@@ -490,8 +512,8 @@ function RoomOverlays({
 }: {
   m: Seating;
   go: Go;
-  onViews: (end: number) => void;
-  onPrint: (start: number) => void;
+  onViews: (at: LayoutRectangle) => void;
+  onPrint: (at: LayoutRectangle) => void;
   onBar: (bar: BarBox) => void;
   onFoot: OnFoot;
   tablesTop: number;
@@ -501,13 +523,10 @@ function RoomOverlays({
   const [zoomWidth, setZoomWidth] = useState(0);
   return (
     <>
-      <View
-        style={styles.topLeft}
-        onLayout={(e) => onViews(Math.ceil(e.nativeEvent.layout.x + e.nativeEvent.layout.width))}
-      >
+      <View style={styles.topLeft} onLayout={(e) => onViews(e.nativeEvent.layout)}>
         <ViewSwitch m={m} go={go} />
       </View>
-      <View style={styles.topRight} onLayout={(e) => onPrint(Math.floor(e.nativeEvent.layout.x))}>
+      <View style={styles.topRight} onLayout={(e) => onPrint(e.nativeEvent.layout)}>
         <PrintButton go={go} />
       </View>
       {m.bar != null && (
@@ -546,32 +565,44 @@ function RoomOverlays({
   );
 }
 
-/** From the accessibility text sizes the room's tools leave the room: the View switch, Print, the room's name and the bars above it, Add and the zoom under it, each wrapping, so none covers a wall or another (sc-31783). */
+/** Where the View switch and Print do not fit side by side, and from the accessibility text sizes, the room's tools leave the room: the View switch, Print, the room's name and the bars above it, Add and the zoom under it, each wrapping, so none covers a wall or another (sc-31783, sc-204115). On its side the column scrolls with the View switch and Print pinned at its top, so there is always a way back to them. */
 function RoomOutside({
   m,
   go,
   inside,
-  onHold,
+  strip,
+  scrolls,
+  held,
   onFoot,
 }: {
   m: Seating;
   go: Go;
   inside: ReactNode;
-  onHold: (held: boolean) => void;
+  strip: Strip;
+  scrolls: boolean;
+  held: boolean;
   onFoot: OnFoot;
 }) {
   const ready = m.load === 'ready';
   const plan = ready && m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
   const foot = plan && (addBarShown(m) || p != null);
-  return (
-    <>
-      {(ready || m.load === 'loading') && (
-        <View style={styles.strip}>
+  const controls = (ready || m.load === 'loading') && (
+    <View style={styles.stripPinned}>
+      <View style={styles.strip} testID="seating.strip">
+        <View onLayout={(e) => strip.onViews(e.nativeEvent.layout.width)}>
           <ViewSwitch m={m} go={go} />
-          {ready && <PrintButton go={go} />}
         </View>
-      )}
+        {ready && (
+          <View onLayout={(e) => strip.onPrint(e.nativeEvent.layout.width)}>
+            <PrintButton go={go} />
+          </View>
+        )}
+      </View>
+    </View>
+  );
+  const room = (
+    <>
       {plan && (
         <Text
           size={12.5}
@@ -590,9 +621,6 @@ function RoomOutside({
       )}
       <View
         style={[styles.drawing, m.fields.focus != null && styles.drawingShort]}
-        onTouchStart={() => onHold(true)}
-        onTouchEnd={(e) => onHold(e.nativeEvent.touches.length > 0)}
-        onTouchCancel={() => onHold(false)}
         onLayout={(e) =>
           go({
             type: 'laid',
@@ -618,6 +646,26 @@ function RoomOutside({
       )}
     </>
   );
+  if (!scrolls)
+    return (
+      <>
+        {controls}
+        {room}
+      </>
+    );
+  return (
+    <ScrollView
+      style={styles.grow}
+      contentContainerStyle={styles.roomScroll}
+      stickyHeaderIndices={controls === false ? [] : [0]}
+      scrollEnabled={!held}
+      keyboardShouldPersistTaps="handled"
+      testID="seating.roomScroll"
+    >
+      {controls}
+      {room}
+    </ScrollView>
+  );
 }
 
 function RoomArea({
@@ -625,16 +673,23 @@ function RoomArea({
   go,
   event,
   style,
+  strip,
+  scrolls = false,
+  held,
   onHold,
 }: {
   m: Seating;
   go: Go;
   event: EventShown;
   style: object;
+  strip: Strip;
+  /** Whether the room is a column that scrolls by itself, rather than part of a page that does. */
+  scrolls?: boolean;
+  held: boolean;
   onHold: (held: boolean) => void;
 }) {
   const size = m.size;
-  const out = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const out = strip.shown;
   const [viewsEnd, setViewsEnd] = useState(0);
   const [printStart, setPrintStart] = useState(0);
   const [barBox, setBarBox] = useState<BarBox | null>(null);
@@ -709,33 +764,49 @@ function RoomArea({
           bar={m.bar == null ? null : barBox}
           foot={foot}
           caption={!out}
+          onHold={onHold}
         />
       );
   if (out)
     return (
-      <View style={[styles.room, style]}>
-        <RoomOutside m={m} go={go} inside={inside} onHold={onHold} onFoot={onFoot} />
+      <View style={[styles.room, style]} onLayout={(e) => strip.onRoom(e.nativeEvent.layout.width)}>
+        <RoomOutside
+          m={m}
+          go={go}
+          inside={inside}
+          strip={strip}
+          scrolls={scrolls}
+          held={held}
+          onFoot={onFoot}
+        />
       </View>
     );
   return (
     <View
       style={[styles.room, style]}
-      onLayout={(e) =>
+      onLayout={(e) => {
+        strip.onRoom(e.nativeEvent.layout.width);
         go({
           type: 'laid',
           w: e.nativeEvent.layout.width,
           h: e.nativeEvent.layout.height,
           pad: PAD_UNDER_TOOLS,
-        })
-      }
+        });
+      }}
     >
       {inside}
       {m.load === 'ready' && (
         <RoomOverlays
           m={m}
           go={go}
-          onViews={setViewsEnd}
-          onPrint={setPrintStart}
+          onViews={({ x, width }) => {
+            setViewsEnd(Math.ceil(x + width));
+            strip.onViews(width);
+          }}
+          onPrint={({ x, width }) => {
+            setPrintStart(Math.floor(x));
+            strip.onPrint(width);
+          }}
           onBar={setBarBox}
           onFoot={onFoot}
           tablesTop={m.bar != null && barBox != null ? barBox.bottom + tokens.spaceMd : 76}
@@ -1006,7 +1077,8 @@ export function SeatingTablet({
   const frameWord = useFrameWord();
   const insets = useSafeAreaInsets();
   const barRoom = useSeatBarRoom();
-  const out = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const large = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const strip = useStrip();
   const assistant = useAssistant();
   const [held, setHeld] = useState(false);
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
@@ -1062,7 +1134,7 @@ export function SeatingTablet({
             {assistant == null ? (
               <>
                 <Title
-                  size={out ? SIDE_TITLE_STEPS : 24}
+                  size={large ? SIDE_TITLE_STEPS : 24}
                   accessibilityRole="header"
                   style={[styles.titleGrow, styles.title24]}
                 >
@@ -1075,7 +1147,7 @@ export function SeatingTablet({
                 <PaneTitleRow
                   title={
                     <Title
-                      size={out ? SIDE_TITLE_STEPS : 24}
+                      size={large ? SIDE_TITLE_STEPS : 24}
                       accessibilityRole="header"
                       style={[styles.grow, styles.title24]}
                     >
@@ -1097,19 +1169,16 @@ export function SeatingTablet({
             <SeatBanner />
           </View>
           <View style={styles.body}>
-            {out ? (
-              <ScrollView
-                style={styles.grow}
-                contentContainerStyle={styles.roomScroll}
-                scrollEnabled={!held}
-                keyboardShouldPersistTaps="handled"
-                testID="seating.roomScroll"
-              >
-                <RoomArea m={m} go={go} event={event} style={styles.roomGrows} onHold={setHeld} />
-              </ScrollView>
-            ) : (
-              <RoomArea m={m} go={go} event={event} style={styles.grow} onHold={setHeld} />
-            )}
+            <RoomArea
+              m={m}
+              go={go}
+              event={event}
+              style={styles.grow}
+              strip={strip}
+              scrolls
+              held={held}
+              onHold={setHeld}
+            />
             {panel && (
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
                 {Platform.OS === 'android' ? (
@@ -1158,7 +1227,7 @@ export function SeatingTablet({
             go={go}
             event={event}
             style={
-              out
+              strip.shown
                 ? styles.uprightGrows
                 : [
                     styles.uprightRoom,
@@ -1166,6 +1235,8 @@ export function SeatingTablet({
                     roomHeight != null && { height: roomHeight },
                   ]
             }
+            strip={strip}
+            held={held}
             onHold={setHeld}
           />
         </View>
@@ -1189,7 +1260,7 @@ export function SeatingTablet({
         </>
       }
     >
-      {out ? (
+      {strip.shown ? (
         <RevealContext.Provider value={pageReveal}>
           <ScrollView
             ref={pageScroll}
@@ -1290,7 +1361,6 @@ const styles = StyleSheet.create({
   uprightShort: { height: 380 },
   uprightGrows: { borderRadius: tokens.spaceXxl },
   roomScroll: { flexGrow: 1 },
-  roomGrows: { flexGrow: 1 },
   centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space3xl },
   noPlan: { width: 420, maxWidth: '100%' },
   steps: {
@@ -1326,6 +1396,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     padding: tokens.spaceXl,
   },
+  stripPinned: { backgroundColor: tokens.colorInset },
   stripLine: { paddingHorizontal: tokens.spaceXl, paddingBottom: tokens.spaceSm },
   drawing: { height: 560, overflow: 'hidden' },
   drawingShort: { height: 380 },

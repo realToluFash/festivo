@@ -114,7 +114,7 @@ export function TablesView({ m, go, top }: { m: Seating; go: Go; top: number }) 
         a.name.localeCompare(b.name, undefined, { numeric: true }),
     );
   return (
-    <ScrollView contentContainerStyle={[styles.views, { paddingTop: top }]}>
+    <ScrollView nestedScrollEnabled contentContainerStyle={[styles.views, { paddingTop: top }]}>
       <View style={styles.chips}>
         <SectionChip
           label={W.allSections}
@@ -480,6 +480,7 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   return (
     <RevealContext.Provider value={reveal}>
       <ScrollView
+        nestedScrollEnabled
         ref={scroller}
         onScroll={onScroll}
         scrollEventThrottle={16}

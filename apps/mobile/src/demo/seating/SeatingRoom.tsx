@@ -1154,6 +1154,7 @@ export function RoomSurface({
   bar = null,
   foot = null,
   caption: drawCaption = true,
+  onHold,
 }: {
   m: Seating;
   dispatch: (action: Action) => void;
@@ -1165,6 +1166,8 @@ export function RoomSurface({
   /** The top of the controls at the room's foot, the label's lowest edge (sc-150266). */
   foot?: number | null;
   caption?: boolean;
+  /** Whether a finger is on the plan, so what scrolls around it stays still while the plan moves (sc-204115). */
+  onHold?: (held: boolean) => void;
 }) {
   const box = useRef<ViewInstance>(null);
   const [live, setLive] = useState<Live | null>(null);
@@ -1172,6 +1175,12 @@ export function RoomSurface({
   const [gestures] = useState(() => roomGestures(dispatch, setLive));
   useEffect(() => gestures.sync(m), [gestures, m]);
   const measure = () => box.current?.measure((_x, _y, _w, _h, x, y) => gestures.place({ x, y }));
+  const [fingers] = useState(() => new Set<number>());
+  const lift = (e: GestureResponderEvent) => {
+    e.nativeEvent.changedTouches.forEach(({ identifier }) => fingers.delete(identifier));
+    onHold?.(fingers.size > 0);
+  };
+  useEffect(() => () => onHold?.(false), [onHold]);
   const v = live?.view ?? m.shown;
 
   if (v == null) return <View ref={box} style={styles.fill} onLayout={measure} />;
@@ -1201,7 +1210,22 @@ export function RoomSurface({
       }
     : { left: v.ox, top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop };
   return (
-    <View ref={box} style={styles.fill} onLayout={measure} {...gestures.panHandlers}>
+    <View
+      ref={box}
+      style={styles.fill}
+      onLayout={measure}
+      {...gestures.panHandlers}
+      onStartShouldSetResponderCapture={(e) => {
+        measure();
+        return gestures.panHandlers.onStartShouldSetResponderCapture?.(e) ?? false;
+      }}
+      onTouchStart={(e) => {
+        e.nativeEvent.changedTouches.forEach(({ identifier }) => fingers.add(identifier));
+        onHold?.(true);
+      }}
+      onTouchEnd={lift}
+      onTouchCancel={lift}
+    >
       <RoomDrawing
         m={m}
         v={v}
