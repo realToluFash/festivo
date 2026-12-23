@@ -15,6 +15,7 @@ import {
   startOf,
 } from './MessagesModel.ts';
 import { BODY, SUBJECT } from './MessagesSample.ts';
+import { chosenAudience } from './ToAudience.ts';
 import {
   FOUND_AT_SECONDS,
   LOOK_SECONDS,
@@ -66,11 +67,14 @@ describe('a New message whose answer to Send is lost (sc-203546)', () => {
         { type: 'schedule', at: AT },
         { type: 'changeIt' },
         { type: 'channel', key: 'sms' },
+        { type: 'chooseTo', to: 'all' },
+        { type: 'audience', audience: chosenAudience([]) },
         { type: 'subject', text: 'Other' },
         { type: 'body', text: 'Other words' },
       ] satisfies Action[])
         expect(reduce(m, action).draft, action.type).toEqual(m.draft);
     expect(reduce(unsure, { type: 'when', open: true }).when).toBe(false);
+    expect(reduce(unsure, { type: 'picking', open: true }).picking).toBe(false);
   });
 
   it('starts no second lookup while one is running', () => {

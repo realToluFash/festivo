@@ -884,6 +884,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       draft={draft}
       picking={m.picking}
       locked={locked}
+      held={heldAtCheck(draft)}
       toRef={talk.refFor('to')}
       onTo={talk.onTo}
       onChannel={(key) => dispatch({ type: 'channel', key })}

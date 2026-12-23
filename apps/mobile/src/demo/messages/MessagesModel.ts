@@ -2641,9 +2641,10 @@ export function reduce(m: Messages, action: Action): Messages {
       return unrefused({ ...next, open: { kind: 'draft' }, picking: false });
     }
     case 'picking':
-      return { ...m, picking: action.open };
+      return { ...m, picking: action.open && !(m.draft != null && heldAtCheck(m.draft)) };
     case 'audience':
       return withDraft(m, (draft) => {
+        if (heldAtCheck(draft)) return draft;
         const base = toBaseOf(action.audience, bookOf(m));
 
         return {
@@ -2661,6 +2662,7 @@ export function reduce(m: Messages, action: Action): Messages {
         picking: false,
       };
     case 'chooseTo': {
+      if (m.draft != null && heldAtCheck(m.draft)) return { ...m, picking: false };
       const next = {
         ...withDraft(m, (draft) => ({
           ...rewritten(draft),
