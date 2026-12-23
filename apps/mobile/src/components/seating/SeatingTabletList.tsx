@@ -6,28 +6,11 @@ import {
   ringsOnChair,
 } from '@soirely/api-client';
 import { type WaitingParty, seatingName } from '@soirely/domain';
-import {
-  type ReactNode,
-  type RefObject,
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useRef,
-} from 'react';
+import { type ReactNode, useContext, useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  StyleSheet,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { useReducedMotion } from '../../reducedMotion.ts';
 import { sheetChairs } from '../../kit/seatingActs.ts';
 import { type ListRow, type ListTab, tabRows } from '../../kit/seatingList.ts';
 import {
@@ -35,8 +18,6 @@ import {
   chairOffer,
   listSeatedWords,
   listShapeWords,
-  revealBy,
-  revealInColumn,
   stillOpen,
 } from '../../kit/seatingListOpen.ts';
 import { sayChosen } from '../../kit/seatingPresence.ts';
@@ -51,6 +32,8 @@ import { Text } from '../Text.tsx';
 import type { ChairAct } from './SeatingSheets.tsx';
 import { useEventAssistant } from '../assistant/EventAssistant.tsx';
 import { ChairMark, ProposedLine, ShapeTile } from './SeatingMarks.tsx';
+import { ListColumnContext, type Reveal, useReveal } from './SeatingReveal.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { useChairWord, useProposedSeats } from './proposedSeats.ts';
 import { proposedPlaceSaid } from '../../kit/seatingProposed.ts';
 import { SeatingSegments } from './SeatingSegments.tsx';
@@ -72,17 +55,7 @@ const ACTIONS_INSET = CHAIR_INSET + CHAIR_MARK + tokens.spaceMd;
 const OPEN_BLEED = 10;
 const NO_RINGS: readonly ColleagueRing[] = [];
 
-type Reveal = (view: ViewInstance | null, line: ViewInstance | null) => void;
-
 const idsOf = (key: string): string[] => (key === '' ? [] : key.split(' '));
-
-/** The column the List sits in while the strip is up, and the first thing in it, which says how far it has scrolled. */
-interface ListColumn {
-  scroller: RefObject<ScrollViewInstance | null>;
-  first: RefObject<ViewInstance | null>;
-}
-
-export const ListColumnContext = createContext<ListColumn | null>(null);
 
 export interface ShortChoice {
   id: string;
@@ -142,47 +115,7 @@ export function SeatingTabletList({
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const lines = useRef<Record<string, ViewInstance | null>>({});
   const was = useRef({ tab, ids: idsOf(idsKey) });
-  const scroller = useRef<ScrollViewInstance>(null);
-  const offset = useRef(0);
-  const reduced = useReducedMotion();
-  const column = useContext(ListColumnContext);
-  const reveal = useCallback<Reveal>(
-    (view, line) => {
-      const pane = scroller.current;
-      if (view == null || line == null || pane == null) return;
-      pane.measureInWindow((_x, paneY, _w, paneH) => {
-        line.measureInWindow((_lx, lineY) => {
-          view.measureInWindow((_vx, y, _vw, height) => {
-            const at = {
-              pane: { y: paneY, height: paneH },
-              top,
-              opened: { y, height },
-              gap: tokens.spaceMd,
-              tapped: lineY,
-            };
-            const scrollList = (by: number) => {
-              if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
-            };
-            const around = column?.scroller.current;
-            const first = column?.first.current;
-            if (around == null || first == null) {
-              scrollList(revealBy(at));
-              return;
-            }
-            around.measureInWindow((_cx, columnY, _cw, columnH) => {
-              first.measureInWindow((_fx, firstY) => {
-                const by = revealInColumn({ ...at, column: { y: columnY, height: columnH } });
-                if (by.column > 0)
-                  around.scrollTo({ y: columnY - firstY + by.column, animated: !reduced });
-                scrollList(by.pane);
-              });
-            });
-          });
-        });
-      });
-    },
-    [top, column, reduced],
-  );
+  const { scroller, onScroll, reveal } = useReveal(top, useContext(ListColumnContext));
 
   useEffect(() => {
     const before = was.current;
@@ -204,9 +137,7 @@ export function SeatingTabletList({
     <ScrollView
       ref={scroller}
       nestedScrollEnabled
-      onScroll={(e) => {
-        offset.current = e.nativeEvent.contentOffset.y;
-      }}
+      onScroll={onScroll}
       scrollEventThrottle={16}
       contentContainerStyle={[styles.listView, { paddingTop: top }]}
       testID="seating.listPane"
@@ -308,6 +239,7 @@ export function SeatingTabletList({
             sheetChairs(plan, row).map(({ seat, state, guest }) => (
               <ChairLine
                 key={seat}
+                plan={plan}
                 row={row}
                 seat={seat}
                 state={state}
@@ -479,6 +411,7 @@ function ListLine({
 }
 
 function ChairLine({
+  plan,
   row,
   seat,
   state,
@@ -494,6 +427,7 @@ function ChairLine({
 }: {
   row: ListRow;
   seat: number;
+  plan: SeatingPlan;
   state: ReturnType<typeof sheetChairs>[number]['state'];
   guest: ReturnType<typeof sheetChairs>[number]['guest'];
   rings: readonly ColleagueRing[];
@@ -598,6 +532,9 @@ function ChairLine({
           />
         )}
       </View>
+      {guest != null && (
+        <AccessRequests plan={plan} people={[guest]} onChair style={styles.chairAsked} />
+      )}
       {shown && (
         <Revealed
           reveal={reveal}
@@ -643,6 +580,7 @@ function ChairLine({
 }
 
 const styles = StyleSheet.create({
+  chairAsked: { paddingStart: 62, paddingBottom: tokens.spaceSm },
   listView: { padding: tokens.spaceXl, gap: tokens.spaceLg, backgroundColor: tokens.colorCard },
   grow: { flex: 1, minWidth: 0 },
   chairWord: { flexShrink: 1, minWidth: 0 },

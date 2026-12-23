@@ -40,6 +40,7 @@ const seen = vi.hoisted(() => ({
   swapGuests: vi.fn(),
   layouts: vi.fn(),
   fromLayout: vi.fn(),
+  read: vi.fn(),
   view: 'plan',
   stale: null as { at: Date } | null,
   kind: 'phone',
@@ -128,7 +129,7 @@ vi.mock('react-i18next', () => {
 vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
 vi.mock('../../api.ts', () => ({
   api: {
-    seating: () => Promise.resolve(seen.seating),
+    seating: seen.read,
     seatingNumbers: () => Promise.resolve(null),
     addSeatingTable: seen.addTable,
     addSeatingRow: seen.addRow,
@@ -293,7 +294,9 @@ vi.mock('./SeatingTables.tsx', async (actual) => ({
   WhoPill: nothing,
 }));
 vi.mock('./usePlanPresence.ts', () => ({
-  usePlanLive: () => undefined,
+  usePlanLive: (_id: string, following: boolean, live: typeof seen.live) => {
+    if (following) seen.live = live;
+  },
   usePlanPresence: (_id: string, _manages: boolean, live: typeof seen.live) => {
     seen.live = live;
     return { people: [], lost: false, rings: {}, tell: () => undefined };
@@ -414,6 +417,7 @@ const expectFieldOff = (id: string) => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
+  seen.read.mockImplementation(() => Promise.resolve(seen.seating));
   seen.stale = null;
   seen.view = 'plan';
   seen.platform = 'ios';
@@ -1226,6 +1230,136 @@ describe('the Seat tab with nobody picked (qa3’s #160119)', () => {
     await call('seating.unsure', 'onChange', true);
     expect(shown('seating.trayHead')?.textContent).toBe('seating.withoutSeat3');
     expect(shown('seating.party.g4')).not.toBeNull();
+  });
+});
+
+describe('what guests wrote in Access, Other (sc-202198)', () => {
+  const guest = (id: string, more: Partial<SeatingPlan['guests'][number]> = {}) => ({
+    id,
+    fullName: id as string | null,
+    leadId: null as string | null,
+    position: 0,
+    reply: 'coming' as const,
+    groupId: null,
+    groupName: null,
+    seat: null,
+    ...more,
+  });
+  const withGuests = (...guests: SeatingPlan['guests']): SeatingPlan => ({ ...plan, guests });
+  const picked = guest('Kwame', { accessRequest: 'Room for my guide dog.' });
+  const seated = guest('Amaka', {
+    accessRequest: 'A seat facing the speeches.',
+    seat: { kind: 'table', id: 't2', seat: 1 },
+  });
+  const asked = () =>
+    [...box.querySelectorAll('[data-testid="seating.asked"]')].map((one) => one.textContent);
+  const openPicking = async (kind: 'phone' | 'tabletLandscape', one: SeatingPlan) => {
+    opens = { guestId: one.guests[0]!.id, seated: false };
+    await open(kind, one);
+  };
+
+  beforeEach(() => {
+    event.permissions = ['seating.manage', 'guests.manage'];
+  });
+  afterEach(() => {
+    event.permissions = ['seating.manage'];
+  });
+
+  it('stays in the iPad’s tray and List as the connection drops', async () => {
+    seen.view = 'list';
+    await openPicking('tabletLandscape', withGuests(picked, seated));
+    await call('seating.row.t2', 'onPress');
+    const both = [
+      expect.stringContaining('Room for my guide dog.'),
+      expect.stringContaining('A seat facing the speeches.'),
+    ];
+    expect(asked()).toHaveLength(2);
+    expect(asked()).toEqual(expect.arrayContaining(both));
+
+    await drop();
+    expect(asked()).toHaveLength(2);
+    expect(asked()).toEqual(expect.arrayContaining(both));
+  });
+
+  it('stays in the phone’s bar and on the Seats sheet’s chair as the connection drops', async () => {
+    await openPicking('phone', withGuests(picked, seated));
+    await drop();
+    expect(shown('seating.bar')?.textContent).toContain('Room for my guide dog.');
+
+    await call('seating.act.t2.seats', 'onPress');
+    expect(shown('seating.sheet')?.textContent).toContain('A seat facing the speeches.');
+    expect(shown('seating.sheet')?.textContent).not.toContain('Room for my guide dog.');
+  });
+
+  it('leaves the iPad’s tray and List once the member may no longer manage guests', async () => {
+    seen.view = 'list';
+    await openPicking('tabletLandscape', withGuests(picked, seated));
+    await call('seating.row.t2', 'onPress');
+    expect(asked()).toHaveLength(2);
+
+    event.permissions = ['seating.manage'];
+    await render();
+    expect(shown('seating.party.Kwame')).not.toBeNull();
+    expect(asked()).toEqual([]);
+  });
+
+  it('names an unnamed companion on their chair, and not again under their own row', async () => {
+    const companion = guest('g2', {
+      fullName: null,
+      leadId: 'Kwame',
+      accessRequest: 'Near the door.',
+    });
+    const lead = guest('Kwame', { seat: { kind: 'table', id: 't1', seat: 1 } });
+    await openPicking('tabletLandscape', withGuests(companion, lead));
+    expect(asked()).toEqual(['seating.needsOfNear the door.']);
+
+    seen.view = 'list';
+    act(() => root.unmount());
+    root = createRoot(box);
+    await openPicking(
+      'tabletLandscape',
+      withGuests({ ...companion, seat: { kind: 'table', id: 't2', seat: 1 } }, lead),
+    );
+    await call('seating.row.t2', 'onPress');
+    expect(asked()).toContain('seating.needsOfguestList.guestOfNear the door.');
+  });
+
+  const heard = async (...guests: SeatingPlan['guests']) => {
+    await act(async () =>
+      seen.live?.heard({ kind: 'seating', seating: seatingOf(withGuests(...guests)) }),
+    );
+  };
+  const silent = ({ accessRequest: _, ...one }: SeatingPlan['guests'][number]) => one;
+
+  it.each(['phone', 'tabletLandscape'] as const)(
+    'a %s reads the plan again when a colleague’s plan brings a guest, and only then',
+    async (kind) => {
+      await openPicking(kind, withGuests(picked));
+      const reads = seen.read.mock.calls.length;
+      await heard(silent(picked));
+      expect(seen.read).toHaveBeenCalledTimes(reads);
+      expect(asked()[0]).toContain('Room for my guide dog.');
+
+      await heard(silent(picked), silent(seated));
+      expect(seen.read).toHaveBeenCalledTimes(reads + 1);
+    },
+  );
+
+  it('reads a first plan heard live again, and shows what its guests wrote', async () => {
+    seen.view = 'list';
+    await open('tabletLandscape', null);
+    seen.seating = seatingOf(withGuests(seated));
+    await heard(silent(seated));
+    await call('seating.row.t2', 'onPress');
+    expect(asked()).toEqual([expect.stringContaining('A seat facing the speeches.')]);
+  });
+
+  it('does not read again for a member who may not see requests', async () => {
+    event.permissions = ['seating.manage'];
+    await open('tabletLandscape', withGuests(silent(picked)));
+    const reads = seen.read.mock.calls.length;
+    await heard(silent(picked), silent(seated));
+    expect(seen.read).toHaveBeenCalledTimes(reads);
   });
 });
 

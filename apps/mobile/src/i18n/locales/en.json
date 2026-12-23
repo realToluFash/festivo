@@ -6448,6 +6448,8 @@
     "inApp": "The payment cannot be made in the app."
   },
   "seating": {
+    "needsOf": "Access needs",
+    "accessRequestSaid": "Access needs, {{name}}: {{request}}",
     "cancel": "Cancel",
     "change": "Change",
     "clearSearch": "Clear search and group",

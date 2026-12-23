@@ -57,7 +57,7 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
   it('scrolls clear of the keys while a search has them up', () => {
     expect(
       readFileSync(join(__dirname, '../../components/seating/SeatingReveal.tsx'), 'utf8'),
-    ).toContain('Math.min(paneY + paneH, keyboardTopNow(origin) ?? Infinity)');
+    ).toContain('pane: aboveKeys(paneY, paneH)');
   });
 
   it.each(LAYOUTS)('is left out for whoever in the party wrote nothing, %s', (layout) => {

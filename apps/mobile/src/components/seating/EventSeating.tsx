@@ -5,7 +5,6 @@ import type {
   SeatingMove,
   SeatingMoved,
   SeatingNumbers,
-  SeatingPlan,
 } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
 import {
@@ -14,6 +13,8 @@ import {
   pickedParty,
   seatedAt,
   seatingName,
+  bringsNewGuests,
+  withoutAccessRequests,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -25,7 +26,15 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
@@ -78,6 +87,7 @@ import { useOfflineAsOf } from '../useOfflineAsOf.ts';
 import { SeatBar, useSeatBarRoom } from '../assistant/SeatCard.tsx';
 import { shareSeating, useSeatProposalShared } from '../assistant/seatProposalStore.ts';
 import { proposedSeatsOf } from '../../kit/seatingProposed.ts';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { ProposedSeatsContext } from './proposedSeats.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
@@ -174,8 +184,10 @@ export function EventSeating({
   const { kind } = useLayout();
   const grown = useAccessibilitySizes();
   const manages = event.permissions.includes('seating.manage');
+  const readsAccessRequests = manages && event.permissions.includes('guests.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const writeVersion = useRef(0);
+  const heardPlans = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [start] = useState(() => seatingOpening(opens, manages));
   const [{ picked, panel }, setPick] = useState<SeatingPick>({
@@ -197,6 +209,7 @@ export function EventSeating({
   const printOpener = useRef<ViewInstance>(null);
   const [printing, setPrinting] = useState(false);
   const organisation = useSignedIn().organisation;
+  const { height } = useWindowDimensions();
   const barInPage = kind === 'phone' && grown;
   const seatBar = useSeatBarRoom();
 
@@ -214,8 +227,14 @@ export function EventSeating({
 
   /** A colleague's change lands on the plan as it is now, keeping the pick, the open row and the scroll, which are this screen's own (sc-5034). */
   const live = {
-    heard: (heard: PlanHeard) =>
-      heard.kind === 'reread' ? reload() : setLoad((was) => withHeard(was, heard)),
+    heard: (heard: PlanHeard) => {
+      if (heard.kind === 'reread') return reload();
+      if (heard.kind === 'seating') heardPlans.current += 1;
+      setLoad((was) => withHeard(was, heard));
+      const shown = load.kind === 'loaded' ? load.seating : null;
+      if (readsAccessRequests && heard.kind === 'seating' && bringsNewGuests(heard.seating, shown))
+        reload();
+    },
     gap: reload,
   };
   usePlanLive(event.id, kind === 'phone', live);
@@ -227,6 +246,7 @@ export function EventSeating({
   useEffect(() => {
     let live = true;
     const version = writeVersion.current;
+    const heardBefore = heardPlans.current;
     const isCurrent = () => live && version === writeVersion.current;
 
     watch(
@@ -234,6 +254,11 @@ export function EventSeating({
     ).then(
       ([seating, numbers]) => {
         if (!isCurrent()) return;
+        if (heardPlans.current !== heardBefore) {
+          setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'loaded', seating, numbers }));
+          reload();
+          return;
+        }
         keepPlan(event.id, { seating, numbers });
         setLoad({ kind: 'loaded', seating, numbers });
       },
@@ -255,7 +280,7 @@ export function EventSeating({
     return () => {
       live = false;
     };
-  }, [event.id, attempt, watch, keep]);
+  }, [event.id, attempt, watch, keep, reload]);
 
   useEffect(() => {
     if (load.kind === 'loaded')
@@ -275,7 +300,15 @@ export function EventSeating({
     );
   };
 
-  const plan: SeatingPlan | null = load.kind === 'loaded' ? load.seating.plan : null;
+  const loaded = load.kind === 'loaded' ? load.seating : null;
+  const shownSeating = useMemo(
+    () =>
+      loaded == null || readsAccessRequests
+        ? loaded
+        : { ...loaded, plan: withoutAccessRequests(loaded.plan) },
+    [loaded, readsAccessRequests],
+  );
+  const plan = shownSeating?.plan ?? null;
 
   /** The assistant's seat card reads the plan on screen, and an Accept or Undo shows its own plan here (sc-147449). */
   const adopting = useRef(adopt);
@@ -820,6 +853,21 @@ export function EventSeating({
       ? null
       : seatedAt(plan, open.id, open.seat);
 
+  const barPeople =
+    kind === 'phone' && message == null && bar != null && party != null
+      ? [party.lead, ...party.companions]
+      : [];
+  const barHasRequests = barPeople.some((guest) => guest.accessRequest);
+  const barRequests = barHasRequests && plan != null && (
+    <ScrollView
+      style={[styles.barAsked, !barInPage && { maxHeight: height * 0.4 }]}
+      scrollEnabled={!barInPage}
+      contentContainerStyle={styles.barAskedWords}
+      nestedScrollEnabled
+    >
+      <AccessRequests plan={plan} people={barPeople} />
+    </ScrollView>
+  );
   const barTone = [
     bar?.tone === 'done' && styles.barRaised,
     bar?.tone === 'amber' && styles.barAmber,
@@ -995,14 +1043,14 @@ export function EventSeating({
       }
     />
   );
-  if (kind !== 'phone' && load.kind === 'loaded')
+  if (kind !== 'phone' && shownSeating != null)
     return (
       <ProposedSeatsContext value={proposed}>
         <View style={styles.grow}>
           <SeatingTablet
             kind={kind}
             event={event}
-            seating={load.seating}
+            seating={shownSeating}
             rows={rows}
             lit={lit}
             party={party}
@@ -1105,7 +1153,19 @@ export function EventSeating({
               onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
               testID="seating.bar"
             >
-              {barInside}
+              {barInPage && barHasRequests ? (
+                <ScrollView style={{ maxHeight: height * 0.5 }}>
+                  <View style={styles.barContents}>
+                    {barInside}
+                    {barRequests}
+                  </View>
+                </ScrollView>
+              ) : (
+                <>
+                  {barInside}
+                  {barRequests}
+                </>
+              )}
             </View>
           )}
           {!barInPage && (
@@ -1270,6 +1330,14 @@ const styles = StyleSheet.create({
   },
   barAmber: { backgroundColor: tokens.colorAttentionTint },
   barTint: { backgroundColor: tokens.colorAccentTint },
+  barContents: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  barAsked: { flexBasis: '100%', paddingStart: 30 },
+  barAskedWords: { paddingTop: tokens.spaceXxs, paddingBottom: tokens.spaceXl },
   barMark: { width: BAR_MARK, alignItems: 'center' },
   barWords: { flex: 1, minWidth: BAR_WORDS_WRAP_WIDTH },
 });

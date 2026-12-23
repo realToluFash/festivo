@@ -23,7 +23,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
   View,
   type ViewInstance,
@@ -77,7 +76,7 @@ import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
-import { ListColumnContext } from './SeatingTabletList.tsx';
+import { ListColumnContext, RevealContext, useReveal } from './SeatingReveal.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
@@ -233,10 +232,10 @@ export function SeatingTablet({
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: canDockSection });
   const sectionDocked = canDockSection && keys.cover > 0;
   const roomBox = useRef<ViewInstance>(null);
-  const panelScroll = useRef<ScrollViewInstance>(null);
-  const columnScroll = useRef<ScrollViewInstance>(null);
+  const { scroller: panelScroll, onScroll: onPanelScroll, reveal: revealInPanel } = useReveal(0);
+  const { scroller: columnScroll, onScroll: onPageScroll, reveal: revealInPage } = useReveal(0);
   const columnFirst = useRef<ViewInstance>(null);
-  const column = useMemo(() => ({ scroller: columnScroll, first: columnFirst }), []);
+  const column = useMemo(() => ({ scroller: columnScroll, first: columnFirst }), [columnScroll]);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
@@ -262,7 +261,7 @@ export function SeatingTablet({
     : null;
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
-  }, [roomHeight]);
+  }, [panelScroll, roomHeight]);
   useEffect(() => {
     if (offline) putKeysAway();
   }, [offline]);
@@ -752,10 +751,14 @@ export function SeatingTablet({
           scrollEnabled={!held}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
+          onScroll={onPageScroll}
+          scrollEventThrottle={16}
           testID="seating.pageScroll"
         >
           {roomArea(styles.uprightFrame, styles.uprightRoom)}
-          <View style={styles.uprightPanel}>{panel}</View>
+          <RevealContext.Provider value={revealInPage}>
+            <View style={styles.uprightPanel}>{panel}</View>
+          </RevealContext.Provider>
         </ScrollView>
       ) : (
         <>
@@ -770,6 +773,8 @@ export function SeatingTablet({
           </View>
           <ScrollView
             ref={panelScroll}
+            onScroll={onPanelScroll}
+            scrollEventThrottle={16}
             style={styles.grow}
             contentContainerStyle={[
               styles.uprightPanel,
@@ -779,7 +784,7 @@ export function SeatingTablet({
             automaticallyAdjustKeyboardInsets
             onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END - barRoom)}
           >
-            {panel}
+            <RevealContext.Provider value={revealInPanel}>{panel}</RevealContext.Provider>
           </ScrollView>
         </>
       )}
