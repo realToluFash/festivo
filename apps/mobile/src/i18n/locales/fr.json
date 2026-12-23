@@ -6864,6 +6864,8 @@
     "inApp": "Le paiement ne peut pas être effectué dans l’application."
   },
   "seating": {
+    "needsOf": "Besoins d’accessibilité",
+    "accessRequestSaid": "{{name}}. Besoins d’accessibilité : {{request}}",
     "cancel": "Annuler",
     "change": "Modifier",
     "clearSearch": "Effacer la recherche et le groupe",
