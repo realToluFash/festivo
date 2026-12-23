@@ -24,6 +24,7 @@ export const SUPPORT_CANCELLATION_STATES = [
   'cancelKept',
   'cancelCovered',
   'cancelCoveredLess',
+  'cancelCoveredNoProof',
   'cancelLater',
   'cancelRepeat',
   'cancelSettled',
@@ -808,7 +809,8 @@ export const CANCELLATION_WORDS = {
   settledUnknown:
     'Acknowledged, ended by Paddle, and every payment refunded in full. The sending date is still not known, and can be added when there is evidence of it.',
   closed: 'Closed without a refund',
-  closedLine: (name: string) => `${name}. Nothing was sent to the buyer or to Paddle.`,
+  closedLine: (name: string) =>
+    `${name}. Closing sent nothing to the buyer and changed no payment.`,
   closures: 'Closed before',
   origin: 'Sent to',
   originHelp: 'Where did the buyer send it?',
@@ -843,7 +845,7 @@ export const CANCELLATION_WORDS = {
   firstSent: 'First sent',
   effective: 'Effective date',
   effectiveUnknown: 'Not known until the sending date is',
-  dueClosed: 'None, closed without a refund',
+  noneClosed: 'None, closed without a refund',
   sentShown: 'Shown by',
   due: 'Refund due',
   dueLine: 'Approval and Paddle’s review do not move it',
@@ -944,7 +946,7 @@ export const CANCELLATION_WORDS = {
   noticeReads: 'Billing reads',
   correctAct: 'Correct…',
   correctName: (entry: string) => `Correct… ${entry}`,
-  correctTitle: (number: string) => `Correct notice evidence for invoice ${number}`,
+  correctTitle: 'Correct notice evidence',
   correcting: 'The entry this replaces',
   correctingLine: 'It stays in the history, marked Superseded.',
   correctingDay:
@@ -988,9 +990,12 @@ export function correctsWords(one: Evidence, entries: readonly Evidence[]): stri
 }
 
 export function closureWords(one: Closure): string {
+  return `${nameIn(CLOSINGS, one.what)} · ${closureDetails(one)}`;
+}
+
+export function closureDetails(one: Closure): string {
   return [
-    nameIn(CLOSINGS, one.what),
-    one.lastDay == null ? null : `last day ${day(one.lastDay)}`,
+    one.lastDay == null ? null : `Last day to cancel ${day(one.lastDay)}`,
     one.reason,
     one.keptAt,
     one.legal == null ? null : `Legal’s review: ${one.legal}`,
@@ -1216,7 +1221,7 @@ export function cancellationSampleFor(state: SupportCancellationState): Sample {
         : [],
     cases,
     evidence: evidenceFor(state),
-    coverage: state === 'cancelCovered' || state === 'cancelCoveredLess' ? '2026-11-01' : null,
+    coverage: state.startsWith('cancelCovered') ? '2026-11-01' : null,
   };
 }
 
@@ -1243,6 +1248,7 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
         },
       ];
     case 'cancelKept':
+    case 'cancelCoveredNoProof':
       return [
         { ...BASE, kept: { cents: 1430, evidence: 'Paddle transaction report, ticket 4327' } },
       ];
@@ -1375,6 +1381,7 @@ function paymentAt(state: SupportCancellationState, payment: Payment): Payment {
     case 'cancelLater':
       return refunded;
     case 'cancelKept':
+    case 'cancelCoveredNoProof':
       return without(1430);
     case 'cancelCovered':
       return without(1600);
@@ -1537,6 +1544,8 @@ const NAMES: Record<SupportCancellationState, string> = {
     'Paddle kept part while Legal waits for its written confirmation: the rest is still owed',
   cancelCovered: 'Confirmation and proof recorded, Paddle kept more than allowed: open',
   cancelCoveredLess: 'Confirmation and proof recorded, Paddle kept less than allowed: settled',
+  cancelCoveredNoProof:
+    'Confirmation recorded, no proof on the case: the refund is still in full until it is added',
   cancelLater: 'Ended a day after it was sent, with a renewal charged later the same day',
   cancelRepeat: 'Two repeat messages on one case: the first sending time stays, one refund',
   cancelSettled: 'Settled: ended, acknowledged and refunded',

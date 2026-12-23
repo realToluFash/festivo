@@ -48,6 +48,7 @@ import {
   checkSentForm,
   closeFormAt,
   closedAs,
+  closureDetails,
   closureWords,
   correctionsFor,
   correctsWords,
@@ -428,7 +429,7 @@ function Case({
         {closed != null ? (
           <div className="sx-left">
             <p className="ct-strong">{W.closedLine(nameIn(CLOSINGS, closed.what))}</p>
-            <p className="sx-reads">{closureWords(closed)}</p>
+            <p className="sx-reads">{closureDetails(closed)}</p>
           </div>
         ) : open ? (
           <div className="sx-left">
@@ -451,11 +452,17 @@ function Case({
             )}
           </Fact>
           <Fact name={W.effective}>
-            {effective == null ? W.effectiveUnknown : <strong>{day(effective)}</strong>}
+            {closed != null ? (
+              W.noneClosed
+            ) : effective == null ? (
+              W.effectiveUnknown
+            ) : (
+              <strong>{day(effective)}</strong>
+            )}
           </Fact>
           <Fact name={W.due}>
             {closed != null ? (
-              W.dueClosed
+              W.noneClosed
             ) : due == null ? (
               W.effectiveUnknown
             ) : (
@@ -1442,7 +1449,7 @@ function NoticeDialog({
 
   return (
     <Dialog
-      title={correcting == null ? W.noticeTitle(number) : W.correctTitle(number)}
+      title={correcting == null ? W.noticeTitle(number) : W.correctTitle}
       verb={W.save}
       onDismiss={onDismiss}
       onConfirm={answers.submit(onSave)}

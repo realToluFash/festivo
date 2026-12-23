@@ -101,7 +101,7 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close case' }));
 
     expect(cancellations().getByText('Closed without a refund')).toBeDefined();
-    expect(cancellations().getByText(/^Refused as late · last day 25 Nov 2026/u)).toBeDefined();
+    expect(cancellations().getByText(/^Last day to cancel 25 Nov 2026/u)).toBeDefined();
     expect(cancellations().queryByText('Still open because')).toBeNull();
 
     fireEvent.click(cancellations().getByRole('button', { name: 'Reopen on new evidence…' }));
@@ -226,12 +226,23 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     expect(cancellations().getByText('No cancellations recorded.')).toBeDefined();
   });
 
+  it('settles a share Paddle kept once the proof is on the case', async () => {
+    await open('cancelCoveredNoProof');
+
+    expect(cancellations().getByText('Open')).toBeDefined();
+    fireEvent.click(cancellations().getByRole('button', { name: 'Record the proof for a share…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Record the proof for a share' });
+    type(dialog, 'Where the cancellation information the buyer got is kept', 'Ticket 4326');
+    type(dialog, 'Where the buyer’s request to start at once is kept', 'Ticket 4326');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(cancellations().getByText('Settled')).toBeDefined();
+  });
+
   it('corrects a notice entry, keeps it as superseded, and applies the longest limit', async () => {
     await open('cancelNoticeCorrect');
 
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Correct notice evidence for invoice 2026-11-0533',
-    });
+    const dialog = await screen.findByRole('dialog', { name: 'Correct notice evidence' });
     type(dialog, 'What it shows', 'notProven');
     type(dialog, 'Who it is from, and where it is kept', 'Paddle email, ticket 4325');
     type(dialog, 'Date of the evidence', '2026-12-11');
