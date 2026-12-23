@@ -1,4 +1,5 @@
 import { type BillingState, type Currency, WAIT_MS } from './billing.ts';
+import { type Purchase, type WindowKey, purchaseOf, readAt } from './cancelNow.ts';
 import type { AskPhase, Lookup, PlanAskKind, Talk } from './ComparePlans.tsx';
 import {
   AGENCY_METER,
@@ -19,8 +20,10 @@ import {
   type PlanKey,
   SOLO_METER,
   TODAY,
+  periodEndAfter,
   renewalAfter,
 } from './comparePlans.ts';
+import type { LegalLang } from './legal.ts';
 
 /** sc-3935's states, drawn on sc-3934's Plan and billing (qa2, #122771). */
 export const PLAN_CHANGE_STATES = [
@@ -95,6 +98,22 @@ export const PLAN_CHANGE_STATES = [
   'free_downgrade_enterprise_yearly',
   'free_scheduled_enterprise',
   'free_scheduled_enterprise_yearly',
+  'now_cancel_solo',
+  'now_cancel_solo_yearly',
+  'now_cancel_agency',
+  'now_cancel_agency_yearly',
+  'now_downgrade_solo',
+  'now_downgrade_solo_yearly',
+  'now_downgrade_agency',
+  'now_downgrade_agency_yearly',
+  'now_downgrade_agency_solo',
+  'now_scheduled',
+  'now_scheduled_solo',
+  'now_cutoff',
+  'now_cutoff_yearly',
+  'now_cancel_closing',
+  'now_cancel_late',
+  'now_downgrade_late',
 ] as const satisfies readonly BillingState[];
 
 export type PlanChangeState = (typeof PLAN_CHANGE_STATES)[number];
@@ -113,6 +132,10 @@ export interface PlanChangeStart {
   shown: string | null;
   /** The viewer's zone and the period end's time of day, which date a move between Solo and Agency (sc-191451). */
   clock: MoveClock;
+  /** The purchase sc-201662's states stand on. */
+  window: WindowKey;
+  /** The language of sc-201662's words, which are settled in all four; the rest of the page has English and French. */
+  copy: LegalLang;
 }
 
 export type Plan = 'free' | 'confirming' | PaidKey;
@@ -161,6 +184,8 @@ export interface Start {
   late: boolean;
   /** Where a move's confirmation opens. */
   phase: AskPhase;
+  /** The purchase that decides whether the immediate route shows (sc-201662). */
+  purchase: Purchase | null;
 }
 
 /** Whether the state starts on Enterprise, so Plan and billing reads sc-3934's Enterprise sample under it. */
@@ -170,7 +195,7 @@ export function startsOnEnterprise(state: PlanChangeState): boolean {
   return plan === 'enterprise';
 }
 
-function startOf(state: PlanChangeState, now: number): Start {
+function startOf(state: PlanChangeState, now: number, window: WindowKey = 'gb'): Start {
   const base: Start = {
     plan: 'free',
     paidAgo: null,
@@ -198,6 +223,7 @@ function startOf(state: PlanChangeState, now: number): Start {
     renewing: false,
     late: false,
     phase: 'ask',
+    purchase: null,
   };
   const buyingSolo: Buying = { plan: 'solo', period: 'month' };
   const onSolo: Start = { ...base, plan: 'solo', meter: SOLO_METER };
@@ -231,6 +257,16 @@ function startOf(state: PlanChangeState, now: number): Start {
   };
   const freeEnterprise = toFree(onEnterprise, 'month');
   const freeEnterpriseYearly = toFree(onEnterprise, 'year');
+  const cooling = (on: Start, period: Period = 'month'): Start => {
+    const purchase = purchaseOf(window, period);
+
+    return {
+      ...toFree(on, period),
+      renews: periodEndAfter(purchase.boughtAt, period, readAt(window)),
+      purchase,
+    };
+  };
+  const closing: Start = { ...cooling(onAgency), renewing: true, late: true };
 
   switch (state) {
     case 'compare':
@@ -396,6 +432,38 @@ function startOf(state: PlanChangeState, now: number): Start {
       return { ...freeEnterprise, scheduled: true };
     case 'free_scheduled_enterprise_yearly':
       return { ...freeEnterpriseYearly, scheduled: true };
+    case 'now_cancel_solo':
+      return { ...cooling(onSolo), ask: 'cancel' };
+    case 'now_cancel_solo_yearly':
+      return { ...cooling(onSolo, 'year'), ask: 'cancel' };
+    case 'now_cancel_agency':
+      return { ...cooling(onAgency), ask: 'cancel' };
+    case 'now_cancel_agency_yearly':
+      return { ...cooling(onAgency, 'year'), ask: 'cancel' };
+    case 'now_downgrade_solo':
+      return { ...cooling(onSolo), compare: true, ask: 'downgrade' };
+    case 'now_downgrade_solo_yearly':
+      return { ...cooling(onSolo, 'year'), compare: true, ask: 'downgrade' };
+    case 'now_downgrade_agency':
+      return { ...cooling(onAgency), compare: true, ask: 'downgrade' };
+    case 'now_downgrade_agency_yearly':
+      return { ...cooling(onAgency, 'year'), compare: true, ask: 'downgrade' };
+    case 'now_downgrade_agency_solo':
+      return { ...cooling(onAgency), compare: true, ask: 'downgrade', to: 'solo' };
+    case 'now_scheduled':
+      return { ...cooling(onAgency), scheduled: true };
+    case 'now_scheduled_solo':
+      return { ...cooling(onAgency), scheduled: true, to: 'solo' };
+    case 'now_cutoff':
+      return { ...cooling(onAgency), renewing: true };
+    case 'now_cutoff_yearly':
+      return { ...cooling(onAgency, 'year'), renewing: true };
+    case 'now_cancel_closing':
+      return { ...closing, ask: 'cancel' };
+    case 'now_cancel_late':
+      return { ...closing, ask: 'cancel', phase: 'late' };
+    case 'now_downgrade_late':
+      return { ...closing, compare: true, ask: 'downgrade', phase: 'late' };
     case 'compare_elsewhere':
       return { ...base, compare: true, browsed: 'GB' };
     case 'compare_lookup':
@@ -408,8 +476,13 @@ function startOf(state: PlanChangeState, now: number): Start {
 }
 
 /** What only the tab that opened a change shows, which a role that cannot open one never has. */
-export function startFor(state: PlanChangeState, manages: boolean, now: number): Start {
-  const start = startOf(state, now);
+export function startFor(
+  state: PlanChangeState,
+  manages: boolean,
+  now: number,
+  window?: WindowKey,
+): Start {
+  const start = startOf(state, now, window);
   if (manages) return start;
 
   return {

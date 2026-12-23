@@ -6,6 +6,8 @@ import { ComparePriceLookup } from '../components/ComparePriceLookup.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
 import { type Currency, money } from './billing.ts';
+import { NOW_WORDS, type NowRoute } from './cancelNow.ts';
+import { CancelNow } from './CancelNow.tsx';
 import {
   type Buyer,
   COMPARE_WORDS,
@@ -47,6 +49,7 @@ import {
 import { type Lang, count } from './credits.ts';
 import { CountryPicker } from './CountryPicker.tsx';
 import { rowOf } from './countryRows.ts';
+import type { LegalLang } from './legal.ts';
 import { buyerIn, countryName, providerRate } from './pricing.ts';
 import { tieredCatalogue } from './priceTier.ts';
 import './comparePlans.css';
@@ -571,6 +574,8 @@ export function PlanAsk({
   declined,
   phase: startPhase = 'ask',
   renewing = false,
+  route = null,
+  copy = lang,
   onKeep,
   onGo,
   onUpdate,
@@ -594,6 +599,10 @@ export function PlanAsk({
   phase?: AskPhase;
   /** The renewal cutoff has started, so a confirmation sent now, from a dialog opened earlier, is refused. */
   renewing?: boolean;
+  /** The way to cancel now, while the cooling-off window may be open (sc-201662): only a move to Free shows it. */
+  route?: NowRoute | null;
+  /** The language of its words. */
+  copy?: LegalLang;
   onKeep: () => void;
   onGo: () => void;
   onUpdate: () => void;
@@ -602,6 +611,7 @@ export function PlanAsk({
   const [ready, setReady] = useState(previewed || kind === 'downgrade' || kind === 'cancel');
   const [phase, setPhase] = useState<AskPhase>(startPhase);
   const listId = useId();
+  const nowId = useId();
   const confirm = () => (renewing ? setPhase('late') : onGo());
 
   useEffect(() => {
@@ -616,6 +626,8 @@ export function PlanAsk({
   const enterprise = catalogue.enterprise;
   const onPlan = catalogue[current];
   const end = movesOn(current, target, ends, locale, clock);
+  const showsNow = target === 'free' && route != null;
+  const cancelNow = showsNow ? <CancelNow route={route} copy={copy} wordsId={nowId} /> : null;
 
   if (kind === 'upgrade') {
     return (
@@ -657,12 +669,17 @@ export function PlanAsk({
   if ((kind === 'cancel' || (kind === 'downgrade' && target === 'free')) && phase === 'late') {
     return (
       <Ask
+        key="late"
         title={kind === 'cancel' ? w.askCancel(now) : w.askDowngrade(w.names[target])}
-        line={w.cancelLate}
+        line={NOW_WORDS[copy].late}
         told
+        titleFirst={showsNow}
         keep={w.close}
+        describedBy={showsNow ? nowId : undefined}
         onKeep={onKeep}
-      />
+      >
+        {cancelNow}
+      </Ask>
     );
   }
 
@@ -822,10 +839,12 @@ export function PlanAsk({
       keep={w.keep(now)}
       go={kind === 'cancel' ? w.goCancel : w.goDowngrade}
       red={false}
-      describedBy={listId}
+      titleFirst={showsNow}
+      describedBy={showsNow ? `${nowId} ${listId}` : listId}
       onKeep={onKeep}
       onGo={kind === 'downgrade' || kind === 'cancel' ? confirm : onGo}
     >
+      {cancelNow}
       <div id={listId} className="cp-ask">
         {kind === 'downgrade' && target !== 'free' && (
           <p>{w.keepUntilAsk(now, cutoffText(ends, locale, clock))}</p>

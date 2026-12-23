@@ -5,6 +5,8 @@ import { Glyph } from '../components/Glyph.tsx';
 import { Card, CardStep, Dialog, OnCard, Says, type Tell } from '../components/SettingsParts.tsx';
 import { BILLING_WORDS as W, WAIT_MS, longDate, money, slowIn, waitLook } from './billing.ts';
 import { HostedStandIn, WaitInset } from './BillingStandIns.tsx';
+import { NOW_WORDS, nowRoute, readAt, sampleLine } from './cancelNow.ts';
+import { CancelNow } from './CancelNow.tsx';
 import { ComparePlans, PlanAsk, type PlanAskKind, PriceForAsk } from './ComparePlans.tsx';
 import {
   COMPARE_WORDS,
@@ -18,12 +20,20 @@ import {
   moveDate,
   movesOn,
   renewalAfter,
+  renewalInstant,
   renewsOn,
 } from './comparePlans.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { A_WORDS } from './planBillingA.ts';
 import { type Buying, type PlanChangeStart, startFor } from './planChange.ts';
 import { priceDiffers, tierOf, tieredCatalogue } from './priceTier.ts';
+
+/** A sample page in the renewal cutoff is read 15 minutes before the renewal. */
+const READ_BEFORE_MS = 15 * 60_000;
+
+function cutoffRead(renews: string, clock: PlanChangeStart['clock']): string {
+  return new Date(Date.parse(renewalInstant(renews, clock)) - READ_BEFORE_MS).toISOString();
+}
 
 /** Your plan on sc-3934's card, with what sc-3935 adds: Change plan, Switch to yearly, Cancel plan, the waits and the scheduled move, and the dialogs they open. */
 export function PlanChange({
@@ -39,11 +49,11 @@ export function PlanChange({
   manages: boolean;
   tell: Tell;
 }) {
-  const { currency, buyer, country, clock } = from;
+  const { currency, buyer, country, clock, copy } = from;
   const w = A_WORDS[lang];
   const cw = CREDITS_WORDS[lang];
   const pw = COMPARE_WORDS[lang];
-  const [start] = useState(() => startFor(from.state, manages, Date.now()));
+  const [start] = useState(() => startFor(from.state, manages, Date.now(), from.window));
   const [plan, setPlan] = useState(start.plan);
   const [planPaidAt, setPlanPaidAt] = useState(() =>
     start.paidAgo == null ? null : Date.now() - start.paidAgo,
@@ -76,6 +86,11 @@ export function PlanChange({
   const [shown, setShown] = useState(
     start.lookup == null ? (from.shown ?? start.browsed ?? country) : country,
   );
+  const { purchase } = start;
+  const [readsAt, setReadsAt] = useState(() =>
+    start.renewing ? cutoffRead(start.renews, clock) : readAt(from.window),
+  );
+  const route = purchase == null ? null : nowRoute(purchase, readsAt);
   const planName = useRef<HTMLSpanElement>(null);
   const changePlan = useRef<HTMLButtonElement>(null);
   const keepPlan = useRef<HTMLButtonElement>(null);
@@ -245,7 +260,13 @@ export function PlanChange({
     focusLater(() => planName.current);
   };
 
+  const cutoffStarts = () => {
+    setReadsAt(cutoffRead(renews, clock));
+    setRenewing(true);
+  };
+
   const periodEnds = () => {
+    setReadsAt(renewalInstant(renews, clock));
     setScheduled(false);
     setRenewing(false);
     setKeepRefused(false);
@@ -270,6 +291,7 @@ export function PlanChange({
   };
 
   const steps = manages && plan !== 'confirming' && !pending;
+  const hidesCancel = manages && onPlan != null && (scheduled || renewing);
   const selfServeSteps = steps && onPlan != null && catalogue[onPlan].sales === 'self_serve';
 
   return (
@@ -363,7 +385,12 @@ export function PlanChange({
                   {pw.cancelPlan}
                 </button>
               )}
-              {selfServeSteps && renewing && <BillingRenewalNotice line={pw.cancelRenewing} />}
+              {selfServeSteps && renewing && <BillingRenewalNotice line={NOW_WORDS[copy].cutoff} />}
+            </div>
+          )}
+          {hidesCancel && route != null && (
+            <div className="cn-plan">
+              <CancelNow route={route} copy={copy} />
             </div>
           )}
         </div>
@@ -372,11 +399,12 @@ export function PlanChange({
         {said}
       </p>
 
-      {(start.selfServe || scheduled || planWaiting) && (
+      {(start.selfServe || scheduled || planWaiting || purchase != null) && (
         <div className="bl-demo-only">
+          {purchase != null && <p>{sampleLine(purchase, readsAt)}</p>}
           {start.selfServe && <p>{W.sandbox}</p>}
           {scheduled && to !== 'free' && !renewing && (
-            <button type="button" className="desk-text" onClick={() => setRenewing(true)}>
+            <button type="button" className="desk-text" onClick={cutoffStarts}>
               {cutoffText(renews, locale, clock)}: the renewal cutoff starts
             </button>
           )}
@@ -455,6 +483,8 @@ export function PlanChange({
           declined={declined}
           phase={start.phase}
           renewing={renewing}
+          route={route}
+          copy={copy}
           onKeep={keepAsk}
           onGo={goAsk}
           onUpdate={updateForYearly}

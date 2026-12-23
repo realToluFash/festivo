@@ -6,6 +6,7 @@ import { __setConfig, config } from '../config.ts';
 import en from '../i18n/locales/en.json';
 import fr from '../i18n/locales/fr.json';
 import { routes } from '../routes/index.tsx';
+import { NOW_WORDS } from './cancelNow.ts';
 import { buyerOf, moveClockOf, moveDate, moveTerms, termText } from './comparePlans.ts';
 
 const tested = config();
@@ -220,11 +221,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
   ])('%s: Free has no Downgrade… during the cutoff, only why', async (state) => {
     await billing(`?state=${state}`);
     expect(within(box('Free')).queryByRole('button')).toBeNull();
-    expect(
-      within(box('Free')).getByText(
-        'Your renewal is being processed and will go ahead as scheduled. You can request cancellation once it finishes.',
-      ),
-    ).toBeDefined();
+    expect(within(box('Free')).getByText(NOW_WORDS.en.cutoff)).toBeDefined();
     cleanup();
   });
 
@@ -233,9 +230,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
     async (state) => {
       await billing(`?state=${state}`);
       expect(within(yourPlan()).queryByRole('button', { name: 'Cancel plan…' })).toBeNull();
-      expect(
-        within(yourPlan()).getByText(/^Your renewal is being processed and will go ahead/u),
-      ).toBeDefined();
+      expect(within(yourPlan()).getByText(NOW_WORDS.en.cutoff)).toBeDefined();
       cleanup();
     },
   );
@@ -248,9 +243,7 @@ describe('The renewal cutoff and the rechecked charge (sc-181853)', () => {
     async (state, title) => {
       await billing(`?state=${state}`);
       const ask = await screen.findByRole('alertdialog', { name: title });
-      expect(within(ask).getByRole('alert').textContent).toBe(
-        'Cancellation was not scheduled. Your renewal will go ahead as scheduled. You can request cancellation once renewal finishes.',
-      );
+      expect(within(ask).getByRole('alert').textContent).toBe(NOW_WORDS.en.late);
       expect(
         within(ask)
           .getAllByRole('button')
