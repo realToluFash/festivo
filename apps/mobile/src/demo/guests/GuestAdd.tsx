@@ -93,7 +93,7 @@ import {
   matchedFields,
   nameOnly,
 } from './AddMatch.ts';
-import { backToField } from '../../components/backToField.ts';
+import type { GoesTo } from '../../components/backToField.ts';
 import { LanguageField } from './GuestLanguage.tsx';
 import {
   CONTACTS,
@@ -447,10 +447,7 @@ export function AddGuest({
   const asks = cancelAsk(held, changed);
   const matchWords = MATCH_WORDS[match?.locale ?? 'en'];
   const fieldRefs = { name: nameRef, email: emailRef, mobile: numberRef };
-  const backTo = (field: MatchField) => {
-    setMatched([]);
-    backToField(fieldRefs[field]);
-  };
+  const goesTo: GoesTo = useRef(null);
   const [firstMatched] = matched;
   const matchAsk: AskProps | null =
     firstMatched == null
@@ -469,7 +466,11 @@ export function AddGuest({
                 keep: { label: matchWords.back, testID: 'guests.add.backToEditing' },
                 confirm: { label: matchWords.anyway, testID: 'guests.add.anyway' },
               }),
-          onKeep: () => backTo(firstMatched),
+          onKeep: () => {
+            goesTo.current = fieldRefs[firstMatched];
+            setMatched([]);
+          },
+          goesTo,
           onConfirm: () => add(true),
           testID: 'guests.add.match',
         };

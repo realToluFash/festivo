@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 import { FocusNav, type FocusVerb } from '../../components/FocusNav.tsx';
 import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
+import { type GoesTo, leaveQuestion } from '../../components/backToField.ts';
 import { holdKeysUnderLayer, useKeysCover, useKeysUp } from '../../components/keyboardWatch.ts';
 import { pickerTookBack } from '../../components/listPickerBack.ts';
 import {
@@ -50,7 +51,13 @@ export interface PrimaryAsk {
   title: string;
   line: string;
   /** The filled button, and what Back and the escape do: it keeps the work. */
-  keep: { label: string; onPress: () => void; testID: string };
+  keep: {
+    label: string;
+    onPress: () => void;
+    /** As an AskLayer's `goesTo`. */
+    goesTo?: GoesTo;
+    testID: string;
+  };
   other: { label: string; onPress: () => void; removes?: boolean; testID: string };
   testID: string;
 }
@@ -321,6 +328,7 @@ export function OverSheet({
 function PrimaryAskLayer({ title, line, keep, other, testID }: PrimaryAsk) {
   const heading = useRef<TextHandle>(null);
   const kept = useRef(false);
+  const [goes] = useState(keep.goesTo);
 
   useEffect(() => {
     const giveKeysBack = holdKeysUnderLayer();
@@ -328,9 +336,9 @@ function PrimaryAskLayer({ title, line, keep, other, testID }: PrimaryAsk) {
 
     return () => {
       clearTimeout(focus);
-      giveKeysBack(kept.current);
+      leaveQuestion(giveKeysBack, kept.current, goes);
     };
-  }, []);
+  }, [goes]);
 
   const keepIt = () => {
     kept.current = true;

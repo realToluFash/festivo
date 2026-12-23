@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import {
+  type AskKeys,
   ANDROID_RAISE_LOOK_MS,
   ANDROID_RAISE_LOOKS,
   barOver,
@@ -24,6 +25,7 @@ import {
   keysOnScreen,
   keysOrBarTop,
   keysOver,
+  raiseAndWatch,
   SETTLED_MS,
 } from '../kit/keyboard.ts';
 
@@ -383,9 +385,8 @@ export function focusKeysDown(field: HostInstance): void {
   }, INERT_LANDED_MS);
 }
 
-/** An ask or a refusal opening over a form holds the keys as `holdKeysForAsk` has it, here with the app's own keyboard and Android's inert field, its focus under keys down and its raise retried until the keys show. Returns what it calls as it closes, `kept` when the person went back to the form. */
-export function holdKeysUnderLayer(): (kept: boolean) => TextInputInstance | null {
-  return holdKeysForAsk<TextInputInstance>({
+function layerKeys(): AskKeys<TextInputInstance> {
+  return {
     focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
     up: () => Keyboard.isVisible(),
     putDown: () => putKeysAway(),
@@ -410,7 +411,17 @@ export function holdKeysUnderLayer(): (kept: boolean) => TextInputInstance | nul
             mounted: (field) => (field as unknown as { isConnected: boolean }).isConnected,
           }
         : undefined,
-  });
+  };
+}
+
+/** An ask or a refusal opening over a form holds the keys as `holdKeysForAsk` has it, here with the app's own keyboard and Android's inert field, its focus under keys down and its raise retried until the keys show. Returns what it calls as it closes, `kept` when the person went back to the form. */
+export function holdKeysUnderLayer(): (kept: boolean) => TextInputInstance | null {
+  return holdKeysForAsk(layerKeys());
+}
+
+/** Moves to `field` by `first`, then on Android looks again as Keep editing does, since the field can drop its focus after a raise (sc-108268). */
+export function raiseWatched(field: TextInputInstance, first: () => void): void {
+  raiseAndWatch(layerKeys(), field, first);
 }
 
 /** Gives up a field's input focus natively. TextInput's blur() skips a field JS no longer counts as focused, as one left behind a menu's own search field is (sc-44356). */
