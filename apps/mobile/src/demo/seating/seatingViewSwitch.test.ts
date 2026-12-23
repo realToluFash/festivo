@@ -30,4 +30,13 @@ describe('Floor plan, Tables and List on an Android tablet (sc-203089)', () => {
   it('keeps the room’s name and labels clear of the switch’s whole height', () => {
     expect(read('SeatingRoom.tsx')).toContain('const VIEWS_BAND = tokens.spaceXl + VIEWS_HEIGHT;');
   });
+
+  it('centres the room’s name on the switch it sits beside', () => {
+    const room = read('SeatingRoom.tsx');
+
+    expect(room).toContain(
+      'const NAME_BESIDE_VIEWS = tokens.spaceXl + (VIEWS_HEIGHT - NAME_LINE) / 2 - tokens.spaceXxs;',
+    );
+    expect(room).toContain('top: NAME_BESIDE_VIEWS,');
+  });
 });
