@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openSignup, replaceWithClosedSignup } from './signupClosed.ts';
 
@@ -13,6 +13,7 @@ vi.mock('./api.ts', () => ({ api: { signupIsOpen } }));
 vi.mock('./pendingRegistration.ts', () => ({ dropRegistration }));
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => vi.useRealTimers());
 
 describe('Create an account', () => {
   it('opens the closed screen before any form while sign-up is closed', async () => {
@@ -34,6 +35,30 @@ describe('Create an account', () => {
     await openSignup();
 
     expect(router.push.mock.calls).toEqual([['/register']]);
+  });
+
+  it('opens the form after a second and a half without an answer', async () => {
+    vi.useFakeTimers();
+    signupIsOpen.mockReturnValue(new Promise(() => {}));
+    const opened = openSignup();
+
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(router.push).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await opened;
+
+    expect(router.push.mock.calls).toEqual([['/register']]);
+  });
+
+  it('asks once and opens one screen however often it is tapped, then can be tapped again', async () => {
+    signupIsOpen.mockResolvedValue(true);
+    await Promise.all([openSignup(), openSignup(), openSignup()]);
+
+    expect(signupIsOpen).toHaveBeenCalledOnce();
+    expect(router.push).toHaveBeenCalledOnce();
+
+    await openSignup();
+    expect(router.push).toHaveBeenCalledTimes(2);
   });
 });
 
