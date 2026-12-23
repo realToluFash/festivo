@@ -68,7 +68,6 @@ export function afterCheck(now: Recovery, answer: CheckAnswer): Recovery {
   return { ...now, check: 'idle', original, shiftChanged };
 }
 
-/** What the sheet holds: the submitted times to read or to edit, the confirmed times, or the submitted beside the latest. */
 export type Fields =
   'none' | 'submitted' | 'editSubmitted' | 'confirmed' | 'readLatest' | 'editLatest';
 
