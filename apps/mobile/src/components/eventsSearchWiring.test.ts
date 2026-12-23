@@ -27,9 +27,9 @@ describe('Events Search with the keyboard open (sc-201410)', () => {
     );
   });
 
-  it('keeps the portrait Search viewport fixed before and during keyboard focus', () => {
+  it('keeps the Android phone Search viewport fixed across keyboard dismissal in either orientation', () => {
     expect(events).toMatch(
-      /const searchPadsForKeyboard\s*=\s*canSearch && Platform\.OS === 'android' && kind === 'phone' && frame\.height >= frame\.width;/u,
+      /const searchPadsForKeyboard\s*=\s*canSearch && Platform\.OS === 'android' && kind === 'phone';/u,
     );
     expect(events).toMatch(/<ListAndPage\b[^>]*avoidKeyboard=\{!searchPadsForKeyboard\}/u);
     expect(listAndPage).toMatch(/<Screen\b[^>]*avoidKeyboard=\{avoidKeyboard\}/u);

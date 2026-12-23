@@ -51,7 +51,6 @@ import { takeDeleted } from '../kit/eventSaved.ts';
 import { hasNoEvents } from '../kit/eventsOpen.ts';
 import { barAwayForSearch } from '../kit/eventsSearchKeyboard.ts';
 import { useServerNow } from '../kit/serverNow.ts';
-import { useWindowFrame } from '../layout/useLayout.ts';
 import { useOffline, usePullToRefresh } from '../offline.ts';
 import { afterFailedLoad } from '../offlineLoad.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -146,7 +145,6 @@ function EventsForOrganisation({
 }) {
   const { t } = useTranslation();
   const { kind } = useListAndPageLayout(SPACING, 'nothing');
-  const frame = useWindowFrame();
   const insets = useSafeAreaInsets();
   const underTabs = phoneTabBarClearance(insets.bottom);
   const organisationId = organisation?.id;
@@ -201,8 +199,7 @@ function EventsForOrganisation({
   const canSearch = reads && showsSearch && !searchOff && !newOpen;
   const keyboardSearch = canSearch && barAwayForSearch(Platform.OS, kind === 'phone', searchKeysUp);
   // Shrinking the viewport would let Android scroll the focused field before Search can place it.
-  const searchPadsForKeyboard =
-    canSearch && Platform.OS === 'android' && kind === 'phone' && frame.height >= frame.width;
+  const searchPadsForKeyboard = canSearch && Platform.OS === 'android' && kind === 'phone';
   const searchRest = useSearchAtTop(listScroll, keyboardSearch ? searchBox : null, typed);
   const search = searchOff
     ? null
