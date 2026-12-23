@@ -65,6 +65,46 @@ describe('Paddle review preview', () => {
       );
     },
   );
+
+  const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+  const start = conf.indexOf('map $request_uri $soirely_robots {');
+  const rules = conf
+    .slice(start, conf.indexOf('\n}', start))
+    .split('\n')
+    .slice(1)
+    .map((rule) =>
+      rule
+        .trim()
+        .match(/^(\S+)\s+(.+);$/)
+        .slice(1),
+    );
+  const robotsFor = (uri) =>
+    rules.find(([key]) => key.startsWith('~') && new RegExp(key.slice(1)).test(uri))?.[1] ??
+    rules.find(([key]) => key === 'default')?.[1];
+
+  it.each(['/', '/pricing', '/terms', '/privacy', '/refund-policy', '/pricing?lang=fr'])(
+    'takes the indexing directive for %s from the preview switch',
+    (uri) => {
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(robotsFor(uri)).toBe('$soirely_preview_robots');
+      expect(readFileSync(join(run({}), 'headers.conf'), 'utf8')).toContain(
+        'add_header X-Robots-Tag $soirely_robots always;',
+      );
+    },
+  );
+
+  it.each(['/i/token', '/unsubscribe/guest', '/your-messages', '/b/token'])(
+    'keeps %s out of indexes whatever the switch says',
+    (uri) => {
+      expect(robotsFor(uri)).toBe('"noindex, nofollow"');
+    },
+  );
+
+  it('lets crawlers fetch every page, so they can read the directive', () => {
+    const lines = readFileSync('apps/web/public/robots.txt', 'utf8').trim().split('\n');
+
+    expect(lines.map((line) => line.trim())).toEqual(['User-agent: *', 'Disallow:']);
+  });
 });
 
 describe('the web access log', () => {

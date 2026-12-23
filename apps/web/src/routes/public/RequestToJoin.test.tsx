@@ -98,6 +98,14 @@ afterEach(() => {
 });
 
 describe('a request link (sc-562)', () => {
+  it('opens the closed page while sign-up is closed', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    answering({ 'POST /api/request-links/link': () => problem(403, 'signup_closed') });
+    open();
+
+    expect(await screen.findByRole('heading', { name: 'Soirely is not open yet' })).toBeDefined();
+  });
+
   it('sends the token in the body and opens on the organisation, signed out', async () => {
     __setSessionState({ status: 'signedOut', ended: false });
     const sent = answering({ [LINK]: () => json(PREVIEW) });
