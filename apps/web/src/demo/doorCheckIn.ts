@@ -166,12 +166,12 @@ export const CW = {
   noSeat: 'No seat yet',
 } as const;
 
-/** Taken seats, in sc-4022's words with the host's own names; the held companions, the unseated and walk-ins read No seat yet. */
+/** Taken seats, in sc-4022's words with the host's own names and the table's saved chair (sc-202680); Tunde and Zainab have none saved. The held companions, the unseated and walk-ins read No seat yet. */
 const SEATS: Readonly<Record<string, string>> = {
   adaeze: 'Row C, seat 14 · Upper balcony east',
-  bisi: 'Table 4 · Main hall',
-  kemi: 'Table 4 · Main hall',
-  folasade: 'Table 2',
+  bisi: 'Table 4, seat 7 · Main hall',
+  kemi: 'Table 4, seat 8 · Main hall',
+  folasade: 'Table 2, seat 5',
   marie: 'Seat 3 · By the bar',
   tunde: 'Table 1 · Main hall',
   zainab: 'Table 2',
@@ -466,7 +466,7 @@ export const CHECK_IN_PAGES: readonly { name: string; states: readonly DemoLink[
       at('list', 'The list from a door code: back to the event', 'code'),
       at('loading', 'Loading'),
       at('searching', 'Searching “okon ada”'),
-      at('companions', 'A guest and a named companion'),
+      at('companions', 'A guest and a named companion, in seats 7 and 8 at Table 4'),
       at('arrived', 'Arrived, announced'),
       at('undone', 'Arrival undone'),
       at('not_recorded', 'Not recorded'),

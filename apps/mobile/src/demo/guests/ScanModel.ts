@@ -8,10 +8,13 @@ export const SCAN_STATES = [
   'valid',
   'arrivedFromScan',
   'validHeld',
+  'validNoSection',
+  'validNoChair',
   'alreadyArrived',
   'notComingNow',
   'notOnList',
   'offline',
+  'offlineValid',
   'offlineNotOnList',
   'offlineNoList',
   'cameraOff',
@@ -86,9 +89,12 @@ const READ_IN: Partial<Record<ScanState, string | null>> = {
   valid: 'ines',
   arrivedFromScan: 'ines',
   validHeld: 'folasade',
+  validNoSection: 'kwame',
+  validNoChair: 'marta',
   alreadyArrived: 'musa',
   notComingNow: 'camille',
   notOnList: null,
+  offlineValid: 'ines',
   offlineNotOnList: null,
 };
 
@@ -120,7 +126,12 @@ export function resultOf(state: ScanState | null): ScanResult | null {
 }
 
 export function isOffline(state: ScanState | null): boolean {
-  return state === 'offline' || state === 'offlineNotOnList' || state === 'offlineNoList';
+  return (
+    state === 'offline' ||
+    state === 'offlineValid' ||
+    state === 'offlineNotOnList' ||
+    state === 'offlineNoList'
+  );
 }
 
 /** The next code the demo's camera reads after this one, so Scan the next code walks every result. */
