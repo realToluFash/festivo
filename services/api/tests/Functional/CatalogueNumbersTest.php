@@ -44,6 +44,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Entity/MenuCourse.php: public const int PER_EVENT_MAXIMUM = 10;',
         'Entity/MenuCourse.php: public const int OWN_ITEMS_MAXIMUM = 3;',
         'Entity/Guest.php: public const int COMPANIONS_MAXIMUM = 10;',
+        'Entity/Guest.php: public const int ADD_KEY_MAXIMUM = 100;',
         'Entity/BudgetLine.php: public const int LABEL_MAXIMUM = 100;',
         'Entity/ScheduledPayment.php: public const int DESCRIPTION_MAXIMUM = 100;',
         'Entity/ScheduledPayment.php: public const int REFERENCE_MAXIMUM = 100;',

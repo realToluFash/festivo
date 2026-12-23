@@ -1121,14 +1121,14 @@ export function EventGuests({
           }
           onPasted={reviewPaste}
           onClose={() => setForm(null)}
-          onSaved={({ guest, tagged }) => {
-            setForm(null);
+          onSaved={({ guest, tagged, keepAdding }) => {
+            if (!keepAdding) setForm(null);
             if (tagged != null) {
               tags.current.set(guest.id, tagged);
               setPane({ kind: 'guest', guest: tagged.guest });
               setSaved(true);
             } else {
-              setDone({ kind: 'added', name: guest.fullName });
+              setDone(keepAdding ? null : { kind: 'added', name: guest.fullName });
               setChoice('all');
             }
             readList(watch);

@@ -377,13 +377,19 @@ function tablet(state: SeatingState, b: Seating): Seating {
         say.outsideRoom('Table 4'),
       );
     case 'sectionAdd':
+    case 'sectionKeysUp':
     case 'sectionTaken':
     case 'sectionBlank': {
       const form = run(b, { type: 'arrange', shows: 'sectionAdd' });
-      const name = { sectionAdd: 'Window side', sectionTaken: 'Stage side', sectionBlank: '' }[
-        state
-      ];
+      const name = {
+        sectionAdd: 'Window side',
+        sectionKeysUp: 'Window side',
+        sectionTaken: 'Stage side',
+        sectionBlank: '',
+      }[state];
       const typed = run(form, { type: 'sectionName', name });
+      if (state === 'sectionKeysUp')
+        return { ...typed, sectionForm: { ...typed.sectionForm, keysUp: true } };
       return state === 'sectionAdd' ? typed : run(typed, { type: 'sectionAdd' });
     }
     case 'sectionLimit': {

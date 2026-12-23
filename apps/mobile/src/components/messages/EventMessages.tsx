@@ -291,6 +291,7 @@ import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame, OverTabs } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
+import { PushedConversationFocus } from './PushedConversationFocus.tsx';
 import {
   AutomaticSent,
   automaticName,
@@ -1337,22 +1338,17 @@ export function EventMessages({
   const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());
 
   const guestPhone = phone && open?.kind === 'person' && open.key.startsWith('guest:');
-  const focusPaneHeading = Platform.OS === 'android' && !phone && open?.kind === 'message';
+  const focusConversationHeading = Platform.OS === 'android' && open?.kind === 'message';
+  const focusPushedHeading = phone && focusConversationHeading;
   const arrived = arrivalFocusKey(
     guestPhone ? '' : backKey,
-    focusPaneHeading ? conversation != null : detail?.id === openId,
+    focusConversationHeading ? conversation != null : detail?.id === openId,
     open?.kind === 'message' && open.openedOnCancel === true,
-    focusPaneHeading,
+    focusConversationHeading,
   );
 
-  useEffect(() => {
-    if (arrived === '') return undefined;
-    if (subjectPending.current) {
-      subjectPending.current = false;
-      return undefined;
-    }
-    let cancelled = false;
-    const later = setTimeout(() => {
+  const focusOnArrival = useCallback(
+    (cancelled: () => boolean) => {
       const body = focusBody.current;
       focusBody.current = false;
       if (body) {
@@ -1361,18 +1357,29 @@ export function EventMessages({
       }
 
       const heading = headRef.current;
-      if (focusPaneHeading && heading != null) {
-        void focusScreenReaderWithFallback(heading, () => (cancelled ? null : headRef.current));
+      if (focusConversationHeading) {
+        void focusScreenReaderWithFallback(heading, () => (cancelled() ? null : headRef.current));
         return;
       }
       moveScreenReaderFocus(heading ?? chipRef.current);
-    }, 400);
+    },
+    [focusConversationHeading, focusMessage],
+  );
+
+  useEffect(() => {
+    if (arrived === '' || focusPushedHeading) return undefined;
+    if (subjectPending.current) {
+      subjectPending.current = false;
+      return undefined;
+    }
+    let cancelled = false;
+    const later = setTimeout(() => focusOnArrival(() => cancelled), 400);
 
     return () => {
       cancelled = true;
       clearTimeout(later);
     };
-  }, [arrived, focusMessage, focusPaneHeading]);
+  }, [arrived, focusOnArrival, focusPushedHeading]);
 
   const stepKind = draft?.step.kind;
 
@@ -4376,7 +4383,7 @@ export function EventMessages({
             <GroupLead eventId={event.id} side={44} />
             <View style={styles.grow}>
               <Text
-                key={focusPaneHeading ? openId : undefined}
+                key={focusConversationHeading ? openId : undefined}
                 ref={headRef}
                 size={18}
                 weight="bold"
@@ -4452,6 +4459,9 @@ export function EventMessages({
   const pushed = pushedOpen ? (
     <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
       {page}
+      {focusPushedHeading && arrived !== '' && (
+        <PushedConversationFocus key={arrived} move={focusOnArrival} />
+      )}
     </Pushed>
   ) : null;
 

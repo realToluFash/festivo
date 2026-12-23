@@ -2774,6 +2774,8 @@
     "languageNotSetLine": "Não definido · o idioma do navegador ou, se a Soirely não o oferecer, o da organização: {{language}}",
     "languageChose": "Idioma escolhido na própria página: {{language}}. Essa escolha prevalece.",
     "duplicateLine": "Dois convidados podem ter o mesmo nome. Guarde os dois ou altere este nome.",
+    "contactMatch": "Estes dados já constam da lista de convidados",
+    "backToEditing": "Voltar a editar",
     "saveAnyway": "Guardar mesmo assim",
     "changeName": "Alterar o nome",
     "conflict": "Outra pessoa alterou os dados deste convidado. Esta é a versão guardada.",
