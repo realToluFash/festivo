@@ -198,7 +198,7 @@ function groupsOf(
 }
 
 /** The product's not-found notice; with no organisation there are no Events, so back is to an event, or on to the no-organisation home. */
-function NotFound({ way, onBack }: { way: WayBack; onBack: () => void }) {
+export function NotFound({ way, onBack }: { way: WayBack; onBack: () => void }) {
   const { t } = useTranslation();
 
   return (

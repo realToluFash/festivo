@@ -35,7 +35,9 @@ import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
 import { navSide, titleBeside } from './DoorNav.ts';
-import { type DoorFrom, scanHref } from './ScanModel.ts';
+import { type DoorFrom, scanHref, wayOnOf } from './ScanModel.ts';
+import { NotFound } from '../outsideEvents/OutsideEvents.tsx';
+import type { WayBack } from '../outsideEvents/OutsideModel.ts';
 import { MN } from '../myNight/myNightModel.ts';
 import { arrivedUnder } from '../../kit/doorRow.ts';
 import { wordsIn } from '../../layout/textSize.ts';
@@ -178,6 +180,13 @@ export function ArrivedButton({
       </Text>
     </Pressable>
   );
+}
+
+/** Check-in once the API refuses the event (sc-202680): the event page's own not-found, with nothing of the event and no ‹. */
+export function CheckInRefused({ way }: { way: WayBack }) {
+  useReadOut(W.eventUnavailable);
+
+  return <NotFound way={way} onBack={() => router.replace(wayOnOf(way).href as Href)} />;
 }
 
 /** Check-in (sc-1454), opened from Guests on the day: its card, Search by name, everyone A to Z with Arrived. */

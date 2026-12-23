@@ -2,11 +2,11 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { EventScreen } from '../events/EventPage.tsx';
 import { EventsShell } from '../events/Route.tsx';
-import { CheckInScreen } from './CheckIn.tsx';
+import { CheckInRefused, CheckInScreen } from './CheckIn.tsx';
 import { doorStateOf, eventOf, guestsStateOf } from './GuestsModel.ts';
 import { seatingOf } from './DoorSeats.ts';
 import { ScannerScreen } from './Scanner.tsx';
-import { doorFromOf, scanStateOf, searchAskOf, waitingOf } from './ScanModel.ts';
+import { doorFromOf, resultOf, scanStateOf, searchAskOf, waitingOf } from './ScanModel.ts';
 
 /** /demo/guests: the event's Guests by guests-a-spec §15's ?state=, inside the event it opens on. */
 export function GuestsRoute() {
@@ -37,6 +37,9 @@ export function CheckInRoute() {
   }>();
   const state = doorStateOf(params.state);
   const seating = seatingOf(params.seats);
+  const refused = resultOf(scanStateOf(params.state));
+
+  if (refused?.kind === 'accessEnded') return <CheckInRefused way={refused.way} />;
 
   return (
     <EventsShell>
