@@ -123,6 +123,7 @@ export function useCounted(to: Audience | undefined, event: ToApi): Counted & Co
 
   const answer = useEffectEvent((asked: string, failed: boolean) => {
     if (failed) lost.current += 1;
+    if (failed && got?.key === asked && got.count != null) return;
     setGot({ key: asked, pick, count: failed ? null : live });
   });
 

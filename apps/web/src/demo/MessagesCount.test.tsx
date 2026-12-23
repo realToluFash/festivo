@@ -272,6 +272,19 @@ describe('New message while its guests are counted (sc-203614)', () => {
     expect(screen.getByRole('alertdialog')).toBeDefined();
   });
 
+  it('keeps the number the check found when the first count is lost after it', SLOW, async () => {
+    await messages('state=countTimedOut');
+    await ms(1000);
+    waiting();
+    send();
+    await ms(COUNTING_MS);
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
+    counted25();
+
+    await ms(COUNT_TIMES_OUT_MS);
+    counted25();
+  });
+
   it.each([['countPendingNobody'], ['countFailedNobody']])(
     'refuses Send for nobody only once the check has answered (%s)',
     SLOW,
