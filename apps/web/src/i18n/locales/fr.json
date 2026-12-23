@@ -10395,7 +10395,7 @@
         "next_price": "Le montant du prochain paiement passe de {{was}} à {{now}}."
       },
       "cancelNow": {
-        "heading": "Avez-vous souscrit ce forfait pour votre propre évènement ?",
+        "heading": "Avez-vous souscrit ce forfait pour votre propre évènement ?",
         "dated": "Demandez la résiliation avant la fin de la journée du {{date}} ({{zone}}) pour mettre fin à votre forfait immédiatement et obtenir un remboursement.",
         "datedLink": "Comment résilier immédiatement",
         "undated": "Contactez l’assistance pour savoir si vous pouvez résilier immédiatement.",
