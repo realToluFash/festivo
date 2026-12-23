@@ -11,12 +11,19 @@ const invitation = read('GuestInvitation.tsx');
 describe('Guest reply actions while the event is paused (sc-203067)', () => {
   it('uses the event’s current invitation offer for Record a reply on the card and under Reply', () => {
     expect(guests).toContain('invitation={invitationOfferOf(phase, manages, t)}');
-    expect(details).toContain('const records = after.records && invitation?.records === true;');
+    expect(details).toContain('const offered = invitation?.records === true;');
+    expect(details).toMatch(/guestReplyBy\(guest, shown, replies, manages, offered,/);
     expect(details).toMatch(
       /records && \(shown === 'noReply' \|\| guest\.repliesReopened != null\)[\s?{]*label: t\('guestList\.recordReply'\)/,
     );
     expect(details).toMatch(
       /\{records && \(\s*<TextAction\s+ref=\{recordRef\}\s+label=\{t\('guestList\.recordReply'\)\}/,
+    );
+  });
+
+  it('moves the screen reader to the guest’s name after reopening, where no Record a reply takes the button’s place (sc-203670)', () => {
+    expect(guests).toMatch(
+      /showGuest\(tagged\);\s+if \(openNow\.current === guestId && !recordOffered\(phase, manages\)\)\s+setTimeout\(\(\) => moveScreenReaderFocus\(guestName\.current\), FOCUS_AFTER_MS\);/,
     );
   });
 
