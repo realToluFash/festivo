@@ -3,15 +3,24 @@ import { AccessibilityInfo } from 'react-native';
 
 /** iOS Reduce Motion or Android Remove animations, followed as the person changes it. */
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+  return useReducedMotionSetting() ?? false;
+}
+
+export function useReducedMotionSetting(): boolean | null {
+  const [reduced, setReduced] = useState<boolean | null>(null);
 
   useEffect(() => {
     let live = true;
-    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-
-    void AccessibilityInfo.isReduceMotionEnabled().then((now) => {
-      if (live) setReduced(now);
+    let changed = false;
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', (now) => {
+      changed = true;
+      setReduced(now);
     });
+
+    const settle = (now: boolean) => {
+      if (live && !changed) setReduced(now);
+    };
+    void AccessibilityInfo.isReduceMotionEnabled().then(settle, () => settle(true));
 
     return () => {
       live = false;

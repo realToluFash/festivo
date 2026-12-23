@@ -8,7 +8,6 @@ import {
   StyleSheet,
   View,
   type ViewStyle,
-  type ScrollViewInstance,
   type ViewInstance,
   useWindowDimensions,
 } from 'react-native';
@@ -49,6 +48,7 @@ import type { Action } from './SeatingActs.ts';
 import { PAD_FRAME, PAD_UNDER_TOOLS, fit, free, pct } from './SeatingGeometry.ts';
 import {
   type Seating,
+  type ViewName,
   addBarShown,
   editable,
   itemOf,
@@ -90,18 +90,17 @@ import {
   SUNK,
   useSeatingFrameWords,
 } from './SeatingParts.tsx';
+import { RevealContext, useReveal } from '../../components/seating/SeatingReveal.tsx';
+import { SeatingSideScroll } from './SeatingSideScroll.tsx';
 import { type BarBox, MiniMap, RoomSurface } from './SeatingRoom.tsx';
 import { COLOURS, type Kind, OFFLINE_AT } from './SeatingSample.ts';
+import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { FailedView, ListView, OfflinePill, PrintSheet, TablesView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
 
-const VIEWS = [
-  { key: 'Floor plan', label: W.floorPlan },
-  { key: 'Tables', label: W.tables },
-  { key: 'List', label: W.list },
-] as const;
+const VIEWS: readonly ViewName[] = ['Floor plan', 'Tables', 'List'];
 const VIEW_GLYPHS = { 'Floor plan': 'map', Tables: 'cards', List: 'list' } as const;
 const ADD: readonly [Kind, string][] = [
   ['round', 'Round table · 180 cm · 10 seats'],
@@ -341,14 +340,17 @@ function Pop({
   );
 }
 
+/** Each view as wide as its words: an equal share of a track with no width of its own is no width on Android (sc-203089). */
 function ViewSwitch({ m, go }: { m: Seating; go: Go }) {
+  const { views } = useSeatingFrameWords();
   return (
     <Segments
-      items={VIEWS}
+      items={VIEWS.map((key) => ({ key, label: views[key] }))}
       on={m.view}
       onPick={(view) => (m.load === 'ready' ? go({ type: 'setView', view }) : undefined)}
-      height={48}
+      height={VIEWS_HEIGHT}
       glyphs={VIEW_GLYPHS}
+      fit
       testID="seating.view"
     />
   );
@@ -1018,7 +1020,8 @@ export function SeatingTablet({
   const seatingKeyboard = useSeatingKeyboard(seatingFrame, adds && Platform.OS === 'android');
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
-  const panelScroll = useRef<ScrollViewInstance>(null);
+  const { scroller: panelScroll, onScroll: panelScrolled, reveal } = useReveal(0);
+  const { scroller: pageScroll, onScroll: pageScrolled, reveal: pageReveal } = useReveal(0);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const formUp =
@@ -1030,7 +1033,7 @@ export function SeatingTablet({
     : null;
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
-  }, [roomHeight]);
+  }, [roomHeight, panelScroll]);
   useEffect(() => {
     if (m.offline) Keyboard.dismiss();
   }, [m.offline]);
@@ -1111,20 +1114,18 @@ export function SeatingTablet({
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
                 {Platform.OS === 'android' ? (
                   <SeatingKeysPanel>{panelBody}</SeatingKeysPanel>
-                ) : (
+                ) : docks ? (
                   <SeatingSidePanel
-                    dock={
-                      docks
-                        ? {
-                            colourField: <SectionColour m={m} go={go} />,
-                            buttons: <SectionButtons m={m} go={go} />,
-                            keyboardCover: keys.cover,
-                          }
-                        : undefined
-                    }
+                    dock={{
+                      colourField: <SectionColour m={m} go={go} />,
+                      buttons: <SectionButtons m={m} go={go} />,
+                      keyboardCover: keys.cover,
+                    }}
                   >
                     {panelBody}
                   </SeatingSidePanel>
+                ) : (
+                  <SeatingSideScroll>{panelBody}</SeatingSideScroll>
                 )}
               </View>
             )}
@@ -1189,38 +1190,47 @@ export function SeatingTablet({
       }
     >
       {out ? (
-        <ScrollView
-          style={styles.upright}
-          contentContainerStyle={[
-            styles.uprightAll,
-            styles.uprightPanel,
-            { paddingBottom: UPRIGHT_PANEL_END + barRoom },
-          ]}
-          scrollEnabled={!held}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          testID="seating.pageScroll"
-        >
-          {top}
-          {panel && panelBody}
-        </ScrollView>
+        <RevealContext.Provider value={pageReveal}>
+          <ScrollView
+            ref={pageScroll}
+            onScroll={pageScrolled}
+            scrollEventThrottle={16}
+            style={styles.upright}
+            contentContainerStyle={[
+              styles.uprightAll,
+              styles.uprightPanel,
+              { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+            ]}
+            scrollEnabled={!held}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            testID="seating.pageScroll"
+          >
+            {top}
+            {panel && panelBody}
+          </ScrollView>
+        </RevealContext.Provider>
       ) : (
         <View style={[styles.upright, styles.uprightAll]}>
           {top}
           {panel && (
-            <ScrollView
-              ref={panelScroll}
-              style={styles.grow}
-              contentContainerStyle={[
-                styles.uprightPanel,
-                { paddingBottom: UPRIGHT_PANEL_END + barRoom },
-              ]}
-              keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets
-              onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END)}
-            >
-              {panelBody}
-            </ScrollView>
+            <RevealContext.Provider value={reveal}>
+              <ScrollView
+                ref={panelScroll}
+                onScroll={panelScrolled}
+                scrollEventThrottle={16}
+                style={styles.grow}
+                contentContainerStyle={[
+                  styles.uprightPanel,
+                  { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+                ]}
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets
+                onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END)}
+              >
+                {panelBody}
+              </ScrollView>
+            </RevealContext.Provider>
           )}
         </View>
       )}

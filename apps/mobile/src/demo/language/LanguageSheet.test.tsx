@@ -42,10 +42,18 @@ vi.mock('../../components/Text.tsx', () => ({
   Text: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('../../components/Sheet.tsx', () => ({
-  Sheet: ({ open, children }: { open: boolean; children: ReactNode }) =>
-    open ? <section>{children}</section> : null,
+  Sheet: ({
+    open,
+    turnFocusHeadingId,
+    children,
+  }: {
+    open: boolean;
+    turnFocusHeadingId?: string;
+    children: ReactNode;
+  }) => (open ? <section data-turn-focus-heading={turnFocusHeadingId}>{children}</section> : null),
 }));
 vi.mock('../../components/LanguageSheetBody.tsx', () => ({
+  LANGUAGE_HEADING_ID: 'language.heading',
   LanguageSheetBody: ({
     words,
     current,
@@ -58,7 +66,7 @@ vi.mock('../../components/LanguageSheetBody.tsx', () => ({
     onClose: () => void;
   }) => (
     <>
-      <h1>{words.title}</h1>
+      <h1 id="language.heading">{words.title}</h1>
       <p>{words.line}</p>
       <output>{current}</output>
       <button onClick={() => onChoose('fr')}>Français</button>
@@ -137,6 +145,9 @@ it('takes the line out of the open sheet on a turn, in English and French', () =
   try {
     turn('tabletPortrait');
     open();
+    expect(host.querySelector('section')?.dataset.turnFocusHeading).toBe(
+      host.querySelector('h1')?.id,
+    );
     expect(line()).toBe('en:language.follows');
     turn('tabletLandscape');
     expect(line()).toBe('');

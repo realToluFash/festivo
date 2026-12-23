@@ -6,6 +6,7 @@ namespace App\Domain\Guest\Http;
 
 use App\Domain\Guest\GuestListPages;
 use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Guest\Link\LinkReplacementReader;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Reminder\AskAgainSends;
 use App\Domain\Guest\Reply\GuestAskAgain;
@@ -52,6 +53,7 @@ final readonly class GuestSerialiser
         private WhatsAppConsents $whatsAppConsents,
         private AskAgainSends $askAgainSends,
         private ReplyReceiptRows $replyReceiptRows,
+        private LinkReplacementReader $linkReplacementReader,
         private ClockInterface $clock,
         private TranslatorInterface $translator,
     ) {
@@ -281,6 +283,7 @@ final readonly class GuestSerialiser
                 'optOuts' => $this->optOuts($host),
                 'whatsAppConsent' => $this->whatsAppConsent($host),
                 'replyReceipts' => $this->replyReceiptRows->of($host),
+                'linkReplacement' => $this->linkReplacementReader->of($host),
             ] : [],
             'added' => [
                 'at' => $host->getCreatedAt()->format(\DATE_ATOM),

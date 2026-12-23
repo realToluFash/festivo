@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
+import { scrollLaidOut } from '../keyboardWatch.ts';
 
 export function SeatingSidePanel({
   children,
@@ -31,7 +32,13 @@ export function SeatingSidePanel({
         scrollEnabled={!docked || nameOverflow > 1}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets={dock == null}
-        onLayout={(event) => setNameHeight(event.nativeEvent.layout.height)}
+        onLayout={(event) => {
+          const { height } = event.nativeEvent.layout;
+          if (Platform.OS === 'android' && sideScroll.current != null) {
+            scrollLaidOut(sideScroll.current, height);
+          }
+          setNameHeight(height);
+        }}
         onContentSizeChange={(_, height) => setNameContentHeight(height)}
         testID={testID}
       >

@@ -195,6 +195,17 @@ export const SEATING_STATES = [
   'listShort',
   'liveListOpen',
   'liveListLeaves',
+  'accessPicked',
+  'accessPickedLow',
+  'accessPickedOne',
+  'accessPickedNone',
+  'accessCompanion',
+  'accessNone',
+  'accessTable',
+  'accessLong',
+  'accessLongSeated',
+  'accessReadOnly',
+  'accessNoGuests',
   'print',
   'printLetter',
   'printImage',
@@ -382,6 +393,8 @@ export interface Seating {
   items: Item[];
   sections: Section[];
   tray: Party[];
+  /** sc-202198: each person's Access, Other as they entered it, by the name the room shows; empty without Guests: Manage. */
+  requests: Readonly<Record<string, string>>;
   /** Not sure yet or No reply and without a seat: shown, and pickable, while Also show is on (sc-5033, 12 Dec). */
   notYet: Party[];
   view: ViewName;
@@ -530,6 +543,12 @@ export function litNow(m: Seating): readonly string[] {
     : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
 }
 export const partyWho = (p: Party): string => p.lead;
+
+/** A person's own Access, Other, or null: Can view never gets it, and nor does anyone without Guests: Manage (sc-202198). */
+export function requestOf(m: Seating, who: string): string | null {
+  const request = m.readOnly ? '' : (m.requests[who] ?? '').trim();
+  return request === '' ? null : request;
+}
 
 const SHAPE: Record<Kind, string> = {
   round: 'Round table',

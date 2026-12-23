@@ -2064,6 +2064,17 @@ textarea.mg-field::placeholder {
   color: var(--colorAccent);
 }
 
+.mg-sms-named {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.mg-sms-named.is-empty {
+  position: absolute;
+}
+
 .mg-sms-reach,
 .mg-sms-wait {
   display: flex;

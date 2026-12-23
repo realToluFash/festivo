@@ -37,13 +37,14 @@ import {
   overLimits,
   receiptGroupOf,
   shortTitle,
+  smsDestinationLine,
   smsFailed,
   smsFailureLine,
   tellItemKey,
   changeAudienceWords,
   changeFollowUpChip,
   conditionKey,
-  untoldKeys,
+  untoldLines,
   type Who,
   wallDay,
   whatsAppFailed,
@@ -784,6 +785,8 @@ export const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
 export function sentMarkOf(delivery: GuestMessageDelivery): MarkKey {
   if (smsFailed(delivery)) return 'bounced';
   if (waitsForMorning(delivery)) return 'waiting';
+  if (delivery.state === 'not_sent' && delivery.reason === 'sms_destination_unavailable')
+    return 'notsent';
 
   return delivery.state === 'not_sent'
     ? RECEIPT_MARK[receiptGroupOf(delivery)]
@@ -802,7 +805,12 @@ function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKe
   return MARKS[delivery.state];
 }
 
-function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+function whyWords(t: TFunction, delivery: GuestMessageDelivery, locale: string): string | null {
+  if (delivery.reason === 'sms_destination_unavailable') {
+    const { key, ...values } = smsDestinationLine(delivery.country, delivery.code, locale);
+
+    return t(`eventMessages.${key}`, values);
+  }
   if (
     delivery.state === 'not_sent' &&
     (delivery.reason === 'too_late' || delivery.reason === 'stopped_after_24h')
@@ -848,7 +856,7 @@ export function deliveryLines(
       ? waitingWords(t, locale)
       : notConfirmed
         ? t('eventMessages.deliveryNotConfirmed')
-        : whyWords(t, delivery),
+        : whyWords(t, delivery, locale),
     delivery.at == null ||
     (arrivedOnly && !arrived(delivery, now)) ||
     waits ||
@@ -913,9 +921,12 @@ export function reachLinesOf(
   });
 }
 
-export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
+export function cantBeTold(check: GuestMessageCheck, t: TFunction, locale = 'en-GB'): string[] {
   return check.cantBeTold.map((one) =>
-    [one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · '),
+    [
+      one.name,
+      ...untoldLines(one, locale).map(({ key, ...values }) => t(`eventMessages.${key}`, values)),
+    ].join(' · '),
   );
 }
 

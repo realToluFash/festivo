@@ -58,6 +58,7 @@ import { placeName, placeOccupancySaid } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { presenceInk } from './SeatingMarks.tsx';
+import { SEATING_SEGMENTS_MIN_HEIGHT } from './SeatingSegments.tsx';
 import { useProposedSeats } from './proposedSeats.ts';
 import {
   PILL_HEIGHT,
@@ -348,9 +349,11 @@ export type RoomCaption = {
   bar: { top: number; bottom: number; right: number } | null;
 };
 
-const VIEWS_BAND = tokens.spaceXl + 48;
+const VIEWS_BAND = tokens.spaceXl + SEATING_SEGMENTS_MIN_HEIGHT;
 const NAME_LINE = 18;
 const NAME_ABOVE = 26;
+const NAME_BESIDE_VIEWS =
+  tokens.spaceXl + (SEATING_SEGMENTS_MIN_HEIGHT - NAME_LINE) / 2 - tokens.spaceXxs;
 
 function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; width: number }) {
   const { viewsEnd, printStart, bar } = caption;
@@ -366,7 +369,7 @@ function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; wid
   const at = beside
     ? {
         left: viewsEnd + tokens.spaceMd,
-        top: tokens.spaceXl + 14 - tokens.spaceXxs,
+        top: NAME_BESIDE_VIEWS,
         maxWidth: end - viewsEnd - 2 * tokens.spaceMd,
       }
     : {

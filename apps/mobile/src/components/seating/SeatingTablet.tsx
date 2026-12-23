@@ -442,6 +442,7 @@ export function SeatingTablet({
             ]}
             on={view}
             onPick={pickView}
+            fit
             testID="seating.view"
           />
         </View>

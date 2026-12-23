@@ -87,6 +87,14 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(pane).toContain("t('eventMessages.who.textNotSent', { name: person.name })");
   });
 
+  it('closes a refused SMS preview, rereads reach and focuses the guest’s country alert', () => {
+    expect(pane).toMatch(
+      /const destination = smsDestinationRefusal\(error, currentLocale\(\)\);\s+if \(destination != null\) \{\s+const \{ key, \.\.\.values \} = destination;\s+setTrying\(null\);\s+alert\(guestId, t\(`eventMessages\.\$\{key\}`, values\)\);\s+onChanged\(\);\s+focus\(`sms-destination\.\$\{guestId\}`\);/,
+    );
+    expect(screen).toContain('ref={refFor(`sms-destination.${person.guestId}`)}');
+    expect(screen).toMatch(/<ReadOutAlertLine\s+key=\{state\.alert\}\s+text=\{state\.alert\}/u);
+  });
+
   it('closes stale Before you come recovery checks and refreshes the receipt', () => {
     expect(page).toMatch(/onConflict=\{\(\) => \{\s+closeResend\(\);\s+again\(\);/);
     expect(resend).toContain('!checkConflict(error)');
@@ -181,9 +189,9 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
   it('says who the resend check leaves out, in progress then held, before the Not confirmed line and in the check nobody can be told', () => {
     expect(thread).toContain("t('eventMessages.who.leftOutInProgress', { count: inProgress })");
     expect(thread).toContain("t('eventMessages.who.leftOutHeld', { count: held })");
-    expect(thread.indexOf('<LeftOut inProgress={resend.inProgress}')).toBeLessThan(
-      thread.indexOf("t('eventMessages.who.notConfirmedIncluded'"),
-    );
+    const leftOut = thread.indexOf('<LeftOut inProgress={resend.inProgress}');
+    expect(leftOut).toBeGreaterThanOrEqual(0);
+    expect(thread.indexOf('{notConfirmed}')).toBeGreaterThan(leftOut);
     expect(resend).toContain('<LeftOut inProgress={leftOut.inProgress} held={leftOut.held} />');
     expect(resend.indexOf('<LeftOut')).toBeLessThan(
       resend.indexOf("t('eventMessages.who.stillCant'"),

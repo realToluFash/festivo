@@ -1,4 +1,4 @@
-import type { Arrival, CheckIn, CheckInGuest, GuestSeat } from '@soirely/api-client';
+import type { Arrival, CheckIn, CheckInGuest, CheckInSeat, GuestSeat } from '@soirely/api-client';
 
 import { type Translate } from './eventWords.ts';
 import { type ReplyWord } from './guestForm.ts';
@@ -17,25 +17,33 @@ export interface DoorRow {
   seat: string | null;
 }
 
-/** "Table 4 · Main hall", "Row C, seat 14 · Balcony", "Seat 12": the host's own names, never translated, in sc-4022's words, so the door and the guest's page word one seat one way; a place in no section, or a companion's line on the guest's page, drops it. */
 export function seatWords(t: Translate, seat: GuestSeat, withSection = true): string {
   const place =
     seat.kind === 'row' ? t('guest.table.row', { row: seat.name, seat: seat.seat }) : seat.name;
 
-  return !withSection || seat.section == null
-    ? place
-    : t('guest.table.placed', { place, section: seat.section });
+  return placeInSection(t, place, withSection ? seat.section : null);
 }
 
-/** The line under a name at the door: null on a list nobody is seated on yet, otherwise the seat or "No seat yet". */
+function placeInSection(t: Translate, place: string, section: string | null): string {
+  return section == null ? place : t('guest.table.placed', { place, section });
+}
+
 export function doorSeatLine(
   t: Translate,
   checkIn: Pick<CheckIn, 'seated'>,
-  seat: GuestSeat | null,
+  seat: CheckInSeat | null,
 ): string | null {
   if (!checkIn.seated) return null;
+  if (seat == null) return t('checkIn.noSeat');
+  if (seat.kind === 'table' && seat.seat != null) {
+    return placeInSection(
+      t,
+      t('seating.tableSeat', { table: seat.name, seat: seat.seat }),
+      seat.section,
+    );
+  }
 
-  return seat == null ? t('checkIn.noSeat') : seatWords(t, seat);
+  return seatWords(t, seat);
 }
 
 const words = (name: string) =>

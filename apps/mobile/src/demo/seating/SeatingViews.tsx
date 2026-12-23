@@ -1,18 +1,7 @@
-import {
-  Fragment,
-  type ReactNode,
-  type RefObject,
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { Fragment, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
   View,
   type ViewInstance,
@@ -31,7 +20,6 @@ import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { countryName } from '../../kit/createWalk.ts';
-import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type Action, LIST_EMPTY } from './SeatingActs.ts';
 import {
@@ -99,6 +87,8 @@ import {
   markOf,
   Swatch,
 } from './SeatingParts.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
+import { RevealContext, Revealed, useReveal } from '../../components/seating/SeatingReveal.tsx';
 import { RoomDrawing } from './SeatingRoom.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { formOf } from '../assistant/assistantModel.ts';
@@ -471,33 +461,6 @@ function SeatRings({
 
 const LIST_TABS: readonly ListTab[] = ['With space', 'Full', 'All'];
 
-/** Scrolls the List just far enough to show what a tap opened under a row, never past the line tapped (sc-138425, #145123). */
-const RevealContext = createContext<(view: ViewInstance | null, line: ViewInstance | null) => void>(
-  () => undefined,
-);
-
-function Revealed({
-  children,
-  line,
-  testID,
-}: {
-  children: ReactNode;
-  line: RefObject<ViewInstance | null>;
-  testID?: string;
-}) {
-  const reveal = useContext(RevealContext);
-  const view = useRef<ViewInstance>(null);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => reveal(view.current, line.current));
-    return () => cancelAnimationFrame(frame);
-  }, [reveal, line]);
-  return (
-    <View ref={view} testID={testID}>
-      {children}
-    </View>
-  );
-}
-
 /** sc-4016's List: With space, Full and All with counts; every fact the room shows as text, a row opening to its chairs. Beside the assistant's panel on its side each row is one column (sc-147449). */
 export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   const { layout } = useShell();
@@ -507,26 +470,7 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   const shown = listed(m.items, m.listTab);
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const shortRow = useRef<ViewInstance>(null);
-  const scroller = useRef<ScrollViewInstance>(null);
-  const offset = useRef(0);
-  const reduced = useReducedMotion();
-  const reveal = useCallback(
-    (view: ViewInstance | null, line: ViewInstance | null) => {
-      const pane = scroller.current;
-      if (view == null || line == null || pane == null) return;
-      pane.measureInWindow((_x, paneY, _w, paneH) => {
-        line.measureInWindow((_lx, lineY) => {
-          view.measureInWindow((_bx, y, _bw, h) => {
-            const below = y + h + tokens.spaceMd - (paneY + paneH);
-            const room = lineY - (paneY + top);
-            const by = Math.min(below, room);
-            if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
-          });
-        });
-      });
-    },
-    [top, reduced],
-  );
+  const { scroller, onScroll, reveal } = useReveal(top);
   useEffect(() => {
     if (m.listFocus == null) return;
     const { to } = m.listFocus;
@@ -537,9 +481,7 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
     <RevealContext.Provider value={reveal}>
       <ScrollView
         ref={scroller}
-        onScroll={(e) => {
-          offset.current = e.nativeEvent.contentOffset.y;
-        }}
+        onScroll={onScroll}
         scrollEventThrottle={16}
         contentContainerStyle={[styles.views, styles.list, { paddingTop: top }]}
       >
@@ -856,6 +798,14 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
           />
         )}
       </View>
+      {chair.state === 'taken' && chair.who != null && (
+        <AccessRequests
+          m={m}
+          people={[chair.who]}
+          style={chosen ? { ...styles.chairAsked, ...styles.chairAskedChosen } : styles.chairAsked}
+          testID={`seating.list.asked.${it.id}.${index}`}
+        />
+      )}
       {chosen && (
         <Revealed line={row}>
           <View style={[styles.chairRow, styles.chairActions]}>
@@ -1113,6 +1063,14 @@ const styles = StyleSheet.create({
   },
   accent: { color: tokens.colorAccent },
   chairActions: { columnGap: 20, flexWrap: 'wrap', paddingLeft: 42 + 20 + tokens.spaceMd },
+  chairAsked: {
+    marginHorizontal: -10,
+    paddingLeft: 42 + 20 + 64 + tokens.spaceMd * 2,
+    paddingRight: 10,
+    paddingBottom: tokens.spaceMd,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  chairAskedChosen: { paddingTop: tokens.spaceSm, paddingBottom: tokens.spaceXs },
   shortRow: { paddingVertical: tokens.spaceSm },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   cardSection: { flexDirection: 'row', alignItems: 'center', gap: 7 },

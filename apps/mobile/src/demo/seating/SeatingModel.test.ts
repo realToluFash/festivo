@@ -138,7 +138,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(172);
+    expect(SEATING_STATES).toHaveLength(183);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -3015,19 +3015,18 @@ describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', (
 });
 
 describe('Add a section’s buttons at a large text size (sc-202773)', () => {
-  const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
-  const buttons = panel.slice(
-    panel.indexOf('export function SectionButtons'),
-    panel.indexOf('export function SectionColour'),
+  const buttons = readFileSync(
+    join(__dirname, '..', '..', 'components', 'seating', 'SeatingSectionActions.tsx'),
+    'utf8',
   );
 
   it('lets Add section go under Cancel above the default text size, each label whole', () => {
-    expect(panel).toContain("pairWraps: { flexWrap: 'wrap' }");
+    expect(buttons).toContain("pairWraps: { flexWrap: 'wrap' }");
     expect(buttons.match(/^ +grows$/gm)).toHaveLength(2);
   });
 
   it('keeps the two in one row at the default text size in every language', () => {
-    expect(panel).toContain("pair: { flexDirection: 'row', gap: tokens.spaceMd }");
+    expect(buttons).toContain("pair: { flexDirection: 'row', gap: tokens.spaceMd }");
     expect(buttons).toContain('style={[styles.pair, fontScale > 1 && styles.pairWraps]}');
   });
 });
@@ -3051,7 +3050,7 @@ describe('on its side with the keys up, Name stays put and Colour scrolls (sc-18
   it('puts Colour and the buttons in the docked layout only while the keys cover the panel', () => {
     expect(panel).toContain('{!docked && <SectionColour m={m} go={go} />}');
     expect(tablet).toMatch(
-      /dock=\{\s*docks\s*\?[\s\S]*?colourField: <SectionColour m=\{m\} go=\{go\} \/>/,
+      /docks \? \(\s*<SeatingSidePanel\s+dock=\{\{\s*colourField: <SectionColour m=\{m\} go=\{go\} \/>/,
     );
     expect(sidePanel).toMatch(
       /\{docked && \(\s*<>\s*<ScrollView\s+style=\{styles\.colourScroll\}[^>]*>\s*\{dock\.colourField\}\s*<\/ScrollView>/,

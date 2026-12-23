@@ -8,14 +8,20 @@ import { chooseLanguage } from '../accountLanguage.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { tokens } from '../theme/tokens.ts';
 import { OnCover } from './Cover.tsx';
-import { LanguageSheetBody, type LanguageSheetWords } from './LanguageSheetBody.tsx';
+import {
+  LANGUAGE_HEADING_ID,
+  LanguageSheetBody,
+  type LanguageSheetWords,
+} from './LanguageSheetBody.tsx';
 import { Sheet } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 
 export function LanguageChoice({
   renderWithTrigger,
+  keepFocusOnTurn,
 }: {
   renderWithTrigger?: RenderWithLanguageTrigger | undefined;
+  keepFocusOnTurn?: boolean | undefined;
 }) {
   const { t } = useTranslation();
 
@@ -30,6 +36,7 @@ export function LanguageChoice({
       }}
       onChoose={(code) => void chooseLanguage(code)}
       renderWithTrigger={renderWithTrigger}
+      keepFocusOnTurn={keepFocusOnTurn}
     />
   );
 }
@@ -43,6 +50,7 @@ export function LanguagePicker({
   initiallyOpen = false,
   forceUnder = false,
   renderWithTrigger,
+  keepFocusOnTurn = false,
 }: {
   current: string;
   words: LanguageSheetWords;
@@ -50,6 +58,7 @@ export function LanguagePicker({
   initiallyOpen?: boolean;
   forceUnder?: boolean;
   renderWithTrigger?: RenderWithLanguageTrigger | undefined;
+  keepFocusOnTurn?: boolean | undefined;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const opener = useRef<ViewInstance>(null);
@@ -72,6 +81,7 @@ export function LanguagePicker({
         onClose={close}
         scrimLabel={words.done}
         opener={opener}
+        turnFocusHeadingId={keepFocusOnTurn ? LANGUAGE_HEADING_ID : undefined}
         headingTakesFocus
         testID="language.sheet"
       >

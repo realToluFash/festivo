@@ -1,6 +1,6 @@
 import { listFormat } from '@soirely/domain';
 
-import { CTW } from './CannotTextWords.ts';
+import { CTW, smsDestinationWords } from './CannotTextWords.ts';
 import { type ChannelKey, W, say } from './MessagesWords.ts';
 import { type Pickable, seat } from './ToSample.ts';
 
@@ -101,10 +101,10 @@ const COUNTRY: Readonly<Record<string, string>> = {
 
 const countryWords = (country: string): string => COUNTRY[country] ?? country;
 
-export const unavailable = (country: string): string => CTW.unavailable(countryWords(country));
+export const unavailable = (country: string | undefined): string =>
+  smsDestinationWords(country, null);
 
-export const refusedBy = (country: string): string =>
-  CTW.refused(countryWords(country), TWILIO_REFUSED);
+export const refusedBy = (country: string): string => smsDestinationWords(country, TWILIO_REFUSED);
 
 export interface Texted {
   mobile: boolean;
@@ -129,7 +129,7 @@ export function smsWhyWords(guest: Texted, closed: Closed): string | null {
     case 'stopped':
       return W.stoppedTexts;
     case 'closed':
-      return unavailable(guest.country ?? '');
+      return unavailable(guest.country);
     case null:
       return null;
   }

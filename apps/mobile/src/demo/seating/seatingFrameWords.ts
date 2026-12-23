@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import type { FrameIn } from '../assistant/assistantModel.ts';
+import type { ViewName } from './SeatingModel.ts';
 import { W, say } from './SeatingWords.ts';
 
 export interface SeatingFrameWords {
@@ -8,6 +9,7 @@ export interface SeatingFrameWords {
   print: string;
   cancel: string;
   addSection: string;
+  views: Record<ViewName, string>;
 }
 
 /** Seating's summary line, Print and Add a section's buttons in the frame's locale: the demo's English, or the app's catalogue (sc-3983, qa's #195768). */
@@ -18,6 +20,7 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       print: W.print,
       cancel: W.cancel,
       addSection: W.addSectionVerb,
+      views: { 'Floor plan': W.floorPlan, Tables: W.tables, List: W.list },
     };
 
   return {
@@ -30,5 +33,10 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
     print: t('seatingPrint.print'),
     cancel: t('seating.cancel'),
     addSection: t('seating.addSection'),
+    views: {
+      'Floor plan': t('seating.floorPlan'),
+      Tables: t('seating.tables'),
+      List: t('seating.list'),
+    },
   };
 }

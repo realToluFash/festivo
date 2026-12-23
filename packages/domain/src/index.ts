@@ -26,6 +26,7 @@ export * from './guestExport.ts';
 export * from './guestRows.ts';
 export * from './guestHousehold.ts';
 export * from './guestChanges.ts';
+export * from './linkReplacement.ts';
 export * from './userAgent.ts';
 export * from './contacts.ts';
 export * from './connection.ts';

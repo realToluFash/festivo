@@ -31,6 +31,7 @@ import {
 } from './foundingOffer.ts';
 import './billing.css';
 import './contract.css';
+import '../routes/support/staffContract.css';
 
 const ORGANISATION = 'Ire Events';
 
@@ -121,7 +122,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
     change({ ...form, contacts: form.contacts.map((one, at) => (at === index ? value : one)) });
 
   return (
-    <div className="ct-staff-page">
+    <div className="desk ct-staff-page">
       <header className="ct-staff-header">
         <p className="ct-strong">Soirely Support</p>
         <p className="desk-line">Staff only · Ana Lima, billing support</p>
@@ -216,7 +217,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
               onChange={set('discount')}
               inputMode="numeric"
               help="Above 0 and below 100. Leave it empty for no discount."
-              action={<span className="demo-optional">Optional</span>}
+              action={<span className="ct-optional">Optional</span>}
               error={errors.discount ?? null}
             />
             <Field
@@ -224,7 +225,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
               value={form.discountReason}
               onChange={set('discountReason')}
               help="Needed only with a discount."
-              action={<span className="demo-optional">Optional</span>}
+              action={<span className="ct-optional">Optional</span>}
               error={errors.discountReason ?? null}
             />
           </div>
@@ -339,7 +340,7 @@ function PoField({
         <label htmlFor={id} className="desk-label">
           Purchase order number
         </label>
-        <span className="demo-optional">Optional</span>
+        <span className="ct-optional">Optional</span>
       </div>
       <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
         <input

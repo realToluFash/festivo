@@ -1,5 +1,6 @@
 import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
+import { useTranslation } from 'react-i18next';
 import {
   type ReactNode,
   type RefObject,
@@ -12,9 +13,7 @@ import {
   useState,
 } from 'react';
 import {
-  Animated,
   Dimensions,
-  Easing,
   Keyboard,
   Platform,
   ScrollView,
@@ -61,6 +60,7 @@ import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { AnswerLinesInStream, MiniComposer, SendBeside } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
+import { Pushed } from '../../components/messages/Pushed.tsx';
 import {
   ComposerBesideSend,
   pageBesideSend,
@@ -223,6 +223,7 @@ export function MessagesScreen({
   /** sc-155983: New message opened by a guest's Send reminder; Back returns to their details, with nothing sent. */
   leave?: (() => void) | null;
 }) {
+  useTranslation();
   const shell = useShell();
   const cut = useContext(CopyCut);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
@@ -1430,34 +1431,6 @@ function PhoneList({
   );
 }
 
-/** A conversation pushed over the list: the platform's push, or a cross-fade with Reduce Motion. */
-function Pushed({ children }: { children: ReactNode }) {
-  const reduced = useReducedMotion();
-  const { width } = useWindowDimensions();
-  const [shift] = useState(() => new Animated.Value(reduced ? 0 : width));
-  const [shown] = useState(() => new Animated.Value(reduced ? 0 : 1));
-
-  useEffect(() => {
-    const run = reduced
-      ? Animated.timing(shown, { toValue: 1, duration: 150, useNativeDriver: true })
-      : Animated.timing(shift, {
-          toValue: 0,
-          duration: 300,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        });
-    run.start();
-
-    return () => run.stop();
-  }, [reduced, shift, shown]);
-
-  return (
-    <Animated.View style={[styles.pushed, { opacity: shown, transform: [{ translateX: shift }] }]}>
-      {children}
-    </Animated.View>
-  );
-}
-
 type Opened = Exclude<Open, null | { kind: 'reached' }>;
 
 function refusedAtOf(draft: Talk['m']['draft']): RefusedAt {
@@ -1936,14 +1909,6 @@ const styles = StyleSheet.create({
   title: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
   pinned: { position: 'absolute', left: 14, right: 14 },
-  pushed: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: tokens.colorCard,
-  },
   headLine: { lineHeight: 14 * 1.4 },
   phoneUnder: { paddingTop: tokens.spaceMd, paddingHorizontal: tokens.spaceXxl },
   paneUnder: { paddingTop: tokens.spaceMd },

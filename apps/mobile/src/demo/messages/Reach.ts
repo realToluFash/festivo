@@ -1,3 +1,4 @@
+import { unavailable } from './CannotText.ts';
 import { countKept } from './CountKept.ts';
 import {
   type Action,
@@ -502,7 +503,7 @@ function withActions(
     trySms,
     ...(open == null ? {} : { trying: trySmsOf(open, m.balance) }),
     ...(refused?.at === personAt(of, person.key) && person.updated == null
-      ? { textRefused: refused.words }
+      ? { textRefused: unavailable(refused.country) }
       : {}),
   };
 }

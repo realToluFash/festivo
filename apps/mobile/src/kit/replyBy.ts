@@ -1,6 +1,7 @@
 import type { Guest, OrganisationEvent } from '@soirely/api-client';
 import {
   type Counts,
+  type EventPhase,
   REPLY_KEY,
   type ReplyByAsk,
   type ReplyDated,
@@ -17,6 +18,10 @@ import {
 import type { TFunction } from 'i18next';
 
 export const CLOSES_AT = '23:59';
+
+export function recordOffered(phase: EventPhase | null, manages: boolean): boolean {
+  return manages && phase !== 'paused';
+}
 
 export function todayIn(now: Date, timeZone: string): string {
   return wallDay(now, timeZone);

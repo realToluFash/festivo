@@ -64,7 +64,6 @@ import {
   phoneCheck,
   planRoom,
   recorded,
-  replacedLine,
   startTicks,
   replyLine,
   reviewProblems,
@@ -92,6 +91,7 @@ import {
 } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
 import { WORKED, pastedRows } from './PasteList.ts';
+import { SCAN_STATES, isRefused, scanStateOf } from './ScanModel.ts';
 import { liftLine, lifterOf } from '../limitReached/planLift.ts';
 
 const EN = 'en-US';
@@ -107,8 +107,15 @@ describe('the states, as guests-a-spec §15 names them', () => {
     expect(
       GUESTS_STATES.filter((state) => (DOOR_STATES as readonly string[]).includes(state)),
     ).toEqual([]);
-    expect(GUESTS_STATES).toHaveLength(274);
-    expect(DOOR_STATES).toHaveLength(14);
+    expect(GUESTS_STATES).toHaveLength(282);
+    expect(DOOR_STATES).toHaveLength(17);
+  });
+
+  it('refuses the event at Check-in in the scanner’s own three states (sc-202680)', () => {
+    const refused = (states: readonly string[]) =>
+      states.filter((state) => isRefused(scanStateOf(state)));
+    expect(refused(DOOR_STATES)).toEqual(['accessEnded', 'accessEndedOther', 'accessEndedMember']);
+    expect(refused(DOOR_STATES)).toEqual(refused(SCAN_STATES));
   });
 
   it('opens each guest state on the guest the boards draw', () => {
@@ -168,13 +175,9 @@ describe('the states, as guests-a-spec §15 names them', () => {
     });
     expect(areaStart('flaggedReplaced')).toMatchObject({
       flagged: [],
-      replaced: true,
+      replaced: { day: '2026-11-03', notice: 'unsent' },
       focus: 'replace',
     });
-    expect(areaStart('replaced')).toMatchObject({ replaced: true, replacedSent: false });
-    expect(areaStart('replacedSent')).toMatchObject({ replaced: true, replacedSent: true });
-    expect(replacedLine(false)).toBe('They still hold the old one until you send the new link.');
-    expect(replacedLine(true)).toBe('The old link no longer works.');
     expect(areaStart('flaggedNotReplaced')).toMatchObject({
       flagged: ['emeka'],
       notReplaced: 'notice',
