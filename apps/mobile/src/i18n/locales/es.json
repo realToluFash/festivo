@@ -7096,7 +7096,7 @@
     "dragDiameter": "Diámetro {{size}}",
     "tableSizeRange": "Indique una medida entre {{min}} y {{max}}.",
     "tryAgain": "Reintentar",
-    "usHint": "Escriba 12′ 4″, 12 ft 4 in, 12,5 ft o 148 in.",
+    "usHint": "Escriba 12′ 6″, 12 ft 6 in, 12,5 ft o 150 in.",
     "width": "Ancho",
     "zoomIn": "Acercar",
     "zoomIs": "Zoom al {{share, number(style: percent)}}",
