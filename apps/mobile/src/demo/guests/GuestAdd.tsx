@@ -93,6 +93,7 @@ import {
   matchedFields,
   nameOnly,
 } from './AddMatch.ts';
+import { backToField } from './backToField.ts';
 import { LanguageField } from './GuestLanguage.tsx';
 import {
   CONTACTS,
@@ -123,8 +124,6 @@ import {
 type Opener = RefObject<ScreenReaderTarget | null>;
 
 const ADDING_MS = 1200;
-/** The warning has gone and given the keys back before the matched field takes focus. */
-const BACK_TO_FIELD_MS = 300;
 /** pastedTwo: Aunty Bisi's line, the eighth row, holds two numbers. */
 const AUNTY_BISI = 'pasted-8';
 /** Wider than an iPhone SE leaves beside From contacts, so there Paste takes a line of its own. */
@@ -450,7 +449,7 @@ export function AddGuest({
   const fieldRefs = { name: nameRef, email: emailRef, mobile: numberRef };
   const backTo = (field: MatchField) => {
     setMatched([]);
-    setTimeout(() => focusChecked(fieldRefs[field]), BACK_TO_FIELD_MS);
+    backToField(fieldRefs[field]);
   };
   const [firstMatched] = matched;
   const matchAsk: AskProps | null =
