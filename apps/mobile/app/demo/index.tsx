@@ -4129,6 +4129,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/welcome?state=languageFrUnder',
       },
       {
+        title: 'Welcome · Language sheet, the line goes on a turn',
+        what: 'A tablet with TalkBack on the line: turned, its focus goes to the heading',
+        href: '/demo/welcome?state=languageLineGoes',
+      },
+      {
         title: 'Welcome · Terms pressed',
         what: 'Under the last button; names what the in-app browser opens',
         href: '/demo/legal-link?doc=terms',

@@ -45,6 +45,7 @@ import {
   countOf,
   READER,
   isSentTo,
+  resolvedCount,
   sentLine,
   sentToRow,
   toLine,
@@ -5534,6 +5535,35 @@ export function outsIn(inbox: Inbox, thread: ConvoId): readonly Out[] {
   return inbox.outs.filter((out) => out.thread === thread);
 }
 
+export type FollowUp = Pick<Draft, 'follows' | 'followTo' | 'listed' | 'followCannot'>;
+
+/** What makes a draft in this conversation a follow-up; empty where it is a New message or an invitation. */
+export function followUpOf(inbox: Inbox, thread: ConvoId, groups: readonly Group[]): FollowUp {
+  if (isSentTo(thread)) return { follows: resolvedCount(thread) };
+
+  const [first] = outsIn(inbox, thread);
+
+  if (thread === 'invite' || first?.invite != null) return {};
+
+  const listed =
+    thread === 'parking' && inbox.parkingGone != null ? { listed: parkingLeft(inbox) } : {};
+
+  if (first == null) return isFixedThread(thread) ? { follows: parkingLeft(inbox), ...listed } : {};
+
+  const { change } = first;
+
+  if (change == null) return { follows: outReach(first, groups).count, ...listed };
+
+  const left = change.gone === true ? 0 : outReach(first, groups).count;
+
+  return {
+    follows: left,
+    followTo: changeFollowChip(change, left),
+    listed: left,
+    followCannot: Math.min(left, change.count - change.reached),
+  };
+}
+
 /** What a follow-up starts from: the countries closed for the last send, as they are now (sc-201616). */
 export function routesAfter(out: Out | undefined): Pick<Draft, 'closed' | 'closes' | 'hour'> {
   return out?.closed == null ? {} : { ...(out.since ?? { closed: out.closed }), hour: out.hour };
@@ -6190,6 +6220,15 @@ export const GATES =
 
 export const NOT_SCHEDULED_AT = { day: '2026-11-05', time: '17:00' };
 
+/** The box of a follow-up to `new`'s sent message, its words given back by a Cancel. */
+function followUpDraft(base: Inbox, body: readonly Segment[]): Draft {
+  return {
+    ...draftOf(COMING, 'write', false),
+    ...followUpOf({ ...base, outs: [outOf('sent')] }, 'new', GROUPS),
+    body,
+  };
+}
+
 function cancelThenFailed(base: Inbox, scheduled: boolean, failsAgain: boolean): Inbox {
   const notSent: NotSentOut = scheduled
     ? { why: 'refused', at: NOT_SCHEDULED_AT }
@@ -6199,12 +6238,7 @@ function cancelThenFailed(base: Inbox, scheduled: boolean, failsAgain: boolean):
     ...base,
     pane: { kind: 'compose' },
     cancelled: true,
-    draft: {
-      ...draftOf(COMING, 'write'),
-      thread: 'new',
-      subject: '',
-      body: [{ kind: 'text', text: GATES }],
-    },
+    draft: followUpDraft(base, [{ kind: 'text', text: GATES }]),
     outs: [
       outOf('sent', { seen: 41 }),
       outOf('failed', {
@@ -6226,16 +6260,11 @@ function cancelledBeside(base: Inbox, state: (typeof CANCEL_BESIDE_STATES)[numbe
       : state.startsWith('cancelBesideSchedule')
         ? { why, at: NOT_SCHEDULED_AT }
         : { why };
-  const draft: Draft = {
-    ...draftOf(COMING, 'write'),
-    thread: 'new',
-    subject: '',
-    body: [
-      { kind: 'text', text: FOLLOW_UP },
-      { kind: 'text', text: '\n\n' },
-      { kind: 'text', text: GATES },
-    ],
-  };
+  const draft = followUpDraft(base, [
+    { kind: 'text', text: FOLLOW_UP },
+    { kind: 'text', text: '\n\n' },
+    { kind: 'text', text: GATES },
+  ]);
 
   return {
     ...base,
@@ -6305,12 +6334,7 @@ function cancelThenNewFailed(base: Inbox): Inbox {
     ...base,
     pane: { kind: 'compose' },
     cancelled: true,
-    draft: {
-      ...draftOf(COMING, 'write'),
-      thread: 'new',
-      subject: '',
-      body: [{ kind: 'text', text: GATES }],
-    },
+    draft: followUpDraft(base, [{ kind: 'text', text: GATES }]),
     asides: [
       {
         ...draftOf(COMING, 'check', false, 'new2'),
@@ -6853,9 +6877,11 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           pane: { kind: 'convo', id: sched.id },
         };
 
+      const outs = inbox.outs.filter((_, index) => index !== at);
+
       return {
         ...putBack(inbox, out),
-        outs: inbox.outs.filter((_, index) => index !== at),
+        outs,
         cancelled: true,
         failedBeside: failedBefore(inbox) ?? inbox.failedBeside,
         pane: { kind: 'compose' },
@@ -6869,7 +6895,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           seed: (inbox.draft?.seed ?? 0) + 1,
           ...(out.closed == null ? {} : { closed: out.closed, hour: out.hour }),
           ...(out.invite == null
-            ? {}
+            ? followUpOf({ ...inbox, outs }, out.thread, GROUPS)
             : {
                 invite: {
                   note: out.invite.note,

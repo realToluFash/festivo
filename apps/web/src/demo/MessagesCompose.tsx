@@ -90,7 +90,7 @@ function commandEnter(event: KeyboardEvent, then: () => void): void {
   then();
 }
 
-/** Writing to many: To and Let them know by at the head (a follow-up under its conversation's head instead of To), the check or the preview in the stream, the composer at the foot. */
+/** Writing to many: To and Let them know by at the head (a follow-up has its conversation's head instead, and its channels only in the check), the check or the preview in the stream, the composer at the foot. */
 export function ComposePane({ opening, later: laterFirst }: { opening: boolean; later: boolean }) {
   const { inbox, act, focus, say, to: event } = useInbox();
   const draft = inbox.draft;
@@ -203,81 +203,81 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
       ) : (
         <FollowHead id={draft.thread} />
       )}
-      {draft.step !== 'preview' && (
+      {draft.step !== 'preview' && draft.followTo != null && (
         <header className="mg-to-head">
-          {draft.followTo != null && <LockedTo words={draft.followTo} />}
-          {draft.follows == null && (
-            <>
-              <div
-                ref={toRow}
-                className={tight ? 'mg-to-row is-tight' : 'mg-to-row'}
-                lang={toWords.lang}
+          <LockedTo words={draft.followTo} />
+        </header>
+      )}
+      {draft.step !== 'preview' && draft.follows == null && (
+        <header className="mg-to-head">
+          <div
+            ref={toRow}
+            className={tight ? 'mg-to-row is-tight' : 'mg-to-row'}
+            lang={toWords.lang}
+          >
+            <span className="mg-to-label">{toWords.to}</span>
+            <div className="mg-to-at">
+              <button
+                ref={chip}
+                type="button"
+                className={wrong.who == null ? 'mg-to-chip' : 'mg-to-chip is-wrong'}
+                aria-haspopup="dialog"
+                aria-expanded={toOpen}
+                data-focus="to-chip"
+                aria-describedby={wrong.who == null ? undefined : whoId}
+                onClick={() => {
+                  setToChoosing(false);
+                  setToOpen((open) => !open);
+                }}
               >
-                <span className="mg-to-label">{toWords.to}</span>
-                <div className="mg-to-at">
-                  <button
-                    ref={chip}
-                    type="button"
-                    className={wrong.who == null ? 'mg-to-chip' : 'mg-to-chip is-wrong'}
-                    aria-haspopup="dialog"
-                    aria-expanded={toOpen}
-                    data-focus="to-chip"
-                    aria-describedby={wrong.who == null ? undefined : whoId}
-                    onClick={() => {
-                      setToChoosing(false);
-                      setToOpen((open) => !open);
-                    }}
-                  >
-                    <span className="mg-to-words">{pill}</span>
-                    <Glyph name="chevdown" size={14} weight={2.6} />
-                  </button>
-                  {toOpen && (
-                    <ToPopover
-                      to={draft.to}
-                      chip={chip}
-                      onPick={(to) => {
-                        act({ kind: 'draft', draft: { to } });
-                        setRefused(null);
-                        fixed('who', { to });
-                      }}
-                      onClose={(back) => {
-                        setToOpen(false);
-                        if (back) focus('to-chip');
-                      }}
-                      onNobody={() => {
-                        setToOpen(false);
-                        setWrong((was) => ({ ...was, who: MW.chooseOne }));
-                        focus('to-chip');
-                      }}
-                      choosingFirst={toChoosing}
-                    />
-                  )}
-                </div>
-                <MessagesBell assistant={toWords.assistant} />
-              </div>
-              <ChosenChips
-                to={draft.to}
-                onPick={(to) => act({ kind: 'draft', draft: { to } })}
-                onMore={() => {
-                  setToChoosing(true);
-                  setToOpen(true);
-                }}
-              />
-              <LeftOutLine
-                to={draft.to}
-                leftOut={draft.leftOut}
-                onChange={() => {
-                  setToChoosing(true);
-                  setToOpen(true);
-                }}
-              />
-              {wrong.who != null && (
-                <p id={whoId} className="desk-error mg-field-error">
-                  <Glyph name="alert" size={15} weight={2.2} />
-                  {wrong.who}
-                </p>
+                <span className="mg-to-words">{pill}</span>
+                <Glyph name="chevdown" size={14} weight={2.6} />
+              </button>
+              {toOpen && (
+                <ToPopover
+                  to={draft.to}
+                  chip={chip}
+                  onPick={(to) => {
+                    act({ kind: 'draft', draft: { to } });
+                    setRefused(null);
+                    fixed('who', { to });
+                  }}
+                  onClose={(back) => {
+                    setToOpen(false);
+                    if (back) focus('to-chip');
+                  }}
+                  onNobody={() => {
+                    setToOpen(false);
+                    setWrong((was) => ({ ...was, who: MW.chooseOne }));
+                    focus('to-chip');
+                  }}
+                  choosingFirst={toChoosing}
+                />
               )}
-            </>
+            </div>
+            <MessagesBell assistant={toWords.assistant} />
+          </div>
+          <ChosenChips
+            to={draft.to}
+            onPick={(to) => act({ kind: 'draft', draft: { to } })}
+            onMore={() => {
+              setToChoosing(true);
+              setToOpen(true);
+            }}
+          />
+          <LeftOutLine
+            to={draft.to}
+            leftOut={draft.leftOut}
+            onChange={() => {
+              setToChoosing(true);
+              setToOpen(true);
+            }}
+          />
+          {wrong.who != null && (
+            <p id={whoId} className="desk-error mg-field-error">
+              <Glyph name="alert" size={15} weight={2.2} />
+              {wrong.who}
+            </p>
           )}
           <div className="mg-by-row" role="group" aria-labelledby={byId}>
             <span id={byId} className="mg-by-label">

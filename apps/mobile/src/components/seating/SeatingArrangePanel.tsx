@@ -44,7 +44,7 @@ import { onceKeysDownThen } from '../keyboardWatch.ts';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { RadioMark } from '../RadioMark.tsx';
 import { ReadOut } from '../ReadOut.tsx';
-import { moveScreenReaderFocus, takeScreenReaderFocus } from '../screenReaderFocus.ts';
+import { focusScreenReaderWithFallback } from '../screenReaderFocus.ts';
 import { screenReaderNow } from '../screenReaderNow.ts';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { Pill } from '../SettingsParts.tsx';
@@ -104,13 +104,18 @@ export function SeatingArrangePanel({
     sectionClosed.current = false;
     if (!manageSectionFocus) return;
 
-    return onceKeysDownThen(() => {
+    let cancelled = false;
+    const stopWaiting = onceKeysDownThen(() => {
       const opener = addSectionOpener.current;
       if (opener == null || screenReaderNow() === false) return;
-      void takeScreenReaderFocus(opener).then((focused) => {
-        if (!focused && addSectionOpener.current === opener) moveScreenReaderFocus(opener);
-      });
+      void focusScreenReaderWithFallback(opener, () =>
+        cancelled ? null : addSectionOpener.current,
+      );
     }, SETTLED_MS);
+    return () => {
+      cancelled = true;
+      stopWaiting();
+    };
   }, [shows.kind, manageSectionFocus]);
 
   if (shows.kind === 'roomSettings')
@@ -1156,15 +1161,14 @@ function CloseHead({
   const { t } = useTranslation();
   const heading = useRef<TextHandle>(null);
   const laidOut = useRef(false);
+  const closing = useRef(false);
 
   const focusHeading = () => {
     const target = heading.current;
     if (laidOut.current || target == null) return;
     laidOut.current = true;
     if (screenReaderNow() === false) return;
-    void takeScreenReaderFocus(target).then((focused) => {
-      if (!focused && heading.current === target) moveScreenReaderFocus(target);
-    });
+    void focusScreenReaderWithFallback(target, () => (closing.current ? null : heading.current));
   };
 
   return (
@@ -1180,7 +1184,10 @@ function CloseHead({
         {title}
       </Text>
       <Pressable
-        onPress={onClose}
+        onPress={() => {
+          closing.current = true;
+          onClose();
+        }}
         style={({ pressed }) => [styles.close, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={t('seating.close')}
