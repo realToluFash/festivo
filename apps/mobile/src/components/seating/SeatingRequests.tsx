@@ -9,10 +9,12 @@ import { Text } from '../Text.tsx';
 export function AccessRequests({
   plan,
   people,
+  onChair = false,
   style,
 }: {
   plan: SeatingPlan;
   people: readonly SeatingGuest[];
+  onChair?: boolean;
   style?: StyleProp<ViewStyle> | undefined;
 }) {
   const { t } = useTranslation();
@@ -20,7 +22,7 @@ export function AccessRequests({
   return (
     <SeatingRequestLines
       requests={requests}
-      showNames={people.length > 1 || people[0]?.fullName == null}
+      showNames={people.length > 1 || (onChair && people[0]?.fullName == null)}
       label={t('seating.needsOf')}
       requestLabel={(name, request) => t('seating.accessRequestSaid', { name, request })}
       style={style}

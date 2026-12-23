@@ -5944,6 +5944,34 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     expect(screen.getByText(companionRequest).getAttribute('dir')).toBe('auto');
   });
 
+  it('names an unnamed companion picked alone once, in their row', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests(
+            [
+              guest({ seat: { kind: 'table', id: 't1', seat: 1 } }),
+              guest({
+                id: 'unnamed',
+                fullName: null,
+                leadId: 'g_ada',
+                position: 2,
+                accessRequest: 'Near the door.',
+              }),
+            ],
+            table(),
+          ),
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    const list = within(screen.getByRole('list', { name: 'Without a seat' }));
+    fireEvent.click(list.getByRole('button', { name: /Guest of Ada Obi/ }));
+    expect(list.getByText('Near the door.')).toBeDefined();
+    expect(list.getAllByText('Guest of Ada Obi')).toHaveLength(1);
+  });
+
   it('keeps each access request with its own chair, including a held companion chair', async () => {
     signedIn();
     const leadRequest = 'Room for my guide dog.';
@@ -8709,7 +8737,7 @@ describe('The List and the summary line (sc-4016)', () => {
       json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
   };
 
-  async function onLiveList(room: unknown, more: Record<string, Answer> = {}) {
+  async function onLiveList(room: unknown, more: Record<string, Answer> = {}, planned = true) {
     const before = config();
     __setConfig({ ...before, mercureUrl: HUB });
     StubSource.made = [];
@@ -8720,7 +8748,7 @@ describe('The List and the summary line (sc-4016)', () => {
       StubSource.made.find((one) => decodeURIComponent(one.url).includes('/seating'));
     await waitFor(() => expect(source()).toBeDefined());
     act(() => source()!.onopen?.());
-    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    if (planned) fireEvent.click(await screen.findByRole('button', { name: 'List' }));
 
     return { source: source()!, restore: () => __setConfig(before) };
   }
@@ -8816,6 +8844,63 @@ describe('The List and the summary line (sc-4016)', () => {
     });
     await screen.findByText('2 tables · 2 of 3 seated · 16 seats free');
     expect(reads).toBe(settled);
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  const READ = 'GET /api/events/ev_1/seating-plan';
+  const asks = 'Room for my guide dog.';
+
+  it('keeps a saved access request through a colleague’s change, without reading the plan again (sc-202198)', async () => {
+    const room = listRoom();
+    const [ada, bo] = room.guests as ReturnType<typeof guest>[];
+    let reads = 0;
+    const { source, restore } = await onLiveList(room, {
+      [READ]: () => {
+        reads += 1;
+        return seating({ ...room, guests: [{ ...ada, accessRequest: asks }, bo] });
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'All · 2' }));
+    fireEvent.click(screen.getByRole('button', { name: /Table 1/ }));
+    expect(await screen.findByText(asks)).toBeDefined();
+    const settled = reads;
+
+    source.publish({
+      measurementSystem: 'metric',
+      plan: { ...room, guests: [ada, { ...bo, fullName: 'Bo Adeyemi' }] },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    expect(await screen.findByRole('button', { name: /Bo Adeyemi/ })).toBeDefined();
+    expect(screen.getByText(asks)).toBeDefined();
+    expect(reads).toBe(settled);
+    restore();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['a first plan', false],
+    ['a plan with a guest who joined', true],
+  ])('reads %s heard live again for its access requests (sc-202198)', async (_, started) => {
+    const room = listRoom();
+    const [ada, bo] = room.guests as ReturnType<typeof guest>[];
+    let arrived = false;
+    const { source, restore } = await onLiveList(
+      room,
+      {
+        [READ]: () =>
+          arrived
+            ? seating({ ...room, guests: [ada, { ...bo, accessRequest: asks }] })
+            : seating(started ? { ...room, guests: [ada] } : null),
+      },
+      started,
+    );
+
+    arrived = true;
+    source.publish({ measurementSystem: 'metric', plan: room });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Bo Ade/ }));
+    expect(await screen.findByText(asks)).toBeDefined();
     restore();
     vi.unstubAllGlobals();
   });

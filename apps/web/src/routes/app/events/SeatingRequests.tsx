@@ -21,7 +21,7 @@ export function AccessRequests({
     <SeatingRequestLines
       id={id}
       requests={seatingAccessRequests(t, plan, people)}
-      showNames={people.length > 1 || people[0]?.fullName == null}
+      showNames={people.length > 1 || (at !== 'tray' && people[0]?.fullName == null)}
       label={t('seating.needsOf')}
       at={at}
     />

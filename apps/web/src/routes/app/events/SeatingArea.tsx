@@ -57,6 +57,7 @@ import {
   snapToGrid,
   visibleLength,
   withAssistSeats,
+  bringsNewGuests,
   keepAccessRequests,
   withoutAccessRequests,
 } from '@soirely/domain';
@@ -662,6 +663,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const [numbers, takeNumbers] = useSeatingNumbers(event.id, attempt);
 
   const editor = canOn(event, 'seating.manage');
+  const readsAccessRequests = editor && canOn(event, 'guests.manage');
   const [notes, setNotes] = useNotesBook(event.id, editor, attempt);
 
   const comingSeen = useRef<number | null>(null);
@@ -677,6 +679,8 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
         kind: 'loaded',
         seating: keepAccessRequests(seating, was.kind === 'loaded' ? was.seating : null),
       }));
+      const shown = load.kind === 'loaded' ? load.seating : null;
+      if (readsAccessRequests && bringsNewGuests(seating, shown)) setAttempt((n) => n + 1);
     },
     onNumbers: (raw) => {
       takeNumbers(raw);

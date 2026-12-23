@@ -13,6 +13,7 @@ import {
   pickedParty,
   seatedAt,
   seatingName,
+  bringsNewGuests,
   withoutAccessRequests,
 } from '@soirely/domain';
 import {
@@ -225,8 +226,13 @@ export function EventSeating({
 
   /** A colleague's change lands on the plan as it is now, keeping the pick, the open row and the scroll, which are this screen's own (sc-5034). */
   const live = {
-    heard: (heard: PlanHeard) =>
-      heard.kind === 'reread' ? reload() : setLoad((was) => withHeard(was, heard)),
+    heard: (heard: PlanHeard) => {
+      if (heard.kind === 'reread') return reload();
+      setLoad((was) => withHeard(was, heard));
+      const shown = load.kind === 'loaded' ? load.seating : null;
+      if (readsAccessRequests && heard.kind === 'seating' && bringsNewGuests(heard.seating, shown))
+        reload();
+    },
     gap: reload,
   };
   usePlanLive(event.id, kind === 'phone', live);
@@ -286,11 +292,15 @@ export function EventSeating({
     );
   };
 
-  const loadedPlan = load.kind === 'loaded' ? load.seating.plan : null;
-  const plan = useMemo(
-    () => (readsAccessRequests ? loadedPlan : withoutAccessRequests(loadedPlan)),
-    [loadedPlan, readsAccessRequests],
+  const loaded = load.kind === 'loaded' ? load.seating : null;
+  const shownSeating = useMemo(
+    () =>
+      loaded == null || readsAccessRequests
+        ? loaded
+        : { ...loaded, plan: withoutAccessRequests(loaded.plan) },
+    [loaded, readsAccessRequests],
   );
+  const plan = shownSeating?.plan ?? null;
 
   /** The assistant's seat card reads the plan on screen, and an Accept or Undo shows its own plan here (sc-147449). */
   const adopting = useRef(adopt);
@@ -836,7 +846,7 @@ export function EventSeating({
       : seatedAt(plan, open.id, open.seat);
 
   const barPeople =
-    kind === 'phone' && editable && message == null && bar != null && party != null
+    kind === 'phone' && message == null && bar != null && party != null
       ? [party.lead, ...party.companions]
       : [];
   const barHasRequests = barPeople.some((guest) => guest.accessRequest);
@@ -1025,14 +1035,14 @@ export function EventSeating({
       }
     />
   );
-  if (kind !== 'phone' && load.kind === 'loaded')
+  if (kind !== 'phone' && shownSeating != null)
     return (
       <ProposedSeatsContext value={proposed}>
         <View style={styles.grow}>
           <SeatingTablet
             kind={kind}
             event={event}
-            seating={load.seating}
+            seating={shownSeating}
             rows={rows}
             lit={lit}
             party={party}

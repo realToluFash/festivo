@@ -169,8 +169,8 @@ export function PlaceSheet({
                   : { accessibilityLabel: label })}
               testID={`seating.chair.${seat}`}
             />
-            {!offline && !readOnly && guest != null && (
-              <AccessRequests plan={plan} people={[guest]} style={styles.asked} />
+            {guest != null && (
+              <AccessRequests plan={plan} people={[guest]} onChair style={styles.asked} />
             )}
             {offer.acts.length > 0 && (
               <View style={styles.actions}>

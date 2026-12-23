@@ -530,8 +530,8 @@ function ChairLine({
           />
         )}
       </View>
-      {editable && guest != null && (
-        <AccessRequests plan={plan} people={[guest]} style={styles.chairAsked} />
+      {guest != null && (
+        <AccessRequests plan={plan} people={[guest]} onChair style={styles.chairAsked} />
       )}
       {shown && (
         <Revealed

@@ -82,6 +82,13 @@ export function keepAccessRequests(seating: Seating, previous: Seating | null): 
   return { ...seating, plan: { ...seating.plan, guests } };
 }
 
+/** A plan heard live never says what its guests wrote, so one with a guest the screen did not have is read again. */
+export function bringsNewGuests(seating: Seating, previous: Seating | null): boolean {
+  const known = new Set(previous?.plan?.guests.map((guest) => guest.id));
+
+  return seating.plan?.guests.some((guest) => !known.has(guest.id)) ?? false;
+}
+
 export function withoutAccessRequests(plan: SeatingPlan | null): SeatingPlan | null {
   if (plan == null || !plan.guests.some((guest) => guest.accessRequest != null)) return plan;
 

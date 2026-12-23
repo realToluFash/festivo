@@ -225,8 +225,7 @@ export function SeatingTray({
               .join(' · ');
             const on = picked === party.lead.id;
             const people = [party.lead, ...party.companions];
-            const showRequests =
-              fixed && on && !readOnly && people.some((guest) => guest.accessRequest);
+            const showRequests = fixed && on && people.some((guest) => guest.accessRequest);
 
             return {
               key: party.lead.id,
