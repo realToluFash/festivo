@@ -77,6 +77,7 @@ import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
+import { ListColumnContext } from './SeatingTabletList.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
@@ -233,6 +234,9 @@ export function SeatingTablet({
   const sectionDocked = canDockSection && keys.cover > 0;
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
+  const columnScroll = useRef<ScrollViewInstance>(null);
+  const columnFirst = useRef<ViewInstance>(null);
+  const column = useMemo(() => ({ scroller: columnScroll, first: columnFirst }), []);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
@@ -508,13 +512,18 @@ export function SeatingTablet({
   );
   const roomArea = (frame: object, height?: object) =>
     strip ? (
-      <View style={[styles.room, frame]} testID="seating.roomArea">
+      <View
+        ref={columnFirst}
+        collapsable={false}
+        style={[styles.room, frame]}
+        testID="seating.roomArea"
+      >
         <View style={styles.strip} testID="seating.strip">
           {viewSwitch}
           {printButton}
         </View>
         <View style={styles.drawing} testID="seating.drawing">
-          {inRoom}
+          <ListColumnContext value={column}>{inRoom}</ListColumnContext>
         </View>
       </View>
     ) : (
@@ -700,6 +709,7 @@ export function SeatingTablet({
         <View style={styles.side}>
           {strip ? (
             <ScrollView
+              ref={columnScroll}
               style={styles.grow}
               contentContainerStyle={styles.roomScroll}
               scrollEnabled={!held}
@@ -736,6 +746,7 @@ export function SeatingTablet({
         <View style={styles.uprightCard}>{noPlan(true)}</View>
       ) : out ? (
         <ScrollView
+          ref={columnScroll}
           style={styles.grow}
           contentContainerStyle={{ paddingBottom: barRoom }}
           scrollEnabled={!held}

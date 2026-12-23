@@ -23,6 +23,7 @@ import Svg, { G, Line, Rect } from 'react-native-svg';
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, sizeText } from '../../kit/seatingArrange.ts';
 import { CARD_NAME_SIZE, clearStack, nameWidth, stackPlaces } from '../../kit/seatingCard.ts';
+import { fingersAfterDown, fingersAfterUp } from '../../kit/seatingHold.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { colleagueReach } from '../../kit/seatingRing.ts';
 import { sayChosen, stackOn } from '../../kit/seatingPresence.ts';
@@ -442,6 +443,7 @@ export function SeatingRoomSurface({
   const locale = dateLocale();
   const proposed = useProposedSeats();
   const box = useRef<ViewInstance>(null);
+  const fingers = useRef<unknown[]>([]);
   const [live, setLive] = useState<Live | null>(null);
   const [gestures] = useState(() => roomGestures(setLive));
 
@@ -460,6 +462,13 @@ export function SeatingRoomSurface({
   );
 
   useEffect(() => () => onHold(false), [onHold]);
+
+  const holdWith = (now: unknown[]) => {
+    fingers.current = now;
+    onHold(now.length > 0);
+  };
+  const lifted = (e: GestureResponderEvent) =>
+    holdWith(fingersAfterUp(fingers.current, e.nativeEvent));
 
   const measure = () =>
     box.current?.measure((_x, _y, _w, _h, pageX, pageY) => gestures.place([pageX, pageY]));
@@ -614,9 +623,9 @@ export function SeatingRoomSurface({
         measure();
         return gestures.panHandlers.onStartShouldSetResponderCapture?.(e) ?? false;
       }}
-      onTouchStart={() => onHold(true)}
-      onTouchEnd={(e) => onHold(e.nativeEvent.touches.length > 0)}
-      onTouchCancel={() => onHold(false)}
+      onTouchStart={(e) => holdWith(fingersAfterDown(fingers.current, e.nativeEvent))}
+      onTouchEnd={lifted}
+      onTouchCancel={lifted}
       testID="seating.roomSurface"
     >
       <Svg width={width} height={height} style={StyleSheet.absoluteFill} {...hidden}>

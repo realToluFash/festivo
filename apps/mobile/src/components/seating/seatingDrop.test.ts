@@ -45,6 +45,8 @@ const seen = vi.hoisted(() => ({
   kind: 'phone',
   platform: 'ios',
   largeText: false,
+  boxes: null as Record<string, { y: number; height: number }> | null,
+  scrolled: vi.fn(),
   keyboardCover: 0,
   keyboardRoom: null as number | null,
   seating: null as unknown,
@@ -67,8 +69,16 @@ function host(words: (props: Props) => unknown = () => null) {
     );
   };
 }
+/** Where a view stands in the window, for a test that sets `seen.boxes`; one with no testID is the line tapped. */
+const measured = (id: unknown) => ({
+  measureInWindow: (tell: (x: number, y: number, w: number, h: number) => void) => {
+    const at = seen.boxes?.[typeof id === 'string' ? id : 'line'];
+    if (at != null) tell(0, at.y, 800, at.height);
+  },
+});
 /** Reports a size once, as a real view does, so the floor plan has a room to draw. */
-const LaidOut = (props: Props) => {
+const LaidOut = ({ ref, ...props }: Props) => {
+  useImperativeHandle(ref as Ref<unknown>, () => measured(props.testID));
   const onLayout = props.onLayout as ((event: unknown) => void) | undefined;
   useEffect(() => {
     const style = Object.assign({}, ...[props.style].flat(3).filter(Boolean));
@@ -95,8 +105,12 @@ vi.mock('react-native', () => ({
   },
   Pressable: host(),
   ScrollView: (props: Props) => {
-    useImperativeHandle(props.ref as Ref<{ scrollTo: typeof seen.scrollTo }>, () => ({
-      scrollTo: seen.scrollTo,
+    useImperativeHandle(props.ref as Ref<unknown>, () => ({
+      ...measured(props.testID),
+      scrollTo: (to: { y: number }) => {
+        seen.scrollTo(to);
+        seen.scrolled(props.testID, to.y);
+      },
     }));
     return host()(props);
   },
@@ -404,6 +418,7 @@ beforeEach(() => {
   seen.view = 'plan';
   seen.platform = 'ios';
   seen.largeText = false;
+  seen.boxes = null;
   seen.keyboardCover = 0;
   seen.keyboardRoom = null;
   opens = null;
@@ -945,7 +960,7 @@ describe('a seating question open as the connection drops', () => {
       guest('g2', 'Amaka', { kind: 'table', id: 't2', seat: 1 }),
     ],
   };
-  const openPicking = async (kind: 'phone' | 'tabletLandscape') => {
+  const openPicking = async (kind: 'phone' | 'tabletLandscape' | 'tabletPortrait') => {
     opens = { guestId: 'g1', seated: false };
     await open(kind, peopled);
   };
@@ -1025,6 +1040,29 @@ describe('a seating question open as the connection drops', () => {
       await call('seating.choice.cancel', 'onPress');
       expect(shown('seating.choice')).toBeNull();
       expect(shown('seating.bar')?.textContent).toContain('seating.pickOne Kwame');
+    },
+  );
+
+  it.each([
+    ['tabletLandscape', 'seating.roomScroll'],
+    ['tabletPortrait', 'seating.pageScroll'],
+  ] as const)(
+    'a %s at large text scrolls its column to what a List row opens below the screen (sc-203931)',
+    async (kind, column) => {
+      seen.largeText = true;
+      await openPicking(kind);
+      await call('seating.view', 'onPick', 'list');
+      seen.boxes = {
+        [column]: { y: 100, height: 449 },
+        'seating.roomArea': { y: 90, height: 700 },
+        'seating.listPane': { y: 230, height: 560 },
+        line: { y: 556, height: 44 },
+        'seating.list.short.t1': { y: 600, height: 80 },
+      };
+      await call('seating.act.t1', 'onPress');
+      expect(shown('seating.list.short.t1')).not.toBeNull();
+      await act(async () => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+      expect(seen.scrolled.mock.calls).toEqual([[column, 10 + 600 + 80 + tokens.spaceMd - 549]]);
     },
   );
 
