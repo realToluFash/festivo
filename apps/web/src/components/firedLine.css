@@ -1,0 +1,18 @@
+.mn-fired {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.45 var(--fontFamily);
+}
+
+.mn-fired svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.desk-box:has(> input[readonly]) {
+  background: var(--colorInset);
+  border-color: var(--colorInsetBorder);
+}

@@ -1,0 +1,27 @@
+# sc-82164: the design demo's Reset your password reached as the product's is, Welcome › Sign in with email › Forgot your password?,
+# on the iPad with the keys up, portrait, landscape, refused and keys down. Vars: METRO_URL, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/welcome
+- extendedWaitUntil: { visible: 'Sign in with email', timeout: 30000 }
+- tapOn: 'Sign in with email'
+- extendedWaitUntil: { visible: { id: 'demo.forgot' }, timeout: 30000 }
+- tapOn: { id: 'demo.email' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}-signin-portrait-keysup-demo
+- tapOn: { id: 'demo.forgot' }
+- extendedWaitUntil: { visible: { id: 'demo.sendLink' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: ${SHOT}-reset-portrait-keysup-demo
+- pressKey: Enter
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: ${SHOT}-reset-portrait-refused-demo
+- tapOn: { point: '97%,97%' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}-reset-portrait-keysdown-demo
+- tapOn: { id: 'demo.email' }
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-reset-landscape-keysup-demo
+- setOrientation: PORTRAIT

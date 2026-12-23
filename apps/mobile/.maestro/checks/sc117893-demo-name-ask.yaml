@@ -1,0 +1,32 @@
+# sc-117893: the demo at /demo/settings/account?state=name, a change typed, then Cancel; the ask with the keys down, then Keep editing. For the pair beside the product.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/settings/account?state=name
+- extendedWaitUntil:
+    visible:
+      id: 'account.name.field'
+    timeout: 20000
+- tapOn:
+    id: 'account.name.field'
+- inputText: ' Okafor'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: '.*Okafor'
+- takeScreenshot: keys-up
+- tapOn:
+    id: 'account.name.cancel'
+- extendedWaitUntil:
+    visible:
+      id: 'account.name.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ask
+- tapOn:
+    id: 'account.name.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'account.name.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: kept

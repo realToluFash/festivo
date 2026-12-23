@@ -1,0 +1,39 @@
+# sc-138230: a sent message with no countdown, opened from the list, then read again with the API stopped (backgrounded and back): its thread and Who it reached stay. Needs EV, MSG, ORIENT, LAYOUT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.row\..*'
+    timeout: 30000
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.who
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: list-open-${LAYOUT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- pressKey: home
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: false
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 5000
+    optional: true
+- assertVisible:
+    id: messages.who
+- assertNotVisible:
+    id: messages.reload
+- takeScreenshot: list-stopped-${LAYOUT}

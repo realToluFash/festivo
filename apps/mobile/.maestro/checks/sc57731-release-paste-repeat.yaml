@@ -1,0 +1,67 @@
+# sc-57731, on the iOS release build: Paste a reply pressed ten times in a row on ${EVENT_ID}'s Guests in ${ORIENT}, the first the moment it is visible, leaving each by ${BACK}; each press that opens Whose reply is this? is shot as hit-N, each that does not as miss-N. Put a reply on the simulator's clipboard with xcrun simctl pbcopy before the run.
+appId: com.soirely.app
+---
+- setOrientation: ${ORIENT}
+- openLink: soirely://events/${EVENT_ID}
+- runFlow:
+    when:
+      visible: 'Open in .*Soirely.*'
+    commands:
+      - tapOn: 'Open'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- runFlow:
+    when:
+      visible: 'Open in .*Soirely.*'
+    commands:
+      - tapOn: 'Open'
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '1'
+      BACK: ${BACK}
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '2'
+      BACK: ${BACK}
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '3'
+      BACK: ${BACK}
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '4'
+      BACK: ${BACK}
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '5'
+      BACK: ${BACK}
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '6'
+      BACK: ${BACK}
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '7'
+      BACK: ${BACK}
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '8'
+      BACK: ${BACK}
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '9'
+      BACK: ${BACK}
+- runFlow:
+    file: sc57731/press.yaml
+    env:
+      N: '10'
+      BACK: ${BACK}

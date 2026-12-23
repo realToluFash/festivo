@@ -1,0 +1,16 @@
+# Calendar's subscribe dialog on its Reset link ask, in the release build (sc-102662). Needs ${EMAIL} and ${PASSWORD}.
+appId: com.soirely.app
+---
+- runFlow: sc102662-release-calendar-feed.yaml
+- scrollUntilVisible:
+    element:
+      id: 'calendarFeed.reset'
+    timeout: 20000
+- tapOn:
+    id: 'calendarFeed.reset'
+- extendedWaitUntil:
+    visible:
+      id: 'calendarFeed.resetConfirm'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: reset-ask
