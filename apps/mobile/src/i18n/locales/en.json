@@ -6651,7 +6651,7 @@
     "dragDiameter": "Diameter {{size}}",
     "tableSizeRange": "Enter a size from {{min}} to {{max}}.",
     "tryAgain": "Try again",
-    "usHint": "Type 12′ 4″, 12 ft 4 in, 12.5 ft or 148 in.",
+    "usHint": "Type 12′ 6″, 12 ft 6 in, 12.5 ft or 150 in.",
     "width": "Width",
     "zoomIn": "Zoom in",
     "zoomIs": "Zoom {{share, number(style: percent)}}",
