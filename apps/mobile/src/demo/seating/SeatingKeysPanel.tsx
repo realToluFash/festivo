@@ -5,8 +5,8 @@ import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts'
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { tokens } from '../../theme/tokens.ts';
 
-/** The side panel on Android: with the keys up it ends at their top edge and scrolls only as far as the focused field needs, its label with it (sc-202774). */
-export function SeatingKeysPanel({ cover, children }: { cover: number; children: ReactNode }) {
+/** The side panel on Android, which the event's frame ends at the keys' top edge: it scrolls only as far as the focused field needs, its label with it (sc-202774). */
+export function SeatingKeysPanel({ children }: { children: ReactNode }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const windowOrigin = useWindowOrigin();
@@ -20,7 +20,7 @@ export function SeatingKeysPanel({ cover, children }: { cover: number; children:
   return (
     <ScrollView
       ref={scroll}
-      style={[styles.panel, { marginBottom: cover }]}
+      style={styles.panel}
       contentContainerStyle={styles.inside}
       keyboardShouldPersistTaps="handled"
       scrollEventThrottle={16}

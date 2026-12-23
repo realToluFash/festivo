@@ -16,6 +16,7 @@ import Svg, { Circle, Rect } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useKeyboardTop, useKeysCover } from '../../components/keyboardWatch.ts';
+import { focusedField } from '../../components/focusedField.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { SeatingSidePanel } from '../../components/seating/SeatingSidePanel.tsx';
@@ -46,6 +47,7 @@ import { Bell } from '../settings/Frame.tsx';
 import type { Action } from './SeatingActs.ts';
 import { PAD_FRAME, PAD_UNDER_TOOLS, fit, free, pct } from './SeatingGeometry.ts';
 import { SeatingKeysPanel } from './SeatingKeysPanel.tsx';
+import { headGivesWay } from './seatingHeadRoom.ts';
 import {
   type Seating,
   addBarShown,
@@ -1011,8 +1013,19 @@ export function SeatingTablet({
   const panelBox = useRef<ViewInstance>(null);
   const adds = layout === 'landscape' && addingSection(m);
   const docks = adds && Platform.OS === 'ios';
-  const keys = useKeysCover(panelBox, useWindowOrigin(), { on: adds });
+  const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
   const docked = docks && keys.cover > 0;
+  const sideBox = useRef<ViewInstance>(null);
+  const side = useKeysCover(sideBox, useWindowOrigin(), {
+    on: adds && Platform.OS === 'android',
+  });
+  const [headHeight, setHeadHeight] = useState(0);
+  const [fieldHeight, setFieldHeight] = useState(0);
+  const headAway = adds && headGivesWay(side.room, headHeight, fieldHeight);
+  useEffect(() => {
+    if (side.room != null)
+      focusedField()?.measureInWindow((_x, _y, _w, height) => setFieldHeight(height));
+  }, [side.room]);
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
@@ -1048,8 +1061,14 @@ export function SeatingTablet({
           </>
         }
       >
-        <View style={styles.side}>
-          <View style={styles.head}>
+        <View ref={sideBox} style={styles.side} onLayout={side.measure}>
+          <View
+            style={[styles.head, headAway && styles.away]}
+            onLayout={(event) => {
+              const { height } = event.nativeEvent.layout;
+              if (height > 0) setHeadHeight(height);
+            }}
+          >
             {assistant == null ? (
               <>
                 <Title
@@ -1102,7 +1121,7 @@ export function SeatingTablet({
             {panel && (
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
                 {Platform.OS === 'android' ? (
-                  <SeatingKeysPanel cover={adds ? keys.cover : 0}>{panelBody}</SeatingKeysPanel>
+                  <SeatingKeysPanel>{panelBody}</SeatingKeysPanel>
                 ) : (
                   <SeatingSidePanel
                     dock={
@@ -1248,6 +1267,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
   },
+  away: { display: 'none' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   titleGrow: { flexGrow: 1 },
   title24: { letterSpacing: 24 * -0.02 },
