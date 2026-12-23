@@ -316,6 +316,7 @@ export function MessageBar({
   onCancel,
   onCentre,
   onStop,
+  under,
   testID,
 }: {
   bar: Bar;
@@ -323,6 +324,8 @@ export function MessageBar({
   onCancel: () => void;
   onCentre: () => void;
   onStop: () => void;
+  /** Under the words and across the bar: on the phone, what the picked people wrote in Access, Other (sc-202198). */
+  under?: ReactNode;
   testID: string;
 }) {
   const look = BAR_LOOK[bar.kind];
@@ -364,6 +367,7 @@ export function MessageBar({
           <TextAction label={W.cancel} onPress={onCancel} testID={`${testID}.cancel`} />
         )}
       </View>
+      {under}
     </View>
   );
 }

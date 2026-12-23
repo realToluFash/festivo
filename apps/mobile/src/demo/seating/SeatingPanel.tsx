@@ -1,5 +1,5 @@
-import { type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, useRef } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -26,6 +26,8 @@ import {
   nobodyComing,
   partySize,
   partyWho,
+  peopleOf,
+  requestOf,
   roomLine,
   sectionName,
   sectionOf,
@@ -37,6 +39,8 @@ import {
   trayShown,
   withoutCount,
 } from './SeatingModel.ts';
+import { AccessRequests } from './SeatingRequests.tsx';
+import { Revealed } from './SeatingReveal.tsx';
 import { FieldBox, Notice, SelectBox, StateMark, Swatch, markOf } from './SeatingParts.tsx';
 import {
   COLOURS,
@@ -973,6 +977,24 @@ function PartyRow({
   );
 }
 
+/** A party's row; picked, what each of them wrote in Access, Other opens under it, scrolled into view. On the phone the pinned bar carries it instead, as it covers the row (sc-202198). */
+function TrayRow({ phone, ...row }: Parameters<typeof PartyRow>[0] & { phone: boolean }) {
+  const line = useRef<ViewInstance>(null);
+  const { m, party } = row;
+  const people = peopleOf(party);
+  const asked = !phone && m.picked === party.id && people.some((who) => requestOf(m, who) != null);
+  return (
+    <View ref={line}>
+      <PartyRow {...row} />
+      {asked && (
+        <Revealed line={line}>
+          <AccessRequests m={m} people={people} style={styles.asked} testID="seating.asked" />
+        </Revealed>
+      )}
+    </View>
+  );
+}
+
 function initialsOf(name: string): string {
   return name
     .split(/\s+/u)
@@ -1094,7 +1116,7 @@ export function Tray({
             key: party.id,
             inset: 48,
             selected: m.picked === party.id,
-            row: <PartyRow m={m} go={go} party={party} pickable={pickable} />,
+            row: <TrayRow m={m} go={go} party={party} pickable={pickable} phone={phone} />,
           }))}
         />
       )}
@@ -1192,6 +1214,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   trayGap: { gap: tokens.spaceLg },
+  asked: { paddingLeft: 48, paddingTop: tokens.spaceXs, paddingBottom: tokens.spaceLg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceXs },
   chip: {
     minHeight: tokens.sizeHit,

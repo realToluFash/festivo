@@ -17,6 +17,7 @@ import {
   partyOf,
   partySize,
   partyWho,
+  peopleOf,
   seatable,
   sectionName,
   sectionOf,
@@ -25,6 +26,7 @@ import {
 } from './SeatingModel.ts';
 import { ChairRow } from './SeatingPanel.tsx';
 import { Notice, ShapeTile, SheetTitle } from './SeatingParts.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
 import type { Item } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
@@ -80,6 +82,14 @@ function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void })
       {party != null && !m.offline && (
         <Notice words={say.pick(partyWho(party), party.plus)} tone="note" />
       )}
+      {party != null && !m.offline && (
+        <AccessRequests
+          m={m}
+          people={peopleOf(party)}
+          style={styles.picked}
+          testID="seating.sheet.asked"
+        />
+      )}
       {it.chairs.map((chair, i) => (
         <View key={i}>
           <ChairRow
@@ -110,6 +120,14 @@ function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void })
               ) : undefined
             }
           />
+          {chair.state === 'taken' && chair.who != null && (
+            <AccessRequests
+              m={m}
+              people={[chair.who]}
+              style={styles.asked}
+              testID={`seating.sheet.asked.${i}`}
+            />
+          )}
           {m.chair === i && party == null && <ChairActions m={m} go={go} it={it} chair={i} />}
           {m.chair === i && m.fields.errors.chair != null && (
             <Notice words={m.fields.errors.chair} tone="red" />
@@ -216,6 +234,8 @@ export function Sheets({ m, go }: { m: Seating; go: Go }) {
 const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   offInk: { color: tokens.colorInkTertiary },
+  picked: { paddingLeft: 26, paddingBottom: tokens.spaceSm },
+  asked: { paddingLeft: 34, paddingBottom: tokens.spaceSm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, paddingLeft: 34 },
   sheet: {
     gap: tokens.spaceSm,

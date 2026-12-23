@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+
+import { reduce } from './SeatingActs.ts';
+import { type Layout, partyOf, peopleOf, requestOf } from './SeatingModel.ts';
+import { startOf } from './SeatingStart.ts';
+
+const LAYOUTS: readonly Layout[] = ['landscape', 'portrait', 'phone'];
+const LEAD = { landscape: 'Kwame Mensah', portrait: 'Kwame Mensah', phone: 'Joaquín Ruiz' };
+
+describe('what a guest wrote in Access, Other (sc-202198)', () => {
+  it.each(LAYOUTS)('is each person’s own for the party picked, %s', (layout) => {
+    const m = startOf('accessPicked', layout);
+    const party = partyOf(m, m.picked);
+    const people = party == null ? [] : peopleOf(party);
+
+    expect(people).toEqual([LEAD[layout], `Guest of ${LEAD[layout]}`]);
+    expect(people.map((who) => requestOf(m, who))).toEqual([
+      'A chair with arms, and room beside it for crutches',
+      'Lip-reads, so a seat facing the speeches',
+    ]);
+  });
+
+  it.each(LAYOUTS)('is only the companion’s once the lead has a seat, %s', (layout) => {
+    const m = startOf('accessCompanion', layout);
+    const party = partyOf(m, m.picked);
+
+    expect(party == null ? [] : peopleOf(party)).toEqual([`Guest of ${LEAD[layout]}`]);
+  });
+
+  it.each(LAYOUTS)('is nothing for a guest who wrote nothing, %s', (layout) => {
+    const m = startOf('accessNone', layout);
+    const party = partyOf(m, m.picked);
+
+    expect(party).not.toBeNull();
+    expect(party == null ? [] : peopleOf(party).map((who) => requestOf(m, who))).toEqual([null]);
+  });
+
+  it.each(LAYOUTS)('stays with each person at their own seat, %s', (layout) => {
+    const m = startOf('accessTable', layout);
+    const seated = m.items.find((it) => it.id === 't10')?.chairs.slice(0, 2) ?? [];
+
+    expect(seated.map((chair) => requestOf(m, chair.who ?? ''))).toEqual([
+      'A chair with arms, and room beside it for crutches',
+      'Lip-reads, so a seat facing the speeches',
+    ]);
+  });
+
+  it.each(LAYOUTS)('is whole at 100 characters, %s', (layout) => {
+    expect(requestOf(startOf('accessLong', layout), LEAD[layout])).toHaveLength(100);
+  });
+
+  it.each(LAYOUTS)('is not there read only, or without Guests: Manage, %s', (layout) => {
+    for (const state of ['accessReadOnly', 'accessNoGuests'] as const)
+      expect(requestOf(startOf(state, layout), LEAD[layout]), state).toBeNull();
+  });
+
+  it('changes nothing about where a party can sit', () => {
+    const asks = startOf('accessPicked', 'landscape');
+    const plain = startOf('picked', 'landscape');
+    const seat = { type: 'seatAt', id: 't4' } as const;
+
+    expect(reduce(asks, seat).items).toEqual(reduce(plain, seat).items);
+  });
+});
