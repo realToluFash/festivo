@@ -1,3 +1,5 @@
+import { LINK_REPLACEMENT_NOTICES, type LinkReplacementNotice } from '@soirely/domain';
+
 import type { EventCover } from './client.ts';
 import type { DeliveryState, NotSentReason } from './guestMessages.ts';
 import { isPlan } from './planChange.ts';
@@ -511,7 +513,10 @@ export interface GuestDetails extends Guest {
   whatsAppConsent?: WhatsAppConsent | null;
   /** The guest's reply receipts (sc-4328), one per receipt that fell due, newest first; absent without guests.manage. */
   replyReceipts?: ReplyReceipt[];
+  linkReplacement?: { at: string; notice: LinkReplacementNotice } | null;
 }
+
+export type { LinkReplacementNotice } from '@soirely/domain';
 
 /** One reply receipt's delivery, in sc-3942's states; `code` is the receiving server's on a bounce. */
 export interface ReplyReceipt {
@@ -1268,6 +1273,8 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
 
   if (guest == null || at == null) return null;
 
+  const { linkReplacement } = value as { linkReplacement?: unknown };
+
   return {
     ...guest,
     added: { at, by: text(added?.by) },
@@ -1275,7 +1282,18 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
     ...optOutsOf((value as { optOuts?: unknown }).optOuts),
     ...whatsAppConsentOf(value as { whatsAppConsent?: unknown }),
     ...replyReceiptsOf((value as { replyReceipts?: unknown }).replyReceipts),
+    ...(linkReplacement !== undefined && { linkReplacement: linkReplacementOf(linkReplacement) }),
   };
+}
+
+function linkReplacementOf(value: unknown): Exclude<GuestDetails['linkReplacement'], undefined> {
+  if (typeof value !== 'object' || value == null) return null;
+
+  const replacement = value as Record<string, unknown>;
+  const at = text(replacement.at);
+  const notice = LINK_REPLACEMENT_NOTICES.find((known) => known === replacement.notice);
+
+  return at == null ? null : { at, notice: notice ?? 'unknown' };
 }
 
 function replyReceiptsOf(value: unknown): { replyReceipts?: ReplyReceipt[] } {
