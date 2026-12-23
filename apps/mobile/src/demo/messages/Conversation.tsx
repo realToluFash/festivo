@@ -9,7 +9,8 @@ import { Text, type TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
-import { BigButton, CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
+import { BigButton } from './BigButton.tsx';
+import { CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
 import { sendWithout } from './CheckWaits.ts';
 import {
   AnswerBox,
@@ -32,7 +33,7 @@ import {
   type ReachedOf,
   ANSWER_SECONDS,
   answeredOf,
-  answering,
+  heldAtCheck,
   bubbleHeld,
   channelsWords,
   checkLine,
@@ -898,7 +899,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       <NewComposer
         draft={draft}
         tools={tools}
-        held={answering(draft)}
+        held={heldAtCheck(draft)}
         autoFocus={draft.cancelled}
         locale={talk.locale}
         subjectRef={talk.subjectRef}
@@ -983,6 +984,8 @@ function ownParts(talk: Talk, followUp: string): Own {
               locale={talk.locale}
               headRef={talk.checkRef}
               goRef={talk.refFor('go')}
+              statusRef={talk.refFor('status')}
+              onCheckStatus={() => dispatch({ type: 'checkStatus' })}
               onGo={talk.onConfirm}
               onLater={talk.onLater}
               onChange={talk.onChangeIt}

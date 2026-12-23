@@ -107,6 +107,7 @@ import {
   toChip,
 } from './MessagesModel.ts';
 import { unconfirmedShown } from './Unconfirmed.ts';
+import { useUnsureSend } from './useUnsureSend.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
 import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
@@ -467,6 +468,8 @@ export function MessagesScreen({
 
     return () => clearTimeout(later);
   }, [step]);
+
+  useUnsureSend({ draft, open: m.open, forbidden: m.forbidden, refs, headRef });
 
   // A refused save (sc-3963) is said at once and takes focus, so the keys go down.
   const refused = m.refusedSave;
