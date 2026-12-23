@@ -27,18 +27,16 @@ export const LOOK_SECONDS = 2;
 export const FOUND_AT_SECONDS = 6;
 
 export const UNSURE_SEND_WORDS = {
-  status: 'We cannot yet confirm whether the message was sent.',
-  before: 'Check its status before you send it again.',
-  still: 'We still cannot confirm whether the message was sent.',
-  again: 'Check again in a moment.',
+  status: 'We could not confirm whether Soirely accepted your message.',
+  still: 'We still cannot confirm whether Soirely accepted your message.',
   check: 'Check status',
-  checking: 'Checking status…',
+  checking: 'Checking message status…',
 } as const;
 
 export const UNSURE_SEND_BOARDS: Record<UnsureSendState, readonly [string, string]> = {
   sendUnsure: [
     'the check, the answer to Send lost, still counting',
-    'Send waits, then We cannot yet confirm…; Check status finds Sending in 6…, with Cancel',
+    'Send waits, then We could not confirm…; Check status finds Sending in 6…, with Cancel',
   ],
   sendUnsureStill: [
     'the check, send unconfirmed, nothing found',
@@ -105,12 +103,6 @@ export function unsureLine(unsure: UnsureSend): string {
   if (unsure.lookIn != null) return UNSURE_SEND_WORDS.checking;
 
   return unsure.tries > 0 ? UNSURE_SEND_WORDS.still : UNSURE_SEND_WORDS.status;
-}
-
-export function unsureNext(unsure: UnsureSend): string | null {
-  if (unsure.lookIn != null) return null;
-
-  return unsure.tries > 0 ? UNSURE_SEND_WORDS.again : UNSURE_SEND_WORDS.before;
 }
 
 /** Soirely's answer to Send never came: the check stays as pressed, with the original attempt to look up. */

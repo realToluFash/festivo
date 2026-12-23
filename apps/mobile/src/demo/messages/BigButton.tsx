@@ -10,6 +10,7 @@ export function BigButton({
   onPress,
   why = null,
   dim = false,
+  busy = false,
   ref,
   testID,
 }: {
@@ -18,6 +19,7 @@ export function BigButton({
   why?: string | null | undefined;
   /** sc-134137: greyed while Soirely answers, with nothing more to say than the label. */
   dim?: boolean;
+  busy?: boolean;
   ref?: Ref<ViewInstance> | undefined;
   testID: string;
 }) {
@@ -31,7 +33,7 @@ export function BigButton({
       style={({ pressed }) => [styles.big, off && styles.bigOff, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={why != null ? `${label}, ${why}` : label}
-      accessibilityState={{ disabled: off }}
+      accessibilityState={{ disabled: off, busy }}
       testID={testID}
     >
       <Text

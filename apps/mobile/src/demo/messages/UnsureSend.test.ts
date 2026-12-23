@@ -89,7 +89,9 @@ describe('a New message whose answer to Send is lost (sc-203546)', () => {
 
     expect(unsure).toMatchObject({ tries: 1 });
     expect(unsure?.lookIn).toBeUndefined();
-    expect(unsure == null ? '' : unsureLine(unsure)).toBe(UNSURE_SEND_WORDS.still);
+    expect(unsure == null ? '' : unsureLine(unsure)).toBe(
+      'We still cannot confirm whether Soirely accepted your message.',
+    );
     expect(draftOf(checked(still)).step).toBe('sent');
   });
 
