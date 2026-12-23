@@ -100,6 +100,8 @@ import { RefusedSave } from './RefusedSave.tsx';
 import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 import { SW, pausedWaits, sayNobody, scheduledEnd } from './ScheduledSave.ts';
+import { cannotTextNote } from './CannotText.ts';
+import { CTW } from './CannotTextWords.ts';
 import { clockNote } from './Sms.ts';
 import { SMSW } from './SmsWords.ts';
 import { type Stopping, headOf, stoppedLine } from './StopWriting.ts';
@@ -965,7 +967,8 @@ function ownParts(talk: Talk, followUp: string): Own {
       ),
       writing: true,
     };
-  const note = clockNote(m.clock);
+  const closedNote = cannotTextNote(draft.cannotText, m.clock);
+  const note = closedNote ?? clockNote(m.clock);
   if (draft.step === 'check')
     return {
       head: talk.wide ? head : undefined,
@@ -994,7 +997,7 @@ function ownParts(talk: Talk, followUp: string): Own {
               }}
             />
             {note != null && (
-              <DemoOnly title={SMSW.demoTitle}>
+              <DemoOnly title={draft.cannotText?.closes == null ? SMSW.demoTitle : CTW.demoClosed}>
                 <Text size={13.5} weight="medium" style={styles.note}>
                   {note}
                 </Text>

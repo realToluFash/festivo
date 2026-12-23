@@ -55,6 +55,7 @@ import {
   outReach,
   outTitle,
   outsIn,
+  routesAfter,
   rowOf,
   toLine,
   toldWords,
@@ -218,6 +219,7 @@ export function MiniComposer({
       kind: 'compose',
       draft: {
         ...draftOf(to, 'write', false, thread),
+        ...routesAfter(outsIn(inbox, thread).at(-1)),
         body: text === '' ? [] : [{ kind: 'text', text }],
         seed: (inbox.draft?.seed ?? 0) + 1,
         openTo: toPick,

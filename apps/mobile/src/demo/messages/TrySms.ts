@@ -26,6 +26,7 @@ export interface SmsChance {
   told: boolean;
   mobile?: Mobile | undefined;
   lines: readonly ReachLine[];
+  notTexted?: boolean | undefined;
 }
 
 const NOT_OFFERED: readonly GroupKey[] = ['reached', 'inProgress', 'held'];
@@ -39,13 +40,13 @@ function onItsWay(line: ReachLine): boolean {
 }
 
 /** Who Try SMS instead is offered to (sc-3966, Decided 13 Nov): not reached and not told, nothing in progress, held or too late, a mobile that has not stopped texts, and no text for this message; whatever their email line reads. */
-export function offersTrySms({ group, told, mobile, lines }: SmsChance): boolean {
+export function offersTrySms({ group, told, mobile, lines, notTexted }: SmsChance): boolean {
   return (
     !told &&
     !NOT_OFFERED.includes(group) &&
     mobile != null &&
     mobile.stopped !== true &&
-    !lines.some(onItsWay)
+    !lines.some((line) => onItsWay(line) && !(notTexted === true && line.mark === 'notsent'))
   );
 }
 

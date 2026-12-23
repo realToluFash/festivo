@@ -11,12 +11,11 @@ import { TextAction } from '../../components/Summary.tsx';
 import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
 import { ChannelTick } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
-import { type Draft, dayWords, shownCheckOf } from './MessagesModel.ts';
-import { BALANCE, MOBILES } from './MessagesSample.ts';
+import { type Draft, dayWords, quietOf, shownCheckOf } from './MessagesModel.ts';
+import { BALANCE } from './MessagesSample.ts';
 import { type ResendTicks, type ResendView, resendSaysOf } from './Reach.ts';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
-import { quietLineOf } from './Sms.ts';
-import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
+import { ChannelReach, InsteadLine, SmsNames } from './WhatsAppParts.tsx';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { WaitBlock, WaysPastFor } from './WaitBlock.tsx';
 
@@ -144,7 +143,7 @@ export function CheckCard({
   const waiting = draft.at == null ? waitsCheckOf(draft, balance, locale) : null;
   const check = shownCheckOf(draft, waiting);
   const at = draft.at;
-  const quiet = quietLineOf(MOBILES[draft.to], draft.channels, clock);
+  const quiet = quietOf(draft, clock);
   const answering = draft.going === 'waiting';
   const notSent =
     draft.going === 'offline' ? W.sendOffline : draft.going === 'refused' ? W.sendRefused : null;
@@ -162,7 +161,8 @@ export function CheckCard({
       </Text>
       <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
         {at == null
-          ? (waiting?.told ?? toldLineOf(draft.channels, locale))
+          ? (waiting?.told ??
+            (check.nobody === true ? W.nobodyTold : toldLineOf(draft.channels, locale)))
           : say.instead(dayWords(at.date, locale), at.time)}
       </Text>
       {at == null && (
@@ -187,6 +187,7 @@ export function CheckCard({
         </View>
       )}
       {check.smsReach != null && <ChannelReach channel="sms" line={check.smsReach} />}
+      {check.smsNames != null && <SmsNames names={check.smsNames} />}
       {check.reach != null && <ChannelReach channel="wa" line={check.reach} />}
       {check.instead != null && <InsteadLine line={check.instead} />}
       {check.smsOff > 0 && (
@@ -213,7 +214,7 @@ export function CheckCard({
           )}
         </View>
       )}
-      {check.told.length === 0 ? null : waiting == null ? (
+      {check.told.length === 0 || check.nobody === true ? null : waiting == null ? (
         <Text size={13.5} weight="medium" style={[styles.small, styles.figures]}>
           {check.credits > 0
             ? say.credits(check.credits, check.after, check.whatsApp)

@@ -317,6 +317,13 @@ function Person({
             ))}
           </View>
         )}
+        {person.textRefused != null && (
+          <StopRefusalLine
+            refusal={{ lead: person.textRefused, tail: null, words: person.textRefused }}
+            press={1}
+            testID={`messages.textRefused.${person.key}`}
+          />
+        )}
         <StopRefusalLine
           refusal={refusalOf('reached')}
           press={refused}

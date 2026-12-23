@@ -129,6 +129,7 @@ import { REQUESTS_WORDS_BOARDS } from '../../src/demo/undoDock/RequestsWordsBoar
 import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { isToState } from '../../src/demo/messages/ToAudience.ts';
+import { CANNOT_TEXT_GROUP, isCannotTextState } from '../../src/demo/messages/CannotText.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
 import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
 import { COPY_CUT_BOARDS } from '../../src/demo/messages/CopyCut.ts';
@@ -2488,6 +2489,31 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-draft-4?state=makeLiveOfferNotAvailable',
       },
       {
+        title: 'Make live · two guests we can’t text',
+        what: 'The offer: who a text reaches, and both guests named with their country',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotText',
+      },
+      {
+        title: 'Make live · one guest we can’t text',
+        what: 'The offer still stands: the invitation goes by email',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotTextOne',
+      },
+      {
+        title: 'Make live · nobody can be reached, every country closed',
+        what: 'Add an email address for them in Guests; two named, and 1 more',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotTextNobody',
+      },
+      {
+        title: 'Make live · nobody can be reached, one with no mobile number',
+        what: 'An email address or a mobile number; every reason beside each name',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotTextMixed',
+      },
+      {
+        title: 'Make live · the last country closes after Send them',
+        what: 'The refusal takes the offer’s place, counted again',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotTextCloses',
+      },
+      {
         title: 'Make live · end has passed',
         what: 'Not made live: Close, or Change dates',
         href: '/demo/events/evt-shower-2?state=makeLiveEndPassed',
@@ -3505,6 +3531,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         !isStopState(state) &&
         !isReasonState(state) &&
         !isSmsState(state) &&
+        !isCannotTextState(state) &&
         !isBellState(state) &&
         !isToState(state) &&
         !isBeforeSentState(state) &&
@@ -3532,6 +3559,12 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'SMS (sc-3946)',
     boards: MESSAGES_BOARDS.filter(({ state }) => isSmsState(state)).map(
+      ({ title, what, href }) => ({ title, what, href: href as Href }),
+    ),
+  },
+  {
+    page: CANNOT_TEXT_GROUP,
+    boards: MESSAGES_BOARDS.filter(({ state }) => isCannotTextState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
     ),
   },

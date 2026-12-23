@@ -73,7 +73,8 @@ import { StreamItems } from './MessagesStream.tsx';
 import { FollowHead, LockedTo } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
-import { SmsClock, SmsReach, SmsWait } from './MessagesSms.tsx';
+import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
+import { namedIn } from './cannotText.ts';
 import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
@@ -123,6 +124,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
   const current = draft;
   const listFailed = draft.listFails != null;
+  const smsLine = draft.ticks.sms ? smsReachLine(smsSampleOf(draft.to, draft.closed)) : null;
 
   function loadList(): void {
     if (listChecking) return;
@@ -297,7 +299,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
               ))}
             </div>
           </div>
-          <SmsReach line={draft.ticks.sms ? smsReachLine(smsSampleOf(draft.to)) : null} />
+          {draft.closed != null && draft.step === 'write' ? (
+            <SmsReachNamed line={smsLine} names={namedIn(draft.to, draft.closed)} />
+          ) : (
+            <SmsReach line={smsLine} />
+          )}
           {draft.ticks.whatsApp && <WhatsAppReach line={whatsAppLine(draft.to)} />}
           <Instead line={insteadOf(draft.to, draft.ticks)} />
         </header>
@@ -802,6 +808,7 @@ export function CheckCard({
         }}
       />
       <SmsClock hour={draft.hour} />
+      <SmsShuts closed={draft.closed} closes={draft.closes} />
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
         {many('cannotUndo', check.count)}
       </p>
@@ -937,7 +944,11 @@ function CheckBody({
           ))}
         </ul>
       )}
-      <SmsReach line={check.sms} />
+      {draft.closed == null ? (
+        <SmsReach line={check.sms} />
+      ) : (
+        <SmsReachNamed line={check.sms} names={check.smsNames ?? []} />
+      )}
       {check.whatsApp != null && <WhatsAppReach line={check.whatsApp} />}
       <Instead line={check.instead} />
       {check.smsOff != null && <p className="mg-cant-head">{check.smsOff}</p>}

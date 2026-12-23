@@ -20,6 +20,7 @@ import {
   channelWord,
   filled,
   inviteCheck,
+  inviteShut,
   many,
   refusalOf,
 } from './messages.ts';
@@ -39,6 +40,7 @@ import {
   greetingOf,
   inviteChannelsOf,
   inviteReachOf,
+  inviteSmsReachOf,
   inviteSmsOf,
   noteRefusal,
   noteTooLong,
@@ -54,6 +56,8 @@ import { PreviewBar } from './MessagesPreviewBar.tsx';
 import { useFooterWords } from './useFooterWords.ts';
 import { useToRowTight } from './toRowRoom.ts';
 import { WholeWords } from './WholeWords.tsx';
+import { SmsReachNamed, SmsShuts } from './MessagesSms.tsx';
+import { withRoutes } from './cannotText.ts';
 import { counterOf, firstTextLine } from './messagesSms.ts';
 import './messagesSms.css';
 import { FILL_MS, PreviewAs, PreviewBones } from './MessagesPreview.tsx';
@@ -133,6 +137,7 @@ export function InviteCompose() {
   const groups = event.book.groups;
   const listFailed = invite.listFails != null;
   const first = listFailed ? null : firstOf(draft.to, groups);
+  const smsReach = inviteSmsReachOf(draft.to, draft.ticks, draft.closed, groups);
 
   function update(next: Partial<InviteDraft>): void {
     act({ kind: 'draft', draft: { invite: { ...invite, ...next } } });
@@ -192,7 +197,7 @@ export function InviteCompose() {
   function go(): void {
     if (!stop.confirm()) {
       act({ kind: 'go' });
-      focus('cancel');
+      focus(inviteShut(current, inbox.balance, groups) ? 'check' : 'cancel');
       return;
     }
     const { seeAll: _open, ...shut } = invite;
@@ -260,6 +265,9 @@ export function InviteCompose() {
           </div>
           {draft.step === 'write' && (
             <ReachLines {...inviteReachOf(draft.to, invite.wa, draft.ticks, groups)} />
+          )}
+          {draft.step === 'write' && draft.closed != null && (
+            <SmsReachNamed line={smsReach?.line ?? null} names={smsReach?.names ?? []} />
           )}
         </header>
       )}
@@ -570,7 +578,7 @@ function InviteCard({
   const { seeAll: _open, ...shut } = invite;
 
   function back(): void {
-    act({ kind: 'draft', draft: { step: 'write', invite: shut } });
+    act({ kind: 'draft', draft: { step: 'write', shut: undefined, invite: shut } });
     focus('send');
   }
 
@@ -598,7 +606,9 @@ function InviteCard({
         </p>
         {seeAllList || (
           <>
-            <p className="mg-check-line">{result.reason}</p>
+            <p className="mg-check-line" role={draft.shut === true ? 'alert' : undefined}>
+              {result.reason}
+            </p>
             <InviteTicks draft={draft} />
             {result.cantNames.length > 0 && (
               <CantLines
@@ -629,6 +639,7 @@ function InviteCard({
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
         {many('cannotUndo', result.count)}
       </p>
+      <SmsShuts closed={draft.closed} closes={draft.closes} />
       {seeAllList || (
         <>
           {result.already > 0 && (
@@ -690,6 +701,9 @@ function InviteCard({
               onSeeAll={() => seeAll('cant')}
             />
           )}
+          {draft.closed != null && (
+            <SmsReachNamed line={result.sms?.line ?? null} names={result.sms?.names ?? []} />
+          )}
           <ReachLines whatsApp={result.whatsApp} instead={result.instead} />
           {result.credits != null && <p className="mg-credits">{result.credits}</p>}
           {result.waits != null && <WaitBlock waits={result.waits} onGo={onGo} />}
@@ -738,7 +752,9 @@ function optionWords(guest: OneGuest, wa: Category | undefined): string {
 function InvitePreview({ draft, invite }: { draft: Draft; invite: InviteDraft }) {
   const { act, mesh, to } = useInbox();
   const later = useLater();
-  const people = previewPeople(draft.to, to.book.groups, invite.wa);
+  const people = previewPeople(draft.to, to.book.groups, invite.wa).map((one) =>
+    withRoutes(one, draft.closed),
+  );
   const [who, setWho] = useState(invite.previewAs ?? people[0]?.id ?? '');
   const [filling, setFilling] = useState(false);
   const person = people.find((one) => one.id === who) ?? people[0];
