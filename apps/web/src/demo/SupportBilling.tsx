@@ -296,6 +296,7 @@ function BillingPage({
             payments={payments}
             first={sample?.cases ?? []}
             evidence={evidence}
+            coverage={sample?.coverage ?? null}
             start={cancel}
             fallback={fallback(section)}
             onPayments={setPayments}

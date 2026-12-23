@@ -58,21 +58,78 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     ).toBeDefined();
   });
 
-  it('keeps one sent to Paddle open while its sending date is not known, then settles it', async () => {
+  it('settles one sent to Paddle once acknowledged, and opens it again on a date that conflicts', async () => {
     await open('cancelPaddle');
 
     expect(cancellations().getByText('Open')).toBeDefined();
+    fireEvent.click(cancellations().getByRole('button', { name: 'Record the acknowledgement…' }));
+    const said = await screen.findByRole('dialog', { name: 'Record the acknowledgement' });
+    fireEvent.click(within(said).getByRole('radio', { name: 'Paddle' }));
+    type(said, 'Date', '2026-12-10');
+    type(said, 'Time, in UTC', '09:30');
+    type(said, 'How it was sent', 'email');
+    type(said, 'Cancellation date it states', '2026-12-09');
+    fireEvent.click(within(said).getByRole('button', { name: 'Save' }));
+    expect(cancellations().getByText('Settled')).toBeDefined();
     expect(cancellations().getByText('Not known')).toBeDefined();
+
     fireEvent.click(cancellations().getByRole('button', { name: 'Record when it was sent…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Record when it was sent' });
-    type(dialog, 'Date sent', '2026-12-09');
-    type(dialog, 'Time sent', '14:30');
+    type(dialog, 'Date sent', '2026-12-08');
     type(dialog, 'Time zone', 'Europe/London');
     type(dialog, 'Where the evidence is kept', 'Paddle email, ticket 4322');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(cancellations().getByText('Settled')).toBeDefined();
-    expect(cancellations().getByText('23 Dec 2026')).toBeDefined();
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText('8 Dec 2026, time not known, London time')).toBeDefined();
+    expect(cancellations().getByText('22 Dec 2026')).toBeDefined();
+    expect(
+      cancellations().getByText(
+        'The acknowledgement states 9 Dec 2026, not the effective date, 8 Dec 2026.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('closes a late request with its decision, and opens it again on new evidence', async () => {
+    await open('cancelClose');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close without a refund' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Refused as late/u }));
+    type(dialog, 'Last day the buyer could cancel', '2026-11-25');
+    type(dialog, 'Reason', 'Sent 15 days after the last day');
+    type(dialog, 'Where the decision is kept', 'Support ticket 4311');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close case' }));
+
+    expect(cancellations().getByText('Closed without a refund')).toBeDefined();
+    expect(cancellations().getByText(/^Refused as late · last day 25 Nov 2026/u)).toBeDefined();
+    expect(cancellations().queryByText('Still open because')).toBeNull();
+
+    fireEvent.click(cancellations().getByRole('button', { name: 'Reopen on new evidence…' }));
+    const again = await screen.findByRole('dialog', { name: 'Reopen on new evidence' });
+    type(again, 'What the evidence shows', 'Paddle gave the buyer until 12 Dec');
+    type(again, 'Where it is kept', 'Paddle email, ticket 4331');
+    fireEvent.click(within(again).getByRole('button', { name: 'Reopen' }));
+
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText(/^Open again: Paddle gave the buyer/u)).toBeDefined();
+  });
+
+  it('refuses to close while a refund is still owed', async () => {
+    await open('cancelCloseRefused');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close without a refund' });
+    expect(within(dialog).getByText(/^Paddle has acted on this request/u)).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close case' }));
+    expect(screen.getByRole('dialog', { name: 'Close without a refund' })).toBeDefined();
+  });
+
+  it('shows what Paddle kept as still owed while Legal waits for its confirmation', async () => {
+    await open('cancelKept');
+
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText(/£14\.30 is still owed\. Take it back/u)).toBeDefined();
+    expect(cancellations().getByText(/^The refund is in full: Legal has not/u)).toBeDefined();
+    expect(cancellations().queryByRole('button', { name: /proof for a share/u })).toBeNull();
   });
 
   it('settles a pending refund only when Paddle confirms it', async () => {
@@ -167,6 +224,28 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
       card('Payments and invoices').getByText(/Notice received late, on 30 Nov 2026/u),
     ).toBeDefined();
     expect(cancellations().getByText('No cancellations recorded.')).toBeDefined();
+  });
+
+  it('corrects a notice entry, keeps it as superseded, and applies the longest limit', async () => {
+    await open('cancelNoticeCorrect');
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Correct notice evidence for invoice 2026-11-0533',
+    });
+    type(dialog, 'What it shows', 'notProven');
+    type(dialog, 'Who it is from, and where it is kept', 'Paddle email, ticket 4325');
+    type(dialog, 'Date of the evidence', '2026-12-11');
+    type(dialog, 'Why the entry is wrong', 'It was about another transaction');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    const payments = card('Payments and invoices');
+    expect(payments.getByText('Superseded')).toBeDefined();
+    expect(payments.getByText(/^Notice received on time · Paddle email/u)).toBeDefined();
+    expect(payments.getByText(/^Corrects “Notice received on time”/u)).toBeDefined();
+    expect(
+      payments.getByText('No verified notice, so the longest limit applies', { exact: false }),
+    ).toBeDefined();
+    expect(payments.getAllByRole('button', { name: /^Correct…/u })).toHaveLength(1);
   });
 
   it('offers Try again when the section does not load', async () => {

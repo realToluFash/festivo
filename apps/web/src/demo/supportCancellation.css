@@ -131,6 +131,16 @@
   gap: var(--spaceSm);
 }
 
+.sx-left > p {
+  margin: 0;
+}
+
+.sx-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .sx-notice {
   display: flex;
   flex-direction: column;

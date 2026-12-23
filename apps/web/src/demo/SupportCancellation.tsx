@@ -13,8 +13,11 @@ import {
   BLANK_NEW,
   CANCELLATION_WORDS as W,
   CHANNELS,
+  CLOSINGS,
   type Cancellation,
   type Channel,
+  type Closing,
+  type Coverage,
   DIDS,
   type Did,
   type Errors,
@@ -32,21 +35,34 @@ import {
   caseAudit,
   centsIn,
   checkAcknowledged,
+  checkClose,
+  checkCorrection,
   checkFollowUp,
   checkHandoff,
   checkKept,
   checkMatch,
   checkNew,
   checkNotice,
+  checkProof,
+  checkReopen,
   checkSentForm,
+  closeFormAt,
+  closedAs,
+  closureWords,
+  correctionsFor,
+  correctsWords,
+  dueBack,
   effectiveOn,
   endedAt,
+  evidenceName,
   evidenceWords,
   handoffWords,
+  isCovered,
+  isSuperseded,
   laterCharges,
-  mostKept,
   nameIn,
   needsDay,
+  needsLegal,
   newFormAt,
   noticeFormAt,
   outstanding,
@@ -54,8 +70,11 @@ import {
   purchaseWords,
   readsAs,
   refundDueOn,
+  reopenedBecause,
   sentFrom,
   sentWords,
+  shareAllowed,
+  startsAtNotice,
   utc,
   withMessage,
 } from './supportCancellation.ts';
@@ -78,6 +97,7 @@ export function CancellationsCard({
   payments,
   first,
   evidence,
+  coverage,
   start,
   fallback,
   onPayments,
@@ -88,6 +108,7 @@ export function CancellationsCard({
   payments: readonly Payment[];
   first: readonly Cancellation[];
   evidence: Readonly<Record<string, readonly Evidence[]>>;
+  coverage: Coverage;
   start: SupportCancellationState | null;
   fallback: ReactNode;
   onPayments: ChangePayments;
@@ -97,9 +118,14 @@ export function CancellationsCard({
   const notice = useRef<HTMLDivElement>(null);
   const [cases, setCases] = useState(first);
   const [told, setTold] = useState<Told | null>(null);
-  const opening = newFormAt(start);
+  const closing = closeFormAt(start);
+  const opening = newFormAt(start) ?? closing;
   const [asking, setAsking] = useState<{ what: Asking; id: string | null } | null>(() =>
-    opening == null ? null : { what: 'new', id: null },
+    opening == null
+      ? null
+      : closing == null
+        ? { what: 'new', id: null }
+        : { what: 'close', id: first[0]?.id ?? null },
   );
   const [unanswered, setUnanswered] = useState(start === 'cancelSaveFailed');
   const [sample, setSample] = useState<Form | null>(opening);
@@ -107,7 +133,7 @@ export function CancellationsCard({
 
   useEffect(() => {
     const here = card.current;
-    if (start == null || noticeFormAt(start) != null || start === 'cancelNoticeLater') return;
+    if (start == null || startsAtNotice(start)) return;
     if (here != null && 'scrollIntoView' in here) here.scrollIntoView({ block: 'start' });
   }, [start]);
 
@@ -151,13 +177,16 @@ export function CancellationsCard({
       id: `k${String(cases.length + 10)}`,
       invoiceId,
       ...message,
+      sentProof: null,
       received: utc(form['gotDate'] ?? '', form['gotTime'] ?? ''),
       handoff: origin === 'paddle' ? { kind: 'direct' } : { kind: 'waiting' },
       acknowledged: null,
       ended: null,
       kept: null,
+      proof: null,
       repeats: [],
       followUps: [],
+      closures: [],
     };
     setCases((now) => [added, ...now]);
     done({
@@ -215,6 +244,7 @@ export function CancellationsCard({
                   purchases={purchases}
                   payments={payments}
                   evidence={evidence[one.invoiceId] ?? []}
+                  coverage={coverage}
                   onAsk={(what) => setAsking({ what, id: one.id })}
                   onEnd={() => end(one)}
                 />
@@ -249,6 +279,11 @@ export function CancellationsCard({
           one={onCase}
           purchases={purchases}
           payments={payments}
+          evidence={evidence[onCase.invoiceId] ?? []}
+          first={asking.what === 'close' ? (sample ?? {}) : {}}
+          shown={
+            (start === 'cancelCloseInvalid' || start === 'cancelCloseRefused') && sample != null
+          }
           onDismiss={dismiss}
           onSave={(next, what) =>
             change(onCase.id, next, {
@@ -323,6 +358,7 @@ function Case({
   purchases,
   payments,
   evidence,
+  coverage,
   onAsk,
   onEnd,
 }: {
@@ -331,13 +367,17 @@ function Case({
   purchases: readonly Purchase[];
   payments: readonly Payment[];
   evidence: readonly Evidence[];
+  coverage: Coverage;
   onAsk: (what: Asking) => void;
   onEnd: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const left = outstanding(one, payments, purchases);
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
+  const closed = closedAs(one, purchase, evidence);
+  const reopened = purchase == null ? null : reopenedBecause(one, purchase, evidence);
+  const past = closed == null ? one.closures : one.closures.slice(1);
+  const left = closed == null ? outstanding(one, payments, purchases, coverage) : [];
   const bought = payments.find((each) => each.invoice.id === one.invoiceId);
   const effective = effectiveOn(one);
   const due = refundDueOn(one);
@@ -347,12 +387,22 @@ function Case({
   const matching = [bought, ...later].some((each) => each != null && canRefund(each));
   const open = left.length > 0;
 
-  const moneyLook = (payment: Payment, key: string): Look =>
-    !has(key)
-      ? 'done'
-      : payment.open?.look === 'declined' || payment.open?.look === 'unmade'
-        ? 'attention'
-        : 'waiting';
+  const share =
+    purchase == null || bought == null ? null : shareAllowed(one, purchase, bought, coverage);
+  const owed =
+    purchase == null || bought == null
+      ? 0
+      : dueBack(one, purchase, bought, coverage) - bought.refunded;
+
+  const pending: Look = closed == null ? 'waiting' : 'none';
+  const moneyLook = (payment: Payment, key: string): Look => {
+    if (closed != null) return 'none';
+    if (!has(key)) return 'done';
+
+    return payment.open?.look === 'requested' || payment.open?.look === 'awaiting'
+      ? 'waiting'
+      : 'attention';
+  };
   const adjustments = (payment: Payment) =>
     payment.adjustments == null ? undefined : `${W.adjustment}: ${payment.adjustments.join(', ')}`;
 
@@ -363,12 +413,24 @@ function Case({
           <h3 id={id} className="sx-name">
             {purchase == null ? '' : `${planWords(purchase)} · invoice ${purchase.number}`}
           </h3>
-          <span className={open ? 'sx-look is-waiting' : 'sx-look is-done'}>
-            <Glyph name={open ? 'hourglass' : 'tick'} size={15} weight={2.6} />
-            {open ? W.open : W.settled}
-          </span>
+          {closed == null ? (
+            <span className={open ? 'sx-look is-waiting' : 'sx-look is-done'}>
+              <Glyph name={open ? 'hourglass' : 'tick'} size={15} weight={2.6} />
+              {open ? W.open : W.settled}
+            </span>
+          ) : (
+            <span className="sx-look is-none">
+              <Glyph name="minus" size={15} weight={2.6} />
+              {W.closed}
+            </span>
+          )}
         </div>
-        {open ? (
+        {closed != null ? (
+          <div className="sx-left">
+            <p className="ct-strong">{W.closedLine(nameIn(CLOSINGS, closed.what))}</p>
+            <p className="sx-reads">{closureWords(closed)}</p>
+          </div>
+        ) : open ? (
           <div className="sx-left">
             <p className="ct-strong">{W.stillOpen}</p>
             <ul>
@@ -378,16 +440,23 @@ function Case({
             </ul>
           </div>
         ) : (
-          <p className="sb-none">{W.settledLine}</p>
+          <p className="sb-none">{one.sent == null ? W.settledUnknown : W.settledLine}</p>
         )}
         <dl className="ct-facts">
           <Fact name={W.origin}>{ORIGIN_NAMES[one.origin]}</Fact>
-          <Fact name={W.firstSent}>{sentWords(one.sent)}</Fact>
+          <Fact name={W.firstSent}>
+            {sentWords(one.sent)}
+            {one.sentProof != null && (
+              <span className="sx-help">{`${W.sentShown}: ${one.sentProof}`}</span>
+            )}
+          </Fact>
           <Fact name={W.effective}>
             {effective == null ? W.effectiveUnknown : <strong>{day(effective)}</strong>}
           </Fact>
           <Fact name={W.due}>
-            {due == null ? (
+            {closed != null ? (
+              W.dueClosed
+            ) : due == null ? (
               W.effectiveUnknown
             ) : (
               <>
@@ -418,9 +487,11 @@ function Case({
             name={W.handoff}
             look={
               one.handoff.kind === 'failed'
-                ? 'attention'
+                ? closed == null
+                  ? 'attention'
+                  : 'none'
                 : one.handoff.kind === 'waiting'
-                  ? 'waiting'
+                  ? pending
                   : one.handoff.kind === 'direct'
                     ? 'none'
                     : 'done'
@@ -431,7 +502,7 @@ function Case({
           </Step>
           <Step
             name={W.acknowledged}
-            look={one.acknowledged == null ? 'waiting' : has('acknowledged') ? 'attention' : 'done'}
+            look={one.acknowledged == null ? pending : has('acknowledged') ? 'attention' : 'done'}
             words={
               one.acknowledged == null ? W.acknowledgedNot : acknowledgedWords(one.acknowledged)
             }
@@ -443,7 +514,7 @@ function Case({
           </Step>
           <Step
             name={W.ended}
-            look={one.ended == null ? 'waiting' : 'done'}
+            look={one.ended == null ? pending : 'done'}
             words={one.ended == null ? W.endedNot : atLine(one.ended)}
           />
           {bought != null && (
@@ -452,7 +523,7 @@ function Case({
               look={moneyLook(bought, 'refund')}
               words={
                 has('refund')
-                  ? `${statusWords(bought, t)} · ${cash(bought.taken - (one.kept?.cents ?? 0), bought.currency)} owed`
+                  ? `${statusWords(bought, t)} · ${cash(owed, bought.currency)} still owed`
                   : bought.refunded >= bought.taken
                     ? `${statusWords(bought, t)} · ${cash(bought.refunded, bought.currency)}`
                     : statusWords(bought, t)
@@ -469,29 +540,54 @@ function Case({
           {bought != null && (
             <Step
               name={W.keptBack}
-              look={one.kept == null ? 'none' : 'done'}
+              look={
+                one.kept == null || closed != null
+                  ? 'none'
+                  : one.kept.cents > (share?.cents ?? 0) && has('refund')
+                    ? 'attention'
+                    : 'done'
+              }
               words={
                 one.kept == null
                   ? W.keptNone
                   : `${cash(one.kept.cents, bought.currency)} · ${one.kept.evidence}`
               }
+              help={
+                closed != null || (one.kept == null && !has('refund'))
+                  ? undefined
+                  : [
+                      share?.words,
+                      one.proof == null
+                        ? null
+                        : `${W.proofOn}: ${one.proof.information}; ${one.proof.request}.`,
+                    ]
+                      .filter((words) => words != null)
+                      .join(' ')
+              }
             >
-              {has('refund') && effective != null && canRefund(bought) && (
+              {has('refund') && canRefund(bought) && (
                 <Act words={W.keptAct} onClick={() => onAsk('kept')} />
               )}
+              {has('refund') &&
+                one.proof == null &&
+                purchase != null &&
+                !purchase.planChanged &&
+                isCovered(purchase, coverage) && (
+                  <Act words={W.proofAct} onClick={() => onAsk('proof')} />
+                )}
             </Step>
           )}
           {later.length === 0 ? (
             <Step
-              name={W.later}
+              name={effective == null ? W.laterUnknown : W.later}
               look="none"
-              words={effective == null ? W.effectiveUnknown : W.laterNone}
+              words={W.laterNone}
             />
           ) : (
             later.map((charge) => (
               <Step
                 key={charge.invoice.id}
-                name={W.later}
+                name={effective == null ? W.laterUnknown : W.later}
                 look={moneyLook(charge, `later-${charge.invoice.id}`)}
                 words={`${day(charge.invoice.issued)} · ${cash(charge.taken, charge.currency)} · invoice ${charge.invoice.number} · ${statusWords(charge, t)}`}
                 help={adjustments(charge)}
@@ -529,10 +625,31 @@ function Case({
             </ul>
           </>
         )}
+        {past.length > 0 && (
+          <>
+            <h4 className="sb-sub">{W.closures}</h4>
+            <ul className="sx-list">
+              {past.map((each, index) => (
+                <li key={`${each.at}-${each.reason}`}>
+                  {closureWords(each)}
+                  {index === 0 && closed == null && reopened != null && (
+                    <span className="sx-help">{`Open again: ${reopened}`}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         {open && (
           <div className="sx-foot">
             <Act words={W.followAct} onClick={() => onAsk('follow')} />
             {matching && <Act words={W.matchAct} onClick={() => onAsk('match')} />}
+            <Act words={W.closeAct} onClick={() => onAsk('close')} />
+          </div>
+        )}
+        {closed != null && (
+          <div className="sx-foot">
+            <Act words={W.reopenAct} onClick={() => onAsk('reopen')} />
           </div>
         )}
         {one.ended == null && (one.handoff.kind === 'passed' || one.handoff.kind === 'direct') && (
@@ -723,12 +840,18 @@ function Picked({
   );
 }
 
-function SentFields({ answers }: { answers: Answers }) {
+function SentFields({ answers, dayAlone }: { answers: Answers; dayAlone: boolean }) {
   return (
     <>
       <div className="sx-pair">
         <Typed answers={answers} name="date" type="date" label={W.sentDate} help={W.sentHelp} />
-        <Typed answers={answers} name="time" type="time" label={W.sentTime} />
+        <Typed
+          answers={answers}
+          name="time"
+          type="time"
+          label={W.sentTime}
+          {...(dayAlone ? { help: W.sentTimeHelp } : {})}
+        />
       </div>
       <Listed answers={answers} name="zone" label={W.zone} choices={ZONES} />
     </>
@@ -802,7 +925,9 @@ function NewDialog({
           ]}
         />
       )}
-      {!(paddle && answers.form['known'] === 'no') && <SentFields answers={answers} />}
+      {!(paddle && answers.form['known'] === 'no') && (
+        <SentFields answers={answers} dayAlone={paddle} />
+      )}
       <div className="sx-pair">
         <Typed
           answers={answers}
@@ -822,15 +947,56 @@ const TITLES: Readonly<Record<Exclude<Asking, 'new'>, string>> = {
   handoff: W.handoffTitle,
   acknowledged: W.acknowledgedTitle,
   kept: W.keptTitle,
+  proof: W.proofTitle,
   match: W.matchTitle,
   follow: W.followTitle,
+  close: W.closeTitle,
+  reopen: W.reopenTitle,
 };
+
+function checkFor(
+  what: Asking,
+  one: Cancellation,
+  purchase: Purchase | undefined,
+  bought: Payment | undefined,
+  payments: readonly Payment[],
+  evidence: readonly Evidence[],
+): (form: Form) => Errors {
+  const most = bought == null ? 0 : bought.taken - bought.refunded;
+  switch (what) {
+    case 'new':
+      return checkNew;
+    case 'sent':
+      return checkSentForm;
+    case 'handoff':
+      return checkHandoff;
+    case 'acknowledged':
+      return checkAcknowledged;
+    case 'kept':
+      return checkKept(most, bought == null ? '' : cash(most, bought.currency));
+    case 'proof':
+      return checkProof;
+    case 'match':
+      return checkMatch(payments);
+    case 'follow':
+      return checkFollowUp;
+    case 'close':
+      return purchase == null || bought == null
+        ? () => ({})
+        : checkClose(one, purchase, bought, evidence);
+    case 'reopen':
+      return checkReopen;
+  }
+}
 
 function CaseDialog({
   what,
   one,
   purchases,
   payments,
+  evidence,
+  first,
+  shown,
   onDismiss,
   onSave,
   onPayments,
@@ -839,35 +1005,24 @@ function CaseDialog({
   one: Cancellation;
   purchases: readonly Purchase[];
   payments: readonly Payment[];
+  evidence: readonly Evidence[];
+  first: Form;
+  shown: boolean;
   onDismiss: () => void;
   onSave: (next: (now: Cancellation) => Cancellation, what: string) => void;
   onPayments: ChangePayments;
 }) {
   const bought = payments.find((each) => each.invoice.id === one.invoiceId);
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
-  const effective = effectiveOn(one);
-  const most =
-    bought == null || purchase == null || effective == null
-      ? 0
-      : mostKept(bought.taken, purchase, effective);
-  const mostWords = bought == null ? '' : cash(most, bought.currency);
   const refundable = [bought, ...laterCharges(one, payments, purchases)].filter(
     (each): each is Payment => each != null && canRefund(each),
   );
-  const check =
-    what === 'sent'
-      ? checkSentForm
-      : what === 'handoff'
-        ? checkHandoff
-        : what === 'acknowledged'
-          ? checkAcknowledged
-          : what === 'kept'
-            ? checkKept(most, mostWords)
-            : what === 'match'
-              ? checkMatch(payments)
-              : checkFollowUp;
   const only = refundable.length === 1 ? (refundable[0]?.invoice.id ?? '') : '';
-  const answers = useAnswers(what === 'match' ? { payment: only } : {}, check, false);
+  const answers = useAnswers(
+    what === 'match' ? { payment: only } : first,
+    checkFor(what, one, purchase, bought, payments, evidence),
+    shown,
+  );
   if (what === 'new') return null;
 
   const save = (form: Form) => {
@@ -875,7 +1030,10 @@ function CaseDialog({
     const at = utc(of('date'), of('time'));
     switch (what) {
       case 'sent':
-        onSave((now) => ({ ...now, sent: sentFrom(form) }), 'Recorded when it was sent.');
+        onSave(
+          (now) => ({ ...now, sent: sentFrom(form), sentProof: of('proof') }),
+          'Recorded when it was sent.',
+        );
         return;
       case 'handoff':
         onSave(
@@ -905,6 +1063,54 @@ function CaseDialog({
         onSave(
           (now) => ({ ...now, kept: { cents: centsIn(of('amount')), evidence: of('evidence') } }),
           'Recorded an amount kept.',
+        );
+        return;
+      case 'proof':
+        onSave(
+          (now) => ({
+            ...now,
+            proof: { information: of('information'), request: of('request') },
+          }),
+          'Recorded the proof for a share.',
+        );
+        return;
+      case 'close': {
+        const late = of('what') === 'late';
+        onSave(
+          (now) => ({
+            ...now,
+            closures: [
+              {
+                what: of('what') as Closing,
+                lastDay: late ? of('lastDay') : null,
+                legal: late && of('legal') !== '' ? of('legal') : null,
+                reason: of('reason'),
+                keptAt: of('keptAt'),
+                at: NOW,
+                agent: AGENT,
+                reopened: null,
+              },
+              ...now.closures,
+            ],
+          }),
+          `Closed without a refund, ${late ? 'refused as late' : 'recorded by mistake'}.`,
+        );
+        return;
+      }
+      case 'reopen':
+        onSave(
+          (now) => ({
+            ...now,
+            closures: now.closures.map((each, index) =>
+              index === 0
+                ? {
+                    ...each,
+                    reopened: { why: of('why'), keptAt: of('keptAt'), at: NOW, agent: AGENT },
+                  }
+                : each,
+            ),
+          }),
+          'Reopened on new evidence.',
         );
         return;
       case 'match':
@@ -939,13 +1145,13 @@ function CaseDialog({
   return (
     <Dialog
       title={TITLES[what]}
-      verb={W.save}
+      verb={what === 'close' ? W.closeGo : what === 'reopen' ? W.reopenGo : W.save}
       onDismiss={onDismiss}
       onConfirm={answers.submit(save)}
     >
       {what === 'sent' && (
         <>
-          <SentFields answers={answers} />
+          <SentFields answers={answers} dayAlone />
           <Written answers={answers} name="proof" label={W.proof} help={W.proofHelp} />
         </>
       )}
@@ -985,13 +1191,57 @@ function CaseDialog({
       )}
       {what === 'kept' && (
         <>
-          <Written
+          <Written answers={answers} name="amount" label={W.keptAmount} help={W.keptAmountHelp} />
+          <Written answers={answers} name="evidence" label={W.keptEvidence} help={W.keptHelp} />
+        </>
+      )}
+      {what === 'proof' && (
+        <>
+          <p className="desk-help">{W.proofLine}</p>
+          <Written answers={answers} name="information" label={W.proofInformation} />
+          <Written answers={answers} name="request" label={W.proofRequest} help={W.keptHelp} />
+        </>
+      )}
+      {what === 'close' && (
+        <>
+          <p className="desk-help">{W.closeLine}</p>
+          <Picked
             answers={answers}
-            name="amount"
-            label={W.keptAmount}
-            help={W.keptAmountHelp(day(purchase?.from ?? ''), day(effective ?? ''), mostWords)}
+            name="what"
+            legend={W.closeWhat}
+            choices={CLOSINGS.map(([id, name]) => ({
+              id,
+              name,
+              line: id === 'late' ? W.closeLateLine : W.closeMistakeLine,
+            }))}
           />
-          <Written answers={answers} name="evidence" label={W.proof} help={W.keptHelp} />
+          {answers.form['what'] === 'late' && (
+            <>
+              <Typed
+                answers={answers}
+                name="lastDay"
+                type="date"
+                label={W.closeLastDay}
+                help={W.closeLastDayHelp}
+              />
+              {purchase != null && needsLegal(purchase, evidence) && (
+                <Written
+                  answers={answers}
+                  name="legal"
+                  label={W.closeLegal}
+                  help={W.closeLegalHelp}
+                />
+              )}
+            </>
+          )}
+          <Written answers={answers} name="reason" label={W.closeReason} />
+          <Written answers={answers} name="keptAt" label={W.closeKept} help={W.keptHelp} />
+        </>
+      )}
+      {what === 'reopen' && (
+        <>
+          <Written answers={answers} name="why" label={W.reopenWhy} />
+          <Written answers={answers} name="keptAt" label={W.followKept} help={W.keptHelp} />
         </>
       )}
       {what === 'match' && (
@@ -1051,19 +1301,23 @@ export function NoticeEvidence({
 }) {
   const [first, setFirst] = useState(() => noticeFormAt(start));
   const [asking, setAsking] = useState(first != null);
-  const [saved, setSaved] = useState(false);
+  const [correcting, setCorrecting] = useState<Evidence | null>(() =>
+    start === 'cancelNoticeCorrect' ? (entries[0] ?? null) : null,
+  );
+  const [saved, setSaved] = useState('');
   const opener = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const here = box.current;
-    if (noticeFormAt(start) == null && start !== 'cancelNoticeLater') return;
+    if (!startsAtNotice(start)) return;
     if (here != null && 'scrollIntoView' in here) here.scrollIntoView({ block: 'center' });
   }, [start]);
 
   const dismiss = () => {
     setAsking(false);
     setFirst(null);
+    setCorrecting(null);
   };
 
   return (
@@ -1075,7 +1329,15 @@ export function NoticeEvidence({
       {entries.length > 0 && (
         <ul className="sx-list">
           {entries.map((one) => (
-            <li key={one.id}>{evidenceWords(one)}</li>
+            <NoticeEntry
+              key={one.id}
+              one={one}
+              entries={entries}
+              onCorrect={() => {
+                setCorrecting(one);
+                setAsking(true);
+              }}
+            />
           ))}
         </ul>
       )}
@@ -1088,12 +1350,13 @@ export function NoticeEvidence({
       >
         {W.noticeAct}
       </button>
-      <p role="status" className={saved ? 'sx-help' : 'visually-hidden'}>
-        {saved ? W.noticeSaved(purchase.number) : ''}
+      <p role="status" className={saved === '' ? 'visually-hidden' : 'sx-help'}>
+        {saved}
       </p>
       {asking && (
         <NoticeDialog
           number={purchase.number}
+          correcting={correcting}
           first={first ?? {}}
           shown={start === 'cancelNoticeInvalid' && first != null}
           onDismiss={dismiss}
@@ -1107,9 +1370,14 @@ export function NoticeEvidence({
               dated: form['dated'] ?? '',
               at: NOW,
               agent: AGENT,
+              ...(correcting == null
+                ? {}
+                : { corrects: { id: correcting.id, why: (form['wrong'] ?? '').trim() } }),
             });
             dismiss();
-            setSaved(true);
+            setSaved(
+              correcting == null ? W.noticeSaved(purchase.number) : W.corrected(purchase.number),
+            );
             focusWhenFree(() => opener.current);
           }}
         />
@@ -1118,30 +1386,82 @@ export function NoticeEvidence({
   );
 }
 
+function NoticeEntry({
+  one,
+  entries,
+  onCorrect,
+}: {
+  one: Evidence;
+  entries: readonly Evidence[];
+  onCorrect: () => void;
+}) {
+  const superseded = isSuperseded(one, entries);
+  const corrects = correctsWords(one, entries);
+
+  return (
+    <li className="sx-entry">
+      {superseded && (
+        <span className="sx-look is-none">
+          <Glyph name="minus" size={15} weight={2.6} />
+          {W.superseded}
+        </span>
+      )}
+      <span className={superseded ? 'sx-help' : undefined}>{evidenceWords(one)}</span>
+      {corrects != null && <span className="sx-help">{corrects}</span>}
+      {!superseded && (
+        <button
+          type="button"
+          className="desk-text is-wraps"
+          aria-label={W.correctName(`${evidenceName(one)}, entered ${atLine(one.at)}`)}
+          onClick={onCorrect}
+        >
+          {W.correctAct}
+        </button>
+      )}
+    </li>
+  );
+}
+
 function NoticeDialog({
   number,
+  correcting,
   first,
   shown,
   onDismiss,
   onSave,
 }: {
   number: string;
+  correcting: Evidence | null;
   first: Form;
   shown: boolean;
   onDismiss: () => void;
   onSave: (form: Form) => void;
 }) {
-  const answers = useAnswers(first, checkNotice, shown);
+  const answers = useAnswers(first, correcting == null ? checkNotice : checkCorrection, shown);
   const kind = answers.form['kind'] ?? '';
 
   return (
     <Dialog
-      title={W.noticeTitle(number)}
+      title={correcting == null ? W.noticeTitle(number) : W.correctTitle(number)}
       verb={W.save}
       onDismiss={onDismiss}
       onConfirm={answers.submit(onSave)}
     >
-      <Listed answers={answers} name="kind" label={W.noticeKind} choices={NOTICES} />
+      {correcting != null && (
+        <div className="sx-left">
+          <p className="ct-strong">{W.correcting}</p>
+          <p className="sx-reads">{evidenceWords(correcting)}</p>
+          <p className="sx-help">
+            {correcting.kind === 'laterGiven' ? W.correctingDay : W.correctingLine}
+          </p>
+        </div>
+      )}
+      <Listed
+        answers={answers}
+        name="kind"
+        label={W.noticeKind}
+        choices={correcting == null ? NOTICES : correctionsFor(correcting)}
+      />
       {needsDay(kind) && (
         <Typed
           answers={answers}
@@ -1153,6 +1473,7 @@ function NoticeDialog({
       )}
       <Written answers={answers} name="source" label={W.noticeSource} help={W.keptHelp} />
       <Typed answers={answers} name="dated" type="date" label={W.noticeDated} />
+      {correcting != null && <Written answers={answers} name="wrong" label={W.wrong} />}
     </Dialog>
   );
 }

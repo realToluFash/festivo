@@ -1007,8 +1007,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={SUPPORT_REFUND_PAGES} />
           <h3>
             Immediate cancellations on Billing in the support console: one case for each, sent to
-            Soirely or to Paddle, open until both the plan and the money are settled (sc-202823) ·
-            desktop, and the desk reflowed at 320
+            Soirely or to Paddle, open until it is acknowledged, ended and refunded, or closed
+            without a refund (sc-202823) · desktop, and the desk reflowed at 320
           </h3>
           <BoardPages pages={SUPPORT_CANCELLATION_PAGES} />
           <h3>
