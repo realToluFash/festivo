@@ -23,6 +23,14 @@ import {
   ToHead,
 } from './Composers.tsx';
 import { HeldSentLine } from './HeldPage.tsx';
+import {
+  HELD_QUEUE_WORDS,
+  type HeldReport,
+  heldStepsOf,
+  shortcutShown,
+  stillHeldOf,
+  toldByOf,
+} from './HeldSent.ts';
 import { GroupTile } from './MessagesList.tsx';
 import {
   type Action,
@@ -200,6 +208,8 @@ export interface Talk {
   insetRef: Ref<TextHandle>;
   onActions: () => void;
   onLetAgain: (key: GuestKey) => void;
+  /** sc-203693: Waiting for credits, from the sent message that holds some of it. */
+  onHeldQueue: () => void;
 }
 
 export interface Parts {
@@ -821,7 +831,13 @@ function SentMessage({
           seen={result.seen}
           onWho={talk.onWhoSent}
           {...(view == null ? {} : { line: view.line, bar: view.parts })}
+          {...(draft.heldReport == null
+            ? {}
+            : { line: null, bar: reachViewOf(talk.m, 'draft').parts })}
         />
+      )}
+      {last && draft.step === 'sent' && draft.heldReport != null && (
+        <StillHeld talk={talk} report={draft.heldReport} />
       )}
       {last && draft.step === 'sent' && talk.m.heldAfterSend != null && (
         <HeldSentLine held={talk.m.heldAfterSend} />
@@ -846,6 +862,49 @@ function SentMessage({
       )}
       {last && talk.m.resending && <Resend talk={talk} of="draft" />}
     </>
+  );
+}
+
+/** What of this message still waits for credits and the way to the event's queue, both gone with its last hold (sc-203693). */
+function StillHeld({ talk, report }: { talk: Talk; report: HeldReport }) {
+  return (
+    <>
+      <HeldSentLine
+        held={stillHeldOf(report)}
+        wide={talk.wide}
+        shortcutRef={talk.refFor('heldQueue')}
+        shortcut={
+          shortcutShown(report)
+            ? {
+                label: HELD_QUEUE_WORDS[report.language].title,
+                onPress: talk.onHeldQueue,
+              }
+            : null
+        }
+      />
+      {!talk.m.resending && <HeldSteps talk={talk} report={report} />}
+    </>
+  );
+}
+
+/** The same steps under the message and in Who it reached, so either can change while it is open (sc-203693). */
+export function HeldSteps({ talk, report }: { talk: Talk; report: HeldReport }) {
+  const steps = heldStepsOf(report);
+  if (steps.length === 0) return null;
+
+  return (
+    <DemoOnly title="Demo only">
+      {steps.map(({ step, label }) => (
+        <TextAction
+          key={step}
+          label={label}
+          plain
+          wraps
+          onPress={() => talk.dispatch({ type: 'heldStep', step })}
+          testID={`messages.held.demo.${step}`}
+        />
+      ))}
+    </DemoOnly>
   );
 }
 
@@ -1016,9 +1075,12 @@ function ownParts(talk: Talk, followUp: string): Own {
     };
 
   return {
-    line: Object.values(draft.channels).some(Boolean)
-      ? `${toWord} · ${say.onPageTold(toldBy(draft.channels, talk.locale))}`
-      : `${toWord} · ${say.onPage}`,
+    line:
+      draft.heldReport != null
+        ? `${toWord} · ${many(talk.locale, toldByOf(draft.heldReport))}`
+        : Object.values(draft.channels).some(Boolean)
+          ? `${toWord} · ${say.onPageTold(toldBy(draft.channels, talk.locale))}`
+          : `${toWord} · ${say.onPage}`,
     stream: (
       <>
         {earlier}

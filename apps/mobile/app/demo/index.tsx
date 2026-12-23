@@ -135,6 +135,7 @@ import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
 import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
 import { COPY_CUT_BOARDS } from '../../src/demo/messages/CopyCut.ts';
 import { isBeforeSentState } from '../../src/demo/messages/BeforeSent.ts';
+import { isHeldSentState } from '../../src/demo/messages/HeldSent.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
 import { isSoirelyStopState } from '../../src/demo/messages/SoirelyStop.ts';
@@ -3576,8 +3577,15 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         !isBellState(state) &&
         !isToState(state) &&
         !isBeforeSentState(state) &&
+        !isHeldSentState(state) &&
         !isSoirelyStopState(state),
     ).map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'A sent message whose notices wait for credits, and its way to the queue (sc-203693) · phone, tablet portrait and landscape',
+    boards: MESSAGES_BOARDS.filter(({ state }) => isHeldSentState(state)).map(
+      ({ title, what, href }) => ({ title, what, href: href as Href }),
+    ),
   },
   {
     page: 'To, as the web’s Who gets it (sc-31556) · phone, tablet portrait and landscape',

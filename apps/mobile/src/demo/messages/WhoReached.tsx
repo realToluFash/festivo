@@ -361,6 +361,7 @@ function GroupHead({ word, count }: { word: string; count: number }) {
 export function WhoReached({
   view,
   head,
+  demo = null,
   headRef,
   refFor,
   actions,
@@ -374,6 +375,7 @@ export function WhoReached({
 }: {
   view: ReachView;
   head: ReactNode;
+  demo?: ReactNode;
   headRef: Ref<TextHandle>;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   actions: RowActions;
@@ -429,6 +431,7 @@ export function WhoReached({
             </>
           )}
         </View>
+        {demo}
         {!view.gone && (
           <View>
             <View style={styles.headRow}>
