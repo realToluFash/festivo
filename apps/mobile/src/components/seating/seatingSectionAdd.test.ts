@@ -17,7 +17,7 @@ const landscapeAndroidFocus =
 describe('Add a section (sc-180559)', () => {
   it('sends Return through the same submission as Add section, only while adding', () => {
     expect(form).toContain('onSubmitEditing={editing == null ? addSection : undefined}');
-    expect(form).toContain('onPress={addSection}');
+    expect(form).toContain('onAdd={addSection}');
   });
 
   it('adds once while an add is under way', () => {

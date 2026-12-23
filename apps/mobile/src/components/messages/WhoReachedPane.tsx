@@ -12,9 +12,13 @@ import {
   againChannelsOf,
   fixedGuestOf,
   notSentKey,
+  smsDestinationLine,
+  smsDestinationOutcomeId,
+  smsDestinationOutcomes,
+  smsDestinationRefusal,
   suppressedOf,
 } from '@soirely/domain';
-import { type ReactNode, type RefObject, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ViewInstance } from 'react-native';
 
@@ -39,6 +43,7 @@ import {
   useMessagesStop,
   useStopRefusal,
 } from '../MessagesStop.tsx';
+import { useReadOut } from '../ReadOut.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { type Anchor, anchorUnder } from '../Summary.tsx';
 import type { TextHandle } from '../Text.tsx';
@@ -127,6 +132,41 @@ export function WhoReachedPane({
   const [filtering, setFiltering] = useState(false);
   const [filterAt, setFilterAt] = useState<Anchor | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [destinationAnnouncement, setDestinationAnnouncement] = useState<string | null>(null);
+  const announcedDestinations = useRef(new Set<string>());
+  useReadOut(destinationAnnouncement);
+  useEffect(() => {
+    const outcomes = smsDestinationOutcomes(message.deliveries);
+    const changed = outcomes.filter(
+      (delivery) => !announcedDestinations.current.has(smsDestinationOutcomeId(delivery)),
+    );
+    announcedDestinations.current = new Set(outcomes.map(smsDestinationOutcomeId));
+    if (changed.length > 0) {
+      setDestinationAnnouncement(
+        changed
+          .map((delivery) => {
+            const { key, ...values } = smsDestinationLine(
+              delivery.country,
+              delivery.code,
+              currentLocale(),
+            );
+            return [
+              delivery.name,
+              t('eventMessages.sms'),
+              t(
+                delivery.state === 'bounced'
+                  ? 'eventMessages.receipt.failed'
+                  : 'eventMessages.stateNotSent',
+              ),
+              t(`eventMessages.${key}`, values),
+            ]
+              .filter(Boolean)
+              .join(' · ');
+          })
+          .join('. '),
+      );
+    }
+  }, [message.deliveries, t]);
   const [busy, setBusy] = useState<string | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
   const [trying, setTrying] = useState<Trying | null>(null);
@@ -180,7 +220,14 @@ export function WhoReachedPane({
     });
   const refused = (guestId: string) => alert(guestId, refusal.words);
   const recoveryRefused = (error: unknown, guestId: string, words: string) => {
-    if (refusedByStop(error)) refused(guestId);
+    const destination = smsDestinationRefusal(error, currentLocale());
+    if (destination != null) {
+      const { key, ...values } = destination;
+      setTrying(null);
+      alert(guestId, t(`eventMessages.${key}`, values));
+      onChanged();
+      focus(`sms-destination.${guestId}`);
+    } else if (refusedByStop(error)) refused(guestId);
     else if (before && error instanceof ApiError && error.status === 409) {
       setOffered(null);
       setTrying(null);

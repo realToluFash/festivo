@@ -1,12 +1,5 @@
 import { type ReactNode, useRef } from 'react';
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -15,6 +8,7 @@ import { RadioMark } from '../../components/RadioMark.tsx';
 import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
+import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
@@ -460,32 +454,18 @@ function ColourGrid({
   );
 }
 
-/** Add a section's Cancel and Add section; on its side with the keys up the tablet docks them above the keys (sc-184323, #189637). One row at the default text size, where French and Portuguese run a few points into the panel's side; above it, Add section goes under Cancel when the two do not fit (sc-202773). */
 export function SectionButtons({ m, go }: { m: Seating; go: Go }) {
   const words = useSeatingFrameWords();
-  const { fontScale } = useWindowDimensions();
 
   return (
-    <View style={[styles.pair, fontScale > 1 && styles.pairWraps]}>
-      <Pill
-        label={words.cancel}
-        kind="secondary"
-        full={false}
-        height={tokens.sizeHit}
-        grows
-        onPress={() => go({ type: 'arrange', shows: 'room' })}
-        testID="seating.section.cancel"
-      />
-      <Pill
-        label={words.addSection}
-        kind={m.offline ? 'off' : 'primary'}
-        full={false}
-        height={tokens.sizeHit}
-        grows
-        onPress={() => go({ type: 'sectionAdd' })}
-        testID="seating.section.submit"
-      />
-    </View>
+    <SeatingSectionActions
+      cancelLabel={words.cancel}
+      addLabel={words.addSection}
+      disabled={m.offline}
+      onCancel={() => go({ type: 'arrange', shows: 'room' })}
+      onAdd={() => go({ type: 'sectionAdd' })}
+      addTestID="seating.section.submit"
+    />
   );
 }
 
@@ -1210,8 +1190,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceMd,
   },
-  pair: { flexDirection: 'row', gap: tokens.spaceMd },
-  pairWraps: { flexWrap: 'wrap' },
   fact: {
     minHeight: 40,
     flexDirection: 'row',

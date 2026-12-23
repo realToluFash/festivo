@@ -121,7 +121,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
     change({ ...form, contacts: form.contacts.map((one, at) => (at === index ? value : one)) });
 
   return (
-    <div className="ct-staff-page">
+    <div className="desk ct-staff-page">
       <header className="ct-staff-header">
         <p className="ct-strong">Soirely Support</p>
         <p className="desk-line">Staff only · Ana Lima, billing support</p>

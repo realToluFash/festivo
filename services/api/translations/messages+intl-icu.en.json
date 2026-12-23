@@ -874,6 +874,7 @@
     "validation.guest_message_no_guests": "This event has no guests to write to yet.",
     "guest_message.idempotency_key_invalid": "Send an Idempotency-Key of 1 to 100 characters, or none.",
     "guest_message.no_follow_up_recipients": "There is nobody left to send a follow-up to.",
+    "guest_message.sms_destination_unavailable": "Texts to this destination are unavailable",
     "guest_message.not_resendable": "There is nobody left to resend this message to.",
     "conversation.whatsapp_window_closed": "Nothing was sent. The 24 hours after their last WhatsApp message ran out while you were writing.",
     "conversation.already_matched": "This sender is already matched to a guest. Use Change guest to move them.",

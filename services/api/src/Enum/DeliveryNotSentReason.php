@@ -14,6 +14,7 @@ enum DeliveryNotSentReason: string
     case Unsubscribed = 'unsubscribed';
     /** The guest stopped this organisation's texts or WhatsApp (sc-3969). */
     case OptedOut = 'opted_out';
+    case SmsDestinationUnavailable = 'sms_destination_unavailable';
     /** The guest's number has no agreement to this organisation's WhatsApp in force (sc-110578). */
     case NoWhatsAppConsent = 'no_whatsapp_consent';
     case WhatsAppNoticeUnavailable = 'whatsapp_notice_unavailable';

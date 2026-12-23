@@ -9,13 +9,12 @@ import type {
   GuestMessageDelivery,
   InboundChannel,
   MessageConversationRow,
-  NotSentReason,
   WhatsAppTap,
   WhatsAppTapItem,
 } from '@soirely/api-client';
 import { formatEventClock, formatEventDate } from './datetime.ts';
 import { type Translate } from './eventWords.ts';
-import { notSentOnKey, opensDayAt } from './guestMessages.ts';
+import { deliveryNotSentWords, notSentOnKey, opensDayAt } from './guestMessages.ts';
 import { listFormat } from './locales.ts';
 import { formatPhone } from './phone.ts';
 
@@ -171,7 +170,7 @@ export async function answerNoticeAlternatives(
 }
 
 export function answerNoticeRefusal(
-  { channel, reason }: { channel: GuestMessageChannel; reason: NotSentReason },
+  refusal: AnswerCheck['cantBeTold'][number]['reasons'][number],
   {
     smsStopAt,
     language,
@@ -185,6 +184,8 @@ export function answerNoticeRefusal(
   },
   t: Translate,
 ): string {
+  const { channel, reason } = refusal;
+  if (reason === 'sms_destination_unavailable') return deliveryNotSentWords(refusal, locale, t);
   if (channel === 'sms' && reason === 'opted_out' && smsStopAt != null) {
     return t('eventMessages.textedStopOn', {
       date: formatEventDate(smsStopAt, timeZone, locale, false),
@@ -196,13 +197,21 @@ export function answerNoticeRefusal(
   });
 }
 
-export function conversationNoticeNotSentKey(
-  { channel, reason }: { channel: GuestMessageChannel; reason: NotSentReason | null },
+export function conversationNoticeNotSentWords(
+  delivery: Pick<GuestMessageDelivery, 'channel' | 'reason' | 'country'> &
+    Partial<Pick<GuestMessageDelivery, 'code'>>,
   isAnswer: boolean,
-) {
-  if (isAnswer && channel === 'sms' && reason === 'opted_out') return 'textedStop';
-  if (reason === 'whatsapp_notice_unavailable') return 'whatsAppNoticeUnavailableDelivery';
-  return notSentOnKey(channel, reason);
+  language: string | undefined,
+  locale: string,
+  t: Translate,
+): string {
+  if (isAnswer && delivery.channel === 'sms' && delivery.reason === 'opted_out')
+    return t('eventMessages.textedStop');
+  if (delivery.reason === 'whatsapp_notice_unavailable')
+    return t('eventMessages.whatsAppNoticeUnavailableDelivery', {
+      language: t(`languageNamesInSentence.${language ?? 'en'}`),
+    });
+  return deliveryNotSentWords(delivery, locale, t);
 }
 
 export function personRowWords(

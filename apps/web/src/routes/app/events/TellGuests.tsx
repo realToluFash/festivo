@@ -7,7 +7,7 @@ import {
   tellSendFailed,
   tellSheetParts,
   tellHold,
-  untoldKeys as reasonKeys,
+  untoldLines,
 } from '@soirely/domain';
 import { useCallback, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -256,8 +256,8 @@ export function TellSheet({
                   <li key={person.guestId}>
                     <span className="mg-tell-name">{person.name}</span>
                     <span className="mg-tell-hint">
-                      {reasonKeys(person)
-                        .map((one) => t(`eventMessages.${one}`))
+                      {untoldLines(person, currentLocale())
+                        .map(({ key, ...values }) => t(`eventMessages.${key}`, values))
                         .join(' · ')}
                     </span>
                   </li>

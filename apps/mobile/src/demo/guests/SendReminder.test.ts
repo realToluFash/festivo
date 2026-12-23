@@ -21,8 +21,11 @@ import {
   eventOf,
   guestOf,
   guestsAt,
+  notYetLine,
+  recordOffered,
   roleOf,
 } from './GuestsModel.ts';
+import { W } from './GuestsWords.ts';
 import { leavesTo, remindOffered, stillOpen, wayBackOf } from './SendReminder.ts';
 
 const ENDS = '2026-11-07T15:00:00Z';
@@ -220,5 +223,43 @@ describe('The way back from a reminder (sc-155983)', () => {
       chosen: [],
     });
     expect(draftChip(nobody.draft ?? blankDraft())).toBe('Choose guests');
+  });
+});
+
+describe('Record a reply on a guest’s details while the event is paused (sc-203067)', () => {
+  const phaseAt = (state: GuestsState) => {
+    const sample = sampleEvent(eventOf(state));
+    if (sample == null) throw new Error(`${state} opens no event`);
+
+    return shownEvent(sample, clockOf(state)).phase;
+  };
+
+  it('is absent for a guest who has not replied, one not yet invited, one who replied and one whose reply was reopened', () => {
+    for (const [state, kind] of [
+      ['remindPaused', 'noreply'],
+      ['pausedNotYet', 'notyet'],
+      ['pausedLink', 'coming'],
+      ['pausedReopened', 'noreply'],
+    ] as const) {
+      expect(guestsAt(state).find((g) => g.key === guestOf(state))?.kind, state).toBe(kind);
+      expect(phaseAt(state), state).toBe('paused');
+      expect(recordOffered(phaseAt(state), true), state).toBe(false);
+    }
+  });
+
+  it('is offered on a Live event to a member who manages guests, and to nobody else', () => {
+    expect(phaseAt('guest')).toBe('live');
+    expect(recordOffered('live', true)).toBe(true);
+    expect(recordOffered('live', false)).toBe(false);
+  });
+
+  it('leaves the copy-and-mark line off a guest not yet invited, and keeps it while live', () => {
+    for (const state of ['pausedNotYet', 'notYetInvited'] as const)
+      expect(guestsAt(state).find((g) => g.key === guestOf(state))?.kind, state).toBe('notyet');
+
+    expect(phaseAt('pausedNotYet')).toBe('paused');
+    expect(notYetLine(phaseAt('pausedNotYet'))).toBeNull();
+    expect(phaseAt('notYetInvited')).toBe('live');
+    expect(notYetLine(phaseAt('notYetInvited'))).toBe(W.copyFirst);
   });
 });

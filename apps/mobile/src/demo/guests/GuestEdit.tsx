@@ -877,6 +877,7 @@ export function RecordReply({
   offline?: boolean;
 }) {
   const household = isHousehold(g);
+  const holder = g.companions.length > 0 ? HW.invitationHolder : null;
   const opensComing =
     start === 'recordComing' ||
     start === 'recordHousehold' ||
@@ -948,6 +949,21 @@ export function RecordReply({
       gap={18}
       testID="guest.record"
     >
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={[g.name, holder].filter(Boolean).join(', ')}
+        testID="guest.record.for"
+      >
+        <Text size={20} weight="bold" style={styles.forName}>
+          {g.name}
+        </Text>
+        {holder != null && (
+          <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
+            {holder}
+          </Text>
+        )}
+      </View>
       {asking && (
         <Amber
           title={say.replacedThemselves(
@@ -978,7 +994,7 @@ export function RecordReply({
       )}
       {message != null && <Quote text={message.quote} all={all} onShowAll={() => setAll(true)} />}
       <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
-        {say.forName(g.name)}
+        {W.recordCounts}
       </Text>
       <View ref={first} style={styles.tight} accessibilityRole="radiogroup">
         <Legend text={W.theirReply} />
@@ -1139,6 +1155,7 @@ const styles = StyleSheet.create({
   lines: { lineHeight: 15 * 1.45 },
   small: { lineHeight: 13.5 * 1.45 },
   tight: { gap: 6 },
+  forName: { lineHeight: 20 * 1.3 },
   companions: { gap: 8 },
   companion: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   companionBlock: { gap: 4 },
