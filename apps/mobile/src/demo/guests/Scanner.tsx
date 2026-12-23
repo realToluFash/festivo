@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import { ScanUnavailable } from '../../components/ScannerView.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useTranslation } from 'react-i18next';
 
@@ -183,26 +184,7 @@ function Result({
   if (result.kind === 'accessEnded') {
     const on = wayOnOf(result.way);
     return (
-      <View style={styles.result} testID="scan.result.accessEnded">
-        <View
-          style={styles.bigDisc}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Glyph name="info" size={22} ink={tokens.colorInk} weight={2.2} />
-        </View>
-        <Text size={20} weight="bold" accessibilityRole="header" style={styles.head}>
-          {W.eventUnavailable}
-        </Text>
-        <Pill
-          label={on.label}
-          kind="secondary"
-          grows
-          height={buttonHeight}
-          onPress={() => router.replace(on.href as Href)}
-          testID="scan.accessEnded.back"
-        />
-      </View>
+      <ScanUnavailable big={big} label={on.label} onBack={() => router.replace(on.href as Href)} />
     );
   }
   if (result.kind === 'noList' || result.kind === 'cameraOff') {

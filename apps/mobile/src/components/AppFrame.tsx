@@ -66,6 +66,7 @@ import { useEventAssistant } from './assistant/EventAssistant.tsx';
 import { AssistantBar } from './assistant/RunningOrderCard.tsx';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
+  CAME_FROM,
   chosenHref,
   outsideGroups,
   outsideHref,
@@ -265,7 +266,7 @@ export interface InsideEvent {
   /** The landscape sidebar's ‹ when it goes somewhere other than Events, as a copy's ‹ Event up to its original. */
   up?: { label: string; onPress: () => void } | undefined;
   /** Held from outside an organisation (sc-71): its level's areas, no way back to Events, and in More the account's other events, a member's organisations (sc-68438), Your account and Sign out. */
-  outside?: { id: string; role: OutsideEvent['role'] } | undefined;
+  outside?: { id: string; role: OutsideEvent['role']; cameFrom?: string | undefined } | undefined;
   /** Areas the person's role on the event does not open: without staff.read, no Staff (sc-77903). */
   hidden?: readonly EventPlace[] | undefined;
   /** Nothing above the body: held from outside at a reading level, Overview's card heads the page, as the demo's `more-in` draws it (sc-71). */
@@ -293,8 +294,11 @@ function doorOf(inside: InsideEvent | null | undefined): string | null {
   return outside?.role === 'can_check_in' ? outside.id : null;
 }
 
-function openDoor(eventId: string): void {
-  router.push({ pathname: '/events/[id]/check-in', params: { id: eventId } });
+function openDoor(eventId: string, cameFrom: string | undefined): void {
+  router.push({
+    pathname: '/events/[id]/check-in',
+    params: { id: eventId, [CAME_FROM]: cameFrom },
+  });
 }
 
 function areaEntry(t: (key: string) => string, inside: InsideEvent, area: EventPlace): NavEntry {
@@ -487,7 +491,7 @@ export function AppFrame({
                   label: t('checkIn.checkGuestsIn'),
                   glyph: 'tick' as const,
                   on: false,
-                  onPress: () => openDoor(door),
+                  onPress: () => openDoor(door, inEvent?.outside?.cameFrom),
                   testID: 'event.nav.checkIn',
                 },
               ]),
@@ -1967,7 +1971,7 @@ function doorRows(
           opens
           onPress={() => {
             close();
-            openDoor(door);
+            openDoor(door, inside?.outside?.cameFrom);
           }}
           testID="event.nav.more.checkIn"
         />

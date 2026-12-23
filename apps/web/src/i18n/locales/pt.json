@@ -3117,6 +3117,7 @@
     "continue": "Continuar"
   },
   "seating": {
+    "tableSeat": "{{table}}, lugar {{seat, number}}",
     "area": "Mesas",
     "events": "Eventos",
     "crumb": "Percurso de navegação",

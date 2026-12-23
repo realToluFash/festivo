@@ -1332,13 +1332,17 @@ function optOutsOf(value: unknown): { optOuts?: GuestOptOuts } {
 
 export type CheckInState = 'before_open' | 'open' | 'ended';
 
+export type CheckInSeat =
+  | Exclude<GuestSeat, { kind: 'table' }>
+  | (Extract<GuestSeat, { kind: 'table' }> & { seat?: number | null });
+
 export interface CheckInCompanion {
   id: string;
   fullName: string | null;
   state: CompanionState;
   arrival: Arrival | null;
   /** Their own taken seat (sc-60684); null for none. */
-  seat: GuestSeat | null;
+  seat: CheckInSeat | null;
 }
 
 /** A guest on the door's list: names, replies, arrivals and their own seat, never a contact, need, group or tablemate. */
@@ -1353,7 +1357,7 @@ export interface CheckInGuest {
   walkIn: boolean;
   arrival: Arrival | null;
   /** Their own taken seat (sc-60684); null for none. */
-  seat: GuestSeat | null;
+  seat: CheckInSeat | null;
   companions: CheckInCompanion[];
 }
 
@@ -1369,6 +1373,14 @@ export interface CheckIn {
 
 const CHECK_IN_STATES: readonly CheckInState[] = ['before_open', 'open', 'ended'];
 
+function asCheckInSeat(value: unknown): CheckInSeat | null {
+  const place = asGuestSeat(value);
+  if (place?.kind !== 'table' || typeof value !== 'object' || value == null) return place;
+
+  const seat = 'seat' in value ? whole(value.seat) : null;
+  return seat == null || seat === 0 ? place : { ...place, seat };
+}
+
 function asCheckInCompanion(value: unknown): CheckInCompanion | null {
   if (typeof value !== 'object' || value == null) return null;
   const row = value as Record<string, unknown>;
@@ -1382,7 +1394,7 @@ function asCheckInCompanion(value: unknown): CheckInCompanion | null {
         fullName: text(row.fullName),
         state,
         arrival: asArrival(row.arrival),
-        seat: asGuestSeat(row.seat),
+        seat: asCheckInSeat(row.seat),
       };
 }
 
@@ -1405,7 +1417,7 @@ function asCheckInGuest(value: unknown): CheckInGuest | null {
     code: text(row.code),
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
-    seat: asGuestSeat(row.seat),
+    seat: asCheckInSeat(row.seat),
     companions: companions as CheckInCompanion[],
   };
 }

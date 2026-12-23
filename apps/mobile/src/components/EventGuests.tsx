@@ -75,6 +75,7 @@ import {
 import { checksIn, onEventDay } from '../kit/checkIn.ts';
 import { CHANGED, changeLine, filterMenuWidth } from '../kit/guestChanges.ts';
 import { remindOffered } from '../kit/guestReminder.ts';
+import { CAME_FROM } from '../kit/outsideEvent.ts';
 import { pasteBeside, pasteShown, waiting, whoseRows } from '../kit/pasteReply.ts';
 import { type GuestReplies, guestRepliesOf, guestReplyBy } from '../kit/replyBy.ts';
 import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../offline.ts';
@@ -173,6 +174,7 @@ export interface GuestsTop {
 /** An event's Guests in the app (sc-3785): the list to find and read a guest, and the small edits; planning at scale stays on the web. */
 export function EventGuests({
   event,
+  cameFrom,
   filter = 'all',
   changedSince,
   opens,
@@ -195,6 +197,7 @@ export function EventGuests({
   onShown,
 }: {
   event: OrganisationEvent;
+  cameFrom?: string | undefined;
   /** The choice it opens on: a figure elsewhere opens the guests it counts (sc-3786). */
   filter?: Choice;
   /** Changed since you looked, from the look it counts from (sc-4331). */
@@ -704,7 +707,10 @@ export function EventGuests({
       ? {
           label: t('checkIn.open'),
           onPress: () =>
-            router.push({ pathname: '/events/[id]/check-in', params: { id: event.id } }),
+            router.push({
+              pathname: '/events/[id]/check-in',
+              params: { id: event.id, [CAME_FROM]: cameFrom },
+            }),
           testID: 'guests.openCheckIn',
         }
       : null;

@@ -43,7 +43,7 @@ final readonly class CheckInSerialiser
         $onList = Dict\from_keys(Vec\map($everybody, static fn (Guest $person): string => $person->getId()->toRfc4122()), static fn (): bool => true);
         $seats = Dict\filter_keys(Dict\from_entries(Vec\map(
             $this->seatAssignmentRepository->findOnEvent($event),
-            static fn (SeatAssignment $assignment): array => [$assignment->getGuest()->getId()->toRfc4122(), SeatPlace::of($assignment)],
+            static fn (SeatAssignment $assignment): array => [$assignment->getGuest()->getId()->toRfc4122(), SeatPlace::of($assignment, withTableChair: true)],
         )), static fn (string $id): bool => isset($onList[$id]));
         $seat = static fn (Guest $person): ?array => $seats[$person->getId()->toRfc4122()] ?? null;
 
