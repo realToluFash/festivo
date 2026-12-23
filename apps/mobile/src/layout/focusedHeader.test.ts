@@ -10,6 +10,7 @@ import {
   headerForm,
   pillBack,
   pillTextSize,
+  pillWidth,
   titleOnItsRow,
   titleSlot,
 } from './focusedHeader.ts';
@@ -162,6 +163,17 @@ describe('a back’s size and room', () => {
     expect(backWordSize(back, 278.2, 318)).toBe(40);
     expect(backRoomIsLaid(back, 278.2, 40, 315.8)).toBe(false);
     expect(backRoomIsLaid(back, 278.2, 40, 300)).toBe(true);
+  });
+
+  it('sizes the French Settings label to the room before the bell at AX5', () => {
+    const accountBack = pillBack(43 / 15);
+    const word = 153.5;
+    const room = 229.6;
+    const size = backWordSize(accountBack, word, room);
+
+    expect(size).toBe(41);
+    expect(pillWidth(accountBack, word, size)).toBeLessThanOrEqual(room);
+    expect(pillWidth(accountBack, word, size + 1)).toBeGreaterThan(room);
   });
 
   it('stops at 15 for a word wider than the window', () => {
