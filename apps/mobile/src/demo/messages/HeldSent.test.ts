@@ -189,6 +189,12 @@ describe('a sent message whose notices wait for credits (sc-203693)', () => {
       const released = reduce(open, { type: 'heldStep', step: 'quiet' });
       const handed = reduce(released, { type: 'heldStep', step: 'firstText' });
 
+      const countsIn = (m: Messages) =>
+        Object.fromEntries(reachViewOf(m, 'draft').options.map(({ key, count }) => [key, count]));
+
+      expect(countsIn(released)).toMatchObject({ inProgress: 40, held: 18 });
+      expect(countsIn(handed)).toMatchObject({ inProgress: 40, held: 18 });
+      expect(stillHeldOf(heldStepped(heldReportOf('sentHeldQuiet'), 'firstText')).sms).toBe(18);
       expect(lineIn(released)).toBe(reading('09:41'));
       expect(lineIn(handed)).toBe(reading('SMS', '09:41'));
       expect(handed.open).toEqual({ kind: 'reached', of: 'draft' });

@@ -164,8 +164,11 @@ export type HeldStep = 'firstText' | 'firstWhatsApp' | 'quiet' | 'cleared' | 'op
 
 const LEFT_WAITING = 18;
 
-const oneWent = (one: PaidSend): PaidSend =>
-  waitingOf(one) === 0 ? one : { ...one, sent: one.sent + 1 };
+function oneWent(one: PaidSend): PaidSend {
+  if (one.quiet > 0) return { ...one, quiet: one.quiet - 1, sent: one.sent + 1 };
+
+  return waitingOf(one) === 0 ? one : { ...one, sent: one.sent + 1 };
+}
 
 export function heldStepped(report: HeldReport, step: HeldStep): HeldReport {
   switch (step) {
