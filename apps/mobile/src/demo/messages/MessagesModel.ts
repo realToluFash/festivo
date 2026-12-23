@@ -177,6 +177,17 @@ import {
   heldAfterSendOf,
   isHeldState,
 } from './Held.ts';
+import {
+  EMAILS_ON_RECORD,
+  HELD_SENT_STATES,
+  type HeldReport,
+  type HeldStep,
+  heldReachedOf,
+  heldReportOf,
+  heldStepped,
+  heldTicksOf,
+  isHeldSentState,
+} from './HeldSent.ts';
 import { TAP_STATES, type TapCase, isTapState, tapStart } from './TapStates.ts';
 import {
   CREDITS_BELL_STATES,
@@ -347,6 +358,7 @@ export const MESSAGES_STATES = [
   'automaticSentBoth',
   'automaticSentWhatsApp',
   ...BEFORE_SENT_STATES,
+  ...HELD_SENT_STATES,
   'numbersNotLoaded',
   'checkNoTicks',
   ...CANCELLED_AWAY_STATES,
@@ -496,6 +508,8 @@ export interface Draft {
   /** sc-31556: the event's saved audiences as this message last saw them, so its chip names the one picked. */
   book?: Book | undefined;
   cannotText?: CannotText | undefined;
+  /** sc-203693: how each paid notice of this sent message stands, held for credits or gone. */
+  heldReport?: HeldReport;
 }
 
 export type NotCancelled = 'offline' | 'retry' | 'went';
@@ -836,6 +850,8 @@ export function bookOf(m: Pick<Messages, 'book'>): Book {
 
 /** To's chip for a draft: the web's words for a rich audience, else the app's as before. */
 export function draftChip(draft: Draft): string {
+  if (draft.heldReport != null) return followChip(draft);
+
   return draft.audience != null && isRich(draft)
     ? chipWords(draft.audience, draft.book ?? BOOK)
     : toChip(draft.to, draft.zero);
@@ -844,6 +860,7 @@ export function draftChip(draft: Draft): string {
 /** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. With nobody left, the audience alone (sc-191106). */
 export function followChip(draft: Draft): string {
   if (draft.followChange != null) return draft.followChange.chip;
+  if (draft.heldReport != null) return countKept(TO_WORD[draft.to], draft.heldReport.count);
   const audience = draft.audience;
   if (audience == null || !isRich(draft))
     return countKept(TO_WORD[draft.to], countOf(draft.to, draft.zero));
@@ -1568,6 +1585,17 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       held: state,
       heldAfterSend: heldAfterSendOf(state),
     };
+  if (isHeldSentState(state)) {
+    const heldReport = heldReportOf(state);
+
+    return {
+      ...BASE,
+      balance: 0,
+      thread: NEW_THREAD,
+      draft: { ...sampleDraft('sent'), channels: heldTicksOf(heldReport), seen: 0, heldReport },
+      open: { kind: 'draft' },
+    };
+  }
   const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];
   if (state === 'closedDraftAnswer')
@@ -2003,6 +2031,7 @@ export type Action =
   | { type: 'bell'; open: boolean }
   | { type: 'allRead' }
   | { type: 'told'; words: string | null }
+  | { type: 'heldStep'; step: HeldStep }
   | { type: 'previewing'; previewing: Previewing }
   | { type: 'inserting'; open: boolean }
   | { type: 'stopping'; change: (now: Stopping) => Stopping }
@@ -2440,6 +2469,15 @@ function writtenAfter(m: Messages, base: ManyKey | null): Messages {
       ...(here.draft.audience == null ? {} : { audience: here.draft.audience }),
       ...(here.draft.book == null ? {} : { book: here.draft.book }),
       ...(here.draft.cannotText == null ? {} : { cannotText: routesAfter(here.draft.cannotText) }),
+      ...(here.draft.heldReport == null
+        ? {}
+        : {
+            followChange: {
+              chip: followChip(here.draft),
+              count: here.draft.heldReport.count,
+              cannot: here.draft.heldReport.count - EMAILS_ON_RECORD,
+            },
+          }),
     },
   };
 }
@@ -2975,6 +3013,12 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, allRead: true };
     case 'told':
       return { ...m, told: action.words };
+    case 'heldStep':
+      return withDraft(m, (draft) =>
+        draft.heldReport == null
+          ? draft
+          : { ...draft, heldReport: heldStepped(draft.heldReport, action.step) },
+      );
     case 'previewing':
       return { ...m, preview: action.previewing };
     case 'inserting':
@@ -3552,6 +3596,13 @@ export function resultOf(draft: Draft): {
   soFar: number;
   seen: number;
 } {
+  if (draft.heldReport != null)
+    return {
+      count: draft.heldReport.count,
+      reached: heldReachedOf(draft.heldReport),
+      soFar: 0,
+      seen: draft.seen,
+    };
   const check = checkOf(draft);
   const pageOnly = !draft.channels.email && !draft.channels.sms && !draft.channels.wa;
   const reach = pageOnly
@@ -3770,12 +3821,21 @@ export function composerFollowOf(draft: Draft): number | undefined {
     : undefined;
 }
 
-export function anyOnItsWay(m: Messages): boolean {
+function everyDraft(m: Messages): readonly (Draft | null)[] {
   return [
     m.draft,
     ...(m.thread?.earlier ?? []),
     ...m.kept.flatMap((kept) => [...kept.earlier, kept.draft]),
-  ].some((draft) => draft != null && onItsWay(draft));
+  ];
+}
+
+export function anyOnItsWay(m: Messages): boolean {
+  return everyDraft(m).some((draft) => draft != null && onItsWay(draft));
+}
+
+/** sc-203693: the sent message whose notices wait in the event's queue, wherever the host is now. */
+export function heldReportIn(m: Messages): HeldReport | undefined {
+  return everyDraft(m).find((draft) => draft?.heldReport != null)?.heldReport;
 }
 
 const FIVE_MINUTES = 5 * 60 * 1000;

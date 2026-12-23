@@ -151,7 +151,7 @@ export function heldAskOf(state: HeldState | undefined): {
   }
 }
 
-/** What a send just held, by channel, and the guests with a held message, each counted once. */
+/** What a send just held, by channel, and the emailed guests with a held message, each counted once. */
 export interface HeldAfterSend {
   sms: number;
   whatsApp: number;
@@ -172,14 +172,18 @@ export function heldAfterSendOf(state: HeldState | undefined): HeldAfterSend | u
   return state == null ? undefined : AFTER_SEND[state];
 }
 
-/** The sender's line: one channel's family, or two lines, SMS first, the email sentence once at the end, its form by guests (At 0 credits, first bullet). */
+/** The sender's line: one channel's family, or two lines, SMS first, the email sentence once at the end, its form by guests and only if any was emailed (At 0 credits, first bullet). */
 export function heldSentLines({ sms, whatsApp, guests }: HeldAfterSend): readonly string[] {
-  if (sms > 0 && whatsApp > 0)
-    return [HW.smsHeldAlone(sms), `${HW.waHeldAlone(whatsApp)} ${HW.emailsSent(guests)}`];
-  if (sms > 0) return [HW.smsHeld(sms)];
-  if (whatsApp > 0) return [HW.waTextsHeld(whatsApp)];
+  const lines = [
+    ...(sms > 0 ? [HW.smsHeldAlone(sms)] : []),
+    ...(whatsApp > 0 ? [HW.waHeldAlone(whatsApp)] : []),
+  ];
 
-  return [];
+  return guests === 0
+    ? lines
+    : lines.map((line, at) =>
+        at === lines.length - 1 ? `${line} ${HW.emailsSent(guests)}` : line,
+      );
 }
 
 export const heldChannel = (channel: HeldChannel): string => CHANNEL_WORD[channel];

@@ -66,6 +66,7 @@ import {
   parkingWentOn,
 } from './ReasonsSample.ts';
 import { BW, beforeReachOf, beforeWhatsApp } from './BeforeSent.ts';
+import { heldReachOf } from './HeldSent.ts';
 import { STW } from './SoirelyStop.ts';
 import { readsOnly } from './NoticeStates.ts';
 import { failedReason } from './Sms.ts';
@@ -426,6 +427,18 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       progress: groups.find((group) => group.key === 'inProgress')?.people.length ?? 0,
     };
   }
+  const report = of === 'draft' ? m.draft?.heldReport : undefined;
+  if (report != null) {
+    const { groups, reachedRows } = heldReachOf(report);
+
+    return {
+      reached: reachedRows.length,
+      of: report.count,
+      groups,
+      reachedRows,
+      progress: groups.find((group) => group.key === 'inProgress')?.people.length ?? 0,
+    };
+  }
   if (of === 'draft')
     return {
       reached: SENDING_REACH.reached,
@@ -709,7 +722,8 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     .find((person) => person.key === said)?.name;
 
   const pageOnly = isPageOnly(m, of);
-  const drawnWhole = pageOnly || (of === 'draft' && m.draft?.cannotText != null);
+  const drawnWhole =
+    pageOnly || (of === 'draft' && (m.draft?.cannotText != null || m.draft?.heldReport != null));
   const line =
     drawnWhole || of === 'before'
       ? counts.join(' · ')
@@ -1147,7 +1161,7 @@ export function reachedLine(m: Messages, of: ReachedOf, locale: string): string 
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
 
   return [
-    say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
+    say.toGroup(isRich(draft) || draft.heldReport != null ? draftChip(draft) : toChip(draft.to)),
     wentByWords(ticked, locale),
     draft.time,
   ].join(' · ');

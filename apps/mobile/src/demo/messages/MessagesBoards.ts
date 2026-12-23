@@ -3,6 +3,7 @@ import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CANNOT_TEXT_BOARDS } from './CannotText.ts';
 import { BELL_BOARDS } from './BellStates.ts';
 import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
+import { HELD_SENT_BOARDS } from './HeldSent.ts';
 import { CREDITS_BOARDS } from './CreditsWarning.ts';
 import { CANCELLED_AWAY_BOARDS, FOLLOW_UP_ON_REACHED_BOARD } from './CancelledAway.ts';
 import { FOLLOW_AUDIENCE_BOARDS, FOLLOW_NOBODY_BOARDS } from './FollowAudience.ts';
@@ -12,6 +13,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
   ...CANNOT_TEXT_BOARDS,
   ...BEFORE_SENT_BOARDS,
+  ...HELD_SENT_BOARDS,
   ...CREDITS_BOARDS,
   ...CANCELLED_AWAY_BOARDS,
   ...FOLLOW_UP_ON_REACHED_BOARD,

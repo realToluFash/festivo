@@ -57,7 +57,13 @@ import { Bell } from '../settings/Frame.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
-import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
+import {
+  type Anchor,
+  TextAction,
+  bringIntoView,
+  useAnchorFollowsTurn,
+} from '../../components/Summary.tsx';
+import { DemoOnly } from '../../steps/Lines.tsx';
 import { AnswerLinesInStream, MiniComposer, SendBeside } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { Pushed } from '../../components/messages/Pushed.tsx';
@@ -80,6 +86,7 @@ import {
   type RowId,
   anyOnItsWay,
   headFixedOf,
+  heldReportIn,
   holding,
   badgeShown,
   checkOf,
@@ -152,6 +159,7 @@ import { AutomaticCard } from './AutomaticScreen.tsx';
 import { CopyCut, cutEntryLine } from './CopyCut.ts';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
+import { HELD_QUEUE_WORDS, eventQueueOf, shortcutShown } from './HeldSent.ts';
 import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
 import type { KeptAsk } from './KeptAsk.ts';
 import { beforeSentOf } from './BeforeSent.ts';
@@ -322,10 +330,17 @@ export function MessagesScreen({
     setAutoOpen(false);
     setTimeout(() => moveScreenReaderFocus(refs.current['row.automatic'] ?? null), 350);
   };
-  const heldList = heldOf(m.held);
+  const report = heldReportIn(m);
+  const heldList = report == null ? heldOf(m.held) : report.opensQueue ? eventQueueOf(report) : [];
   const credits = useCreditsBanners(m.credits);
   const banners = credits?.banners ?? null;
-  const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
+  const [heldOpen, setHeldOpen] = useState(
+    () => auto == null && (heldOpens(m.held) || report?.startsInQueue === true),
+  );
+  // sc-203693: opened from a sent message, the queue goes back to it, and the message stays the one lit in the list.
+  const [heldFrom, setHeldFrom] = useState<'list' | 'message'>(
+    report?.startsInQueue === true ? 'message' : 'list',
+  );
   const [movedOn, setMovedOn] = useState(false);
   const [navBottom, setNavBottom] = useState<number | null>(null);
   if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
@@ -334,12 +349,27 @@ export function MessagesScreen({
     from('row.held');
     if (m.open != null) dispatch({ type: 'back' });
     setAutoOpen(false);
+    setHeldFrom('list');
     setHeldOpen(true);
     if (shell.layout !== 'landscape') setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
   };
+  const openHeldFromMessage = () => {
+    dispatch({ type: 'heldStep', step: 'opening' });
+    setHeldFrom('message');
+    setHeldOpen(true);
+    setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
+  };
   const closeHeld = () => {
     setHeldOpen(false);
-    setTimeout(() => moveScreenReaderFocus(refs.current['row.held'] ?? null), 350);
+    setTimeout(
+      () =>
+        moveScreenReaderFocus(
+          heldFrom === 'list'
+            ? (refs.current['row.held'] ?? null)
+            : (refs.current.heldQueue ?? headRef.current),
+        ),
+      350,
+    );
   };
   const closed = m.closed == null || reading ? null : CLOSED_WORDS[m.closed];
   const [typed, setTyped] = useState<Partial<Record<GuestKey, string>>>(m.typed);
@@ -590,6 +620,7 @@ export function MessagesScreen({
   };
   const onNew = (picking: boolean) => {
     if (m.closed != null || reading) return;
+    setHeldOpen(false);
     dispatch({ type: 'newMessage', latestWaiting: true });
     focusBody.current = !picking;
     if (picking) dispatch({ type: 'picking', open: true });
@@ -803,6 +834,7 @@ export function MessagesScreen({
     moreRef,
     insetRef,
     onActions: () => changeStop(openActions),
+    onHeldQueue: openHeldFromMessage,
     onLetAgain: (key) => {
       if (stop.saving == null) save(key, 'letAgain');
     },
@@ -859,7 +891,7 @@ export function MessagesScreen({
           ? null
           : {
               line: heldCounts(heldList),
-              selected: shell.layout === 'landscape' && heldOpen,
+              selected: shell.layout === 'landscape' && heldOpen && heldFrom === 'list',
               onPress: openHeld,
             }
       }
@@ -885,9 +917,25 @@ export function MessagesScreen({
       headRef={headRef}
     />
   );
-  const heldPage = heldOpen && shell.layout !== 'landscape' && (
-    <HeldPage list={heldList} state={m.held} phone headRef={headRef} />
-  );
+  const queue = {
+    list: heldList,
+    state: report?.canBill === false ? ('heldAsk' as const) : m.held,
+    headRef,
+    ...(report == null ? {} : { words: HELD_QUEUE_WORDS[report.language] }),
+    demo:
+      heldFrom === 'message' && report != null && shortcutShown(report) ? (
+        <DemoOnly title="Demo only">
+          <TextAction
+            label="This message’s last hold clears"
+            plain
+            wraps
+            onPress={() => dispatch({ type: 'heldStep', step: 'cleared' })}
+            testID="messages.held.demo.cleared"
+          />
+        </DemoOnly>
+      ) : null,
+  };
+  const heldPage = heldOpen && shell.layout !== 'landscape' && <HeldPage {...queue} phone />;
   const pushedPage =
     heldPage ||
     (autoOpen && shell.layout !== 'landscape' && (
@@ -903,7 +951,9 @@ export function MessagesScreen({
       </CreditsMarks>
     ));
   const messagesBack = heldOpen
-    ? { label: AW.title, onPress: closeHeld }
+    ? heldFrom === 'message'
+      ? { label: W.back, onPress: closeHeld, plain: true }
+      : { label: AW.title, onPress: closeHeld }
     : autoOpen
       ? { label: AW.title, onPress: closeAutomatic }
       : { label: AW.title, onPress: () => dispatch({ type: 'back' }) };
@@ -1180,7 +1230,7 @@ export function MessagesScreen({
         onBell={() => dispatch({ type: 'bell', open: true })}
         overlay={
           <>
-            {m.open != null && !autoSentOpen && (
+            {m.open != null && !autoSentOpen && !heldOpen && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
                   <View style={[styles.fill, styles.phoneReached, { paddingTop: insets.top }]}>
@@ -1250,7 +1300,17 @@ export function MessagesScreen({
   if (m.forbidden) pane = null;
   else if (m.phase === 'loading') pane = <LoadingPane />;
   else if (heldOpen && landscape)
-    pane = <HeldPage list={heldList} state={m.held} phone={false} headRef={headRef} />;
+    pane = (
+      <HeldPage
+        {...queue}
+        phone={false}
+        back={
+          heldFrom === 'message' ? (
+            <Back label={reachedTitle(m, 'draft')} onPress={closeHeld} />
+          ) : null
+        }
+      />
+    );
   else if (autoOpen && landscape)
     pane = (
       <CreditsMarks value={credits?.marks ?? {}}>

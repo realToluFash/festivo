@@ -112,8 +112,8 @@ describe('Waiting for credits in the app (sc-3932)', () => {
       expect(source('MessagesList.tsx')).toMatch(
         /\{held != null && \(\s*<AutomaticRow entry=\{held\}[^>]*title=\{HW\.waitingForCredits\}/u,
       );
-      expect(screen).toMatch(/heldOpen && landscape\)\s*pane = <HeldPage\b/u);
-      expect(screen).toMatch(/heldOpen && shell\.layout !== 'landscape' && \(\s*<HeldPage\b/u);
+      expect(screen).toMatch(/heldOpen && landscape\)\s*pane = \(\s*<HeldPage\b/u);
+      expect(screen).toMatch(/heldOpen && shell\.layout !== 'landscape' && <HeldPage\b/u);
     });
 
     it('asks an owner busy while sending, then says it was sent', () => {
