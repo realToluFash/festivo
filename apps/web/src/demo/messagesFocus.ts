@@ -5,3 +5,8 @@ export function focusTarget(root: ParentNode, key: string): HTMLElement | null {
     (key.startsWith('row:') ? root.querySelector<HTMLElement>('[data-focus="title"]') : null)
   );
 }
+
+/** A message's bubble, by its place in the inbox's `outs`. */
+export function saidKey(at: number): string {
+  return `said:${at}`;
+}

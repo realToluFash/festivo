@@ -30,6 +30,7 @@ import {
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
+import { saidKey } from './messagesFocus.ts';
 import { heldSentLines } from './messagesHeld.ts';
 import { guestsAffected } from './messagesTell.ts';
 import { NCW, type NotCancelled } from './messagesNotCancelled.ts';
@@ -208,6 +209,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         bits={bare ? [] : stageBits(out, compact, to.book.groups)}
         look={out.stage === 'failed' ? 'faded' : out.stage === 'countdown' ? 'arriving' : 'sent'}
         bare={bare}
+        focusKey={saidKey(inbox.outs.indexOf(out))}
       >
         {out.stage === 'countdown' && (
           <Countdown

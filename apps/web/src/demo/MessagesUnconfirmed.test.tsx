@@ -29,9 +29,13 @@ async function seconds(count: number): Promise<void> {
   for (let second = 0; second < count; second += 1) await act(() => vi.advanceTimersByTime(1000));
 }
 
+/** Focus moves just after the change that asks for it. */
+const settle = () => act(() => vi.advanceTimersByTime(10));
+
 const status = () => document.querySelector('.is-unconfirmed');
 const row = () => document.querySelector<HTMLElement>('[data-row="new"]')!;
 const bubble = () => screen.getByText(FOLLOW_UP).closest('li') as HTMLElement;
+const cancel = () => within(bubble()).queryByRole('button', { name: 'Cancel' });
 const spoken = (words: string) =>
   [...document.querySelectorAll('[role="status"]')].filter((one) => one.textContent === words);
 
@@ -129,9 +133,70 @@ describe('A follow-up whose Cancel is not yet confirmed, on the page (sc-203924)
     expect(row().textContent).toContain(UNCONFIRMED_WORDS.en);
 
     fireEvent.click(row());
-    await act(() => vi.advanceTimersByTime(10));
+    await settle();
     expect(status()?.textContent).toBe(UNCONFIRMED_WORDS.en);
     expect(spoken(UNCONFIRMED_WORDS.en)).toHaveLength(1);
+  });
+
+  it.each([
+    { state: 'unconfirmedCancelled', at: 'Cancel at 1', resumes: 0 },
+    { state: 'unconfirmedEarly', at: 'Cancel at 9', resumes: 4 },
+  ])(
+    '$at: focus on Cancel goes to its message’s bubble, then to the box with the words',
+    SLOW,
+    async ({ state, resumes }) => {
+      await messages(state);
+      await seconds(4);
+      expect(document.activeElement).toBe(cancel());
+
+      await seconds(1);
+      if (resumes > 0) expect(document.activeElement).toBe(cancel());
+      await seconds(resumes);
+      await settle();
+
+      expect(status()?.textContent).toBe(UNCONFIRMED_WORDS.en);
+      expect(cancel()).toBeNull();
+      expect(document.activeElement).toBe(bubble().querySelector('.mg-bubble'));
+      expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
+
+      await seconds(6);
+      await settle();
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Message' }));
+    },
+  );
+
+  it.each([
+    { state: 'unconfirmedCancelled', at: 'Cancel at 1', shows: 5 },
+    { state: 'unconfirmedEarly', at: 'Cancel at 9', shows: 9 },
+  ])(
+    '$at: focus elsewhere stays there, through the status and the answer',
+    SLOW,
+    async ({ state, shows }) => {
+      await messages(state);
+      await seconds(1);
+      const elsewhere = screen.getByRole('button', { name: 'New' });
+      elsewhere.focus();
+
+      await seconds(shows - 1);
+      expect(status()?.textContent).toBe(UNCONFIRMED_WORDS.en);
+      expect(document.activeElement).toBe(elsewhere);
+
+      await seconds(6);
+      expect(screen.getAllByText(CANCELLED)).toHaveLength(1);
+      expect(document.activeElement).toBe(elsewhere);
+    },
+  );
+
+  it('keeps focus on the bubble when the message is confirmed sent', SLOW, async () => {
+    await messages('unconfirmedWent');
+    await seconds(5);
+    await settle();
+    const focused = bubble().querySelector('.mg-bubble');
+    expect(document.activeElement).toBe(focused);
+
+    await seconds(6);
+    expect(within(bubble()).getByText(WENT)).toBeDefined();
+    expect(document.activeElement).toBe(focused);
   });
 
   it('marks the status with its language', SLOW, async () => {

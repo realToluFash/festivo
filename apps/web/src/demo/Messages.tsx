@@ -21,7 +21,7 @@ import { EventSidebar } from './EventSidebar.tsx';
 import type { SampleEvent } from './events.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { ONE_PANE, useMatches } from '../phoneWidth.ts';
-import { focusWhenFree, LayersContext } from '../layers.ts';
+import { focusLost, focusWhenFree, LayersContext } from '../layers.ts';
 import {
   type Change,
   type ConvoId,
@@ -64,6 +64,7 @@ import {
   waitingLine,
   litOf,
   cancelsAway,
+  type Out,
   FOLLOW_REFUSED_FOCUS,
   RESTORED_AFTER_MS,
   lastGoesAt,
@@ -85,7 +86,7 @@ import { AssistantAside, AssistantProvider, useAssistantShared } from './Assista
 import { DraftAside } from './DraftMessage.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
 import { draftStartOf, draftStateOf, usedChipOf } from './draftMessage.ts';
-import { focusTarget } from './messagesFocus.ts';
+import { focusTarget, saidKey } from './messagesFocus.ts';
 import { UntoldBanner } from './MessagesTell.tsx';
 import { MESSAGES_WORD } from './messagesWords.ts';
 import { resetLooked } from './changedSince.ts';
@@ -488,15 +489,19 @@ function Messages({
     .join(' ');
   const sending = inbox.outs.some((out) => out.stage === 'sending' && out.midSend !== true);
 
-  /** The Cancel button goes with the countdown: focus on it moves to the follow-up box, and any other stays (sc-203924). */
-  const leaveCancel = () => {
-    if (document.activeElement?.getAttribute('data-focus') === 'cancel') focus('follow');
+  /** The Cancel button goes with the countdown: focus on it moves to its own message's bubble, and any other stays (sc-203924). */
+  const leaveCancel = (out: Out) => {
+    const key = saidKey(inbox.outs.indexOf(out));
+    const held = document.activeElement;
+    const message = root.current == null ? null : focusTarget(root.current, key)?.closest('li');
+
+    if (held?.getAttribute('data-focus') === 'cancel' && message?.contains(held)) focus(key);
   };
 
   const onTick = useEffectEvent(() => {
     if (counting != null && counting.left <= 1) {
       if (counting.settles == null) focus('follow');
-      else leaveCancel();
+      else leaveCancel(counting);
     }
     act({ kind: 'tick' });
   });
@@ -541,7 +546,7 @@ function Messages({
     const out = inbox.outs.find((one) => one.holding === holding);
 
     answers.current.delete(holding);
-    if (out != null && out.left <= WAIT_SECONDS) leaveCancel();
+    if (out != null && out.left <= WAIT_SECONDS) leaveCancel(out);
     act({ kind: 'waitedOut', holding });
   });
 
@@ -566,6 +571,7 @@ function Messages({
   const settles = unconfirmed?.settles;
   const unconfirmedHere = unconfirmed != null && inConversation(inbox, unconfirmed.thread);
   const unconfirmedSaid = useRef(false);
+  const wordsBack = useRef(false);
 
   const sayUnconfirmed = useEffectEvent(() => {
     if (unconfirmedSaid.current) return;
@@ -581,8 +587,14 @@ function Messages({
     unconfirmedSaid.current = false;
     say('');
     act({ kind: 'settled' });
-    if (unconfirmedHere && settles?.by === 'cancelled') focus('body');
+    wordsBack.current = unconfirmedHere && settles?.by === 'cancelled';
   });
+
+  useEffect(() => {
+    if (!wordsBack.current || unconfirmed != null) return;
+    wordsBack.current = false;
+    if (focusLost()) focus('body');
+  }, [unconfirmed, focus]);
 
   const settling = settles != null && settles.by !== 'never';
 
