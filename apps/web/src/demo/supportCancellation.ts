@@ -1020,7 +1020,6 @@ function claims(
   return laterCharges(one, payments, purchases).some((each) => each.invoice.id === invoiceId);
 }
 
-/** One open case shows a payment's balance: the payment's own, or else the earliest instruction it was charged after. */
 export function holderOf(
   invoiceId: string,
   cases: readonly Cancellation[],
@@ -1424,14 +1423,11 @@ export function checkPurchase(
     const invoiceId = form['purchase'] ?? '';
     if (errors['purchase'] != null) return errors;
     const into = caseOn(invoiceId, cases);
-    if (into != null && closedAs(into) != null)
-      errors['purchase'] = CANCELLATION_WORDS.purchaseClosed(numberOf(invoiceId, purchases));
-    else if (
-      into == null &&
-      one.sent != null &&
-      instantOf(one.sent) < paidWhen(invoiceId, purchases)
-    )
+    const paid = paidWhen(invoiceId, purchases);
+    if (messagesOn(one).some(({ sent }) => sent != null && instantOf(sent) < paid))
       errors['purchase'] = CANCELLATION_WORDS.purchaseLater;
+    else if (into != null && closedAs(into) != null)
+      errors['purchase'] = CANCELLATION_WORDS.purchaseClosed(numberOf(invoiceId, purchases));
 
     return errors;
   };

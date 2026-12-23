@@ -518,7 +518,37 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     ).toBeNull();
   });
 
-  it('opens a mistaken case again on the right purchase when that one has no case yet', async () => {
+  it.each([
+    ['xp', 'This message is already on the case, so nothing changed.'],
+    [
+      'xr',
+      'This message is already on the cancellation of invoice 2026-11-0302, so nothing changed.',
+    ],
+  ])(
+    'finds a moved message on the case that holds it when it is recorded again on %s',
+    async (purchase, said) => {
+      await open('cancelJoined');
+
+      const { dialog, save } = await record(purchase, SECOND);
+      const choice = within(dialog).queryByRole('radio', { name: /^The cancellation of invoice/u });
+      if (choice != null) fireEvent.click(choice);
+      save();
+
+      expect(status()).toContain(said);
+      expect(cases()).toHaveLength(2);
+    },
+  );
+
+  it('refuses to correct a purchase to one paid for after the buyer wrote', async () => {
+    await open('cancelSeparate');
+
+    await correctPurchase('2025-12-0188', 'xr');
+    const dialog = screen.getByRole('dialog', { name: 'Correct the purchase' });
+    expect(within(dialog).getByText(/so it is a later charge and not the purchase/u)).toBeDefined();
+    expect(cancellations().queryByText('Moved')).toBeNull();
+  });
+
+  it('moves a settled case to a purchase with no case yet, and opens it again', async () => {
     await open('cancelNewEarlier');
     const opened = await screen.findByRole('dialog', { name: 'Record a cancellation' });
     fireEvent.click(within(opened).getByRole('button', { name: 'Cancel' }));

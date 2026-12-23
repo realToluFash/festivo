@@ -383,6 +383,33 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     ).toContain('it is a later charge');
   });
 
+  it('refuses a purchase paid for after the buyer wrote, even one with a case of its own', () => {
+    const { cases, purchases } = cancellationSampleFor('cancelSeparate');
+    const first = cases.find((one) => one.invoiceId === 'xp');
+    const renewal = cases.find((one) => one.invoiceId === 'xr');
+    if (first == null || renewal == null) throw new Error('no two cases');
+    const refusal = (one: Cancellation, all: readonly Cancellation[]) =>
+      checkPurchase(
+        one,
+        all,
+        purchases,
+      )({
+        purchase: 'xr',
+        why: 'It names the renewal',
+        proof: 'Ticket 4330',
+      })['purchase'];
+    const shut = { ...renewal, closures: caseIn('cancelClosed').one.closures };
+    const undated = {
+      ...first,
+      sent: null,
+      repeats: [message({ origin: 'soirely', sent: first.sent, keptAt: 'Support ticket 4316' })],
+    };
+
+    expect(refusal(first, cases)).toContain('it is a later charge');
+    expect(refusal(first, [first, shut])).toContain('it is a later charge');
+    expect(refusal(undated, [undated, renewal])).toContain('it is a later charge');
+  });
+
   it('keeps the first sending time through repeats, and adds one message once', () => {
     const { one } = caseIn('cancelPending');
     const repeat = message({
