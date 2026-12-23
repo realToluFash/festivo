@@ -1,6 +1,7 @@
 import { closedOf } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
+import { recordOffered } from '../../kit/replyBy.ts';
 import {
   type Action,
   type Messages,
@@ -20,12 +21,10 @@ import {
   clockOf,
   eventOf,
   guestOf,
+  guestPageInvites,
   guestsAt,
-  notYetLine,
-  recordOffered,
   roleOf,
 } from './GuestsModel.ts';
-import { W } from './GuestsWords.ts';
 import { leavesTo, remindOffered, stillOpen, wayBackOf } from './SendReminder.ts';
 
 const ENDS = '2026-11-07T15:00:00Z';
@@ -253,13 +252,16 @@ describe('Record a reply on a guest’s details while the event is paused (sc-20
     expect(recordOffered('live', false)).toBe(false);
   });
 
-  it('leaves the copy-and-mark line off a guest not yet invited, and keeps it while live', () => {
-    for (const state of ['pausedNotYet', 'notYetInvited'] as const)
+  it('offers copy and mark as invited only when the member can invite', () => {
+    for (const [state, invites] of [
+      ['pausedNotYet', false],
+      ['notYetInvited', true],
+    ] as const) {
       expect(guestsAt(state).find((g) => g.key === guestOf(state))?.kind, state).toBe('notyet');
+      expect(guestPageInvites(phaseAt(state), roleOf(state)), state).toBe(invites);
+    }
 
-    expect(phaseAt('pausedNotYet')).toBe('paused');
-    expect(notYetLine(phaseAt('pausedNotYet'))).toBeNull();
-    expect(phaseAt('notYetInvited')).toBe('live');
-    expect(notYetLine(phaseAt('notYetInvited'))).toBe(W.copyFirst);
+    expect(guestPageInvites('finished', 'owner')).toBe(false);
+    expect(guestPageInvites('live', 'viewer')).toBe(false);
   });
 });

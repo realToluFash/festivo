@@ -1,7 +1,9 @@
 import {
   FIRST_ROWS as PRODUCT_FIRST_ROWS,
   emailProblem,
+  eventAllows,
   phoneLengthProblem,
+  type EventPhase,
 } from '@soirely/domain';
 
 import type { FrameIn } from '../assistant/assistantModel.ts';
@@ -1812,13 +1814,8 @@ const QUIET: AreaStart = {
   walkIn: false,
 };
 
-/** sc-203067: Record a reply on a guest's details; the API refuses one while the event is paused. */
-export const recordOffered = (phase: string, manages: boolean): boolean =>
-  manages && phase !== 'paused';
-
-/** sc-203067: how a guest not yet invited comes to count as invited, on their card and in Invitation; paused, neither step it names is there. */
-export const notYetLine = (phase: string): string | null =>
-  phase === 'draft' || phase === 'paused' ? null : W.copyFirst;
+export const guestPageInvites = (phase: EventPhase, role: Role): boolean =>
+  role === 'owner' && eventAllows(phase, 'invite');
 
 export function guestPageShows(
   phase: AreaStart['guestPhase'],

@@ -1,4 +1,3 @@
-import { eventAllows } from '@soirely/domain';
 import type { ReactNode, Ref } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -33,7 +32,8 @@ import {
   type SampleGuest,
   languageName,
 } from './GuestsSample.ts';
-import { guestPageShows, notYetLine, recordOffered } from './GuestsModel.ts';
+import { guestPageInvites, guestPageShows } from './GuestsModel.ts';
+import { recordOffered } from '../../kit/replyBy.ts';
 import { NOTICE_LINE, NOTICE_MARK, type Replacement } from './LinkReplaced.ts';
 import { DeliveryMark } from '../../components/MessageMarks.tsx';
 import { REPLY_WORD, W, say } from './GuestsWords.ts';
@@ -81,7 +81,6 @@ function cardOf(
   actions: GuestActions,
   invites: boolean,
   replyBy: string | null,
-  phase: string,
   records: boolean,
 ): { line: string | null; step: { label: string; onPress: () => void } | null } {
   const owner = role === 'owner';
@@ -104,8 +103,8 @@ function cardOf(
     };
   if (g.kind === 'notyet')
     return {
-      line: notYetLine(phase),
-      step: owner && invites ? { label: W.markAsInvited, onPress: actions.onMark } : null,
+      line: invites ? W.copyFirst : null,
+      step: invites ? { label: W.markAsInvited, onPress: actions.onMark } : null,
     };
   return { line: replyLine(g, locale, replyBy), step: null };
 }
@@ -169,10 +168,10 @@ export function GuestPage({
 
   const owner = role === 'owner';
   const receipt = receiptShown(g, owner);
-  const invites = eventAllows(event.phase, 'invite');
+  const invites = guestPageInvites(event.phase, role);
   const draft = event.phase === 'draft';
   const records = recordOffered(event.phase, owner);
-  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, event.phase, records);
+  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, records);
   const notInviting =
     event.phase === 'paused' ? W.pausedLine : event.phase === 'finished' ? W.finishedLine : null;
   const invitation = invitationWords(g, locale);
@@ -419,7 +418,7 @@ export function GuestPage({
                       row: (
                         <Row
                           title={REPLY_WORD.notyet}
-                          line={notYetLine(event.phase) ?? undefined}
+                          line={invites ? W.copyFirst : undefined}
                           lead={<MarkSlot kind="notyet" />}
                           testID="guest.notYet"
                         />
@@ -436,7 +435,7 @@ export function GuestPage({
                     },
                   ]
                 : []),
-              ...(owner && invites
+              ...(invites
                 ? [
                     {
                       key: 'copy',
@@ -486,7 +485,7 @@ export function GuestPage({
                     },
                   ]
                 : []),
-              ...(owner && g.kind === 'notyet' && invites
+              ...(g.kind === 'notyet' && invites
                 ? [
                     {
                       key: 'mark',
@@ -506,7 +505,7 @@ export function GuestPage({
                     },
                   ]
                 : []),
-              ...(owner && g.kind === 'notyet' && invites
+              ...(g.kind === 'notyet' && invites
                 ? [
                     {
                       key: 'recordNotYet',
