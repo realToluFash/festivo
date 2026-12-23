@@ -60,3 +60,63 @@ describe('the way back to the strip (sc-204115)', () => {
     expect(read('SeatingViews.tsx').match(/nestedScrollEnabled/g)).toHaveLength(2);
   });
 });
+
+describe('the room takes its strip from the widths it lays out (sc-204115)', () => {
+  const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+  const body = (name: string) => {
+    const start = tablet.indexOf(`\nfunction ${name}(`);
+    expect(start, name).toBeGreaterThan(-1);
+    return tablet.slice(start, tablet.indexOf('\n}\n', start));
+  };
+
+  it('moves the tools out on the strip’s answer, not on the text size alone', () => {
+    expect(body('useStrip')).toContain('shown: stripShown(fontScale, widths)');
+    expect(body('RoomArea')).toContain('const out = strip.shown;');
+    expect(body('RoomArea')).not.toContain('atAccessibilitySizes');
+  });
+
+  it('hands both rooms the same strip', () => {
+    const rooms = tablet.match(/<RoomArea\b[\s\S]*?\/>/g) ?? [];
+
+    expect(tablet.match(/= useStrip\(\)/g)).toHaveLength(1);
+    expect(rooms).toHaveLength(2);
+    for (const room of rooms) expect(room).toContain('strip={strip}');
+  });
+
+  it('keeps each width under its own name', () => {
+    for (const [report, part] of [
+      ['onViews', 'views'],
+      ['onPrint', 'print'],
+      ['onRoom', 'room'],
+    ])
+      expect(body('useStrip')).toContain(
+        `${report}: (width: number) => setWidths((now) => widthLaid(now, '${part}', width))`,
+      );
+  });
+
+  it('reports the views and Print while they lie over the plan', () => {
+    expect(body('RoomOverlays')).toMatch(
+      /onLayout=\{\(e\) => onViews\(e\.nativeEvent\.layout\)\}>\s*<ViewSwitch /,
+    );
+    expect(body('RoomOverlays')).toMatch(
+      /onLayout=\{\(e\) => onPrint\(e\.nativeEvent\.layout\)\}>\s*<PrintButton /,
+    );
+    expect(body('RoomArea')).toMatch(/onViews=\{\([^)]*\) => \{[^}]*strip\.onViews\(width\);/);
+    expect(body('RoomArea')).toMatch(/onPrint=\{\([^)]*\) => \{[^}]*strip\.onPrint\(width\);/);
+  });
+
+  it('reports the views and Print while they sit in the strip', () => {
+    expect(body('RoomOutside')).toMatch(
+      /onLayout=\{\(e\) => strip\.onViews\(e\.nativeEvent\.layout\.width\)\}>\s*<ViewSwitch /,
+    );
+    expect(body('RoomOutside')).toMatch(
+      /onLayout=\{\(e\) => strip\.onPrint\(e\.nativeEvent\.layout\.width\)\}>\s*<PrintButton /,
+    );
+  });
+
+  it('reports the room’s own width with the tools in it and out of it', () => {
+    expect(body('RoomArea').match(/strip\.onRoom\(e\.nativeEvent\.layout\.width\)/g)).toHaveLength(
+      2,
+    );
+  });
+});
