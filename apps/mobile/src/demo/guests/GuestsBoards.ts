@@ -107,7 +107,10 @@ const GUESTS: Record<GuestsState, Board> = {
     'replies closed',
     'Let them change their reply is the step; Send reminder stays and reopens nothing (sc-155983)',
   ],
-  repliesClosedViewer: ['replies closed, Can view', 'Replies closed on Wed, Nov 4, and no step'],
+  repliesClosedViewer: [
+    'replies closed, Can view',
+    'Replies closed on Wed, Nov 4, 2026, and no step',
+  ],
   reopened: ['one reply reopened', 'They can answer until the event starts'],
   saved: ['saved', 'Back on the guest, Saved'],
   guestNeeds: [
@@ -165,6 +168,18 @@ const GUESTS: Record<GuestsState, Board> = {
   pausedReopened: [
     'a Paused event’s guest, reply reopened',
     'sc-203067: Ayo Lawal, still no Record a reply; Send reminder stays',
+  ],
+  pausedClosed: [
+    'a Paused event’s guest, replies closed',
+    'sc-203670: Replies closed on Wed, Nov 4, 2026, the Reply by day, and Let them change their reply; no Record a reply, before or after',
+  ],
+  pausedClosedNow: [
+    'a Paused event’s guest, after Close replies now',
+    'sc-203670: Replies closed on Tue, Nov 3, 2026, the day the host closed them',
+  ],
+  pausedClosedViewer: [
+    'a Paused event’s guest, replies closed, Can view',
+    'sc-203670: the same sentence, and no step',
   ],
   markAsInvited: ['Mark as invited', 'How did you invite them?, nothing chosen'],
   markRefused: ['Mark as invited refused', 'Choose how you invited them'],

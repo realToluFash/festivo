@@ -52,7 +52,7 @@ import { phoneProblemMessage } from '../phoneProblem.ts';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
-import { backToField } from './backToField.ts';
+import { backToField, type GoesTo } from './backToField.ts';
 import { GuestIntakeStart } from './GuestIntakeWays.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { DoneLine } from './FormLayers.tsx';
@@ -178,6 +178,7 @@ export function GuestForm({
   const emailField = useRef<TextInputInstance>(null);
   const numberField = useRef<TextInputInstance>(null);
   const picker = useRef<ViewInstance>(null);
+  const goesTo: GoesTo = useRef(null);
   const companionFields = useRef(new Map<number, TextInputInstance>());
   const changed = JSON.stringify(values) !== JSON.stringify(first);
   const leaves = useLeaveAsk(open && changed, () => setAsk('discard'), onClose, sending);
@@ -513,11 +514,14 @@ export function GuestForm({
                   keep: { label: t('guestList.backToEditing'), testID: 'guest.form.backToEditing' },
                   confirm: { label: t('guestList.addAnyway'), testID: 'guest.form.anyway' },
                   onKeep: () => {
+                    goesTo.current = {
+                      fullName: nameField,
+                      email: emailField,
+                      mobile: numberField,
+                    }[firstMatch];
                     setAsk(null);
-                    backToField(
-                      { fullName: nameField, email: emailField, mobile: numberField }[firstMatch],
-                    );
                   },
+                  goesTo,
                   onConfirm: () => void save(true),
                   testID: 'guest.form.match',
                 }

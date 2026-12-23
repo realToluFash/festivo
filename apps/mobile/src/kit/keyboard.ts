@@ -583,11 +583,16 @@ export function endRaiseWatch(): void {
   endWatch = null;
 }
 
-/** Raises the keys on `field`, then again while no field has focus, or `field` has it and its keys never came up. Another field taking focus ends it, as does `field` leaving the screen, or keys that came up and went down under it, which the person put away. */
-function raiseAndWatch<Field>(keys: AskKeys<Field>, field: Field): void {
+/** Raises the keys on `field`, the first time by `first` where it is given, then again while no field has focus, or `field` has it and its keys never came up. Another field taking focus ends it, as does `field` leaving the screen, or keys that came up and went down under it, which the person put away. */
+export function raiseAndWatch<Field>(
+  keys: Pick<AskKeys<Field>, 'focused' | 'up' | 'raise' | 'retry'>,
+  field: Field,
+  first: () => void = () => keys.raise(field),
+): void {
+  endRaiseWatch();
   const retry = keys.retry;
   if (retry == null) {
-    keys.raise(field);
+    first();
 
     return;
   }
@@ -621,7 +626,7 @@ function raiseAndWatch<Field>(keys: AskKeys<Field>, field: Field): void {
     lookLater();
   };
   endWatch = end;
-  raise();
+  first();
   lookLater();
 }
 

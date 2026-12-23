@@ -40,6 +40,7 @@ import { U } from './unsubscribe.ts';
 import { type AskView, afterAnswer } from './guestAsk.ts';
 import { type ReplyByChoice, askStarts, isAskState } from './guestAskStates.ts';
 import { guestLinkStarts, isGuestLinkState } from './guestLink.ts';
+import type { GuestCover } from './guestCover.ts';
 
 /** The guest's own page in A · The cover card (sc-31306), on the boards' sample: main's evt-wed-4 and one guest. */
 export const EVENT: SampleEvent = sampleEvent('evt-wed-4') as SampleEvent;
@@ -279,6 +280,10 @@ export interface Visit {
   companionsComing: number;
   view: View;
   photo: boolean;
+  /** sc-203779: the sample cover asked for; null keeps the event's own colour or the photo's stand-in. */
+  cover: GuestCover | null;
+  guestName: string;
+  eventName: string;
   lang: Lang;
   menuOpen: boolean;
   readerZone: string;
@@ -359,6 +364,9 @@ const BASE: Visit = {
   companionsComing: COMPANIONS,
   view: OPEN,
   photo: false,
+  cover: null,
+  guestName: GUEST,
+  eventName: EVENT.name,
   lang: 'en',
   menuOpen: false,
   readerZone: READER_ZONE,
@@ -1424,7 +1432,7 @@ function productWord(lang: Exclude<Lang, 'en'>, key: BoardKey): string | undefin
     : undefined;
 }
 
-export function wordsFor(lang: Lang) {
+export function wordsFor(lang: Lang, guestName: string = GUEST) {
   const t = i18next.getFixedT(lang);
   const numbers = new Intl.NumberFormat(TAGS[lang]);
   const board = (key: BoardKey, slots: Slots = {}): string =>
@@ -1503,7 +1511,7 @@ export function wordsFor(lang: Lang) {
             notSure: 'greetNotSure',
           } as const
         )[answer],
-        { name: GUEST },
+        { name: guestName },
       ),
     companions: board('companionsOnHold'),
     companionsNotComing: board('companionsNotComing'),
@@ -1554,9 +1562,9 @@ export function wordsFor(lang: Lang) {
     closed: board('closed'),
     didNotAnswer: board('didNotAnswer'),
     closing: board('closing'),
-    tell: board('tell', { name: GUEST }),
+    tell: board('tell', { name: guestName }),
     tellQuestion: board('tellQuestion', { hosts }),
-    tellLine: board('tellLine', { name: GUEST }),
+    tellLine: board('tellLine', { name: guestName }),
     tellThem: board('tellThem'),
     goBack: board('goBack'),
     tellFailed: board('tellFailed'),

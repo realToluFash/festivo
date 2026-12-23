@@ -78,7 +78,7 @@ import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
 import { waitsTicksOf } from './messagesWaits.ts';
 import { InboxContext, type InboxApi } from './messagesContext.ts';
-import { type Group, useTo } from './messagesTo.ts';
+import { type Group, useTo, worldOf } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
 import { AssistantAside, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
@@ -176,7 +176,17 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'cancelBesideCleared':
       return 'body';
     case 'previewNobody':
+    case 'countNobody':
       return 'preview';
+    case 'countPending':
+    case 'countPendingNobody':
+    case 'countSwitched':
+    case 'countFailed':
+    case 'countFailedNobody':
+    case 'countFailedAgain':
+    case 'countTimedOut':
+    case 'countTimedOutAgain':
+      return 'body';
     case 'check':
       return 'check';
     case 'countdown':
@@ -326,6 +336,7 @@ export function MessagesPage({
                 eventName={event.name}
                 tell={tell}
                 inert={covered}
+                world={worldOf(state)}
                 composer={{
                   draft: inbox.pane.kind === 'compose' ? inbox.draft : null,
                   open: (draft) => act({ kind: 'compose', draft }),
@@ -417,7 +428,7 @@ function Messages({
   }, []);
   const { stack } = useContext(LayersContext);
   const titleId = useId();
-  const to = useTo(state);
+  const to = useTo(state, inbox.draft != null);
   const groups = to.book.groups;
   const sections = useMemo(() => sectionsOf(inbox, groups), [inbox, groups]);
   const [automatic, setAutomatic] = useState<AutoState>(() =>

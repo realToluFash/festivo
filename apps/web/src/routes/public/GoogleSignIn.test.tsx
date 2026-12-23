@@ -117,6 +117,19 @@ describe('continue with Google', () => {
     expect(url.toString()).not.toContain('referral');
   });
 
+  it('opens the closed page for a new account while sign-up is closed', async () => {
+    returningFromGoogle('code=the-code&state=the-state');
+    answering({
+      'POST http://api.test/api/auth/oauth/google': () =>
+        json({ type: 'https://soirely.com/errors/signup_closed', title: 'No.', status: 403 }, 403),
+    });
+    at('/oauth/google?code=the-code&state=the-state');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Soirely is not open yet' }, THE_WAY_BACK),
+    ).toBeDefined();
+  });
+
   it('signs a new account in and lands it on the details screen, with Google named', async () => {
     returningFromGoogle('code=the-code&state=the-state');
     const sent = answering({

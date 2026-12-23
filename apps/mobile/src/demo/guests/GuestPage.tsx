@@ -15,6 +15,7 @@ import { Row, RowList, TextAction } from '../../components/Summary.tsx';
 import { recordOffered } from '../../kit/replyBy.ts';
 import {
   type Role,
+  closedLine,
   dayWords,
   guestPageInvites,
   guestPageShows,
@@ -82,14 +83,13 @@ function cardOf(
   actions: GuestActions,
   invites: boolean,
   replyBy: string | null,
+  closedOn: string | null,
   records: boolean,
 ): { line: string | null; step: { label: string; onPress: () => void } | null } {
   const owner = role === 'owner';
-  if (replies === 'closed' && replyBy != null)
+  if (replies === 'closed' && closedOn != null && g.kind !== 'notyet')
     return {
-      line: owner
-        ? say.closed(dayWords(replyBy, locale, true))
-        : say.closedOn(dayWords(replyBy, locale, true)),
+      line: closedLine(closedOn, records, locale),
       step: owner ? { label: W.letThemChange, onPress: actions.onLetChange } : null,
     };
   if (replies === 'reopened')
@@ -126,6 +126,7 @@ export function GuestPage({
   unmarked,
   status,
   replyBy,
+  closedOn,
   nameRef,
   refFor,
   actions,
@@ -153,6 +154,8 @@ export function GuestPage({
   status: string | null;
   /** The event's Reply by date, or none (sc-3780). */
   replyBy: string | null;
+  /** The day replies closed, said while they are (sc-203670). */
+  closedOn: string | null;
   nameRef: Ref<TextHandle>;
   refFor: (key: string) => Ref<ViewInstance>;
   actions: GuestActions;
@@ -172,7 +175,7 @@ export function GuestPage({
   const invites = guestPageInvites(event.phase, role);
   const draft = event.phase === 'draft';
   const records = recordOffered(event.phase, owner);
-  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, records);
+  const card = cardOf(g, role, replies, locale, actions, invites, replyBy, closedOn, records);
   const notInviting =
     event.phase === 'paused' ? W.pausedLine : event.phase === 'finished' ? W.finishedLine : null;
   const invitation = invitationWords(g, locale);

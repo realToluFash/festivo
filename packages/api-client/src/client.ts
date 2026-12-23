@@ -9917,6 +9917,26 @@ export class ApiClient {
     return health;
   }
 
+  async signupIsOpen(): Promise<boolean> {
+    const response = await this.send('/api/auth/signup', {
+      method: 'GET',
+      anonymous: true,
+    });
+    if (!response.ok) throw new ApiError(await toProblem(response), response);
+
+    const body: unknown = await response.json();
+    if (
+      body != null &&
+      typeof body === 'object' &&
+      'open' in body &&
+      typeof body.open === 'boolean'
+    ) {
+      return body.open;
+    }
+
+    throw new Error('The API did not return signup availability.');
+  }
+
   /** Signed out: what the plans cost in the country a visitor chose (sc-131639). */
   async publicPricing(country: string, signal?: AbortSignal): Promise<PublicPricing> {
     const response = await this.send(`/api/pricing?country=${encodeURIComponent(country)}`, {

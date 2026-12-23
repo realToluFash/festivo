@@ -48,6 +48,13 @@ class SheetTurnFocusView(context: Context, appContext: AppContext) : ExpoView(co
     true
   }
 
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+  }
+
+  // Fabric lays out the children. LinearLayout would put the list beside the head, outside the sheet.
+  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) = Unit
+
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     orientation = resources.configuration.orientation

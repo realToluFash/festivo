@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setConfig, config } from '../../config.ts';
 import { routes } from '../index.tsx';
 
 function at(path: string) {
@@ -76,7 +77,10 @@ function fillIn(password = 'lagos-evening-air') {
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 }
 
+const originalConfig = config();
+
 afterEach(() => {
+  __setConfig(originalConfig);
   sessionStorage.clear();
   vi.restoreAllMocks();
 });
@@ -195,6 +199,31 @@ describe('creating an account', () => {
 });
 
 describe('creating an account, for real', () => {
+  it('opens the closed page directly in a preview', async () => {
+    __setConfig({ ...originalConfig, paddleReviewPreview: true });
+    at('/register');
+
+    const heading = await screen.findByRole('heading', { name: 'Soirely is not open yet' });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole('link', { name: 'See Pricing' }).getAttribute('href')).toBe('/pricing');
+    expect(
+      screen.getByRole('link', { name: originalConfig.supportAddress }).getAttribute('href'),
+    ).toBe(`mailto:${originalConfig.supportAddress}`);
+    expect(screen.queryByLabelText('Email')).toBeNull();
+  });
+
+  it('replaces an open form when the server closes sign-up', async () => {
+    answering({ 'POST /api/auth/register': () => problem(403, 'signup_closed') });
+    const router = createMemoryRouter(routes, { initialEntries: ['/sign-in', '/register'] });
+    render(<RouterProvider router={router} />);
+    fillIn();
+
+    const heading = await screen.findByRole('heading', { name: 'Soirely is not open yet' });
+    expect(document.activeElement).toBe(heading);
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(screen.queryByLabelText('Password')).toBeNull();
+  });
+
   it('registers once and lands on Check your email by its handle, signed in to nothing', async () => {
     const sent = answering({
       'POST /api/auth/register': () =>

@@ -44,6 +44,7 @@ final readonly class AccessListener
         private TranslatorInterface $translator,
         private SupportDirectoryInterface $supportDirectory,
         private PlanFeaturesInterface $planFeatures,
+        private PaddleReviewAccess $paddleReviewAccess,
     ) {
     }
 
@@ -57,6 +58,7 @@ final readonly class AccessListener
         }
 
         $policy = $this->policyOf($event, $route);
+        $this->paddleReviewAccess->requireRoute($route, $policy instanceof PublicAccess);
 
         match (true) {
             $policy instanceof PublicAccess => null,
@@ -157,6 +159,7 @@ final readonly class AccessListener
             ]);
         }
 
+        $this->paddleReviewAccess->requireAccount($user);
         $refusal = $this->onboardingGate->refusalFor($user, $route, $onAnEvent);
 
         if (null !== $refusal) {

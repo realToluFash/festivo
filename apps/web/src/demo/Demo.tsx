@@ -99,6 +99,7 @@ import { GUEST_KITCHEN_PAGES } from './guestKitchen.ts';
 import { GUEST_PARTY_PAGES } from './guestCompanions.ts';
 import { GUEST_HOUSEHOLD_PAGES } from './guestHouseholdAnswer.ts';
 import { GUEST_ASK_PAGES } from './guestAskStates.ts';
+import { GUEST_COVER_PAGES } from './guestCover.ts';
 import { GUEST_DAY_PAGES } from './guestDay.ts';
 import { GUEST_PROGRAMME_PAGES } from './guestProgramme.ts';
 import { GUEST_TABLE_PAGES } from './guestTable.ts';
@@ -670,6 +671,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={GUEST_ASK_PAGES} />
           <h3>The guest’s page on the event’s day · sc-24381 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_DAY_PAGES} />
+          <h3>
+            Names and details over any cover, on the guest’s page · sc-203779 · 320, phone, tablet
+            portrait, tablet landscape and desk
+          </h3>
+          <BoardPages pages={GUEST_COVER_PAGES} />
           <h3>
             Your table on the guest’s page (sc-4022) · phone, tablet portrait, tablet landscape and
             desk

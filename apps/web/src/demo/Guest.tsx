@@ -6,6 +6,7 @@ import { useMatches } from '../phoneWidth.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import {
   type Answer,
+  EVENT,
   HOLD_MS,
   LAYOUT_MEDIA,
   LEGAL,
@@ -85,6 +86,7 @@ import { plusDays } from './dataControl.ts';
 import { GuestAsk } from './GuestAsk.tsx';
 import { LinkAnswer } from './GuestLink.tsx';
 import { carriesOn } from './guestLink.ts';
+import { coverStarts } from './guestCover.ts';
 import {
   type AskKey,
   type AskView,
@@ -114,6 +116,8 @@ export function GuestPage() {
   const days = params.get('days');
   const save = params.get('save');
   const wallet = params.get('wallet');
+  const cover = params.get('cover');
+  const names = params.get('names');
   const ask = {
     ...(isReplyByChoice(replyBy) ? { replyBy } : {}),
     ...(days != null && (DAYS_CHOICES as readonly string[]).includes(days)
@@ -123,11 +127,13 @@ export function GuestPage() {
 
   return (
     <Visitor
-      key={`${state ?? 'open'}|${replyBy ?? ''}|${days ?? ''}|${save ?? ''}`}
+      key={`${state ?? 'open'}|${replyBy ?? ''}|${days ?? ''}|${save ?? ''}|${cover ?? ''}|${names ?? ''}`}
       state={state}
       ask={ask}
       saveFails={isSaveFail(save) ? save : null}
       wallet={wallet}
+      cover={cover}
+      names={names}
     />
   );
 }
@@ -148,18 +154,25 @@ function Visitor({
   ask,
   saveFails,
   wallet,
+  cover,
+  names,
 }: {
   state: string | null;
   ask: Parameters<typeof startOf>[1];
   saveFails: SaveFail | null;
   wallet: string | null;
+  cover: string | null;
+  names: string | null;
 }) {
-  const [visit, setVisit] = useState(() => startOf(state, ask));
+  const [visit, setVisit] = useState(() => ({
+    ...startOf(state, ask),
+    ...coverStarts(cover, names, EVENT.id),
+  }));
   const [saveFail, setSaveFail] = useState(saveFails);
   const [retrying, setRetrying] = useState(false);
   const [saving, setSaving] = useState(false);
   const layout = useLayout();
-  const words = useMemo(() => wordsFor(visit.lang), [visit.lang]);
+  const words = useMemo(() => wordsFor(visit.lang, visit.guestName), [visit.lang, visit.guestName]);
   const device = deviceOf(wallet, layout);
   const walletOf = useMemo(() => ({ device, lang: visit.lang }), [device, visit.lang]);
   const later = useLater();
