@@ -69,6 +69,21 @@ describe('sign-up closed (sc-202137)', () => {
     await closedTitle('fr');
   });
 
+  it.each([
+    ['en', 'Pricing'],
+    ['fr', 'Tarifs'],
+  ] as const)(
+    'stays closed from both of the front page’s Pricing links in %s',
+    async (lang, name) => {
+      open(`/demo/front-page?state=${lang}&signUp=closed`);
+      await screen.findByRole('main');
+      const links = screen.getAllByRole('link', { name });
+
+      expect(links).toHaveLength(2);
+      for (const link of links) expect(link.getAttribute('href')).toBe(pricingFromClosed(lang));
+    },
+  );
+
   it('is where every Get started on Pricing leads', async () => {
     open('/demo/pricing?state=gb&signUp=closed');
     const starts = await screen.findAllByRole('link', { name: 'Get started' });

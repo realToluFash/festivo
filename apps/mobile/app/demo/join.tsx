@@ -7,7 +7,7 @@ import { Choices } from '../../src/demo/Choices.tsx';
 import { DemoScreen, NavBar } from '../../src/demo/DemoScreen.tsx';
 import { ManagedBanner } from '../../src/demo/Managed.tsx';
 import { SAMPLE } from '../../src/demo/samples.ts';
-import { CLOSED_PATH } from '../../src/demo/signUpClosed.ts';
+import { closedPath } from '../../src/demo/signUpClosed.ts';
 import { WelcomeFrame } from '../../src/demo/Welcome.tsx';
 import { tokens } from '../../src/theme/tokens.ts';
 
@@ -48,9 +48,9 @@ export default function JoinSignedOut() {
       choices={
         <Choices
           onEmail={() => router.push('/demo/sign-in?after=join')}
-          onApple={() => router.push(closed ? CLOSED_PATH : '/demo/join-message')}
-          onGoogle={() => router.push(closed ? CLOSED_PATH : '/demo/join-message')}
-          onCreate={() => router.push(closed ? CLOSED_PATH : '/demo/create?after=join')}
+          onApple={() => router.push(closed ? closedPath('join') : '/demo/join-message')}
+          onGoogle={() => router.push(closed ? closedPath('join') : '/demo/join-message')}
+          onCreate={() => router.push(closed ? closedPath('join') : '/demo/create?after=join')}
         />
       }
     />

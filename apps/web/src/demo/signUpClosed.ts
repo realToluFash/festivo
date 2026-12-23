@@ -56,6 +56,11 @@ export function pricingFromClosed(lang: PricingLang): string {
   return `${PRICING_PATH}?state=${lang === 'en' ? 'gb' : lang}&signUp=closed`;
 }
 
+/** Where the front page's Pricing leads: still closed while `?signUp=closed` is on the address. */
+export function pricingPathFrom(params: URLSearchParams, lang: PricingLang): string {
+  return params.get('signUp') === 'closed' ? pricingFromClosed(lang) : PRICING_PATH;
+}
+
 export const CLOSED_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'Sign-up closed, in place of Create your account',

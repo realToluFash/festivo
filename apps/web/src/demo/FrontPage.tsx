@@ -8,14 +8,13 @@ import { FrontPageContent } from '../routes/public/FrontPageContent.tsx';
 import { type FrontState, frontStateOf, frontWords } from './frontPage.ts';
 import { legalPath } from './legal.ts';
 import {
-  PRICING_PATH,
   type PricingLang,
   SUPPORT,
   foundingLineShows,
   lastStartDate,
   pageLangOf,
 } from './pricing.ts';
-import { getStartedPath } from './signUpClosed.ts';
+import { getStartedPath, pricingPathFrom } from './signUpClosed.ts';
 import './frontPage.css';
 
 /** / as sc-166422 draws it: the guest list that keeps up, three supports, the ask, the second order. Signed in it is the same page. */
@@ -74,7 +73,7 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
             ))}
           </select>
         </label>
-        <Link className="link-button" to={PRICING_PATH}>
+        <Link className="link-button" to={pricingPathFrom(params, lang)}>
           {w.pricing}
         </Link>
         <Link className="button" to="/demo/sign-in">
@@ -85,7 +84,7 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
         words={w}
         language={lang}
         registerPath={getStartedPath(params, lang)}
-        pricingPath={PRICING_PATH}
+        pricingPath={pricingPathFrom(params, lang)}
         founding={founding}
         forceAskFirst={state.askUp === true}
       />

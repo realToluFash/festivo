@@ -7,7 +7,7 @@ import { useReadOut } from '../../../src/components/ReadOut.tsx';
 import { DemoScreen, NavBar } from '../../../src/demo/DemoScreen.tsx';
 import { LegalLinks } from '../../../src/demo/LegalLinks.tsx';
 import { createOpening } from '../../../src/demo/signUp.ts';
-import { CLOSED_PATH } from '../../../src/demo/signUpClosed.ts';
+import { closedPath } from '../../../src/demo/signUpClosed.ts';
 import { FieldLine, InsideField } from '../../../src/steps/InsideField.tsx';
 import { Heading, Says } from '../../../src/steps/Lines.tsx';
 import { emailLooksRight, passwordLongEnough } from '../../../src/steps/rules.ts';
@@ -50,7 +50,7 @@ export default function CreateAccount() {
       return refuse({ field: 'email', words: 'Enter an email address like name@example.com.' });
     if (!long) return refuse({ field: 'password', words: '' });
     // Sign-up closed while the form was open (sc-202137): the refusal takes the form's place.
-    if (params.state === 'closed') return router.replace(CLOSED_PATH);
+    if (params.state === 'closed') return router.replace(closedPath(after));
     router.push({
       pathname: '/demo/email-code',
       params: { email: email.trim(), after: after ?? '' },

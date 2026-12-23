@@ -6,14 +6,19 @@ import { PrimaryButton } from '../../../src/components/Buttons.tsx';
 import { useReadOut } from '../../../src/components/ReadOut.tsx';
 import { Text } from '../../../src/components/Text.tsx';
 import { DemoScreen, goBack, NavBar } from '../../../src/demo/DemoScreen.tsx';
-import { CLOSED_WORDS, EMAIL_NOTE, closedLang } from '../../../src/demo/signUpClosed.ts';
+import {
+  CLOSED_WORDS,
+  EMAIL_NOTE,
+  closedLang,
+  signInFromClosed,
+} from '../../../src/demo/signUpClosed.ts';
 import { currentLocale } from '../../../src/i18n/index.ts';
 import { DemoOnly, Heading } from '../../../src/steps/Lines.tsx';
 import { tokens } from '../../../src/theme/tokens.ts';
 
 /** Sign-up closed: why, an address for questions and Sign in. It asks for nothing. */
 export default function SignUpClosed() {
-  const { lang } = useLocalSearchParams<{ lang?: string }>();
+  const { lang, after } = useLocalSearchParams<{ lang?: string; after?: string }>();
   const w = CLOSED_WORDS[closedLang(lang, currentLocale())];
   const [note, setNote] = useState<string | null>(null);
 
@@ -25,7 +30,7 @@ export default function SignUpClosed() {
       foot={
         <PrimaryButton
           label={w.signIn}
-          onPress={() => router.replace('/demo/sign-in')}
+          onPress={() => router.replace(signInFromClosed(after))}
           testID="demo.closed.signIn"
         />
       }

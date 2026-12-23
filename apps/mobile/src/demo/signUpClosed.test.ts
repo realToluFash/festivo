@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { CLOSED_LANGS, CLOSED_WORDS, SUPPORT, closedLang } from './signUpClosed.ts';
+import {
+  CLOSED_LANGS,
+  CLOSED_WORDS,
+  SUPPORT,
+  closedLang,
+  closedPath,
+  signInFromClosed,
+} from './signUpClosed.ts';
 
 describe('sign-up closed (sc-202137)', () => {
   it.each(CLOSED_LANGS)('gives the address and no date or number in %s', (lang) => {
@@ -21,6 +28,16 @@ describe('sign-up closed (sc-202137)', () => {
     expect(closedLang('fr', 'es')).toBe('fr');
     expect(closedLang(undefined, 'es')).toBe('es');
     expect(closedLang('de', 'de')).toBe('en');
+  });
+
+  it('keeps a join link’s way back through to Sign in', () => {
+    const { searchParams } = new URL(closedPath('join'), 'https://demo.test');
+
+    expect(signInFromClosed(searchParams.get('after') ?? undefined)).toBe(
+      '/demo/sign-in?after=join',
+    );
+    expect(closedPath(undefined)).toBe('/demo/sign-up-closed');
+    expect(signInFromClosed(undefined)).toBe('/demo/sign-in');
   });
 
   it('names no plan, price or web page, as the app may not (sc-3948)', () => {

@@ -52,3 +52,14 @@ export function closedLang(asked: string | undefined, app: string): ClosedLang {
 export const EMAIL_NOTE = `A new email to ${SUPPORT} opens in the device’s mail app.`;
 
 export const CLOSED_PATH = '/demo/sign-up-closed';
+
+/** Sign in from the closed screen, still going on to `after`: a join link says you come back to it. */
+export function signInFromClosed(after: string | undefined) {
+  return after
+    ? (`/demo/sign-in?after=${encodeURIComponent(after)}` as const)
+    : ('/demo/sign-in' as const);
+}
+
+export function closedPath(after: string | undefined) {
+  return after ? (`${CLOSED_PATH}?after=${encodeURIComponent(after)}` as const) : CLOSED_PATH;
+}
