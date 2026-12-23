@@ -873,7 +873,7 @@
     "validation.guest_message_no_guests": "Cet événement n’a encore aucun invité à qui écrire.",
     "guest_message.idempotency_key_invalid": "Envoyez une Idempotency-Key de 1 à 100 caractères, ou aucune.",
     "guest_message.no_follow_up_recipients": "Il ne reste personne à qui envoyer le message de suivi.",
-    "guest_message.sms_destination_unavailable": "Texts to this destination are unavailable",
+    "guest_message.sms_destination_unavailable": "SMS indisponibles pour cette destination",
     "guest_message.not_resendable": "Il ne reste personne à qui renvoyer ce message.",
     "conversation.whatsapp_window_closed": "Rien n’a été envoyé. Le délai de 24 heures à compter du dernier message WhatsApp de la personne invitée a expiré pendant que vous écriviez.",
     "conversation.already_matched": "Cet expéditeur est déjà associé à un invité. Sélectionnez « Changer d’invité » pour déplacer ses messages.",
