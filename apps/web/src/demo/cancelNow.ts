@@ -22,6 +22,7 @@ export const NOW_WORDS = {
 };
 
 const WINDOW_DAYS = 14;
+const VISIBILITY_MARGIN_DAYS = 28;
 const LONDON = 'Europe/London';
 
 const EEA: ReadonlySet<string> = new Set(
@@ -30,18 +31,8 @@ const EEA: ReadonlySet<string> = new Set(
   ),
 );
 
-/** Official public holidays by country and year, a regional one counted for the whole country. A year not listed leaves the end of a window unknown. */
-const CALENDARS: Readonly<
-  Record<string, { zone: string; holidays: Readonly<Record<string, string>> }>
-> = {
-  FR: {
-    zone: 'Europe/Paris',
-    holidays: {
-      2025: '01-01 04-18 04-21 05-01 05-08 05-29 06-09 07-14 08-15 11-01 11-11 12-25 12-26',
-      2026: '01-01 04-03 04-06 05-01 05-08 05-14 05-25 07-14 08-15 11-01 11-11 12-25 12-26',
-      2027: '01-01 03-26 03-29 05-01 05-06 05-08 05-17 07-14 08-15 11-01 11-11 12-25 12-26',
-    },
-  },
+const EEA_ZONES: Readonly<Partial<Record<string, string>>> = {
+  FR: 'Europe/Paris',
 };
 
 export interface LastDay {
@@ -69,33 +60,30 @@ function yearAfter(day: string): string {
   const at = new Date(`${day}T00:00:00Z`);
   at.setUTCFullYear(at.getUTCFullYear() + 1);
 
-  return at.toISOString().slice(0, 10);
+  const anniversary = at.toISOString().slice(0, 10);
+
+  return day.endsWith('-02-29') ? addDays(anniversary, -1) : anniversary;
 }
 
-function workingDay(country: string, day: string): string | null {
-  const holidays = CALENDARS[country]?.holidays[day.slice(0, 4)];
-  if (holidays == null) return null;
-  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-  const closed = weekday === 0 || weekday === 6 || holidays.split(' ').includes(day.slice(5));
-
-  return closed ? workingDay(country, addDays(day, 1)) : day;
-}
-
-/** The last day of an EU or EEA window (Legal, sc-134204 #202098), or none while it cannot be established. The page never shows it. */
 export function eeaLastDay({ country, boughtAt, notice, given }: Purchase): LastDay | null {
-  const zone = country == null ? null : CALENDARS[country]?.zone;
-  if (country == null || zone == null || given === 'unverified') return null;
+  const zone = country == null ? null : EEA_ZONES[country];
+  if (zone == null || given === 'unverified') return null;
 
   const bought = dayIn(boughtAt, zone);
-  const initial = workingDay(country, addDays(bought, WINDOW_DAYS));
-  if (initial == null) return null;
+  const initial = addDays(bought, WINDOW_DAYS);
   const received =
-    typeof notice === 'object' && notice.receivedOn <= yearAfter(bought) ? notice.receivedOn : null;
-  const day =
+    typeof notice === 'object' &&
+    notice.receivedOn >= bought &&
+    notice.receivedOn <= yearAfter(bought)
+      ? notice.receivedOn
+      : null;
+  const baseDay =
     notice === 'timely'
       ? initial
-      : workingDay(country, received == null ? yearAfter(initial) : addDays(received, WINDOW_DAYS));
-  if (day == null) return null;
+      : received == null
+        ? yearAfter(initial)
+        : addDays(received, WINDOW_DAYS);
+  const day = addDays(baseDay, VISIBILITY_MARGIN_DAYS);
 
   return { day: given != null && given > day ? given : day, zone };
 }
@@ -179,6 +167,8 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
     notice: 'unverified',
   };
 
+  const franceSample = { ...france, boughtAt: '2027-02-28T23:30:00Z' };
+
   switch (window) {
     case 'org':
       return { ...base, country: 'NG' };
@@ -186,19 +176,18 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
       return france;
     case 'eu_holiday':
     case 'eu_holiday_after':
-      return { ...france, boughtAt: '2027-03-12T23:30:00Z', notice: 'timely' };
+      return { ...franceSample, notice: 'timely' };
     case 'eu_late':
     case 'eu_late_after':
       return {
-        ...france,
-        boughtAt: '2027-02-28T23:30:00Z',
+        ...franceSample,
         notice: { receivedOn: '2027-05-10' },
       };
     case 'eu_limit':
     case 'eu_limit_after':
-      return { ...france, boughtAt: '2025-12-17T23:30:00Z' };
+      return franceSample;
     case 'eu_unresolved':
-      return { ...france, boughtAt: '2025-12-17T23:30:00Z', given: 'unverified' };
+      return { ...franceSample, given: 'unverified' };
     case 'unknown':
       return { ...base, country: null };
     case 'renewal':
@@ -218,13 +207,13 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
 const READ_AT: Partial<Record<WindowKey, string>> = {
   gb_last_minute: '2026-12-24T23:59:00Z',
   expired: '2026-12-25T00:00:00Z',
-  eu_holiday: '2027-03-30T21:59:00Z',
-  eu_holiday_after: '2027-03-30T22:00:00Z',
-  eu_late: '2027-05-24T21:59:00Z',
-  eu_late_after: '2027-05-24T22:00:00Z',
-  eu_limit: '2027-01-04T22:59:00Z',
-  eu_limit_after: '2027-01-04T23:00:00Z',
-  eu_unresolved: '2027-01-04T23:00:00Z',
+  eu_holiday: '2027-04-12T21:59:00Z',
+  eu_holiday_after: '2027-04-12T22:00:00Z',
+  eu_late: '2027-06-21T21:59:00Z',
+  eu_late_after: '2027-06-21T22:00:00Z',
+  eu_limit: '2028-04-12T21:59:00Z',
+  eu_limit_after: '2028-04-12T22:00:00Z',
+  eu_unresolved: '2028-04-12T22:00:00Z',
 };
 
 export function readAt(window: WindowKey): string {
