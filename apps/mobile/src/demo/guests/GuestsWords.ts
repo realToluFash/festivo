@@ -247,6 +247,9 @@ export const W = {
   cameraOffBody:
     'Allow the camera for Soirely in Settings to scan codes. Searching by name works without it.',
   openSettings: 'Open Settings',
+  // the door grant ended (sc-202680): eventsScreen's and outsideEvent's settled words
+  eventUnavailable: 'This event is not available',
+  backToEvents: 'Back to Events',
   // the numbers
   openGuestList: 'Open the guest list',
   numbersFailed: 'Guest numbers didn’t load.',
