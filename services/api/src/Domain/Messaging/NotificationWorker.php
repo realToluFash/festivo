@@ -31,6 +31,7 @@ use App\Domain\Messaging\Model\EventState;
 use App\Domain\Messaging\Model\EventVerdict;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Model\Recipient;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
@@ -107,6 +108,7 @@ final class NotificationWorker implements StopsReleasedInterface
         private readonly EmailSuppressions $emailSuppressions,
         private readonly GuestMessagesChanged $guestMessagesChanged,
         private readonly GuestReach $guestReach,
+        private readonly EventSmsDestinations $eventSmsDestinations,
         private readonly UsageMeter $usageMeter,
         private readonly WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private readonly WhatsAppSubsidy $whatsAppSubsidy,
@@ -705,6 +707,12 @@ final class NotificationWorker implements StopsReleasedInterface
             : null;
 
         $refused ??= $rendered->notSent;
+        if (null === $refused && NotificationChannel::Sms === $channel && $type->isGuestMessage()) {
+            $country = EventSmsDestinations::country($recipient->emailAddress);
+            if (null !== $country && $this->eventSmsDestinations->closed($country)) {
+                $refused = DeliveryNotSentReason::SmsDestinationUnavailable;
+            }
+        }
         if (null === $refused && true === $rendered->whatsApp?->categoryConfirmed && WhatsAppInvitationTemplate::excludesUsNumber($rendered->whatsApp->category, $recipient->emailAddress)) {
             $refused = DeliveryNotSentReason::UsNumber;
         }
@@ -716,6 +724,9 @@ final class NotificationWorker implements StopsReleasedInterface
         }
 
         if (null !== $refused) {
+            if (DeliveryNotSentReason::SmsDestinationUnavailable === $refused && \is_string($row['usage_reservation_id'])) {
+                $this->giveBackHeldBefore($id, Uuid::fromString($row['usage_reservation_id']));
+            }
             $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'the number may no longer be sent this', notSent: $refused);
 
             return;

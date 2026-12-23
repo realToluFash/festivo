@@ -1,6 +1,13 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { creditsUseKey, listFormat, numberFormat } from '@soirely/domain';
-import { type ReactNode, useId } from 'react';
+import {
+  creditsUseKey,
+  listFormat,
+  numberFormat,
+  smsDestinationGuests,
+  smsDestinationLine,
+  smsReachCounts,
+} from '@soirely/domain';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -72,28 +79,105 @@ export function LetThemKnowBy({
 }
 
 /** "SMS reaches 39 of 142 · 102 have no mobile number and 1 stopped texts": as with SMS ticked alone, whoever WhatsApp tells instead still counted (sc-3954); each guest counted once, a part at 0 left out. */
-export function SmsReach({ check }: { check: GuestMessageCheck }) {
+export function SmsReach({
+  check,
+  names = 'all',
+  onlyWithClosed = false,
+}: {
+  check: GuestMessageCheck | null;
+  names?: 'all' | 'outsideCant' | 'none';
+  onlyWithClosed?: boolean;
+}) {
   const { t } = useTranslation();
-  const noMobile = check.cantBeToldByTexts.filter((one) => one.reason === 'no_address').length;
-  const stopped = check.cantBeToldByTexts.filter((one) => one.reason === 'opted_out').length;
-  const parts = [
-    noMobile > 0 ? t('eventMessages.noMobile', { count: noMobile }) : null,
-    stopped > 0 ? t('eventMessages.stoppedTexts', { count: stopped }) : null,
-  ].filter((part) => part != null);
-  const head = t('eventMessages.smsReaches', {
-    count: check.toldByTexts + check.insteadOfTexts,
-    total: check.people,
-  });
+  const locale = currentLocale();
+  const counts = check == null ? null : smsReachCounts(check);
+  const show = check != null && counts != null && (!onlyWithClosed || counts.closed > 0);
+  const parts = !show
+    ? []
+    : [
+        counts.noMobile > 0 ? t('eventMessages.noMobile', { count: counts.noMobile }) : null,
+        counts.stopped > 0 ? t('eventMessages.stoppedTexts', { count: counts.stopped }) : null,
+        counts.closed > 0 ? t('eventMessages.smsClosedCountries', { count: counts.closed }) : null,
+      ].filter((part) => part != null);
+  const head = !show
+    ? null
+    : t('eventMessages.smsReaches', {
+        count: check.toldByTexts + check.insteadOfTexts,
+        total: check.people,
+      });
+  const guests =
+    !show || names === 'none'
+      ? []
+      : smsDestinationGuests(check, names === 'outsideCant').map((guest) => {
+          const { key, ...values } = smsDestinationLine(guest.country, null, locale);
+
+          return {
+            id: guest.guestId,
+            words: [guest.name, t(`eventMessages.${key}`, values)].join(' · '),
+          };
+        });
 
   return (
-    <p className="mg-sms-reach" data-testid="sms-reach">
-      <Glyph name="sms" size={15} weight={2} />
-      <span>
-        {parts.length === 0
-          ? head
-          : `${head} · ${listFormat(currentLocale(), { type: 'conjunction' }).format(parts)}`}
-      </span>
-    </p>
+    <SmsReachDetails
+      line={
+        head == null ? null : (
+          <p className="mg-sms-reach" data-testid="sms-reach">
+            <Glyph name="sms" size={15} weight={2} />
+            <span>
+              {parts.length === 0
+                ? head
+                : `${head} · ${listFormat(locale, { type: 'conjunction' }).format(parts)}`}
+            </span>
+          </p>
+        )
+      }
+      guests={guests}
+      seeAll={(count) => t('eventMessages.seeAll', { count })}
+    />
+  );
+}
+
+export function SmsReachDetails({
+  line,
+  guests,
+  seeAll,
+}: {
+  line: ReactNode;
+  guests: readonly { id: string; words: string }[];
+  seeAll: (count: number) => string;
+}) {
+  const [all, setAll] = useState(false);
+  const status = useRef<HTMLDivElement>(null);
+  const statusId = useId();
+  const hasMore = guests.length > 2;
+  const open = all && hasMore;
+
+  return (
+    <div className={line == null ? 'mg-sms-named is-empty' : 'mg-sms-named'}>
+      <div ref={status} id={statusId} role="status" tabIndex={-1}>
+        {line}
+        {line != null && guests.length > 0 && (
+          <div className="mg-cant">
+            {(open ? guests : guests.slice(0, 2)).map((guest) => (
+              <p key={guest.id}>{guest.words}</p>
+            ))}
+          </div>
+        )}
+      </div>
+      {line != null && hasMore && !open && (
+        <button
+          type="button"
+          className="desk-text"
+          aria-controls={statusId}
+          onClick={() => {
+            setAll(true);
+            status.current?.focus();
+          }}
+        >
+          {seeAll(guests.length)}
+        </button>
+      )}
+    </div>
   );
 }
 

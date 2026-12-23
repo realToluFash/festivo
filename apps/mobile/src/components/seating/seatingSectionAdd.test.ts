@@ -5,6 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 const panel = readFileSync(join('src', 'components', 'seating', 'SeatingArrangePanel.tsx'), 'utf8');
 const tablet = readFileSync(join('src', 'components', 'seating', 'SeatingTablet.tsx'), 'utf8');
+const sidePanel = readFileSync(
+  join('src', 'components', 'seating', 'SeatingSidePanel.tsx'),
+  'utf8',
+);
 const form = panel.slice(panel.indexOf('function SectionForm('));
 const heading = panel.slice(
   panel.indexOf('function CloseHead('),
@@ -17,7 +21,7 @@ const landscapeAndroidFocus =
 describe('Add a section (sc-180559)', () => {
   it('sends Return through the same submission as Add section, only while adding', () => {
     expect(form).toContain('onSubmitEditing={editing == null ? addSection : undefined}');
-    expect(form).toContain('onPress={addSection}');
+    expect(form).toContain('onAdd={addSection}');
   });
 
   it('adds once while an add is under way', () => {
@@ -44,10 +48,16 @@ describe('closing Add a section on Android (sc-202772)', () => {
     expect(form).toMatch(/<CloseHead[\s\S]*?onClose=\{close\}/u);
     expect(panel).toContain("shows.kind !== 'room' || !sectionClosed.current");
     expect(panel).toMatch(
-      /const stopWaiting = onceKeysDownThen\([\s\S]*?focusScreenReaderWithFallback\(opener, \(\) =>\s*cancelled \? null : addSectionOpener\.current,/u,
+      /moveKeys\(opener\);\s+const stopWaiting = onceKeysDownThen\([\s\S]*?focusScreenReaderWithFallback\(opener, \(\) =>\s*cancelled \? null : addSectionOpener\.current,/u,
     );
     expect(panel).toMatch(/return \(\) => \{\s+cancelled = true;\s+stopWaiting\(\);/u);
     expect(panel).toMatch(/ref=\{addSectionOpener\}\s+label=\{t\('seating.addASection'\)\}/u);
+  });
+
+  it('reports the Android Arrange scroll height to the keyboard settle watcher', () => {
+    expect(sidePanel).toMatch(
+      /onLayout=\{\(event\) => \{\s*const \{ height \} = event.nativeEvent.layout;\s*if \(Platform.OS === 'android' && sideScroll.current != null\) \{\s*scrollLaidOut\(sideScroll.current, height\);/u,
+    );
   });
 
   it('dismisses the keyboard before leaving the form when restoring TalkBack focus', () => {

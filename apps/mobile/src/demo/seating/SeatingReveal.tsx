@@ -1,0 +1,74 @@
+import {
+  type ReactNode,
+  type RefObject,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+} from 'react';
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
+
+import { useReducedMotion } from '../../reducedMotion.ts';
+import { tokens } from '../../theme/tokens.ts';
+
+/** Scrolls the List, or the upright iPad's panel (its page at the accessibility sizes), just far enough to show what a tap opened under a row, never past the line tapped (sc-138425, #145123). */
+export const RevealContext = createContext<
+  (view: ViewInstance | null, line: ViewInstance | null) => void
+>(() => undefined);
+
+export function Revealed({
+  children,
+  line,
+  testID,
+}: {
+  children: ReactNode;
+  line: RefObject<ViewInstance | null>;
+  testID?: string;
+}) {
+  const reveal = useContext(RevealContext);
+  const view = useRef<ViewInstance>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => reveal(view.current, line.current));
+    return () => cancelAnimationFrame(frame);
+  }, [reveal, line]);
+  return (
+    <View ref={view} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+/** What a scroll view needs to reveal: its ref, its onScroll, and the reveal its context carries; `top` is what floats over its first lines. */
+export function useReveal(top: number) {
+  const scroller = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const reduced = useReducedMotion();
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = e.nativeEvent.contentOffset.y;
+  }, []);
+  const reveal = useCallback(
+    (view: ViewInstance | null, line: ViewInstance | null) => {
+      const pane = scroller.current;
+      if (view == null || line == null || pane == null) return;
+      pane.measureInWindow((_x, paneY, _w, paneH) => {
+        line.measureInWindow((_lx, lineY) => {
+          view.measureInWindow((_bx, y, _bw, h) => {
+            const below = y + h + tokens.spaceMd - (paneY + paneH);
+            const room = lineY - (paneY + top);
+            const by = Math.min(below, room);
+            if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
+          });
+        });
+      });
+    },
+    [top, reduced],
+  );
+  return { scroller, onScroll, reveal };
+}

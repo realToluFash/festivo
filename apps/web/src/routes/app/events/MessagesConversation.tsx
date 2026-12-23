@@ -20,7 +20,7 @@ import {
   formatEventClock,
   matchEmailHint,
   moveSenderHint,
-  conversationNoticeNotSentKey,
+  conversationNoticeNotSentWords,
   receiptRowOf,
   whatsAppTapLine,
   whatsAppTapReceipt,
@@ -536,10 +536,7 @@ function deliveryWords(
   const told = t(`eventMessages.${TOLD_BY[delivery.channel]}`);
 
   if (delivery.state === 'not_sent') {
-    const reasonKey = conversationNoticeNotSentKey(delivery, isAnswer);
-    const reason = t(`eventMessages.${reasonKey}`, {
-      language: t(`languageNamesInSentence.${language ?? 'en'}`),
-    });
+    const reason = conversationNoticeNotSentWords(delivery, isAnswer, language, currentLocale(), t);
     if (isAnswer)
       return [channelWord(delivery.channel, t), t('eventMessages.stateNotSent'), reason].join(
         ' · ',

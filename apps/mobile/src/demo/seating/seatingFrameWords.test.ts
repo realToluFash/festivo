@@ -48,4 +48,15 @@ describe('Seating’s summary line and Print follow the frame’s locale (sc-398
     expect(words.cancel).toBe(cancel);
     expect(words.addSection).toBe(add);
   });
+
+  it.each([
+    ['en', 'Floor plan', 'Tables', 'List'],
+    ['es', 'Plano', 'Mesas', 'Lista'],
+    ['fr', 'Plan', 'Tables', 'Liste'],
+    ['pt', 'Planta', 'Mesas', 'Lista'],
+  ] as const)('names the three views in the %s frame (sc-203089)', (lang, plan, tables, list) => {
+    const { views } = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect(views).toEqual({ 'Floor plan': plan, Tables: tables, List: list });
+  });
 });

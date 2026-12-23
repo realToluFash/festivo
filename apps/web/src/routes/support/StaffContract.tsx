@@ -118,7 +118,7 @@ export function StaffContract() {
   if (loaded.kind === 'loading') return null;
   if (loaded.kind === 'failed')
     return (
-      <div className="ct-staff-page">
+      <div className="desk ct-staff-page">
         <main className="ct-staff" id="content">
           <p className="desk-line">{t('planAndBilling.failedLine')}</p>
         </main>
@@ -217,7 +217,7 @@ function StaffForm({ details }: { details: StaffContractForm }) {
   };
 
   return (
-    <div className="ct-staff-page">
+    <div className="desk ct-staff-page">
       <header className="ct-staff-header">
         <p className="ct-strong">{t('support.contract.console')}</p>
         <p className="desk-line">{t('support.contract.staffLine', { name: details.staff })}</p>

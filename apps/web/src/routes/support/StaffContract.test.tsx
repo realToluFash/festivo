@@ -88,7 +88,9 @@ describe('The staff contract form (sc-613)', () => {
     const sent = answering(() => json({ id: 'c1', startsOn: '2027-10-01' }, 201));
     open();
 
-    expect(await screen.findByText('Put Ire Events on Enterprise')).toBeTruthy();
+    const heading = await screen.findByRole('heading', { name: 'Put Ire Events on Enterprise' });
+    const addContact = screen.getByRole('button', { name: 'Add another contact' });
+    expect(addContact.closest('.desk')).toBe(heading.closest('.ct-staff-page'));
     expect(screen.getByText('The whole-term price before invoice tax.')).toBeTruthy();
     fill('Term starts', '2027-10-01');
     fill('Term ends', '2028-09-30');

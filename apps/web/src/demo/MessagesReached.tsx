@@ -137,7 +137,7 @@ export function ReachedView({
       : null,
   );
   const [trying, setTrying] = useState<string | null>(tryingFirst(state, of));
-  const [smsRefused, setSmsRefused] = useState<{ id: string; words: string } | null>(null);
+  const [smsRefused, setSmsRefused] = useState<{ id: string; country: string } | null>(null);
   const [show, setShow] = useState<Show>(showFirst(state, of));
   const [menu, setMenu] = useState(state === 'filterMenu' && of === 'parking');
   const [status, setStatus] = useState<string | null>(
@@ -207,7 +207,7 @@ export function ReachedView({
     }
     act(change);
     setStatus(null);
-    setSmsRefused({ id: person.id, words: unavailable(shut) });
+    setSmsRefused({ id: person.id, country: shut });
     focus(SMS_REFUSED);
   }
 
@@ -295,7 +295,7 @@ export function ReachedView({
                   trying={trying === person.id}
                   asked={asked.has(person.id) && group.key !== 'told'}
                   marked={group.key === 'told'}
-                  smsRefused={smsRefused?.id === person.id ? smsRefused.words : null}
+                  smsRefused={smsRefused?.id === person.id ? unavailable(smsRefused.country) : null}
                   onFix={(fix) => onFix(person, fix)}
                   onSave={(address) => {
                     if (fixing == null) return;

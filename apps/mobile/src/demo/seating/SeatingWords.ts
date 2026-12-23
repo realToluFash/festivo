@@ -96,6 +96,7 @@ export const W = {
   canView: 'Can view',
   showNotYet: 'Also show Not sure yet and No reply',
   withoutSeat: 'Without a seat',
+  accessNeeds: 'Access needs',
   searchByName: 'Search by name',
   nobodyHere: 'Nobody here yet. Pick a guest in Seat, then this table.',
   everyoneSeated: 'Everyone who is coming has a seat.',

@@ -62,8 +62,6 @@ export const W = {
   markAsInvited: 'Mark as invited',
   markLine: 'How you invited them, so they count as invited',
   recordNotYetLine: 'What they told you, so they count as invited',
-  linkReplacedLine: 'They still hold the old one until you send the new link.',
-  linkSentLine: 'The old link no longer works.',
   convTheirPage: 'Their page',
   convOnTheirPage: 'On their page',
   convEmail: 'Email',
@@ -77,6 +75,7 @@ export const W = {
   convRead: 'Read',
   convOneMessage: '1 message',
   recordReply: 'Record a reply',
+  recordCounts: 'This counts as their reply and will be marked as recorded by you.',
   sendReminder: 'Send reminder',
   letThemChange: 'Let them change their reply',
   copyFirst: 'Copying their link does not mark them. Mark them once you have sent it.',
@@ -248,6 +247,9 @@ export const W = {
   cameraOffBody:
     'Allow the camera for Soirely in Settings to scan codes. Searching by name works without it.',
   openSettings: 'Open Settings',
+  // the door grant ended (sc-202680): eventsScreen's and outsideEvent's settled words
+  eventUnavailable: 'This event is not available',
+  backToEvents: 'Back to Events',
   // the numbers
   openGuestList: 'Open the guest list',
   numbersFailed: 'Guest numbers didn’t load.',
@@ -380,7 +382,6 @@ export const say = {
     name.trim() === ''
       ? 'What you changed here is not saved.'
       : `Your changes to ${name.trim()} have not been saved.`,
-  forName: (name: string) => `For ${name}. It counts as their reply, marked as recorded by you.`,
   recordFoot: (name: string) =>
     `It counts in the numbers straight away and goes in the activity log. ${name} can still change it from their link.`,
   replacedThemselves: (name: string, reply: string, date: string) =>

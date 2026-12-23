@@ -25,6 +25,7 @@ import { Text } from './Text.tsx';
 export interface InvitationOffer {
   manages: boolean;
   invites: boolean;
+  records: boolean;
   /** A Draft's Invitation holds Replace link… alone, for those who manage guests (sc-55558). */
   draft: boolean;
   /** Paused's or Finished's reason nobody can be invited, above the rows. */
@@ -174,14 +175,14 @@ export function InvitationBlock({
               row: (
                 <Row
                   title={t(REPLY_KEY.notYetInvited)}
-                  line={t('guestList.copyFirst')}
+                  line={offer.invites ? t('guestList.copyFirst') : undefined}
                   lead={<MarkSlot kind="notyet" />}
                   testID="guest.notYet"
                 />
               ),
             },
             ...linkRows,
-            ...(offer.manages && offer.invites
+            ...(offer.invites
               ? [
                   {
                     key: 'mark',

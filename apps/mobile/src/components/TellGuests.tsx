@@ -13,7 +13,7 @@ import {
   tellLineAlerts,
   tellSendFailed,
   tellSheetParts,
-  untoldKeys,
+  untoldLines,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import { getNetworkStateAsync } from 'expo-network';
@@ -513,8 +513,8 @@ function TellSheet({
                       {one.name}
                     </Text>
                     {quiet(
-                      untoldKeys(one)
-                        .map((why) => t(`eventMessages.${why}`))
+                      untoldLines(one, currentLocale())
+                        .map(({ key, ...values }) => t(`eventMessages.${key}`, values))
                         .join(' · '),
                     )}
                   </View>

@@ -118,8 +118,24 @@ const GUESTS: Record<GuestsState, Board> = {
   needsSaved: ['Group and Needs saved', 'sc-5519: Kwame Mensah, Family, Allergy · Milk, the note'],
   linkCopied: ['link copied', 'Link copied, then Mark as invited'],
   replaceAsk: ['Replace link…', 'The Ask: Keep it, Replace link'],
-  replaced: ['link replaced', 'They still hold the old one'],
-  replacedSent: ['link replaced, then Send', 'sc-4330: The old link no longer works'],
+  replaced: [
+    'link replaced, not sent',
+    'sc-203099: after Not now, and each time the details open again until it is sent',
+  ],
+  replacedPending: [
+    'link replaced, waiting to be sent',
+    'sc-203099: after Send, while no channel has sent it and one still waits',
+  ],
+  replacedSent: ['link replaced, sent', 'sc-203099: one channel or more sent the new link'],
+  replacedNotSent: [
+    'link replaced, could not send',
+    'sc-203099: Send was pressed, no channel sent it and none waits',
+  ],
+  replacedUnknown: [
+    'link replaced before the record',
+    'sc-203099: Oct 19, and no record of whether the new link was sent',
+  ],
+  replacedViewer: ['link replaced, Can view', 'sc-203099: no Link replaced row'],
   notReplaced: ['replace failed', 'The old link still works'],
   flagged: [
     'link reached the wrong person',
@@ -138,7 +154,18 @@ const GUESTS: Record<GuestsState, Board> = {
     'The longest line wraps under Copy invitation link and is never cut',
   ],
   draftLink: ['a Draft event’s guest', 'Invitation with Replace link… alone; no Send reminder'],
-  pausedLink: ['a Paused event’s guest', 'Why nobody can be invited, and Replace link…'],
+  pausedLink: [
+    'a Paused event’s guest',
+    'Why nobody can be invited, and Replace link…; replied, and no Record a reply (sc-203067)',
+  ],
+  pausedNotYet: [
+    'a Paused event’s guest, not yet invited',
+    'sc-203067: Ifeoma Obi, no Record a reply and no copy-and-mark line, on the card or in Invitation',
+  ],
+  pausedReopened: [
+    'a Paused event’s guest, reply reopened',
+    'sc-203067: Ayo Lawal, still no Record a reply; Send reminder stays',
+  ],
   markAsInvited: ['Mark as invited', 'How did you invite them?, nothing chosen'],
   markRefused: ['Mark as invited refused', 'Choose how you invited them'],
   marked: ['marked as invited', 'Invited by Folake Adeyemi, WhatsApp, Nov 3'],
@@ -274,7 +301,7 @@ const GUESTS: Record<GuestsState, Board> = {
   ],
   remindPaused: [
     'Send reminder on a Paused event',
-    'sc-155983: Ayo Lawal has no reply; a paused event can still send. New message is drawn on the wedding',
+    'sc-155983: Ayo Lawal has no reply; a paused event can still send, and has no Record a reply (sc-203067). New message is drawn on the wedding',
   ],
   remindFinished: [
     'Send reminder, finished 30 days ago or less',
@@ -372,6 +399,14 @@ const GUESTS: Record<GuestsState, Board> = {
   recordReplace: ['replacing their own reply', 'Ngozi Eze replied themselves'],
   recordNotSaved: ['Record a reply failed', 'Nothing changed, the choices kept'],
   recordNotYet: ['Record a reply, not yet invited', 'sc-52829: Bisi Adewale, saving invites them'],
+  recordAlone: [
+    'Record a reply, no companions',
+    'sc-203100: Nadia Haddad named at the top, without Invitation holder',
+  ],
+  recordLongName: [
+    'Record a reply, a long name with a title',
+    'sc-203100: Chief Mrs Folasade Okonkwo-Williams in full, wrapping',
+  ],
   recordHousehold: [
     'Record a reply, a household',
     'sc-5223: Coming, Chief Okonkwo-Williams first and unticked, the three ticked',
@@ -614,6 +649,18 @@ const DOOR: Record<DoorState, Board> = {
   beforeOpen: ['before it opens', '15:20: search works, nobody marked yet'],
   ended: ['after the event', '93 of 99 arrived, read-only'],
   doorEmpty: ['nobody on the list', 'Walk-ins only'],
+  accessEnded: [
+    'the event refused, with nothing else open',
+    'sc-202680: This event is not available, and Continue; no list, card or ‹',
+  ],
+  accessEndedOther: [
+    'the event refused, another event still open',
+    'sc-202680: Back to the congress, the event they can still work',
+  ],
+  accessEndedMember: [
+    'the event refused, for a member of an organisation',
+    'sc-202680: Back to Events',
+  ],
 };
 
 const SCAN: Record<ScanState, Board> = {
@@ -640,6 +687,15 @@ const SCAN: Record<ScanState, Board> = {
   offlineNotOnList: ['offline, not on the list', 'The same answer from the list on the device'],
   offlineNoList: ['offline, no list', 'Connect once to scan codes; no button'],
   cameraOff: ['the camera not allowed', 'Open Settings, or Search by name'],
+  accessEnded: [
+    'access ended mid-shift',
+    'sc-202680: This event is not available; no organisation and no other event, so Continue',
+  ],
+  accessEndedOther: [
+    'access ended, another event still open',
+    'sc-202680: Back to the congress, the event they can still work',
+  ],
+  accessEndedMember: ['access ended, for a member of an organisation', 'sc-202680: Back to Events'],
 };
 
 const EVENTS: readonly (readonly [string, string, string])[] = [
