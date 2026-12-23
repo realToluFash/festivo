@@ -75,6 +75,8 @@ import { ToPopover } from './MessagesTo.tsx';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
 import { namedIn } from './cannotText.ts';
+import { CountHeld } from './MessagesCountHeld.tsx';
+import { countKeyOf, useCounted } from './messagesCount.ts';
 import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
@@ -108,7 +110,8 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const byId = useId();
   const whoId = useId();
   const toWords = useToRowWords();
-  const pill = draft == null ? '' : toWords.pill(draft.to, event.book);
+  const counted = useCounted(draft?.to, event);
+  const pill = draft == null ? '' : toWords.pill(draft.to, event.book, event.world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
   const listLater = useLater();
   const [listTries, setListTries] = useState(0);
@@ -143,7 +146,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
       act({ kind: 'draft', draft: { listFails: undefined } });
       if (!onRetry) return;
-      focus((countOf(now.to, event.book.groups) ?? 0) === 0 ? 'to-chip' : 'preview');
+      focus((countOf(now.to, event.book.groups, event.world) ?? 0) === 0 ? 'to-chip' : 'preview');
     });
   }
   const following = !isNew(draft.thread) || outsIn(inbox, draft.thread).length > 0;
@@ -156,7 +159,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     }
     const said = refusalsOfDraft(current);
     const first = firstRefused(said);
-    const why = refusalOf(current.to, event.book.groups);
+    const why = refusalOf(current.to, event.book.groups, event.world);
 
     setWrong(said);
     setRefused(why);
@@ -252,6 +255,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                     focus('to-chip');
                   }}
                   choosingFirst={toChoosing}
+                  counted={counted}
                 />
               )}
             </div>
@@ -342,6 +346,9 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
         </ol>
       ) : (
         <div className={draft.step === 'preview' ? 'mg-compose-body is-top' : 'mg-compose-body'}>
+          {event.plan === 'held' && draft.step === 'write' && (
+            <CountHeld hold={counted} asking={countKeyOf(draft.to)} />
+          )}
           {draft.step === 'preview' ? (
             <Preview draft={draft} />
           ) : draft.step === 'check' ? (
@@ -392,10 +399,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                 ? null
                 : draft.nobodyLeft?.to === draft.to
                   ? filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
-                  : (countOf(draft.to, event.book.groups) ?? 0) === 0
+                  : !counted.unknown && (counted.count ?? 0) === 0
                     ? PW.nobodyToPreview
                     : null
             }
+            previewWaits={counted.unknown}
             onDraft={(next) => {
               if (next.subject != null) fixed('subject', next);
               if (next.body != null) fixed('body', next);
@@ -593,6 +601,7 @@ export function Composer({
   onDraft,
   editing,
   previewOff = null,
+  previewWaits = false,
   listFailed = null,
   follows,
 }: {
@@ -605,6 +614,8 @@ export function Composer({
   onDraft: (draft: Partial<Draft>) => void;
   editing?: { onChangeWhen: () => void };
   previewOff?: string | null;
+  /** Off with nothing said: whether To reaches anybody is not known (sc-203614). */
+  previewWaits?: boolean;
   listFailed?: ReactNode;
   follows?: number | undefined;
 }) {
@@ -712,7 +723,7 @@ export function Composer({
             className="desk-text mg-preview-tool"
             data-focus="preview"
             aria-describedby={previewOff == null ? undefined : offId}
-            {...offButton(previewOff != null || listFailed != null)}
+            {...offButton(previewOff != null || listFailed != null || previewWaits)}
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />

@@ -6,6 +6,7 @@ import { POPULATION } from './messagesPopulation.ts';
 import { TW } from './messagesToWords.ts';
 import { MW } from './messagesWords.ts';
 import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.ts';
+import { type CountPlan, countPlanOf } from './messagesCount.ts';
 
 /** Who gets it (sc-3957): conditions on the event's guests, counted live, saved under a name, and resolved when a message goes. */
 export { TW };
@@ -227,6 +228,28 @@ export function whoMatches(
 
 export const MESSAGES_WORLD: World = { all: POPULATION.length, matches: whoMatches };
 
+const waitedOn = (guest: SampleGuest): boolean => guest.invited && guest.reply === 'none';
+
+/** The same event once everyone invited has replied (sc-203614). */
+export const REPLIED_WORLD: World = {
+  all: POPULATION.filter((guest) => !waitedOn(guest)).length,
+  matches: (conditions, groups) =>
+    whoMatches(conditions, groups).filter((guest) => !waitedOn(guest)),
+};
+
+export function worldOf(state: MessagesState | null): World {
+  switch (state) {
+    case 'countPendingNobody':
+    case 'countNobody':
+    case 'countSwitched':
+    case 'countFailed':
+    case 'countTimedOut':
+      return REPLIED_WORLD;
+    default:
+      return MESSAGES_WORLD;
+  }
+}
+
 export function countIn(
   conditions: readonly Condition[],
   groups: readonly Group[],
@@ -336,8 +359,13 @@ export function toLine(audience: Audience, groups: readonly Group[]): string {
   return mw.filled(MW.toAudience, { audience: audienceWords(audience, groups) });
 }
 
-/** The To chip: a quick pick as "Coming · 96", a saved audience by its name, one guest by theirs, else Guests who… with its count. */
-export function chipWords(audience: Audience, book: Book, world: World = MESSAGES_WORLD): string {
+/** The To chip: a quick pick as "Coming · 96", a saved audience by its name, one guest by theirs, else Guests who… with its count; the name alone while the count is not known. */
+export function chipWords(
+  audience: Audience,
+  book: Book,
+  world: World = MESSAGES_WORLD,
+  count: number | null = countOf(audience, book.groups, world),
+): string {
   if (audience.kind === 'all') return `${MW.allGuests} · ${NUMBER.format(world.all)}`;
   if (audience.kind === 'guest') return audience.guest.name;
   if (audience.pick === 'chosen') {
@@ -346,11 +374,11 @@ export function chipWords(audience: Audience, book: Book, world: World = MESSAGE
     return chosen === 0 ? MW.chooseGuests : `${MW.chooseGuests} · ${NUMBER.format(chosen)}`;
   }
 
-  const count = countIn(audience.conditions, book.groups, world);
   const pick = pickOf(audience, book);
   const kept = !changedFrom(audience, book);
 
-  if (kept && isQuick(pick)) return `${quickWord(pick)} · ${NUMBER.format(count ?? 0)}`;
+  if (kept && isQuick(pick))
+    return count == null ? quickWord(pick) : `${quickWord(pick)} · ${NUMBER.format(count)}`;
 
   const lead = (kept ? savedOf(book, pick)?.name : null) ?? MW.guestsWho;
 
@@ -733,20 +761,26 @@ export interface ToApi {
   manage: boolean;
   view: () => ToView;
   addresses: boolean;
+  world: World;
+  plan: CountPlan | null;
+  /** Whether New message opens with To already counted, as a state's link shows it. */
+  countedAtOpen: () => boolean;
   refused: (audience: Audience | undefined) => string | null;
   viewed: () => void;
 }
 
 /** The event's groups and saved audiences, kept in the page's memory only; nothing is sent. */
-export function useTo(state: MessagesState | null): ToApi {
+export function useTo(state: MessagesState | null, writing: boolean): ToApi {
   const [book, setBook] = useState(() => bookOf(state));
   const shown = useRef(false);
+  const [seeded] = useState(writing);
   const view = useCallback(() => (shown.current ? VIEW : viewOf(state, bookOf(state))), [state]);
   const refused = useCallback(
     (audience: Audience | undefined) =>
       shown.current ? null : refusedFirst(state, audience, bookOf(state).groups),
     [state],
   );
+  const countedAtOpen = useCallback(() => seeded && !shown.current, [seeded]);
   const viewed = useCallback(() => {
     shown.current = true;
   }, []);
@@ -762,6 +796,9 @@ export function useTo(state: MessagesState | null): ToApi {
       state !== 'manyDoneReadOnly',
     view,
     addresses: state !== 'chooseNoAddresses',
+    world: worldOf(state),
+    plan: countPlanOf(state),
+    countedAtOpen,
     refused,
     viewed,
   };
