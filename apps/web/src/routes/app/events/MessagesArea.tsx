@@ -505,7 +505,6 @@ export function MessagesArea({
     );
   };
   const [said, setSaid] = useState('');
-  const { root, focus, shown } = useDeskFocus<HTMLDivElement>();
   const handOver = useHandOver();
   const whyId = useId();
   const cardWhyId = useId();
@@ -520,6 +519,10 @@ export function MessagesArea({
   const [lastFollowUp, setLastFollowUp] = useState<Sent | null>(null);
   const sentNew = useRef(new Map<string, Sent>());
   const onePane = useOnePane();
+  const activeNew = pane.kind === 'compose' && pane.follows == null && !automatic ? pane : null;
+  const composerPane =
+    activeNew != null && activeNew.invite !== true ? String(activeNew.seed ?? 0) : undefined;
+  const { root, focus, shown } = useDeskFocus<HTMLDivElement>(composerPane);
   const open = automatic || pane.kind !== 'idle';
   const showing = automatic ? 'automatic' : pane.kind;
   const [landedOn] = useState(showing);
@@ -899,7 +902,7 @@ export function MessagesArea({
       ...(keep?.kind === 'compose' && keep.channels != null ? { channels: keep.channels } : {}),
       seed: seed.current,
     });
-    focus('subject');
+    focus('subject', { pane: String(seed.current), caretAtEnd: true });
   }
 
   const fillFrom = useEffectEvent(fill);
@@ -927,10 +930,19 @@ export function MessagesArea({
         before.current = null;
         seed.current += 1;
         setPane({ ...back, seed: seed.current });
-        focus('subject');
+        focus('subject', { pane: String(seed.current), caretAtEnd: true });
+      },
+      keep: () => {
+        if (composerPane == null) return false;
+        const subject = root.current?.querySelector<HTMLInputElement>(
+          `[data-focus-pane="${composerPane}"] input[data-focus="subject"]:not([readonly]):enabled`,
+        );
+        if (subject == null || subject.closest('[hidden], [inert]') != null) return false;
+        focus('subject', { pane: composerPane, caretAtEnd: true });
+        return true;
       },
     }),
-    [event.id, focus, heldNow, pane, words],
+    [composerPane, event.id, focus, heldNow, pane, root, words],
   );
 
   useEffect(() => {
@@ -1055,7 +1067,6 @@ export function MessagesArea({
     rows.length === 0 &&
     list.automatic.length === 0 &&
     personList.length === 0;
-  const activeNew = pane.kind === 'compose' && pane.follows == null && !automatic ? pane : null;
   useLayoutEffect(() => {
     const draftSeed = waitingNewFocus.current;
     if (automatic || draftSeed == null) return;
@@ -1066,7 +1077,7 @@ export function MessagesArea({
     handOver(
       () =>
         root.current?.querySelector<HTMLElement>(
-          `.mg-new-pane[data-compose-seed="${draftSeed}"] [data-focus="body"]`,
+          `.mg-new-pane[data-focus-pane="${draftSeed}"] [data-focus="body"]`,
         ) ?? null,
       { committed: true },
     );
@@ -1491,7 +1502,7 @@ export function MessagesArea({
           {newPanes.map((first) => (
             <div
               key={first.seed ?? 0}
-              data-compose-seed={first.seed}
+              data-focus-pane={String(first.seed ?? 0)}
               hidden={first !== activeNew}
               className={first === activeNew ? 'mg-new-pane' : undefined}
             >

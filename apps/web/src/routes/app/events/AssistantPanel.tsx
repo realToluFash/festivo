@@ -1021,8 +1021,9 @@ function Panel({
         settle('replaced', t('draftAssist.replaced'), filled);
       },
       onKeep: () => {
+        const composer = sharedDraftNow(eventId).composer;
         settle('kept', t('draftAssist.kept'));
-        handOver(saidAt(shown.callId));
+        if (!composer?.keep()) handOver(saidAt(shown.callId));
       },
       onDiscard: () => {
         settle('discarded', t('draftAssist.discarded'));
