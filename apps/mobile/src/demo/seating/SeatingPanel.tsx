@@ -15,7 +15,6 @@ import { RadioMark } from '../../components/RadioMark.tsx';
 import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
-import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { membersOf } from '../assistant/seatProposal.ts';
@@ -49,6 +48,7 @@ import {
   withoutCount,
 } from './SeatingModel.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
+import { SeatingSectionButtons } from './SeatingSectionButtons.tsx';
 import { Revealed } from '../../components/seating/SeatingReveal.tsx';
 import {
   FieldBox,
@@ -475,13 +475,12 @@ export function SectionButtons({ m, go }: { m: Seating; go: Go }) {
   const words = useSeatingFrameWords();
 
   return (
-    <SeatingSectionActions
+    <SeatingSectionButtons
       cancelLabel={words.cancel}
       addLabel={words.addSection}
       disabled={m.offline}
       onCancel={() => go({ type: 'arrange', shows: 'room' })}
       onAdd={() => go({ type: 'sectionAdd' })}
-      addTestID="seating.section.submit"
     />
   );
 }
