@@ -789,6 +789,67 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect(check.contains(by()[0]!)).toBe(true);
   });
 
+  it('gives a cancelled follow-up back as a follow-up (lead on #8111)', SLOW, async () => {
+    const goes = 'A follow-up goes to the same 142 guests, under the first message on their page.';
+    const field = () => screen.getByRole('textbox', { name: 'Message' });
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await messages('newCancelledInFollowUp');
+    const words = field().textContent;
+    const head = screen.getByRole('heading', { level: 2, name: 'Dinner starts at seven' });
+    const line = head.nextElementSibling?.textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to 142 people' }));
+    await seconds(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await seconds(3);
+
+    expect(
+      screen.getByText('Cancelled. Nothing was sent; your message is back in the box.'),
+    ).toBeDefined();
+    expect(field().textContent).toBe(words);
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Dinner starts at seven' }).nextElementSibling
+        ?.textContent,
+    ).toBe(line);
+    expect(screen.queryByRole('heading', { name: 'New message' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Let them know by' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+    expect(screen.queryByText('To')).toBeNull();
+    expect(within(field().closest('form')!).getByText(goes)).toBeDefined();
+  });
+
+  it('gives a cancelled New message back with its To, channels and Subject', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await messages('countdown');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await seconds(3);
+
+    expect(screen.getByRole('heading', { level: 2, name: 'New message' })).toBeDefined();
+    expect(screen.getByRole('group', { name: 'Let them know by' })).toBeDefined();
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toBeDefined();
+    expect(screen.queryByText(/^A follow-up goes to/)).toBeNull();
+  });
+
+  it.each(['cancelThenSendFailed', 'cancelThenNewFailed', 'cancelBesideNone'])(
+    'opens %s on a follow-up, with no channels and no Subject',
+    SLOW,
+    async (state) => {
+      await messages(state);
+
+      expect(screen.queryByRole('heading', { name: 'New message' })).toBeNull();
+      expect(screen.queryByRole('group', { name: 'Let them know by' })).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+      expect(
+        within(screen.getByRole('textbox', { name: 'Message' }).closest('form')!).getByText(
+          /^A follow-up goes to the same 96 guests/,
+        ),
+      ).toBeDefined();
+    },
+  );
+
   it('names a message with no Subject by its first line, shortened', SLOW, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await messages('inUse');
