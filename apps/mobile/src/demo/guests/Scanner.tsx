@@ -61,14 +61,14 @@ function toSearch(from: DoorFrom): void {
   router.dismissTo(searchHref(Date.now(), from) as Href);
 }
 
-function saidOf(result: ScanResult, locale: string, seating: Seating): string {
+function saidOf(result: ScanResult, locale: string, seating: Seating, offline: boolean): string {
   if (result.kind === 'notOnList') return W.notOnList;
   if (result.kind === 'noList') return `${W.noListTitle}. ${W.noListBody}`;
   if (result.kind === 'cameraOff') return `${W.cameraOffTitle}. ${W.cameraOffBody}`;
   const [host, ...rest] = result.people;
   if (host == null) return '';
   const said = (p: Scanned, line: string) =>
-    [p.name, seatLineOf(p.key, seating), line].filter((one) => one != null).join(', ');
+    [p.name, seatLineOf(p.key, seating, offline), line].filter((one) => one != null).join(', ');
   return [
     said(host, lineOf(host, locale, result.twice)),
     ...rest.map((p) => said(p, lineOf(p, locale, false))),
@@ -124,6 +124,7 @@ function Result({
   result,
   locale,
   seating,
+  offline,
   big,
   onArrive,
   onUndo,
@@ -133,6 +134,7 @@ function Result({
   result: ScanResult;
   locale: string;
   seating: Seating;
+  offline: boolean;
   big: boolean;
   onArrive: (key: string) => void;
   onUndo: (key: string) => void;
@@ -234,7 +236,7 @@ function Result({
     );
   };
   const seatOf = (p: Scanned, size: number) => {
-    const seat = seatLineOf(p.key, seating);
+    const seat = seatLineOf(p.key, seating, offline);
     return seat == null ? null : (
       <Text size={size} weight="semibold" style={styles.seat} testID={`scan.seat.${p.key}`}>
         {seat}
@@ -429,7 +431,7 @@ export function ScannerScreen({
     if (first == null) return null;
     const host = first.kind === 'guest' ? first.people[0] : undefined;
     if (state === 'arrivedFromScan' && host != null) return tell(null, say.arrivedName(host.name));
-    return tell(null, saidOf(first, locale, seating));
+    return tell(null, saidOf(first, locale, seating, offline));
   });
   useReadOut(told?.words ?? null, { answer: told?.tap });
   const camera = state !== 'offlineNoList' && state !== 'cameraOff';
@@ -456,7 +458,7 @@ export function ScannerScreen({
     const read = readOf(key);
     setLast(key);
     setResult(read);
-    setTold(tell(told, saidOf(read, locale, seating)));
+    setTold(tell(told, saidOf(read, locale, seating, offline)));
   };
   const onNext = () => setResult(null);
 
@@ -467,6 +469,7 @@ export function ScannerScreen({
         result={result}
         locale={locale}
         seating={seating}
+        offline={offline}
         big={big}
         onArrive={(key) => change(key, 1)}
         onUndo={(key) => change(key, -1)}

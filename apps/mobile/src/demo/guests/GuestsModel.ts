@@ -410,6 +410,7 @@ export type PastedState = (typeof PASTED_STATES)[number];
 export const DOOR_STATES = [
   'door',
   'doorSearch',
+  'doorSearchTable',
   'doorArrived',
   'doorUndone',
   'doorNoMatch',
