@@ -278,7 +278,7 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
       const { cases, payments, purchases } = cancellationSampleFor(state);
       const form = { ...newFormAt(state), ...given };
 
-      return checkNew(form, askedAt(form, cases, payments, purchases));
+      return checkNew(form, cases, payments, purchases);
     };
 
     expect(refusedAt('cancelNewSeparate')).toEqual({});
@@ -410,6 +410,97 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(refusal(undated, [undated, renewal])).toContain('it is a later charge');
   });
 
+  const inLondon = (date: string, time = '') => ({ date, time, zone: 'Europe/London' });
+  const sentForm = (date: string, time = '') => ({
+    ...newFormAt('cancelNewBefore'),
+    date,
+    time,
+    ...(time === '' ? { origin: 'paddle' } : {}),
+    gotDate: '2026-12-11',
+    gotTime: '07:00',
+    keptAt: 'Support ticket 4298',
+  });
+
+  it('refuses to record a message on a payment taken after it, with or without a case there', () => {
+    const { cases, payments, purchases } = cancellationSampleFor('cancelNewEarlier');
+    const { cases: two } = cancellationSampleFor('cancelSeparate');
+    const refused = (all: readonly Cancellation[], given = {}) =>
+      checkNew({ ...sentForm('2026-12-09', '16:05'), ...given }, all, payments, purchases);
+
+    expect(refused([])['purchase']).toContain('it is a later charge');
+    expect(refused(cases)['purchase']).toContain('it is a later charge');
+    expect(refused([{ ...caseIn('cancelNewEarlier').one, sent: null }])).toHaveProperty('purchase');
+    expect(refused(two, { belongs: 'k2' })['purchase']).toContain('it is a later charge');
+    expect(refused(two, { belongs: 'k1' })).toEqual({});
+    expect(refused([], { purchase: 'xp' })).toEqual({});
+    expect(refused(two, { belongs: 'k1', date: '2026-11-09' })['belongs']).toContain(
+      'before invoice 2026-11-0302 was paid',
+    );
+    expect(refused(cases, { keptAt: 'Support ticket 4316' })).toEqual({});
+  });
+
+  it('keeps a case open while its corrected sending time is before its payment', () => {
+    const { one, payments, purchases, left } = caseIn('cancelSentBefore');
+    const sent = one.sent;
+    if (sent == null) throw new Error('no sending time');
+    const form = { ...sent, proof: 'Ticket 4330', why: 'Read a day late' };
+
+    expect(checkSentOn(caseIn('cancelNewEarlier').one, purchases)(form)).toEqual({});
+    expect(keys(left)).toEqual(['purchase']);
+    expect(left[0]?.words).toContain('Use Correct the purchase…');
+    const [moved] = withCorrectedPurchase([one], one, 'xp', purchases, 'It names it', 'Ticket 1');
+    if (moved == null) throw new Error('no case');
+    expect(outstanding(moved, payments, purchases).map((each) => each.words)).toEqual([
+      expect.stringMatching(/^The purchase: £39 is owed/u),
+    ]);
+  });
+
+  it('refuses a corrected sending time from before every payment', () => {
+    const { one, purchases } = caseIn('cancelNewEarlier');
+    const form = { ...inLondon('2026-11-09', '09:00'), proof: 'Ticket 4330', why: 'Wrong month' };
+
+    expect(checkSentOn(one, purchases)(form)['date']).toContain('No payment listed here');
+  });
+
+  it('refuses on a day with no time only when the whole day in the buyer’s zone is before', () => {
+    const { cases, payments, purchases } = cancellationSampleFor('cancelNewEarlier');
+    const [settled] = cases;
+    if (settled == null) throw new Error('no case');
+    const isRefused = (sent: Cancellation['sent'] & object) => {
+      const one = { ...settled, invoiceId: 'xp', sent };
+      const filled = { purchase: 'xr', why: 'It names the renewal', proof: 'Ticket 4330' };
+
+      return [
+        checkNew({ ...sentForm(sent.date), zone: sent.zone }, [], payments, purchases),
+        checkPurchase(one, [one], purchases)(filled),
+        Object.fromEntries(
+          outstanding({ ...one, invoiceId: 'xr' }, payments, purchases).map((each) => [
+            each.key,
+            each.words,
+          ]),
+        ),
+      ].map((errors) => errors['purchase'] != null);
+    };
+
+    expect(isRefused(inLondon('2026-12-10'))).toEqual([false, false, false]);
+    expect(isRefused(inLondon('2026-12-09'))).toEqual([true, true, true]);
+    const paidLate = purchases.map((each) =>
+      each.invoiceId === 'xr' ? { ...each, paidAt: '2026-12-09T23:30:00Z' } : each,
+    );
+    const onDay = (zone: string) =>
+      checkNew({ ...sentForm('2026-12-09'), zone }, [], payments, paidLate)['purchase'] != null;
+    expect([onDay('Europe/London'), onDay('Africa/Lagos')]).toEqual([false, true]);
+  });
+
+  it('moves a case dated by its day alone when an earlier message that day came before its payment', () => {
+    const { payments, purchases } = cancellationSampleFor('cancelNewEarlier');
+    const dayOnly = { ...caseIn('cancelNewEarlier').one, sent: inLondon('2026-12-10') };
+    const form = { ...sentForm('2026-12-10', '08:00'), purchase: 'xp', belongs: 'k1' };
+
+    expect(checkNew(form, [dayOnly], payments, purchases)).toHaveProperty('link');
+    expect(checkNew({ ...form, link: 'Ticket 4330' }, [dayOnly], payments, purchases)).toEqual({});
+  });
+
   it('keeps the first sending time through repeats, and adds one message once', () => {
     const { one } = caseIn('cancelPending');
     const repeat = message({
@@ -479,8 +570,8 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
   });
 
   it('asks for the evidence and the reason of a corrected sending time', () => {
-    const { one } = caseIn('cancelSentCorrect');
-    const check = checkSentOn(one);
+    const { one, purchases } = caseIn('cancelSentCorrect');
+    const check = checkSentOn(one, purchases);
     const form = {
       date: '2026-11-20',
       time: '',
@@ -494,7 +585,7 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(check({ ...form, date: '2026-12-10' })['date']).toContain('recorded now');
     expect(check({ ...form, date: '2026-12-10', time: '08:00' })).toEqual({});
     expect(check({ ...form, date: '2026-12-11' })['date']).toContain('when Soirely had it');
-    expect(checkSentOn(caseIn('cancelPending').one)(form)).toHaveProperty('time');
+    expect(checkSentOn(caseIn('cancelPending').one, purchases)(form)).toHaveProperty('time');
   });
 
   it('keeps Paddle’s first end time when its webhook comes again', () => {
@@ -1020,7 +1111,10 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     const paddle = { ...filled, origin: 'paddle' };
     expect(checkNew({ ...paddle, time: '' })).toEqual({});
     expect(
-      checkSentOn(caseIn('cancelPaddle').one)({
+      checkSentOn(
+        caseIn('cancelPaddle').one,
+        caseIn('cancelPaddle').purchases,
+      )({
         date: '2026-12-09',
         zone: 'Europe/London',
         proof: 'Ticket 4322',

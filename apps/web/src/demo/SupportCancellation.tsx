@@ -69,7 +69,6 @@ import {
   evidenceWords,
   handoffWords,
   heldAs,
-  heldIn,
   holderOf,
   isCovered,
   isDueInFull,
@@ -132,6 +131,7 @@ const SHOWN_NEW: readonly SupportCancellationState[] = [
   'cancelUnmatched',
   'cancelNewUnsure',
   'cancelNewSeparateRefused',
+  'cancelNewBefore',
 ];
 
 type ChangePayments = (next: (now: readonly Payment[]) => readonly Payment[]) => void;
@@ -1081,13 +1081,8 @@ function NewDialog({
   onDismiss: () => void;
   onSave: (form: Form) => void;
 }) {
-  const askedIn = (form: Form) => askedAt(form, cases, payments, purchases);
-  const answers = useAnswers(
-    first,
-    (form) => checkNew(form, heldIn(cases, messageFrom(form)) == null ? askedIn(form) : null),
-    shown,
-  );
-  const asked = askedIn(answers.form);
+  const answers = useAnswers(first, (form) => checkNew(form, cases, payments, purchases), shown);
+  const asked = askedAt(answers.form, cases, payments, purchases);
   const { belongs } = answers.form;
   const isMoving = asked?.answers.some(({ one, how }) => one.id === belongs && how === 'moves');
   const paddle = answers.form['origin'] === 'paddle';
@@ -1225,9 +1220,9 @@ function checkFor(
   const most = bought == null ? 0 : bought.taken - bought.refunded;
   switch (what) {
     case 'new':
-      return checkNew;
+      return (form) => checkNew(form, cases, payments, purchases);
     case 'sent':
-      return checkSentOn(one);
+      return checkSentOn(one, purchases);
     case 'purchase':
       return checkPurchase(one, cases, purchases);
     case 'handoff':

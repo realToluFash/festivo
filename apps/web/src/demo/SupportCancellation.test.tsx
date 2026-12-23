@@ -548,6 +548,57 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     expect(cancellations().queryByText('Moved')).toBeNull();
   });
 
+  const EARLIER = { date: '2026-12-09', time: '16:05', kept: 'Support ticket 4298' };
+
+  it('refuses a payment taken after the message until the earlier purchase is chosen', async () => {
+    await open('cancelNewBefore');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    const save = () => fireEvent.click(within(dialog).getByRole('button', { name: 'Record' }));
+    save();
+    expect(within(dialog).getByText(/so it is a later charge and not the purchase/u)).toBeDefined();
+    expect(cancellations().getByText('No cancellations recorded.')).toBeDefined();
+
+    type(dialog, 'Purchase', 'xp');
+    save();
+    expect(cases()).toHaveLength(1);
+    expect(caseOf('2026-11-0302').getByText(/^The purchase: £39 is owed/u)).toBeDefined();
+  });
+
+  it('refuses to add an earlier message to a case on a payment taken after it', async () => {
+    await open('cancelNewEarlier');
+    const opened = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    fireEvent.click(within(opened).getByRole('button', { name: 'Cancel' }));
+
+    const { dialog, save } = await record('xr', EARLIER);
+    save();
+    expect(within(dialog).getByText(/so it is a later charge and not the purchase/u)).toBeDefined();
+    expect(cancellations().getByText('Settled')).toBeDefined();
+  });
+
+  it('opens a settled case on a sending time before its payment, until the purchase is corrected', async () => {
+    await open('cancelNewEarlier');
+    const opened = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    fireEvent.click(within(opened).getByRole('button', { name: 'Cancel' }));
+    expect(cancellations().getByText('Settled')).toBeDefined();
+
+    fireEvent.click(cancellations().getByRole('button', { name: 'Correct when it was sent…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Correct when it was sent' });
+    type(dialog, 'Date sent', '2026-12-09');
+    type(dialog, 'Time sent', '16:05');
+    type(dialog, 'Time zone', 'Europe/London');
+    type(dialog, 'Where the evidence is kept', 'Buyer’s email header, ticket 4330');
+    type(dialog, 'Why it changes', '10 Dec was the day Support read it');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText(/Use Correct the purchase… on this case\.$/u)).toBeDefined();
+
+    await correctPurchase('2026-12-0207', 'xp');
+    const held = caseOf('2026-11-0302');
+    expect(held.queryByText(/Use Correct the purchase… on this case\.$/u)).toBeNull();
+    expect(held.getByText(/^The purchase: £39 is owed/u)).toBeDefined();
+  });
+
   it('moves a settled case to a purchase with no case yet, and opens it again', async () => {
     await open('cancelNewEarlier');
     const opened = await screen.findByRole('dialog', { name: 'Record a cancellation' });
