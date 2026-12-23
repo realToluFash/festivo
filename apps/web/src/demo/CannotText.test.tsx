@@ -143,19 +143,22 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     },
   );
 
-  it('remembers the closed countries in a follow-up', SLOW, async () => {
+  it('remembers the closed countries in a follow-up’s check', SLOW, async () => {
     await messages('cannotTextNotSent');
     await screen.findByRole('heading', { name: 'Reached 2 of 4' }, WAIT);
     press(NEW_MESSAGE.subject);
     fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT), {
       target: { value: 'See you there' },
     });
-    await screen.findByRole('checkbox', { name: 'SMS', checked: true }, WAIT);
+    press('Send');
 
-    const status = statusWith('SMS reaches 1 of 4 · 3 in countries we can’t text');
+    const check = await screen.findByRole('alertdialog', {}, WAIT);
+    const status = within(check).getByRole('status');
 
-    expect(status?.textContent).toContain(RYAN);
-    expect(status?.textContent).toContain(TOLA);
+    expect(within(check).getByRole('checkbox', { name: 'SMS', checked: true })).toBeDefined();
+    expect(status.textContent).toContain('SMS reaches 1 of 4 · 3 in countries we can’t text');
+    expect(status.textContent).toContain(RYAN);
+    expect(status.textContent).toContain(TOLA);
   });
 
   it('groups Who it reached with the reason under each name', SLOW, async () => {

@@ -425,6 +425,37 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     expect(screen.queryByText(/^To all guests · .* of 1$/u)).toBeNull();
   });
 
+  it(
+    'keeps the change’s audience and check on a cancelled follow-up (lead on #8111)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      open('changeSentCallOff');
+      const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
+      fireEvent.change(field, { target: { value: 'One more thing' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Send to 142 people' }, WAIT));
+      for (let second = 0; second < 2; second += 1) await act(() => vi.advanceTimersByTime(1000));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      for (let second = 0; second < 3; second += 1) await act(() => vi.advanceTimersByTime(1000));
+
+      expect(document.querySelector('.mg-to-chip.is-locked')?.textContent).toBe('All guests · 142');
+      expect(screen.queryByRole('group', { name: 'Let them know by' })).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const check = await screen.findByRole(
+        'alertdialog',
+        { name: 'Check it before it goes' },
+        WAIT,
+      );
+
+      expect(check.querySelector('.mg-cant-head')?.textContent).toBe(
+        '9 can’t be told · it is on their page if they open it',
+      );
+    },
+  );
+
   it('keeps the audience and drops the count once nobody it reached is left', SLOW, async () => {
     open('changeSentGone');
     const field = await screen.findByRole('textbox', { name: 'Write a follow-up' }, WAIT);
