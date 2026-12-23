@@ -30,7 +30,6 @@ final class AppleSignInTest extends ApiTestCase
         $this->client->disableReboot();
     }
 
-    /** Apple sends the name only once, so the first authorisation is the only chance to keep it. */
     #[Test]
     public function previewRefusesCreatingAnAccountThroughTheProvider(): void
     {
@@ -44,6 +43,7 @@ final class AppleSignInTest extends ApiTestCase
         self::assertCount(0, self::getMailerMessages());
     }
 
+    /** Apple sends the name only once, so the first authorisation is the only chance to keep it. */
     #[Test]
     public function theNameFromTheFirstAuthorisationIsKept(): void
     {

@@ -109,11 +109,11 @@ export default function RootLayout() {
                 ...(reduced && { animation: 'fade', animationDuration: tokens.motionBase }),
               }}
             >
-              {/* On an iPad, email sign-in opens as a sheet over welcome and rises with the keys (sc-29076). Otherwise no presentation: Reset your password, opened from a step shown as a modal, would be a card pushed behind it (sc-82164). */}
               <Stack.Screen
                 name="sign-up-closed"
                 options={sheet ? { presentation: 'formSheet' } : {}}
               />
+              {/* On an iPad, email sign-in opens as a sheet over welcome and rises with the keys (sc-29076). Otherwise no presentation: Reset your password, opened from a step shown as a modal, would be a card pushed behind it (sc-82164). */}
               <Stack.Screen
                 name="(sign-in)"
                 options={({ route }) =>
