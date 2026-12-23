@@ -592,11 +592,43 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(cancellations().getByText('Open')).toBeDefined();
     expect(cancellations().getByText(/Use Correct the purchase… on this case\.$/u)).toBeDefined();
+    expect(status()).toBe(
+      'Corrected when it was sent, from 10 Dec 2026, 18:20 London time to 9 Dec 2026, 16:05 London time. The case is open again.',
+    );
 
     await correctPurchase('2026-12-0207', 'xp');
     const held = caseOf('2026-11-0302');
     expect(held.queryByText(/Use Correct the purchase… on this case\.$/u)).toBeNull();
     expect(held.getByText(/^The purchase: £39 is owed/u)).toBeDefined();
+  });
+
+  it('moves a case on a later message, and keeps the first one and its dates', async () => {
+    await open('cancelSentBefore');
+
+    const { dialog, save } = await record('xp', {
+      date: '2026-12-10',
+      time: '09:00',
+      kept: 'Support ticket 4340',
+    });
+    answer(dialog, /The first message is already on it\. The case moves to invoice 2026-11-0302/u);
+    expect(within(dialog).getByText(/^It has to show that this message repeated/u)).toBeDefined();
+    type(
+      dialog,
+      'Where the evidence that links the two messages is kept',
+      'Buyer’s reply, ticket 4330',
+    );
+    save();
+
+    expect(cases()).toHaveLength(1);
+    const held = caseOf('2026-11-0302');
+    expect(held.getByText('9 Dec 2026, 16:05 London time')).toBeDefined();
+    expect(held.getByText(/^23 Dec 2026/u)).toBeDefined();
+    expect(held.queryByText(/^The acknowledgement states/u)).toBeNull();
+    expect(held.getByText(/10 Dec 2026, 09:00 London time.+ticket 4340$/u)).toBeDefined();
+    expect(held.getByText(/A repeat message showed which purchase the case is for/u)).toBeDefined();
+    expect(status()).toBe(
+      'Added as a repeat message on the cancellation of invoice 2026-12-0207. The case is on invoice 2026-11-0302 now, and the first sending time is 9 Dec 2026, 16:05 London time.',
+    );
   });
 
   it('moves a settled case to a purchase with no case yet, and opens it again', async () => {

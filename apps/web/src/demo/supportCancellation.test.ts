@@ -36,6 +36,8 @@ import {
   matched,
   messagesOn,
   mostKept,
+  movedBy,
+  movesCase,
   newFormAt,
   outstanding,
   purchaseBeforeWords,
@@ -45,7 +47,6 @@ import {
   reopenFormAt,
   shareAllowed,
   withCorrectedPurchase,
-  withEarlier,
   withMessage,
   withReopenings,
   withSent,
@@ -316,6 +317,44 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(keys(left)).toEqual(['handoff', 'acknowledged', 'refund']);
   });
 
+  it('keeps the first valid sending time when a later message moves the case', () => {
+    const { one, payments, purchases } = caseIn('cancelSentBefore');
+    const at = (date: string, time: string) => ({ date, time, zone: 'Europe/London' });
+    const second = message({
+      origin: 'soirely',
+      sent: at('2026-12-10', '09:00'),
+      keptAt: 'Support ticket 4340',
+    });
+    const move = (held: Cancellation) => movedBy(held, second, 'xp', '2026-11-0302', 'Ticket 4330');
+
+    expect(movesCase(one, second, 'xp', purchases)).toBe(true);
+    const moved = move(one);
+    expect(moved).toMatchObject({
+      invoiceId: 'xp',
+      sent: at('2026-12-09', '16:05'),
+      sentProof: one.sentProof,
+      sentBefore: one.sentBefore,
+      keptAt: one.keptAt,
+      handoff: one.handoff,
+      repeats: [second],
+    });
+    expect(refundDueOn(moved)).toBe('2026-12-23');
+    expect(moved.purchaseBefore[0]?.why).toBe(
+      'A repeat message showed which purchase the case is for',
+    );
+    expect(keys(outstanding(moved, payments, purchases))).toEqual(['refund']);
+
+    const repeat = message({
+      origin: 'paddle',
+      sent: at('2026-12-09', '16:05'),
+      keptAt: 'Paddle email, ticket 4318',
+    });
+    const undated = { ...one, sent: null, sentProof: null, sentBefore: [] };
+    expect(move({ ...undated, repeats: [repeat] })).toMatchObject(repeat);
+    expect(move(undated)).toMatchObject(second);
+    expect(messagesOn(move({ ...undated, repeats: [repeat] }))).toHaveLength(3);
+  });
+
   it('owes in full what Paddle kept of a payment that becomes a later charge', () => {
     const { one, purchases, payments } = caseIn('cancelNewEarlier');
     const kept = { ...one, kept: { cents: 1000, evidence: 'Ticket 4327' } };
@@ -329,7 +368,7 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     );
     const first = messagesOn(caseIn('cancelMoved').one)[0];
     if (first == null) throw new Error('no first message');
-    const moved = withEarlier(kept, first, 'xp', '2026-11-0302', 'Ticket 4330');
+    const moved = movedBy(kept, first, 'xp', '2026-11-0302', 'Ticket 4330');
 
     const [was] = moved.purchaseBefore;
     if (was == null) throw new Error('no purchase before');

@@ -636,16 +636,32 @@ function withPurchase(
       });
 }
 
-export function withEarlier(
+export function isFirstOn(one: Cancellation, message: Message): boolean {
+  const { sent: first } = message;
+
+  return (
+    first != null &&
+    messagesOn(one).every(({ sent }) => sent == null || instantOf(first) < instantOf(sent))
+  );
+}
+
+export function movedBy(
   one: Cancellation,
   message: Message,
   invoiceId: string,
   number: string,
   evidence: string,
 ): Cancellation {
-  const moved = withPurchase(one, invoiceId, number, CANCELLATION_WORDS.repeated, evidence);
+  const why = isFirstOn(one, message)
+    ? CANCELLATION_WORDS.repeated
+    : CANCELLATION_WORDS.repeatedLater;
+  const messages = [...messagesOn(one), message];
+  const datedFirst = [
+    ...messages.filter(({ sent }) => sent != null),
+    ...messages.filter(({ sent }) => sent == null),
+  ];
 
-  return { ...moved, ...message, repeats: messagesOn(one) };
+  return ledByFirst(withPurchase(one, invoiceId, number, why, evidence), datedFirst);
 }
 
 const withMessageOn = (held: Cancellation, message: Message) => withMessage(held, message);
@@ -1738,14 +1754,16 @@ export const CANCELLATION_WORDS = {
   belongsTo: (number: string) => `The cancellation of invoice ${number}`,
   belongsLine: (sent: string, isClosed: boolean, how: string) =>
     `First sent: ${sent}.${isClosed ? ' Closed without a refund.' : ''} ${how}`,
-  belongsHow: (how: Asked['answers'][number]['how'], number: string) => {
+  belongsHow: (how: Asked['answers'][number]['how'], number: string, isFirst: boolean) => {
     switch (how) {
       case 'charge':
         return 'This payment is a later charge on it';
       case 'own':
         return 'It is on this payment';
       case 'moves':
-        return `Its message repeated this one, so the case moves to invoice ${number} and keeps its history`;
+        return isFirst
+          ? `Its message repeated this one, so the case moves to invoice ${number} and keeps its history`
+          : `The first message is already on it. The case moves to invoice ${number} and keeps its history`;
       case 'later':
         return 'It is on a later payment, and stays there';
     }
@@ -1765,9 +1783,13 @@ export const CANCELLATION_WORDS = {
   unsure:
     'Nothing is saved yet. Missing: evidence of whether this message repeats a cancellation listed here or is a new one. Ask the buyer which payment and which earlier message they mean, and keep the answer.',
   link: 'Where the evidence that links the two messages is kept',
-  linkHelp: 'It has to show that the message on the case repeated this one.',
+  linkHelp: (isFirst: boolean) =>
+    isFirst
+      ? 'It has to show that the message on the case repeated this one.'
+      : 'It has to show that this message repeated the one on the case, and which purchase they are for.',
   linkMissing: 'Enter where the evidence is kept. The case does not move without it.',
   repeated: 'The message on the case repeated an earlier one',
+  repeatedLater: 'A repeat message showed which purchase the case is for',
   known: 'When it was sent',
   knownYes: 'The date and time are known',
   knownNo: 'Not known yet',
@@ -1791,8 +1813,8 @@ export const CANCELLATION_WORDS = {
     `This message is already on ${number == null ? 'the case' : `the cancellation of invoice ${number}`}, so nothing changed.`,
   alreadyElsewhere: (number: string) =>
     `If it is for invoice ${number}, use Correct the purchase… on that case.`,
-  moved: (from: string, to: string, sent: string) =>
-    `Added as the first message on the cancellation of invoice ${from}. The case is on invoice ${to} now, and the first sending time is ${sent}.`,
+  moved: (from: string, to: string, sent: string, isFirst: boolean) =>
+    `Added as ${isFirst ? 'the first' : 'a repeat'} message on the cancellation of invoice ${from}. The case is on invoice ${to} now, and the first sending time is ${sent}.`,
   stillClosed:
     'The case is still closed. If this message shows the closure was wrong, use Reopen on new evidence… on the case.',
   alreadyOther: (number: string | null, act: string) =>
@@ -2597,7 +2619,7 @@ function casesFor(
       return [ON_RENEWAL];
     case 'cancelMoved':
       return [
-        withEarlier(
+        movedBy(
           ON_RENEWAL,
           messageFrom(EARLIER_FORM),
           PURCHASE,

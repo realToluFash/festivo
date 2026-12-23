@@ -72,6 +72,7 @@ import {
   holderOf,
   isCovered,
   isDueInFull,
+  isFirstOn,
   isMoved,
   isSuperseded,
   keptNow,
@@ -82,6 +83,7 @@ import {
   messageFrom,
   messageWords,
   messagesOn,
+  movedBy,
   movesCase,
   nameIn,
   needsDay,
@@ -112,7 +114,6 @@ import {
   unmatchedOn,
   utc,
   withCorrectedPurchase,
-  withEarlier,
   withMessage,
   withSent,
 } from './supportCancellation.ts';
@@ -210,6 +211,15 @@ export function CancellationsCard({
       all,
     ).length > 0;
 
+  const isOpenedBy = (was: Cancellation, next: Cancellation) => {
+    const all = cases.map((one) => (one.id === was.id ? next : one));
+
+    return (
+      opensAgain(next, purchases, payments, evidence) ||
+      (!isOpen(was, cases, payments) && isOpen(next, all, payments))
+    );
+  };
+
   const already = (one: Cancellation, found: Message, message: Message, invoiceId: string) => {
     const number = one.invoiceId === invoiceId ? null : numberFor(one);
     const same = sameSent(found.sent, message.sent) || closedAs(one)?.what === 'mistake';
@@ -241,19 +251,17 @@ export function CancellationsCard({
       const from = numberFor(held);
       const to = numberOf(invoiceId, purchases);
       const isMoving = movesCase(held, message, invoiceId, purchases);
+      const isFirst = isFirstOn(held, message);
       const next = isMoving
-        ? withEarlier(held, message, invoiceId, to, (form['link'] ?? '').trim())
+        ? movedBy(held, message, invoiceId, to, (form['link'] ?? '').trim())
         : withMessage(held, message);
       const first = next.sent == null ? 'not known' : sentWords(next.sent);
-      const all = cases.map((one) => (one.id === held.id ? next : one));
-      const isOpenAgain =
-        opensAgain(next, purchases, payments, evidence) ||
-        (!isOpen(held, cases, payments) && isOpen(next, all, payments));
+      const isOpenAgain = isOpenedBy(held, next);
       const isShut = !isOpenAgain && closedAs(next) != null;
       change(held.id, () => next, {
         words: [
           isMoving
-            ? W.moved(from, to, first)
+            ? W.moved(from, to, first, isFirst)
             : W.added(held.invoiceId === invoiceId ? null : from, first),
           isOpenAgain ? W.openAgain : null,
           isShut ? W.stillClosed : null,
@@ -261,7 +269,10 @@ export function CancellationsCard({
           .filter((words) => words != null)
           .join(' '),
         audit: isMoving
-          ? caseAudit(`Added the first message, and corrected the purchase to invoice ${to},`, from)
+          ? caseAudit(
+              `Added ${isFirst ? 'the first' : 'a repeat'} message, and corrected the purchase to invoice ${to},`,
+              from,
+            )
           : caseAudit('Added a repeat message', from),
       });
       return;
@@ -414,6 +425,7 @@ export function CancellationsCard({
             sample != null
           }
           onDismiss={dismiss}
+          isOpenedBy={(next) => isOpenedBy(onCase, next)}
           onSave={(next, what) =>
             change(onCase.id, next, {
               words: what,
@@ -1084,7 +1096,8 @@ function NewDialog({
   const answers = useAnswers(first, (form) => checkNew(form, cases, payments, purchases), shown);
   const asked = askedAt(answers.form, cases, payments, purchases);
   const { belongs } = answers.form;
-  const isMoving = asked?.answers.some(({ one, how }) => one.id === belongs && how === 'moves');
+  const message = messageFrom(answers.form);
+  const moving = asked?.answers.find(({ one, how }) => one.id === belongs && how === 'moves');
   const paddle = answers.form['origin'] === 'paddle';
 
   return (
@@ -1135,7 +1148,7 @@ function NewDialog({
               line: W.belongsLine(
                 sentWords(one.sent),
                 closedAs(one) != null,
-                W.belongsHow(how, asked.purchase.number),
+                W.belongsHow(how, asked.purchase.number, isFirstOn(one, message)),
               ),
             })),
             ...(asked.separate === 'no'
@@ -1162,8 +1175,13 @@ function NewDialog({
           help={W.separateHelp}
         />
       )}
-      {isMoving === true && (
-        <Written answers={answers} name="link" label={W.link} help={W.linkHelp} />
+      {moving != null && (
+        <Written
+          answers={answers}
+          name="link"
+          label={W.link}
+          help={W.linkHelp(isFirstOn(moving.one, message))}
+        />
       )}
       {paddle && (
         <Picked
@@ -1255,6 +1273,7 @@ function CaseDialog({
   first,
   shown,
   onDismiss,
+  isOpenedBy,
   onSave,
   onPayments,
   onPurchase,
@@ -1269,6 +1288,7 @@ function CaseDialog({
   first: Form;
   shown: boolean;
   onDismiss: () => void;
+  isOpenedBy: (next: Cancellation) => boolean;
   onSave: (next: (now: Cancellation) => Cancellation, what: string) => void;
   onPayments: ChangePayments;
   onPurchase: (form: Form) => void;
@@ -1297,13 +1317,11 @@ function CaseDialog({
         if (sent == null) return;
         const dated = (now: Cancellation) =>
           withSent(now, Number(of('message')), sent, of('proof'), of('why'));
-        const next = dated(one);
-        const isOpenAgain = opensAgain(next, purchases, payments, { [one.invoiceId]: evidence });
         const words =
           dating.sent == null
             ? `Recorded when it was sent: ${sentWords(sent)}.`
             : `Corrected when it was sent, from ${sentWords(dating.sent)} to ${sentWords(sent)}.`;
-        onSave(dated, isOpenAgain ? `${words} ${W.openAgain}` : words);
+        onSave(dated, isOpenedBy(dated(one)) ? `${words} ${W.openAgain}` : words);
         return;
       }
       case 'purchase':
