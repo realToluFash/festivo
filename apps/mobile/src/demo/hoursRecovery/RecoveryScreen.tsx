@@ -1,5 +1,5 @@
 import { getFixedT } from 'i18next';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,6 +10,11 @@ import { ASK_WIDTH, type AskProps, FocusedScreen } from '../../components/Summar
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
+import {
+  moveScreenReaderFocus,
+  screenReaderHolds,
+  useScreenReaderOn,
+} from '../../components/screenReaderFocus.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -39,9 +44,11 @@ import {
   type CheckAnswer,
   type Recovery,
   type RecoveryState,
+  actionsOf,
   afterCheck,
   closeAsk,
   fieldsOf,
+  focusGoes,
   lost,
   recoveryStart,
   saveOn,
@@ -59,7 +66,13 @@ const ANSWERS: readonly [CheckAnswer, string][] = [
   ['failed', 'The check fails'],
   ['staffLost', 'No longer manages staff'],
   ['eventLost', 'No longer on the event'],
+  ['otherManager', 'Sent by another manager'],
 ];
+
+/** With a screen reader on, a chosen answer waits this long, time to stay on the action or move off it before the answer comes. */
+const READER_WAIT_MS = 8000;
+
+type Answer = { check: CheckAnswer } | { loads: boolean };
 
 interface Sheet {
   id: string;
@@ -196,6 +209,11 @@ function CorrectSheet({
   const [question, setQuestion] = useState<'leave' | 'discard' | null>(asking ? 'leave' : null);
   const [answered, setAnswered] = useState(0);
   const [loads, setLoads] = useState(0);
+  const [focusOn, setFocusOn] = useState<'result' | 'latest' | null>(null);
+  const [coming, setComing] = useState<{ answer: Answer; afterMs: number } | null>(null);
+  const firstAction = useRef<ViewInstance | null>(null);
+  const secondAction = useRef<ViewInstance | null>(null);
+  const readerOn = useScreenReaderOn();
   const [toTop, setToTop] = useState(0);
   const [picking, setPicking] = useState<Picking | null>(null);
   const recovery = sheet?.recovery ?? null;
@@ -214,6 +232,7 @@ function CorrectSheet({
     setPressed(0);
     setAnswered(0);
     setLoads(0);
+    setFocusOn(null);
     setToTop((n) => n + 1);
     onSheet({ ...sheet, recovery: lost(sheet.draft) });
   }
@@ -224,25 +243,62 @@ function CorrectSheet({
     onSaved(row.name);
   }
 
-  function hear(answer: CheckAnswer): void {
+  function choose(answer: Answer): void {
+    if (recovery == null) return;
+    setComing({ answer, afterMs: readerOn ? READER_WAIT_MS : 0 });
+    if (!readerOn) return;
+    const place = actionsOf(recovery).indexOf('check' in answer ? 'check' : 'latest');
+    moveScreenReaderFocus((place === 0 ? firstAction : secondAction).current);
+  }
+
+  function hear(answer: CheckAnswer, held: number | null): void {
     if (sheet == null || row == null || recovery == null) return;
     const already = recovery.shiftChanged;
     const next = afterCheck(recovery, answer);
     const now = already ? row : shiftAfter(row, recovery.submitted, answer);
     onRow(now);
     setAnswered((n) => (answer === 'failed' ? n : n + 1));
+    setFocusOn(focusGoes(next, held) ? 'result' : null);
     onSheet({ ...sheet, recovery: next });
   }
 
-  function loaded(works: boolean): void {
+  function loaded(works: boolean, held: number | null): void {
     if (sheet == null || row == null || recovery == null) return;
+    const next: Recovery = { ...recovery, latest: works ? 'shown' : 'failed' };
+    const moves = focusGoes(next, held);
+    setFocusOn(moves ? 'latest' : null);
     if (works) setLoads((n) => n + 1);
+    if (works && !moves) readOut(words.latest);
     onSheet({
       ...sheet,
       draft: works ? draftOf(row, row, stillOnOf(row, live)) : sheet.draft,
-      recovery: { ...recovery, latest: works ? 'shown' : 'failed' },
+      recovery: next,
     });
   }
+
+  const arrive = useEffectEvent((answer: Answer, held: number | null) => {
+    setComing(null);
+    if ('check' in answer) hear(answer.check, held);
+    else loaded(answer.loads, held);
+  });
+
+  useEffect(() => {
+    if (coming == null) return;
+    let gone = false;
+    const timer = setTimeout(() => {
+      void Promise.all(
+        [firstAction, secondAction].map((action) => screenReaderHolds(action.current)),
+      ).then((holds) => {
+        const place = holds.indexOf(true);
+        if (!gone) arrive(coming.answer, place === -1 ? null : place);
+      });
+    }, coming.afterMs);
+
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [coming]);
 
   function cancel(): void {
     if (sheet == null || row == null) return;
@@ -362,6 +418,9 @@ function CorrectSheet({
             <RecoveryStatus
               recovery={recovery}
               answered={answered}
+              takesFocus={focusOn === 'result'}
+              firstRef={firstAction}
+              secondRef={secondAction}
               said={said}
               onCheck={() => onSheet({ ...sheet, recovery: { ...recovery, check: 'checking' } })}
               onLatest={() => onSheet({ ...sheet, recovery: { ...recovery, latest: 'loading' } })}
@@ -372,7 +431,7 @@ function CorrectSheet({
             row={row}
             stillOn={stillOnOf(row, live)}
             pressed={pressed}
-            loads={loads}
+            shownBy={focusOn === 'latest' ? loads : undefined}
             said={said}
             onDraft={(draft) => onSheet({ ...sheet, draft })}
             onPickDate={pickDate}
@@ -387,28 +446,28 @@ function CorrectSheet({
               />
             </DemoOnly>
           )}
-          {recovery?.check === 'checking' && (
+          {coming == null && recovery?.check === 'checking' && (
             <DemoOnly title="Demo only: what the check finds">
               {ANSWERS.map(([answer, label]) => (
                 <SecondaryButton
                   key={answer}
                   label={label}
-                  onPress={() => hear(answer)}
+                  onPress={() => choose({ check: answer })}
                   testID={`recovery.demo.${answer}`}
                 />
               ))}
             </DemoOnly>
           )}
-          {recovery?.latest === 'loading' && (
+          {coming == null && recovery?.latest === 'loading' && (
             <DemoOnly title="Demo only: how the latest times load">
               <SecondaryButton
                 label="They load"
-                onPress={() => loaded(true)}
+                onPress={() => choose({ loads: true })}
                 testID="recovery.demo.loads"
               />
               <SecondaryButton
                 label="The load fails"
-                onPress={() => loaded(false)}
+                onPress={() => choose({ loads: false })}
                 testID="recovery.demo.loadFails"
               />
             </DemoOnly>
@@ -424,7 +483,7 @@ function Times({
   row,
   stillOn,
   pressed,
-  loads,
+  shownBy,
   said,
   onDraft,
   onPickDate,
@@ -433,7 +492,8 @@ function Times({
   row: HoursRow;
   stillOn: boolean;
   pressed: number;
-  loads: number;
+  /** The load that took Show the latest away from under screen reader focus. */
+  shownBy: number | undefined;
   said: Said;
   onDraft: (draft: TimesDraft) => void;
   onPickDate: (side: 'in' | 'out') => void;
@@ -443,7 +503,6 @@ function Times({
   const hints = hintsOf(row, stillOn, said);
   const fields = recovery == null ? 'editSubmitted' : fieldsOf(recovery);
   const both = fields === 'readLatest' || fields === 'editLatest';
-  const shownBy = loads === 0 ? undefined : loads;
   const edits = {
     draft,
     hints,

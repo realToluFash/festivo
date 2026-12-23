@@ -18,6 +18,11 @@ import {
 
 export type Original = 'unknown' | 'saved' | 'refused';
 
+const DENIED = ['staffLost', 'eventLost', 'otherManager'] as const;
+
+/** Why a check is refused. `otherManager` is someone who did not send this correction, so there is no draft of theirs to show. */
+export type Denied = (typeof DENIED)[number];
+
 /** What a check of the original submission answers. `unknown` is a request still running, no result, or current times that happen to match. */
 export type CheckAnswer =
   | 'saved'
@@ -27,8 +32,7 @@ export type CheckAnswer =
   | 'unknown'
   | 'unknownChanged'
   | 'failed'
-  | 'staffLost'
-  | 'eventLost';
+  | Denied;
 
 export interface Recovery {
   submitted: TimesDraft;
@@ -37,7 +41,7 @@ export interface Recovery {
   /** Known from a check, apart from what became of the original. */
   shiftChanged: boolean;
   latest: 'unread' | 'loading' | 'failed' | 'shown';
-  access: 'allowed' | 'staffLost' | 'eventLost';
+  access: 'allowed' | Denied;
 }
 
 export const lost = (submitted: TimesDraft): Recovery => ({
@@ -51,8 +55,8 @@ export const lost = (submitted: TimesDraft): Recovery => ({
 
 export function afterCheck(now: Recovery, answer: CheckAnswer): Recovery {
   if (answer === 'failed') return { ...now, check: 'unavailable' };
-  if (answer === 'staffLost' || answer === 'eventLost')
-    return { ...lost(now.submitted), access: answer };
+  const denied = DENIED.find((one) => one === answer);
+  if (denied != null) return { ...lost(now.submitted), access: denied };
   const shiftChanged = now.shiftChanged || answer.endsWith('Changed');
   const original = answer.startsWith('saved')
     ? 'saved'
@@ -64,9 +68,11 @@ export function afterCheck(now: Recovery, answer: CheckAnswer): Recovery {
 }
 
 /** What the sheet holds: the submitted times to read or to edit, the confirmed times, or the submitted beside the latest. */
-export type Fields = 'submitted' | 'editSubmitted' | 'confirmed' | 'readLatest' | 'editLatest';
+export type Fields =
+  'none' | 'submitted' | 'editSubmitted' | 'confirmed' | 'readLatest' | 'editLatest';
 
 export function fieldsOf(now: Recovery): Fields {
+  if (now.access === 'otherManager') return 'none';
   if (now.latest === 'shown') return now.original === 'unknown' ? 'readLatest' : 'editLatest';
   if (now.original === 'unknown' || now.shiftChanged) return 'submitted';
 
@@ -84,6 +90,10 @@ export function actionsOf(now: Recovery): Action[] {
     ...(now.shiftChanged && now.latest !== 'shown' ? (['latest'] as const) : []),
   ];
 }
+
+/** Whether an answer takes away the action under screen reader focus: `held` is its place among the actions, null with focus anywhere else, which stays there. */
+export const focusGoes = (after: Recovery, held: number | null): boolean =>
+  held != null && held >= actionsOf(after).length;
 
 export const recordedFrom = (draft: TimesDraft): Recorded => ({
   clockIn: minutesOf(draft.inDate, draft.inTime),
@@ -113,6 +123,7 @@ export function closeAsk(
   row: Recorded,
 ): CloseAsk {
   if (now == null) return sameTimes(draft, recordedFrom(first)) ? null : 'discard';
+  if (now.access === 'otherManager') return null;
   if (now.original === 'unknown') return 'leave';
   if (now.latest === 'shown') return sameTimes(draft, row) ? null : 'discard';
 
@@ -149,6 +160,7 @@ export const RECOVERY_STATES = [
   'clockOutLatest',
   'staffLost',
   'eventLost',
+  'otherManager',
   'leave',
   'leaveUnavailable',
 ] as const;
@@ -182,6 +194,7 @@ const ANSWERED: Partial<Record<RecoveryState, CheckAnswer>> = {
   clockOutLatest: 'refusedChanged',
   staffLost: 'staffLost',
   eventLost: 'eventLost',
+  otherManager: 'otherManager',
 };
 
 const READ: Partial<Record<RecoveryState, Recovery['latest']>> = {

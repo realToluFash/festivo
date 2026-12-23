@@ -9,6 +9,7 @@ import {
   afterCheck,
   closeAsk,
   fieldsOf,
+  focusGoes,
   lost,
   recoveryStart,
   recoveryStateOf,
@@ -110,13 +111,58 @@ describe('the shift behind it', () => {
   });
 });
 
-describe('a refused check', () => {
-  it.each(['staffLost', 'eventLost'] as const)('%s gives no outcome, change or action', (one) => {
-    const now = answered(one);
+describe('where screen reader focus goes with an answer', () => {
+  it.each(['saved', 'refused', 'staffLost', 'eventLost', 'otherManager'] as const)(
+    '%s takes Check saved times away, so focus moves',
+    (answer) => {
+      expect(focusGoes(answered(answer), 0)).toBe(true);
+    },
+  );
 
-    expect(now).toMatchObject({ original: 'unknown', shiftChanged: false, access: one });
-    expect(actionsOf(now)).toEqual([]);
-    expect(saveOn(now, submitted, tope)).toBe(false);
+  it.each(['unknown', 'failed', 'savedChanged', 'refusedChanged'] as const)(
+    '%s leaves an action in its place, so focus stays',
+    (answer) => {
+      expect(focusGoes(answered(answer), 0)).toBe(false);
+    },
+  );
+
+  it('moves once the latest shows, unless Check saved times still holds it', () => {
+    const settled = { ...answered('savedChanged'), latest: 'shown' as const };
+    const unknown = { ...answered('unknownChanged'), latest: 'shown' as const };
+
+    expect(focusGoes(settled, 0)).toBe(true);
+    expect(focusGoes(unknown, 1)).toBe(true);
+    expect(focusGoes(unknown, 0)).toBe(false);
+  });
+
+  it('stays on any other control the manager has reached', () => {
+    expect(focusGoes(answered('saved'), null)).toBe(false);
+  });
+});
+
+describe('a refused check', () => {
+  it.each(['staffLost', 'eventLost', 'otherManager'] as const)(
+    '%s gives no outcome, change or action',
+    (one) => {
+      const now = answered(one);
+
+      expect(now).toMatchObject({ original: 'unknown', shiftChanged: false, access: one });
+      expect(actionsOf(now)).toEqual([]);
+      expect(saveOn(now, submitted, tope)).toBe(false);
+    },
+  );
+
+  it('drops what an earlier check and load had shown', () => {
+    const read = { ...answered('unknownChanged'), latest: 'shown' as const };
+
+    expect(fieldsOf(afterCheck(read, 'staffLost'))).toBe('submitted');
+  });
+
+  it('keeps the viewer’s own times, and shows another manager none', () => {
+    expect(fieldsOf(answered('eventLost'))).toBe('submitted');
+    expect(closeAsk(answered('eventLost'), submitted, first, tope)).toBe('leave');
+    expect(fieldsOf(answered('otherManager'))).toBe('none');
+    expect(closeAsk(answered('otherManager'), submitted, first, tope)).toBeNull();
   });
 });
 

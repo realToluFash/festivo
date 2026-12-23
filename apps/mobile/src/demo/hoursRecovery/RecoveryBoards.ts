@@ -21,8 +21,9 @@ const BOARDS: readonly [RecoveryState, string, string][] = [
     'Latest times with that clock-out',
     '21:28 from the shift, kept unless changed',
   ],
-  ['staffLost', 'No longer manages staff', 'The refusal alone: no outcome, no later change'],
-  ['eventLost', 'No longer on the event', 'The refusal alone'],
+  ['staffLost', 'No longer manages staff', 'The refusal and the times they entered, nothing else'],
+  ['eventLost', 'No longer on the event', 'The unavailable refusal, and the times they entered'],
+  ['otherManager', 'Another manager’s submission', 'The same refusal, with no times at all'],
   ['leave', 'Leave this correction?', 'Stay keeps it all; Leave sends nothing'],
   ['leaveUnavailable', 'Leaving after a failed check', 'The same question'],
 ];

@@ -1,7 +1,7 @@
 import { formatWallClock, formatWallDay } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { type ReactNode, type Ref, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
@@ -74,6 +74,9 @@ export function hintsOf(
 export function RecoveryStatus({
   recovery,
   answered,
+  takesFocus,
+  firstRef,
+  secondRef,
   said,
   onCheck,
   onLatest,
@@ -81,6 +84,10 @@ export function RecoveryStatus({
   recovery: Recovery;
   /** Counts the answers, so an unchanged outcome is said again and a settled one is said once. */
   answered: number;
+  /** The last answer took away the action under screen reader focus, so the result has it now. */
+  takesFocus: boolean;
+  firstRef: Ref<ViewInstance>;
+  secondRef: Ref<ViewInstance>;
   said: Said;
   onCheck: () => void;
   onLatest: () => void;
@@ -104,7 +111,7 @@ export function RecoveryStatus({
             recovery.access === 'staffLost' ? 'staffHours.readOnly' : 'eventsScreen.notFound',
           )}
           announce
-          takesFocus={answered > 0}
+          takesFocus={takesFocus}
           answer={answered}
         />
       ) : (
@@ -112,7 +119,7 @@ export function RecoveryStatus({
           key={recovery.original}
           recovery={recovery}
           answered={answered}
-          alone={first == null}
+          takesFocus={takesFocus}
           words={words}
         />
       )}
@@ -147,6 +154,7 @@ export function RecoveryStatus({
       )}
       {first != null && (
         <PrimaryButton
+          ref={firstRef}
           label={label[first]}
           busy={busy[first]}
           onPress={press[first]}
@@ -155,6 +163,7 @@ export function RecoveryStatus({
       )}
       {second != null && (
         <SecondaryButton
+          ref={secondRef}
           label={label[second]}
           off={busy[second]}
           stacked
@@ -166,16 +175,15 @@ export function RecoveryStatus({
   );
 }
 
-/** Said in place while an action holds the focus; with the action gone, it takes the focus that was on it. */
 function Original({
   recovery,
   answered,
-  alone,
+  takesFocus,
   words,
 }: {
   recovery: Recovery;
   answered: number;
-  alone: boolean;
+  takesFocus: boolean;
   words: RecoveryWords;
 }) {
   const { original } = recovery;
@@ -186,13 +194,7 @@ function Original({
   } as const;
 
   return (
-    <Notice
-      {...look[original]}
-      announce
-      interrupts
-      takesFocus={alone && answered > 0}
-      answer={answered}
-    />
+    <Notice {...look[original]} announce interrupts takesFocus={takesFocus} answer={answered} />
   );
 }
 
