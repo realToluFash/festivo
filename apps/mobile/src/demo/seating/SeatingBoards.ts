@@ -194,6 +194,10 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   liveListOpen: ['List, a colleague’s change', 'Priya Shah seats Kwame Mensah; Table 4 stays open'],
   liveListLeaves: ['List, a colleague fills the open table', 'Table 6 leaves With space, closed'],
   accessPicked: ['Access, Other, a party picked', 'What each wrote, before a seat is chosen'],
+  accessPickedLow: [
+    'Access, Other, a party low in the list',
+    'On the iPad, what each wrote scrolls into view',
+  ],
   accessPickedOne: [
     'Access, Other, one of the party',
     'Only the companion wrote, under their name',

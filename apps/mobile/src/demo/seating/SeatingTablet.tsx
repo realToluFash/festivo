@@ -96,6 +96,7 @@ import {
   useSeatingFrameWords,
 } from './SeatingParts.tsx';
 import { RevealContext, useReveal } from './SeatingReveal.tsx';
+import { SeatingSideScroll } from './SeatingSideScroll.tsx';
 import { type BarBox, MiniMap, RoomSurface } from './SeatingRoom.tsx';
 import { COLOURS, type Kind, OFFLINE_AT } from './SeatingSample.ts';
 import { VIEWS_HEIGHT } from './SeatingTokens.ts';
@@ -1141,20 +1142,18 @@ export function SeatingTablet({
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
                 {Platform.OS === 'android' ? (
                   <SeatingKeysPanel>{panelBody}</SeatingKeysPanel>
-                ) : (
+                ) : docks ? (
                   <SeatingSidePanel
-                    dock={
-                      docks
-                        ? {
-                            colourField: <SectionColour m={m} go={go} />,
-                            buttons: <SectionButtons m={m} go={go} />,
-                            keyboardCover: keys.cover,
-                          }
-                        : undefined
-                    }
+                    dock={{
+                      colourField: <SectionColour m={m} go={go} />,
+                      buttons: <SectionButtons m={m} go={go} />,
+                      keyboardCover: keys.cover,
+                    }}
                   >
                     {panelBody}
                   </SeatingSidePanel>
+                ) : (
+                  <SeatingSideScroll>{panelBody}</SeatingSideScroll>
                 )}
               </View>
             )}

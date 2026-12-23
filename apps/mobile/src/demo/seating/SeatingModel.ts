@@ -196,6 +196,7 @@ export const SEATING_STATES = [
   'liveListOpen',
   'liveListLeaves',
   'accessPicked',
+  'accessPickedLow',
   'accessPickedOne',
   'accessPickedNone',
   'accessCompanion',
