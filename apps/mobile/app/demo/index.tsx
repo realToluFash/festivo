@@ -36,6 +36,7 @@ import {
 } from '../../src/demo/messagesTextSize/MessagesTextSizeBoards.ts';
 import { GROWING_FIELD_BOARDS } from '../../src/demo/growingField/GrowingFieldBoards.ts';
 import { ORGANISATION_BAR_BOARDS } from '../../src/demo/organisationBar/OrganisationBarBoards.ts';
+import { ADD_GUEST_BOARDS } from '../../src/demo/addGuest/AddGuestBoards.ts';
 import { REPEATING_LIST_BOARDS } from '../../src/demo/repeatingList/RepeatingListBoards.ts';
 import { BARS_AND_TABS_BOARDS } from '../../src/demo/barsAndTabs/BarsAndTabsBoards.ts';
 import { SHARED_SHEET_BOARDS } from '../../src/demo/sharedSheet/SharedSheetBoards.ts';
@@ -3605,6 +3606,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: MESSAGES_BOARDS.filter(({ state }) => isBeforeSentState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
     ),
+  },
+  {
+    page: 'Add guest, presented anew, with companions as compact rows (sc-190516) · phone, tablet portrait and landscape',
+    boards: ADD_GUEST_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'One shared repeating list: Hosted by and Companions (sc-190504) · phone, tablet portrait and landscape',

@@ -857,6 +857,10 @@ export function useGroupChoice(start: GroupNeedsStart, guestName: string | null,
 
   return {
     name: pickName(groups, pick),
+    isNew: pick != null && 'name' in pick,
+    error: taken == null ? null : GW.taken(taken),
+    onOpen: () => setPicking(true),
+    fieldRef: ref,
     field,
     over,
     reset: () => setPick(null),

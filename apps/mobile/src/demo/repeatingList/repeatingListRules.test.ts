@@ -75,10 +75,19 @@ describe('the list draft', () => {
 
   it('keeps Undo across an add and a move, and ends it on a save', () => {
     const removed = removedAt(draftOf(hostsOf('many')), 0, 'Mrs Folake Adeyemi');
-    const later = movedTo(added(removed, { key: nextKey(removed), name: '' }), 0, 1);
+    const later = movedTo(added(removed, { key: nextKey(removed), name: '' }, 6), 0, 1);
 
     expect(later.removed).toEqual(removed.removed);
     expect(settled(later).removed).toBeNull();
+  });
+
+  it('ends Undo once an added item takes the last place, so the list never passes its limit', () => {
+    const removed = removedAt(draftOf(hostsOf('many')), 0, 'Mrs Folake Adeyemi');
+    const full = added(removed, { key: nextKey(removed), name: '' }, 3);
+
+    expect(full.items).toHaveLength(3);
+    expect(full.removed).toBeNull();
+    expect(undone(full).items).toHaveLength(3);
   });
 
   it('gives an added item a key no item and no removal has', () => {
