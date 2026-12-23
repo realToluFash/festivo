@@ -239,3 +239,47 @@
     animation: none;
   }
 }
+
+/* ── The host's side: the cover's editor and New event ── */
+
+.ic-frame:has(.ic-art, .ev-photo) .ev-scrim {
+  display: none;
+}
+
+.ev-preview.ic-frame:has(.ic-art, .ev-photo) {
+  background: var(--colorInset);
+}
+
+.ev-preview > .ic-art.is-crop {
+  position: absolute;
+  z-index: 0;
+}
+
+.ic-switch {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spaceLg);
+}
+
+.ic-switch-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  min-width: 0;
+}
+
+.ic-switch-words p {
+  margin: 0;
+}
+
+.ic-switch .general-switch {
+  margin-top: -10px;
+}
+
+.ic-stale-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceXl);
+}
