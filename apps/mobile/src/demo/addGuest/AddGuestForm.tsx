@@ -32,7 +32,12 @@ import { backToField } from '../guests/backToField.ts';
 import { TipLine } from '../messages/CopyCutParts.tsx';
 import { PROPOSED } from '../pagePattern/pagePatternTokens.ts';
 import { RepeatingList } from '../repeatingList/RepeatingList.tsx';
-import { type ListDraft, added, nextKey } from '../repeatingList/repeatingListRules.ts';
+import {
+  COMPANIONS_MOST,
+  type ListDraft,
+  added,
+  nextKey,
+} from '../repeatingList/repeatingListRules.ts';
 import { REQUIRED_WORD } from '../requiredFields/requiredFieldsRules.ts';
 import {
   Card,
@@ -51,7 +56,6 @@ import { AddGuestShell, type PrimaryAsk } from './AddGuestShell.tsx';
 import {
   AW,
   type AddGuestState,
-  COMPANIONS_MOST,
   type CompanionDraft,
   type FormField,
   type GuestDraft,

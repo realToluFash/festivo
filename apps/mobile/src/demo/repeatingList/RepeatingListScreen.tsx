@@ -23,8 +23,10 @@ import { tokens } from '../../theme/tokens.ts';
 import { NavBar } from '../DemoScreen.tsx';
 import { RepeatingList } from './RepeatingList.tsx';
 import {
+  COMPANIONS_MOST,
   type Companion,
   DIETS,
+  HOSTS_MOST,
   type Host,
   type ListDraft,
   type ListKind,
@@ -42,8 +44,6 @@ import {
   settled,
 } from './repeatingListRules.ts';
 
-const HOSTS_MOST = 6;
-const COMPANIONS_MOST = 10;
 const READING_COLUMN = 600;
 const TABLET = 700;
 const ADD_ROOM = 72;

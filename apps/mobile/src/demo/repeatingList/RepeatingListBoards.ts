@@ -4,7 +4,7 @@ export interface RepeatingListBoard {
   href: string;
 }
 
-/** sc-190504's two lists, each empty, with one item and with several, on a phone upright and an iPad either way. */
+/** sc-190504's two lists, each empty, with one item, with several and at its limit, on a phone upright and an iPad either way. */
 export const REPEATING_LIST_BOARDS: readonly RepeatingListBoard[] = [
   {
     title: 'Hosted by · empty',
@@ -22,6 +22,11 @@ export const REPEATING_LIST_BOARDS: readonly RepeatingListBoard[] = [
     href: '/demo/repeating-list?list=hosts&state=many',
   },
   {
+    title: 'Hosted by · six hosts, the most',
+    what: 'The add row gives way to the limit; remove a host and Undo shows, then Add a host fills the sixth place and Undo goes',
+    href: '/demo/repeating-list?list=hosts&state=full',
+  },
+  {
     title: 'Companions · empty',
     what: 'Add guest with no companions: None yet · 0 of 10 and Add a companion; add one and its name takes the keys',
     href: '/demo/repeating-list?list=companions&state=empty',
@@ -35,5 +40,10 @@ export const REPEATING_LIST_BOARDS: readonly RepeatingListBoard[] = [
     title: 'Companions · three companions',
     what: 'Three companions, one still nameless and called as the form calls them; reorder, swipe, remove and undo',
     href: '/demo/repeating-list?list=companions&state=many',
+  },
+  {
+    title: 'Companions · ten companions, the most',
+    what: 'Remove two and add one: Undo stays, for the latest removal; add another to fill the tenth place and Undo goes',
+    href: '/demo/repeating-list?list=companions&state=full',
   },
 ];
