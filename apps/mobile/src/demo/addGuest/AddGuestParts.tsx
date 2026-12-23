@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useState } from 'react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -10,6 +10,7 @@ import {
 import { Amber, AmberChoices, AmberLine } from '../../components/Amber.tsx';
 import { NoteBox } from '../../components/EventEdits.tsx';
 import { Field, FieldError, TextField, fieldStyles } from '../../components/Field.tsx';
+import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { PasteButton } from '../../components/PasteReply.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
@@ -442,6 +443,8 @@ export function PrivateNote({
 }) {
   const { attempt, errors, inputOf, onLeave, shown } = kit;
   const error = errors.note?.line ?? null;
+  const box = useRef<ViewInstance>(null);
+  const watch = useFocusedFieldWatch(box);
 
   return (
     <Shown refTo={shown('note')}>
@@ -449,17 +452,26 @@ export function PrivateNote({
         <Text size={14} style={styles.secondary}>
           {NW.noteHint}
         </Text>
-        <NoteBox
-          ref={inputOf('note')}
-          value={note}
-          wrong={error != null}
-          onChangeText={onChange}
-          onBlur={() => onLeave('note')}
-          accessibilityLabel={NW.privateNote}
-          testID={testID}
-        />
-        {error != null && <FieldError message={error} attempt={attempt} />}
-        <Count count={lengthOf(note)} most={NOTE_MOST} />
+        <View
+          ref={box}
+          {...watch}
+          onBlur={() => {
+            watch.onBlur();
+            onLeave('note');
+          }}
+          style={styles.shown}
+        >
+          <NoteBox
+            ref={inputOf('note')}
+            value={note}
+            wrong={error != null}
+            onChangeText={onChange}
+            accessibilityLabel={NW.privateNote}
+            testID={testID}
+          />
+          {error != null && <FieldError message={error} attempt={attempt} />}
+          <Count count={lengthOf(note)} most={NOTE_MOST} />
+        </View>
       </Card>
     </Shown>
   );
