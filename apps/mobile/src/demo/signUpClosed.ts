@@ -13,30 +13,30 @@ export interface ClosedWords {
 
 export const SUPPORT = 'support@soirely.com';
 
-/** Proposed; [bracketed] until l10n writes them. The web's page also links Pricing; the app never links to plans or prices (sc-3948). */
+/** The web's page also links Pricing; the app never links to plans or prices (sc-3948). */
 export const CLOSED_WORDS: Record<ClosedLang, ClosedWords> = {
   en: {
     title: 'Soirely is not open yet',
-    body: 'You can’t create an account for now.',
+    body: 'You cannot create an account for now.',
     questions: `Questions? Email ${SUPPORT}`,
     signIn: 'Sign in',
   },
   es: {
-    title: '[Soirely todavía no está abierto]',
-    body: '[Por ahora no puedes crear una cuenta.]',
-    questions: `[¿Tienes preguntas? Escribe a ${SUPPORT}]`,
+    title: 'Soirely aún no ha abierto',
+    body: 'Por ahora, no puede crear una cuenta.',
+    questions: `¿Alguna pregunta? Escriba a ${SUPPORT}`,
     signIn: 'Iniciar sesión',
   },
   fr: {
-    title: '[Soirely n’est pas encore ouvert]',
-    body: '[Vous ne pouvez pas créer de compte pour le moment.]',
-    questions: `[Des questions\u00a0? Écrivez à ${SUPPORT}]`,
+    title: 'Soirely n’a pas encore ouvert',
+    body: 'Vous ne pouvez pas créer de compte pour le moment.',
+    questions: `Des questions\u00a0? Écrivez à ${SUPPORT}`,
     signIn: 'Se connecter',
   },
   pt: {
-    title: '[O Soirely ainda não está aberto]',
-    body: '[Por agora, não é possível criar uma conta.]',
-    questions: `[Tem perguntas? Escreva para ${SUPPORT}]`,
+    title: 'A Soirely ainda não abriu',
+    body: 'De momento, não é possível criar uma conta.',
+    questions: `Tem dúvidas? Escreva para ${SUPPORT}`,
     signIn: 'Iniciar sessão',
   },
 };

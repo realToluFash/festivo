@@ -17,13 +17,6 @@ describe('sign-up closed (sc-202137)', () => {
     expect(Object.values(words).join(' ')).not.toMatch(/\d/u);
   });
 
-  it('marks every word l10n has yet to write', () => {
-    for (const lang of ['es', 'fr', 'pt'] as const) {
-      const { title, body, questions } = CLOSED_WORDS[lang];
-      for (const words of [title, body, questions]) expect(words).toMatch(/^\[.+\]$/u);
-    }
-  });
-
   it('reads the board’s language, then the app’s, then English', () => {
     expect(closedLang('fr', 'es')).toBe('fr');
     expect(closedLang(undefined, 'es')).toBe('es');

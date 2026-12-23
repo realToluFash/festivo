@@ -12,31 +12,31 @@ export interface ClosedWords {
   questions: string;
 }
 
-/** Proposed; [bracketed] until l10n writes them. No date, no offer, nothing to fill in. */
+/** No date, no offer, nothing to fill in. */
 export const CLOSED_WORDS: Record<PricingLang, ClosedWords> = {
   en: {
     title: 'Soirely is not open yet',
-    body: 'You can’t create an account for now. Pricing shows what each plan includes.',
+    body: 'You cannot create an account for now. Pricing shows what each plan includes.',
     pricing: 'See Pricing',
     questions: 'Questions? Email',
   },
   es: {
-    title: '[Soirely todavía no está abierto]',
-    body: '[Por ahora no puedes crear una cuenta. En Precios verás qué incluye cada plan.]',
-    pricing: '[Ver Precios]',
-    questions: '[¿Tienes preguntas? Escribe a]',
+    title: 'Soirely aún no ha abierto',
+    body: 'Por ahora, no puede crear una cuenta. En Precios puede ver qué incluye cada plan.',
+    pricing: 'Ver precios',
+    questions: '¿Alguna pregunta? Escriba a',
   },
   fr: {
-    title: '[Soirely n’est pas encore ouvert]',
-    body: '[Vous ne pouvez pas créer de compte pour le moment. La page Tarifs montre ce que comprend chaque formule.]',
-    pricing: '[Voir les Tarifs]',
-    questions: '[Des questions\u00a0? Écrivez à]',
+    title: 'Soirely n’a pas encore ouvert',
+    body: 'Vous ne pouvez pas créer de compte pour le moment. La page Tarifs détaille chaque formule.',
+    pricing: 'Voir les tarifs',
+    questions: 'Des questions\u00a0? Écrivez à',
   },
   pt: {
-    title: '[O Soirely ainda não está aberto]',
-    body: '[Por agora, não é possível criar uma conta. Em Preços pode ver o que cada plano inclui.]',
-    pricing: '[Ver Preços]',
-    questions: '[Tem perguntas? Escreva para]',
+    title: 'A Soirely ainda não abriu',
+    body: 'De momento, não é possível criar uma conta. Em Preços, veja o que inclui cada plano.',
+    pricing: 'Ver preços',
+    questions: 'Tem dúvidas? Escreva para',
   },
 };
 
