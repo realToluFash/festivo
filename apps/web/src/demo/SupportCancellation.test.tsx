@@ -365,20 +365,213 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     );
   });
 
-  it('records a separate cancellation of a later charge, owed on that case only', async () => {
+  const answer = (dialog: HTMLElement, name: RegExp) =>
+    fireEvent.click(within(dialog).getByRole('radio', { name }));
+  const SEPARATE = 'Where the evidence of a separate cancellation is kept';
+  const recordSeparate = async (given: typeof SECOND) => {
+    const { dialog, save } = await record('xr', given);
+    answer(dialog, /^A separate cancellation/u);
+    type(dialog, SEPARATE, 'Reply to the renewal notice, ticket 4319');
+    save();
+  };
+  const caseOf = (number: string) => {
+    const found = cancellations()
+      .getByRole('heading', { level: 3, name: new RegExp(number, 'u') })
+      .closest('article');
+    if (found == null) throw new Error(`no case on ${number}`);
+
+    return within(found);
+  };
+  const status = () => cancellations().getByRole('status').textContent;
+  const startYearly = async () => {
+    await open('cancelNewSeparate');
+    const dialog = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  };
+  const closeAsMistake = async (number: string) => {
+    fireEvent.click(caseOf(number).getByRole('button', { name: 'Close without a refund…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Close without a refund' });
+    expect(within(dialog).getByText(/use Correct the purchase… instead/u)).toBeDefined();
+    answer(dialog, /^Recorded by mistake/u);
+    type(dialog, 'Reason', 'It was about the first purchase');
+    type(dialog, 'Where the decision is kept', 'Support ticket 4316');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close case' }));
+  };
+  const correctPurchase = async (number: string, to: string) => {
+    fireEvent.click(caseOf(number).getByRole('button', { name: 'Correct the purchase…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Correct the purchase' });
+    const save = () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    type(dialog, 'The purchase the message is for', to);
+    type(dialog, 'What the evidence shows', 'The message names the first invoice');
+    save();
+    expect(within(dialog).getByText(/does not change without it\.$/u)).toBeDefined();
+    type(dialog, 'Where the evidence is kept', 'Support ticket 4330');
+    save();
+  };
+
+  it('refuses a separate cancellation of a monthly renewal, and saves nothing', async () => {
     await open('cancelLater');
 
+    const { dialog, save } = await record('xr', SECOND);
+    answer(dialog, /^A separate cancellation/u);
+    save();
+    expect(within(dialog).getByText(/^Invoice 2026-12-0207 is a monthly renewal/u)).toBeDefined();
+    expect(within(dialog).queryByLabelText(SEPARATE)).toBeNull();
+    expect(cases()).toHaveLength(1);
+  });
+
+  it('saves nothing while Support cannot tell, and names the missing evidence', async () => {
+    await open('cancelLater');
+
+    const { dialog, save } = await record('xr', SECOND);
+    answer(dialog, /^We cannot tell yet/u);
+    save();
+    expect(within(dialog).getByText(/^Nothing is saved yet\. Missing: evidence of/u)).toBeDefined();
+    expect(cases()).toHaveLength(1);
+    expect(cancellations().queryByText(/ticket 4316$/u)).toBeNull();
     expect(
       cancellations().getByText(/^The later charge of 10 Dec 2026: £39 is owed/u),
     ).toBeDefined();
-    const { dialog, save } = await record('xr', SECOND);
-    fireEvent.click(within(dialog).getByRole('radio', { name: /^A separate cancellation/u }));
+  });
+
+  it('records a separate cancellation on evidence: one balance, both cases open, the earlier date', async () => {
+    await startYearly();
+
+    const { dialog, save } = await record('xr', { ...SECOND, date: '2026-12-10' });
+    answer(dialog, /^A separate cancellation/u);
+    save();
+    expect(within(dialog).getByText('Enter where the evidence is kept.')).toBeDefined();
+    expect(cases()).toHaveLength(1);
+    type(dialog, SEPARATE, 'Reply to the renewal notice, ticket 4319');
     save();
 
     expect(cases()).toHaveLength(2);
-    expect(cancellations().getAllByText(/£39 is owed/u)).toHaveLength(1);
-    expect(cancellations().getByText(/^The purchase: £39 is owed/u)).toBeDefined();
+    expect(cancellations().queryByText('Settled')).toBeNull();
+    expect(cancellations().getAllByText('Open')).toHaveLength(2);
+    expect(cancellations().getAllByText(/£390 is owed/u)).toHaveLength(1);
+    expect(caseOf('2026-12-0207').getByText(/^The purchase: £390 is owed/u)).toBeDefined();
+    expect(
+      caseOf('2025-12-0188').getByText(/invoice 2026-12-0207 shows the balance, and this case/u),
+    ).toBeDefined();
+  });
+
+  it('shows the balance by the first cancellation’s refund date when the separate one came later', async () => {
+    await open('cancelSeparate');
+
+    const held = caseOf('2026-12-0207');
+    expect(held.getByText('11 Dec 2026, 07:55 London time')).toBeDefined();
+    expect(held.getByText(/^24 Dec 2026/u)).toBeDefined();
+    expect(held.queryByText(/25 Dec 2026/u)).toBeNull();
+    expect(held.getByText(/^The cancellation of invoice 2025-12-0188 came first/u)).toBeDefined();
+    expect(caseOf('2025-12-0188').getByText('Open')).toBeDefined();
+  });
+
+  it('asks again about a new message once a separate case is closed as a mistake', async () => {
+    await startYearly();
+    await recordSeparate(SECOND);
+    await closeAsMistake('2026-12-0207');
+    expect(caseOf('2025-12-0188').getByText(/£390 is owed/u)).toBeDefined();
+
+    const next = { ...SECOND, kept: 'Support ticket 4340' };
+    const { dialog, save } = await record('xr', next);
+    save();
+    expect(within(dialog).getByText('Choose which cancellation it is for.')).toBeDefined();
+    expect(
+      within(dialog).getByRole('radio', { name: /invoice 2026-12-0207.+Closed without a refund/u }),
+    ).toBeDefined();
+    answer(dialog, /^The cancellation of invoice 2025-12-0188/u);
+    save();
+
+    expect(caseOf('2025-12-0188').getByText(/ticket 4340$/u)).toBeDefined();
+    expect(caseOf('2026-12-0207').queryByText(/ticket 4340$/u)).toBeNull();
+  });
+
+  it('says a closed case stays closed when a new message is added to it', async () => {
+    await open('cancelClosedMistake');
+
+    const { save } = await record('xp', { ...SECOND, kept: 'Support ticket 4340' });
+    save();
+    expect(cancellations().getByText('Closed without a refund')).toBeDefined();
+    expect(status()).toContain('The case is still closed. If this message shows');
+  });
+
+  it('moves a message closed on the wrong purchase to the right cancellation', async () => {
+    await startYearly();
+    await recordSeparate(SECOND);
+    await closeAsMistake('2026-12-0207');
+
+    const { save } = await record('xp', SECOND);
+    save();
+    expect(status()).toBe(
+      'This message is already on the cancellation of invoice 2026-12-0207, so nothing changed. If it is for invoice 2025-12-0188, use Correct the purchase… on that case.',
+    );
+
+    await correctPurchase('2026-12-0207', 'xp');
+    expect(status()).toBe('Moved the message to the cancellation of invoice 2025-12-0188.');
+    expect(cases()).toHaveLength(2);
+    expect(caseOf('2025-12-0188').getByText('Open')).toBeDefined();
+    expect(caseOf('2025-12-0188').getByText(/ticket 4316$/u)).toBeDefined();
+    expect(caseOf('2026-12-0207').getByText('Moved')).toBeDefined();
+    expect(caseOf('2026-12-0207').getByText(/^Recorded by mistake/u)).toBeDefined();
+    expect(
+      caseOf('2026-12-0207').queryByRole('button', { name: 'Reopen on new evidence…' }),
+    ).toBeNull();
+  });
+
+  it('opens a mistaken case again on the right purchase when that one has no case yet', async () => {
+    await open('cancelNewEarlier');
+    const opened = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    fireEvent.click(within(opened).getByRole('button', { name: 'Cancel' }));
+
+    await correctPurchase('2026-12-0207', 'xp');
+    expect(cases()).toHaveLength(1);
+    expect(status()).toBe(
+      'Corrected the purchase from invoice 2026-12-0207 to invoice 2026-11-0302. The case is open again.',
+    );
+    expect(caseOf('2026-11-0302').getByText(/^The purchase: £39 is owed/u)).toBeDefined();
+    expect(caseOf('2026-11-0302').getByText(/^Was invoice 2026-12-0207/u)).toBeDefined();
+  });
+
+  it('moves a settled case to the earlier purchase its message repeated, and opens it again', async () => {
+    await open('cancelNewEarlier');
+
     expect(cancellations().getByText('Settled')).toBeDefined();
+    const dialog = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    const save = () => fireEvent.click(within(dialog).getByRole('button', { name: 'Record' }));
+    type(dialog, 'Where the evidence that links the two messages is kept', '');
+    save();
+    expect(within(dialog).getByText(/The case does not move without it\.$/u)).toBeDefined();
+    expect(cancellations().getByText('Settled')).toBeDefined();
+    type(
+      dialog,
+      'Where the evidence that links the two messages is kept',
+      'Buyer’s reply, ticket 4330',
+    );
+    save();
+
+    expect(cases()).toHaveLength(1);
+    const held = caseOf('2026-11-0302');
+    expect(held.getByText('Open')).toBeDefined();
+    expect(held.getByText('9 Dec 2026, 16:05 London time')).toBeDefined();
+    expect(held.getByText(/^23 Dec 2026/u)).toBeDefined();
+    expect(held.getByText(/^The acknowledgement states 10 Dec 2026, not/u)).toBeDefined();
+    expect(held.getByText(/invoice 2026-12-0207 · Refunded$/u)).toBeDefined();
+    expect(held.getByText(/ticket 4316$/u)).toBeDefined();
+    expect(held.getByText(/^Was invoice 2026-12-0207.+ticket 4330 · Ana Lima/u)).toBeDefined();
+    expect(status()).toContain('The case is open again.');
+  });
+
+  it('keeps two cases when an earlier message is a cancellation of its own', async () => {
+    await open('cancelNewEarlier');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    answer(dialog, /^A separate cancellation/u);
+    type(dialog, SEPARATE, 'Buyer’s reply, ticket 4330');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record' }));
+
+    expect(cases()).toHaveLength(2);
+    expect(cancellations().getAllByText(/£39 is owed/u)).toHaveLength(1);
+    expect(caseOf('2026-12-0207').getByText('Settled')).toBeDefined();
   });
 
   it('adds a repeat on the same purchase without asking which cancellation it is for', async () => {

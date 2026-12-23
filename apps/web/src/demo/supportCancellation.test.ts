@@ -6,6 +6,7 @@ import {
   type Message,
   type Purchase,
   SUPPORT_CANCELLATION_STATES,
+  askedAt,
   cancellationSampleFor,
   cancellationStateOf,
   caseFor,
@@ -15,28 +16,36 @@ import {
   checkMatch,
   checkNew,
   checkNotice,
+  checkPurchase,
   checkReopen,
   checkSentOn,
   closeFormAt,
   closedAs,
   correctionsFor,
   dueBack,
+  dueFor,
   effectiveOn,
   endedAt,
+  heldIn,
   instantOf,
+  isDueInFull,
   keptWords,
   laterCharges,
   leastLastDay,
   matchable,
   matched,
+  messagesOn,
   mostKept,
   newFormAt,
   outstanding,
-  paymentsFor,
+  purchaseBeforeWords,
+  readFor,
   readsAs,
   refundDueOn,
   reopenFormAt,
   shareAllowed,
+  withCorrectedPurchase,
+  withEarlier,
   withMessage,
   withReopenings,
   withSent,
@@ -175,23 +184,203 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(laterCharges(sentAt(''), payments, purchases)).toHaveLength(1);
   });
 
-  it('takes a later charge off a case only while a case of its own is open', () => {
-    const { one, payments, purchases } = caseIn('cancelLater');
-    const own: Cancellation = { ...one, id: 'k2', invoiceId: 'xr' };
-    const refused: Cancellation = {
-      ...own,
-      closures: caseIn('cancelClosed').one.closures,
-    };
+  const chargeOf = (payments: readonly Payment[]) => {
     const charge = payments.find((each) => each.invoice.id === 'xr');
     if (charge == null) throw new Error('no later charge');
-    const owedOn = (cases: readonly Cancellation[]) =>
-      keys(outstanding(one, paymentsFor(one, cases, payments), purchases));
 
-    expect(owedOn([one])).toEqual(['later-xr']);
-    expect(owedOn([own, one])).toEqual([]);
-    expect(owedOn([refused, one])).toEqual(['later-xr']);
+    return charge;
+  };
+
+  it('shows a later charge’s balance on one case, and holds the earlier case until it is refunded', () => {
+    const { one, payments, purchases } = caseIn('cancelLater');
+    const own: Cancellation = { ...one, id: 'k2', invoiceId: 'xr' };
+    const refused: Cancellation = { ...own, closures: caseIn('cancelClosed').one.closures };
+    const charge = chargeOf(payments);
+    const leftOn = (cases: readonly Cancellation[], paid: readonly Payment[] = payments) =>
+      outstanding(one, readFor(one, cases, paid, purchases), purchases, null, [], cases);
+
+    expect(leftOn([one])[0]?.words).toContain('£39 is owed, and no refund for this case');
+    expect(leftOn([own, one])[0]?.words).toContain(
+      'The cancellation of invoice 2026-12-0207 shows the balance',
+    );
+    expect(leftOn([refused, one])[0]?.words).toContain('£39 is owed, and no refund for this case');
     expect(caseFor(charge, [one, own], payments, purchases)).toBe('k2');
     expect(caseFor(charge, [one, refused], payments, purchases)).toBe('k1');
+    const partly = payments.map((each) =>
+      each === charge ? answered(each, 'refunded', { cents: 1900, forCase: 'k2' }) : each,
+    );
+    expect(leftOn([own, one], partly)[0]?.words).toContain('£20 is still owed');
+    const paid = payments.map((each) =>
+      each === charge ? answered(each, 'refunded', { cents: 3900, forCase: 'k2' }) : each,
+    );
+    expect(leftOn([own, one], paid)).toEqual([]);
+  });
+
+  it('keeps the earliest refund date, and the full refund, on the case that shows the balance', () => {
+    const { cases, payments, purchases } = cancellationSampleFor('cancelSeparate');
+    const [own, first] = cases;
+    const renewal = purchases.find((each) => each.invoiceId === 'xr');
+    if (own == null || first == null || renewal == null) throw new Error('no two cases');
+
+    expect(refundDueOn(own)).toBe('2026-12-25');
+    expect(dueFor(own, cases, payments, purchases)).toEqual({ on: '2026-12-24', from: first });
+    expect(dueFor(first, cases, payments, purchases)).toEqual({ on: '2026-12-24', from: null });
+    expect(dueFor(own, [own], payments, purchases).on).toBe('2026-12-25');
+    expect(isDueInFull(own, cases, payments, purchases)).toBe(true);
+    const bought = { ...renewal, renewal: false };
+    const kept = {
+      ...own,
+      kept: { cents: 1000, evidence: 'Ticket 4327' },
+      proof: { information: 'Ticket 4326', request: 'Ticket 4326' },
+      sent: { date: '2027-03-01', time: '09:00', zone: 'Europe/London' },
+    };
+    const charge = chargeOf(payments);
+    expect(dueBack(kept, bought, charge, '2026-11-01')).toBe(38_000);
+    expect(dueBack(kept, bought, charge, '2026-11-01', true)).toBe(39_000);
+  });
+
+  it('counts a refund matched to the first case once a separate case shows the balance', () => {
+    const { cases, payments, purchases } = cancellationSampleFor('cancelSeparate');
+    const [own] = cases;
+    if (own == null) throw new Error('no separate case');
+    const asked = payments.map((each) =>
+      each.invoice.id === 'xr'
+        ? { ...each, open: { look: 'requested' as const, cents: 39_000, forCase: 'k1' } }
+        : each,
+    );
+    const left = outstanding(
+      own,
+      readFor(own, cases, asked, purchases),
+      purchases,
+      null,
+      [],
+      cases,
+    );
+
+    expect(left.find((each) => each.key === 'refund')?.words).toBe(
+      'The purchase: Paddle has not confirmed the refund of £390 yet.',
+    );
+  });
+
+  it('shows a charge after two cancellations on the earlier one only', () => {
+    const { cases, payments, purchases } = cancellationSampleFor('cancelSeparate');
+    const charge = chargeOf(payments);
+    const renewal = purchases.find((each) => each.invoiceId === 'xr');
+    if (renewal == null) throw new Error('no renewal');
+    const later = { ...charge, invoice: { ...charge.invoice, id: 'xs' } };
+    const bought = { ...renewal, invoiceId: 'xs', paidAt: '2026-12-11T10:14:00Z' };
+
+    expect(caseFor(later, cases, [later, ...payments], [bought, ...purchases])).toBe('k1');
+  });
+
+  it('allows a separate cancellation only of a payment with its own time to cancel, on evidence', () => {
+    const refusedAt = (state: 'cancelNewSeparate' | 'cancelNewSeparateRefused', given = {}) => {
+      const { cases, payments, purchases } = cancellationSampleFor(state);
+      const form = { ...newFormAt(state), ...given };
+
+      return checkNew(form, askedAt(form, cases, payments, purchases));
+    };
+
+    expect(refusedAt('cancelNewSeparate')).toEqual({});
+    expect(refusedAt('cancelNewSeparate', { separate: '' })).toHaveProperty('separate');
+    expect(
+      refusedAt('cancelNewSeparate', { separate: 'support ticket 4316 ' })['separate'],
+    ).toMatch(/^This is the message itself/u);
+    expect(refusedAt('cancelNewSeparate', { belongs: 'unsure' })['belongs']).toContain('Missing:');
+    expect(refusedAt('cancelNewSeparateRefused')['belongs']).toMatch(
+      /^Invoice 2026-12-0207 is a monthly renewal, with no time to cancel of its own/u,
+    );
+    const { cases, payments, purchases } = cancellationSampleFor('cancelNewSeparate');
+    const inFrance = purchases.map((each) => ({ ...each, country: 'FR' as const }));
+    const form = newFormAt('cancelNewSeparate') ?? {};
+    expect(askedAt(form, cases, payments, purchases)?.separate).toBe('offered');
+    expect(askedAt(form, cases, payments, inFrance)?.separate).toBe('refused');
+  });
+
+  it('moves a case to an earlier purchase, and keeps its reference and history', () => {
+    const before = caseIn('cancelNewEarlier');
+    expect(before.left).toEqual([]);
+    const { one, payments, purchases, left } = caseIn('cancelMoved');
+
+    expect(one.id).toBe(before.one.id);
+    expect(one.invoiceId).toBe('xp');
+    expect(refundDueOn(one)).toBe('2026-12-23');
+    expect(messagesOn(one).map((each) => each.keptAt)).toEqual([
+      'Support ticket 4298',
+      'Support ticket 4316',
+    ]);
+    expect(one.purchaseBefore[0]).toMatchObject({ invoiceId: 'xr', agent: AGENT, at: NOW });
+    expect(one.ended).toBe(before.one.ended);
+    expect(laterCharges(one, payments, purchases).map((each) => each.invoice.id)).toEqual(['xr']);
+    expect(chargeOf(payments).answers?.[0]?.forCase).toBe(one.id);
+    expect(keys(left)).toEqual(['handoff', 'acknowledged', 'refund']);
+  });
+
+  it('owes in full what Paddle kept of a payment that becomes a later charge', () => {
+    const { one, purchases, payments } = caseIn('cancelNewEarlier');
+    const kept = { ...one, kept: { cents: 1000, evidence: 'Ticket 4327' } };
+    const partly = payments.map((each) =>
+      each.invoice.id === 'xr'
+        ? answered({ ...each, refunded: 0, open: null, answers: [] }, 'refunded', {
+            cents: 2900,
+            forCase: one.id,
+          })
+        : each,
+    );
+    const first = messagesOn(caseIn('cancelMoved').one)[0];
+    if (first == null) throw new Error('no first message');
+    const moved = withEarlier(kept, first, 'xp', '2026-11-0302', 'Ticket 4330');
+
+    const [was] = moved.purchaseBefore;
+    if (was == null) throw new Error('no purchase before');
+    expect(moved.kept).toBeNull();
+    expect(purchaseBeforeWords(was, moved, partly, purchases)).toContain(
+      'Kept by Paddle then: £10, Ticket 4327',
+    );
+    expect(
+      outstanding(moved, partly, purchases).find((each) => each.key === 'later-xr')?.words,
+    ).toContain('£10 is owed');
+  });
+
+  it('opens a closed case again when its purchase is corrected', () => {
+    const { cases, purchases } = cancellationSampleFor('cancelPurchaseCorrect');
+    const [misfiled] = cases;
+    if (misfiled == null) throw new Error('no case');
+    const correct = (all: readonly Cancellation[]) =>
+      withCorrectedPurchase(all, misfiled, 'xp', purchases, 'It names November', 'Ticket 4330');
+
+    const [alone] = correct([misfiled]);
+    expect(alone?.id).toBe('k2');
+    expect(alone?.invoiceId).toBe('xp');
+    expect(alone == null ? null : closedAs(alone)).toBeNull();
+    expect(alone?.closures[0]?.reopened?.why).toContain('corrected to invoice 2026-11-0302');
+
+    const [left, into] = correct(cases);
+    expect(left == null ? null : closedAs(left)).toMatchObject({ what: 'moved', movedTo: 'k1' });
+    expect(left?.closures[1]?.what).toBe('mistake');
+    expect(into?.repeats.map((each) => each.keptAt)).toEqual(['Support ticket 4316']);
+    expect(heldIn(correct(cases), { origin: 'soirely', keptAt: 'Support ticket 4316' })?.id).toBe(
+      'k1',
+    );
+  });
+
+  it('refuses a purchase correction without evidence, onto a closed case or a later charge', () => {
+    const { cases, purchases } = cancellationSampleFor('cancelPurchaseCorrect');
+    const [misfiled, first] = cases;
+    if (misfiled == null || first == null) throw new Error('no two cases');
+    const filled = { purchase: 'xp', why: 'It names November', proof: 'Ticket 4330' };
+
+    expect(checkPurchase(misfiled, cases, purchases)(filled)).toEqual({});
+    expect(checkPurchase(misfiled, cases, purchases)({ ...filled, proof: '' })['proof']).toContain(
+      'does not change without it',
+    );
+    const shut = { ...first, closures: caseIn('cancelClosed').one.closures };
+    expect(checkPurchase(misfiled, [misfiled, shut], purchases)(filled)['purchase']).toContain(
+      'is closed. Reopen it',
+    );
+    expect(
+      checkPurchase(first, [first], purchases)({ ...filled, purchase: 'xr' })['purchase'],
+    ).toContain('it is a later charge');
   });
 
   it('keeps the first sending time through repeats, and adds one message once', () => {

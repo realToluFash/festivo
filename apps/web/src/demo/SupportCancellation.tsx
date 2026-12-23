@@ -29,17 +29,18 @@ import {
   NOT_LISTED,
   type NoticeKind,
   ORIGIN_NAMES,
-  type Origin,
   type Purchase,
   SEPARATE,
   type SupportCancellationState,
+  UNSURE,
   type Unmatched,
   ZONES,
   acknowledgedWords,
+  askedAt,
   caseAudit,
+  caseOn,
   casePayments,
   caseToJoin,
-  casesCharging,
   centsIn,
   checkAcknowledged,
   checkClose,
@@ -51,42 +52,55 @@ import {
   checkNew,
   checkNotice,
   checkProof,
+  checkPurchase,
   checkReopen,
   checkSentOn,
   closedAs,
+  closingName,
   closureDetails,
   closureWords,
   correctionsFor,
   correctsWords,
   dueBack,
+  dueFor,
   effectiveOn,
   endedAt,
   evidenceName,
   evidenceWords,
   handoffWords,
   heldAs,
+  heldIn,
+  holderOf,
   isCovered,
+  isDueInFull,
+  isMoved,
   isSuperseded,
   keptNow,
   keptWords,
   laterCharges,
   matchable,
   matched,
+  messageFrom,
   messageWords,
   messagesOn,
+  movesCase,
   nameIn,
   needsDay,
   legalHelp,
   needsLegal,
+  noWindowWords,
   noticeFormAt,
+  numberOf,
   openingAt,
   opensAgain,
   outstanding,
   paymentsFor,
   planWords,
+  purchaseBeforeWords,
   purchaseWords,
+  readFor,
   readsAs,
-  refundDueOn,
+  relinked,
   refundsFor,
   reopen,
   reopeningWords,
@@ -98,6 +112,8 @@ import {
   startsAtNotice,
   unmatchedOn,
   utc,
+  withCorrectedPurchase,
+  withEarlier,
   withMessage,
   withSent,
 } from './supportCancellation.ts';
@@ -110,6 +126,13 @@ interface Told {
   words: string;
   audit: string | null;
 }
+
+const SHOWN_NEW: readonly SupportCancellationState[] = [
+  'cancelInvalid',
+  'cancelUnmatched',
+  'cancelNewUnsure',
+  'cancelNewSeparateRefused',
+];
 
 type ChangePayments = (next: (now: readonly Payment[]) => readonly Payment[]) => void;
 
@@ -174,40 +197,72 @@ export function CancellationsCard({
     done(words);
   };
 
-  const numberOf = (one: Cancellation) =>
-    purchases.find((purchase) => purchase.invoiceId === one.invoiceId)?.number ?? '';
+  const numberFor = (one: Cancellation) => numberOf(one.invoiceId, purchases);
+
+  const isOpen = (one: Cancellation, all: readonly Cancellation[], paid: readonly Payment[]) =>
+    closedAs(one) == null &&
+    outstanding(
+      one,
+      readFor(one, all, paid, purchases),
+      purchases,
+      coverage,
+      evidence[one.invoiceId] ?? [],
+      all,
+    ).length > 0;
+
+  const already = (one: Cancellation, found: Message, message: Message, invoiceId: string) => {
+    const number = one.invoiceId === invoiceId ? null : numberFor(one);
+    const same = sameSent(found.sent, message.sent) || closedAs(one)?.what === 'mistake';
+    const isOnCase = casePayments(one, payments, purchases).some(
+      (each) => each.invoice.id === invoiceId,
+    );
+
+    return [
+      same
+        ? W.already(number)
+        : W.alreadyOther(number, one.sent == null ? W.sentAct : W.sentCorrectAct),
+      isOnCase ? null : W.alreadyElsewhere(numberOf(invoiceId, purchases)),
+    ]
+      .filter((words) => words != null)
+      .join(' ');
+  };
 
   const record = (form: Form) => {
-    const origin: Origin = form['origin'] === 'paddle' ? 'paddle' : 'soirely';
     const invoiceId = form['purchase'] ?? '';
-    const message: Message = {
-      origin,
-      sent: sentFrom(form),
-      sentProof: null,
-      sentBefore: [],
-      keptAt: (form['keptAt'] ?? '').trim(),
-      received: utc(form['gotDate'] ?? '', form['gotTime'] ?? ''),
-      handoff: origin === 'paddle' ? { kind: 'direct' } : { kind: 'waiting' },
-    };
+    const message = messageFrom(form);
+    const { origin } = message;
     const held = caseToJoin(form, message, cases, payments, purchases);
+    const found = held == null ? null : heldAs(held, message);
+    if (held != null && found != null) {
+      done({ words: already(held, found, message, invoiceId), audit: null });
+      return;
+    }
     if (held != null) {
-      const next = withMessage(held, message);
-      const number = held.invoiceId === invoiceId ? null : numberOf(held);
-      if (next === held) {
-        const same = sameSent(heldAs(held, message)?.sent ?? null, message.sent);
-        done({
-          words:
-            same || closedAs(held)?.what === 'mistake'
-              ? W.already(number)
-              : W.alreadyOther(number, held.sent == null ? W.sentAct : W.sentCorrectAct),
-          audit: null,
-        });
-        return;
-      }
-      const words = W.added(number, next.sent == null ? 'not known' : sentWords(next.sent));
+      const from = numberFor(held);
+      const to = numberOf(invoiceId, purchases);
+      const isMoving = movesCase(held, message, invoiceId, purchases);
+      const next = isMoving
+        ? withEarlier(held, message, invoiceId, to, (form['link'] ?? '').trim())
+        : withMessage(held, message);
+      const first = next.sent == null ? 'not known' : sentWords(next.sent);
+      const all = cases.map((one) => (one.id === held.id ? next : one));
+      const isOpenAgain =
+        opensAgain(next, purchases, payments, evidence) ||
+        (!isOpen(held, cases, payments) && isOpen(next, all, payments));
+      const isShut = !isOpenAgain && closedAs(next) != null;
       change(held.id, () => next, {
-        words: opensAgain(next, purchases, payments, evidence) ? `${words} ${W.openAgain}` : words,
-        audit: caseAudit('Added a repeat message', numberOf(held)),
+        words: [
+          isMoving
+            ? W.moved(from, to, first)
+            : W.added(held.invoiceId === invoiceId ? null : from, first),
+          isOpenAgain ? W.openAgain : null,
+          isShut ? W.stillClosed : null,
+        ]
+          .filter((words) => words != null)
+          .join(' '),
+        audit: isMoving
+          ? caseAudit(`Added the first message, and corrected the purchase to invoice ${to},`, from)
+          : caseAudit('Added a repeat message', from),
       });
       return;
     }
@@ -219,6 +274,8 @@ export function CancellationsCard({
       ended: null,
       kept: null,
       proof: null,
+      separate: form['belongs'] === SEPARATE ? (form['separate'] ?? '').trim() || null : null,
+      purchaseBefore: [],
       repeats: [],
       followUps: [],
       closures: [],
@@ -228,8 +285,34 @@ export function CancellationsCard({
       words: W.recorded,
       audit: caseAudit(
         `Recorded a request sent to ${ORIGIN_NAMES[origin]}, ${added.sent == null ? 'sending date not known' : sentWords(added.sent)},`,
-        numberOf(added),
+        numberFor(added),
       ),
+    });
+  };
+
+  const correct = (one: Cancellation, form: Form) => {
+    const invoiceId = form['purchase'] ?? '';
+    const into = caseOn(invoiceId, cases);
+    const paid =
+      into == null ? payments : payments.map((payment) => relinked(payment, one.id, into.id));
+    const next = withCorrectedPurchase(
+      cases,
+      one,
+      invoiceId,
+      purchases,
+      (form['why'] ?? '').trim(),
+      (form['proof'] ?? '').trim(),
+    );
+    const was = into ?? one;
+    const now = next.find((each) => each.id === was.id) ?? was;
+    const isOpenAgain = !isOpen(was, cases, payments) && isOpen(now, next, paid);
+    const from = numberFor(one);
+    const to = numberOf(invoiceId, purchases);
+    onPayments(() => paid);
+    onCases(() => next);
+    done({
+      words: `${into == null ? W.purchaseSaved(from, to) : W.purchaseJoined(to)}${isOpenAgain ? ` ${W.openAgain}` : ''}`,
+      audit: caseAudit(`Corrected the purchase to invoice ${to}`, from),
     });
   };
 
@@ -277,7 +360,9 @@ export function CancellationsCard({
                   one={one}
                   subscription={billing.subscriptionRef}
                   purchases={purchases}
-                  payments={paymentsFor(one, cases, payments)}
+                  payments={readFor(one, cases, payments, purchases)}
+                  own={paymentsFor(one, cases, payments, purchases)}
+                  cases={cases}
                   evidence={evidence[one.invoiceId] ?? []}
                   coverage={coverage}
                   onAsk={(what) => setAsking({ what, id: one.id })}
@@ -300,7 +385,7 @@ export function CancellationsCard({
           payments={payments}
           cases={cases}
           first={sample ?? BLANK_NEW}
-          shown={start === 'cancelInvalid' || start === 'cancelUnmatched' ? sample != null : false}
+          shown={sample != null && start != null && SHOWN_NEW.includes(start)}
           failed={unanswered && sample != null ? W.saveFailed : null}
           onDismiss={dismiss}
           onSave={(form) => {
@@ -315,7 +400,8 @@ export function CancellationsCard({
           one={onCase}
           purchases={purchases}
           payments={payments}
-          own={paymentsFor(onCase, cases, payments)}
+          own={paymentsFor(onCase, cases, payments, purchases)}
+          cases={cases}
           evidence={evidence[onCase.invoiceId] ?? []}
           first={sample ?? {}}
           shown={
@@ -331,10 +417,11 @@ export function CancellationsCard({
           onSave={(next, what) =>
             change(onCase.id, next, {
               words: what,
-              audit: caseAudit(what.replace(/\.$/u, ''), numberOf(onCase)),
+              audit: caseAudit(what.replace(/\.$/u, ''), numberFor(onCase)),
             })
           }
           onPayments={onPayments}
+          onPurchase={(form) => correct(onCase, form)}
         />
       )}
     </section>
@@ -405,6 +492,8 @@ function Case({
   subscription,
   purchases,
   payments,
+  own,
+  cases,
   evidence,
   coverage,
   onAsk,
@@ -414,6 +503,8 @@ function Case({
   subscription: string | null;
   purchases: readonly Purchase[];
   payments: readonly Payment[];
+  own: readonly Payment[];
+  cases: readonly Cancellation[];
   evidence: readonly Evidence[];
   coverage: Coverage;
   onAsk: (what: Asking) => void;
@@ -424,14 +515,19 @@ function Case({
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
   const closed = closedAs(one);
   const past = closed == null ? one.closures : one.closures.slice(1);
-  const left = closed == null ? outstanding(one, payments, purchases, coverage, evidence) : [];
+  const left =
+    closed == null ? outstanding(one, payments, purchases, coverage, evidence, cases) : [];
+  const movedTo = isMoved(one) ? cases.find((each) => each.id === closed?.movedTo) : undefined;
+  const movedNumber = movedTo == null ? null : numberOf(movedTo.invoiceId, purchases);
+  const noDate = movedNumber == null ? W.noneClosed : W.movedDates(movedNumber);
   const bought = payments.find((each) => each.invoice.id === one.invoiceId);
   const effective = effectiveOn(one);
-  const due = refundDueOn(one);
+  const { on: due, from: dueFrom } = dueFor(one, cases, payments, purchases);
+  const inFull = isDueInFull(one, cases, payments, purchases);
   const later = laterCharges(one, payments, purchases);
   const has = (key: string) => left.some((each) => each.key === key);
   const refunding = left.some((each) => each.key === 'refund' || each.key.startsWith('later-'));
-  const { listed, direct } = matchable(one, payments, purchases);
+  const { listed, direct } = matchable(one, own, purchases);
   const matching = listed.length + direct.length > 0;
   const open = left.length > 0;
   const redated = messagesOn(one).flatMap((message) =>
@@ -439,11 +535,13 @@ function Case({
   );
 
   const share =
-    purchase == null || bought == null ? null : shareAllowed(one, purchase, bought, coverage);
+    purchase == null || bought == null
+      ? null
+      : shareAllowed(one, purchase, bought, coverage, inFull);
   const owed =
     purchase == null || bought == null
       ? 0
-      : dueBack(one, purchase, bought, coverage) - bought.refunded;
+      : dueBack(one, purchase, bought, coverage, inFull) - bought.refunded;
 
   const pending: Look = closed == null ? 'waiting' : 'none';
   const moneyLook = (payment: Payment, key: string): Look => {
@@ -482,13 +580,17 @@ function Case({
           ) : (
             <span className="sx-look is-none">
               <Glyph name="minus" size={15} weight={2.6} />
-              {W.closed}
+              {isMoved(one) ? W.movedLook : W.closed}
             </span>
           )}
         </div>
         {closed != null ? (
           <div className="sx-left">
-            <p className="ct-strong">{W.closedLine(nameIn(CLOSINGS, closed.what))}</p>
+            <p className="ct-strong">
+              {movedNumber == null
+                ? W.closedLine(closingName(closed.what))
+                : W.movedLine(movedNumber)}
+            </p>
             <p className="sx-reads">{closureDetails(closed)}</p>
           </div>
         ) : open ? (
@@ -513,7 +615,7 @@ function Case({
           </Fact>
           <Fact name={W.effective}>
             {closed != null ? (
-              W.noneClosed
+              noDate
             ) : effective == null ? (
               W.effectiveUnknown
             ) : (
@@ -522,7 +624,7 @@ function Case({
           </Fact>
           <Fact name={W.due}>
             {closed != null ? (
-              W.noneClosed
+              noDate
             ) : due == null ? (
               W.effectiveUnknown
             ) : (
@@ -531,6 +633,9 @@ function Case({
                 {refunding && (
                   <span className="sx-help">
                     {due < NOW.slice(0, 10) ? `${W.overdue}. ` : ''}
+                    {dueFrom == null
+                      ? ''
+                      : `${W.dueEarlier(numberOf(dueFrom.invoiceId, purchases))}. `}
                     {W.dueLine}
                   </span>
                 )}
@@ -544,15 +649,19 @@ function Case({
             <span className="sb-ref">{subscription}</span>
           </Fact>
           <Fact name={W.message}>{one.keptAt}</Fact>
+          {one.separate != null && <Fact name={W.separateShown}>{one.separate}</Fact>}
           {purchase != null && <Fact name={W.notice}>{readsAs(purchase, evidence)}</Fact>}
         </dl>
         <ul className="sb-rows">
           <Step name={W.got[one.origin]} look="done" words={atLine(one.received)}>
-            {closed?.what !== 'mistake' && (
+            {(closed == null || closed.what === 'late') && (
               <Act
                 words={one.sent == null ? W.sentAct : W.sentCorrectAct}
                 onClick={() => onAsk('sent')}
               />
+            )}
+            {!isMoved(one) && purchases.length > 1 && (
+              <Act words={W.purchaseAct} onClick={() => onAsk('purchase')} />
             )}
           </Step>
           <Step
@@ -663,11 +772,12 @@ function Case({
                 words={`${day(charge.invoice.issued)} · ${cash(charge.taken, charge.currency)} · invoice ${charge.invoice.number} · ${statusWords(has(`later-${charge.invoice.id}`) ? refundsFor(one, charge) : charge, t)}`}
                 help={refundHelp(charge)}
               >
-                {has(`later-${charge.invoice.id}`) && (
-                  <a className="desk-text is-wraps" href="#sb-invoices">
-                    {W.payments}
-                  </a>
-                )}
+                {has(`later-${charge.invoice.id}`) &&
+                  holderOf(charge.invoice.id, cases, payments, purchases)?.id === one.id && (
+                    <a className="desk-text is-wraps" href="#sb-invoices">
+                      {W.payments}
+                    </a>
+                  )}
               </Step>
             ))
           )}
@@ -678,6 +788,18 @@ function Case({
             <ul className="sx-list">
               {one.repeats.map((message) => (
                 <li key={`${message.origin}-${message.keptAt}`}>{messageWords(message)}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {one.purchaseBefore.length > 0 && (
+          <>
+            <h4 className="sb-sub">{W.purchaseHistory}</h4>
+            <ul className="sx-list">
+              {one.purchaseBefore.map((before) => (
+                <li key={`${before.invoiceId}-${before.evidence}`}>
+                  {purchaseBeforeWords(before, one, payments, purchases)}
+                </li>
               ))}
             </ul>
           </>
@@ -726,20 +848,22 @@ function Case({
             <Act words={W.closeAct} onClick={() => onAsk('close')} />
           </div>
         )}
-        {closed != null && (
+        {closed != null && !isMoved(one) && (
           <div className="sx-foot">
             <Act words={W.reopenAct} onClick={() => onAsk('reopen')} />
             {matching && <Act words={W.matchAct} onClick={() => onAsk('match')} />}
           </div>
         )}
-        {one.ended == null && (one.handoff.kind === 'passed' || one.handoff.kind === 'direct') && (
-          <div className="bl-demo-only">
-            <p>{W.endStandIn}</p>
-            <button type="button" className="desk-text" onClick={onEnd}>
-              {W.endGo}
-            </button>
-          </div>
-        )}
+        {one.ended == null &&
+          !isMoved(one) &&
+          (one.handoff.kind === 'passed' || one.handoff.kind === 'direct') && (
+            <div className="bl-demo-only">
+              <p>{W.endStandIn}</p>
+              <button type="button" className="desk-text" onClick={onEnd}>
+                {W.endGo}
+              </button>
+            </div>
+          )}
       </article>
     </li>
   );
@@ -957,10 +1081,15 @@ function NewDialog({
   onDismiss: () => void;
   onSave: (form: Form) => void;
 }) {
-  const chargingAt = (form: Form) =>
-    casesCharging(form['purchase'] ?? '', cases, payments, purchases);
-  const answers = useAnswers(first, (form) => checkNew(form, chargingAt(form)), shown);
-  const charging = chargingAt(answers.form);
+  const askedIn = (form: Form) => askedAt(form, cases, payments, purchases);
+  const answers = useAnswers(
+    first,
+    (form) => checkNew(form, heldIn(cases, messageFrom(form)) == null ? askedIn(form) : null),
+    shown,
+  );
+  const asked = askedIn(answers.form);
+  const { belongs } = answers.form;
+  const isMoving = asked?.answers.some(({ one, how }) => one.id === belongs && how === 'moves');
   const paddle = answers.form['origin'] === 'paddle';
 
   return (
@@ -999,22 +1128,47 @@ function NewDialog({
           [NOT_LISTED, W.notListed] as const,
         ]}
       />
-      {charging.length > 0 && (
+      {asked != null && (
         <Picked
           answers={answers}
           name="belongs"
           legend={W.belongs}
           choices={[
-            ...charging.map((one) => ({
+            ...asked.answers.map(({ one, how }) => ({
               id: one.id,
-              name: W.belongsTo(
-                purchases.find((each) => each.invoiceId === one.invoiceId)?.number ?? '',
+              name: W.belongsTo(numberOf(one.invoiceId, purchases)),
+              line: W.belongsLine(
+                sentWords(one.sent),
+                closedAs(one) != null,
+                W.belongsHow(how, asked.purchase.number),
               ),
-              line: W.belongsLine(sentWords(one.sent), closedAs(one) != null),
             })),
-            { id: SEPARATE, name: W.separate, line: W.separateLine },
+            ...(asked.separate === 'no'
+              ? []
+              : [
+                  {
+                    id: SEPARATE,
+                    name: W.separate,
+                    line:
+                      asked.separate === 'refused'
+                        ? W.separateNo(noWindowWords(asked.purchase))
+                        : W.separateLine,
+                  },
+                ]),
+            { id: UNSURE, name: W.unsureName, line: W.unsureLine },
           ]}
         />
+      )}
+      {asked?.separate === 'offered' && belongs === SEPARATE && (
+        <Written
+          answers={answers}
+          name="separate"
+          label={W.separateEvidence}
+          help={W.separateHelp}
+        />
+      )}
+      {isMoving === true && (
+        <Written answers={answers} name="link" label={W.link} help={W.linkHelp} />
       )}
       {paddle && (
         <Picked
@@ -1046,6 +1200,7 @@ function NewDialog({
 
 const TITLES: Readonly<Record<Exclude<Asking, 'new'>, string>> = {
   sent: W.sentTitle,
+  purchase: W.purchaseTitle,
   handoff: W.handoffTitle,
   acknowledged: W.acknowledgedTitle,
   kept: W.keptTitle,
@@ -1064,6 +1219,8 @@ function checkFor(
   payments: readonly Payment[],
   listed: readonly Unmatched[],
   evidence: readonly Evidence[],
+  cases: readonly Cancellation[],
+  purchases: readonly Purchase[],
 ): (form: Form) => Errors {
   const most = bought == null ? 0 : bought.taken - bought.refunded;
   switch (what) {
@@ -1071,6 +1228,8 @@ function checkFor(
       return checkNew;
     case 'sent':
       return checkSentOn(one);
+    case 'purchase':
+      return checkPurchase(one, cases, purchases);
     case 'handoff':
       return checkHandoff;
     case 'acknowledged':
@@ -1096,24 +1255,28 @@ function CaseDialog({
   purchases,
   payments,
   own,
+  cases,
   evidence,
   first,
   shown,
   onDismiss,
   onSave,
   onPayments,
+  onPurchase,
 }: {
   what: Asking;
   one: Cancellation;
   purchases: readonly Purchase[];
   payments: readonly Payment[];
   own: readonly Payment[];
+  cases: readonly Cancellation[];
   evidence: readonly Evidence[];
   first: Form;
   shown: boolean;
   onDismiss: () => void;
   onSave: (next: (now: Cancellation) => Cancellation, what: string) => void;
   onPayments: ChangePayments;
+  onPurchase: (form: Form) => void;
 }) {
   const bought = payments.find((each) => each.invoice.id === one.invoiceId);
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
@@ -1122,11 +1285,12 @@ function CaseDialog({
   const only = refundable.length === 1 ? (refundable[0]?.invoice.id ?? '') : '';
   const answers = useAnswers(
     what === 'match' ? { payment: only } : what === 'sent' ? { message: '0', ...first } : first,
-    checkFor(what, one, purchase, bought, payments, listed, evidence),
+    checkFor(what, one, purchase, bought, payments, listed, evidence, cases, purchases),
     shown,
   );
   if (what === 'new') return null;
   const messages = messagesOn(one);
+  const joining = what === 'purchase' ? caseOn(answers.form['purchase'] ?? '', cases) : null;
   const dating = messages[Number(answers.form['message'] ?? 0)] ?? one;
 
   const save = (form: Form) => {
@@ -1147,6 +1311,9 @@ function CaseDialog({
         onSave(dated, isOpenAgain ? `${words} ${W.openAgain}` : words);
         return;
       }
+      case 'purchase':
+        onPurchase(form);
+        return;
       case 'handoff':
         onSave(
           (now) => ({
@@ -1290,6 +1457,37 @@ function CaseDialog({
           {dating.sent != null && <Written answers={answers} name="why" label={W.sentWhy} />}
         </>
       )}
+      {what === 'purchase' && (
+        <>
+          <div className="sx-left">
+            <p className="ct-strong">{W.purchaseNow}</p>
+            <p className="sx-reads">{purchase == null ? '' : purchaseWords(purchase, bought)}</p>
+            <p className="sx-help">{W.purchaseNowLine}</p>
+          </div>
+          <Listed
+            answers={answers}
+            name="purchase"
+            label={W.purchaseTo}
+            choices={purchases
+              .filter((each) => each.invoiceId !== one.invoiceId)
+              .map(
+                (each) =>
+                  [
+                    each.invoiceId,
+                    purchaseWords(
+                      each,
+                      payments.find((paid) => paid.invoice.id === each.invoiceId),
+                    ),
+                  ] as const,
+              )}
+          />
+          {joining != null && closedAs(joining) == null && (
+            <p className="desk-help">{W.purchaseJoins(numberOf(joining.invoiceId, purchases))}</p>
+          )}
+          <Written answers={answers} name="why" label={W.purchaseWhy} />
+          <Written answers={answers} name="proof" label={W.proof} help={W.purchaseProofHelp} />
+        </>
+      )}
       {what === 'handoff' && (
         <>
           <Picked
@@ -1347,7 +1545,7 @@ function CaseDialog({
             choices={CLOSINGS.map(([id, name]) => ({
               id,
               name,
-              line: id === 'late' ? W.closeLateLine : W.closeMistakeLine,
+              line: id === 'late' ? W.closeLateLine : W.closeMistakeLine(purchases.length > 1),
             }))}
           />
           {answers.form['what'] === 'mistake' && unmatched.length > 0 && (
