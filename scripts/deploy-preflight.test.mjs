@@ -505,7 +505,7 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
     });
 
     it('names each key a deploy without Paddle keys lacks', () => {
-      expect(fails(preflight('APP_HOST=x\n'))).toEqual(
+      expect(fails(preflight(env({ APP_HOST: 'x' })))).toEqual(
         paddleKeys.map((key) => `FAIL  ${key} is set`),
       );
     });
