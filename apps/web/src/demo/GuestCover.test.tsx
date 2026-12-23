@@ -101,23 +101,29 @@ describe('the shade behind the cover’s words', () => {
     expect(css('../components/EventsList.css')).toMatch(
       /\.ev-card\.is-photo,[^}]*color: color-mix\(in srgb, var\(--colorInkOnDark\) 70%/u,
     );
-    expect(css('guestCover.css')).toMatch(
+    expect(css('../routes/guest/coverWords.css')).toMatch(
       /^\.gc-words \{[^}]*\n {2}color: var\(--colorInkOnDark\);/mu,
     );
   });
 
   it('leaves white text 4.5:1 on a pure white photo at the scrim’s lightest', () => {
     const shade = Number(
-      /\.gc-words::before[^}]*var\(--colorInk\) (\d+)%/u.exec(css('guestCover.css'))?.[1],
+      /\.gc-words::before[^}]*var\(--colorInk\) (\d+)%/u.exec(
+        css('../routes/guest/coverWords.css'),
+      )?.[1],
     );
     const scrims = [
       ...css('../components/EventsList.css').matchAll(/var\(--evScrim\) (\d+)%/gu),
-      ...css('guest.css').matchAll(/is-grey \.ev-scrim[^}]*?var\(--colorInk\) 46%/gu),
-    ].map((one) => Number(one[1] ?? 46));
+      ...['guest.css', '../routes/guest/guestPage.css'].flatMap((file) =>
+        [...css(file).matchAll(/is-grey \.ev-scrim \{[^}]*\}/gu)].flatMap(([rule]) => [
+          ...rule.matchAll(/var\(--colorInk\) (\d+)%/gu),
+        ]),
+      ),
+    ].map((one) => Number(one[1]));
     const through = (1 - Math.min(...scrims) / 100) * (1 - shade / 100);
     const behind = INK.map((ink) => 255 * through + ink * (1 - through));
 
-    expect(scrims.length).toBeGreaterThan(3);
+    expect(scrims).toHaveLength(9);
     expect(1.05 / (luminance(behind) + 0.05)).toBeGreaterThanOrEqual(4.5);
   });
 });
