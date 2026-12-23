@@ -6,6 +6,7 @@ import { Sheet } from '../../components/Sheet.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
 import { free } from './SeatingGeometry.ts';
 import {
@@ -17,7 +18,6 @@ import {
   partyOf,
   partySize,
   partyWho,
-  peopleOf,
   seatable,
   sectionName,
   sectionOf,
@@ -85,7 +85,7 @@ function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void })
       {party != null && !m.offline && (
         <AccessRequests
           m={m}
-          people={peopleOf(party)}
+          people={membersOf(party)}
           style={styles.picked}
           testID="seating.sheet.asked"
         />

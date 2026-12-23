@@ -9,6 +9,7 @@ import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
 import { CHAIR_HIT, free, overlapping } from './SeatingGeometry.ts';
 import {
@@ -26,7 +27,6 @@ import {
   nobodyComing,
   partySize,
   partyWho,
-  peopleOf,
   requestOf,
   roomLine,
   sectionName,
@@ -994,7 +994,7 @@ function PartyRow({
 function TrayRow({ phone, ...row }: Parameters<typeof PartyRow>[0] & { phone: boolean }) {
   const line = useRef<ViewInstance>(null);
   const { m, party } = row;
-  const people = peopleOf(party);
+  const people = membersOf(party);
   const asked = !phone && m.picked === party.id && people.some((who) => requestOf(m, who) != null);
   return (
     <View ref={line}>

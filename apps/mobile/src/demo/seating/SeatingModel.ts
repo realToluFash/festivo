@@ -542,9 +542,6 @@ export function litNow(m: Seating): readonly string[] {
 }
 export const partyWho = (p: Party): string => p.lead;
 
-/** Everyone a pick seats, the lead first. */
-export const peopleOf = (p: Party): string[] => [p.lead, ...p.companions];
-
 /** A person's own Access, Other, or null: Can view never gets it, and nor does anyone without Guests: Manage (sc-202198). */
 export function requestOf(m: Seating, who: string): string | null {
   const request = m.readOnly ? '' : (m.requests[who] ?? '').trim();

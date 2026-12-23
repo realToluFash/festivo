@@ -48,11 +48,10 @@ import {
   seatOfPick,
   isPickedChair,
   partySize,
-  peopleOf,
   sameName,
   sectionOf,
 } from './SeatingModel.ts';
-import { type Mark, markedOn, seatedOn, unseatedOn } from '../assistant/seatProposal.ts';
+import { type Mark, markedOn, membersOf, seatedOn, unseatedOn } from '../assistant/seatProposal.ts';
 import { type LayoutAction, layoutAct } from './SeatingLayouts.ts';
 import type { Chair, ColourName, Item, Kind, Party } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
@@ -339,7 +338,7 @@ function sitting(who: string | null, reply: Party['reply']): Chair {
 
 /** Seats `n` of the party in `chairs`; anyone left stays without a seat as "Guest of …". */
 function placeParty(m: Seating, party: Party, id: string, chairs: number[]): Seating {
-  const names = peopleOf(party);
+  const names = membersOf(party);
   const seatedNames = names.slice(0, chairs.length);
   const left = names.length - seatedNames.length;
   const [restId, counted] = serial(m, `${party.id}-rest`);

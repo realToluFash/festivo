@@ -24,6 +24,7 @@ import {
   useSeatBarRoom,
   useSeatRefresh,
 } from '../assistant/SeatProposal.tsx';
+import { membersOf } from '../assistant/seatProposal.ts';
 import { EventFrame, useFrameWord } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -44,7 +45,6 @@ import {
   unseated,
   withoutCount,
   partyOf,
-  peopleOf,
   requestOf,
 } from './SeatingModel.ts';
 import { Tray } from './SeatingPanel.tsx';
@@ -336,7 +336,7 @@ export function SeatingPhone({
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
   const picked = partyOf(m, m.picked);
-  const asks = picked != null && peopleOf(picked).some((who) => requestOf(m, who) != null);
+  const asks = picked != null && membersOf(picked).some((who) => requestOf(m, who) != null);
   const { fontScale, height } = useWindowDimensions();
   const barInPage = atAccessibilitySizes(fontScale);
   const barRoom = useSeatBarRoom();
@@ -357,7 +357,7 @@ export function SeatingPhone({
             contentContainerStyle={styles.askedWords}
             testID="seating.bar.asked"
           >
-            <AccessRequests m={m} people={peopleOf(picked)} testID="seating.asked" />
+            <AccessRequests m={m} people={membersOf(picked)} testID="seating.asked" />
           </ScrollView>
         )
       }

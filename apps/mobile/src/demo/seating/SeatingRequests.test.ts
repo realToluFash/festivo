@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { membersOf } from '../assistant/seatProposal.ts';
 import { reduce } from './SeatingActs.ts';
-import { type Layout, partyOf, peopleOf, requestOf } from './SeatingModel.ts';
+import { type Layout, partyOf, requestOf } from './SeatingModel.ts';
 import { startOf } from './SeatingStart.ts';
 
 const LAYOUTS: readonly Layout[] = ['landscape', 'portrait', 'phone'];
@@ -11,7 +12,7 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
   it.each(LAYOUTS)('is each person’s own for the party picked, %s', (layout) => {
     const m = startOf('accessPicked', layout);
     const party = partyOf(m, m.picked);
-    const people = party == null ? [] : peopleOf(party);
+    const people = party == null ? [] : membersOf(party);
 
     expect(people).toEqual([LEAD[layout], `Guest of ${LEAD[layout]}`]);
     expect(people.map((who) => requestOf(m, who))).toEqual([
@@ -24,7 +25,7 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
     const requests = (state: 'accessPickedOne' | 'accessPickedNone') => {
       const m = startOf(state, layout);
       const party = partyOf(m, m.picked);
-      return party == null ? [] : peopleOf(party).map((who) => requestOf(m, who));
+      return party == null ? [] : membersOf(party).map((who) => requestOf(m, who));
     };
 
     expect(requests('accessPickedOne')).toEqual([null, 'Lip-reads, so a seat facing the speeches']);
@@ -35,7 +36,7 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
     const m = startOf('accessCompanion', layout);
     const party = partyOf(m, m.picked);
 
-    expect(party == null ? [] : peopleOf(party)).toEqual([`Guest of ${LEAD[layout]}`]);
+    expect(party == null ? [] : membersOf(party)).toEqual([`Guest of ${LEAD[layout]}`]);
   });
 
   it.each(LAYOUTS)('is nothing for a guest who wrote nothing, %s', (layout) => {
@@ -43,7 +44,7 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
     const party = partyOf(m, m.picked);
 
     expect(party).not.toBeNull();
-    expect(party == null ? [] : peopleOf(party).map((who) => requestOf(m, who))).toEqual([null]);
+    expect(party == null ? [] : membersOf(party).map((who) => requestOf(m, who))).toEqual([null]);
   });
 
   it.each(LAYOUTS)('stays with each person at their own seat, %s', (layout) => {
