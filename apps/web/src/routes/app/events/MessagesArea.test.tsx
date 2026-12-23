@@ -11568,24 +11568,36 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
     return {
       sent,
       openCounting,
-      async cancel(id: string, name: RegExp) {
-        fireEvent.click(await openCounting(name));
+      async cancel(id: string, name: RegExp, seconds?: number) {
+        const button = await openCounting(name);
+        if (seconds != null) {
+          await act(() => vi.advanceTimersByTimeAsync((10 - seconds) * 1_000 + 250));
+          expect(button.parentElement?.textContent).toContain(`Sending in ${seconds}…`);
+        }
+        fireEvent.click(button);
         await waitFor(() => expect(answers.has(id)).toBe(true));
         return () => answers.get(id)?.(new Response(null, { status: 204 }));
       },
     };
   }
 
-  it.each(['a follow-up', 'another New'] as const)(
-    'keeps focus and words in %s and opens the returned draft only from its row',
-    async (where) => {
+  it.each(
+    ['a follow-up', 'another New'].flatMap((where) => [
+      { where, delay: 0, seconds: undefined },
+      { where, delay: 6_000, seconds: 9 },
+      { where, delay: 30_000, seconds: 1 },
+    ]),
+  )(
+    'keeps focus and words in $where with a $delay ms Cancel response and restores the draft from its row',
+    async ({ where, delay, seconds }) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       let opening = false;
       let focusedWhenOpened: boolean | undefined;
       const { cancel } = deferredCancels(() => {
         if (opening && focusedWhenOpened === undefined && screen.queryByText(restoredLine) != null)
           focusedWhenOpened = document.activeElement === message();
       });
-      const answer = await cancel('m_band', /Band call at five/);
+      const answer = await cancel('m_band', /Band call at five/, seconds);
       if (where === 'a follow-up') {
         fireEvent.click(await dinner());
         fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
@@ -11602,11 +11614,17 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
       box.focus();
       const selection = window.getSelection();
       selection?.collapse(box.firstChild, 4);
-      answer();
+      if (delay > 0) await act(() => vi.advanceTimersByTimeAsync(delay));
+      expect(screen.queryByRole('button', { name: /not sent yet.*Cancelled/ })).toBeNull();
+      expect(screen.queryByText(restoredLine)).toBeNull();
+      await act(async () => answer());
       const row = await screen.findByRole('button', {
         name: /Band call at five.*not sent yet.*09:36.*Cancelled/,
       });
-      expect((await screen.findByText('Cancelled.')).getAttribute('role')).toBe('status');
+      const announcement = await screen.findAllByText('Cancelled.');
+      expect(announcement).toHaveLength(1);
+      expect(announcement[0]?.getAttribute('role')).toBe('status');
+      expect(tagged()).toHaveLength(1);
       expect(screen.queryByText(restoredLine)).toBeNull();
       expect(message()).toBe(box);
       expect(document.activeElement).toBe(box);
