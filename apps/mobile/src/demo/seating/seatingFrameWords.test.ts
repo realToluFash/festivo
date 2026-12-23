@@ -6,6 +6,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { seatingFrameWordsOf } from './seatingFrameWords.ts';
+import { COLOURS } from './SeatingSample.ts';
 
 const i18n = createInstance();
 
@@ -58,5 +59,22 @@ describe('Seating’s summary line and Print follow the frame’s locale (sc-398
     const { views } = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
 
     expect(views).toEqual({ 'Floor plan': plan, Tables: tables, List: list });
+  });
+
+  it.each([
+    ['en', ['Blue', 'Purple', 'Plum', 'Wine', 'Rose', 'Brown', 'Olive', 'Teal']],
+    [
+      'es',
+      ['Azul', 'Morado', 'Ciruela', 'Vino', 'Rosa', 'Marrón', 'Verde oliva', 'Verde petróleo'],
+    ],
+    ['fr', ['Bleu', 'Violet', 'Prune', 'Bordeaux', 'Rose', 'Marron', 'Vert olive', 'Bleu canard']],
+    [
+      'pt',
+      ['Azul', 'Roxo', 'Ameixa', 'Vinho', 'Rosa', 'Castanho', 'Verde-azeitona', 'Verde-petróleo'],
+    ],
+  ] as const)('names the eight section colours in the %s frame (sc-203932)', (lang, names) => {
+    const { colours } = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect(COLOURS.map(([name]) => colours[name])).toEqual(names);
   });
 });
