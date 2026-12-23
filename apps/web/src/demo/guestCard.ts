@@ -1,9 +1,7 @@
 import type { Lang, Visit } from './guest.ts';
 import type { DemoLink } from './settings.ts';
 
-/** sc-203585: the host's own invitation card, saved as the event's cover, and how its viewer stands. */
 export interface GuestCard {
-  /** The host's switch, Guests can open the whole picture. */
   on: boolean;
   /** The start, the end or the venue differs from when the picture was saved. */
   stale: boolean;
@@ -13,11 +11,9 @@ export interface GuestCard {
 
 export type Viewer = 'closed' | 'loading' | 'ready' | 'failed';
 
-/** What the hosts wrote in Describe the image for the sample card. */
 export const CARD_DESCRIPTION =
   'Invitation card in green and gold: Adaeze and Tunde’s wedding, Thursday, November 5, at The Landmark, London.';
 
-/** The largest copy on its way, and how long the demo waits before a called-off refresh lands. */
 export const CARD_LOAD_MS = 900;
 export const CARD_REFRESH_MS = 5000;
 

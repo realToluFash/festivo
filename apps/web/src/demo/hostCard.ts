@@ -19,7 +19,6 @@ interface CardDetails {
   venue: string;
 }
 
-/** sc-203585: the event's saved cover with the host's switch, Guests can open the whole picture. */
 export interface HostCard extends CoverPicture {
   guests: boolean;
   position: number;
@@ -74,7 +73,6 @@ export function cardIsStale(
   );
 }
 
-/** Duplicate keeps the ordinary cover alone: the switch off and nothing to compare with. */
 export function copiedCard(card: HostCard | null | undefined): HostCard | null | undefined {
   return card == null ? card : { ...card, guests: false, against: null };
 }
