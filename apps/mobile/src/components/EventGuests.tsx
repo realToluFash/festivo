@@ -773,6 +773,7 @@ export function EventGuests({
         done={done}
         card={shown}
         phaseCard={phaseCard}
+        phase={phase}
         makeLive={liveStep}
         door={doorStep}
         kind={kind}
@@ -1189,6 +1190,7 @@ function GuestRows({
   done,
   card,
   phaseCard,
+  phase,
   makeLive,
   door,
   kind,
@@ -1215,6 +1217,7 @@ function GuestRows({
   done: Done;
   card: Shown | null;
   phaseCard: PhaseCard | null;
+  phase: EventPhase | null;
   makeLive: StepProps;
   /** Open check-in, on each of the event's days, for whoever checks guests in (sc-1454). */
   door: StepProps | null;
@@ -1243,7 +1246,7 @@ function GuestRows({
     onTyped('');
     onChoice('all');
   };
-  const pastes = pasteShown(manages, replies.closedOn, counts.invited);
+  const pastes = pasteShown(phase, manages, replies.closedOn, counts.invited);
   const fieldHeight = usePasteHeight();
   const says =
     counts.invited === 0 || phaseCard?.onList === true

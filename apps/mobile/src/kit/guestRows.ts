@@ -13,6 +13,7 @@ import type { InvitationOffer } from '../components/GuestInvitation.tsx';
 import type { MarkKind } from '../components/ReplyMark.tsx';
 import { type CardTag, type Shown, cardTags } from './eventsList.ts';
 import { DRAFT_LINE, draftRowOf } from './makeLive.ts';
+import { recordOffered } from './replyBy.ts';
 
 const MARK: Record<ReplyWord, MarkKind> = {
   coming: 'coming',
@@ -89,7 +90,8 @@ export function invitationOfferOf(
 
   return {
     manages,
-    invites: phase != null && eventAllows(phase, 'invite'),
+    invites: manages && phase != null && eventAllows(phase, 'invite'),
+    records: recordOffered(phase, manages),
     draft: phase === 'draft',
     notInviting:
       phase === 'paused'
