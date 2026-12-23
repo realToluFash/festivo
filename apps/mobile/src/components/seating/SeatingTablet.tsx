@@ -75,7 +75,7 @@ import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
-import { useSeatingReveal } from './seatingReveal.ts';
+import { SeatingRevealContext, useSeatingReveal } from './seatingReveal.ts';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
@@ -566,7 +566,6 @@ export function SeatingTablet({
         filter={filter}
         picked={party?.lead.id ?? null}
         readOnly={!editable}
-        reveal={kind === 'tabletLandscape' ? undefined : out ? revealInPage : revealInPanel}
         onOpen={() => undefined}
         onFilter={onFilter}
         onPick={onPick}
@@ -693,7 +692,9 @@ export function SeatingTablet({
           testID="seating.pageScroll"
         >
           {roomArea(styles.uprightRoom)}
-          <View style={styles.uprightPanel}>{panel}</View>
+          <SeatingRevealContext.Provider value={revealInPage}>
+            <View style={styles.uprightPanel}>{panel}</View>
+          </SeatingRevealContext.Provider>
         </ScrollView>
       ) : (
         <>
@@ -716,7 +717,9 @@ export function SeatingTablet({
             automaticallyAdjustKeyboardInsets
             onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END - barRoom)}
           >
-            {panel}
+            <SeatingRevealContext.Provider value={revealInPanel}>
+              {panel}
+            </SeatingRevealContext.Provider>
           </ScrollView>
         </>
       )}

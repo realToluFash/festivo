@@ -10,7 +10,7 @@ import {
   seatingName,
   shownParties,
 } from '@soirely/domain';
-import { useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -21,7 +21,7 @@ import { Glyph } from '../Glyph.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
-import type { Reveal } from './seatingReveal.ts';
+import { SeatingRevealContext } from './seatingReveal.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
 import { CountBadge } from './SeatingMarks.tsx';
 import { Text } from '../Text.tsx';
@@ -34,7 +34,6 @@ export function SeatingTray({
   filter,
   picked,
   readOnly,
-  reveal,
   onOpen,
   onFilter,
   onPick,
@@ -45,12 +44,12 @@ export function SeatingTray({
   filter: TrayFilter;
   picked: string | null;
   readOnly: boolean;
-  reveal?: Reveal | undefined;
   onOpen: (open: boolean) => void;
   onFilter: (filter: TrayFilter) => void;
   onPick: (id: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const reveal = useContext(SeatingRevealContext);
   const pickedRow = useRef<ViewInstance>(null);
   const requests = useRef<ViewInstance>(null);
 

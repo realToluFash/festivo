@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { createContext, useCallback, useRef } from 'react';
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -8,13 +8,18 @@ import type {
 import { revealBy } from '../../kit/seatingListOpen.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { keyboardTopNow } from '../keyboardWatch.ts';
+import { useWindowOrigin } from '../Screen.tsx';
 
 export type Reveal = (view: ViewInstance | null, line: ViewInstance | null) => void;
+
+export const SeatingRevealContext = createContext<Reveal | null>(null);
 
 export function useSeatingReveal(top: number) {
   const scroller = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const reduced = useReducedMotion();
+  const origin = useWindowOrigin();
   const reveal = useCallback<Reveal>(
     (view, line) => {
       const pane = scroller.current;
@@ -22,8 +27,9 @@ export function useSeatingReveal(top: number) {
       pane.measureInWindow((_x, paneY, _w, paneH) => {
         line.measureInWindow((_lx, lineY) => {
           view.measureInWindow((_vx, y, _vw, height) => {
+            const foot = Math.min(paneY + paneH, keyboardTopNow(origin) ?? Infinity);
             const by = revealBy({
-              pane: { y: paneY, height: paneH },
+              pane: { y: paneY, height: foot - paneY },
               top,
               opened: { y, height },
               gap: tokens.spaceMd,
@@ -34,7 +40,7 @@ export function useSeatingReveal(top: number) {
         });
       });
     },
-    [top, reduced],
+    [top, reduced, origin],
   );
 
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {

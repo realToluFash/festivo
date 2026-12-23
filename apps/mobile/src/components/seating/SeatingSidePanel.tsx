@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { scrollLaidOut } from '../keyboardWatch.ts';
+import { SeatingRevealContext, useSeatingReveal } from './seatingReveal.ts';
 
 export function SeatingSidePanel({
   children,
@@ -13,7 +14,7 @@ export function SeatingSidePanel({
   dock?: { colourField: ReactNode; buttons: ReactNode; keyboardCover: number } | undefined;
   testID?: string;
 }) {
-  const sideScroll = useRef<ScrollViewInstance>(null);
+  const { scroller: sideScroll, onScroll, reveal } = useSeatingReveal(0);
   const [nameHeight, setNameHeight] = useState(0);
   const [nameContentHeight, setNameContentHeight] = useState(0);
   const docked = dock != null && dock.keyboardCover > 0;
@@ -21,15 +22,17 @@ export function SeatingSidePanel({
 
   useEffect(() => {
     if (docked) sideScroll.current?.scrollTo({ y: nameOverflow, animated: false });
-  }, [docked, nameOverflow]);
+  }, [docked, nameOverflow, sideScroll]);
 
   return (
-    <>
+    <SeatingRevealContext.Provider value={reveal}>
       <ScrollView
         ref={sideScroll}
         style={docked ? styles.pinned : styles.grow}
         contentContainerStyle={docked ? styles.pinnedInside : styles.panelInside}
         scrollEnabled={!docked || nameOverflow > 1}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets={dock == null}
         onLayout={(event) => {
@@ -62,7 +65,7 @@ export function SeatingSidePanel({
           </View>
         </>
       )}
-    </>
+    </SeatingRevealContext.Provider>
   );
 }
 
