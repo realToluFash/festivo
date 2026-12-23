@@ -5,7 +5,6 @@ import type {
   SeatingMove,
   SeatingMoved,
   SeatingNumbers,
-  SeatingPlan,
 } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
 import {
@@ -14,6 +13,7 @@ import {
   pickedParty,
   seatedAt,
   seatingName,
+  withoutAccessRequests,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -72,7 +72,6 @@ import {
   sideWords,
 } from '../../kit/seatingWords.ts';
 import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
-import { withoutAccessRequests } from '@soirely/domain';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
 import { afterFailedRead, keepPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';

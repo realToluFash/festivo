@@ -251,7 +251,7 @@ export function SeatingTablet({
     : null;
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
-  }, [roomHeight]);
+  }, [panelScroll, roomHeight]);
   useEffect(() => {
     if (offline) putKeysAway();
   }, [offline]);
