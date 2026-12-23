@@ -9,6 +9,8 @@ interface ScreenReaderFocus {
   holds(viewTag: number): Promise<boolean>;
   /** Android only, absent on older builds. Resolves true if TalkBack takes focus or already has focus on or inside the view, and false if the view is hidden or focus fails. */
   focus?: (viewTag: number) => Promise<boolean>;
+  /** Android only, absent on older builds. For half a second, asks for focus on the view once more if it lands on the control with `strayId` with no touch or key. */
+  keepFocusFrom?: (viewTag: number, strayId: string) => Promise<void>;
   watchFocusHandoff?: (
     tag: number,
     key: string,

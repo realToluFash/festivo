@@ -16,6 +16,7 @@ export function PhoneBar({
   headFirst = false,
   startTitle = false,
   wrapTitle = false,
+  backId,
   testID,
   action,
   below,
@@ -31,6 +32,7 @@ export function PhoneBar({
   headFirst?: boolean;
   startTitle?: boolean;
   wrapTitle?: boolean;
+  backId?: string | undefined;
   testID: string;
   action?: ReactNode;
   below?: ReactNode;
@@ -62,7 +64,7 @@ export function PhoneBar({
     <View
       onLayout={(event) => setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))}
     >
-      <Back label={backLabel} onPress={onBack} testID={testID} />
+      <Back label={backLabel} onPress={onBack} nativeID={backId} testID={testID} />
     </View>
   );
   const head = under ? null : (

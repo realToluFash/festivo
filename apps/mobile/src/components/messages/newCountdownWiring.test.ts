@@ -470,7 +470,10 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
       "const focusConversationHeading = Platform.OS === 'android' && open?.kind === 'message';",
     );
     expect(page).toMatch(
-      /if \(focusConversationHeading\) \{\s*void focusScreenReaderWithFallback\(heading, \(\) => \(cancelled\(\) \? null : headRef\.current\)\);/,
+      /if \(focusConversationHeading\) \{\s*void focusScreenReaderWithFallback\(\s*heading,\s*\(\) => \(cancelled\(\) \? null : headRef\.current\),\s*CONVERSATION_BACK_ID,\s*\);/,
+    );
+    expect(page).toContain(
+      'backId={countdownFocus == null ? CONVERSATION_BACK_ID : `${countdownFocus}.back`}',
     );
     expect(page).toMatch(
       /key=\{focusConversationHeading \? openId : undefined\}\s*ref=\{headRef\}/,
