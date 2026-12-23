@@ -55,6 +55,7 @@ export const SUPPORT_CANCELLATION_STATES = [
   'cancelSentCorrect',
   'cancelNew',
   'cancelNewPaddle',
+  'cancelNewLater',
   'cancelInvalid',
   'cancelUnmatched',
   'cancelSaveFailed',
@@ -243,7 +244,6 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** Never Paddle's end time: the day the buyer sent the first message, or not known. */
 export function effectiveOn(one: Cancellation): string | null {
   return one.sent?.date ?? null;
 }
@@ -512,7 +512,10 @@ function ledByFirst(one: Cancellation, messages: readonly Message[]): Cancellati
   return { ...one, ...lead, repeats: messages.filter((each) => each !== lead) };
 }
 
-export function heldAs(one: Cancellation, message: Message): Message | null {
+export function heldAs(
+  one: Cancellation,
+  message: Pick<Message, 'origin' | 'keptAt'>,
+): Message | null {
   return (
     messagesOn(one).find(
       (held) => held.origin === message.origin && held.keptAt === message.keptAt,
@@ -833,10 +836,69 @@ export function reopen(one: Cancellation, reopened: Reopening): Cancellation {
   };
 }
 
+export function opensAgain(
+  one: Cancellation,
+  purchases: readonly Purchase[],
+  payments: readonly Payment[],
+  evidence: Readonly<Record<string, readonly Evidence[]>>,
+): boolean {
+  return withReopenings([one], purchases, payments, evidence)[0] !== one;
+}
+
 export function closedAs(one: Cancellation): Closure | null {
   const [closure] = one.closures;
 
   return closure?.reopened == null ? (closure ?? null) : null;
+}
+
+/** A payment with an open case of its own is owed there, so no other case lists it as a later charge. */
+export function paymentsFor(
+  one: Cancellation,
+  cases: readonly Cancellation[],
+  payments: readonly Payment[],
+): Payment[] {
+  const isElsewhere = (payment: Payment) =>
+    payment.invoice.id !== one.invoiceId &&
+    cases.some((each) => each.invoiceId === payment.invoice.id && closedAs(each) == null);
+  const isMatched = (payment: Payment) =>
+    payment.open?.forCase === one.id ||
+    (payment.answers ?? []).some((answer) => answer.forCase === one.id);
+
+  return payments.filter((payment) => !isElsewhere(payment) || isMatched(payment));
+}
+
+export function casesCharging(
+  invoiceId: string,
+  cases: readonly Cancellation[],
+  payments: readonly Payment[],
+  purchases: readonly Purchase[],
+): Cancellation[] {
+  if (cases.some((one) => one.invoiceId === invoiceId)) return [];
+
+  return cases.filter((one) =>
+    laterCharges(one, payments, purchases).some((each) => each.invoice.id === invoiceId),
+  );
+}
+
+export const SEPARATE = 'separate';
+
+export function caseToJoin(
+  form: Form,
+  message: Message,
+  cases: readonly Cancellation[],
+  payments: readonly Payment[],
+  purchases: readonly Purchase[],
+): Cancellation | null {
+  const invoiceId = form['purchase'] ?? '';
+
+  return (
+    cases.find((one) => heldAs(one, message) != null) ??
+    cases.find((one) => one.invoiceId === invoiceId) ??
+    casesCharging(invoiceId, cases, payments, purchases).find(
+      (one) => one.id === form['belongs'],
+    ) ??
+    null
+  );
 }
 
 export function caseFor(
@@ -848,7 +910,9 @@ export function caseFor(
   const found = cases.find(
     (one) =>
       closedAs(one) == null &&
-      casePayments(one, payments, purchases).some((each) => each.invoice.id === payment.invoice.id),
+      casePayments(one, paymentsFor(one, cases, payments), purchases).some(
+        (each) => each.invoice.id === payment.invoice.id,
+      ),
   );
 
   return found?.id ?? null;
@@ -972,7 +1036,7 @@ function checkSent(form: Form, needsTime: boolean): Record<string, string> {
 
 export const NOT_LISTED = 'not-listed';
 
-export const checkNew: Check = (form) => {
+export function checkNew(form: Form, charging: readonly Cancellation[] = []): Errors {
   const errors: Record<string, string> = {
     ...missing(form, {
       origin: 'Choose where the buyer sent it.',
@@ -988,6 +1052,9 @@ export const checkNew: Check = (form) => {
     }),
   };
   if (form['purchase'] === NOT_LISTED) errors['purchase'] = CANCELLATION_WORDS.unmatched;
+  const belongs = [SEPARATE, ...charging.map((one) => one.id)];
+  if (charging.length > 0 && !belongs.includes(form['belongs'] ?? ''))
+    errors['belongs'] = 'Choose which cancellation it is for.';
   pastUtc(form, 'gotDate', 'gotTime', errors);
   const sent = sentFrom(form);
   if (
@@ -998,7 +1065,7 @@ export const checkNew: Check = (form) => {
     errors['gotDate'] = 'Enter a time after the buyer sent it.';
 
   return errors;
-};
+}
 
 export function checkSentOn(one: Cancellation): Check {
   return (form) => {
@@ -1266,6 +1333,13 @@ export const CANCELLATION_WORDS = {
   unmatched:
     'This purchase is not on this organisation, so nothing is saved here. Find the Paddle transaction ID in the buyer’s message and open the organisation it belongs to.',
   pick: 'Choose one',
+  belongs: 'Which cancellation is it for?',
+  belongsTo: (number: string) => `The cancellation of invoice ${number}`,
+  belongsLine: (sent: string, isClosed: boolean) =>
+    `First sent: ${sent}.${isClosed ? ' Closed without a refund.' : ''} This payment is a later charge on it`,
+  separate: 'A separate cancellation',
+  separateLine:
+    'It cancels this payment only, such as a yearly renewal with its own time to cancel',
   known: 'When it was sent',
   knownYes: 'The date and time are known',
   knownNo: 'Not known yet',
@@ -1283,11 +1357,12 @@ export const CANCELLATION_WORDS = {
   saveFailed:
     'Soirely did not answer, so this may not be saved. Press Record again: the same message is never recorded twice.',
   recorded: 'Cancellation recorded. It stays open until it is acknowledged, ended and refunded.',
-  added: (sent: string) =>
-    `Added to the cancellation already recorded for this purchase. The first sending time is ${sent}.`,
-  already: 'This message is already on the case, so nothing changed.',
-  alreadyOther: (act: string) =>
-    `This message is already on the case with another sending time, so nothing changed. To change that time, use ${act} on the case.`,
+  added: (number: string | null, sent: string) =>
+    `Added to the cancellation already recorded for ${number == null ? 'this purchase' : `invoice ${number}`}. The first sending time is ${sent}.`,
+  already: (number: string | null) =>
+    `This message is already on ${number == null ? 'the case' : `the cancellation of invoice ${number}`}, so nothing changed.`,
+  alreadyOther: (number: string | null, act: string) =>
+    `This message is already on ${number == null ? 'the case' : `the cancellation of invoice ${number}`} with another sending time, so nothing changed. To change that time, use ${act} on the case.`,
   firstSent: 'First sent',
   effective: 'Effective date',
   effectiveUnknown: 'Not known until the sending date is',
@@ -1721,7 +1796,7 @@ export function cancellationSampleFor(state: SupportCancellationState): Sample {
       ? [yearly]
       : isLate
         ? [longAgo]
-        : state === 'cancelLater' || state === 'cancelPaddleCharge'
+        : state === 'cancelLater' || state === 'cancelNewLater' || state === 'cancelPaddleCharge'
           ? renewed
           : [SOLO_PURCHASE];
   const total = state === 'cancelAwaiting' || isLate ? 390 : 39;
@@ -1904,6 +1979,7 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
         },
       ];
     case 'cancelLater':
+    case 'cancelNewLater':
       return [
         {
           ...BASE,
@@ -1952,6 +2028,7 @@ function paymentAt(state: SupportCancellationState, payment: Payment): Payment {
     case 'cancelPaddleSettled':
     case 'cancelSettled':
     case 'cancelLater':
+    case 'cancelNewLater':
       return without(0);
     case 'cancelReopenedRefunded':
       return without(1900);
@@ -1979,7 +2056,7 @@ function paymentAt(state: SupportCancellationState, payment: Payment): Payment {
 }
 
 function evidenceFor(state: SupportCancellationState): Sample['evidence'] {
-  if (state === 'cancelLater') return { [PURCHASE]: [LATE_ENTRY] };
+  if (state === 'cancelLater' || state === 'cancelNewLater') return { [PURCHASE]: [LATE_ENTRY] };
   if (state === 'cancelNoticeLater')
     return {
       [PURCHASE]: [
@@ -2098,6 +2175,16 @@ export function newFormAt(state: SupportCancellationState | null): Form | null {
         gotDate: '2026-12-09',
         gotTime: '15:10',
         keptAt: 'Paddle email, ticket 4309',
+      };
+    case 'cancelNewLater':
+      return {
+        ...FILLED_NEW,
+        purchase: RENEWAL,
+        date: '2026-12-11',
+        time: '08:05',
+        gotDate: '2026-12-11',
+        gotTime: '08:06',
+        keptAt: 'Support ticket 4316',
       };
     case 'cancelInvalid':
       return { ...FILLED_NEW, date: '', gotTime: '', keptAt: '' };
@@ -2233,6 +2320,8 @@ const NAMES: Record<SupportCancellationState, string> = {
   cancelSentCorrect: 'Correct when it was sent, blank, on a request refused as late',
   cancelNew: 'Record a cancellation, blank',
   cancelNewPaddle: 'Record one sent to Paddle, with the sending date not known yet',
+  cancelNewLater:
+    'Record a message about a renewal that is already a later charge on a case: Support chooses which cancellation it is for',
   cancelInvalid: 'Record refused before sending: three answers missing',
   cancelUnmatched: 'The purchase is not on this organisation: nothing saved, with the reason',
   cancelSaveFailed: 'Soirely did not answer Record: press it again, and there is still one case',

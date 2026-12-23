@@ -8,6 +8,7 @@ import {
   SUPPORT_CANCELLATION_STATES,
   cancellationSampleFor,
   cancellationStateOf,
+  caseFor,
   checkClose,
   checkCorrection,
   checkKept,
@@ -31,6 +32,7 @@ import {
   mostKept,
   newFormAt,
   outstanding,
+  paymentsFor,
   readsAs,
   refundDueOn,
   reopenFormAt,
@@ -171,6 +173,25 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     });
     expect(laterCharges(sentAt('10:15'), payments, purchases)).toEqual([]);
     expect(laterCharges(sentAt(''), payments, purchases)).toHaveLength(1);
+  });
+
+  it('takes a later charge off a case only while a case of its own is open', () => {
+    const { one, payments, purchases } = caseIn('cancelLater');
+    const own: Cancellation = { ...one, id: 'k2', invoiceId: 'xr' };
+    const refused: Cancellation = {
+      ...own,
+      closures: caseIn('cancelClosed').one.closures,
+    };
+    const charge = payments.find((each) => each.invoice.id === 'xr');
+    if (charge == null) throw new Error('no later charge');
+    const owedOn = (cases: readonly Cancellation[]) =>
+      keys(outstanding(one, paymentsFor(one, cases, payments), purchases));
+
+    expect(owedOn([one])).toEqual(['later-xr']);
+    expect(owedOn([own, one])).toEqual([]);
+    expect(owedOn([refused, one])).toEqual(['later-xr']);
+    expect(caseFor(charge, [one, own], payments, purchases)).toBe('k2');
+    expect(caseFor(charge, [one, refused], payments, purchases)).toBe('k1');
   });
 
   it('keeps the first sending time through repeats, and adds one message once', () => {

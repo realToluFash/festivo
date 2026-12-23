@@ -31,11 +31,15 @@ import {
   ORIGIN_NAMES,
   type Origin,
   type Purchase,
+  SEPARATE,
   type SupportCancellationState,
+  type Unmatched,
   ZONES,
   acknowledgedWords,
   caseAudit,
   casePayments,
+  caseToJoin,
+  casesCharging,
   centsIn,
   checkAcknowledged,
   checkClose,
@@ -76,7 +80,9 @@ import {
   needsLegal,
   noticeFormAt,
   openingAt,
+  opensAgain,
   outstanding,
+  paymentsFor,
   planWords,
   purchaseWords,
   readsAs,
@@ -93,7 +99,6 @@ import {
   unmatchedOn,
   utc,
   withMessage,
-  withReopenings,
   withSent,
 } from './supportCancellation.ts';
 import { AGENT, NOW, atLine } from './supportCredits.ts';
@@ -184,22 +189,24 @@ export function CancellationsCard({
       received: utc(form['gotDate'] ?? '', form['gotTime'] ?? ''),
       handoff: origin === 'paddle' ? { kind: 'direct' } : { kind: 'waiting' },
     };
-    const held = cases.find((one) => one.invoiceId === invoiceId);
+    const held = caseToJoin(form, message, cases, payments, purchases);
     if (held != null) {
       const next = withMessage(held, message);
+      const number = held.invoiceId === invoiceId ? null : numberOf(held);
       if (next === held) {
         const same = sameSent(heldAs(held, message)?.sent ?? null, message.sent);
         done({
           words:
             same || closedAs(held)?.what === 'mistake'
-              ? W.already
-              : W.alreadyOther(held.sent == null ? W.sentAct : W.sentCorrectAct),
+              ? W.already(number)
+              : W.alreadyOther(number, held.sent == null ? W.sentAct : W.sentCorrectAct),
           audit: null,
         });
         return;
       }
+      const words = W.added(number, next.sent == null ? 'not known' : sentWords(next.sent));
       change(held.id, () => next, {
-        words: W.added(next.sent == null ? 'not known' : sentWords(next.sent)),
+        words: opensAgain(next, purchases, payments, evidence) ? `${words} ${W.openAgain}` : words,
         audit: caseAudit('Added a repeat message', numberOf(held)),
       });
       return;
@@ -270,7 +277,7 @@ export function CancellationsCard({
                   one={one}
                   subscription={billing.subscriptionRef}
                   purchases={purchases}
-                  payments={payments}
+                  payments={paymentsFor(one, cases, payments)}
                   evidence={evidence[one.invoiceId] ?? []}
                   coverage={coverage}
                   onAsk={(what) => setAsking({ what, id: one.id })}
@@ -291,6 +298,7 @@ export function CancellationsCard({
         <NewDialog
           purchases={purchases}
           payments={payments}
+          cases={cases}
           first={sample ?? BLANK_NEW}
           shown={start === 'cancelInvalid' || start === 'cancelUnmatched' ? sample != null : false}
           failed={unanswered && sample != null ? W.saveFailed : null}
@@ -307,6 +315,7 @@ export function CancellationsCard({
           one={onCase}
           purchases={purchases}
           payments={payments}
+          own={paymentsFor(onCase, cases, payments)}
           evidence={evidence[onCase.invoiceId] ?? []}
           first={sample ?? {}}
           shown={
@@ -932,6 +941,7 @@ function SentFields({ answers, dayAlone }: { answers: Answers; dayAlone: boolean
 function NewDialog({
   purchases,
   payments,
+  cases,
   first,
   shown,
   failed,
@@ -940,13 +950,17 @@ function NewDialog({
 }: {
   purchases: readonly Purchase[];
   payments: readonly Payment[];
+  cases: readonly Cancellation[];
   first: Form;
   shown: boolean;
   failed: string | null;
   onDismiss: () => void;
   onSave: (form: Form) => void;
 }) {
-  const answers = useAnswers(first, checkNew, shown);
+  const chargingAt = (form: Form) =>
+    casesCharging(form['purchase'] ?? '', cases, payments, purchases);
+  const answers = useAnswers(first, (form) => checkNew(form, chargingAt(form)), shown);
+  const charging = chargingAt(answers.form);
   const paddle = answers.form['origin'] === 'paddle';
 
   return (
@@ -985,6 +999,23 @@ function NewDialog({
           [NOT_LISTED, W.notListed] as const,
         ]}
       />
+      {charging.length > 0 && (
+        <Picked
+          answers={answers}
+          name="belongs"
+          legend={W.belongs}
+          choices={[
+            ...charging.map((one) => ({
+              id: one.id,
+              name: W.belongsTo(
+                purchases.find((each) => each.invoiceId === one.invoiceId)?.number ?? '',
+              ),
+              line: W.belongsLine(sentWords(one.sent), closedAs(one) != null),
+            })),
+            { id: SEPARATE, name: W.separate, line: W.separateLine },
+          ]}
+        />
+      )}
       {paddle && (
         <Picked
           answers={answers}
@@ -1031,7 +1062,7 @@ function checkFor(
   purchase: Purchase | undefined,
   bought: Payment | undefined,
   payments: readonly Payment[],
-  purchases: readonly Purchase[],
+  listed: readonly Unmatched[],
   evidence: readonly Evidence[],
 ): (form: Form) => Errors {
   const most = bought == null ? 0 : bought.taken - bought.refunded;
@@ -1049,7 +1080,7 @@ function checkFor(
     case 'proof':
       return checkProof;
     case 'match':
-      return checkMatch(payments, matchable(one, payments, purchases).listed);
+      return checkMatch(payments, listed);
     case 'follow':
       return checkFollowUp;
     case 'close':
@@ -1064,6 +1095,7 @@ function CaseDialog({
   one,
   purchases,
   payments,
+  own,
   evidence,
   first,
   shown,
@@ -1075,6 +1107,7 @@ function CaseDialog({
   one: Cancellation;
   purchases: readonly Purchase[];
   payments: readonly Payment[];
+  own: readonly Payment[];
   evidence: readonly Evidence[];
   first: Form;
   shown: boolean;
@@ -1084,12 +1117,12 @@ function CaseDialog({
 }) {
   const bought = payments.find((each) => each.invoice.id === one.invoiceId);
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
-  const { listed, direct: refundable } = matchable(one, payments, purchases);
-  const unmatched = unmatchedOn(casePayments(one, payments, purchases));
+  const { listed, direct: refundable } = matchable(one, own, purchases);
+  const unmatched = unmatchedOn(casePayments(one, own, purchases));
   const only = refundable.length === 1 ? (refundable[0]?.invoice.id ?? '') : '';
   const answers = useAnswers(
     what === 'match' ? { payment: only } : what === 'sent' ? { message: '0', ...first } : first,
-    checkFor(what, one, purchase, bought, payments, purchases, evidence),
+    checkFor(what, one, purchase, bought, payments, listed, evidence),
     shown,
   );
   if (what === 'new') return null;
@@ -1106,12 +1139,12 @@ function CaseDialog({
         const dated = (now: Cancellation) =>
           withSent(now, Number(of('message')), sent, of('proof'), of('why'));
         const next = dated(one);
-        const [after] = withReopenings([next], purchases, payments, { [one.invoiceId]: evidence });
+        const isOpenAgain = opensAgain(next, purchases, payments, { [one.invoiceId]: evidence });
         const words =
           dating.sent == null
             ? `Recorded when it was sent: ${sentWords(sent)}.`
             : `Corrected when it was sent, from ${sentWords(dating.sent)} to ${sentWords(sent)}.`;
-        onSave(dated, after === next ? words : `${words} ${W.openAgain}`);
+        onSave(dated, isOpenAgain ? `${words} ${W.openAgain}` : words);
         return;
       }
       case 'handoff':

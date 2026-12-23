@@ -310,6 +310,105 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     expect(cancellations().getByText(/ticket 4316$/u)).toBeDefined();
   });
 
+  const record = async (purchase: string, given: { date: string; time: string; kept: string }) => {
+    fireEvent.click(cancellations().getByRole('button', { name: 'Record a cancellation…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Soirely Support/u }));
+    type(dialog, 'Purchase', purchase);
+    type(dialog, 'Date sent', given.date);
+    type(dialog, 'Time sent', given.time);
+    type(dialog, 'Time zone', 'Europe/London');
+    type(dialog, 'Date Soirely received it', given.date);
+    type(dialog, 'Time, in UTC', '23:00');
+    type(dialog, 'Where the message is kept', given.kept);
+
+    return {
+      dialog,
+      save: () => fireEvent.click(within(dialog).getByRole('button', { name: 'Record' })),
+    };
+  };
+  const cases = () => cancellations().getAllByRole('heading', { level: 3 });
+  const REPEATED = { date: '2026-12-10', time: '08:40', kept: 'Support ticket 4311' };
+  const SECOND = { date: '2026-12-10', time: '18:20', kept: 'Support ticket 4316' };
+
+  it.each([/^The cancellation of invoice 2026-11-0302/u, /^A separate cancellation/u])(
+    'finds a message already recorded when it comes again about a later charge: %s',
+    async (answer) => {
+      await open('cancelLater');
+
+      const { dialog, save } = await record('xr', REPEATED);
+      fireEvent.click(within(dialog).getByRole('radio', { name: answer }));
+      save();
+
+      expect(cases()).toHaveLength(1);
+      expect(cancellations().getByRole('status').textContent).toBe(
+        'This message is already on the cancellation of invoice 2026-11-0302, so nothing changed.',
+      );
+    },
+  );
+
+  it('asks which cancellation another message about a later charge is for, and adds it there', async () => {
+    await open('cancelLater');
+
+    const { dialog, save } = await record('xr', SECOND);
+    save();
+    expect(within(dialog).getByText('Choose which cancellation it is for.')).toBeDefined();
+    fireEvent.click(
+      within(dialog).getByRole('radio', { name: /^The cancellation of invoice 2026-11-0302/u }),
+    );
+    save();
+
+    expect(cases()).toHaveLength(1);
+    expect(cancellations().getByText(/ticket 4316$/u)).toBeDefined();
+    expect(cancellations().getByRole('status').textContent).toBe(
+      'Added to the cancellation already recorded for invoice 2026-11-0302. The first sending time is 10 Dec 2026, 08:40 London time.',
+    );
+  });
+
+  it('records a separate cancellation of a later charge, owed on that case only', async () => {
+    await open('cancelLater');
+
+    expect(
+      cancellations().getByText(/^The later charge of 10 Dec 2026: £39 is owed/u),
+    ).toBeDefined();
+    const { dialog, save } = await record('xr', SECOND);
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^A separate cancellation/u }));
+    save();
+
+    expect(cases()).toHaveLength(2);
+    expect(cancellations().getAllByText(/£39 is owed/u)).toHaveLength(1);
+    expect(cancellations().getByText(/^The purchase: £39 is owed/u)).toBeDefined();
+    expect(cancellations().getByText('Settled')).toBeDefined();
+  });
+
+  it('adds a repeat on the same purchase without asking which cancellation it is for', async () => {
+    await open('cancelLater');
+
+    const { dialog, save } = await record('xp', SECOND);
+    expect(within(dialog).queryByText('Which cancellation is it for?')).toBeNull();
+    save();
+
+    expect(cases()).toHaveLength(1);
+    expect(cancellations().getByRole('status').textContent).toMatch(
+      /recorded for this purchase\./u,
+    );
+  });
+
+  it.each([
+    [{ date: '2026-11-20', time: '09:00', kept: 'Support ticket 4200' }, 'Open', true],
+    [SECOND, 'Closed without a refund', false],
+  ])('says when a repeat opens a late refusal again: %o', async (given, now, isOpenAgain) => {
+    await open('cancelClosed');
+
+    const { save } = await record('xp', given);
+    save();
+
+    expect(cancellations().getByText(now)).toBeDefined();
+    const said = cancellations().getByRole('status').textContent;
+    expect(said).toContain('Added to the cancellation already recorded for this purchase.');
+    expect(said?.endsWith('The case is open again.')).toBe(isOpenAgain);
+  });
+
   it('moves the plan to Free when Paddle ends it', async () => {
     await open('cancelSoirely');
 
