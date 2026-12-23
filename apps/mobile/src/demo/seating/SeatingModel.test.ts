@@ -2833,7 +2833,7 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
       tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} tablesTop={[^}]+} \/>/g),
     ).toHaveLength(2);
     expect(tablet.match(/<FootPart\b/g)).toHaveLength(4);
-    expect(tablet).toContain('inside={inside} onHold={onHold} onFoot={onFoot} />');
+    expect(tablet).toMatch(/<RoomOutside[^>]*\sinside={inside}[^>]*\sonFoot={onFoot}\s+\/>/);
     expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);
   });
 
