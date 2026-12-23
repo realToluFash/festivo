@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { AW, NO_SWITCH, autoStateOf, entryLine, rowOf, seed } from './AutomaticModel.ts';
-import { COPY_CUT_BOARDS, CUT, cutDelivery, cutEntryLine, cutRow } from './CopyCut.ts';
+import { AW, NO_SWITCH, autoStateOf, entryLine, publish, rowOf, seed } from './AutomaticModel.ts';
+import { COPY_CUT_BOARDS, CUT, cutDelivery, cutEntryLine, cutRow, plainOff } from './CopyCut.ts';
 
 const PHONE_LINE = 44;
 
@@ -44,6 +44,13 @@ describe('Automatic messages with the copy cut (sc-190495)', () => {
     expect(cutEntryLine(seed('draft'), true)).toBe(CUT.draft);
     expect(cutEntryLine(seed('draft'), false)).toBe(entryLine(seed('draft')));
     expect(cutEntryLine(seed('live'), true)).toBe(entryLine(seed('live')));
+  });
+
+  it('says Off in plain words in a draft only, and gives the switches back once it is live', () => {
+    expect(plainOff(seed('draft'), true)).toBe(true);
+    expect(plainOff(seed('draft'), false)).toBe(false);
+    expect(plainOff(seed('live'), true)).toBe(false);
+    expect(plainOff(publish(seed('draft')), true)).toBe(false);
   });
 
   it('lists its boards at the copy=cut route', () => {
