@@ -963,6 +963,13 @@
     "termsNewTab": "Termos, abre num novo separador",
     "privacyNewTab": "Privacidade, abre num novo separador"
   },
+  "signupClosed": {
+    "title": "A Soirely ainda não abriu",
+    "body": "De momento, não é possível criar uma conta.",
+    "support": "Tem dúvidas? Escreva para <email>{{address}}</email>",
+    "pricing": "Em Preços, veja o que inclui cada plano.",
+    "button": "Ver preços"
+  },
   "register": {
     "title": "Crie a sua conta",
     "intro": "A seguir, enviamos-lhe um código por e-mail para confirmar que o endereço é seu.",
@@ -3117,6 +3124,7 @@
     "continue": "Continuar"
   },
   "seating": {
+    "tableSeat": "{{table}}, lugar {{seat, number}}",
     "area": "Mesas",
     "events": "Eventos",
     "crumb": "Percurso de navegação",

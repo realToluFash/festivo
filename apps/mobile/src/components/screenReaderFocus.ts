@@ -73,24 +73,42 @@ export async function takeScreenReaderFocus(
 export async function focusScreenReaderWithFallback(
   target: ScreenReaderTarget | null,
   currentTarget: () => ScreenReaderTarget | null,
+  strayId?: string,
 ): Promise<void> {
   if (target == null || currentTarget() !== target) return;
   const focused = await takeScreenReaderFocus(target);
-  if (!focused && currentTarget() === target) moveScreenReaderFocus(target);
+  if (currentTarget() !== target) return;
+  if (!focused) moveScreenReaderFocus(target);
+  else if (strayId != null) keepScreenReaderFocusFrom(target, strayId);
+}
+
+function keepScreenReaderFocusFrom(view: ScreenReaderTarget, strayId: string): void {
+  const tag = view.isConnected ? findNodeHandle(view) : null;
+  if (tag != null)
+    void screenReaderFocusModule?.keepFocusFrom?.(tag, strayId).catch(() => undefined);
 }
 
 export function watchFocusHandoff(
   view: ScreenReaderTarget | null,
   key: string,
   stops: readonly [string, string],
+  waitForArrival = false,
 ): boolean {
   const module = screenReaderFocusModule;
   if (module?.watchFocusHandoff == null) return false;
   const tag = view == null || !view.isConnected ? null : findNodeHandle(view);
   if (tag == null) return false;
 
-  void module.watchFocusHandoff(tag, key, stops).catch(() => undefined);
+  const watch =
+    waitForArrival && module.arriveFocusHandoff != null
+      ? module.watchFocusHandoff(tag, key, stops, true)
+      : module.watchFocusHandoff(tag, key, stops);
+  void watch.catch(() => undefined);
   return true;
+}
+
+export function arriveFocusHandoff(key: string): void {
+  void screenReaderFocusModule?.arriveFocusHandoff?.(key).catch(() => undefined);
 }
 
 export function stopFocusHandoff(key: string): void {

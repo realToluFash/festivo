@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import en from '../../i18n/locales/en.json';
 import { type GuestsState, areaStart, guestOf, roleOf } from './GuestsModel.ts';
 import { TODAY } from './GuestsSample.ts';
 import {
-  NOTICE_LINE,
   type Replacements,
   reopened,
   replacedNow,
@@ -28,7 +28,7 @@ describe('the Link replaced row (sc-203099)', () => {
     const notices = states.map((state) => areaStart(state).replaced?.notice);
 
     expect(notices).toEqual(['unsent', 'pending', 'sent', 'notSent', 'unknown']);
-    expect(new Set(Object.values(NOTICE_LINE)).size).toBe(5);
+    expect(new Set(Object.values(en.guestList.linkReplacementNotice)).size).toBe(5);
     expect(states.map((state) => guestOf(state))).toEqual(states.map(() => 'kwame'));
   });
 

@@ -4,6 +4,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 
+const SEGMENT_MIN_SIZE = tokens.sizeHitPhonePrimary;
+const TRACK_PADDING = tokens.spaceXxs;
+export const SEATING_SEGMENTS_MIN_HEIGHT = SEGMENT_MIN_SIZE + 2 * TRACK_PADDING;
+
 /** One segmented control: the lit segment is selected, the others one press away. */
 export function SeatingSegments<K extends string>({
   items,
@@ -36,6 +40,7 @@ export function SeatingSegments<K extends string>({
             onPress={() => onPick(key)}
             style={[
               styles.segment,
+              !fit && !stacked && styles.segmentEqual,
               fit && styles.segmentFit,
               stacked && styles.segmentStacked,
               lit && styles.segmentOn,
@@ -65,13 +70,12 @@ const styles = StyleSheet.create({
   segments: {
     flexDirection: 'row',
     borderRadius: tokens.radiusPill,
-    padding: tokens.spaceXxs,
+    padding: TRACK_PADDING,
     gap: tokens.spaceHair,
     backgroundColor: tokens.colorInset,
   },
   segment: {
-    flex: 1,
-    minHeight: tokens.sizeHitPhonePrimary,
+    minHeight: SEGMENT_MIN_SIZE,
     borderRadius: tokens.radiusPill,
     flexDirection: 'row',
     gap: 7,
@@ -80,7 +84,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceMd,
   },
   segmentsFit: { alignSelf: 'flex-start' },
-  segmentFit: { flex: 0 },
+  segmentEqual: { flex: 1 },
+  segmentFit: { minWidth: SEGMENT_MIN_SIZE },
   segmentsStacked: { flexDirection: 'column' },
   segmentStacked: {
     flex: 0,

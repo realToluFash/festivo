@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 
+import { goToClosedSignup, isSignupClosed } from '../../signupClosed.ts';
 import { api } from '../../api.ts';
 import { type CodeSource, apiCodeSource, useCodeCheck } from '../../codeCheck.ts';
 import { selectCode } from '../../codeScreen.ts';
@@ -120,6 +121,7 @@ function ForRegistration({ pending }: { pending: PendingRegistration }) {
         resend: () => api.resendRegistrationCode(pending.registration),
         textInstead: () => Promise.resolve(),
       }}
+      onSignupClosed={() => goToClosedSignup(navigate)}
       onExpired={timedOut}
       onGone={() => {
         // A session that ended under the held sign-up says so once the sign-up is gone too (sc-927).
@@ -185,6 +187,7 @@ function CodeScreen({
   alreadyVerified,
   source,
   onExpired,
+  onSignupClosed,
   onGone,
   carryOn,
   back,
@@ -196,6 +199,7 @@ function CodeScreen({
   alreadyVerified: boolean;
   source: CodeSource;
   onExpired: () => void;
+  onSignupClosed?: () => void;
   /** The sign-up had already run out when the screen opened. */
   onGone?: () => void;
   carryOn?: () => void | Promise<void>;
@@ -213,6 +217,11 @@ function CodeScreen({
   const check = useCodeCheck('email', held, {
     opens: !alreadyVerified,
     leaves: (error, when) => {
+      if (onSignupClosed != null && isSignupClosed(error)) {
+        onSignupClosed();
+        return true;
+      }
+
       if (!(error instanceof ApiError && error.is('registration_expired'))) return false;
       if (when === 'opening') onGone?.();
       else onExpired();

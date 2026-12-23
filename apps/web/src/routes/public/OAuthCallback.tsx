@@ -2,6 +2,7 @@ import { ApiError, type Provider, ProviderCancelled } from '@soirely/api-client'
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
+import { goToClosedSignup, isSignupClosed } from '../../signupClosed.ts';
 import { Pending } from '../../components/Pending.tsx';
 import {
   PROVIDER_NAMES,
@@ -44,6 +45,11 @@ export function OAuthCallback({ provider }: { provider: Provider }) {
     finishProviderSignIn(provider, window.location.href)
       .then((outcome) => landAfterSignIn(outcome, navigate))
       .catch((error: unknown) => {
+        if (isSignupClosed(error)) {
+          goToClosedSignup(navigate);
+          return;
+        }
+
         const ssoRequired = error instanceof ApiError ? ssoRequiredBy(error.problem) : undefined;
         if (ssoRequired != null) {
           navigate('/sign-in', { replace: true, state: { ssoRequired } });

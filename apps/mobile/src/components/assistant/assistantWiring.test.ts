@@ -421,7 +421,7 @@ describe('Seating’s and Budget’s title rows on their side count Assistant (s
       /testID="seating\.titleRow"\s*\/>\s*\{plan != null && editable && <ReadOut words=\{saveWords\(t, arrange\.save\)\} \/>\}/u,
     );
     expect(seating).toMatch(
-      /paneAssistant == null \? \(\s*<View style=\{styles\.head\}>\s*\{headTitle\}\s*\{headBeside\}\s*<PaneBell \/>/u,
+      /paneAssistant == null \? \(\s*<>\s*\{headTitle\}\s*\{headBeside\}\s*<PaneBell \/>/u,
     );
     expect(budget).toMatch(
       /<PaneTitleRow[\s\S]*?beside=\{[\s\S]*?<LiveMark[\s\S]*?testID="budget\.titleRow"/u,

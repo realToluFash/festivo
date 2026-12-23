@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
 use App\Enum\TextPayer;
+use App\Http\Access\SignupAvailability;
 use App\Integrations\Twilio\TwilioSignature;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
@@ -63,6 +64,19 @@ final class SmsKeywordsTest extends ApiTestCase
         foreach (['STOP', 'stopall', 'Unsubscribe', 'CANCEL', 'END', 'QUIT', 'ARRÊT', 'BAJA', 'PARAR', 'SAIR'] as $word) {
             yield $word => [$word];
         }
+    }
+
+    #[Test]
+    public function aStopIsHonouredWhilePublicSignUpIsClosed(): void
+    {
+        $this->client->getKernel()->shutdown();
+        $this->client->getKernel()->boot();
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+
+        $this->text('STOP');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertTrue($this->stopped($this->one));
     }
 
     #[Test]

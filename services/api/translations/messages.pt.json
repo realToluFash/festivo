@@ -423,6 +423,7 @@
     "password.reset_link_used": "Esta ligação já foi usada.",
     "password.reset_link_expired": "Esta ligação expirou.",
     "registration.email_taken": "Esse endereço de e-mail não pode ser usado.",
+    "registration.closed": "De momento, não é possível criar uma conta.",
     "registration.expired": "Comece o registo de novo.",
     "contacts.address_not_linked": "Esse endereço não está associado a esta conta.",
     "contacts.number_not_linked": "Esse número não está associado a esta conta.",

@@ -963,6 +963,13 @@
     "termsNewTab": "Condiciones, se abre en una pestaña nueva",
     "privacyNewTab": "Privacidad, se abre en una pestaña nueva"
   },
+  "signupClosed": {
+    "title": "Soirely aún no ha abierto",
+    "body": "Por ahora, no puede crear una cuenta.",
+    "support": "¿Alguna pregunta? Escriba a <email>{{address}}</email>",
+    "pricing": "En Precios puede ver qué incluye cada plan.",
+    "button": "Ver precios"
+  },
   "register": {
     "title": "Cree su cuenta",
     "intro": "A continuación, le enviamos un código por correo para comprobar que la dirección es suya.",
@@ -3117,6 +3124,7 @@
     "continue": "Continuar"
   },
   "seating": {
+    "tableSeat": "{{table}}, asiento {{seat, number}}",
     "area": "Mesas",
     "events": "Eventos",
     "crumb": "Ruta de navegación",

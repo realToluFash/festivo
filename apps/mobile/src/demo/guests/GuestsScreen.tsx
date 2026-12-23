@@ -28,6 +28,7 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
+import { recordOffered } from '../../kit/replyBy.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type AreaBadge, type Behind, EventFrame, backToEvents } from '../events/EventFrame.tsx';
 import { backName } from '../events/opener.ts';
@@ -211,7 +212,7 @@ export function GuestsScreen({
   const insets = useSafeAreaInsets();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const opening = useMemo(() => guestsOpening(given, event.id, locale), [given, event.id, locale]);
-  const { state, start, role, replyBy } = opening;
+  const { state, start, role, replyBy, closedOn } = opening;
   const pasted = useMemo(() => pasteStart(state), [state]);
   const [paste, setPaste] = useState<PasteFlow | null>(pasted.flow);
   const { t, i18n } = useTranslation();
@@ -646,6 +647,7 @@ export function GuestsScreen({
     guest != null || guestPhase !== 'ok' ? (
       <GuestPage
         replyBy={replyBy}
+        closedOn={closedOn}
         event={event}
         guest={guest}
         phase={guestPhase}
@@ -682,7 +684,11 @@ export function GuestsScreen({
             setTimeout(() => moveScreenReaderFocus(nameRef.current), FOCUS_AFTER_MS);
           },
           onAgree: () => show('whatsApp', 'whatsApp'),
-          onLetChange: () => setReplies('reopened'),
+          onLetChange: () => {
+            setReplies('reopened');
+            if (!recordOffered(event.phase, owner))
+              setTimeout(() => moveScreenReaderFocus(nameRef.current), FOCUS_AFTER_MS);
+          },
           onConversation: () => onConversation(open ?? ''),
           onRemind: () => {
             if (guest != null) onRemind(guest);

@@ -104,6 +104,11 @@
     "ssoThroughLine": "Su dirección es de {{domain}}, así que inicia sesión con {{provider}}. No necesitará una contraseña de Soirely.",
     "ssoRequiredLine": "La contraseña, Google y Apple no se usan para {{domain}}."
   },
+  "signupClosed": {
+    "title": "Soirely aún no ha abierto",
+    "body": "Por ahora, no puede crear una cuenta.",
+    "support": "¿Alguna pregunta? Escriba a {{address}}"
+  },
   "register": {
     "title": "Cree su cuenta",
     "name": "Nombre completo",
@@ -2863,8 +2868,13 @@
     "flaggedLine": "Quien abrió el enlace de {{name}} nos ha avisado de que le llegó por error. La respuesta no ha cambiado. Sustituya el enlace para que el anterior deje de funcionar y envíe el nuevo a {{name}}.",
     "notCopied": "No se ha copiado. El enlace no está en el portapapeles. Inténtelo de nuevo.",
     "linkReplacedOn": "Enlace sustituido el {{date}}",
-    "linkReplacedSent": "El enlace anterior ya no funciona.",
-    "linkReplacedLine": "Esta persona solo tiene el enlace anterior hasta que le envíe el nuevo.",
+    "linkReplacementNotice": {
+      "unsent": "Soirely aún no ha enviado el nuevo enlace.",
+      "pending": "El mensaje de Soirely con el nuevo enlace está pendiente de envío.",
+      "sent": "Soirely ha enviado el nuevo enlace.",
+      "notSent": "Soirely no pudo enviar el nuevo enlace.",
+      "unknown": "No consta si Soirely envió el nuevo enlace."
+    },
     "withGroup": "{{reply}} · {{group}}",
     "repliesClosedManage": "El plazo para responder terminó el {{date}}. «Registrar respuesta» vuelve a estar disponible si permite cambiar la respuesta.",
     "repliesClosedOn": "El plazo para responder terminó el {{date}}.",

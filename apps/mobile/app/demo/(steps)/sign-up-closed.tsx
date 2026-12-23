@@ -1,65 +1,42 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { getFixedT } from 'i18next';
 import { useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
 
-import { PrimaryButton } from '../../../src/components/Buttons.tsx';
 import { useReadOut } from '../../../src/components/ReadOut.tsx';
+import { SignupClosedContent } from '../../../src/components/SignupClosedContent.tsx';
 import { Text } from '../../../src/components/Text.tsx';
-import { DemoScreen, goBack, NavBar } from '../../../src/demo/DemoScreen.tsx';
+import { goBack, NavBar } from '../../../src/demo/DemoScreen.tsx';
 import {
-  CLOSED_WORDS,
   EMAIL_NOTE,
+  SUPPORT,
   closedLang,
   signInFromClosed,
 } from '../../../src/demo/signUpClosed.ts';
 import { currentLocale } from '../../../src/i18n/index.ts';
-import { DemoOnly, Heading } from '../../../src/steps/Lines.tsx';
+import { DemoOnly } from '../../../src/steps/Lines.tsx';
 import { tokens } from '../../../src/theme/tokens.ts';
 
-/** Sign-up closed: why, an address for questions and Sign in. It asks for nothing. */
 export default function SignUpClosed() {
   const { lang, after } = useLocalSearchParams<{ lang?: string; after?: string }>();
-  const w = CLOSED_WORDS[closedLang(lang, currentLocale())];
+  const t = getFixedT(closedLang(lang, currentLocale()));
   const [note, setNote] = useState<string | null>(null);
 
   useReadOut(note);
 
   return (
-    <DemoScreen
+    <SignupClosedContent
+      t={t}
+      address={SUPPORT}
       nav={<NavBar left="close" onLeft={goBack} />}
-      foot={
-        <PrimaryButton
-          label={w.signIn}
-          onPress={() => router.replace(signInFromClosed(after))}
-          testID="demo.closed.signIn"
-        />
-      }
+      onEmail={() => setNote(EMAIL_NOTE)}
+      onSignIn={() => router.replace(signInFromClosed(after))}
+      testID="demo.closed"
     >
-      <Heading title={w.title} intro={w.body} />
-      <Pressable
-        onPress={() => setNote(EMAIL_NOTE)}
-        style={({ pressed }) => [styles.email, pressed && styles.pressed]}
-        accessibilityRole="link"
-        testID="demo.closed.email"
-      >
-        <Text size={16} weight="medium" style={styles.link}>
-          {w.questions}
-        </Text>
-      </Pressable>
       {note != null && (
         <DemoOnly title="Demo: what that opens">
-          <Text size={tokens.typeBodyPhone.size} style={styles.ink}>
-            {note}
-          </Text>
+          <Text size={tokens.typeBodyPhone.size}>{note}</Text>
         </DemoOnly>
       )}
-    </DemoScreen>
+    </SignupClosedContent>
   );
 }
-
-const styles = StyleSheet.create({
-  email: { marginTop: tokens.spaceLg, minHeight: tokens.sizeHit, justifyContent: 'center' },
-  pressed: { opacity: tokens.opacityPressed },
-  link: { color: tokens.colorAccentText, lineHeight: 23 },
-  ink: { color: tokens.colorInk },
-});

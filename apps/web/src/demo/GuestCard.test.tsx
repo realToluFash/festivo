@@ -45,6 +45,15 @@ describe('See the invitation card, on the guest’s page (sc-203585)', () => {
     expect(see.compareDocumentPosition(yes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('shows the card in the cover with the words on their shade, and nothing drawn beside it', async () => {
+    await guest('card');
+    const cover = document.querySelector('.gp-cover') as HTMLElement;
+
+    expect(cover.querySelector('.ic-art.is-crop')).not.toBeNull();
+    expect(cover.querySelector('.gc-words')).not.toBeNull();
+    expect(cover.querySelector('.ev-card-photo, .gp-piece')).toBeNull();
+  });
+
   it('follows the code and the venue for a Coming guest on the day', async () => {
     await guest('cardOnTheDay');
     const see = screen.getByRole('button', SEE);

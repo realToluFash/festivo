@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import { ScanUnavailable } from '../../components/ScannerView.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useTranslation } from 'react-i18next';
 
@@ -27,6 +28,7 @@ import { ARRIVALS, READER, WEDDING } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
+import { UnsyncedWarning } from './UnsyncedWarning.tsx';
 import {
   NOW_AT,
   OFFLINE_SINCE,
@@ -39,6 +41,7 @@ import {
   lineOf,
   nextRead,
   readOf,
+  refusedSaid,
   resultOf,
   scannedOf,
   searchHref,
@@ -51,6 +54,7 @@ import {
 
 const SIDE_PANEL = 420;
 const UP_PANEL = 540;
+const CAMERA_TOP = 56;
 /** The held code the stand-in camera shows: a code holds nothing a camera could read out, so the drawn one is a pattern. */
 const HELD = 'K7Q2-M9XR';
 
@@ -68,7 +72,7 @@ function saidOf(result: ScanResult, locale: string, seating: Seating, offline: b
   if (result.kind === 'notOnList') return W.notOnList;
   if (result.kind === 'noList') return `${W.noListTitle}. ${W.noListBody}`;
   if (result.kind === 'cameraOff') return `${W.cameraOffTitle}. ${W.cameraOffBody}`;
-  if (result.kind === 'accessEnded') return W.eventUnavailable;
+  if (result.kind === 'accessEnded') return refusedSaid(result.unsynced);
   const [host, ...rest] = result.people;
   if (host == null) return '';
   const said = (p: Scanned, line: string) =>
@@ -182,6 +186,9 @@ function Result({
     );
   if (result.kind === 'accessEnded') {
     const on = wayOnOf(result.way);
+    const onBack = () => router.replace(on.href as Href);
+    if (result.unsynced === 0)
+      return <ScanUnavailable big={big} label={on.label} onBack={onBack} />;
     return (
       <View style={styles.result} testID="scan.result.accessEnded">
         <View
@@ -194,12 +201,13 @@ function Result({
         <Text size={20} weight="bold" accessibilityRole="header" style={styles.head}>
           {W.eventUnavailable}
         </Text>
+        <UnsyncedWarning count={result.unsynced} />
         <Pill
           label={on.label}
           kind="secondary"
           grows
           height={buttonHeight}
-          onPress={() => router.replace(on.href as Href)}
+          onPress={onBack}
           testID="scan.accessEnded.back"
         />
       </View>
@@ -435,11 +443,13 @@ function CameraTop({ landscape, from }: { landscape: boolean; from: DoorFrom | n
 export function ScannerScreen({
   state,
   waiting,
+  unsynced,
   seating,
   from,
 }: {
   state: ScanState | null;
   waiting: number;
+  unsynced: number;
   seating: Seating;
   from: DoorFrom;
 }) {
@@ -454,14 +464,14 @@ export function ScannerScreen({
     return shownEvent(base, now);
   }, [now]);
   const offline = isOffline(state);
-  const [result, setResult] = useState<ScanResult | null>(() => resultOf(state));
+  const [result, setResult] = useState<ScanResult | null>(() => resultOf(state, unsynced));
   const [last, setLast] = useState<string | null | undefined>(() => scannedOf(state));
   const [count, setCount] = useState<{ arrived: number; expected: number }>(() =>
     state === 'arrivedFromScan' ? { arrived: 42, expected: 98 } : ARRIVALS.onTheDay,
   );
   const [kept, setKept] = useState(waiting);
   const [told, setTold] = useState<Told | null>(() => {
-    const first = resultOf(state);
+    const first = resultOf(state, unsynced);
     if (first == null) return null;
     const host = first.kind === 'guest' ? first.people[0] : undefined;
     if (state === 'arrivedFromScan' && host != null) return tell(null, say.arrivedName(host.name));
@@ -586,14 +596,30 @@ export function ScannerScreen({
       {result != null && camera && <View style={styles.dim} pointerEvents="none" />}
       {panel != null && (
         <View
-          style={
-            portrait
-              ? [styles.float, { bottom: Math.max(insets.bottom, 36) }]
-              : [styles.sheet, { paddingBottom: Math.max(insets.bottom, 34) }]
-          }
+          style={[
+            styles.panelRoom,
+            {
+              top: insets.top + CAMERA_TOP + tokens.spaceMd,
+              paddingBottom: portrait ? Math.max(insets.bottom, 36) : 0,
+            },
+          ]}
+          pointerEvents="box-none"
         >
-          {!portrait && <View style={styles.grip} />}
-          {panel}
+          <View style={portrait ? styles.float : styles.sheet}>
+            {!portrait && <View style={styles.grip} />}
+            <ScrollView
+              style={styles.panelScroll}
+              contentContainerStyle={
+                portrait
+                  ? styles.floatBody
+                  : [styles.sheetBody, { paddingBottom: Math.max(insets.bottom, 34) }]
+              }
+              alwaysBounceVertical={false}
+              testID="scan.panel"
+            >
+              {panel}
+            </ScrollView>
+          </View>
         </View>
       )}
     </View>
@@ -626,7 +652,7 @@ const styles = StyleSheet.create({
   closed: { backgroundColor: tokens.colorDarkInset },
   side: { flex: 1, flexDirection: 'row', backgroundColor: tokens.colorDark },
   top: {
-    height: 56,
+    height: CAMERA_TOP,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: tokens.spaceLg,
@@ -678,18 +704,17 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInk,
     opacity: 0.38,
   },
+  panelRoom: { position: 'absolute', right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },
+  panelScroll: { flexGrow: 0 },
   sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+    flexShrink: 1,
     gap: tokens.spaceLg,
     paddingTop: 10,
-    paddingHorizontal: tokens.spaceXxl,
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     backgroundColor: tokens.colorCard,
   },
+  sheetBody: { paddingHorizontal: tokens.spaceXxl },
   grip: {
     width: 38,
     height: 5,
@@ -698,14 +723,17 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorBorder,
   },
   float: {
-    position: 'absolute',
+    flexShrink: 1,
     alignSelf: 'center',
     width: UP_PANEL,
+    borderRadius: 28,
+    overflow: 'hidden',
+    backgroundColor: tokens.colorCard,
+  },
+  floatBody: {
     paddingTop: 22,
     paddingBottom: tokens.spaceXxl,
     paddingHorizontal: tokens.spaceXxl,
-    borderRadius: 28,
-    backgroundColor: tokens.colorCard,
   },
   sidePanel: {
     width: SIDE_PANEL,

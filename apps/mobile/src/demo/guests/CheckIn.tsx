@@ -4,10 +4,14 @@ import { Pressable, ScrollView, StyleSheet, type TextInputInstance, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked } from '../../components/Field.tsx';
+import { SecondaryButton } from '../../components/Buttons.tsx';
+import { CheckInUnavailable } from '../../components/DoorUnavailable.tsx';
+import { Notice } from '../../components/Notice.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
+import { StepScreen } from '../../steps/StepScreen.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine } from '../events/EventEdits.tsx';
 import { EventFrame } from '../events/EventFrame.tsx';
@@ -35,8 +39,8 @@ import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
 import { navSide, titleBeside } from './DoorNav.ts';
-import { type DoorFrom, scanHref, wayOnOf } from './ScanModel.ts';
-import { NotFound } from '../outsideEvents/OutsideEvents.tsx';
+import { type DoorFrom, refusedSaid, scanHref, wayOnOf } from './ScanModel.ts';
+import { UnsyncedWarning } from './UnsyncedWarning.tsx';
 import type { WayBack } from '../outsideEvents/OutsideModel.ts';
 import { MN } from '../myNight/myNightModel.ts';
 import { arrivedUnder } from '../../kit/doorRow.ts';
@@ -183,10 +187,35 @@ export function ArrivedButton({
 }
 
 /** Check-in once the API refuses the event (sc-202680): the event page's own not-found, with nothing of the event and no ‹. */
-export function CheckInRefused({ way }: { way: WayBack }) {
-  useReadOut(W.eventUnavailable);
+export function CheckInRefused({ way, unsynced }: { way: WayBack; unsynced: number }) {
+  if (unsynced > 0) return <CheckInRefusedUnsynced way={way} unsynced={unsynced} />;
+  return (
+    <CheckInUnavailable
+      member={way.kind === 'events'}
+      back={way.kind === 'event' ? way.event.name : null}
+      onBack={() => router.replace(wayOnOf(way).href as Href)}
+    />
+  );
+}
 
-  return <NotFound way={way} onBack={() => router.replace(wayOnOf(way).href as Href)} />;
+/** The same refusal with offline arrivals nobody confirmed (sc-203584): the warning stands between the answer and its one button. */
+function CheckInRefusedUnsynced({ way, unsynced }: { way: WayBack; unsynced: number }) {
+  const on = wayOnOf(way);
+  useReadOut(refusedSaid(unsynced));
+
+  return (
+    <StepScreen>
+      <View style={styles.refused} testID="checkIn.refused">
+        <Notice tone="quiet" mark={tokens.marks.info.glyph} title={W.eventUnavailable} heading />
+        <UnsyncedWarning count={unsynced} />
+        <SecondaryButton
+          label={on.label}
+          onPress={() => router.replace(on.href as Href)}
+          testID="checkIn.refused.back"
+        />
+      </View>
+    </StepScreen>
+  );
 }
 
 /** Check-in (sc-1454), opened from Guests on the day: its card, Search by name, everyone A to Z with Arrived. */
@@ -729,6 +758,7 @@ function WalkInForm({
 }
 
 const styles = StyleSheet.create({
+  refused: { gap: tokens.spaceMd },
   grow: { flex: 1, minWidth: 0 },
   page: { flex: 1, backgroundColor: tokens.colorCard },
   secondary: { color: tokens.colorInkSecondary },

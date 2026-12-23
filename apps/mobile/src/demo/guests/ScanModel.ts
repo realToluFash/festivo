@@ -47,6 +47,13 @@ export function waitingOf(value: string | undefined): number {
   return (WAITING as readonly number[]).includes(asked) ? asked : WAITING[0];
 }
 
+/** How many offline arrivals had no sync confirmation when the event was refused (sc-203584): none unless &unsynced= asks. */
+export const UNSYNCED = [0, 1, 2] as const;
+
+export function unsyncedOf(value: string | undefined): number {
+  return UNSYNCED.find((count) => String(count) === value) ?? 0;
+}
+
 export const NOW_AT = '18:41';
 export const OFFLINE_SINCE = '18:31';
 
@@ -65,7 +72,7 @@ export type ScanResult =
   | { kind: 'notOnList' }
   | { kind: 'noList' }
   | { kind: 'cameraOff' }
-  | { kind: 'accessEnded'; way: WayBack };
+  | { kind: 'accessEnded'; way: WayBack; unsynced: number };
 
 /** The codes the demo's camera reads in turn, each the guest a board draws: a code holds the guest and nothing else. */
 export const READS = ['ines', 'folasade', 'musa', 'camille', null] as const;
@@ -159,12 +166,12 @@ function refusedTo(state: ScanState | null): OutsideState | undefined {
   return state == null ? undefined : REFUSED_TO[state];
 }
 
-export function resultOf(state: ScanState | null): ScanResult | null {
+export function resultOf(state: ScanState | null, unsynced = 0): ScanResult | null {
   if (state === 'offlineNoList') return { kind: 'noList' };
   if (state === 'cameraOff') return { kind: 'cameraOff' };
   const refused = refusedTo(state);
   if (refused != null)
-    return { kind: 'accessEnded', way: wayBack(outsideOf(refused), E2.id, null, NOW) };
+    return { kind: 'accessEnded', way: wayBack(outsideOf(refused), E2.id, null, NOW), unsynced };
   const key = scannedOf(state);
   if (key === undefined) return null;
   const read = readOf(key);
@@ -172,6 +179,12 @@ export function resultOf(state: ScanState | null): ScanResult | null {
   const [host, ...rest] = read.people;
   if (host == null) return read;
   return { ...read, people: [{ ...host, arrivedAt: NOW_AT, by: READER }, ...rest] };
+}
+
+/** What a screen reader hears of a refusal: the warning in the same breath, so it is said once. */
+export function refusedSaid(unsynced: number): string {
+  if (unsynced === 0) return W.eventUnavailable;
+  return `${W.eventUnavailable}. ${say.unsyncedArrivals(unsynced)}. ${W.askCheckCount}`;
 }
 
 export function isOffline(state: ScanState | null): boolean {

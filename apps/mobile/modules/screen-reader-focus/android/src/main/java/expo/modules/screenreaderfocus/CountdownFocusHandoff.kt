@@ -10,13 +10,14 @@ import com.facebook.react.uimanager.util.ReactFindViewUtil
 import java.lang.ref.WeakReference
 
 @OptIn(UnstableReactNativeAPI::class)
-internal class CountdownFocusHandoff {
+internal class CountdownFocusHandoff(private val arrivalGuard: ArrivalFocusGuard) {
   private class Countdown(
     val key: String,
     val root: WeakReference<View>,
     val confirmedOn: WeakReference<View>,
     val cancelId: String,
     val bubbleId: String,
+    var waitingForArrival: Boolean,
     var mayFocusCancel: Boolean = true,
     var sawCancel: Boolean = false,
     var countdownHeldFocus: Boolean = false,
@@ -24,13 +25,28 @@ internal class CountdownFocusHandoff {
 
   private var countdown: Countdown? = null
 
-  fun watch(root: View, key: String, cancelId: String, bubbleId: String) {
+  fun watch(root: View, key: String, cancelId: String, bubbleId: String, waitForArrival: Boolean = false) {
     if (!root.hasWindowFocus() || !FocusKeeper.talkBackOn(root.context)) return
-    countdown = Countdown(key, WeakReference(root), WeakReference(FocusKeeper.focusedIn(root)), cancelId, bubbleId)
+    countdown = Countdown(key, WeakReference(root), WeakReference(FocusKeeper.focusedIn(root)), cancelId, bubbleId, waitForArrival)
   }
 
   fun stop(key: String) {
-    if (countdown?.key == key) countdown = null
+    if (countdown?.key != key) return
+    countdown = null
+    arrivalGuard.cancel()
+  }
+
+  fun arrive(key: String) {
+    val active = countdown ?: return
+    if (active.key != key || !active.waitingForArrival) return
+    active.waitingForArrival = false
+    if (!active.sawCancel || !active.mayFocusCancel) return
+    val root = active.root.get() ?: return
+    if (!root.hasWindowFocus() || !FocusKeeper.talkBackOn(root.context)) return
+    if (holdsFocus(root, "${active.key}.line")) return
+    val cancel = ReactFindViewUtil.findView(root, active.cancelId) ?: return
+    focus(cancel)
+    if (holdsFocus(root, active.cancelId)) arrivalGuard.keep(cancel, "${active.key}.back")
   }
 
   // Fabric can remove a focused countdown control before JavaScript hears about the mount.
@@ -67,7 +83,7 @@ internal class CountdownFocusHandoff {
     if (cancel != null) {
       if (active.sawCancel) return
       active.sawCancel = true
-      if (active.mayFocusCancel) focus(cancel)
+      if (active.mayFocusCancel && !active.waitingForArrival) focus(cancel)
     } else if (active.sawCancel) {
       countdown = null
       if (active.countdownHeldFocus) ReactFindViewUtil.findView(root, active.bubbleId)?.let(::focus)

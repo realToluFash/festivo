@@ -104,6 +104,11 @@
     "ssoThroughLine": "Votre adresse appartient au domaine {{domain}}, donc {{provider}} vous connecte. Vous n’aurez pas besoin d’un mot de passe Soirely.",
     "ssoRequiredLine": "Le mot de passe, Google et Apple ne servent pas pour {{domain}}."
   },
+  "signupClosed": {
+    "title": "Soirely n’a pas encore ouvert",
+    "body": "Vous ne pouvez pas créer de compte pour le moment.",
+    "support": "Des questions ? Écrivez à {{address}}"
+  },
   "register": {
     "title": "Créez votre compte",
     "name": "Nom complet",
@@ -2863,8 +2868,13 @@
     "flaggedLine": "Une personne qui a ouvert le lien envoyé à {{name}} nous a signalé qu’il ne lui était pas destiné. La réponse reste inchangée. Remplacez le lien pour que l’ancien cesse de fonctionner, puis envoyez le nouveau à {{name}}.",
     "notCopied": "Copie impossible. Le lien n’est pas dans le presse-papiers. Réessayez.",
     "linkReplacedOn": "Lien remplacé le {{date}}",
-    "linkReplacedSent": "L’ancien lien ne fonctionne plus.",
-    "linkReplacedLine": "Cette personne n’a que l’ancien lien jusqu’à ce que vous lui envoyiez le nouveau.",
+    "linkReplacementNotice": {
+      "unsent": "Soirely n’a pas encore envoyé le nouveau lien.",
+      "pending": "Le message de Soirely avec le nouveau lien est en attente d’envoi.",
+      "sent": "Soirely a envoyé le nouveau lien.",
+      "notSent": "Soirely n’a pas pu envoyer le nouveau lien.",
+      "unknown": "L’historique n’indique pas si Soirely a envoyé le nouveau lien."
+    },
     "withGroup": "{{reply}} · {{group}}",
     "repliesClosedManage": "Les réponses sont closes depuis le {{date}}. « Saisir la réponse » redevient disponible si vous autorisez une nouvelle réponse.",
     "repliesClosedOn": "Les réponses sont closes depuis le {{date}}.",

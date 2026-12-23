@@ -3,6 +3,7 @@ import { takeHeldLink } from './heldLink.ts';
 import { dropRecovery } from './heldRecovery.ts';
 import { dropRegistration } from './pendingRegistration.ts';
 import { tokens } from './tokens.ts';
+import { within } from './within.ts';
 
 type EndSession = (refreshToken: string) => Promise<void>;
 
@@ -29,10 +30,6 @@ export async function startAfresh(
   const ending = kept != null && kept !== '' ? end(kept).catch(() => {}) : Promise.resolve();
 
   await forgetOnNewInstall(true, undefined, (reason) =>
-    within(ending, ENDING_MS).then(() => reload(reason)),
+    within(ending, ENDING_MS, undefined).then(() => reload(reason)),
   );
-}
-
-function within(work: Promise<void>, ms: number): Promise<void> {
-  return Promise.race([work, new Promise<void>((done) => setTimeout(done, ms))]);
 }

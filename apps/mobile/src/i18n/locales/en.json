@@ -102,6 +102,11 @@
     "ssoThroughLine": "Your address is at {{domain}}, so {{provider}} signs you in. You will not need a Soirely password.",
     "ssoRequiredLine": "A password, Google and Apple are not used for {{domain}}."
   },
+  "signupClosed": {
+    "title": "Soirely is not open yet",
+    "body": "You cannot create an account for now.",
+    "support": "Questions? Email {{address}}"
+  },
   "register": {
     "title": "Create your account",
     "name": "Full name",
@@ -2753,8 +2758,13 @@
     "flaggedLine": "Someone who opened {{name}}’s link told us it was not meant for them. The reply is unchanged. Replace the link so the old one stops working, then send {{name}} the new one.",
     "notCopied": "Not copied. The link is not on your clipboard. Try again.",
     "linkReplacedOn": "Link replaced {{date}}",
-    "linkReplacedSent": "The old link no longer works.",
-    "linkReplacedLine": "They still hold the old one until you send the new link.",
+    "linkReplacementNotice": {
+      "unsent": "Soirely has not sent the new link yet.",
+      "pending": "Soirely’s message with the new link is waiting to be sent.",
+      "sent": "Soirely sent the new link.",
+      "notSent": "Soirely could not send the new link.",
+      "unknown": "There is no record of whether Soirely sent the new link."
+    },
     "withGroup": "{{reply}} · {{group}}",
     "repliesClosedManage": "Replies closed on {{date}}. Record a reply opens again if you let them change their reply.",
     "repliesClosedOn": "Replies closed on {{date}}.",
