@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  COMPANIONS_MOST,
   type Companion,
+  HOSTS_MOST,
   added,
   blankNth,
   companionShown,
@@ -88,6 +90,25 @@ describe('the list draft', () => {
     expect(full.items).toHaveLength(3);
     expect(full.removed).toBeNull();
     expect(undone(full).items).toHaveLength(3);
+  });
+
+  it('keeps Undo while a full list has a place left, and ends it with the last place', () => {
+    const lists = [
+      { items: hostsOf('full'), most: HOSTS_MOST },
+      { items: companionsOf('full'), most: COMPANIONS_MOST },
+    ];
+
+    for (const { items, most } of lists) {
+      expect(items).toHaveLength(most);
+      const two = removedAt(removedAt(draftOf(items), 0, 'first'), 0, 'second');
+      const below = added(two, { key: nextKey(two) }, most);
+      const full = added(below, { key: nextKey(below) }, most);
+
+      expect(below.removed).toEqual(two.removed);
+      expect(undone(below).items).toHaveLength(most);
+      expect(full.removed).toBeNull();
+      expect(undone(full).items).toHaveLength(most);
+    }
   });
 
   it('gives an added item a key no item and no removal has', () => {
