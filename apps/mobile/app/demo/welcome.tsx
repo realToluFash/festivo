@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Text } from '../../src/components/Text.tsx';
@@ -97,10 +97,10 @@ function Welcome() {
     if (signIn != null && signIn in SIGN_IN) router.push(SIGN_IN[signIn]);
   }, [signIn]);
 
-  return (
+  const renderWithTrigger = (trigger: ReactNode) => (
     <WelcomeFrame
       cover
-      top={<DemoLanguageChoice state={state} />}
+      top={trigger}
       brand={
         <>
           <WelcomeBrand />
@@ -142,6 +142,8 @@ function Welcome() {
       }
     />
   );
+
+  return <DemoLanguageChoice state={state} renderWithTrigger={renderWithTrigger} />;
 }
 
 export default withBoldText(Welcome, 'left');
