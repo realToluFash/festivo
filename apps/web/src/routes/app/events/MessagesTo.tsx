@@ -47,43 +47,86 @@ const COUNT_WAIT_MS = 300;
 
 export interface Counted {
   match: AudienceMatch | null;
+  /** How many match; null until that is known. */
+  count: number | null;
   counting: boolean;
-  /** The last count settled, kept on the To chip while the next one is counted. */
+  /** Asked, and the answer was refused or never came. */
+  failed: boolean;
+  /** The last count settled for this pick, kept on the To chip while the next one is counted. */
   last: number | null;
 }
 
-/** The live count for a set of conditions, asked again a moment after they stop changing. */
+/** The live count for a set of conditions, asked again a moment after they stop changing. Given a `pick`, choosing another one counts afresh even when its conditions are the same (sc-203614). */
 export function useAudienceMatch(
   eventId: string,
   conditions: readonly GuestCondition[] | null,
-): Counted {
+  { pick, lostAfterMs }: { pick?: Picked | undefined; lostAfterMs?: number } = {},
+): Counted & { again: () => void } {
   const key = conditions == null || conditions.length === 0 ? null : conditionsKey(conditions);
-  const [got, setGot] = useState<{ key: string; match: AudienceMatch | null } | null>(null);
+  const asking = key == null ? null : `${pick ?? ''} ${key}`;
+  const [got, setGot] = useState<{
+    key: string;
+    pick: Picked | undefined;
+    match: AudienceMatch | null;
+  } | null>(null);
+  const [askedFor, setAskedFor] = useState(asking);
+  const [asks, setAsks] = useState(0);
+
+  if (askedFor !== asking) {
+    setAskedFor(asking);
+    if (got?.match == null) setGot(null);
+  }
 
   useEffect(() => {
     if (key == null) return;
 
     let current = true;
+    let late: number | undefined;
+    const asked = new AbortController();
+    const settle = (match: AudienceMatch | null) => {
+      if (!current) return;
+      current = false;
+      window.clearTimeout(late);
+      setGot((was) => ({
+        key,
+        pick,
+        match: match ?? (was?.key === key ? was.match : null),
+      }));
+    };
     const timer = window.setTimeout(() => {
-      api.audienceMatch(eventId, conditionsOfKey(key)).then(
-        (match) => current && setGot({ key, match }),
-        () => current && setGot({ key, match: null }),
-      );
+      if (lostAfterMs != null)
+        late = window.setTimeout(() => {
+          settle(null);
+          asked.abort();
+        }, lostAfterMs);
+      api
+        .audienceMatch(eventId, conditionsOfKey(key), { signal: asked.signal })
+        .then(settle, () => settle(null));
     }, COUNT_WAIT_MS);
 
     return () => {
       current = false;
       window.clearTimeout(timer);
+      window.clearTimeout(late);
+      asked.abort();
     };
-  }, [eventId, key]);
+  }, [eventId, key, pick, lostAfterMs, asks]);
 
-  if (key == null) return { match: null, counting: false, last: null };
+  const again = useCallback(() => {
+    setGot(null);
+    setAsks((count) => count + 1);
+  }, []);
+  const answered = key != null && got?.key === key;
+  const match = answered ? got.match : null;
 
-  const last = got?.match?.count ?? null;
-
-  return got?.key === key
-    ? { match: got.match, counting: false, last }
-    : { match: null, counting: true, last };
+  return {
+    match,
+    count: match?.count ?? null,
+    counting: key != null && !answered,
+    failed: answered && match == null,
+    last: key != null && got?.pick === pick ? (got?.match?.count ?? null) : null,
+    again,
+  };
 }
 
 function addWord(kind: Addable, t: TFunction): string {
@@ -136,7 +179,7 @@ export function conditionsChip(
   counted: Counted,
   t: TFunction,
 ): string {
-  const count = counted.counting ? counted.last : (counted.match?.count ?? null);
+  const count = counted.counting ? counted.last : counted.count;
   const kept = !changedFrom(who, saved);
 
   if (kept && (who.pick === 'coming' || who.pick === 'notReplied' || who.pick === 'notInvited')) {
@@ -435,8 +478,8 @@ export function WhoBlock({
   const conditions = who.conditions;
   const keys = new Set(conditions.map(conditionKey));
   const from = savedOf(book.audiences, who.pick);
-  const count = counted.counting ? null : (counted.match?.count ?? null);
-  const shown = count != null && count > 0;
+  const count = counted.count;
+  const shown = count != null && count > 0 && counted.match != null;
   const options: { condition: GuestCondition; word: string }[] = [
     ...[...book.groups]
       .sort((a, b) => a.name.localeCompare(b.name, currentLocale(), { sensitivity: 'base' }))
