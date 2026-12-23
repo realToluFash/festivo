@@ -323,9 +323,38 @@ describe('an Arrived tap on Scan a code while the phone still thinks it is onlin
     expect(host.textContent).toContain('checkIn.unsynced 1');
   });
 
+  it.each([403, 404])('is counted when its own %i is the first refusal', async (status) => {
+    const sent = Promise.withResolvers<CheckIn>();
+    vi.mocked(api.arrive).mockReturnValue(sent.promise);
+    await openScanner();
+    await scanAndTapArrived();
+    vi.mocked(api.checkIn).mockRejectedValue(refusal(status));
+    await act(async () => sent.reject(refusal(status)));
+    await settle();
+
+    expect(onScreen('scan.accessEnded.back')).not.toBeNull();
+    expect(host.textContent).toContain('checkIn.unsynced 1');
+    expect(await keptWaiting('ama', 'party')).toEqual([]);
+  });
+
+  it('is counted when the list could not be read between its own 404 and the refusal', async () => {
+    const sent = Promise.withResolvers<CheckIn>();
+    vi.mocked(api.arrive).mockReturnValue(sent.promise);
+    await openScanner();
+    await scanAndTapArrived();
+    vi.mocked(api.checkIn).mockRejectedValue(new TypeError('Network request failed'));
+    await act(async () => sent.reject(refusal(404)));
+    await settle();
+    await doorAnswers(refusal(404));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(host.textContent).toContain('checkIn.unsynced 1');
+  });
+
   it.each([
     { answer: 'saved', reply: () => Promise.resolve(ARRIVED) },
     { answer: 'turned away', reply: () => Promise.reject(refusal(409, 'check_in_closed')) },
+    { answer: 'found no guest for', reply: () => Promise.reject(refusal(404, 'not_found')) },
   ])('is not counted once the API has $answer it', async ({ reply }) => {
     vi.mocked(api.arrive).mockImplementation(reply);
     await openScanner();

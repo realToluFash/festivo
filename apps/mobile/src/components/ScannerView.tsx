@@ -264,8 +264,12 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
       return 'recorded';
     } catch (error) {
       const later = passesLater(error);
-      if (!later) answered(tap);
-      if ((await verifyWrite(error)) === 'closed' || !later) return 'refused';
+      const door = await verifyWrite(error);
+      if (!later) {
+        if (door === 'open' || !doorAccessRefused(error)) answered(tap);
+        return 'refused';
+      }
+      if (door === 'closed') return 'refused';
       if (!unanswered.current.delete(tap)) return 'recorded';
       lost(error);
       keep();
