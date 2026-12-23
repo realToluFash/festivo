@@ -77,7 +77,6 @@ function useTitleFocus(
   return title;
 }
 
-/** A pinned header over a scroller that keeps its focused field above the keys. */
 function KeptBody({
   toTop = 0,
   scrollEnabled = true,
@@ -145,7 +144,7 @@ function KeptBody({
   );
 }
 
-/** FocusedScreen as sc-190516 proposes it: the grouped page under a pinned header, and on an iPad a sheet wide enough for the form's one or two columns. A demo copy, since the product's sheet stops at 540; the change lands in src/components. */
+/** A demo copy of FocusedScreen, whose sheet stops at 540; the change lands in src/components (sc-190516). */
 export function AddGuestShell({
   open,
   title,
@@ -256,7 +255,6 @@ export function AddGuestShell({
   );
 }
 
-/** A sheet over the form in the form's own window, its header pinned so Done stays in reach with the keys up. */
 export function OverSheet({
   title,
   verb,
@@ -269,7 +267,6 @@ export function OverSheet({
   verb: FocusVerb;
   onCancel: () => void;
   covered: boolean;
-  /** The field that has the cursor as the sheet opens. */
   startsIn?: RefObject<TextInputInstance | null> | undefined;
   children: ReactNode;
 }) {
@@ -321,7 +318,6 @@ export function OverSheet({
   );
 }
 
-/** The app's question with the way that keeps the work filled (sc-190516): Change the name, Keep editing. */
 function PrimaryAskLayer({ title, line, keep, other, testID }: PrimaryAsk) {
   const heading = useRef<TextHandle>(null);
   const kept = useRef(false);

@@ -67,7 +67,6 @@ export const FIRST_ALLERGENS: readonly Allergen[] = [
   'fish',
 ];
 
-/** The chips Allergies shows: folded, a ticked one outside the first six stays, and Other allergy is always last. */
 export function allergensShown(ticked: readonly Allergen[], all: boolean): Allergen[] {
   const rest = ALLERGENS.filter((code) => code !== 'other' && !FIRST_ALLERGENS.includes(code));
 
@@ -175,7 +174,6 @@ export function newSubmission(): string {
   return `added-refined-${submissions}`;
 }
 
-/** Each field that was sent, in the form's order; needs, companions and the note have shapes of their own. */
 export function sentRows(sent: GuestDraft, phone: string | null): [label: string, value: string][] {
   const rows: [string, string][] = [
     [W.fullName, sent.name.trim()],
@@ -189,7 +187,6 @@ export function sentRows(sent: GuestDraft, phone: string | null): [label: string
   return rows.filter(([, value]) => value !== '');
 }
 
-/** The guest one submission makes, however often it is sent: the caller's one `key`. */
 export function guestOf(draft: GuestDraft, key: string, phone: string | null): SampleGuest {
   const made = addedGuest(key, {
     name: draft.name,
@@ -351,6 +348,5 @@ export function startList(state: AddGuestState): ListDraft<CompanionDraft> {
   return at == null ? list : removedAt(list, at, spokenName(companions, name, at));
 }
 
-/** The states that open on Guests once the add is known to be saved, by the first answer or by the check. */
 export const opensAdded = (state: AddGuestState): boolean =>
   state === 'added' || state === 'addedOne' || state === 'addedTwo';
