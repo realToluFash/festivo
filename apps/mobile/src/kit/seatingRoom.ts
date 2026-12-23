@@ -20,7 +20,7 @@ export interface Size {
 }
 
 export type Pad = readonly [number, number, number, number];
-export const PAD_UNDER_TOOLS: Pad = [72, 16, 76, 16];
+export const PAD_UNDER_TOOLS: Pad = [74, 16, 76, 16];
 
 /** 100% draws a centimetre as half a point, as the web's and the demo's rooms do (seating-a-spec §2). */
 const AT_100 = 0.5;
