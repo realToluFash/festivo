@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import { KeptHere } from './KeptOffline.tsx';
@@ -267,6 +268,7 @@ export function MessagesPage({
   /** Opened from its link in another organisation, the account moved (sc-133431). */
   linked?: boolean;
 }) {
+  useTranslation();
   const [params] = useSearchParams();
   const drafting = draftStateOf(params.get('assistant'));
   /** sc-162660: any other `?assistant=` is the panel's own state, as on Guests; with none it is closed, so every top has Assistant before its bell as the product's does (#186389). */

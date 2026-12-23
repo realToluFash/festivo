@@ -1,5 +1,6 @@
 import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
+import { useTranslation } from 'react-i18next';
 import {
   type ReactNode,
   type RefObject,
@@ -223,6 +224,7 @@ export function MessagesScreen({
   /** sc-155983: New message opened by a guest's Send reminder; Back returns to their details, with nothing sent. */
   leave?: (() => void) | null;
 }) {
+  useTranslation();
   const shell = useShell();
   const cut = useContext(CopyCut);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);

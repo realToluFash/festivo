@@ -617,9 +617,7 @@ export function inviteCheckOf(
       count,
       title: iw.many('cannotSend', count),
       reason:
-        routes?.onlyEmailHelps === true
-          ? ctw.many('noneReached', count)
-          : iw.many('noneReached', count),
+        routes?.onlyEmailHelps === true ? ctw.noneReached(count) : iw.many('noneReached', count),
       cant,
       cantNames,
       cantAll,

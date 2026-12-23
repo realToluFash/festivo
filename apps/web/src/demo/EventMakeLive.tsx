@@ -244,7 +244,7 @@ function OfferReach({ reach }: { reach: SmsLine }) {
     <MakeLiveReachLines
       line={reach.line}
       names={reach.names.slice(0, 2).map((one) => [one.name, ...one.why].join(' · '))}
-      more={more > 0 ? ctw.many('andMore', more) : null}
+      more={more > 0 ? ctw.andMore(more) : null}
     />
   );
 }
@@ -257,5 +257,5 @@ function cannotLine(
   if (why === 'forbidden') return LW.forbidden;
   if (why === 'notAvailable') return MW.failDeleted;
 
-  return onlyEmailHelps ? ctw.many('noneReached', count) : lw.many('nobody', count);
+  return onlyEmailHelps ? ctw.noneReached(count) : lw.many('nobody', count);
 }

@@ -7,6 +7,7 @@ import { EventNotLoaded, KeptBox, KeptProvider } from './KeptOffline.tsx';
 import { type Kept, type TabStart, clockWords, tabStartOf, useKept } from './tabKept.ts';
 import { calledOff, eventPhase, formatEventRange, hostsLine } from '@soirely/domain';
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import {
@@ -573,6 +574,7 @@ function EventView({
   linked?: boolean;
   assistant?: OverviewState | null;
 }) {
+  useTranslation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const now = clock ?? clockOf(state);

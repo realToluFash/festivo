@@ -54,7 +54,7 @@ export function smsReachLine(sample: SmsSample | SmsReach): string {
   const cant = [
     ...(noMobile > 0 ? [sw.many('noMobile', noMobile)] : []),
     ...(stopped > 0 ? [sw.many('stoppedTexts', stopped)] : []),
-    ...(closed > 0 ? [ctw.many('closed', closed)] : []),
+    ...(closed > 0 ? [ctw.closed(closed)] : []),
   ];
 
   return [

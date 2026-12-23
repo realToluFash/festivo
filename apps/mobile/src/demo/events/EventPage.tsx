@@ -356,7 +356,7 @@ export function EventScreen({
       ? startEvent(id, state, messages, now)
       : draftFromEnquiry(startEvent(id, state, messages, now)),
   );
-  const reach = useMemo(() => reachOf(state, event), [state, event]);
+  const reach = reachOf(state, event);
   const reminders = useMemo(() => offerRemindersOf(state, event), [state, event]);
   const missed = useMemo(() => offerMissedOf(state, event), [state, event]);
   const whatsAppReminders = useMemo(

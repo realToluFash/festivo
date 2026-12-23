@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { init } from 'i18next';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import en from '../../i18n/locales/en.json';
 
 import { type SampleEvent, EVENTS } from './EventsSample.ts';
 import {
@@ -13,6 +16,14 @@ import {
   seededEvent,
 } from './MakeLive.ts';
 import { offerMissedOf, offerRemindersOf } from './MakeLiveReminders.ts';
+
+beforeAll(() =>
+  init({
+    lng: 'en',
+    resources: { en: { translation: en } },
+    interpolation: { escapeValue: false },
+  }),
+);
 
 function eventIn(state: MakeLiveState): SampleEvent {
   const event = EVENTS.find((one) => one.id === MAKE_LIVE_EVENT);
@@ -30,8 +41,8 @@ function openedIn(state: MakeLiveState) {
 }
 
 const LATER = 'You can send the invitations later from Guests in Soirely on the web.';
-const RYAN = 'Ryan Cole · Texts to the United States are unavailable';
-const TOLA = 'Tola Bakare · Texts to Nigeria are unavailable';
+const RYAN = 'Ryan Cole · SMS unavailable (United States)';
+const TOLA = 'Tola Bakare · SMS unavailable (Nigeria)';
 
 describe('Make live with guests in countries we can’t text (sc-201616)', () => {
   it('offers the send, names both, and counts only the text that goes', () => {
@@ -86,7 +97,7 @@ describe('Make live with guests in countries we can’t text (sc-201616)', () =>
       line: 'SMS reaches 0 of 3 · 1 has no mobile number and 2 in countries we can’t text',
       names: [
         'Joaquín Ruiz · No email address · No phone number',
-        'Ryan Cole · No email address · Texts to the United States are unavailable',
+        'Ryan Cole · No email address · SMS unavailable (United States)',
       ],
       more: 'and 1 more',
     });
