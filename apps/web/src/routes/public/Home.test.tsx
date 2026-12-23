@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -131,7 +131,8 @@ describe('The guest-list front page (sc-166422)', () => {
   });
 
   it('shows the Pricing cutoff in plain text through the last day and removes it at UTC midnight', async () => {
-    vi.setSystemTime(new Date('2027-04-15T23:59:59Z'));
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-04-15T23:59:59Z') });
+    const scheduleTimeout = vi.spyOn(window, 'setTimeout');
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-GB');
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
     vi.mocked(fetch).mockResolvedValueOnce(
@@ -148,13 +149,18 @@ describe('The guest-list front page (sc-166422)', () => {
     expect(String(url)).toMatch(/\/api\/pricing\?country=GB$/u);
     expect(new Headers(options?.headers).has('Authorization')).toBe(false);
 
+    // The offer can render before its effect schedules expiry and installs the listener.
+    await waitFor(() => expect(scheduleTimeout).toHaveBeenCalledWith(expect.any(Function), 1_000));
     act(() => {
       vi.setSystemTime(new Date('2027-04-16T00:00:00Z'));
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
+    // Assert in the same turn as the clock change so the expiry timer cannot satisfy this check.
     expect(screen.queryByText(/Founding offer/u)).toBeNull();
-    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Pricing' })).toBeTruthy();
+    expect(
+      within(screen.getByRole('main')).getByRole('link', { name: 'Pricing' }).getAttribute('href'),
+    ).toBe('/pricing');
   });
 
   it('keeps both links when Pricing returns no offer', async () => {
