@@ -103,6 +103,7 @@ class ScreenReaderFocusModule : Module() {
     Name("ScreenReaderFocus")
 
     Constant("hasTabCycleView") { true }
+    Constant("hasSheetTurnFocusView") { true }
 
     View(TabCycleView::class) {
       Prop("cycle") { view: TabCycleView, ids: List<String>? ->
@@ -111,6 +112,12 @@ class ScreenReaderFocusModule : Module() {
       Prop("dockedPanelOpener") { view: TabCycleView, enabled: Boolean ->
         view.dockedPanelFocus = dockedPanelFocus.takeIf { enabled }
       }
+    }
+
+    View(SheetTurnFocusView::class) {
+      Prop("headingId") { view: SheetTurnFocusView, id: String -> view.headingId = id }
+      Prop("landscape") { view: SheetTurnFocusView, landscape: Boolean -> view.landscape = landscape }
+      Prop("watching") { view: SheetTurnFocusView, watching: Boolean -> view.watching = watching }
     }
 
     OnCreate {
