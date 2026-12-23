@@ -9,6 +9,7 @@ const BOARDS: readonly [RecoveryState, string, string][] = [
   ['refused', 'It was refused', 'The entered times back to edit, Save on'],
   ['savedChanged', 'It saved, and the shift changed', 'Two statements, then Show the latest'],
   ['refusedChanged', 'It was refused, and the shift changed', 'Save off until the latest is read'],
+  ['latestLoading', 'Loading the latest', 'Both statements stay; choose how the load ends'],
   ['latestFailed', 'The latest does not load', 'The submitted times stay; Show the latest again'],
   ['latestAfterSaved', 'Latest times, after a save', 'Beside the submitted; Save once one changes'],
   ['latestAfterRefused', 'Latest times, after a refusal', 'Beside the submitted, to start again'],
@@ -33,7 +34,7 @@ export const HOURS_RECOVERY_BOARDS = [
     what,
     href: `/demo/hours-recovery?state=${state}`,
   })),
-  ...(['unavailable', 'savedChanged', 'leave'] as const).map((state) => ({
+  ...(['unavailable', 'latestLoading', 'leave'] as const).map((state) => ({
     title: `Correct times · in French · ${state}`,
     what: 'For wrapping at larger text; &lang= also takes es and pt',
     href: `/demo/hours-recovery?state=${state}&lang=fr`,

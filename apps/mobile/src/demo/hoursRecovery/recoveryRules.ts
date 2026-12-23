@@ -139,6 +139,7 @@ export const RECOVERY_STATES = [
   'refused',
   'savedChanged',
   'refusedChanged',
+  'latestLoading',
   'latestFailed',
   'latestAfterSaved',
   'latestAfterRefused',
@@ -171,6 +172,7 @@ const ANSWERED: Partial<Record<RecoveryState, CheckAnswer>> = {
   refused: 'refused',
   savedChanged: 'savedChanged',
   refusedChanged: 'refusedChanged',
+  latestLoading: 'savedChanged',
   latestFailed: 'savedChanged',
   latestAfterSaved: 'savedChanged',
   latestAfterRefused: 'refusedChanged',
@@ -183,6 +185,7 @@ const ANSWERED: Partial<Record<RecoveryState, CheckAnswer>> = {
 };
 
 const READ: Partial<Record<RecoveryState, Recovery['latest']>> = {
+  latestLoading: 'loading',
   latestFailed: 'failed',
   latestAfterSaved: 'shown',
   latestAfterRefused: 'shown',

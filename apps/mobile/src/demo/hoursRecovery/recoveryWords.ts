@@ -56,7 +56,7 @@ export const RECOVERY_WORDS = {
     submitted: 'Heures envoyées',
     latest: 'Heures mises à jour',
     loadFailed: 'Impossible de charger la dernière version.',
-    leaveTitle: 'Quitter cette correction ?',
+    leaveTitle: 'Quitter cette correction\u00a0?',
     leaveLine:
       'Votre correction est peut-être déjà enregistrée. Si vous quittez cet écran, le brouillon sera effacé.',
     stay: 'Rester',

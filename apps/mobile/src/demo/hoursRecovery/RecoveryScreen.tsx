@@ -9,6 +9,7 @@ import { readOut } from '../../components/ReadOut.tsx';
 import { ASK_WIDTH, type AskProps, FocusedScreen } from '../../components/SummaryOverlays.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
+import { Title } from '../../components/Title.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -100,10 +101,12 @@ export function RecoveryScreen({ state, language }: { state: RecoveryState; lang
         testID={`recovery.${state}`}
       >
         <View style={styles.column}>
-          <QuietButton label="Back" onPress={goBack} testID="recovery.back" />
-          <Text size={tokens.typeTitlePhone.size} weight="bold" accessibilityRole="header">
+          <View style={styles.back}>
+            <QuietButton label="Back" onPress={goBack} testID="recovery.back" />
+          </View>
+          <Title size={tokens.typeTitlePhone.size} accessibilityRole="header">
             {HW.heading(EVENT)}
-          </Text>
+          </Title>
           <SummaryCard rows={rows} live={start.live} />
           <View style={styles.list} accessibilityRole="list">
             {rows.map((one) => (
@@ -343,10 +346,15 @@ function CorrectSheet({
       {sheet != null && row != null && (
         <>
           <View style={styles.who}>
-            <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
+            <Text
+              wholeLines
+              size={tokens.typeTitleSection.size}
+              weight="bold"
+              accessibilityRole="header"
+            >
               {row.name}
             </Text>
-            <Text size={tokens.typeBodyPhone.size} style={styles.secondary}>
+            <Text wholeLines size={tokens.typeBodyPhone.size} style={styles.secondary}>
               {shiftWords(row, said)}
             </Text>
           </View>
@@ -483,6 +491,7 @@ const styles = StyleSheet.create({
   bodyPhone: { paddingHorizontal: tokens.spaceLg },
   bodyTablet: { paddingHorizontal: tokens.spaceXl, alignItems: 'center' },
   column: { width: '100%', maxWidth: 1040, gap: tokens.spaceLg },
+  back: { alignItems: 'flex-start' },
   list: { gap: tokens.spaceSm },
   who: { gap: tokens.spaceXxs },
   secondary: { color: tokens.colorInkSecondary },

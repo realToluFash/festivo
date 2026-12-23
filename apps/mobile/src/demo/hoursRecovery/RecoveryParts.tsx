@@ -12,6 +12,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
+import { useMarkSide } from '../../components/markSide.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PROPOSED } from '../pagePattern/pagePatternTokens.ts';
@@ -204,19 +205,28 @@ function StatusLine({
   words: string | null;
   testID: string;
 }) {
+  const side = useMarkSide(18, 2).width;
+  const above = useAccessibilitySizes();
   useReadOut(words);
   if (words == null) return null;
 
   return (
-    <View style={styles.line} accessible accessibilityLabel={words} testID={testID}>
+    <View
+      style={[styles.line, above && styles.lineBelow]}
+      accessible
+      accessibilityLabel={words}
+      testID={testID}
+    >
       {turning ? (
-        <TurningMark side={18} />
+        <TurningMark side={side} />
       ) : (
-        <Glyph name="alert" size={18} ink={tokens.colorAttentionText} weight={2.2} />
+        <Glyph name="alert" size={side} ink={tokens.colorAttentionText} weight={2.2} />
       )}
-      <Text size={tokens.typeBodyPhone.size} weight="medium" style={styles.shrink}>
-        {words}
-      </Text>
+      <View style={above ? styles.words : styles.shrink}>
+        <Text wholeLines size={tokens.typeBodyPhone.size} weight="medium">
+          {words}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -273,14 +283,24 @@ export function TimesCard({
             accessible
             accessibilityLabel={[label, value, beside].filter((part) => part != null).join(', ')}
           >
-            <Text size={tokens.typeBodyPhone.size} weight="medium" style={styles.secondary}>
+            <Text
+              wholeLines
+              size={tokens.typeBodyPhone.size}
+              weight="medium"
+              style={styles.secondary}
+            >
               {label}
             </Text>
-            <Text size={PROPOSED.typeControl.size} weight="semibold" style={styles.figures}>
+            <Text
+              wholeLines
+              size={PROPOSED.typeControl.size}
+              weight="semibold"
+              style={styles.figures}
+            >
               {value}
             </Text>
             {beside != null && (
-              <Text size={tokens.typeSmall.size} style={styles.secondary}>
+              <Text wholeLines size={tokens.typeSmall.size} style={styles.secondary}>
                 {beside}
               </Text>
             )}
@@ -389,7 +409,7 @@ function TimeCard({
     <View style={styles.card} testID={testID}>
       <View style={styles.head}>
         <CardHeading text={name} />
-        <Text size={tokens.typeSmall.size} weight="medium" style={styles.secondary}>
+        <Text wholeLines size={tokens.typeSmall.size} weight="medium" style={styles.secondary}>
           {hint}
         </Text>
       </View>
@@ -438,7 +458,9 @@ function TimeCard({
 const styles = StyleSheet.create({
   status: { gap: tokens.spaceMd },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  lineBelow: { flexDirection: 'column', gap: tokens.spaceXs },
   shrink: { flex: 1, minWidth: 0 },
+  words: { alignSelf: 'stretch' },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
   fields: { gap: tokens.spaceLg },
