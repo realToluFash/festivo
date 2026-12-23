@@ -866,8 +866,6 @@ function SentMessage({
 
 /** What of this message still waits for credits and the way to the event's queue, both gone with its last hold (sc-203693). */
 function StillHeld({ talk, report }: { talk: Talk; report: HeldReport }) {
-  const steps = heldStepsOf(report);
-
   return (
     <>
       <HeldSentLine
@@ -883,21 +881,29 @@ function StillHeld({ talk, report }: { talk: Talk; report: HeldReport }) {
             : null
         }
       />
-      {steps.length > 0 && !talk.m.resending && (
-        <DemoOnly title="Demo only">
-          {steps.map(({ step, label }) => (
-            <TextAction
-              key={step}
-              label={label}
-              plain
-              wraps
-              onPress={() => talk.dispatch({ type: 'heldStep', step })}
-              testID={`messages.held.demo.${step}`}
-            />
-          ))}
-        </DemoOnly>
-      )}
+      {!talk.m.resending && <HeldSteps talk={talk} report={report} />}
     </>
+  );
+}
+
+/** The same steps under the message and in Who it reached, so either can change while it is open (sc-203693). */
+export function HeldSteps({ talk, report }: { talk: Talk; report: HeldReport }) {
+  const steps = heldStepsOf(report);
+  if (steps.length === 0) return null;
+
+  return (
+    <DemoOnly title="Demo only">
+      {steps.map(({ step, label }) => (
+        <TextAction
+          key={step}
+          label={label}
+          plain
+          wraps
+          onPress={() => talk.dispatch({ type: 'heldStep', step })}
+          testID={`messages.held.demo.${step}`}
+        />
+      ))}
+    </DemoOnly>
   );
 }
 

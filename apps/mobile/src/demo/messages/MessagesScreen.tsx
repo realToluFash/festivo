@@ -72,7 +72,7 @@ import {
   pageBesideSend,
 } from '../../components/messages/ComposerBesideSend.tsx';
 import { KeysClear } from './KeysClear.tsx';
-import { Resend, type Talk, partsOf } from './Conversation.tsx';
+import { HeldSteps, Resend, type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -1030,6 +1030,11 @@ export function MessagesScreen({
   const beforeHead = (
     <BeforeSentHead before={m.autoBefore ?? 'emailOnly'} phone={phone} headRef={headRef} />
   );
+  const reachedHow = (of: ReachedOf) => (
+    <Text size={15} weight="medium" style={styles.secondary}>
+      {reachedLine(m, of, locale)}
+    </Text>
+  );
   const reached = (of: ReachedOf, back: ReactNode, title: ReactNode, bottom: number) =>
     of === 'before' && m.resending ? (
       <ScrollView
@@ -1052,6 +1057,11 @@ export function MessagesScreen({
             {back}
             {of === 'before' ? beforeHead : title}
           </>
+        }
+        demo={
+          of === 'draft' && draft?.heldReport != null ? (
+            <HeldSteps talk={talk} report={draft.heldReport} />
+          ) : null
         }
         refFor={refFor}
         bottom={bottom}
@@ -1249,9 +1259,7 @@ export function MessagesScreen({
                         >
                           {reachedTitle(m, m.open.of)}
                         </Text>
-                        <Text size={15} weight="medium" style={styles.secondary}>
-                          {reachedLine(m, m.open.of, locale)}
-                        </Text>
+                        {reachedHow(m.open.of)}
                       </View>,
                       Math.max(insets.bottom, tokens.spaceLg),
                     )}
@@ -1345,7 +1353,10 @@ export function MessagesScreen({
     pane = reached(
       m.open.of,
       m.open.of === 'before' ? null : (
-        <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />
+        <View style={styles.reachedPane}>
+          <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />
+          {reachedHow(m.open.of)}
+        </View>
       ),
       null,
       0,
@@ -1998,6 +2009,7 @@ const styles = StyleSheet.create({
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   beforeResend: { gap: tokens.spaceXl },
   reachedTitle: { gap: tokens.spaceXxs },
+  reachedPane: { gap: tokens.spaceSm },
   panes: { flex: 1, flexDirection: 'row' },
   across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   under: { gap: tokens.spaceMd },

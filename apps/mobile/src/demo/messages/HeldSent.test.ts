@@ -159,10 +159,52 @@ describe('a sent message whose notices wait for credits (sc-203693)', () => {
     expect(resultOf(draftOf(next)).count).toBe(64);
   });
 
-  it('counts the 64 in Who it reached’s line too', () => {
-    expect(reachedLine(startOf('sentHeldSms', false), 'draft', 'en')).toContain(
-      countKept('Coming', 64),
-    );
+  describe('the line at the top of Who it reached (#203862)', () => {
+    const lineIn = (m: Messages) => reachedLine(m, 'draft', 'en');
+    const lineOf = (state: HeldSentState) => lineIn(startOf(state, false));
+    const reading = (...rest: string[]) => ['To ' + countKept('Coming', 64), ...rest].join(' · ');
+    const receipt = (state: HeldSentState) =>
+      reduce(startOf(state, false), { type: 'open', open: { kind: 'reached', of: 'draft' } });
+    const reachedIn = (m: Messages) => resultOf(draftOf(m)).reached;
+
+    it('leaves the channels and their separator out while every text is held', () => {
+      expect(lineOf('sentHeldSms')).toBe(reading('09:41'));
+    });
+
+    it('names Email alone while both paid channels are held', () => {
+      expect(lineOf('sentHeldEmail')).toBe(reading('Email', '09:41'));
+    });
+
+    it('names a paid channel once its first notice went', () => {
+      expect(lineOf('sentHeldPartial')).toBe(reading('SMS', '09:41'));
+      expect(lineOf('sentHeldEmailPartial')).toBe(reading('Email and SMS', '09:41'));
+    });
+
+    it('names no channel for texts released into quiet hours', () => {
+      expect(lineOf('sentHeldQuiet')).toBe(reading('09:41'));
+    });
+
+    it('changes while it is open, and a handoff alone leaves the reach total', () => {
+      const open = receipt('sentHeldSms');
+      const released = reduce(open, { type: 'heldStep', step: 'quiet' });
+      const handed = reduce(released, { type: 'heldStep', step: 'firstText' });
+
+      expect(lineIn(released)).toBe(reading('09:41'));
+      expect(lineIn(handed)).toBe(reading('SMS', '09:41'));
+      expect(handed.open).toEqual({ kind: 'reached', of: 'draft' });
+      expect(reachedIn(open)).toBe(0);
+      expect(reachedIn(handed)).toBe(0);
+      expect(reachViewOf(handed, 'draft').title).toBe(reachViewOf(released, 'draft').title);
+    });
+
+    it('adds each paid channel at its own first handoff', () => {
+      const texted = reduce(receipt('sentHeldEmail'), { type: 'heldStep', step: 'firstText' });
+      const wrote = reduce(receipt('sentHeldEmail'), { type: 'heldStep', step: 'firstWhatsApp' });
+
+      expect(lineIn(texted)).toBe(reading('Email and SMS', '09:41'));
+      expect(lineIn(wrote)).toBe(reading('Email and WhatsApp', '09:41'));
+      expect(reachedIn(texted)).toBe(reachedIn(receipt('sentHeldEmail')));
+    });
   });
 
   describe('as drawn on screen (no renderer here, so read from the source)', () => {
@@ -182,6 +224,13 @@ describe('a sent message whose notices wait for credits (sc-203693)', () => {
       expect(source('MessagesScreen.tsx')).toContain(
         '{ label: W.back, onPress: closeHeld, plain: true }',
       );
+    });
+
+    it('draws the receipt’s line on a phone and in the iPad pane, with the steps beside it', () => {
+      const screen = source('MessagesScreen.tsx');
+
+      expect(screen.match(/\{reachedHow\(m\.open\.of\)\}/gu)).toHaveLength(2);
+      expect(screen).toContain('<HeldSteps talk={talk} report={draft.heldReport} />');
     });
 
     it('leaves the shortcut’s name as its visible label', () => {
