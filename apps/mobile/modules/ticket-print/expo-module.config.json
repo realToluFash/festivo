@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["TicketPrintModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.ticketprint.TicketPrintModule"]
+  }
+}

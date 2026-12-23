@@ -1,0 +1,16 @@
+# sc-181860: in the app, Settings > Data and control and its Email domains and Audit log pages read "Available on Enterprise" in their locked state on a plan below Enterprise. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:dataAndControl.title}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: data
+- openLink: ${METRO_URL}/--/settings/data-and-control/email-domains
+- extendedWaitUntil: { visible: '{{t:emailDomains.card.locked}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: email-domains
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil: { visible: '{{t:auditLog.locked}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: audit-log

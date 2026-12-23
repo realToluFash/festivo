@@ -1,0 +1,10 @@
+# sc-178918 (qa6): the demo's tablet side panel in landscape, state costAnswered.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow:
+    file: sc178918/demo.yaml
+    env:
+      STATE: costAnswered
+      SHOT: panel

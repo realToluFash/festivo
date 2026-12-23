@@ -1,0 +1,33 @@
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/01a28a29-907b-7aaf-8d48-cdb6b19e2278?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- repeat:
+    while:
+      notVisible:
+        id: 'messages.row.guest:01a28a29-9b75-77a7-942b-a109b2c6f7db'
+    times: 8
+    commands:
+      - swipe:
+          start: '15%, 85%'
+          end: '15%, 40%'
+          duration: 700
+      - waitForAnimationToEnd
+- waitForAnimationToEnd
+- tapOn:
+    retryTapIfNoChange: true
+    id: 'messages.row.guest:01a28a29-9b75-77a7-942b-a109b2c6f7db'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.answer'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible: '{{t:any:eventMessages.tapAnsweredNo}}.*'
+- assertVisible: '{{t:any:eventMessages.stateFailed}}'
+- takeScreenshot: ip-tapFailed-product

@@ -1,0 +1,11 @@
+.mg-notice-bubble.is-wa.mi-wa p + p {
+  padding-top: 0;
+}
+
+.mg-notice-bubble.is-wa.mi-wa span {
+  gap: var(--spaceSm);
+}
+
+.mg-notice-bubble.is-wa.mi-wa span svg {
+  flex: none;
+}

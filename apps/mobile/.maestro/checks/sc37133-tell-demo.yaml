@@ -1,0 +1,26 @@
+# sc-37133: the app's design demo of Tell {client} at state ${STATE}, in ${ORIENT}: a row, the panel or the offer, or the Free page's note.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/tell-client?state=${STATE}
+- runFlow:
+    when:
+      true: ${STATE == 'free'}
+    commands:
+      - extendedWaitUntil: { visible: 'A Free organisation', timeout: 30000 }
+      - runFlow: ../developer-menu-close.yaml
+      - waitForAnimationToEnd
+      - assertVisible: 'A Free organisation'
+- runFlow:
+    when:
+      true: ${STATE != 'free'}
+    commands:
+      - extendedWaitUntil:
+          {
+            visible: { id: 'tell\.open\..*|tell\.book|tell\.message|tell\.offer\.tell' },
+            timeout: 30000,
+          }
+      - runFlow: ../developer-menu-close.yaml
+      - waitForAnimationToEnd
+      - assertVisible: { id: 'tell\.open\..*|tell\.book|tell\.message|tell\.offer\.tell' }
+- takeScreenshot: demo

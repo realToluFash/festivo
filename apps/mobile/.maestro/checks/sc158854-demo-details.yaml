@@ -1,0 +1,6 @@
+# sc-158854: the app's Design demo of A few details on Cuba, for the pairs with sc158854-details-refused. Needs ${METRO_URL} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/organisation?country=CU
+- extendedWaitUntil: { visible: '{{t:forms.countryNotReleased}}', timeout: 30000 }
+- takeScreenshot: details-${LAYOUT}-cu-demo

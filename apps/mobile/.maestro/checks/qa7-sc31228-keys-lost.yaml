@@ -1,0 +1,43 @@
+# sc-31228 (qa7): Close as lost on ENQ with the keys up in Anything to add. Screens the field above the keys, swipes the sheet up twice to the confirm and screens it with the keys still up.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ENQ}
+- extendedWaitUntil:
+    visible:
+      id: 'enquiry\..*'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: enquiry.closeAsLost
+    direction: DOWN
+- tapOn:
+    id: enquiry.closeAsLost
+- extendedWaitUntil:
+    visible:
+      id: enquiry.close.confirm
+    timeout: 10000
+- takeScreenshot: lost-open
+- scrollUntilVisible:
+    element:
+      id: enquiry.close.line
+    direction: DOWN
+- tapOn:
+    id: enquiry.close.line
+- inputText: They chose a planner closer to home, and may come back next year
+- waitForAnimationToEnd
+- assertVisible:
+    id: enquiry.close.line
+- takeScreenshot: lost-keys-field
+- swipe:
+    start: 50%, 55%
+    end: 50%, 20%
+    duration: 800
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 55%
+    end: 50%, 20%
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible:
+    id: enquiry.close.confirm
+- takeScreenshot: lost-keys-confirm

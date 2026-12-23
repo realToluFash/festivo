@@ -1,0 +1,30 @@
+# sc-137720 on Android: the Design demo's Floor table at ${Q}, in French, without the bare scroll that opens Add request. Vars: ORIENT, METRO_URL, Q.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/floor?state=table&${Q}&lang=fr
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: fr-a-table
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.requests.add' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- scrollUntilVisible:
+    { element: { id: 'floor.requests' }, direction: UP, timeout: 10000, visibilityPercentage: 30 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.requests' }
+- takeScreenshot: fr-b-requests
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.requests.add' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- assertVisible: { id: 'floor.requests.add' }
+- takeScreenshot: fr-c-add
