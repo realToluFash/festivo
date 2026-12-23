@@ -11,6 +11,7 @@ import { CountryPicker } from '../../components/CountryPicker.tsx';
 import { Field, TextField, focusChecked } from '../../components/Field.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { GuestRecordHeading } from '../../components/GuestRecordHeading.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { Sheet } from '../../components/Sheet.tsx';
@@ -877,7 +878,6 @@ export function RecordReply({
   offline?: boolean;
 }) {
   const household = isHousehold(g);
-  const holder = g.companions.length > 0 ? HW.invitationHolder : null;
   const opensComing =
     start === 'recordComing' ||
     start === 'recordHousehold' ||
@@ -949,21 +949,10 @@ export function RecordReply({
       gap={18}
       testID="guest.record"
     >
-      <View
-        accessible
-        accessibilityRole="header"
-        accessibilityLabel={[g.name, holder].filter(Boolean).join(', ')}
-        testID="guest.record.for"
-      >
-        <Text size={20} weight="bold" style={styles.forName}>
-          {g.name}
-        </Text>
-        {holder != null && (
-          <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
-            {holder}
-          </Text>
-        )}
-      </View>
+      <GuestRecordHeading
+        name={g.name}
+        holderLabel={g.companions.length > 0 ? HW.invitationHolder : undefined}
+      />
       {asking && (
         <Amber
           title={say.replacedThemselves(
@@ -993,7 +982,7 @@ export function RecordReply({
         </View>
       )}
       {message != null && <Quote text={message.quote} all={all} onShowAll={() => setAll(true)} />}
-      <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
+      <Text size={tokens.typeBodyPhone.size} weight="medium" wholeLines={1.45} muted>
         {W.recordCounts}
       </Text>
       <View ref={first} style={styles.tight} accessibilityRole="radiogroup">
@@ -1155,7 +1144,6 @@ const styles = StyleSheet.create({
   lines: { lineHeight: 15 * 1.45 },
   small: { lineHeight: 13.5 * 1.45 },
   tight: { gap: 6 },
-  forName: { lineHeight: 20 * 1.3 },
   companions: { gap: 8 },
   companion: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   companionBlock: { gap: 4 },
