@@ -10,7 +10,7 @@ import com.facebook.react.uimanager.util.ReactFindViewUtil
 import java.lang.ref.WeakReference
 
 @OptIn(UnstableReactNativeAPI::class)
-internal class CountdownFocusHandoff {
+internal class CountdownFocusHandoff(private val arrivalGuard: ArrivalFocusGuard) {
   private class Countdown(
     val key: String,
     val root: WeakReference<View>,
@@ -31,7 +31,9 @@ internal class CountdownFocusHandoff {
   }
 
   fun stop(key: String) {
-    if (countdown?.key == key) countdown = null
+    if (countdown?.key != key) return
+    countdown = null
+    arrivalGuard.cancel()
   }
 
   fun arrive(key: String) {
@@ -42,7 +44,9 @@ internal class CountdownFocusHandoff {
     val root = active.root.get() ?: return
     if (!root.hasWindowFocus() || !FocusKeeper.talkBackOn(root.context)) return
     if (holdsFocus(root, "${active.key}.line")) return
-    ReactFindViewUtil.findView(root, active.cancelId)?.let(::focus)
+    val cancel = ReactFindViewUtil.findView(root, active.cancelId) ?: return
+    focus(cancel)
+    if (holdsFocus(root, active.cancelId)) arrivalGuard.keep(cancel, "${active.key}.back")
   }
 
   // Fabric can remove a focused countdown control before JavaScript hears about the mount.

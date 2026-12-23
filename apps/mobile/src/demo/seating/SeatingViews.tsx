@@ -88,7 +88,7 @@ import {
   Swatch,
 } from './SeatingParts.tsx';
 import { AccessRequests } from './SeatingRequests.tsx';
-import { RevealContext, Revealed, useReveal } from './SeatingReveal.tsx';
+import { RevealContext, Revealed, useReveal } from '../../components/seating/SeatingReveal.tsx';
 import { RoomDrawing } from './SeatingRoom.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { formOf } from '../assistant/assistantModel.ts';

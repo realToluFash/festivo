@@ -405,12 +405,14 @@ export function Back({
   onPress,
   off = false,
   besideShown = false,
+  nativeID,
   testID,
 }: {
   label?: string;
   onPress: () => void;
   off?: boolean | undefined;
   besideShown?: boolean;
+  nativeID?: string | undefined;
   testID?: string;
 }) {
   const { t } = useTranslation();
@@ -430,6 +432,7 @@ export function Back({
         onPress={onPress}
         onLayout={word.onLayout}
         off={off}
+        nativeID={nativeID}
         testID={testID}
       />
     </>
@@ -490,6 +493,7 @@ export function BackPill({
   onPress,
   onLayout,
   off = false,
+  nativeID,
   testID,
 }: {
   place: string;
@@ -499,12 +503,14 @@ export function BackPill({
   onPress: () => void;
   onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
   off?: boolean | undefined;
+  nativeID?: string | undefined;
   testID?: string | undefined;
 }) {
   const { t } = useTranslation();
 
   return (
     <Pressable
+      nativeID={nativeID}
       onPress={onPress}
       onLayout={onLayout}
       disabled={off}

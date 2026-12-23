@@ -27,7 +27,7 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(page).toContain('ref={noRecipientsLeft ? undefined : headRef}');
     expect(page).toContain('headRef={phone && !noRecipientsLeft ? undefined : headRef}');
     expect(page).toMatch(
-      /const heading = headRef\.current;\s*if \(focusConversationHeading\) \{\s*void focusScreenReaderWithFallback\(heading,/,
+      /const heading = headRef\.current;\s*if \(focusConversationHeading\) \{\s*void focusScreenReaderWithFallback\(\s*heading,/,
     );
     expect(page).toContain('moveScreenReaderFocus(heading ?? chipRef.current)');
     expect(pane).toContain('const listHead = headRef ?? ownHead;');

@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, type TextInputInstance, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked } from '../../components/Field.tsx';
+import { CheckInUnavailable } from '../../components/DoorUnavailable.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -36,7 +37,6 @@ import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
 import { navSide, titleBeside } from './DoorNav.ts';
 import { type DoorFrom, scanHref, wayOnOf } from './ScanModel.ts';
-import { NotFound } from '../outsideEvents/OutsideEvents.tsx';
 import type { WayBack } from '../outsideEvents/OutsideModel.ts';
 import { MN } from '../myNight/myNightModel.ts';
 import { arrivedUnder } from '../../kit/doorRow.ts';
@@ -184,9 +184,13 @@ export function ArrivedButton({
 
 /** Check-in once the API refuses the event (sc-202680): the event page's own not-found, with nothing of the event and no ‹. */
 export function CheckInRefused({ way }: { way: WayBack }) {
-  useReadOut(W.eventUnavailable);
-
-  return <NotFound way={way} onBack={() => router.replace(wayOnOf(way).href as Href)} />;
+  return (
+    <CheckInUnavailable
+      member={way.kind === 'events'}
+      back={way.kind === 'event' ? way.event.name : null}
+      onBack={() => router.replace(wayOnOf(way).href as Href)}
+    />
+  );
 }
 
 /** Check-in (sc-1454), opened from Guests on the day: its card, Search by name, everyone A to Z with Arrived. */

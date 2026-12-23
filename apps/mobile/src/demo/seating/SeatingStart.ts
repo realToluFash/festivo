@@ -1,4 +1,5 @@
 import { startOf as assistantStartOf } from '../assistant/assistantModel.ts';
+import { membersOf } from '../assistant/seatProposal.ts';
 import { type Action, reduce } from './SeatingActs.ts';
 import { free } from './SeatingGeometry.ts';
 import {
@@ -250,11 +251,11 @@ function companionsLeft(m: Seating): Seating {
 const LONG_REQUEST =
   'Walks with a frame: a clear path from the door and a firm chair with arms that does not fold, please';
 
-/** sc-202198: a lead and their unnamed companion, each with their own Access, Other; `long` is 100 characters, the most it takes. */
-function asked(lead: string, long = false): Seating['requests'] {
+/** sc-202198: a lead and their unnamed companion, or the `companion` named, each with their own Access, Other; `long` is 100 characters, the most it takes. */
+function asked(lead: string, long = false, companion = `Guest of ${lead}`): Seating['requests'] {
   return {
     [lead]: long ? LONG_REQUEST : 'A chair with arms, and room beside it for crutches',
-    [`Guest of ${lead}`]: 'Lip-reads, so a seat facing the speeches',
+    [companion]: 'Lip-reads, so a seat facing the speeches',
   };
 }
 
@@ -275,6 +276,15 @@ function accessStates(
   switch (state) {
     case 'accessPicked':
       return { ...picked, requests: asked(lead) };
+    case 'accessPickedLow': {
+      const low = m.tray.findLast((p) => membersOf(p).length === 2);
+      if (low == null) return picked;
+      const [first = '', second] = membersOf(low);
+      return {
+        ...run(m, { type: 'pick', id: low.id }),
+        requests: { ...asked(lead), ...asked(first, false, second) },
+      };
+    }
     case 'accessLong':
       return { ...picked, requests: asked(lead, true) };
     case 'accessPickedOne': {
@@ -865,6 +875,7 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'listChair':
       return { ...seat, view: 'List', listOpen: 't4', chair: 1 };
     case 'accessPicked':
+    case 'accessPickedLow':
     case 'accessPickedOne':
     case 'accessPickedNone':
     case 'accessCompanion':
@@ -1129,6 +1140,7 @@ function phone(state: SeatingState, b: Seating): Seating {
     case 'refresh':
       return { ...b, refreshing: true };
     case 'accessPicked':
+    case 'accessPickedLow':
     case 'accessPickedOne':
     case 'accessPickedNone':
     case 'accessCompanion':
