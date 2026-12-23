@@ -100,6 +100,12 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       ]);
     });
 
+    it('refuses to publish an offer date during Paddle review', () => {
+      expect(
+        preflight('PADDLE_REVIEW_PREVIEW=1\nENTERPRISE_OFFER_LAST_START=2027-05-16\n'),
+      ).toContain('FAIL  ENTERPRISE_OFFER_LAST_START must be empty during Paddle review preview');
+    });
+
     it('refuses a value that is not a date, naming it', () => {
       expect(offerLines('16/05/2027')).toEqual([
         "FAIL  ENTERPRISE_OFFER_LAST_START is '16/05/2027': it takes a real YYYY-MM-DD date, or empty to hold the offer back",
@@ -432,7 +438,13 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       PADDLE_CLIENT_TOKEN: 'live_token',
     };
     const env = (values) =>
-      Object.entries(values)
+      Object.entries({
+        PADDLE_REVIEW_PREVIEW: '0',
+        PADDLE_REVIEW_ACCOUNT_IDS: '',
+        PUBLIC_EUR_PRICES: '0',
+        PADDLE_CHECKOUT_ENABLED: '0',
+        ...values,
+      })
         .map(([key, value]) => `${key}=${value}\n`)
         .join('');
     const fails = (lines) =>
