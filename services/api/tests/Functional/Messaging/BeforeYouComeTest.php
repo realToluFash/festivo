@@ -143,9 +143,9 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame(['ada@example.test'], $this->emailed());
         self::assertSame([], $this->texted());
         $email = $this->emailTo('ada@example.test');
-        self::assertSame("Amara and Tobi's wedding on Saturday, Dec 19: before you come", $email->subject);
+        self::assertSame("Amara and Tobi's wedding on Saturday 19 Dec: before you come", $email->subject);
         self::assertStringContainsString('Dear Ada Obi,', $email->body);
-        self::assertStringContainsString('Saturday, Dec 19 at 16:00', $email->body);
+        self::assertStringContainsString('Saturday 19 Dec at 16:00', $email->body);
         self::assertStringContainsString("Where\nThe Grand Ballroom", $email->body);
         self::assertStringContainsString('Show my check-in code: https://app.soirely.test/i/' . $this->token($ada), $email->body);
         self::assertStringContainsString('My page: https://app.soirely.test/i/' . $this->token($ada), $email->body);
@@ -1077,21 +1077,23 @@ final class BeforeYouComeTest extends ApiTestCase
     #[Test]
     public function itsEmailGoesAsItsPlainTextThenItsHtmlWhichShowsEveryLineAndLoadsNothing(): void
     {
+        $this->eventId = $this->draft('Africa/Lagos');
+        $this->patch(['startsAt' => '2027-11-05T00:30', 'endsAt' => '2027-11-05T02:00']);
         $this->publish();
         self::connection()->executeStatement('UPDATE events SET venue_address = :address WHERE id = :id', ['address' => '222 Marylebone Road, London', 'id' => $this->eventId]);
         $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
 
-        $this->sendAt(self::DUE);
+        $this->sendAt('2027-11-04T09:00:00Z');
 
         $notification = $this->emailTo('ada@example.test');
         $page = 'https://app.soirely.test/i/' . $this->token($ada);
         self::assertSame(Str\join([
             'Dear Ada Obi,',
             '',
-            "Amara and Tobi's wedding is on Saturday, Dec 19. Here is everything you need on the day.",
+            "Amara and Tobi's wedding is on Friday 5 Nov. Here is everything you need on the day.",
             '',
             'When',
-            'Saturday, Dec 19 at 16:00',
+            'Friday 5 Nov at 00:30',
             '',
             'Where',
             'The Grand Ballroom',
@@ -1113,6 +1115,7 @@ final class BeforeYouComeTest extends ApiTestCase
         ], "\n"), $notification->body, 'its plain-text part is sc-4329\'s, word for word');
 
         $sent = $this->mailed($notification);
+        self::assertSame("Amara and Tobi's wedding on Friday 5 Nov: before you come", $sent->getSubject());
         self::assertSame($notification->body, $sent->getTextBody());
         $mime = $sent->toString();
         self::assertStringContainsString('Content-Type: multipart/alternative', $mime);

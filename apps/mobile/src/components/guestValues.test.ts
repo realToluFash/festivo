@@ -1,9 +1,9 @@
 import type { GuestDetails } from '@soirely/api-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { NO_NEEDS } from '@soirely/domain';
 
-import { addOf, discardNameOf, editOf, valuesOf } from './guestValues.ts';
+import { addOf, discardNameOf, editOf, prepareGuestAdd, valuesOf } from './guestValues.ts';
 
 function details(more: Partial<GuestDetails> = {}): GuestDetails {
   return {
@@ -25,6 +25,40 @@ function details(more: Partial<GuestDetails> = {}): GuestDetails {
     ...more,
   };
 }
+
+describe('a guest add attempt', () => {
+  const values = { ...valuesOf(null, 'GB'), fullName: 'Bisi', email: 'bisi@example.com' };
+
+  it.each(['contact', 'name'] as const)('keeps the key and %s confirmation on retry', (kind) => {
+    const newKey = vi.fn(() => 'first-add');
+    const first = prepareGuestAdd(values, null, null, newKey);
+    expect(first.input).toMatchObject({ checkContactMatches: true });
+    expect(first.input).not.toHaveProperty('allowDuplicate');
+
+    const confirmed = prepareGuestAdd(values, first.attempt, kind, newKey);
+    const retry = prepareGuestAdd(values, confirmed.attempt, null, newKey);
+
+    expect(confirmed.input).toEqual({ ...first.input, allowDuplicate: true });
+    expect(retry.input).toEqual(confirmed.input);
+    expect(retry.attempt).toMatchObject({ key: 'first-add', confirmation: kind });
+    expect(newKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks a changed draft again under a new key', () => {
+    const first = prepareGuestAdd(values, null, null, () => 'first-add');
+    const confirmed = prepareGuestAdd(values, first.attempt, 'contact', () => 'unused');
+    const changed = prepareGuestAdd(
+      { ...values, email: 'other@example.com' },
+      confirmed.attempt,
+      null,
+      () => 'changed-add',
+    );
+
+    expect(changed.attempt).toMatchObject({ key: 'changed-add', confirmation: null });
+    expect(changed.input).toMatchObject({ email: 'other@example.com', checkContactMatches: true });
+    expect(changed.input).not.toHaveProperty('allowDuplicate');
+  });
+});
 
 describe('an edited guest as the app saves them', () => {
   it('keeps the Language they opened with when it is left as it was', () => {

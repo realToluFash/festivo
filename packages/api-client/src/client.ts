@@ -7766,8 +7766,16 @@ export class ApiClient {
   }
 
   /** Refused `validation_failed` on each field, and 409 `guest_already_listed` until `allowDuplicate`. */
-  async addGuest(eventId: string, guest: NewGuest): Promise<Guest> {
-    const body = await this.post<{ guest?: unknown }>(this.guestsPath(eventId), guest);
+  async addGuest(
+    eventId: string,
+    guest: NewGuest & { checkContactMatches?: boolean },
+    key?: string,
+  ): Promise<Guest> {
+    const body = await this.post<{ guest?: unknown }>(
+      this.guestsPath(eventId),
+      guest,
+      key == null ? undefined : { headers: { 'Idempotency-Key': key } },
+    );
     const added = asGuest(body?.guest);
 
     if (added == null) {

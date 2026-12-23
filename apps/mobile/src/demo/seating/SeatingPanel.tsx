@@ -1,5 +1,12 @@
 import { type ReactNode, useRef } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -503,6 +510,8 @@ function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean })
   const adding = m.arrange === 'sectionAdd';
   const section = sectionOf(m, m.sectionKey);
   const off = m.offline;
+  // As the product: an Android tablet on its side opens the form with the keys down.
+  const waits = Platform.OS === 'android' && m.layout === 'landscape' && f.keysUp !== true;
   return (
     <>
       <BackHead
@@ -514,7 +523,7 @@ function SectionForm({ m, go, docked }: { m: Seating; go: Go; docked: boolean })
         label={W.name}
         value={f.name}
         error={f.error}
-        focus={adding && !off}
+        focus={adding && !off && !waits}
         off={off}
         onText={(name) => go({ type: 'sectionName', name })}
         onDone={() => (adding ? undefined : go({ type: 'sectionApply' }))}

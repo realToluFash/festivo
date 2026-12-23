@@ -1,8 +1,10 @@
 import {
   ApiError,
   ApiUnreachableError,
+  guestMatchFields,
   type Guest,
   type GuestDetails,
+  type GuestMatchField,
   type TaggedGuest,
 } from '@soirely/api-client';
 import {
@@ -39,6 +41,7 @@ import {
   violationProblems,
   householdRefused,
 } from '@soirely/domain';
+import { randomUUID } from 'expo-crypto';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -49,6 +52,7 @@ import { phoneProblemMessage } from '../phoneProblem.ts';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
+import { backToField } from './backToField.ts';
 import { GuestIntakeStart } from './GuestIntakeWays.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { DoneLine } from './FormLayers.tsx';
@@ -68,11 +72,19 @@ import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 import { usePickerBack } from './usePickerBack.ts';
-import { type Values, addOf, discardNameOf, editOf, typedOf, valuesOf } from './guestValues.ts';
+import {
+  type GuestAddAttempt,
+  type Values,
+  discardNameOf,
+  editOf,
+  prepareGuestAdd,
+  typedOf,
+  valuesOf,
+} from './guestValues.ts';
 
 export type GuestFormMode = { kind: 'add' } | { kind: 'edit'; tagged: TaggedGuest };
 
-type Ask = 'duplicate' | 'discard' | null;
+type Ask = 'duplicate' | 'discard' | GuestMatchField[] | null;
 
 type Refusal = 'offline' | 'notSaved' | { said: string } | null;
 
@@ -103,7 +115,7 @@ export function GuestForm({
   onGroupsStale: () => void;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
-  onSaved: (saved: { guest: Guest; tagged: TaggedGuest | null }) => void;
+  onSaved: (saved: { guest: Guest; tagged: TaggedGuest | null; keepAdding?: boolean }) => void;
   /** Add guest's From contacts (sc-7579); null on a build without the picker. */
   fromContacts?: { refused: boolean; onPress: () => void } | null;
   onPasted?: (list: PastedGuestReview) => void;
@@ -142,6 +154,9 @@ export function GuestForm({
   const [refusal, setRefusal] = useState<Refusal>(null);
   const [theirs, setTheirs] = useState<GuestDetails | null>(null);
   const [sending, setSending] = useState(false);
+  const submitting = useRef(false);
+  const addAttempt = useRef<GuestAddAttempt | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [refusedReadOnly, setRefusedReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const { organisation } = useSignedIn();
@@ -306,6 +321,7 @@ export function GuestForm({
   }
 
   async function save(allowDuplicate = false, over: string | null = tag) {
+    if (submitting.current) return;
     const typed = typedOf(values);
     const found = problemsOf(typed);
     const needs = problemsByWho([values.needs, ...values.companions.map((one) => one.needs)]);
@@ -318,12 +334,36 @@ export function GuestForm({
     setNeedsProblems({});
     setAsk(null);
     setRefusal(null);
+    setAdded(null);
+    submitting.current = true;
     setSending(true);
     try {
       if (editing == null) {
-        const guest = await api.addGuest(eventId, addOf(values, allowDuplicate));
-        leaves.release();
-        onSaved({ guest, tagged: null });
+        const confirmation = allowDuplicate ? (Array.isArray(ask) ? 'contact' : 'name') : null;
+        const { attempt, input } = prepareGuestAdd(
+          values,
+          addAttempt.current,
+          confirmation,
+          randomUUID,
+        );
+        addAttempt.current = attempt;
+        const guest = await api.addGuest(eventId, input, attempt.key);
+        addAttempt.current = null;
+        const keepAdding = attempt.confirmation === 'contact';
+        if (keepAdding) {
+          setValues(first);
+          setOpened(new Set());
+          setTried(false);
+          setProblems({});
+          setGroupRefusal(null);
+          setKept(null);
+          setNothingToPaste(false);
+          setAdded(guest.fullName);
+          backToField(nameField);
+        } else {
+          leaves.release();
+        }
+        onSaved({ guest, tagged: null, keepAdding });
       } else {
         const tagged = await api.updateGuest(
           eventId,
@@ -343,9 +383,10 @@ export function GuestForm({
       else if (error instanceof ApiUnreachableError) setRefusal('offline');
       else if (error instanceof ApiError && error.code === 'guest_arrived')
         setRefusal(error.problem.detail == null ? 'notSaved' : { said: error.problem.detail });
-      else if (error instanceof ApiError && error.code === 'guest_already_listed')
-        setAsk('duplicate');
-      else if (error instanceof ApiError && error.status === 412 && editing != null) {
+      else if (error instanceof ApiError && error.code === 'guest_already_listed') {
+        const fields = editing == null ? guestMatchFields(error.problem.matchedFields) : [];
+        setAsk(fields.some((field) => field !== 'fullName') ? fields : 'duplicate');
+      } else if (error instanceof ApiError && error.status === 412 && editing != null) {
         try {
           const fresh = await api.guest(eventId, editing.guest.id);
           setTheirs(fresh.guest);
@@ -375,6 +416,7 @@ export function GuestForm({
         else if (group != null) setTimeout(() => moveScreenReaderFocus(groupField.current), 300);
       } else setRefusal('notSaved');
     } finally {
+      submitting.current = false;
       setSending(false);
     }
   }
@@ -403,6 +445,12 @@ export function GuestForm({
   };
   const adding = editing == null;
   const discardName = discardNameOf(first, values);
+  const [firstMatch] = Array.isArray(ask) ? ask : [];
+  const matchLabels = {
+    fullName: 'account.fullName',
+    email: 'guestList.emailAddress',
+    mobile: 'guestList.mobileNumber',
+  } as const;
 
   return (
     <FocusedScreen
@@ -458,7 +506,22 @@ export function GuestForm({
                 },
                 onConfirm: () => void save(true),
               }
-            : null
+            : firstMatch != null && Array.isArray(ask)
+              ? {
+                  title: t('guestList.contactMatch'),
+                  line: ask.map((field) => t(matchLabels[field])).join('\n'),
+                  keep: { label: t('guestList.backToEditing'), testID: 'guest.form.backToEditing' },
+                  confirm: { label: t('guestList.addAnyway'), testID: 'guest.form.anyway' },
+                  onKeep: () => {
+                    setAsk(null);
+                    backToField(
+                      { fullName: nameField, email: emailField, mobile: numberField }[firstMatch],
+                    );
+                  },
+                  onConfirm: () => void save(true),
+                  testID: 'guest.form.match',
+                }
+              : null
       }
       over={
         refusedReadOnly != null
@@ -517,6 +580,7 @@ export function GuestForm({
       }
       testID="guest.form"
     >
+      {added != null && <DoneLine text={t('guestList.justAdded', { name: added })} />}
       {refusal === 'offline' && (
         <View style={styles.refusal} testID="guest.form.offline">
           <AlertLine text={t('guestList.offlineRefused')} />

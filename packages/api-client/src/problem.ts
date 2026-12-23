@@ -34,6 +34,7 @@ export interface Problem {
   detail?: string;
   correlationId?: string;
   violations?: Violation[];
+  matchedFields?: unknown;
   /** On a menu Cost refused 422 (sc-100): the event's currency now, which a form opened before it changed shows as the field's prefix. */
   currency?: string;
   /** On a 429 that names its instant for the reader, such as "Sunday, Oct 18 at 17:09 WAT". */

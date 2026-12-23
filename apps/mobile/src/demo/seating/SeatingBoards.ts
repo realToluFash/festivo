@@ -50,6 +50,10 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   roomChanged: ['a colleague’s change', 'Priya Shah just changed this'],
   usCustomary: ['feet and inches', '85′ 6″ refused; what can be typed'],
   sectionAdd: ['Add a section', 'Blue, the least used'],
+  sectionKeysUp: [
+    'Add a section, the keys up',
+    'Android on its side, 200% text: Name and its label above the keys',
+  ],
   sectionTaken: ['a section name used', 'This plan already has a section called Stage side'],
   sectionBlank: ['a section with no name', 'Enter a name for the section'],
   sectionLimit: ['a 31st section', 'A plan can have up to 30 sections'],

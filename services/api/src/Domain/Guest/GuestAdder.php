@@ -22,18 +22,25 @@ use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\GuestSource;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Locale\NameNormaliser;
 use App\Repository\GuestRepository;
+use DateInterval;
+use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Math;
+use Psl\Str;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 
 /** Locks the event so two adds of one name queue (sc-1468). The audit holds who and when only: no name outlives the purge. */
 final readonly class GuestAdder
 {
     public const string ADDED = 'guest.added';
+
+    private const int KEPT_HOURS = 24;
 
     public function __construct(
         private GuestRepository $guestRepository,
@@ -45,30 +52,97 @@ final readonly class GuestAdder
         private HardLimitsInterface $hardLimits,
         private BillingReadOnlyInterface $billingReadOnly,
         private CountOnLargeAdd $countOnLargeAdd,
+        private ClockInterface $clock,
     ) {
     }
 
     /** Refused 409 `guest_already_listed`, naming the guest already there, unless `allowDuplicate`; 403 past the plan's people per event or the ceiling (sc-3930). */
-    public function add(Event $event, NewGuest $new, User $by, bool $allowDuplicate): Guest
+    public function add(Event $event, NewGuest $new, User $by, bool $allowDuplicate, bool $checkContactMatches = false, ?IdempotencyKey $key = null): Guest
     {
-        $guest = $this->entityManager->wrapInTransaction(function () use ($event, $new, $by, $allowDuplicate): Guest {
+        [$guest, $created] = $this->entityManager->wrapInTransaction(function () use ($event, $new, $by, $allowDuplicate, $checkContactMatches, $key): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
-            $this->billingReadOnly->requireNewWorkOn($event);
+            if (null !== $key) {
+                $prior = $this->guestRepository->findOneBy(['event' => $event, 'addedBy' => $by, 'addKey' => $key->key]);
+                if (null !== $prior) {
+                    if ($prior->getCreatedAt() < $this->keptSince()) {
+                        $prior->clearAdd();
+                        $this->entityManager->flush();
+                    } else {
+                        if ($prior->isErased() || $prior->isRemoved()) {
+                            throw ApiException::notFound('access.not_found');
+                        }
+                        if (!$prior->matchesAdd($key->fingerprint)) {
+                            throw new ApiException(ErrorCode::IdempotencyKeyReused, 'guest.idempotency_key_reused');
+                        }
 
-            if (!$allowDuplicate && null !== $this->guestRepository->findOneNamed($event, $new->nameKey)) {
-                throw new ApiException(ErrorCode::GuestAlreadyListed, 'guest.already_listed', parameters: ['{name}' => $new->fullName]);
+                        return [$prior, false];
+                    }
+                }
+            }
+            $this->billingReadOnly->requireNewWorkOn($event);
+            $group = $checkContactMatches ? $this->groupOf($event, $new, $by) : null;
+
+            if (!$allowDuplicate) {
+                $this->refuseMatches($event, $new, $checkContactMatches);
             }
 
             $this->hardLimits->requirePeopleRoom($event, 1 + Iter\count($new->companions));
-            $guest = $this->list($event, $new, $this->groupOf($event, $new, $by), $by, GuestSource::Typed);
+            $guest = $this->list($event, $new, $checkContactMatches ? $group : $this->groupOf($event, $new, $by), $by, GuestSource::Typed);
+            if (null !== $key) {
+                $guest->recordAdd($key->key, $key->fingerprint);
+            }
             $this->entityManager->flush();
 
-            return $guest;
+            return [$guest, true];
         });
 
-        $this->guestListPublisher->publish($event);
+        if ($created) {
+            $this->guestListPublisher->publish($event);
+        }
 
         return $guest;
+    }
+
+    public function pruneAddKeys(): int
+    {
+        return (int) $this->entityManager->getConnection()->executeStatement(
+            'UPDATE guests SET add_key = NULL, add_fingerprint = NULL WHERE add_key IS NOT NULL AND created_at < :since',
+            ['since' => $this->keptSince()->format('Y-m-d H:i:s')],
+        );
+    }
+
+    public function countPrunableAddKeys(): int
+    {
+        return (int) $this->entityManager->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM guests WHERE add_key IS NOT NULL AND created_at < :since',
+            ['since' => $this->keptSince()->format('Y-m-d H:i:s')],
+        );
+    }
+
+    private function keptSince(): DateTimeImmutable
+    {
+        return $this->clock->now()->sub(new DateInterval(Str\format('PT%dH', self::KEPT_HOURS)));
+    }
+
+    private function refuseMatches(Event $event, NewGuest $new, bool $checkContactMatches): void
+    {
+        $name = null !== $this->guestRepository->findOneNamed($event, $new->nameKey);
+
+        if ($checkContactMatches && (null !== $new->email || null !== $new->mobile)) {
+            $listed = $this->guestRepository->findContactsOnList($event);
+            $email = null !== $new->email && isset($listed['emails'][Str\lowercase($new->email)]);
+            $mobile = null !== $new->mobile && isset($listed['mobiles'][$new->mobile]);
+
+            if ($email || $mobile) {
+                throw new ApiException(ErrorCode::GuestAlreadyListed, 'guest.contact_already_listed', members: [
+                    'matchedFields' => [...($name ? ['fullName'] : []), ...($email ? ['email'] : []), ...($mobile ? ['mobile'] : [])],
+                ]);
+            }
+        }
+
+        if ($name) {
+            throw new ApiException(ErrorCode::GuestAlreadyListed, 'guest.already_listed', parameters: ['{name}' => $new->fullName]);
+        }
     }
 
     /**

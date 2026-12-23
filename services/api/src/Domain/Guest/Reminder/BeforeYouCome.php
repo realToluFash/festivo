@@ -249,7 +249,7 @@ final readonly class BeforeYouCome implements BeforeYouComeNoticeInterface, Noti
 
         $words = [
             'event' => $event->getName(),
-            'date' => $this->day($event, $locale, 'EEEEMMMd'),
+            'date' => $this->day($event, SupportedLocales::dates($locale), 'EEEEMMMd'),
             'time' => $this->day($event, $locale, 'Hm'),
             'venue' => $event->getVenueName() ?? '',
         ];

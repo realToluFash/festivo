@@ -23,6 +23,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'guests')]
 #[ORM\Index(name: 'idx_guests_removal', columns: ['removal_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_check_in_code', columns: ['check_in_code'])]
+#[ORM\UniqueConstraint(name: 'uniq_guest_add_key', columns: ['event_id', 'added_by_id', 'add_key'], options: ['where' => '(add_key IS NOT NULL)'])]
 class Guest
 {
     use Timestampable;
@@ -32,6 +33,8 @@ class Guest
     public const int COMPANIONS_MAXIMUM = 10;
 
     public const int GREET_AS_MAXIMUM = 60;
+
+    public const int ADD_KEY_MAXIMUM = 100;
 
     /** The guest's own page, followed by their link token (sc-1526). */
     public const string PAGE_PATH = '/i/';
@@ -111,6 +114,12 @@ class Guest
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?User $addedBy;
+
+    #[ORM\Column(type: Types::STRING, length: self::ADD_KEY_MAXIMUM, nullable: true)]
+    private ?string $addKey = null;
+
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    private ?string $addFingerprint = null;
 
     /** A host's ETag (sc-3773): GuestEditor raises it on each saved change, their companions' included. */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
@@ -705,6 +714,23 @@ class Guest
     public function isRemoved(): bool
     {
         return null !== $this->removedAt;
+    }
+
+    public function recordAdd(string $key, string $fingerprint): void
+    {
+        $this->addKey = $key;
+        $this->addFingerprint = $fingerprint;
+    }
+
+    public function matchesAdd(string $fingerprint): bool
+    {
+        return $this->addFingerprint === $fingerprint;
+    }
+
+    public function clearAdd(): void
+    {
+        $this->addKey = null;
+        $this->addFingerprint = null;
     }
 
     public function getRemovedAt(): ?DateTimeImmutable
