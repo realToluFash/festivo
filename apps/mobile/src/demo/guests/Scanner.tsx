@@ -54,6 +54,7 @@ import {
 
 const SIDE_PANEL = 420;
 const UP_PANEL = 540;
+const CAMERA_TOP = 56;
 /** The held code the stand-in camera shows: a code holds nothing a camera could read out, so the drawn one is a pattern. */
 const HELD = 'K7Q2-M9XR';
 
@@ -595,14 +596,30 @@ export function ScannerScreen({
       {result != null && camera && <View style={styles.dim} pointerEvents="none" />}
       {panel != null && (
         <View
-          style={
-            portrait
-              ? [styles.float, { bottom: Math.max(insets.bottom, 36) }]
-              : [styles.sheet, { paddingBottom: Math.max(insets.bottom, 34) }]
-          }
+          style={[
+            styles.panelRoom,
+            {
+              top: insets.top + CAMERA_TOP + tokens.spaceMd,
+              paddingBottom: portrait ? Math.max(insets.bottom, 36) : 0,
+            },
+          ]}
+          pointerEvents="box-none"
         >
-          {!portrait && <View style={styles.grip} />}
-          {panel}
+          <View style={portrait ? styles.float : styles.sheet}>
+            {!portrait && <View style={styles.grip} />}
+            <ScrollView
+              style={styles.panelScroll}
+              contentContainerStyle={
+                portrait
+                  ? styles.floatBody
+                  : [styles.sheetBody, { paddingBottom: Math.max(insets.bottom, 34) }]
+              }
+              alwaysBounceVertical={false}
+              testID="scan.panel"
+            >
+              {panel}
+            </ScrollView>
+          </View>
         </View>
       )}
     </View>
@@ -635,7 +652,7 @@ const styles = StyleSheet.create({
   closed: { backgroundColor: tokens.colorDarkInset },
   side: { flex: 1, flexDirection: 'row', backgroundColor: tokens.colorDark },
   top: {
-    height: 56,
+    height: CAMERA_TOP,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: tokens.spaceLg,
@@ -687,18 +704,17 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInk,
     opacity: 0.38,
   },
+  panelRoom: { position: 'absolute', right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },
+  panelScroll: { flexGrow: 0 },
   sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+    flexShrink: 1,
     gap: tokens.spaceLg,
     paddingTop: 10,
-    paddingHorizontal: tokens.spaceXxl,
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     backgroundColor: tokens.colorCard,
   },
+  sheetBody: { paddingHorizontal: tokens.spaceXxl },
   grip: {
     width: 38,
     height: 5,
@@ -707,14 +723,17 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorBorder,
   },
   float: {
-    position: 'absolute',
+    flexShrink: 1,
     alignSelf: 'center',
     width: UP_PANEL,
+    borderRadius: 28,
+    overflow: 'hidden',
+    backgroundColor: tokens.colorCard,
+  },
+  floatBody: {
     paddingTop: 22,
     paddingBottom: tokens.spaceXxl,
     paddingHorizontal: tokens.spaceXxl,
-    borderRadius: 28,
-    backgroundColor: tokens.colorCard,
   },
   sidePanel: {
     width: SIDE_PANEL,
