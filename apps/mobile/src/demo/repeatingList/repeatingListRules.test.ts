@@ -4,6 +4,7 @@ import {
   COMPANIONS_MOST,
   type Companion,
   HOSTS_MOST,
+  type Keyed,
   added,
   blankNth,
   companionShown,
@@ -93,7 +94,7 @@ describe('the list draft', () => {
   });
 
   it('keeps Undo while a full list has a place left, and ends it with the last place', () => {
-    const lists = [
+    const lists: { items: readonly Keyed[]; most: number }[] = [
       { items: hostsOf('full'), most: HOSTS_MOST },
       { items: companionsOf('full'), most: COMPANIONS_MOST },
     ];
