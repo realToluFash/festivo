@@ -1,0 +1,34 @@
+# sc-173226 on an Android release build on Sign-in rules or Single sign-on: opens Single sign-on, taps Test sign-on (or Test again), signs in as WHO on the stack's provider in the Custom Tab, and waits for the result card back on Single sign-on.
+appId: com.soirely.app
+---
+- runFlow:
+    when:
+      notVisible:
+        id: '(sso\.step|sso\.testAgain)'
+    commands:
+      - tapOn: '.*is saved.*|.*sign in through.*|.*Test sign-on.*then.*'
+- extendedWaitUntil:
+    visible:
+      id: '(sso\.step|sso\.testAgain)'
+    timeout: 30000
+- takeScreenshot: a-sso-before
+- tapOn:
+    id: '(sso\.step|sso\.testAgain)'
+- extendedWaitUntil:
+    visible: '.*signed in as.*'
+    timeout: 20000
+- tapOn:
+    point: 50%,70%
+- takeScreenshot: b-provider-tab
+- tapOn:
+    point: 70%,16%
+- eraseText: 80
+- inputText: ${WHO}
+- takeScreenshot: c-typed
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: '(Test worked|Test did not work)'
+    timeout: 40000
+- takeScreenshot: d-result-early
+- waitForAnimationToEnd
+- takeScreenshot: e-result

@@ -1,0 +1,42 @@
+# sc-172033 on the Pixel 8 profile: with the keys down, a 14-character follow-up keeps Send whole and opens the check with Change it visible.
+# EV is an event with a sent message FIRST.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Run two follow'
+- hideKeyboard
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+- takeScreenshot: followUp-oneLine-keysDown-${LAYOUT}-product
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.change
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check
+- assertVisible:
+    id: messages.send

@@ -1,0 +1,11 @@
+# sc-191235: open ${GUEST}'s conversation in ${EV}'s Messages straight from its link and shoot where it lands. Needs ${WAITFOR} (text on the landing), ${EV}, ${GUEST}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=guest:${GUEST}
+- extendedWaitUntil:
+    visible: '${WAITFOR}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}

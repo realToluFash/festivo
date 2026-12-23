@@ -1,0 +1,46 @@
+# sc-171524: a household guest's lines in the app, in the account's language — Answered as a household, the Household block, and Record a reply's Who's coming at 2 (the holder unticked, as answered), 3, 2, 1 and 0 ticked, then the refusal with nobody ticked. Needs ${METRO_URL}, ${EVENT_ID}, ${G_NAME} and ${G_ID}, a household guest with two places who answered Coming without the named guest.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.search' }, timeout: 30000 }
+- tapOn: { id: 'guests.search' }
+- inputText: ${G_NAME}
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests.row.${G_ID}' }, timeout: 15000 }
+- takeScreenshot: row
+- tapOn: { id: 'guests.row.${G_ID}' }
+- extendedWaitUntil: { visible: { id: 'guest.answeredAsHousehold' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: record
+- scrollUntilVisible: { element: { id: 'guest.record' }, direction: DOWN, timeout: 8000 }
+- assertVisible: { id: 'guest.record' }
+- takeScreenshot: household-block
+- tapOn: { id: 'guest.record' }
+- extendedWaitUntil: { visible: { id: 'guest.record.coming' }, timeout: 15000 }
+- tapOn: { id: 'guest.record.coming' }
+- scrollUntilVisible:
+    { element: { id: 'guest.record.companion.1' }, direction: DOWN, timeout: 8000 }
+- assertVisible: { id: 'guest.record.holder' }
+- takeScreenshot: who-start
+- tapOn: { id: 'guest.record.holder' }
+- assertVisible: { id: 'guest.record.household' }
+- takeScreenshot: who-3
+- tapOn: { id: 'guest.record.companion.0' }
+- assertVisible: { id: 'guest.record.household' }
+- takeScreenshot: who-2
+- tapOn: { id: 'guest.record.companion.1' }
+- assertVisible: { id: 'guest.record.household' }
+- takeScreenshot: who-1
+- tapOn: { id: 'guest.record.holder' }
+- assertVisible: { id: 'guest.record.household' }
+- takeScreenshot: who-0
+- scrollUntilVisible: { element: { id: 'guest.record.how.phone' }, direction: UP, timeout: 8000 }
+- tapOn: { id: 'guest.record.how.phone' }
+- tapOn: { id: 'guest.record.save' }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    { element: { id: 'guest.record.companion.1' }, direction: DOWN, timeout: 8000 }
+- assertVisible: '{{t:guestList.householdTickWho}}'
+- assertVisible: { id: 'guest.record.save' }
+- takeScreenshot: nobody-refused
+- tapOn: { id: 'guest.record.cancel' }
