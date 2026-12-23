@@ -13,6 +13,7 @@ import { ManagedBanner } from './managed.tsx';
 import { CUBAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
 import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
 import { TermsLine } from './TermsLine.tsx';
+import { CLOSED_PATH } from './signUpClosed.ts';
 import { FieldError } from '../components/FieldError.tsx';
 import { Notice as Refusal } from '../components/Notice.tsx';
 import {
@@ -104,6 +105,7 @@ const OPENING: Record<string, { password: string; filled: boolean }> = {
   limited: { password: SAMPLE.password, filled: true },
   'timed-out': { password: '', filled: true },
   'timed-out-new-tab': { password: '', filled: true },
+  closed: { password: SAMPLE.password, filled: true },
 };
 
 const TIMED_OUT =
@@ -131,6 +133,8 @@ function CreateAccount({ state, flow }: { state: string; flow: Flow }) {
   const emailField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   const locked = liftsAt != null;
+  // Sign-up closed while the form was open (sc-202137): the refusal takes the form's place, so Back does not return to it.
+  const refusedClosed = () => void navigate(CLOSED_PATH, { replace: true });
 
   useEffect(() => {
     if (state === 'blank') nameField.current?.focus();
@@ -167,6 +171,7 @@ function CreateAccount({ state, flow }: { state: string; flow: Flow }) {
 
     setRevealed(false);
     after(() => {
+      if (state === 'closed') return refusedClosed();
       if (password === SAMPLE.breachedPassword) {
         setBreached(true);
         passwordField.current?.focus();
@@ -282,7 +287,11 @@ function CreateAccount({ state, flow }: { state: string; flow: Flow }) {
       <Providers
         busy={busy}
         onChoose={(provider) =>
-          after(() => void navigate(way('details', provider === 'Apple' ? 'apple' : 'google')))
+          after(() =>
+            state === 'closed'
+              ? refusedClosed()
+              : void navigate(way('details', provider === 'Apple' ? 'apple' : 'google')),
+          )
         }
       />
     </BoardPage>

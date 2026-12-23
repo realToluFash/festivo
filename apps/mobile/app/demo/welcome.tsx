@@ -18,6 +18,7 @@ import {
 import { DemoLanguageChoice } from '../../src/demo/language/LanguageSheet.tsx';
 import { LegalLinks } from '../../src/demo/LegalLinks.tsx';
 import { SAMPLE } from '../../src/demo/samples.ts';
+import { CLOSED_PATH } from '../../src/demo/signUpClosed.ts';
 import { coverLine, WelcomeFrame } from '../../src/demo/Welcome.tsx';
 import { tokens } from '../../src/theme/tokens.ts';
 
@@ -36,13 +37,16 @@ const SIGN_IN = {
 } as const;
 
 function Welcome() {
-  const { notice, signIn, state, google, open } = useLocalSearchParams<{
+  const { notice, signIn, state, google, open, signUp } = useLocalSearchParams<{
     notice?: keyof typeof NOTICES;
     signIn?: keyof typeof SIGN_IN;
     state?: string;
     google?: string;
     open?: string;
+    signUp?: string;
   }>();
+  // Sign-up closed (sc-202137): Create an account says so at once, and so does Google or Apple with no account behind it.
+  const closed = signUp === 'closed';
   // Android opens Google's chooser over the app; iOS keeps the browser (sc-554). A board names the device's state.
   const device = googleStateOf(google) ?? (Platform.OS === 'android' ? 'chooser' : null);
   const [chooser, setChooser] = useState(open === '1' && device != null && device !== 'noPlay');
@@ -67,6 +71,10 @@ function Welcome() {
   }, [answering, device]);
 
   function onGoogle(): void {
+    if (closed) {
+      router.push(CLOSED_PATH);
+      return;
+    }
     if (device == null) {
       router.push('/demo/organisation?via=google');
       return;
@@ -114,9 +122,9 @@ function Welcome() {
         <View ref={opener}>
           <Choices
             onEmail={() => router.push('/demo/sign-in')}
-            onApple={() => router.push('/demo/apple')}
+            onApple={() => router.push(closed ? CLOSED_PATH : '/demo/apple')}
             onGoogle={onGoogle}
-            onCreate={() => router.push('/demo/create')}
+            onCreate={() => router.push(closed ? CLOSED_PATH : '/demo/create')}
             onJoinCode={() => router.push('/demo/redeem?state=enter')}
             busy={answering}
           />

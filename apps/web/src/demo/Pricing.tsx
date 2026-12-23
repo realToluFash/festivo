@@ -42,6 +42,7 @@ import {
   talkHref,
   taxLineShows,
 } from './pricing.ts';
+import { getStartedPath } from './signUpClosed.ts';
 import '../routes/public/pricing.css';
 import '../routes/public/pricingCountry.css';
 import { EnterpriseOfferBlock } from '../routes/public/EnterpriseOfferBlock.tsx';
@@ -252,6 +253,7 @@ function Plan({
   missing: readonly Period[];
   release: number | null;
 }) {
+  const [params] = useSearchParams();
   const t = i18next.getFixedT(lang);
   const w = PRICING_WORDS[lang];
   const id = useId();
@@ -368,7 +370,7 @@ function Plan({
           {enterprise ? (
             <TalkToUs offer={offer} lang={lang} country={country} />
           ) : (
-            <Link className="button button-primary pr-go" to="/demo/create-account">
+            <Link className="button button-primary pr-go" to={getStartedPath(params, lang)}>
               {t('public.getStarted')}
             </Link>
           )}
