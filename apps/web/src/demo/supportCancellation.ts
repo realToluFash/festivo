@@ -184,8 +184,7 @@ export interface Purchase {
   startsAt: string;
   paidAt: string;
   country: keyof typeof COUNTRIES;
-  /** The organisation's zone at the purchase, which a later change leaves as it was. */
-  orgZone: string;
+  orgZoneAtPurchase: string;
   renewal: boolean;
   planChanged: boolean;
 }
@@ -258,7 +257,7 @@ interface SentDay {
 function sentDayFor(one: Cancellation, purchase: Purchase): SentDay | null {
   const { sent } = one;
   if (sent == null) return null;
-  const zone = COUNTRIES[purchase.country].zone ?? purchase.orgZone;
+  const zone = COUNTRIES[purchase.country].zone ?? purchase.orgZoneAtPurchase;
   const on = dayIn(new Date(instantOf(sent)).toISOString(), zone);
   const words = `The buyer sent it on ${day(sent.date)}`;
   if (on === sent.date) return { day: on, words };
@@ -654,7 +653,6 @@ function reviewedByPurchase(purchase: Purchase): boolean {
   return where !== 'uk' && where !== 'nigeria';
 }
 
-/** sc-201662: Legal reviews every late refusal outside the UK and Nigeria, and in those two when the notice was not on time. */
 export function needsLegal(purchase: Purchase, entries: readonly Evidence[]): boolean {
   return (
     reviewedByPurchase(purchase) ||
@@ -1515,7 +1513,7 @@ const SOLO_PURCHASE: Purchase = {
   startsAt: '2026-11-28T10:13:00Z',
   paidAt: '2026-11-28T10:14:00Z',
   country: 'GB',
-  orgZone: 'Europe/London',
+  orgZoneAtPurchase: 'Europe/London',
   renewal: false,
   planChanged: false,
 };

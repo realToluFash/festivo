@@ -597,7 +597,7 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     ['CA', inUtc('2027-05-24', '23:30'), null],
   ] as const)('refuses as late by the purchase’s own calendar: %s, %o', (country, sent, inTime) => {
     const { one, purchase: sample, payments } = caseIn('cancelClose');
-    const purchase = { ...sample, country, from: '2027-03-01', orgZone: 'Africa/Lagos' };
+    const purchase = { ...sample, country, from: '2027-03-01', orgZoneAtPurchase: 'Africa/Lagos' };
     const held = [entry('late', '2027-05-10')];
     const errors = checkClose(
       { ...one, sent },
