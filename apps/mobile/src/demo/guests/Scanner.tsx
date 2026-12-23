@@ -28,7 +28,6 @@ import { ARRIVALS, READER, WEDDING } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
-import { UnsyncedWarning } from './UnsyncedWarning.tsx';
 import {
   NOW_AT,
   OFFLINE_SINCE,
@@ -186,31 +185,13 @@ function Result({
     );
   if (result.kind === 'accessEnded') {
     const on = wayOnOf(result.way);
-    const onBack = () => router.replace(on.href as Href);
-    if (result.unsynced === 0)
-      return <ScanUnavailable big={big} label={on.label} onBack={onBack} />;
     return (
-      <View style={styles.result} testID="scan.result.accessEnded">
-        <View
-          style={styles.bigDisc}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Glyph name="info" size={22} ink={tokens.colorInk} weight={2.2} />
-        </View>
-        <Text size={20} weight="bold" accessibilityRole="header" style={styles.head}>
-          {W.eventUnavailable}
-        </Text>
-        <UnsyncedWarning count={result.unsynced} />
-        <Pill
-          label={on.label}
-          kind="secondary"
-          grows
-          height={buttonHeight}
-          onPress={onBack}
-          testID="scan.accessEnded.back"
-        />
-      </View>
+      <ScanUnavailable
+        big={big}
+        label={on.label}
+        unsynced={result.unsynced}
+        onBack={() => router.replace(on.href as Href)}
+      />
     );
   }
   if (result.kind === 'noList' || result.kind === 'cameraOff') {

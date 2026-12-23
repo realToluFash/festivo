@@ -57,7 +57,12 @@ export default function EventCheckIn() {
     return (
       <>
         <Stack.Screen options={{ gestureEnabled: false }} />
-        <CheckInUnavailable member={wayOn.member} back={wayOn.back} onBack={wayOn.go} />
+        <CheckInUnavailable
+          member={wayOn.member}
+          back={wayOn.back}
+          unsynced={wayOn.unsynced}
+          onBack={wayOn.go}
+        />
       </>
     );
 

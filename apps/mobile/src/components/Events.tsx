@@ -1,5 +1,6 @@
 import type { OrganisationEvent } from '@soirely/api-client';
 import { type EventPhase, PHASE_LOOK, shownPhase } from '@soirely/domain';
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -69,7 +70,7 @@ export function EventsFailed({
 }
 
 /** The same for an event in another organisation and one that does not exist, so it says nothing of which. */
-export function EventNotFound({ onBack }: { onBack: () => void }) {
+export function EventNotFound({ warning, onBack }: { warning?: ReactNode; onBack: () => void }) {
   const { t } = useTranslation();
 
   return (
@@ -80,6 +81,7 @@ export function EventNotFound({ onBack }: { onBack: () => void }) {
         title={t('eventsScreen.notFound')}
         heading
       />
+      {warning}
       <SecondaryButton
         label={t('eventsScreen.backToEvents')}
         onPress={onBack}
@@ -90,7 +92,15 @@ export function EventNotFound({ onBack }: { onBack: () => void }) {
 }
 
 /** The not-found for an account with no organisation (sc-68438): no Events to go back to, so back to an event, or Continue. */
-export function OutsideNotFound({ back, onBack }: { back: string | null; onBack: () => void }) {
+export function OutsideNotFound({
+  back,
+  warning,
+  onBack,
+}: {
+  back: string | null;
+  warning?: ReactNode;
+  onBack: () => void;
+}) {
   const { t } = useTranslation();
 
   return (
@@ -101,6 +111,7 @@ export function OutsideNotFound({ back, onBack }: { back: string | null; onBack:
         title={t('eventsScreen.notFound')}
         heading
       />
+      {warning}
       <SecondaryButton
         label={back == null ? t('outsideEvent.continue') : t('outsideEvent.backTo', { name: back })}
         onPress={onBack}

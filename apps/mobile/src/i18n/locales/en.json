@@ -3625,6 +3625,9 @@
     "close": "Close",
     "failed": "Check-in did not load. Check your connection and try again.",
     "tryAgain": "Try again",
+    "unsynced_one": "{{count, number}} offline arrival could not be confirmed as synced",
+    "unsynced_other": "{{count, number}} offline arrivals could not be confirmed as synced",
+    "unsyncedAsk": "Ask the organiser to check the arrival count.",
     "scan": {
       "title": "Scan a code",
       "pointAtCode": "Point at the code",

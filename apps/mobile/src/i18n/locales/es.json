@@ -3793,6 +3793,10 @@
     "tryAgain": "Reintentar",
     "count_many": "Llegadas: {{count, number}} de {{expected, number}}",
     "countAlone_many": "Llegadas: {{count, number}}",
+    "unsynced_one": "{{count, number}} offline arrival could not be confirmed as synced",
+    "unsynced_other": "{{count, number}} offline arrivals could not be confirmed as synced",
+    "unsynced_many": "{{count, number}} offline arrivals could not be confirmed as synced",
+    "unsyncedAsk": "Ask the organiser to check the arrival count.",
     "scan": {
       "title": "Escanear un código",
       "pointAtCode": "Apunte al código",
