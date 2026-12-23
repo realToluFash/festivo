@@ -420,6 +420,7 @@
     "password.reset_link_used": "This link has already been used.",
     "password.reset_link_expired": "This link has expired.",
     "registration.email_taken": "That email address cannot be used.",
+    "registration.closed": "You cannot create an account for now.",
     "registration.expired": "Start registering again.",
     "contacts.address_not_linked": "That address is not linked to this account.",
     "contacts.number_not_linked": "That number is not linked to this account.",

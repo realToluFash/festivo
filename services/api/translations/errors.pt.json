@@ -87,6 +87,7 @@
     "reset_link_invalid": "Essa ligação não foi enviada pela Soirely.",
     "reset_link_used": "Esta ligação já foi usada.",
     "reset_link_expired": "Esta ligação expirou.",
+    "signup_closed": "A Soirely ainda não abriu",
     "forbidden": "Não tem permissão para fazer isso.",
     "permission_required": "A sua função não inclui a permissão necessária para isto.",
     "account_unverified": "Verifique a sua conta para continuar.",

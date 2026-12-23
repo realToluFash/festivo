@@ -11,6 +11,7 @@ use App\Domain\User\Password\PasswordPolicy;
 use App\Domain\User\Password\PasswordResolver;
 use App\Domain\User\Password\ScriptedBreachedPasswordChecker;
 use App\Domain\User\Registration\PendingRegistrations;
+use App\Domain\User\Registration\SignupAvailability;
 use App\Domain\User\UserRegistrar;
 use App\Entity\EmailAddress;
 use App\Entity\PhoneNumber;
@@ -61,6 +62,25 @@ final class RegisterTest extends ApiTestCase
     {
         parent::setUp();
         $this->client->disableReboot();
+    }
+
+    #[Test]
+    public function previewRefusesStartingAndVerifyingRegistrations(): void
+    {
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+
+        $this->client->request('GET', '/api/auth/signup');
+        self::assertSame(['open' => false], $this->last());
+        self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
+
+        $this->register('closed@example.com', 'Ada Lovelace', self::GOOD_PASSWORD);
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::SignupClosed->type(), $this->last()['type']);
+
+        $this->confirm(Str\repeat('a', 64), '123456');
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::SignupClosed->type(), $this->last()['type']);
+        self::assertSame(0, self::service(UserRepository::class)->count([]));
     }
 
     /** The same status, shape and handle for a new address and one an account holds (OWASP Authentication Cheat Sheet). */
