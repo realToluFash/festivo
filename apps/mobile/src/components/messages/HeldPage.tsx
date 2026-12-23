@@ -1,17 +1,18 @@
 import type { HeldMessage } from '@soirely/api-client';
 import { heldListLine, heldSentLines, type HeldCounts, initials } from '@soirely/domain';
-import type { RefObject } from 'react';
+import type { ReactNode, Ref, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { Avatar } from '../SettingsParts.tsx';
+import { TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { AutomaticTile } from './AutomaticCard.tsx';
 import { AskOwner } from './WaysPast.tsx';
 
-/** Waiting for credits opened (sc-3932), in the order held, which is the order it is tried. The app sells nothing (sc-3948), so billing.manage reads that credits are added on the web. */
+/** Waiting for credits opened (sc-3932), in the order held, which is the order it is tried. The app sells nothing (sc-3948), so billing.manage reads that credits are added on the web. Opened from a sent message, it stays when the queue is empty and says so (sc-203693). */
 export function HeldPage({
   event,
   held,
@@ -19,6 +20,7 @@ export function HeldPage({
   pushed,
   headRef,
   titleOf,
+  back,
 }: {
   event: { id: string; organisationId: string };
   held: readonly HeldMessage[];
@@ -26,28 +28,40 @@ export function HeldPage({
   pushed: boolean;
   headRef: RefObject<TextHandle | null>;
   titleOf: (one: HeldMessage) => string;
+  /** The way back to the message it was opened from, in the pane; pushed, the frame has it. */
+  back?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const waiting = held.length > 0;
   const channel = (one: HeldMessage) =>
     t(one.channel === 'sms' ? 'eventMessages.sms' : 'eventMessages.whatsApp');
 
   return (
     <View style={styles.page} testID="messages.held">
+      {back}
       <View style={styles.head}>
         <AutomaticTile eventId={event.id} />
         <View style={styles.grow}>
           <Text ref={headRef} size={pushed ? 26 : 18} weight="bold" accessibilityRole="header">
             {t('eventMessages.held.waitingForCredits')}
           </Text>
-          <Text size={14} weight="medium" style={styles.secondary}>
-            {heldListLine(held, t)}
-          </Text>
+          {waiting && (
+            <Text size={14} weight="medium" style={styles.secondary}>
+              {heldListLine(held, t)}
+            </Text>
+          )}
         </View>
       </View>
-      <Text size={14} weight="medium" style={styles.secondary}>
-        {t('eventMessages.held.inOrder')}
-      </Text>
-      {billing ? (
+      {waiting ? (
+        <Text size={14} weight="medium" style={styles.secondary}>
+          {t('eventMessages.held.inOrder')}
+        </Text>
+      ) : (
+        <Text size={15} weight="medium" testID="messages.held.empty">
+          {t('eventMessages.held.empty')}
+        </Text>
+      )}
+      {!waiting ? null : billing ? (
         <Text size={14} weight="medium" style={styles.secondary} testID="messages.held.notInApp">
           {t('eventMessages.creditsNotInApp')}
         </Text>
@@ -101,13 +115,24 @@ function HeldMark({ side }: { side: number }) {
 }
 
 /** The sender's line under a send that held paid messages, one line a channel (At 0 credits, first bullet). */
-export function HeldSentLine({ counts }: { counts: HeldCounts }) {
+export function HeldSentLine({
+  counts,
+  queueRef,
+  onQueue = null,
+  wide = false,
+}: {
+  counts: HeldCounts;
+  queueRef?: Ref<ViewInstance> | undefined;
+  /** The one way to the event's queue, however many channels wait (sc-203693). */
+  onQueue?: (() => void) | null;
+  wide?: boolean;
+}) {
   const { t } = useTranslation();
   const lines = heldSentLines(counts, t);
 
   if (lines.length === 0) return null;
 
-  return (
+  const waiting = (
     <View style={styles.ask} testID="messages.held.sentLine">
       {lines.map((line) => (
         <View key={line} style={styles.row}>
@@ -119,6 +144,23 @@ export function HeldSentLine({ counts }: { counts: HeldCounts }) {
       ))}
     </View>
   );
+  if (onQueue == null) return waiting;
+
+  return (
+    <View style={wide ? styles.beside : null}>
+      {wide ? <View style={styles.grow}>{waiting}</View> : waiting}
+      <View style={wide ? null : styles.under}>
+        <TextAction
+          ref={queueRef}
+          label={t('eventMessages.held.waitingForCredits')}
+          after="chevron"
+          wraps
+          onPress={onQueue}
+          testID="messages.held.open"
+        />
+      </View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -128,6 +170,8 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   ask: { alignItems: 'flex-start', gap: tokens.spaceXxs },
+  beside: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
+  under: { alignItems: 'flex-start', paddingLeft: 15 + tokens.spaceXs },
   list: { gap: tokens.spaceSm },
   person: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd, minHeight: 44 },
   line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexWrap: 'wrap' },
