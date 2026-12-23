@@ -46,7 +46,9 @@ import {
   turns,
   withSeats,
 } from './seating.ts';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { useSeating } from './seatingContext.ts';
+import { peopleOf, requestOf } from './seatingRequests.ts';
 import { isProposed } from './autoSeat.ts';
 import { StateMark } from './SeatingRoom.tsx';
 import { SelectionPanel } from './SeatingSelection.tsx';
@@ -1532,6 +1534,12 @@ function Tray({ chips = true }: { chips?: boolean }) {
                   <button
                     type="button"
                     className={ui.picked === party.id ? 'st-party is-on' : 'st-party'}
+                    aria-describedby={
+                      ui.picked === party.id &&
+                      peopleOf(party).some((who) => requestOf(ui, who) != null)
+                        ? `st-asked-${party.id}`
+                        : undefined
+                    }
                     aria-pressed={ui.picked === party.id}
                     data-party={party.id}
                     disabled={ui.readOnly}
@@ -1557,6 +1565,9 @@ function Tray({ chips = true }: { chips?: boolean }) {
                     </span>
                   </button>
                   {chips && party.behind !== true && <NotesButton name={party.name} />}
+                  {ui.picked === party.id && (
+                    <AccessRequests id={`st-asked-${party.id}`} people={peopleOf(party)} />
+                  )}
                 </li>
               ))}
             </ul>

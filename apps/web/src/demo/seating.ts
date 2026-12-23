@@ -2127,6 +2127,56 @@ export const SEATING_STATES = [
     group: 'Seating guests',
   },
   { key: 'tablesUndone', name: 'The Tables view, Undone', group: 'Seating guests' },
+  {
+    key: 'accessPicked',
+    name: 'A party picked, what each wrote in Access, Other under their row (sc-202198)',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessCompanion',
+    name: 'The unnamed companion picked, their own Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessNone',
+    name: 'A guest picked who wrote nothing in Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessTable',
+    name: 'The List, All, Table 10 opened: each Access, Other on its own seat’s line',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessRow',
+    name: 'The List, All, Row A opened: each Access, Other on its own seat’s line',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessSeat',
+    name: 'The List, All, By the door opened: the unnamed companion’s Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessLong',
+    name: 'A party picked, a 100-character Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessLongSeated',
+    name: 'The List, All, a 100-character Access, Other at Table 10',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessReadOnly',
+    name: 'The List, Can view: no Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessNoGuests',
+    name: 'A party picked without Guests: Manage: no Access, Other',
+    group: 'Seating guests',
+  },
   { key: 'list', name: 'The List view', group: 'Seating guests' },
   { key: 'listOpen', name: 'The List, Table 8 opened', group: 'Seating guests' },
   {
