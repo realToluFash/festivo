@@ -92,6 +92,19 @@ describe('the assistant drafts a message (sc-3994)', () => {
     }
   });
 
+  it('puts focus in Subject after Keep mine, with the typed words kept (sc-202299)', async () => {
+    messages('beside');
+    const subject = await screen.findByDisplayValue<HTMLInputElement>('Parking on the day');
+    subject.select();
+    const button = within(panel()).getByRole('button', { name: 'Keep mine' });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(document.activeElement).toBe(subject));
+    expect(subject.value).toBe('Parking on the day');
+    expect(subject.selectionStart).toBe(subject.value.length);
+    expect(body()).toContain('parking is on Marylebone Road');
+  });
+
   it('puts focus in the Subject that Use it in Messages opens (sc-202299)', async () => {
     messages('card');
     const button = await screen.findByRole('button', { name: 'Use it in Messages' });

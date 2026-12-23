@@ -275,7 +275,11 @@ export function DraftAside({
   };
 
   const toSubject = () =>
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(SUBJECT_FOCUS)?.focus());
+    requestAnimationFrame(() => {
+      const subject = document.querySelector<HTMLInputElement>(SUBJECT_FOCUS);
+      subject?.focus();
+      subject?.setSelectionRange(subject.value.length, subject.value.length);
+    });
 
   const useIt = () => {
     const filled = composerDraft(proposed, 'new', (holding?.seed ?? 0) + 1);
@@ -406,6 +410,7 @@ export function DraftAside({
                     onKeep={() => {
                       setCard('kept');
                       setSpoken(DM.kept);
+                      toSubject();
                     }}
                     onUndo={undo}
                   />
