@@ -438,7 +438,6 @@ export interface Left {
   words: string;
 }
 
-/** The payment with only the case's own refunds on it, so another refund's outcome is never read as the case's. */
 export function refundsFor(one: Cancellation, payment: Payment): Payment {
   const answers = (payment.answers ?? [])
     .filter((answer) => answer.forCase === one.id)
