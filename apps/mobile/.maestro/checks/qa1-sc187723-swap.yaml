@@ -1,0 +1,44 @@
+# sc-187723 qa1: iPad ${VIEW} on ${ORIENT} (${L}): Ngozi Okafor picked, Tunde Bakare's chair (Table 4 seat 3) tapped opens the in-view swap; Cancel keeps the pick; again, Swap, then Undo. On plan, zoomed in first. Vars: METRO_URL, EV, VIEW, ORIENT, L, NGOZI, CHAIR, ZOOM (0..n taps), SCROLL (0..n swipes).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.${VIEW}' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.${VIEW}' }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${NGOZI}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${NGOZI}' }
+- waitForAnimationToEnd
+- repeat:
+    times: ${ZOOM}
+    commands:
+      - tapOn: { id: 'seating\.zoomIn' }
+      - waitForAnimationToEnd
+- repeat:
+    times: ${SCROLL}
+    commands:
+      - swipe: { start: '50%, 50%', end: '50%, 32%', duration: 800 }
+      - waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.${NGOZI}' }
+- takeScreenshot: picked-${L}
+- tapOn: { id: '${CHAIR}' }
+- extendedWaitUntil: { visible: { id: 'seating\.choice' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: swap-${L}
+- tapOn: { id: 'seating\.choice\.cancel' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.choice' }
+- takeScreenshot: cancelled-${L}
+- tapOn: { id: '${CHAIR}' }
+- extendedWaitUntil: { visible: { id: 'seating\.choice' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: swap-again-${L}
+- tapOn: { id: 'seating\.choice\.go' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: swapped-${L}
+- tapOn: { id: 'seating\.bar\.undo' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${NGOZI}' }, timeout: 10000 }
+- takeScreenshot: undone-${L}
+- setOrientation: PORTRAIT

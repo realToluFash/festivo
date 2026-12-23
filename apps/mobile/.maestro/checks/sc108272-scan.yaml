@@ -1,0 +1,28 @@
+# sc-108272: event ${B} opened by a link over scan; ‹ names scan's place, not Events, and goes back to scan. Needs ${A} and ${B}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/scan
+- extendedWaitUntil:
+    visible:
+      id: 'scan.screen'
+    timeout: 30000
+- takeScreenshot: scan-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- assertVisible:
+    id: frame.back
+- assertNotVisible:
+    id: frame.back
+    text: '.*{{t:eventsScreen.title}}.*'
+- takeScreenshot: scan-over
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: 'scan.screen'
+    timeout: 20000
+- takeScreenshot: scan-back

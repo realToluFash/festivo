@@ -1,0 +1,16 @@
+# sc-184897: one guest pasted onto an event at the plan's people per event: Pasted list shows the reached-limit wall with the lift line naming the plan. Shots: review-lift. Needs ${METRO_URL}, ${EVENT_ID} an event at its limit and one name on the clipboard.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guests.add.pasteList' }, timeout: 15000 }
+- tapOn: { id: 'guests.add.pasteList' }
+- extendedWaitUntil: { visible: { id: 'guests.review.limit' }, timeout: 20000 }
+- scrollUntilVisible: { element: { id: 'guests.review.limit' }, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guests.review.limit' }
+- takeScreenshot: review-lift
+- tapOn: { id: 'guests.review.cancel' }
+- extendedWaitUntil: { visible: { id: 'guests.review.discard' }, timeout: 10000 }
+- tapOn: { id: 'guests.review.discard' }

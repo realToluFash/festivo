@@ -1,0 +1,12 @@
+# sc-108830: signed in as a Member with Can view on the seeded Drafts event 'QA Past Draft' (seeded on the qa stack only). A Can view card opens its event when tapped, and the page offers no step either.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: '{{t:eventsScreen.tabDrafts}}.*', timeout: 30000 }
+- tapOn: '{{t:eventsScreen.tabDrafts}}.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: 'QA Past Draft'
+- extendedWaitUntil: { visible: '{{t:eventNav.overview}}', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertNotVisible: '{{t:eventLive.makeLive}}'
+- takeScreenshot: view-page
