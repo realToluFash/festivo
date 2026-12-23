@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type Cancellation,
   type Evidence,
+  type Message,
   SUPPORT_CANCELLATION_STATES,
   cancellationSampleFor,
   cancellationStateOf,
@@ -13,7 +14,7 @@ import {
   checkNew,
   checkNotice,
   checkReopen,
-  checkSentForm,
+  checkSentOn,
   closeFormAt,
   closedAs,
   correctionsFor,
@@ -21,6 +22,7 @@ import {
   effectiveOn,
   endedAt,
   instantOf,
+  keptWords,
   laterCharges,
   matchable,
   matched,
@@ -33,6 +35,7 @@ import {
   shareAllowed,
   withMessage,
   withReopenings,
+  withSent,
 } from './supportCancellation.ts';
 import { AGENT, NOW } from './supportCredits.ts';
 import { type Payment, answered } from './supportRefund.ts';
@@ -66,6 +69,16 @@ const entry = (kind: Evidence['kind'], on: string | null = null): Evidence => ({
   dated: '2026-12-01',
   at: '2026-12-01T09:12:00Z',
   agent: 'Ana Lima',
+});
+
+const message = (
+  given: Pick<Message, 'origin' | 'sent' | 'keptAt'> & Partial<Message>,
+): Message => ({
+  sentProof: null,
+  sentBefore: [],
+  received: '2026-12-11T08:30:00Z',
+  handoff: given.origin === 'paddle' ? { kind: 'direct' } : { kind: 'waiting' },
+  ...given,
 });
 
 describe('An immediate cancellation in the support console (sc-202823)', () => {
@@ -157,11 +170,11 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
 
   it('keeps the first sending time through repeats, and adds one message once', () => {
     const { one } = caseIn('cancelPending');
-    const repeat = {
-      origin: 'paddle' as const,
+    const repeat = message({
+      origin: 'paddle',
       sent: { date: '2026-12-11', time: '07:55', zone: 'Europe/London' },
       keptAt: 'Paddle email, ticket 4318',
-    };
+    });
     const twice = withMessage(withMessage(one, repeat), repeat);
 
     expect(twice.sent).toEqual(one.sent);
@@ -170,14 +183,76 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
   });
 
   it('moves to an earlier message, and never fills an unknown first time from a repeat', () => {
-    const earlier = {
-      origin: 'paddle' as const,
+    const earlier = message({
+      origin: 'paddle',
       sent: { date: '2026-12-09', time: '19:00', zone: 'Europe/London' },
       keptAt: 'Paddle email, ticket 4318',
-    };
+    });
 
     expect(effectiveOn(withMessage(caseIn('cancelPending').one, earlier))).toBe('2026-12-09');
     expect(withMessage(caseIn('cancelPaddle').one, earlier).sent).toBeNull();
+  });
+
+  it('moves every fact of an earlier message together, and keeps the other message’s own', () => {
+    const { one, payments, purchases } = caseIn('cancelSoirely');
+    const waiting: Cancellation = {
+      ...one,
+      handoff: { kind: 'waiting' },
+      sentProof: 'Support ticket 4311',
+    };
+    const earlier = message({
+      origin: 'paddle',
+      sent: { date: '2026-12-09', time: '19:00', zone: 'Europe/London' },
+      keptAt: 'Paddle email, ticket 4318',
+    });
+    const both = withMessage(waiting, earlier);
+
+    expect(both).toMatchObject(earlier);
+    expect(both.repeats).toEqual([
+      message({
+        origin: 'soirely',
+        sent: one.sent,
+        sentProof: 'Support ticket 4311',
+        keptAt: 'Support ticket 4311',
+        received: '2026-12-10T08:41:00Z',
+      }),
+    ]);
+    expect(keys(outstanding(waiting, payments, purchases))).toContain('handoff');
+    expect(keys(outstanding(both, payments, purchases))).not.toContain('handoff');
+  });
+
+  it('corrects any message’s sending time, keeps what it was, and lets the earliest lead', () => {
+    const { one } = caseIn('cancelRepeat');
+    const at = (date: string, time = '09:00') => ({ date, time, zone: 'Europe/London' });
+    const later = withSent(one, 0, at('2026-12-11', '08:00'), 'Ticket 4340', 'Wrong day');
+
+    expect(later.keptAt).toBe('Support ticket 4316');
+    expect(later.repeats.find((each) => each.keptAt === one.keptAt)).toMatchObject({
+      sent: at('2026-12-11', '08:00'),
+      sentProof: 'Ticket 4340',
+      sentBefore: [{ sent: one.sent, proof: null, why: 'Wrong day', at: NOW, agent: AGENT }],
+    });
+    const dated = withSent(one, 2, at('2026-12-09', ''), 'Ticket 4341', '');
+    expect(dated).toMatchObject({ origin: 'paddle', sent: at('2026-12-09', ''), sentBefore: [] });
+  });
+
+  it('asks for the evidence and the reason of a corrected sending time', () => {
+    const { one } = caseIn('cancelSentCorrect');
+    const check = checkSentOn(one);
+    const form = {
+      date: '2026-11-20',
+      time: '',
+      zone: 'Europe/London',
+      proof: 'Paddle email, ticket 4333',
+      why: 'Typed the wrong day',
+    };
+
+    expect(check(form)).toEqual({});
+    expect(Object.keys(check({ ...form, proof: '', why: '' })).sort()).toEqual(['proof', 'why']);
+    expect(check({ ...form, date: '2026-12-10' })['date']).toContain('recorded now');
+    expect(check({ ...form, date: '2026-12-10', time: '08:00' })).toEqual({});
+    expect(check({ ...form, date: '2026-12-11' })['date']).toContain('when Soirely had it');
+    expect(checkSentOn(caseIn('cancelPending').one)(form)).toHaveProperty('time');
   });
 
   it('keeps Paddle’s first end time when its webhook comes again', () => {
@@ -205,6 +280,10 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(kept('2026-11-11', '16:00')).toBe(1000);
     expect(kept('2026-11-11', '')).toBe(900);
     expect(kept('2027-02-01', '09:00')).toBe(3000);
+    const paidLate = { ...bought, paidAt: '2026-11-03T15:00:00Z' };
+    const sent = { date: '2026-11-11', time: '16:00', zone: 'Europe/London' };
+    expect(mostKept(3000, paidLate, sent).cents).toBe(800);
+    expect(mostKept(3000, { ...paidLate, renewal: true }, sent).cents).toBe(1000);
   });
 
   it('owes the refund in full until coverage, sending date, proof and plan all allow a share', () => {
@@ -221,6 +300,10 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(allowed({ sent: null })).toBe(0);
     expect(allowed({ proof: null })).toBe(0);
     expect(allowed({}, true)).toBe(0);
+    expect(shareAllowed(one, { ...purchase, renewal: true }, bought, coverage)).toMatchObject({
+      cents: 0,
+      words: expect.stringContaining('is a renewal') as string,
+    });
   });
 
   it('leaves a shortfall open, and accepts a smaller share', () => {
@@ -230,6 +313,54 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
 
     expect(caseIn('cancelCovered').left[0]?.words).toContain('£1.70 is still owed');
     expect(caseIn('cancelCoveredLess').left).toEqual([]);
+  });
+
+  it('names the case’s own refund, the amount asked for, and what is not asked for yet', () => {
+    const { one, payments, purchases, bought } = caseIn('cancelCloseUnrelated');
+    const says = (payment: Payment) =>
+      outstanding(one, [payment], purchases).find((each) => each.key === 'refund')?.words;
+    const plain: Payment = { ...bought, refunded: 0, answers: [] };
+    const its = { forCase: one.id };
+
+    expect(payments).toEqual([bought]);
+    expect(says(bought)).toBe(
+      'The purchase: £29 is owed, and no refund for this case is asked for yet.',
+    );
+    expect(says(answered(plain, 'declined', { cents: 500 }))).toBe(
+      'The purchase: £39 is owed, and no refund for this case is asked for yet.',
+    );
+    expect(says({ ...plain, open: { look: 'requested', cents: 1000, ...its } })).toBe(
+      'The purchase: Paddle has not confirmed the refund of £10 yet. Another £29 is owed and not asked for yet.',
+    );
+    expect(says({ ...plain, open: { look: 'awaiting', cents: 1000, ...its } })).toBe(
+      'The purchase: the refund of £10 waits for another agent’s approval. Another £29 is owed and not asked for yet.',
+    );
+    expect(says({ ...plain, open: { look: 'requested', cents: 500 } })).toBe(
+      'The purchase: £39 is owed, and no refund for this case is asked for yet. The £5 refund under way on this payment is not matched to this case.',
+    );
+    expect(says(answered(plain, 'declined', { cents: 1000, ...its }))).toBe(
+      'The purchase: Paddle declined the refund of £10, and £39 is still owed. £29 of it is not asked for yet. Take it back to Paddle and tell Legal.',
+    );
+    expect(says(answered(plain, 'refunded', { cents: 1000, ...its }))).toBe(
+      'The purchase: Paddle refunded £10. Another £29 is owed and not asked for yet.',
+    );
+    const [item] = matchable(one, [answered(plain, 'declined', { cents: 3900 })], purchases).listed;
+    if (item == null) throw new Error('no refund to match');
+    expect(says(matched(answered(plain, 'declined', { cents: 3900 }), item, one.id))).toBe(
+      'The purchase: Paddle declined the refund of £39, and £39 is still owed. Take it back to Paddle and tell Legal.',
+    );
+  });
+
+  it('stops saying Paddle keeps money it has since returned', () => {
+    const { one, bought } = caseIn('cancelKept');
+    const returned = (cents: number) =>
+      keptWords(one, answered(bought, 'refunded', { cents, forCase: one.id }));
+
+    expect(keptWords(one, bought)).toBe('£14.30 · Paddle transaction report, ticket 4327');
+    expect(returned(1000)).toMatch(
+      /^£4\.30 now: £10 of the £14\.30 recorded has since been returned/u,
+    );
+    expect(returned(1430)).toMatch(/^Nothing now: the £14\.30 recorded has since been returned/u);
   });
 
   it('records what Paddle kept, up to what it has not refunded', () => {
@@ -262,9 +393,65 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
       checkClose(one, purchase, payments, [entry('laterReported'), ...entries])(form)['what'],
     ).toContain('not verified');
     expect(checkClose(one, purchase, payments, [])(form)).toHaveProperty('legal');
-    expect(checkClose(one, { ...purchase, inEea: true }, payments, entries)(form)).toHaveProperty(
+    expect(checkClose(one, { ...purchase, where: 'eea' }, payments, entries)(form)).toHaveProperty(
       'legal',
     );
+  });
+
+  it.each([
+    ['uk', '24 Nov 2027'],
+    ['eea', '25 Nov 2027'],
+  ] as const)('gives the buyer the longest limit with no verified notice: %s', (where, last) => {
+    const { one, purchase, payments, entries } = caseIn('cancelClose');
+    const withdrawn: Evidence = {
+      ...entry('notProven'),
+      corrects: { id: entries[0]?.id ?? '', why: 'Another transaction' },
+    };
+    const form = {
+      what: 'late',
+      lastDay: '2026-11-25',
+      legal: 'Legal review, ticket 4331',
+      reason: 'Sent after the last day',
+      keptAt: 'Support ticket 4311',
+    };
+    const lastDay = (held: readonly Evidence[], sent = one.sent) =>
+      checkClose({ ...one, sent }, { ...purchase, where }, payments, held)(form)['lastDay'];
+
+    expect(lastDay(entries)).toBeUndefined();
+    expect(lastDay([withdrawn, ...entries])).toContain(`until ${last}, so it was in time`);
+    expect(lastDay([])).toContain(`until ${last}, so it was in time`);
+    const muchLater = { date: '2027-11-26', time: '09:00', zone: 'Europe/London' };
+    expect(lastDay([], muchLater)).toContain(`Enter ${last} or later`);
+
+    const closed = caseIn('cancelClosed');
+    const [after] = withReopenings([closed.one], [{ ...purchase, where }], payments, {
+      [one.invoiceId]: [withdrawn, ...entries],
+    });
+    expect(after?.closures[0]?.reopened).toMatchObject({
+      why: `The buyer sent it on 10 Dec 2026, and the last day was ${last}`,
+      keptAt: withdrawn.source,
+    });
+  });
+
+  it('keeps a case open where no limit is agreed without a notice', () => {
+    const { one, purchase, payments, entries } = caseIn('cancelClosed');
+    const elsewhere = { ...purchase, where: 'elsewhere' as const };
+    const withdrawn: Evidence = {
+      ...entry('notProven'),
+      corrects: { id: entries[0]?.id ?? '', why: 'Another transaction' },
+    };
+    const form = { what: 'late', lastDay: '2026-11-25', legal: 'a', reason: 'b', keptAt: 'c' };
+    const close = (held: readonly Evidence[]) => checkClose(one, elsewhere, payments, held)(form);
+
+    expect(close(entries)).toEqual({});
+    expect(close([])['what']).toContain('no last day is agreed');
+    const [after] = withReopenings([one], [elsewhere], payments, {
+      [one.invoiceId]: [withdrawn, ...entries],
+    });
+    expect(after?.closures[0]?.reopened).toMatchObject({
+      why: 'Nothing proves the notice arrived now, so the last day is not known',
+      keptAt: withdrawn.source,
+    });
   });
 
   it('refuses to close as a mistake what Paddle has done for the case', () => {
@@ -318,17 +505,43 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
         },
       },
     ]);
-    const earlier = withMessage(late.one, {
-      origin: 'paddle',
-      sent: { date: '2026-11-25', time: '18:00', zone: 'Europe/London' },
-      keptAt: 'Paddle email, ticket 4330',
-    });
+    const earlier = withMessage(
+      late.one,
+      message({
+        origin: 'paddle',
+        sent: { date: '2026-11-25', time: '18:00', zone: 'Europe/London' },
+        keptAt: 'Paddle email, ticket 4330',
+      }),
+    );
     expect(after(earlier, late.entries)?.closures[0]?.reopened).toMatchObject({
       why: 'The buyer sent it on 25 Nov 2026, and the last day was 25 Nov 2026',
       keptAt: 'Paddle email, ticket 4330',
       at: NOW,
       by: AGENT,
     });
+  });
+
+  it('opens a request refused as late again when its sending date is corrected', () => {
+    const { one, purchases, payments, evidence } = caseIn('cancelSentCorrect');
+    const dated = (date: string) => {
+      const sent = { date, time: '', zone: 'Europe/London' };
+      const next = withSent(one, 0, sent, 'Paddle email, ticket 4333', 'Typed the wrong day');
+
+      return withReopenings([next], purchases, payments, evidence)[0];
+    };
+
+    expect(dated('2026-11-26')?.closures).toEqual(one.closures);
+    expect(dated('2026-11-20')?.closures).toEqual([
+      {
+        ...one.closures[0],
+        reopened: {
+          why: 'The buyer sent it on 20 Nov 2026, and the last day was 25 Nov 2026',
+          keptAt: 'Paddle email, ticket 4333',
+          at: NOW,
+          by: AGENT,
+        },
+      },
+    ]);
   });
 
   it('opens a mistake closure again on Paddle’s end, decline or refund for the case only', () => {
@@ -380,7 +593,11 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     const paddle = { ...filled, origin: 'paddle' };
     expect(checkNew({ ...paddle, time: '' })).toEqual({});
     expect(
-      checkSentForm({ date: '2026-12-09', zone: 'Europe/London', proof: 'Ticket 4322' }),
+      checkSentOn(caseIn('cancelPaddle').one)({
+        date: '2026-12-09',
+        zone: 'Europe/London',
+        proof: 'Ticket 4322',
+      }),
     ).toEqual({});
     expect(checkNew({ ...filled, gotTime: '08:39' })['gotDate']).toContain('after the buyer');
     expect(checkNew({ ...filled, date: '2026-12-12' })['date']).toContain('has passed');

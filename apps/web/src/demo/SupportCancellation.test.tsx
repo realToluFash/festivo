@@ -121,6 +121,28 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     ).toBeDefined();
   });
 
+  it('corrects the sending date of a late refusal, which opens it again and keeps the first date', async () => {
+    await open('cancelSentCorrect');
+
+    expect(cancellations().getByText('Closed without a refund')).toBeDefined();
+    const dialog = await screen.findByRole('dialog', { name: 'Correct when it was sent' });
+    expect(within(dialog).getByText(/^10 Dec 2026, time not known, London time/u)).toBeDefined();
+    type(dialog, 'Date sent', '2026-11-20');
+    type(dialog, 'Time zone', 'Europe/London');
+    type(dialog, 'Where the evidence is kept', 'Paddle email, ticket 4333');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Enter why it changes.')).toBeDefined();
+    type(dialog, 'Why it changes', '10 Dec was the day Paddle told Soirely');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    const held = cancellations();
+    expect(held.getByText('Open')).toBeDefined();
+    expect(held.getByText('4 Dec 2026')).toBeDefined();
+    expect(held.getByText(/^Open again: The buyer sent it on 20 Nov 2026/u)).toBeDefined();
+    expect(held.getByText(/was 10 Dec 2026, time not known, London time/u)).toBeDefined();
+    expect(held.getByRole('status').textContent).toContain('The case is open again.');
+  });
+
   it.each([
     ['Refunded it', /^Open again: Paddle refunded £39 for this case/u],
     ['Declined it', /^Open again: Paddle declined a refund of £39 for this case/u],
@@ -144,6 +166,11 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
   it.each([
     ['cancelReopened', /^Open again: Legal corrected its review/u],
     ['cancelReopenedInTime', /^Open again: The buyer sent it on 10 Dec 2026/u],
+    [
+      'cancelReopenedNotice',
+      /^Open again: .+ last day was 24 Nov 2027 · Paddle email, ticket 4332/u,
+    ],
+    ['cancelReopenedSent', /^Open again: The buyer sent it on 20 Nov 2026/u],
     ['cancelReopenedEnded', /^Open again: Paddle ended the plan/u],
     ['cancelReopenedDeclined', /^Open again: Paddle declined a refund/u],
     ['cancelReopenedRefunded', /^Open again: Paddle refunded/u],
@@ -215,7 +242,7 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
 
     expect(
       cancellations().getByText(
-        'The purchase: Paddle declined the refund, and £39 is still owed. Take it back to Paddle and tell Legal.',
+        'The purchase: Paddle declined the refund of £39, and £39 is still owed. Take it back to Paddle and tell Legal.',
       ),
     ).toBeDefined();
     expect(cancellations().getByText(/^Told Legal · Ana Lima/u)).toBeDefined();

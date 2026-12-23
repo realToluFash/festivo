@@ -40,9 +40,12 @@ export const SUPPORT_CANCELLATION_STATES = [
   'cancelReopenInvalid',
   'cancelReopened',
   'cancelReopenedInTime',
+  'cancelReopenedNotice',
+  'cancelReopenedSent',
   'cancelReopenedEnded',
   'cancelReopenedDeclined',
   'cancelReopenedRefunded',
+  'cancelSentCorrect',
   'cancelNew',
   'cancelNewPaddle',
   'cancelInvalid',
@@ -95,10 +98,22 @@ export interface Acknowledged {
   states: string;
 }
 
+export interface SentBefore {
+  sent: Sent;
+  proof: string | null;
+  why: string;
+  at: string;
+  agent: string;
+}
+
 export interface Message {
   origin: Origin;
   sent: Sent | null;
+  sentProof: string | null;
+  sentBefore: readonly SentBefore[];
   keptAt: string;
+  received: string;
+  handoff: Handoff;
 }
 
 export interface FollowUp {
@@ -132,15 +147,9 @@ export interface Closure {
   reopened: Reopening | null;
 }
 
-export interface Cancellation {
+export interface Cancellation extends Message {
   id: string;
   invoiceId: string;
-  origin: Origin;
-  sent: Sent | null;
-  sentProof: string | null;
-  keptAt: string;
-  received: string;
-  handoff: Handoff;
   acknowledged: Acknowledged | null;
   ended: string | null;
   kept: { cents: number; evidence: string } | null;
@@ -160,7 +169,8 @@ export interface Purchase {
   to: string;
   startsAt: string;
   paidAt: string;
-  inEea: boolean;
+  where: 'uk' | 'eea' | 'elsewhere';
+  renewal: boolean;
   planChanged: boolean;
 }
 
@@ -235,7 +245,8 @@ export function mostKept(
   purchase: Purchase,
   sent: Sent,
 ): { cents: number; full: number; of: number } {
-  const start = Math.max(Date.parse(purchase.startsAt), Date.parse(purchase.paidAt));
+  const startsAt = Date.parse(purchase.startsAt);
+  const start = purchase.renewal ? startsAt : Math.max(startsAt, Date.parse(purchase.paidAt));
   const of = Math.round(
     (Date.parse(`${purchase.to}T00:00:00Z`) - Date.parse(`${purchase.from}T00:00:00Z`)) / DAY_MS,
   );
@@ -267,6 +278,10 @@ export function shareAllowed(
     return nothing(
       'The refund is in full: the plan or billing period changed. Ask Legal about any exception.',
     );
+  if (purchase.renewal)
+    return nothing(
+      'The refund is in full: this payment is a renewal. Ask Legal whether Paddle may keep a share.',
+    );
   if (one.proof == null) return nothing('The refund is in full until the proof is on the case.');
   const { cents, full, of } = mostKept(payment.taken, purchase, one.sent);
 
@@ -274,6 +289,25 @@ export function shareAllowed(
     cents,
     words: `${cash(cents, payment.currency)} at most: ${String(full)} full ${full === 1 ? 'day' : 'days'} of ${String(of)}, each 24 hours from the start of the period to the message.`,
   };
+}
+
+/** What Paddle still holds of the amount recorded as kept: money it has returned since is no longer kept. */
+export function keptNow(one: Cancellation, payment: Payment): number {
+  return Math.min(one.kept?.cents ?? 0, Math.max(0, payment.taken - payment.refunded));
+}
+
+export function keptWords(one: Cancellation, payment: Payment): string {
+  if (one.kept == null) return CANCELLATION_WORDS.keptNone;
+  const money = (cents: number) => cash(cents, payment.currency);
+  const now = keptNow(one, payment);
+  const amount =
+    now === one.kept.cents
+      ? money(now)
+      : now === 0
+        ? `Nothing now: the ${money(one.kept.cents)} recorded has since been returned`
+        : `${money(now)} now: ${money(one.kept.cents - now)} of the ${money(one.kept.cents)} recorded has since been returned`;
+
+  return `${amount} · ${one.kept.evidence}`;
 }
 
 export function dueBack(
@@ -284,7 +318,7 @@ export function dueBack(
 ): number {
   const allowed = shareAllowed(one, purchase, payment, coverage).cents;
 
-  return payment.taken - Math.min(one.kept?.cents ?? 0, allowed);
+  return payment.taken - Math.min(keptNow(one, payment), allowed);
 }
 
 /** Charges taken after the first message, even the same day. With no sending date, every charge since the purchase. */
@@ -310,23 +344,57 @@ export interface Left {
   words: string;
 }
 
-function refundLeft(payment: Payment, owed: number, subject: string): string | null {
+/** The payment with only the case's own refunds on it, so another refund's outcome is never read as the case's. */
+export function refundsFor(one: Cancellation, payment: Payment): Payment {
+  const answers = (payment.answers ?? [])
+    .filter((answer) => answer.forCase === one.id)
+    .sort((a, b) => a.at.localeCompare(b.at));
+  const last = answers.at(-1);
+  const { open } = payment;
+  const its = open != null && open.look !== 'declined' && open.forCase === one.id;
+
+  return {
+    ...payment,
+    refunded: answers.reduce((sum, { look, cents }) => sum + (look === 'refunded' ? cents : 0), 0),
+    open: its ? open : last?.look === 'declined' ? { look: 'declined', cents: last.cents } : null,
+    answers,
+  };
+}
+
+function refundLeft(
+  one: Cancellation,
+  payment: Payment,
+  owed: number,
+  subject: string,
+  kept = false,
+): string | null {
   const still = owed - payment.refunded;
   if (still <= 0) return null;
-  const amount = cash(still, payment.currency);
-  switch (lookOf(payment)) {
+  const money = (cents: number) => cash(cents, payment.currency);
+  const its = refundsFor(one, payment);
+  const asked = money(its.open?.cents ?? 0);
+  const rest = still - (its.open?.cents ?? 0);
+  const more = rest > 0 ? ` Another ${money(rest)} is owed and not asked for yet.` : '';
+  const ofIt = rest > 0 ? ` ${money(rest)} of it is not asked for yet.` : '';
+  const other =
+    payment.open != null && underWay(payment) && payment.open.forCase !== one.id
+      ? ` The ${money(payment.open.cents)} refund under way on this payment is not matched to this case.`
+      : '';
+  switch (lookOf(its)) {
     case 'requested':
-      return `${subject}: Paddle has not confirmed the refund of ${amount} yet.`;
+      return `${subject}: Paddle has not confirmed the refund of ${asked} yet.${more}`;
     case 'awaiting':
-      return `${subject}: the refund of ${amount} waits for another agent’s approval.`;
+      return `${subject}: the refund of ${asked} waits for another agent’s approval.${more}`;
     case 'declined':
-      return `${subject}: Paddle declined the refund, and ${amount} is still owed. Take it back to Paddle and tell Legal.`;
+      return `${subject}: Paddle declined the refund of ${asked}, and ${money(still)} is still owed.${ofIt} Take it back to Paddle and tell Legal.${other}`;
     case 'unmade':
-      return `${subject}: Paddle holds no refund, and ${amount} is still owed.`;
+      return `${subject}: Paddle holds no refund of ${asked}, and ${money(still)} is still owed. Ask for it again.${other}`;
     case 'partly':
-      return `${subject}: Paddle refunded ${cash(payment.refunded, payment.currency)}, and ${amount} is still owed. Take it back to Paddle and tell Legal.`;
+      return kept
+        ? `${subject}: Paddle refunded ${money(its.refunded)}, and ${money(still)} is still owed. Take it back to Paddle and tell Legal.${other}`
+        : `${subject}: Paddle refunded ${money(its.refunded)}. Another ${money(still)} is owed and not asked for yet.${other}`;
     default:
-      return `${subject}: ${amount} is owed, and no refund is asked for yet.`;
+      return `${subject}: ${money(still)} is owed, and no refund for this case is asked for yet.${other}`;
   }
 }
 
@@ -355,9 +423,19 @@ export function outstanding(
   const bought = payments.find((payment) => payment.invoice.id === one.invoiceId);
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
   if (bought != null && purchase != null)
-    add('refund', refundLeft(bought, dueBack(one, purchase, bought, coverage), 'The purchase'));
+    add(
+      'refund',
+      refundLeft(
+        one,
+        bought,
+        dueBack(one, purchase, bought, coverage),
+        'The purchase',
+        keptNow(one, bought) > 0,
+      ),
+    );
   for (const charge of laterCharges(one, payments, purchases)) {
     const words = refundLeft(
+      one,
       charge,
       charge.taken,
       `The later charge of ${day(charge.invoice.issued)}`,
@@ -373,20 +451,69 @@ export function outstanding(
   return left;
 }
 
-function sameMessage(one: Message, other: Message): boolean {
-  return one.origin === other.origin && one.keptAt === other.keptAt;
+export function messagesOn(one: Cancellation): readonly Message[] {
+  const { origin, sent, sentProof, sentBefore, keptAt, received, handoff } = one;
+
+  return [{ origin, sent, sentProof, sentBefore, keptAt, received, handoff }, ...one.repeats];
 }
 
-/** One case for each purchase. A repeat joins it, and the earliest known sending time stays; a repeat never stands in for a first message whose time is not known. */
-export function withMessage(one: Cancellation, message: Message): Cancellation {
-  const first: Message = { origin: one.origin, sent: one.sent, keptAt: one.keptAt };
-  if ([first, ...one.repeats].some((held) => sameMessage(held, message))) return one;
-  const earlier =
-    first.sent != null && message.sent != null && instantOf(message.sent) < instantOf(first.sent);
+/** The earliest known message leads, with its own facts. One not dated yet keeps its place: a repeat never stands in for it. */
+function ledByFirst(one: Cancellation, messages: readonly Message[]): Cancellation {
+  const [first] = messages;
+  if (first == null) return one;
+  const lead = messages.reduce(
+    (held, each) =>
+      held.sent != null && each.sent != null && instantOf(each.sent) < instantOf(held.sent)
+        ? each
+        : held,
+    first,
+  );
 
-  return earlier
-    ? { ...one, ...message, repeats: [...one.repeats, first] }
-    : { ...one, repeats: [...one.repeats, message] };
+  return { ...one, ...lead, repeats: messages.filter((each) => each !== lead) };
+}
+
+export function heldAs(one: Cancellation, message: Message): Message | null {
+  return (
+    messagesOn(one).find(
+      (held) => held.origin === message.origin && held.keptAt === message.keptAt,
+    ) ?? null
+  );
+}
+
+export function withMessage(one: Cancellation, message: Message): Cancellation {
+  return heldAs(one, message) == null ? ledByFirst(one, [...messagesOn(one), message]) : one;
+}
+
+export function sameSent(a: Sent | null, b: Sent | null): boolean {
+  return a?.date === b?.date && a?.time === b?.time && a?.zone === b?.zone;
+}
+
+export function withSent(
+  one: Cancellation,
+  index: number,
+  sent: Sent,
+  proof: string,
+  why: string,
+): Cancellation {
+  return ledByFirst(
+    one,
+    messagesOn(one).map((each, at) =>
+      at === index
+        ? {
+            ...each,
+            sent,
+            sentProof: proof,
+            sentBefore:
+              each.sent == null
+                ? each.sentBefore
+                : [
+                    { sent: each.sent, proof: each.sentProof, why, at: NOW, agent: AGENT },
+                    ...each.sentBefore,
+                  ],
+          }
+        : each,
+    ),
+  );
 }
 
 export function endedAt(one: Cancellation, at: string): Cancellation {
@@ -453,6 +580,13 @@ function hasStanding(entries: readonly Evidence[], ...kinds: NoticeKind[]): bool
   return standing(entries).some((one) => kinds.includes(one.kind));
 }
 
+function noNotice(entries: readonly Evidence[]): boolean {
+  return (
+    latestDay(entries, 'late') == null &&
+    (hasStanding(entries, 'missing', 'lateUnknown', 'notProven') || !hasStanding(entries, 'onTime'))
+  );
+}
+
 export function readsAs(entries: readonly Evidence[]): string {
   const late = latestDay(entries, 'late');
   const given = latestDay(entries, 'laterGiven');
@@ -460,8 +594,7 @@ export function readsAs(entries: readonly Evidence[]): string {
     ? 'A later last day is reported and not verified, so the buyer’s route stays up'
     : late != null
       ? `Notice received late, on ${day(late)}`
-      : hasStanding(entries, 'missing', 'lateUnknown', 'notProven') ||
-          !hasStanding(entries, 'onTime')
+      : noNotice(entries)
         ? 'No verified notice, so the longest limit applies'
         : 'Notice received on time';
 
@@ -471,16 +604,39 @@ export function readsAs(entries: readonly Evidence[]): string {
 /** sc-201662: Legal reviews every EU or EEA refusal, and any other where the notice was not on time. */
 export function needsLegal(purchase: Purchase, entries: readonly Evidence[]): boolean {
   return (
-    purchase.inEea ||
+    purchase.where === 'eea' ||
     !hasStanding(entries, 'onTime') ||
     hasStanding(entries, 'late', 'lateUnknown', 'missing', 'notProven')
   );
+}
+
+function yearAfter(date: string): string {
+  const [year = '', month = '', dayOf = ''] = date.split('-');
+
+  return `${String(Number(year) + 1)}-${month}-${month === '02' && dayOf === '29' ? '28' : dayOf}`;
+}
+
+/** Legal on sc-134204: with no verified notice, 12 months after the 14th day in the EU and EEA, and 12 months beginning with it in the UK. None is agreed elsewhere. */
+function longestLastDay(purchase: Purchase): string | null {
+  switch (purchase.where) {
+    case 'eea':
+      return yearAfter(addDays(purchase.from, REFUND_DAYS));
+    case 'uk':
+      return yearAfter(addDays(purchase.from, REFUND_DAYS - 1));
+    case 'elsewhere':
+      return null;
+  }
+}
+
+export function lastDayUnknown(purchase: Purchase, entries: readonly Evidence[]): boolean {
+  return noNotice(entries) && longestLastDay(purchase) == null;
 }
 
 export function leastLastDay(purchase: Purchase, entries: readonly Evidence[]): string {
   const late = latestDay(entries, 'late');
   const days = [
     addDays(purchase.from, REFUND_DAYS),
+    noNotice(entries) ? longestLastDay(purchase) : null,
     late == null ? null : addDays(late, REFUND_DAYS),
     latestDay(entries, 'laterGiven'),
   ];
@@ -554,16 +710,30 @@ function shownInTime(
   if (sent == null || closure.lastDay == null) return null;
   const least = leastLastDay(purchase, entries);
   const last = [closure.lastDay, least].sort().at(-1) ?? '';
-  if (sent > last) return null;
-  const why = `The buyer sent it on ${day(sent)}, and the last day was ${day(last)}`;
+  const unknown = lastDayUnknown(purchase, entries);
+  if (sent > last && !unknown) return null;
+  const why =
+    sent > last
+      ? 'Nothing proves the notice arrived now, so the last day is not known'
+      : `The buyer sent it on ${day(sent)}, and the last day was ${day(last)}`;
+  const [corrected] = one.sentBefore;
+  if (sent <= closure.lastDay)
+    return {
+      why,
+      keptAt: one.sentProof ?? one.keptAt,
+      at: corrected?.at ?? NOW,
+      by: corrected?.agent ?? AGENT,
+    };
+  const unproven = noNotice(entries) && (unknown || least === longestLastDay(purchase));
   const entry = standing(entries).find(
     ({ kind, on }) =>
-      on != null &&
-      ((kind === 'laterGiven' && on === least) ||
-        (kind === 'late' && addDays(on, REFUND_DAYS) === least)),
+      (unproven && (kind === 'missing' || kind === 'lateUnknown' || kind === 'notProven')) ||
+      (on != null &&
+        ((kind === 'laterGiven' && on === least) ||
+          (kind === 'late' && addDays(on, REFUND_DAYS) === least))),
   );
 
-  return sent <= closure.lastDay || entry == null
+  return entry == null
     ? { why, keptAt: one.keptAt, at: NOW, by: AGENT }
     : { why, keptAt: entry.source, at: entry.at, by: entry.agent };
 }
@@ -766,10 +936,26 @@ export const checkNew: Check = (form) => {
   return errors;
 };
 
-export const checkSentForm: Check = (form) => ({
-  ...checkSent(form, false),
-  ...missing(form, { proof: 'Enter where the evidence is kept.' }),
-});
+export function checkSentOn(one: Cancellation): Check {
+  return (form) => {
+    const message = messagesOn(one)[Number(form['message'] ?? 0)] ?? one;
+    const errors: Record<string, string> = {
+      ...checkSent(form, message.origin !== 'paddle'),
+      ...missing(form, {
+        proof: 'Enter where the evidence is kept.',
+        ...(message.sent == null ? {} : { why: 'Enter why it changes.' }),
+      }),
+    };
+    const sent = sentFrom(form);
+    if (sent == null || ['date', 'time', 'zone'].some((key) => errors[key] != null)) return errors;
+    if (instantOf(sent) > Date.parse(message.received))
+      errors['date'] =
+        `Enter a date and time before ${atLine(message.received)}, when Soirely had it.`;
+    else if (sameSent(sent, message.sent)) errors['date'] = 'This is what is recorded now.';
+
+    return errors;
+  };
+}
 
 export const checkHandoff: Check = (form) => {
   const errors = missing(form, {
@@ -841,6 +1027,7 @@ export const checkReopen: Check = (form) =>
 function closingBlock(
   what: string,
   one: Cancellation,
+  purchase: Purchase,
   payments: readonly Payment[],
   entries: readonly Evidence[],
 ): string | null {
@@ -853,8 +1040,11 @@ function closingBlock(
   if (one.sent == null)
     return 'The sending date is not known, so it cannot be shown to be late. Record when it was sent first.';
 
-  return hasStanding(entries, 'laterReported')
-    ? 'A later last day is reported and not verified. Correct that entry in Notice evidence first.'
+  if (hasStanding(entries, 'laterReported'))
+    return 'A later last day is reported and not verified. Correct that entry in Notice evidence first.';
+
+  return lastDayUnknown(purchase, entries)
+    ? 'Nothing proves the notice arrived, and no last day is agreed for a purchase outside the UK, the EU and the EEA. The case stays open until Notice evidence shows when it arrived.'
     : null;
 }
 
@@ -876,13 +1066,16 @@ export function checkClose(
       reason: 'Enter the reason.',
       keptAt: 'Enter where the decision is kept.',
     });
-    const block = what === '' ? null : closingBlock(what, one, payments, entries);
+    const block = what === '' ? null : closingBlock(what, one, purchase, payments, entries);
     if (block != null) errors['what'] = block;
     if (!late || errors['lastDay'] != null) return errors;
     const lastDay = form['lastDay'] ?? '';
     const least = leastLastDay(purchase, entries);
     const sent = effectiveOn(one);
-    if (lastDay < least)
+    if (sent != null && sent <= least)
+      errors['lastDay'] =
+        `The buyer sent it on ${day(sent)}, and the record gives the buyer until ${day(least)}, so it was in time. It cannot be refused as late.`;
+    else if (lastDay < least)
       errors['lastDay'] = `Enter ${day(least)} or later: the record gives the buyer until then.`;
     else if (sent != null && sent <= lastDay)
       errors['lastDay'] =
@@ -1024,6 +1217,8 @@ export const CANCELLATION_WORDS = {
   added: (sent: string) =>
     `Added to the cancellation already recorded for this purchase. The first sending time is ${sent}.`,
   already: 'This message is already on the case, so nothing changed.',
+  alreadyOther: (act: string) =>
+    `This message is already on the case with another sending time, so nothing changed. To change that time, use ${act} on the case.`,
   firstSent: 'First sent',
   effective: 'Effective date',
   effectiveUnknown: 'Not known until the sending date is',
@@ -1058,6 +1253,13 @@ export const CANCELLATION_WORDS = {
   adjustment: 'Paddle adjustment',
   sentAct: 'Record when it was sent…',
   sentTitle: 'Record when it was sent',
+  sentCorrectAct: 'Correct when it was sent…',
+  sentCorrectTitle: 'Correct when it was sent',
+  sentMessage: 'Message',
+  sentNow: 'Recorded now',
+  sentNowLine: 'It stays in the history. The earliest message on the case sets the effective date.',
+  sentWhy: 'Why it changes',
+  sentHistory: 'Sending times corrected',
   proof: 'Where the evidence is kept',
   proofHelp: 'Paddle’s answer or the buyer’s message, by reference. Never Paddle’s own end time.',
   handoffAct: 'Record the handoff…',
@@ -1183,6 +1385,21 @@ export function correctsWords(one: Evidence, entries: readonly Evidence[]): stri
   return `Corrects “${evidenceName(wrong)}”, entered ${atLine(wrong.at)}: ${one.corrects.why}`;
 }
 
+export function messageWords(one: Message): string {
+  const passed =
+    one.handoff.kind === 'passed'
+      ? ` · ${CANCELLATION_WORDS.handoff} ${atLine(one.handoff.at)}`
+      : '';
+
+  return `Sent to ${ORIGIN_NAMES[one.origin]} · ${sentWords(one.sent)} · ${CANCELLATION_WORDS.got[one.origin]} ${atLine(one.received)}${passed} · ${one.keptAt}`;
+}
+
+export function sentBeforeWords(one: Message, before: SentBefore): string {
+  const proof = before.proof == null ? '' : ` · ${CANCELLATION_WORDS.sentShown}: ${before.proof}`;
+
+  return `${one.keptAt}: was ${sentWords(before.sent)}${proof} · ${before.why} · ${before.agent}, ${atLine(before.at)}`;
+}
+
 export function reopeningWords(one: Reopening): string {
   return `Open again: ${one.why} · ${one.keptAt} · ${one.by}, ${atLine(one.at)}`;
 }
@@ -1224,7 +1441,8 @@ const SOLO_PURCHASE: Purchase = {
   to: '2026-12-28',
   startsAt: '2026-11-28T10:13:00Z',
   paidAt: '2026-11-28T10:14:00Z',
-  inEea: false,
+  where: 'uk',
+  renewal: false,
   planChanged: false,
 };
 
@@ -1242,6 +1460,7 @@ const BASE: Cancellation = {
   origin: 'soirely',
   sent: { date: '2026-12-10', time: '08:40', zone: 'Europe/London' },
   sentProof: null,
+  sentBefore: [],
   keptAt: 'Support ticket 4311',
   received: '2026-12-10T08:41:00Z',
   handoff: { kind: 'passed', at: '2026-12-10T09:05:00Z' },
@@ -1273,6 +1492,27 @@ const FROM_PADDLE: Cancellation = {
     states: '2026-12-09',
   },
   ended: '2026-12-09T14:52:00Z',
+};
+
+const LATE_CLOSURE: Closure = {
+  what: 'late',
+  lastDay: '2026-11-25',
+  legal: null,
+  reason: 'Sent 15 days after the last day',
+  keptAt: 'Support ticket 4311',
+  at: '2026-12-11T09:40:00Z',
+  agent: AGENT,
+  reopened: null,
+};
+
+const MISDATED: Cancellation = {
+  ...FROM_PADDLE,
+  sent: { date: '2026-12-10', time: '', zone: 'Europe/London' },
+  sentProof: 'Paddle email, ticket 4309',
+  received: '2026-12-10T15:10:00Z',
+  acknowledged: null,
+  ended: null,
+  closures: [LATE_CLOSURE],
 };
 
 export interface Sample {
@@ -1354,6 +1594,9 @@ const LATE_REQUESTS: readonly SupportCancellationState[] = [
   'cancelReopenInvalid',
   'cancelReopened',
   'cancelReopenedInTime',
+  'cancelReopenedNotice',
+  'cancelReopenedSent',
+  'cancelSentCorrect',
 ];
 
 export function cancellationSampleFor(state: SupportCancellationState): Sample {
@@ -1375,6 +1618,7 @@ export function cancellationSampleFor(state: SupportCancellationState): Sample {
       to: '2027-01-10',
       startsAt: '2026-12-10T10:13:00Z',
       paidAt: '2026-12-10T10:14:00Z',
+      renewal: true,
     },
     {
       ...SOLO_PURCHASE,
@@ -1473,11 +1717,24 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
     case 'cancelCloseInvalid':
     case 'cancelCloseUnrelated':
       return [{ ...BASE, acknowledged: null, ended: null }];
+    case 'cancelSentCorrect':
+      return [MISDATED];
+    case 'cancelReopenedSent':
+      return [
+        withSent(
+          MISDATED,
+          0,
+          { date: '2026-11-20', time: '16:25', zone: 'Europe/London' },
+          'Paddle email, ticket 4333',
+          '10 Dec was the day Paddle told Soirely',
+        ),
+      ];
     case 'cancelClosed':
     case 'cancelReopen':
     case 'cancelReopenInvalid':
     case 'cancelReopened':
     case 'cancelReopenedInTime':
+    case 'cancelReopenedNotice':
       return [
         {
           ...BASE,
@@ -1485,13 +1742,7 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
           ended: null,
           closures: [
             {
-              what: 'late',
-              lastDay: '2026-11-25',
-              legal: null,
-              reason: 'Sent 15 days after the last day',
-              keptAt: 'Support ticket 4311',
-              at: '2026-12-11T09:40:00Z',
-              agent: AGENT,
+              ...LATE_CLOSURE,
               reopened:
                 state === 'cancelReopened'
                   ? {
@@ -1575,9 +1826,21 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
             {
               origin: 'soirely',
               sent: { date: '2026-12-11', time: '07:55', zone: 'Europe/London' },
+              sentProof: null,
+              sentBefore: [],
               keptAt: 'Support ticket 4316',
+              received: '2026-12-11T07:56:00Z',
+              handoff: { kind: 'waiting' },
             },
-            { origin: 'paddle', sent: null, keptAt: 'Paddle email, ticket 4318' },
+            {
+              origin: 'paddle',
+              sent: null,
+              sentProof: null,
+              sentBefore: [],
+              keptAt: 'Paddle email, ticket 4318',
+              received: '2026-12-11T08:30:00Z',
+              handoff: { kind: 'direct' },
+            },
           ],
         },
       ];
@@ -1681,6 +1944,23 @@ function evidenceFor(state: SupportCancellationState): Sample['evidence'] {
         inWindow,
       ],
     };
+  if (state === 'cancelReopenedNotice')
+    return {
+      [PURCHASE]: [
+        {
+          ...LATE_ENTRY,
+          id: 'e2',
+          kind: 'notProven',
+          on: null,
+          source: 'Paddle email, ticket 4332',
+          dated: '2026-12-11',
+          at: '2026-12-11T10:05:00Z',
+          agent: AGENT,
+          corrects: { id: 'e1', why: 'Paddle’s email was about another transaction' },
+        },
+        inWindow,
+      ],
+    };
   if (LATE_REQUESTS.includes(state) && state !== 'cancelCloseInvalid')
     return { [PURCHASE]: [inWindow] };
   if (state === 'cancelSettled' || state === 'cancelNoticeCorrect') return { [PURCHASE]: [onTime] };
@@ -1769,6 +2049,19 @@ export function reopenFormAt(state: SupportCancellationState | null): Form | nul
   return null;
 }
 
+export function openingAt(
+  state: SupportCancellationState | null,
+): { what: Asking; form: Form } | null {
+  if (state === 'cancelSentCorrect') return { what: 'sent', form: {} };
+  const fresh = newFormAt(state);
+  if (fresh != null) return { what: 'new', form: fresh };
+  const close = closeFormAt(state);
+  if (close != null) return { what: 'close', form: close };
+  const again = reopenFormAt(state);
+
+  return again == null ? null : { what: 'reopen', form: again };
+}
+
 export function startsAtNotice(state: SupportCancellationState | null): boolean {
   return state?.startsWith('cancelNotice') === true;
 }
@@ -1815,9 +2108,13 @@ const NAMES: Record<SupportCancellationState, string> = {
   cancelReopenInvalid: 'Reopen refused: where the evidence is kept is missing, and it stays closed',
   cancelReopened: 'Reopened by Support on new evidence, with the closure in the history',
   cancelReopenedInTime: 'Opened again by itself: a later last day shows the request was in time',
+  cancelReopenedNotice:
+    'Opened again by itself: nothing proves the notice arrived now, so the longest limit applies',
+  cancelReopenedSent: 'Opened again by itself: the corrected sending date was in time',
   cancelReopenedEnded: 'Closed as a mistake, opened again by itself: Paddle ended the plan',
   cancelReopenedDeclined: 'Closed as a mistake, opened again by itself: Paddle declined a refund',
   cancelReopenedRefunded: 'Closed as a mistake, opened again by itself: Paddle refunded part of it',
+  cancelSentCorrect: 'Correct when it was sent, blank, on a request refused as late',
   cancelNew: 'Record a cancellation, blank',
   cancelNewPaddle: 'Record one sent to Paddle, with the sending date not known yet',
   cancelInvalid: 'Record refused before sending: three answers missing',

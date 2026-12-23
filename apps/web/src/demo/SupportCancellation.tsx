@@ -23,6 +23,7 @@ import {
   type Errors,
   type Evidence,
   type Form,
+  type Message,
   NOTICES,
   NOT_IN_LIST,
   NOT_LISTED,
@@ -47,8 +48,7 @@ import {
   checkNotice,
   checkProof,
   checkReopen,
-  checkSentForm,
-  closeFormAt,
+  checkSentOn,
   closedAs,
   closureDetails,
   closureWords,
@@ -60,24 +60,31 @@ import {
   evidenceName,
   evidenceWords,
   handoffWords,
+  heldAs,
   isCovered,
   isSuperseded,
+  keptNow,
+  keptWords,
   laterCharges,
   matchable,
   matched,
+  messageWords,
+  messagesOn,
   nameIn,
   needsDay,
   needsLegal,
-  newFormAt,
   noticeFormAt,
+  openingAt,
   outstanding,
   planWords,
   purchaseWords,
   readsAs,
   refundDueOn,
+  refundsFor,
   reopen,
-  reopenFormAt,
   reopeningWords,
+  sameSent,
+  sentBeforeWords,
   sentFrom,
   sentWords,
   shareAllowed,
@@ -85,6 +92,8 @@ import {
   unmatchedOn,
   utc,
   withMessage,
+  withReopenings,
+  withSent,
 } from './supportCancellation.ts';
 import { AGENT, NOW, atLine } from './supportCredits.ts';
 import { type Payment, answered, canRefund, cash, leftOf, statusWords } from './supportRefund.ts';
@@ -127,18 +136,14 @@ export function CancellationsCard({
   const card = useRef<HTMLElement>(null);
   const notice = useRef<HTMLDivElement>(null);
   const [told, setTold] = useState<Told | null>(null);
-  const closing = closeFormAt(start);
-  const reopening = reopenFormAt(start);
-  const opening = newFormAt(start) ?? closing ?? reopening;
+  const opening = openingAt(start);
   const [asking, setAsking] = useState<{ what: Asking; id: string | null } | null>(() =>
     opening == null
       ? null
-      : closing == null && reopening == null
-        ? { what: 'new', id: null }
-        : { what: closing == null ? 'reopen' : 'close', id: cases[0]?.id ?? null },
+      : { what: opening.what, id: opening.what === 'new' ? null : (cases[0]?.id ?? null) },
   );
   const [unanswered, setUnanswered] = useState(start === 'cancelSaveFailed');
-  const [sample, setSample] = useState<Form | null>(opening);
+  const [sample, setSample] = useState<Form | null>(opening?.form ?? null);
   const onCase = cases.find((one) => one.id === asking?.id) ?? null;
 
   useEffect(() => {
@@ -169,12 +174,27 @@ export function CancellationsCard({
   const record = (form: Form) => {
     const origin: Origin = form['origin'] === 'paddle' ? 'paddle' : 'soirely';
     const invoiceId = form['purchase'] ?? '';
-    const message = { origin, sent: sentFrom(form), keptAt: (form['keptAt'] ?? '').trim() };
+    const message: Message = {
+      origin,
+      sent: sentFrom(form),
+      sentProof: null,
+      sentBefore: [],
+      keptAt: (form['keptAt'] ?? '').trim(),
+      received: utc(form['gotDate'] ?? '', form['gotTime'] ?? ''),
+      handoff: origin === 'paddle' ? { kind: 'direct' } : { kind: 'waiting' },
+    };
     const held = cases.find((one) => one.invoiceId === invoiceId);
     if (held != null) {
       const next = withMessage(held, message);
       if (next === held) {
-        done({ words: W.already, audit: null });
+        const same = sameSent(heldAs(held, message)?.sent ?? null, message.sent);
+        done({
+          words:
+            same || closedAs(held)?.what === 'mistake'
+              ? W.already
+              : W.alreadyOther(held.sent == null ? W.sentAct : W.sentCorrectAct),
+          audit: null,
+        });
         return;
       }
       change(held.id, () => next, {
@@ -187,9 +207,6 @@ export function CancellationsCard({
       id: `k${String(cases.length + 10)}`,
       invoiceId,
       ...message,
-      sentProof: null,
-      received: utc(form['gotDate'] ?? '', form['gotTime'] ?? ''),
-      handoff: origin === 'paddle' ? { kind: 'direct' } : { kind: 'waiting' },
       acknowledged: null,
       ended: null,
       kept: null,
@@ -404,6 +421,9 @@ function Case({
   const { listed, direct } = matchable(one, payments, purchases);
   const matching = listed.length + direct.length > 0;
   const open = left.length > 0;
+  const redated = messagesOn(one).flatMap((message) =>
+    message.sentBefore.map((before) => sentBeforeWords(message, before)),
+  );
 
   const share =
     purchase == null || bought == null ? null : shareAllowed(one, purchase, bought, coverage);
@@ -417,9 +437,9 @@ function Case({
     if (closed != null) return 'none';
     if (!has(key)) return 'done';
 
-    return payment.open?.look === 'requested' || payment.open?.look === 'awaiting'
-      ? 'waiting'
-      : 'attention';
+    const { open: asked } = refundsFor(one, payment);
+
+    return asked?.look === 'requested' || asked?.look === 'awaiting' ? 'waiting' : 'attention';
   };
   const refundHelp = (payment: Payment) => {
     const ids = (payment.answers ?? []).flatMap(({ adjustment, look }) =>
@@ -515,7 +535,12 @@ function Case({
         </dl>
         <ul className="sb-rows">
           <Step name={W.got[one.origin]} look="done" words={atLine(one.received)}>
-            {one.sent == null && <Act words={W.sentAct} onClick={() => onAsk('sent')} />}
+            {closed?.what !== 'mistake' && (
+              <Act
+                words={one.sent == null ? W.sentAct : W.sentCorrectAct}
+                onClick={() => onAsk('sent')}
+              />
+            )}
           </Step>
           <Step
             name={W.handoff}
@@ -557,7 +582,7 @@ function Case({
               look={moneyLook(bought, 'refund')}
               words={
                 has('refund')
-                  ? `${statusWords(bought, t)} · ${cash(owed, bought.currency)} still owed`
+                  ? `${statusWords(refundsFor(one, bought), t)} · ${cash(owed, bought.currency)} still owed`
                   : bought.refunded >= bought.taken
                     ? `${statusWords(bought, t)} · ${cash(bought.refunded, bought.currency)}`
                     : statusWords(bought, t)
@@ -577,15 +602,13 @@ function Case({
               look={
                 one.kept == null || closed != null
                   ? 'none'
-                  : one.kept.cents > (share?.cents ?? 0) && has('refund')
-                    ? 'attention'
-                    : 'done'
+                  : keptNow(one, bought) === 0
+                    ? 'none'
+                    : keptNow(one, bought) > (share?.cents ?? 0) && has('refund')
+                      ? 'attention'
+                      : 'done'
               }
-              words={
-                one.kept == null
-                  ? W.keptNone
-                  : `${cash(one.kept.cents, bought.currency)} · ${one.kept.evidence}`
-              }
+              words={keptWords(one, bought)}
               help={
                 closed != null || (one.kept == null && !has('refund'))
                   ? undefined
@@ -606,6 +629,7 @@ function Case({
                 one.proof == null &&
                 purchase != null &&
                 !purchase.planChanged &&
+                !purchase.renewal &&
                 isCovered(purchase, coverage) && (
                   <Act words={W.proofAct} onClick={() => onAsk('proof')} />
                 )}
@@ -623,7 +647,7 @@ function Case({
                 key={charge.invoice.id}
                 name={effective == null ? W.laterUnknown : W.later}
                 look={moneyLook(charge, `later-${charge.invoice.id}`)}
-                words={`${day(charge.invoice.issued)} · ${cash(charge.taken, charge.currency)} · invoice ${charge.invoice.number} · ${statusWords(charge, t)}`}
+                words={`${day(charge.invoice.issued)} · ${cash(charge.taken, charge.currency)} · invoice ${charge.invoice.number} · ${statusWords(has(`later-${charge.invoice.id}`) ? refundsFor(one, charge) : charge, t)}`}
                 help={refundHelp(charge)}
               >
                 {has(`later-${charge.invoice.id}`) && (
@@ -640,9 +664,17 @@ function Case({
             <h4 className="sb-sub">{W.repeats}</h4>
             <ul className="sx-list">
               {one.repeats.map((message) => (
-                <li key={`${message.origin}-${message.keptAt}`}>
-                  {`Sent to ${ORIGIN_NAMES[message.origin]} · ${sentWords(message.sent)} · ${message.keptAt}`}
-                </li>
+                <li key={`${message.origin}-${message.keptAt}`}>{messageWords(message)}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {redated.length > 0 && (
+          <>
+            <h4 className="sb-sub">{W.sentHistory}</h4>
+            <ul className="sx-list">
+              {redated.map((words) => (
+                <li key={words}>{words}</li>
               ))}
             </ul>
           </>
@@ -1003,7 +1035,7 @@ function checkFor(
     case 'new':
       return checkNew;
     case 'sent':
-      return checkSentForm;
+      return checkSentOn(one);
     case 'handoff':
       return checkHandoff;
     case 'acknowledged':
@@ -1052,22 +1084,32 @@ function CaseDialog({
   const unmatched = unmatchedOn(casePayments(one, payments, purchases));
   const only = refundable.length === 1 ? (refundable[0]?.invoice.id ?? '') : '';
   const answers = useAnswers(
-    what === 'match' ? { payment: only } : first,
+    what === 'match' ? { payment: only } : what === 'sent' ? { message: '0', ...first } : first,
     checkFor(what, one, purchase, bought, payments, purchases, evidence),
     shown,
   );
   if (what === 'new') return null;
+  const messages = messagesOn(one);
+  const dating = messages[Number(answers.form['message'] ?? 0)] ?? one;
 
   const save = (form: Form) => {
     const of = (key: string) => (form[key] ?? '').trim();
     const at = utc(of('date'), of('time'));
     switch (what) {
-      case 'sent':
-        onSave(
-          (now) => ({ ...now, sent: sentFrom(form), sentProof: of('proof') }),
-          'Recorded when it was sent.',
-        );
+      case 'sent': {
+        const sent = sentFrom(form);
+        if (sent == null) return;
+        const dated = (now: Cancellation) =>
+          withSent(now, Number(of('message')), sent, of('proof'), of('why'));
+        const next = dated(one);
+        const [after] = withReopenings([next], purchases, payments, { [one.invoiceId]: evidence });
+        const words =
+          dating.sent == null
+            ? `Recorded when it was sent: ${sentWords(sent)}.`
+            : `Corrected when it was sent, from ${sentWords(dating.sent)} to ${sentWords(sent)}.`;
+        onSave(dated, after === next ? words : `${words} ${W.openAgain}`);
         return;
+      }
       case 'handoff':
         onSave(
           (now) => ({
@@ -1182,15 +1224,33 @@ function CaseDialog({
 
   return (
     <Dialog
-      title={TITLES[what]}
+      title={what === 'sent' && one.sent != null ? W.sentCorrectTitle : TITLES[what]}
       verb={what === 'close' ? W.closeGo : what === 'reopen' ? W.reopenGo : W.save}
       onDismiss={onDismiss}
       onConfirm={answers.submit(save)}
     >
       {what === 'sent' && (
         <>
-          <SentFields answers={answers} dayAlone />
+          {messages.length > 1 && (
+            <Listed
+              answers={answers}
+              name="message"
+              label={W.sentMessage}
+              choices={messages.map((each, index) => [String(index), messageWords(each)] as const)}
+            />
+          )}
+          {dating.sent != null && (
+            <div className="sx-left">
+              <p className="ct-strong">{W.sentNow}</p>
+              <p className="sx-reads">
+                {[sentWords(dating.sent), dating.sentProof ?? dating.keptAt].join(' · ')}
+              </p>
+              <p className="sx-help">{W.sentNowLine}</p>
+            </div>
+          )}
+          <SentFields answers={answers} dayAlone={dating.origin === 'paddle'} />
           <Written answers={answers} name="proof" label={W.proof} help={W.proofHelp} />
+          {dating.sent != null && <Written answers={answers} name="why" label={W.sentWhy} />}
         </>
       )}
       {what === 'handoff' && (

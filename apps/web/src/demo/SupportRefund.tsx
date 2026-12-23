@@ -260,7 +260,9 @@ export function PaymentsCard({
   const settle = (payment: Payment, made: boolean) => {
     const cents = payment.open?.cents ?? 0;
     change(payment.invoice.id, (one) =>
-      made ? answered(one, 'refunded') : { ...one, open: { look: 'unmade', cents } },
+      made
+        ? answered(one, 'refunded')
+        : { ...one, open: { look: 'unmade', cents, forCase: one.open?.forCase ?? null } },
     );
     setTold(null);
   };
