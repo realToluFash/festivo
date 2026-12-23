@@ -3,7 +3,6 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { MessagesState } from './messages.ts';
 import { type Audience, type ToApi, type ToPick, countOf } from './messagesTo.ts';
 
-/** sc-203614: New message while To's guests are counted, and what each answer leaves on screen. */
 export const COUNT_STATES = [
   { key: 'countPending', name: 'Hasn’t replied, still being counted, then 25 guests' },
   { key: 'countPendingNobody', name: 'Hasn’t replied, still being counted, then nobody' },
@@ -24,7 +23,6 @@ export const COUNTING_MS = 600;
 export const COUNT_TIMES_OUT_MS = 10_000;
 
 export type CountState = (typeof COUNT_STATES)[number]['key'];
-/** What becomes of the first counts asked for Hasn’t replied: one held back, or so many lost. */
 export type CountPlan = { kind: 'held' } | { kind: 'fails' | 'timesOut'; times: number };
 
 const PLANS: Record<CountState, CountPlan | null> = {
@@ -66,7 +64,6 @@ export function countKeyOf(to: Audience | undefined): string | null {
   return to.conditions.join('|');
 }
 
-/** Hasn’t replied, the audience every plan here is about. */
 export const PLANNED = 'notReplied';
 
 export interface Counted {
@@ -75,7 +72,6 @@ export interface Counted {
   /** Asked and not yet answered, or the answer never came. */
   unknown: boolean;
   counting: boolean;
-  /** The count for To as it stands failed or timed out. */
   failed: boolean;
   /** The number To's chip may show: the last one only while the same pick is counted again. */
   onChip: number | null;
@@ -93,7 +89,6 @@ export interface CountHold {
 }
 
 export interface CountAsk {
-  /** Counts the same conditions again after a lost count. */
   again: () => void;
   /** Takes the number the check before sending came back with. */
   learn: (to: Audience) => void;
