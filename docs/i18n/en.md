@@ -66,6 +66,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **SMS destination refusals** (sc-203179). Use “SMS unavailable ({{country}})”
+  with the country’s display name. With a provider code, use “SMS unavailable
+  ({{country}}, {{code}})”. The app, web and API all say “SMS unavailable for this
+  destination” when there is no country or code.
+
 - **sc-202222.** The problem title gives the temporary delivery failure. The detail adds
   “Use a different number.” If the number being replaced has just been verified, say that it
   remains on the account. On the clients, keep “Use a different number” distinct from “Carry

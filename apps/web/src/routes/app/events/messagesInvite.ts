@@ -1,4 +1,5 @@
 import { ApiError, type GuestMessageChannel, type GuestMessageCheck } from '@soirely/api-client';
+import type { InvitationRefusedGuest } from '@soirely/domain';
 
 /** What an invitation is ticked to go by on open: WhatsApp is offered unticked (sc-45251). */
 export const INVITE_CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms'];
@@ -6,11 +7,7 @@ export const INVITE_CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms'];
 /** The refusal when no ticked channel reaches anybody the invitation would go to: from the check, or from Send. */
 export interface Unreachable {
   count: number;
-  guests: {
-    guestId: string;
-    name: string;
-    reasons: { channel: string; reason: string | null }[];
-  }[];
+  guests: InvitationRefusedGuest[];
 }
 
 export type InviteStep =

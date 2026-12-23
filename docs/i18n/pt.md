@@ -50,6 +50,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Destinos sem SMS** (sc-203179). «SMS indisponíveis ({{country}})», com o
+  nome do país tal como aparece no seletor. Se houver código do operador, inclua-o
+  no mesmo parêntese. Sem país nem código, a web, a aplicação e a API mostram
+  «SMS indisponíveis para este destino».
+
 - **sc-202222.** As três recusas por país apresentam o nome do país entre parênteses, por
   exemplo «(Estados Unidos)» ou «(Nigéria)». Para avançar sem indicar um número, o botão diz
   «Continuar sem número».

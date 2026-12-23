@@ -1,5 +1,5 @@
-import { type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type ReactNode, useRef } from 'react';
+import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -8,7 +8,9 @@ import { RadioMark } from '../../components/RadioMark.tsx';
 import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
+import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
 import { CHAIR_HIT, free, overlapping } from './SeatingGeometry.ts';
 import {
@@ -26,6 +28,7 @@ import {
   nobodyComing,
   partySize,
   partyWho,
+  requestOf,
   roomLine,
   sectionName,
   sectionOf,
@@ -37,6 +40,8 @@ import {
   trayShown,
   withoutCount,
 } from './SeatingModel.ts';
+import { AccessRequests } from './SeatingRequests.tsx';
+import { Revealed } from './SeatingReveal.tsx';
 import {
   FieldBox,
   Notice,
@@ -449,32 +454,18 @@ function ColourGrid({
   );
 }
 
-/** Add a section's Cancel and Add section; on its side with the keys up the tablet docks them above the keys (sc-184323, #189637). One row at the default text size, where French and Portuguese run a few points into the panel's side; above it, Add section goes under Cancel when the two do not fit (sc-202773). */
 export function SectionButtons({ m, go }: { m: Seating; go: Go }) {
   const words = useSeatingFrameWords();
-  const { fontScale } = useWindowDimensions();
 
   return (
-    <View style={[styles.pair, fontScale > 1 && styles.pairWraps]}>
-      <Pill
-        label={words.cancel}
-        kind="secondary"
-        full={false}
-        height={tokens.sizeHit}
-        grows
-        onPress={() => go({ type: 'arrange', shows: 'room' })}
-        testID="seating.section.cancel"
-      />
-      <Pill
-        label={words.addSection}
-        kind={m.offline ? 'off' : 'primary'}
-        full={false}
-        height={tokens.sizeHit}
-        grows
-        onPress={() => go({ type: 'sectionAdd' })}
-        testID="seating.section.submit"
-      />
-    </View>
+    <SeatingSectionActions
+      cancelLabel={words.cancel}
+      addLabel={words.addSection}
+      disabled={m.offline}
+      onCancel={() => go({ type: 'arrange', shows: 'room' })}
+      onAdd={() => go({ type: 'sectionAdd' })}
+      addTestID="seating.section.submit"
+    />
   );
 }
 
@@ -988,6 +979,24 @@ function PartyRow({
   );
 }
 
+/** A party's row; picked, what each of them wrote in Access, Other opens under it, scrolled into view. On the phone the pinned bar carries it instead, as it covers the row (sc-202198). */
+function TrayRow({ phone, ...row }: Parameters<typeof PartyRow>[0] & { phone: boolean }) {
+  const line = useRef<ViewInstance>(null);
+  const { m, party } = row;
+  const people = membersOf(party);
+  const asked = !phone && m.picked === party.id && people.some((who) => requestOf(m, who) != null);
+  return (
+    <View ref={line}>
+      <PartyRow {...row} />
+      {asked && (
+        <Revealed line={line}>
+          <AccessRequests m={m} people={people} style={styles.asked} testID="seating.asked" />
+        </Revealed>
+      )}
+    </View>
+  );
+}
+
 function initialsOf(name: string): string {
   return name
     .split(/\s+/u)
@@ -1109,7 +1118,7 @@ export function Tray({
             key: party.id,
             inset: 48,
             selected: m.picked === party.id,
-            row: <PartyRow m={m} go={go} party={party} pickable={pickable} />,
+            row: <TrayRow m={m} go={go} party={party} pickable={pickable} phone={phone} />,
           }))}
         />
       )}
@@ -1181,8 +1190,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceMd,
   },
-  pair: { flexDirection: 'row', gap: tokens.spaceMd },
-  pairWraps: { flexWrap: 'wrap' },
   fact: {
     minHeight: 40,
     flexDirection: 'row',
@@ -1208,6 +1215,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   trayGap: { gap: tokens.spaceLg },
+  asked: { paddingLeft: 48, paddingTop: tokens.spaceXs, paddingBottom: tokens.spaceLg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceXs },
   chip: {
     minHeight: tokens.sizeHit,

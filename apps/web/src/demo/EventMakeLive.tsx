@@ -6,7 +6,7 @@ import { Ask, AskAlert } from '../components/SettingsParts.tsx';
 import { type SmsLine, ctw } from './cannotText.ts';
 import { type SampleEvent, ORGANISATION } from './events.ts';
 import { type Offer, type Phase, LW, costOf, hostTyped, lw } from './makeLive.ts';
-import { WhereGlyph } from './MessagesParts.tsx';
+import { MakeLiveReachLines } from '../routes/app/events/MakeLive.tsx';
 import { MW } from './messagesWords.ts';
 import { rosterStoppedWhen } from './rosterStopped.ts';
 import { RemindersTickBox } from './RemindersTick.tsx';
@@ -237,23 +237,15 @@ export function MakeLiveAsk({
   );
 }
 
-const NAMED = 2;
-
-/** Who a text reaches and, by name, who it can't (sc-201616): two at most, then how many more. */
 function OfferReach({ reach }: { reach: SmsLine }) {
-  const more = reach.names.length - NAMED;
+  const more = reach.names.length - 2;
 
   return (
-    <div className="ml-reach">
-      <p className="ml-reach-line">
-        <WhereGlyph where="sms" size={15} />
-        {reach.line}
-      </p>
-      {reach.names.slice(0, NAMED).map((one) => (
-        <p key={one.name}>{[one.name, ...one.why].join(' · ')}</p>
-      ))}
-      {more > 0 && <p>{ctw.many('andMore', more)}</p>}
-    </div>
+    <MakeLiveReachLines
+      line={reach.line}
+      names={reach.names.slice(0, 2).map((one) => [one.name, ...one.why].join(' · '))}
+      more={more > 0 ? ctw.many('andMore', more) : null}
+    />
   );
 }
 

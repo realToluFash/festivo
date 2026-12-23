@@ -21,6 +21,8 @@ import {
   PAUSED_COUNTS,
   PAUSED_GUESTS,
   PAUSED_NO_REPLY,
+  PAUSED_NOT_YET,
+  REPLACED_BEFORE,
   PICKED_COUNT,
   PLAN,
   PLAN_CEILING,
@@ -36,6 +38,7 @@ import {
   WEDDING,
   replyByOf,
 } from './GuestsSample.ts';
+import type { Replacement } from './LinkReplaced.ts';
 import { type Change, changeLabel, changeWhen } from './ChangedSince.ts';
 import { asHouseholdReply } from './Household.ts';
 import { REPLY_WORD, type ReplyKind, SAY_ES, W, say } from './GuestsWords.ts';
@@ -109,7 +112,11 @@ export const GUEST_STATES = [
   'linkCopied',
   'replaceAsk',
   'replaced',
+  'replacedPending',
   'replacedSent',
+  'replacedNotSent',
+  'replacedUnknown',
+  'replacedViewer',
   'notReplaced',
   'flagged',
   'flaggedReplaceAsk',
@@ -120,6 +127,8 @@ export const GUEST_STATES = [
   'copyFailedPt',
   'draftLink',
   'pausedLink',
+  'pausedNotYet',
+  'pausedReopened',
   'markAsInvited',
   'markRefused',
   'marked',
@@ -229,6 +238,8 @@ export const RECORD_STATES = [
   'recordReplace',
   'recordNotSaved',
   'recordNotYet',
+  'recordAlone',
+  'recordLongName',
   'recordHousehold',
   'recordHouseholdRefused',
   'recordHouseholdOffline',
@@ -486,6 +497,7 @@ export function roleOf(state: GuestsState | null): Role {
     state === 'whatsAppViewer' ||
     state === 'optOutViewer' ||
     state === 'flaggedViewer' ||
+    state === 'replacedViewer' ||
     state === 'exportGrantView'
   )
     return 'viewer';
@@ -498,6 +510,8 @@ export function roleOf(state: GuestsState | null): Role {
 const OWN_SAMPLE = { draft: 'evt-draft-4', paused: 'evt-party-2' } as const;
 /** sc-55558: a guest's Invitation on a Draft and on a Paused event, each on that event's own sample. */
 const LINK_PHASE = { draftLink: 'draft', pausedLink: 'paused' } as const;
+/** sc-155983, sc-203067: the Paused event's guests who could have a reply recorded while it was Live. */
+const PAUSED_WAITING_STATES = ['remindPaused', 'pausedNotYet', 'pausedReopened'] as const;
 type OwnState = keyof typeof OWN_SAMPLE;
 /** sc-111057: a Draft whose end has passed, with the draft's list, for a manager and for a Can view Member. */
 const PAST_DRAFT = 'evt-shower-2';
@@ -539,7 +553,7 @@ const PHASE_LINE: Record<Phase, string> = {
 export function eventOf(state: GuestsState | null): string {
   if (state === 'draft' || state === 'paused') return OWN_SAMPLE[state];
   if (draftNoticeOf(state) != null) return OWN_SAMPLE.draft;
-  if (state === 'remindPaused') return OWN_SAMPLE.paused;
+  if (isIn(PAUSED_WAITING_STATES, state)) return OWN_SAMPLE.paused;
   if (isIn(PAST_DRAFT_STATES, state)) return PAST_DRAFT;
   if (state === 'draftLink' || state === 'pausedLink') return OWN_SAMPLE[LINK_PHASE[state]];
   if (isIn(EMPTY_PHASE_STATES, state)) return EMPTY_PHASE[state].event;
@@ -1670,7 +1684,9 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
     case 'remindWalkIn':
       return [...GUESTS, WALK_IN].sort((a, b) => a.name.localeCompare(b.name));
     case 'remindPaused':
-      return [...PAUSED_GUESTS, PAUSED_NO_REPLY];
+    case 'pausedNotYet':
+    case 'pausedReopened':
+      return [...PAUSED_GUESTS, PAUSED_NO_REPLY, PAUSED_NOT_YET];
     default:
       return [...GUESTS];
   }
@@ -1743,9 +1759,8 @@ export interface AreaStart {
   overlay: Overlay;
   toast: GuestToastKind;
   replies: 'closed' | 'reopened' | null;
-  replaced: boolean;
-  /** sc-4330: Send was pressed on Tell {name}? after the replace, queued or not. */
-  replacedSent: boolean;
+  /** sc-203099: the open guest's latest replacement, or none ever. */
+  replaced: Replacement | null;
   notReplaced: 'replace' | 'notice' | null;
   /** sc-55558: the guests whose link someone told us reached the wrong person (GET …/guests/flagged). */
   flagged: readonly string[];
@@ -1767,9 +1782,6 @@ export const chooseChanged = (key: ListFilter, fails: boolean) => {
   return { failed, applies: !failed };
 };
 
-/** sc-4330 (#173675): the Link replaced row's body; after Send it no longer says to send. */
-export const replacedLine = (sent: boolean): string => (sent ? W.linkSentLine : W.linkReplacedLine);
-
 export const notCopiedLine = (state: GuestsState | null): string =>
   state === 'copyFailedPt' ? W.notCopiedPt : W.notCopied;
 
@@ -1787,8 +1799,7 @@ const QUIET: AreaStart = {
   overlay: null,
   toast: null,
   replies: null,
-  replaced: false,
-  replacedSent: false,
+  replaced: null,
   notReplaced: null,
   flagged: [],
   copyFailed: false,
@@ -1800,6 +1811,14 @@ const QUIET: AreaStart = {
   added: 0,
   walkIn: false,
 };
+
+/** sc-203067: Record a reply on a guest's details; the API refuses one while the event is paused. */
+export const recordOffered = (phase: string, manages: boolean): boolean =>
+  manages && phase !== 'paused';
+
+/** sc-203067: how a guest not yet invited comes to count as invited, on their card and in Invitation; paused, neither step it names is there. */
+export const notYetLine = (phase: string): string | null =>
+  phase === 'draft' || phase === 'paused' ? null : W.copyFirst;
 
 export function guestPageShows(
   phase: AreaStart['guestPhase'],
@@ -1833,6 +1852,12 @@ export function guestOf(state: GuestsState | null): string | null {
       return 'funke';
     case 'pausedLink':
       return 'daniel';
+    case 'pausedNotYet':
+      return PAUSED_NOT_YET.key;
+    case 'recordAlone':
+      return 'nadia';
+    case 'recordLongName':
+      return 'folasade';
     case 'recordReplace':
     case 'invitedWhenReplied':
       return 'ngozi';
@@ -1894,6 +1919,7 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'remindWalkIn':
       return 'kofi';
     case 'remindPaused':
+    case 'pausedReopened':
       return PAUSED_NO_REPLY.key;
     case 'remindFinished':
     case 'remindLongFinished':
@@ -2063,6 +2089,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'pasteClosed':
       return { ...base, replies: 'closed' };
     case 'reopened':
+    case 'pausedReopened':
       return { ...base, replies: 'reopened' };
     case 'saved':
     case 'greetAsSpaces':
@@ -2074,9 +2101,16 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'replaceAsk':
       return { ...base, overlay: 'replace' };
     case 'replaced':
-      return { ...base, replaced: true };
+    case 'replacedViewer':
+      return { ...base, replaced: { day: TODAY, notice: 'unsent' } };
+    case 'replacedPending':
+      return { ...base, replaced: { day: TODAY, notice: 'pending' }, focus: 'replace' };
     case 'replacedSent':
-      return { ...base, replaced: true, replacedSent: true, focus: 'replace' };
+      return { ...base, replaced: { day: TODAY, notice: 'sent' } };
+    case 'replacedNotSent':
+      return { ...base, replaced: { day: TODAY, notice: 'notSent' } };
+    case 'replacedUnknown':
+      return { ...base, replaced: { day: REPLACED_BEFORE, notice: 'unknown' } };
     case 'notReplaced':
       return { ...base, notReplaced: 'replace' };
     case 'flagged':
@@ -2085,7 +2119,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'flaggedReplaceAsk':
       return { ...base, flagged: ['emeka'], overlay: 'replace', focus: 'flagReplace' };
     case 'flaggedReplaced':
-      return { ...base, replaced: true, focus: 'replace' };
+      return { ...base, replaced: { day: TODAY, notice: 'unsent' }, focus: 'replace' };
     case 'flaggedNotReplaced':
       return { ...base, flagged: ['emeka'], notReplaced: 'notice' };
     case 'copyFailed':

@@ -1,6 +1,5 @@
-import { useId, useRef, useState } from 'react';
-
 import { Glyph } from '../components/Glyph.tsx';
+import { SmsReachDetails } from '../routes/app/events/MessagesChannels.tsx';
 import { type Closed, shutsNote } from './cannotText.ts';
 import { CTW } from './cannotTextWords.ts';
 import { type Untellable, MW, filled } from './messages.ts';
@@ -21,9 +20,6 @@ export function SmsReach({ line }: { line: string | null }) {
   );
 }
 
-const NAMED = 2;
-
-/** The reach line with the guests in countries Soirely cannot text named under it (sc-201616): one status, there before it has words, so SMS ticked or a guest added is read out. */
 export function SmsReachNamed({
   line,
   names,
@@ -31,38 +27,12 @@ export function SmsReachNamed({
   line: string | null;
   names: readonly Untellable[];
 }) {
-  const [all, setAll] = useState(false);
-  const status = useRef<HTMLDivElement>(null);
-  const statusId = useId();
-  const more = names.length > NAMED;
-  const open = all && more;
-
   return (
-    <div className={line == null ? 'mg-sms-named is-empty' : 'mg-sms-named'}>
-      <div ref={status} id={statusId} role="status" tabIndex={-1}>
-        <SmsReach line={line} />
-        {line != null && names.length > 0 && (
-          <div className="mg-cant">
-            {(open ? names : names.slice(0, NAMED)).map((one) => (
-              <p key={one.name}>{[one.name, ...one.why].join(' · ')}</p>
-            ))}
-          </div>
-        )}
-      </div>
-      {line != null && more && !open && (
-        <button
-          type="button"
-          className="desk-text"
-          aria-controls={statusId}
-          onClick={() => {
-            setAll(true);
-            status.current?.focus();
-          }}
-        >
-          {filled(MW.seeAll, { count: names.length })}
-        </button>
-      )}
-    </div>
+    <SmsReachDetails
+      line={line == null ? null : <SmsReach line={line} />}
+      guests={names.map((one) => ({ id: one.name, words: [one.name, ...one.why].join(' · ') }))}
+      seeAll={(count) => filled(MW.seeAll, { count })}
+    />
   );
 }
 

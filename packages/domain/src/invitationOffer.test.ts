@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   type InvitationOfferCalls,
+  type InvitationRefusedGuest,
   invitationOfferOf,
+  invitationRefusalNames,
+  onlyEmailHelps,
   sendInvitationOffer,
 } from './invitationOffer.ts';
 
@@ -115,6 +118,53 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(send.mock.calls).toEqual([
       ['ev', 'key-1', 'sealed', false, false],
       ['ev', 'key-1', 'sealed', false, false],
+    ]);
+  });
+});
+
+describe('Make live when SMS destinations are closed', () => {
+  const closed = (name: string, country: string): InvitationRefusedGuest => ({
+    guestId: name,
+    name,
+    reasons: [
+      { channel: 'email', reason: 'no_address' },
+      { channel: 'sms', reason: 'sms_destination_unavailable', country },
+    ],
+  });
+  const t = (key: string, values?: Record<string, string | number>) =>
+    key === 'eventMessages.smsCountryUnavailable'
+      ? `SMS unavailable (${values?.country})`
+      : key === 'eventMessages.noEmail'
+        ? 'No email address'
+        : 'No phone number';
+  const guests = [closed('Tola', 'NG'), closed('Ryan', 'US'), closed('Grace', 'NG')];
+  const firstTwo = ['Tola · SMS unavailable (Nigeria)', 'Ryan · SMS unavailable (United States)'];
+
+  it.each([1, 2, 3])(
+    'asks only for email with %i closed-destination guests and caps the named rows',
+    (count) => {
+      const audience = guests.slice(0, count);
+      expect(onlyEmailHelps(audience)).toBe(true);
+      expect(invitationRefusalNames(audience, t, 'en-GB')).toEqual(firstTwo.slice(0, count));
+    },
+  );
+
+  it('keeps each guest’s reasons when a mobile number could help', () => {
+    const audience: InvitationRefusedGuest[] = [
+      {
+        guestId: 'joaquin',
+        name: 'Joaquín',
+        reasons: [
+          { channel: 'email', reason: 'no_address' },
+          { channel: 'sms', reason: 'no_address' },
+        ],
+      },
+      ...guests,
+    ];
+    expect(onlyEmailHelps(audience)).toBe(false);
+    expect(invitationRefusalNames(audience, t, 'en-GB')).toEqual([
+      'Joaquín · No email address · No phone number',
+      'Tola · No email address · SMS unavailable (Nigeria)',
     ]);
   });
 });

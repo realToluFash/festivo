@@ -8,6 +8,7 @@ use App\Domain\Messaging\Audience\GuestConditions;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
 use App\Domain\Messaging\ChangeNotices\UntoldChanges;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
@@ -262,7 +263,8 @@ final readonly class GuestMessageSerialiser
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT d.recipient_id, g.full_name, d.round, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.last_error, d.address, d.finished_at, d.created_at,
-                       (g.mobile IS NULL OR g.mobile_added_at > d.created_at) AS lacked_phone
+                       (g.mobile IS NULL OR g.mobile_added_at > d.created_at) AS lacked_phone,
+                       (g.email IS NULL OR g.email = '') AS lacks_email
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND (d.source_id = :source OR d.event_id = :event) AND d.status IN (:only)
@@ -282,6 +284,10 @@ final readonly class GuestMessageSerialiser
         return Vec\map($rows, static function (array $row) use ($addresses, $now, $sourceId, $type): array {
             [$state, $reason] = self::state($row);
             $channel = Type\string()->coerce($row['channel']);
+            $destinationRefused = NotificationChannel::Sms->value === $channel && (
+                DeliveryNotSentReason::SmsDestinationUnavailable->value === $reason
+                || (self::BOUNCED === $state && '21408' === $row['provider_code'])
+            );
             $delivery = [
                 'guestId' => Type\string()->coerce($row['recipient_id']),
                 'name' => Type\nullable(Type\string())->coerce($row['full_name']),
@@ -289,7 +295,15 @@ final readonly class GuestMessageSerialiser
                 ...$sourceId instanceof Event && Type\int()->coerce($row['round']) > 0 ? ['recovery' => true] : [],
                 'state' => $state,
                 ...GuestMessageNotice::NAME === $type && NotificationChannel::Email->value === $channel && DeliveryNotSentReason::NoAddress->value === $reason && true === $row['lacked_phone'] ? ['lackedPhone' => true] : [],
-                'reason' => self::BOUNCED === $state && NotificationChannel::Sms->value === $channel ? SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value : $reason,
+                'reason' => match (true) {
+                    $destinationRefused => DeliveryNotSentReason::SmsDestinationUnavailable->value,
+                    self::BOUNCED === $state && NotificationChannel::Sms->value === $channel => SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value,
+                    default => $reason,
+                },
+                ...$destinationRefused ? [
+                    'country' => EventSmsDestinations::country(Type\nullable(Type\string())->coerce($row['address'])),
+                    ...true === $row['lacks_email'] ? ['lacksEmail' => true] : [],
+                ] : [],
                 'held' => DeliveryNotSentReason::WaitedForCredits->value === $row['not_sent_reason'] ? NotificationHold::Credits->value : Type\nullable(Type\string())->coerce($row['held']),
                 'waitsForMorning' => self::waitsForMorning($row, $channel, $now),
                 'code' => Type\nullable(Type\string())->coerce($row['provider_code']),

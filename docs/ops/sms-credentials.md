@@ -129,6 +129,19 @@ tried. A number's country is read from the whole number, so `US` leaves Canada o
   registration above, and any other country the permission is off for.
 - No client update is needed either way: the apps ask the API on every send.
 
+## Countries closed to event SMS
+
+Set `EVENT_SMS_CLOSED_COUNTRIES` to the comma-separated ISO country codes whose geo
+permission is off on the events subaccount (sc-201616). Check this subaccount's list before
+deploying. An empty value means all destinations are open. The API excludes closed routes
+from new checks and sends, and the notification worker checks the list again before hand-off.
+
+- To open a country, enable its geo permission on the events subaccount, then remove its
+  code from the list and deploy.
+- To close a country, add its code to the list and deploy, then disable its geo permission.
+- For local and QA fixtures, use `US,NG` to close those countries while leaving the UK
+  open. With local Compose, apply changes to both `api` and `notification-worker`.
+
 ## Making each key
 
 Done once per subaccount, together with the subaccounts, by the owner (or an administrator the

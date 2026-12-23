@@ -16,7 +16,7 @@ import {
   latestLines,
   legendOrder,
   listFormat,
-  notSentOnKey,
+  deliveryNotSentWords,
   numberFormat,
   receiptGroupOf,
   receiptGroups,
@@ -270,12 +270,15 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
   if (smsFailed(delivery))
     return {
       word: both(channel, t('eventMessages.receipt.failed')),
-      reason: smsFailureWords(t, delivery.reason, delivery.code) || null,
+      reason:
+        (delivery.reason === 'sms_destination_unavailable'
+          ? deliveryNotSentWords(delivery, currentLocale(), t)
+          : smsFailureWords(t, delivery.reason, delivery.code)) || null,
     };
 
   const why =
     delivery.state === 'not_sent'
-      ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
+      ? deliveryNotSentWords(delivery, currentLocale(), t)
       : (providerWords(t, delivery.state, delivery.code) ??
         (delivery.at == null || delivery.state === 'queued'
           ? null

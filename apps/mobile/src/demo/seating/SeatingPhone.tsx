@@ -24,6 +24,7 @@ import {
   useSeatBarRoom,
   useSeatRefresh,
 } from '../assistant/SeatProposal.tsx';
+import { membersOf } from '../assistant/seatProposal.ts';
 import { EventFrame, useFrameWord } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -43,8 +44,11 @@ import {
   summaryLine,
   unseated,
   withoutCount,
+  partyOf,
+  requestOf,
 } from './SeatingModel.ts';
 import { Tray } from './SeatingPanel.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { MessageBar, SeatIcon, Segments, SUNK, useSeatingFrameWords } from './SeatingParts.tsx';
 import { RoomCard } from './SeatingRoom.tsx';
 import { seatRow } from './SeatingGuest.tsx';
@@ -331,10 +335,35 @@ export function SeatingPhone({
   const frameWord = useFrameWord();
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
-  const { fontScale } = useWindowDimensions();
+  const picked = partyOf(m, m.picked);
+  const asks = picked != null && membersOf(picked).some((who) => requestOf(m, who) != null);
+  const { fontScale, height } = useWindowDimensions();
   const barInPage = atAccessibilitySizes(fontScale);
   const barRoom = useSeatBarRoom();
   const barFoot = barInPage ? 0 : barRoom;
+  const pinnedBar = m.bar != null && (
+    <MessageBar
+      bar={m.bar}
+      onUndo={() => go({ type: 'undo' })}
+      onCancel={() => go({ type: 'cancelPick' })}
+      onCentre={() => undefined}
+      onStop={() => undefined}
+      under={
+        picked != null &&
+        asks && (
+          <ScrollView
+            style={[styles.asked, !barInPage && { maxHeight: height * 0.4 }]}
+            scrollEnabled={!barInPage}
+            contentContainerStyle={styles.askedWords}
+            testID="seating.bar.asked"
+          >
+            <AccessRequests m={m} people={membersOf(picked)} testID="seating.asked" />
+          </ScrollView>
+        )
+      }
+      testID="seating.bar"
+    />
+  );
   const seatRefresh = useSeatRefresh();
   const [undoHeight, setUndoHeight] = useState(0);
   const undoRoom =
@@ -374,14 +403,16 @@ export function SeatingPhone({
               style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm }]}
               onLayout={undoMeasured}
             >
-              <MessageBar
-                bar={m.bar}
-                onUndo={() => go({ type: 'undo' })}
-                onCancel={() => go({ type: 'cancelPick' })}
-                onCentre={() => undefined}
-                onStop={() => undefined}
-                testID="seating.bar"
-              />
+              {barInPage && asks ? (
+                <ScrollView
+                  style={[styles.barScroll, { maxHeight: height * 0.5 }]}
+                  testID="seating.bar.scroll"
+                >
+                  {pinnedBar}
+                </ScrollView>
+              ) : (
+                pinnedBar
+              )}
             </View>
           )}
         </>
@@ -392,7 +423,11 @@ export function SeatingPhone({
           styles.scroll,
           {
             paddingBottom:
-              foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barFoot + (barFoot > 0 ? undoRoom : 0),
+              foot +
+              PHONE_TAB_BAR +
+              tokens.space6xl * 2 +
+              barFoot +
+              (barFoot > 0 || asks ? undoRoom : 0),
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -447,6 +482,9 @@ const styles = StyleSheet.create({
     borderRadius: tokens.sizeHitPhonePrimary / 2,
     justifyContent: 'center',
   },
+  barScroll: { borderRadius: tokens.spaceXl },
+  asked: { flexBasis: '100%', paddingLeft: 30 },
+  askedWords: { paddingTop: tokens.spaceXxs, paddingBottom: tokens.spaceXl },
   under: { gap: tokens.spaceXxs, paddingTop: tokens.spaceXxs },
   rowButtons: {
     flexDirection: 'row',
