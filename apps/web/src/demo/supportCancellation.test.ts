@@ -157,7 +157,7 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     const filled = newFormAt('cancelSaveFailed') ?? {};
 
     expect(checkNew(filled)).toEqual({});
-    expect(Object.keys(checkNew(newFormAt('cancelInvalid') ?? {})).toSorted()).toEqual([
+    expect(Object.keys(checkNew(newFormAt('cancelInvalid') ?? {})).sort()).toEqual([
       'date',
       'gotTime',
       'keptAt',

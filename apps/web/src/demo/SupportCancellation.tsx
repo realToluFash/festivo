@@ -450,7 +450,13 @@ function Case({
             <Step
               name={W.refund}
               look={moneyLook(bought, 'refund')}
-              words={`${statusWords(bought, t)} · ${cash(bought.taken - (one.kept?.cents ?? 0), bought.currency)} owed`}
+              words={
+                has('refund')
+                  ? `${statusWords(bought, t)} · ${cash(bought.taken - (one.kept?.cents ?? 0), bought.currency)} owed`
+                  : bought.refunded >= bought.taken
+                    ? `${statusWords(bought, t)} · ${cash(bought.refunded, bought.currency)}`
+                    : statusWords(bought, t)
+              }
               help={adjustments(bought)}
             >
               {has('refund') && (
@@ -489,7 +495,13 @@ function Case({
                 look={moneyLook(charge, `later-${charge.invoice.id}`)}
                 words={`${day(charge.invoice.issued)} · ${cash(charge.taken, charge.currency)} · invoice ${charge.invoice.number} · ${statusWords(charge, t)}`}
                 help={adjustments(charge)}
-              />
+              >
+                {has(`later-${charge.invoice.id}`) && (
+                  <a className="desk-text is-wraps" href="#sb-invoices">
+                    {W.payments}
+                  </a>
+                )}
+              </Step>
             ))
           )}
         </ul>
@@ -661,15 +673,17 @@ function Listed({
   help?: string;
 }) {
   return (
-    <Select
-      label={label}
-      value={answers.form[name] ?? ''}
-      placeholder={W.pick}
-      choices={choices}
-      error={answers.errors[name]}
-      help={help}
-      onChange={answers.set(name)}
-    />
+    <div className="sx-select">
+      <Select
+        label={label}
+        value={answers.form[name] ?? ''}
+        placeholder={W.pick}
+        choices={choices}
+        error={answers.errors[name]}
+        help={help}
+        onChange={answers.set(name)}
+      />
+    </div>
   );
 }
 

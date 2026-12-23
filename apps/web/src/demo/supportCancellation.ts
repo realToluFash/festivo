@@ -312,7 +312,7 @@ export function readsAs(entries: readonly Evidence[]): string {
     entries
       .filter((one) => one.kind === kind && one.on != null)
       .map((one) => one.on ?? '')
-      .toSorted()
+      .sort()
       .at(-1);
   const has = (kind: NoticeKind) => entries.some((one) => one.kind === kind);
   const unresolved = entries.find(

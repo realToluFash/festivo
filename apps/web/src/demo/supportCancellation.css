@@ -150,6 +150,34 @@
   display: inline;
 }
 
+.ct-staff-page button.desk-text {
+  border: 0;
+  background: none;
+}
+
+.sx-select {
+  min-width: 0;
+}
+
+.sx-select select {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 44px 0 var(--spaceXl);
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  background: none;
+  color: var(--colorInk);
+  font: 500 16px/1 var(--fontFamily);
+  text-overflow: ellipsis;
+  appearance: none;
+}
+
+.sx-select select.is-empty {
+  color: var(--colorInkSecondary);
+}
+
 @media (width <= 40rem) {
   .sx-step,
   .sx-pair {
