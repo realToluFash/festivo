@@ -127,7 +127,9 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
   const current = draft;
   const listFailed = draft.listFails != null;
-  const smsLine = draft.ticks.sms ? smsReachLine(smsSampleOf(draft.to, draft.closed)) : null;
+  const reaches = !counted.unknown && counted.count !== 0;
+  const smsLine =
+    reaches && draft.ticks.sms ? smsReachLine(smsSampleOf(draft.to, draft.closed)) : null;
 
   function loadList(): void {
     if (listChecking) return;
@@ -308,7 +310,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           ) : (
             <SmsReach line={smsLine} />
           )}
-          {draft.ticks.whatsApp && <WhatsAppReach line={whatsAppLine(draft.to)} />}
+          {reaches && draft.ticks.whatsApp && <WhatsAppReach line={whatsAppLine(draft.to)} />}
           <Instead line={insteadOf(draft.to, draft.ticks)} />
         </header>
       )}

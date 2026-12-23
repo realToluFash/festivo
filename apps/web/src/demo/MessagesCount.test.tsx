@@ -52,12 +52,14 @@ function waiting(): void {
   expect(screen.queryByText(NOBODY)).toBeNull();
   expect(off()).toBe('true');
   expect(preview().getAttribute('aria-describedby')).toBeNull();
+  expect(screen.queryByText(/^SMS reaches/u)).toBeNull();
 }
 
 function nobody(): void {
   expect(chip().textContent).toBe('Hasn’t replied · 0');
   expect(screen.getByText(NOBODY)).toBeDefined();
   expect(off()).toBe('true');
+  expect(screen.queryByText(/^SMS reaches/u)).toBeNull();
 }
 
 describe('New message while its guests are counted (sc-203614)', () => {
