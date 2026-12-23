@@ -28,8 +28,9 @@ export const FOUND_AT_SECONDS = 6;
 
 export const UNSURE_SEND_WORDS = {
   status: 'We cannot yet confirm whether the message was sent.',
-  still: 'We still cannot confirm whether the message was sent. Check again in a moment.',
   before: 'Check its status before you send it again.',
+  still: 'We still cannot confirm whether the message was sent.',
+  again: 'Check again in a moment.',
   check: 'Check status',
   checking: 'Checking status…',
 } as const;
@@ -104,6 +105,12 @@ export function unsureLine(unsure: UnsureSend): string {
   if (unsure.lookIn != null) return UNSURE_SEND_WORDS.checking;
 
   return unsure.tries > 0 ? UNSURE_SEND_WORDS.still : UNSURE_SEND_WORDS.status;
+}
+
+export function unsureNext(unsure: UnsureSend): string | null {
+  if (unsure.lookIn != null) return null;
+
+  return unsure.tries > 0 ? UNSURE_SEND_WORDS.again : UNSURE_SEND_WORDS.before;
 }
 
 /** Soirely's answer to Send never came: the check stays as pressed, with the original attempt to look up. */

@@ -6,7 +6,7 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import type { Draft, Open } from './MessagesModel.ts';
 import { W } from './MessagesWords.ts';
-import { UNSURE_SEND_WORDS, type UnsureSend, unsureLine } from './UnsureSend.ts';
+import { type UnsureSend, unsureLine, unsureNext } from './UnsureSend.ts';
 import { foundSaid } from './UnsureSendSaid.ts';
 
 const MOVE_MS = 350;
@@ -32,11 +32,11 @@ export function useUnsureSend({
     const shown = open?.kind === 'draft';
     if (unsure != null) {
       if (!shown) return undefined;
-      const words = `${unsureLine(unsure)} ${UNSURE_SEND_WORDS.before}`;
+      const words = [unsureLine(unsure), unsureNext(unsure)].filter((one) => one != null).join(' ');
       if (before == null)
         return sayThenMove(words, () => moveScreenReaderFocus(refs.current.status ?? null));
 
-      return readOut(unsure.lookIn == null ? words : unsureLine(unsure));
+      return readOut(words);
     }
     if (before == null) return undefined;
     if (forbidden) return readOut(`${W.forbiddenTitle}. ${W.forbiddenBody}`, { interrupts: true });

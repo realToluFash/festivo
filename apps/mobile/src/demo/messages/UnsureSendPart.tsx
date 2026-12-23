@@ -5,7 +5,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { BigButton } from './BigButton.tsx';
-import { UNSURE_SEND_WORDS, type UnsureSend, unsureLine } from './UnsureSend.ts';
+import { UNSURE_SEND_WORDS, type UnsureSend, unsureLine, unsureNext } from './UnsureSend.ts';
 
 /** sc-203546: in place of the check's Send, Later… and Change it while the app cannot tell whether Soirely accepted the Send. */
 export function UnsureSendPart({
@@ -17,6 +17,8 @@ export function UnsureSendPart({
   statusRef?: Ref<ViewInstance> | undefined;
   onCheck: () => void;
 }) {
+  const next = unsureNext(unsure);
+
   return (
     <View style={styles.part}>
       <View style={styles.row} testID="messages.check.unsure">
@@ -27,9 +29,11 @@ export function UnsureSendPart({
           <Text size={14} weight="semibold" style={styles.line}>
             {unsureLine(unsure)}
           </Text>
-          <Text size={13.5} weight="medium" style={styles.before}>
-            {UNSURE_SEND_WORDS.before}
-          </Text>
+          {next != null && (
+            <Text size={13.5} weight="medium" style={styles.next}>
+              {next}
+            </Text>
+          )}
         </View>
       </View>
       <View style={styles.actions}>
@@ -51,6 +55,6 @@ const styles = StyleSheet.create({
   mark: { paddingTop: tokens.spaceHair },
   words: { flex: 1, minWidth: 0, gap: 3 },
   line: { lineHeight: 14 * 1.45 },
-  before: { lineHeight: 13.5 * 1.45, color: tokens.colorInkSecondary },
+  next: { lineHeight: 13.5 * 1.45, color: tokens.colorInkSecondary },
   actions: { flexDirection: 'row', flexWrap: 'wrap' },
 });

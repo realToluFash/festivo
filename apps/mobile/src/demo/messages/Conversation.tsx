@@ -978,7 +978,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       stream: (
         <>
           {earlier}
-          <Held>
+          <Held atFoot={draft.unsure != null || draft.going === 'refused'}>
             <CheckCard
               draft={draft}
               locale={talk.locale}
