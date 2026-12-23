@@ -9,13 +9,13 @@ FROM dunglas/frankenphp:1.13.4-php8.4.27 AS base
 # the extension without naming what wanted it.
 RUN install-php-extensions \
     bcmath \
-    imagick \
+    imagick-3.8.1 \
     pdo_pgsql \
     intl \
     opcache \
     pcntl \
-    redis \
-    zip
+    redis-6.3.0 \
+    zip-1.22.8
 
 # PHP otherwise sends X-Powered-By: PHP/<patch release> on every response, and
 # an exact release tells a prober which advisories apply. Set in base so the
