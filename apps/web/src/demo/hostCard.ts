@@ -26,12 +26,11 @@ export interface HostCard extends CoverPicture {
   against: CardDetails | null;
 }
 
-/** 1280 × 720 re-encoded can land a pixel off, so a hair either side of 16:9 still counts as 16:9. */
-const FRAME = 16 / 9;
-const HAIR = 0.01;
+/** Up to and including 1% off 16:9 counts as 16:9. Whole numbers, since dividing puts 1616 × 900 past its exact 1%. */
+export function opensWhole({ width, height }: { width: number; height: number }): boolean {
+  const frame = 16 * height;
 
-export function opensWhole(size: { width: number; height: number }): boolean {
-  return Math.abs(size.width / size.height / FRAME - 1) > HAIR;
+  return Math.abs(9 * width - frame) * 100 > frame;
 }
 
 export function pictureOf(

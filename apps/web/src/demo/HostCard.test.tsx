@@ -75,11 +75,17 @@ afterEach(() => {
 });
 
 describe('which covers have more to open (sc-203585)', () => {
-  it('is any shape but 16:9, give or take a pixel', () => {
-    expect(opensWhole({ width: 1080, height: 1512 })).toBe(true);
-    expect(opensWhole({ width: 1600, height: 1200 })).toBe(true);
-    expect(opensWhole({ width: 1920, height: 1080 })).toBe(false);
-    expect(opensWhole({ width: 1280, height: 721 })).toBe(false);
+  it.each([
+    [1920, 1080, false],
+    [1920, 1081, false],
+    [1616, 900, false],
+    [1617, 900, true],
+    [1584, 900, false],
+    [1583, 900, true],
+    [1080, 1920, true],
+    [1080, 1512, true],
+  ])('counts up to 1%% off 16:9 as 16:9: %i × %i', (width, height, whole) => {
+    expect(opensWhole({ width, height })).toBe(whole);
   });
 
   it('a photo looks blurry once 16:9 at 1200 × 675 enlarges it', () => {
@@ -172,6 +178,29 @@ describe('Cover, with Guests can open the whole picture (sc-203585)', () => {
     expect(saveIsOff()).toBe(false);
     fireEvent.click(toggle() as HTMLElement);
     expect(within(part()).getByText(C.staleTitle)).toBeDefined();
+  });
+
+  it('Stop showing it ends the warning under the row once saved', SLOW, async () => {
+    await cover('wholeStale');
+
+    fireEvent.click(button(C.stop));
+    fireEvent.click(button(W.save));
+
+    await waitFor(() => expect(screen.queryByRole('group', { name: W.cover })).toBeNull());
+    expect(screen.queryByText(C.staleRow)).toBeNull();
+    expect(screen.queryByText(C.rowOn)).toBeNull();
+  });
+
+  it('Stop showing it, then Cancel, keeps the switch on and the warning', SLOW, async () => {
+    await cover('wholeStale');
+
+    fireEvent.click(button(C.stop));
+    fireEvent.click(button(W.cancel));
+    fireEvent.click(screen.getByRole('button', { name: W.discard }));
+
+    await waitFor(() => expect(screen.queryByRole('group', { name: W.cover })).toBeNull());
+    expect(screen.getByText(C.staleRow)).toBeDefined();
+    expect(screen.getByText(C.rowOn)).toBeDefined();
   });
 
   it('warns under the Cover row before the edit is opened', SLOW, async () => {
