@@ -631,6 +631,55 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     );
   });
 
+  const PADDLE_DAY = 'Paddle email, ticket 4318';
+
+  function sentToPaddle(dialog: HTMLElement) {
+    answer(dialog, /^Paddle/u);
+    answer(dialog, /^The date and time are known/u);
+    type(dialog, 'Date sent', '2026-12-10');
+    type(dialog, 'Time sent', '');
+    type(dialog, 'Date Paddle told Soirely', '2026-12-11');
+    type(dialog, 'Time, in UTC', '08:30');
+  }
+
+  it('keeps the first sending time when Paddle gives only that day', async () => {
+    await open('cancelNewBefore');
+    const opened = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    fireEvent.click(within(opened).getByRole('button', { name: 'Cancel' }));
+    const first = await record('xp', { date: '2026-12-10', time: '18:20', kept: 'Ticket 4298' });
+    first.save();
+
+    const { dialog, save } = await record('xp', {
+      date: '2026-12-10',
+      time: '',
+      kept: PADDLE_DAY,
+    });
+    sentToPaddle(dialog);
+    save();
+
+    expect(cases()).toHaveLength(1);
+    const held = caseOf('2026-11-0302');
+    expect(held.getByText('10 Dec 2026, 18:20 London time')).toBeDefined();
+    expect(held.getByText('Not yet')).toBeDefined();
+    expect(held.queryByText(/^The later charge/u)).toBeNull();
+    expect(status()).toContain('The first sending time is 10 Dec 2026, 18:20 London time.');
+  });
+
+  it('keeps a settled case where it is when Paddle gives only the day of its message', async () => {
+    await open('cancelNewEarlier');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    sentToPaddle(dialog);
+    type(dialog, 'Where the message is kept', PADDLE_DAY);
+    answer(dialog, /It is on a later payment, and stays there/u);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record' }));
+
+    expect(cases()).toHaveLength(1);
+    const held = caseOf('2026-12-0207');
+    expect(held.getByText('Settled')).toBeDefined();
+    expect(held.getByText('10 Dec 2026, 18:20 London time')).toBeDefined();
+  });
+
   it('moves a settled case to a purchase with no case yet, and opens it again', async () => {
     await open('cancelNewEarlier');
     const opened = await screen.findByRole('dialog', { name: 'Record a cancellation' });

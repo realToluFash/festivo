@@ -29,6 +29,7 @@ import {
   heldIn,
   instantOf,
   isDueInFull,
+  isFirstOn,
   keptWords,
   laterCharges,
   leastLastDay,
@@ -563,6 +564,112 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
 
     expect(effectiveOn(withMessage(caseIn('cancelPending').one, earlier))).toBe('2026-12-09');
     expect(withMessage(caseIn('cancelPaddle').one, earlier).sent).toBeNull();
+  });
+
+  describe('with a message whose time is not known', () => {
+    const paddleOn = (date: string, zone = 'Europe/London') =>
+      message({
+        origin: 'paddle',
+        sent: { date, time: '', zone },
+        keptAt: 'Paddle email, ticket 4318',
+      });
+    const leads = (one: Cancellation, second: Message) =>
+      withMessage(one, second).keptAt === second.keptAt;
+
+    it('leads by its day only when the whole day, in its zone, ended before the first message', () => {
+      const { one } = caseIn('cancelPending');
+      const early = { ...one, sent: inLondon('2026-12-10', '00:30') };
+
+      expect(leads(one, paddleOn('2026-12-10'))).toBe(false);
+      expect(leads(one, paddleOn('2026-12-09'))).toBe(true);
+      expect(leads(early, paddleOn('2026-12-09'))).toBe(true);
+      expect(leads(early, paddleOn('2026-12-09', 'America/New_York'))).toBe(false);
+      expect(withMessage(one, paddleOn('2026-12-10')).sent).toEqual(one.sent);
+    });
+
+    it('keeps the lead against a time that day, and gives it to one from the day before', () => {
+      const { one } = caseIn('cancelPending');
+      const dayOnly = { ...one, sent: inLondon('2026-12-10') };
+      const at = (date: string, time: string) =>
+        message({ origin: 'soirely', sent: inLondon(date, time), keptAt: 'Support ticket 4340' });
+
+      expect(leads(dayOnly, at('2026-12-10', '00:30'))).toBe(false);
+      expect(leads(dayOnly, at('2026-12-09', '23:30'))).toBe(true);
+    });
+
+    it('keeps the first message when a repeat is corrected to its day alone', () => {
+      const { one } = caseIn('cancelPending');
+      const both = withMessage(one, {
+        ...paddleOn('2026-12-11'),
+        sent: inLondon('2026-12-11', '07:55'),
+      });
+      const corrected = (date: string) =>
+        withSent(both, 1, inLondon(date), 'Ticket 4340', 'Paddle gave the day only');
+
+      expect(corrected('2026-12-10').sent).toEqual(one.sent);
+      expect(corrected('2026-12-10').repeats[0]?.sent).toEqual(inLondon('2026-12-10'));
+      expect(corrected('2026-12-09').sent).toEqual(inLondon('2026-12-09'));
+    });
+
+    it('does not move a settled case on the day alone, and owes no charge from before', () => {
+      const { one, payments, purchases } = caseIn('cancelNewEarlier');
+      const sameDay = paddleOn('2026-12-10');
+
+      expect(movesCase(one, sameDay, 'xp', purchases)).toBe(false);
+      expect(isFirstOn(one, sameDay)).toBe(false);
+      expect(outstanding(withMessage(one, sameDay), payments, purchases)).toEqual([]);
+      expect(movesCase(one, paddleOn('2026-12-09'), 'xp', purchases)).toBe(true);
+      expect(isFirstOn(one, paddleOn('2026-12-09'))).toBe(true);
+    });
+
+    it('calls a message the first exactly when it takes the lead', () => {
+      const one = withMessage(caseIn('cancelPending').one, paddleOn('2026-12-10'));
+      const first = message({
+        origin: 'soirely',
+        sent: inLondon('2026-12-10', '07:00'),
+        keptAt: 'Support ticket 4340',
+      });
+
+      expect(leads(one, first)).toBe(true);
+      expect(isFirstOn(one, first)).toBe(true);
+    });
+  });
+
+  it('refuses to move a case to a payment taken after a message already on it', () => {
+    const { one, payments, purchases } = caseIn('cancelNewEarlier');
+    const november = purchases.find((each) => each.invoiceId === 'xp');
+    if (november == null) throw new Error('no November purchase');
+    const october = {
+      ...november,
+      invoiceId: 'xo',
+      number: '2026-10-0119',
+      paidAt: '2026-10-10T10:14:00Z',
+    };
+    const three = [...purchases, october];
+    const held = { ...one, sent: inLondon('2026-11-05', '09:00') };
+    const undated = {
+      ...one,
+      sent: null,
+      repeats: [
+        message({ origin: 'paddle', sent: held.sent, keptAt: 'Paddle email, ticket 4318' }),
+      ],
+    };
+    const refusal = (each: Cancellation, purchase: string) =>
+      checkNew(
+        { ...sentForm('2026-12-09', '16:05'), purchase, belongs: one.id, link: 'Ticket 4330' },
+        [each],
+        payments,
+        three,
+      );
+    const filled = { purchase: 'xp', why: 'It names November', proof: 'Ticket 4330' };
+
+    expect(refusal(held, 'xp')['purchase']).toMatch(
+      /^A message already on the cancellation of invoice 2026-12-0207 was sent before/u,
+    );
+    expect(refusal(undated, 'xp')).toHaveProperty('purchase');
+    expect(checkPurchase(held, [held], three)(filled)).toHaveProperty('purchase');
+    expect(refusal(held, 'xo')).toEqual({});
+    expect(refusal(one, 'xp')).toEqual({});
   });
 
   it('moves every fact of an earlier message together, and keeps the other message’s own', () => {

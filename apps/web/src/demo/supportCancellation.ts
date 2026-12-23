@@ -392,18 +392,23 @@ function paidWhen(invoiceId: string, purchases: readonly Purchase[]): number {
   return Date.parse(purchases.find((purchase) => purchase.invoiceId === invoiceId)?.paidAt ?? '');
 }
 
-/** A day with no time is before a payment only when the whole day is: its start is the rule for a share, not proof of the order. */
+/** A day with no time is before a moment only when the whole day is: its start is the rule for a share, not proof of the order. */
+function isBefore(sent: Sent, at: number): boolean {
+  return sent.time === ''
+    ? instantOf({ ...sent, date: addDays(sent.date, 1) }) <= at
+    : instantOf(sent) < at;
+}
+
 function isSentBefore(
   sent: Sent | null,
   invoiceId: string,
   purchases: readonly Purchase[],
 ): boolean {
-  if (sent == null) return false;
-  const paid = paidWhen(invoiceId, purchases);
+  return sent != null && isBefore(sent, paidWhen(invoiceId, purchases));
+}
 
-  return sent.time === ''
-    ? instantOf({ ...sent, date: addDays(sent.date, 1) }) <= paid
-    : instantOf(sent) < paid;
+function isEarlier(sent: Sent | null, other: Sent | null): boolean {
+  return sent != null && other != null && isBefore(sent, instantOf(other));
 }
 
 function isWrittenBefore(
@@ -576,10 +581,7 @@ function ledByFirst(one: Cancellation, messages: readonly Message[]): Cancellati
   const [first] = messages;
   if (first == null) return one;
   const lead = messages.reduce(
-    (held, each) =>
-      held.sent != null && each.sent != null && instantOf(each.sent) < instantOf(held.sent)
-        ? each
-        : held,
+    (held, each) => (isEarlier(each.sent, held.sent) ? each : held),
     first,
   );
 
@@ -636,13 +638,17 @@ function withPurchase(
       });
 }
 
-export function isFirstOn(one: Cancellation, message: Message): boolean {
-  const { sent: first } = message;
+function ledWith(one: Cancellation, message: Message): Cancellation {
+  const messages = [...messagesOn(one), message];
 
-  return (
-    first != null &&
-    messagesOn(one).every(({ sent }) => sent == null || instantOf(first) < instantOf(sent))
-  );
+  return ledByFirst(one, [
+    ...messages.filter(({ sent }) => sent != null),
+    ...messages.filter(({ sent }) => sent == null),
+  ]);
+}
+
+export function isFirstOn(one: Cancellation, message: Message): boolean {
+  return !ledWith(one, message).repeats.includes(message);
 }
 
 export function movedBy(
@@ -655,13 +661,8 @@ export function movedBy(
   const why = isFirstOn(one, message)
     ? CANCELLATION_WORDS.repeated
     : CANCELLATION_WORDS.repeatedLater;
-  const messages = [...messagesOn(one), message];
-  const datedFirst = [
-    ...messages.filter(({ sent }) => sent != null),
-    ...messages.filter(({ sent }) => sent == null),
-  ];
 
-  return ledByFirst(withPurchase(one, invoiceId, number, why, evidence), datedFirst);
+  return ledWith(withPurchase(one, invoiceId, number, why, evidence), message);
 }
 
 const withMessageOn = (held: Cancellation, message: Message) => withMessage(held, message);
@@ -1181,7 +1182,7 @@ export function movesCase(
     paidWhen(one.invoiceId, purchases) > paidWhen(invoiceId, purchases) &&
     message.sent != null &&
     (one.sent == null ||
-      instantOf(message.sent) < instantOf(one.sent) ||
+      isEarlier(message.sent, one.sent) ||
       isSentBefore(message.sent, one.invoiceId, purchases))
   );
 }
@@ -1411,9 +1412,12 @@ function checkOrder(
 ): Errors {
   const picked = form['purchase'] ?? '';
   const joined = caseToJoin(form, message, cases, payments, purchases);
-  const lands =
-    joined == null || movesCase(joined, message, picked, purchases) ? picked : joined.invoiceId;
-  if (!isSentBefore(message.sent, lands, purchases)) return {};
+  const isMoving = joined != null && movesCase(joined, message, picked, purchases);
+  const lands = joined == null || isMoving ? picked : joined.invoiceId;
+  if (!isSentBefore(message.sent, lands, purchases))
+    return isMoving && isWrittenBefore(joined, lands, purchases)
+      ? { purchase: CANCELLATION_WORDS.purchaseBeforeHeld(numberOf(joined.invoiceId, purchases)) }
+      : {};
 
   return lands === picked
     ? { purchase: CANCELLATION_WORDS.purchaseBefore }
@@ -1879,6 +1883,8 @@ export const CANCELLATION_WORDS = {
     'The buyer wrote before this payment was taken, so it is a later charge and not the purchase they cancelled.',
   purchaseBefore:
     'The buyer wrote before this payment was taken, so it is a later charge and not the purchase they cancelled. Choose the purchase they had then, or check when it was sent.',
+  purchaseBeforeHeld: (number: string) =>
+    `A message already on the cancellation of invoice ${number} was sent before this payment was taken, so this payment is a later charge and not the purchase they cancelled. Choose the purchase they had then, or check when that message was sent.`,
   purchaseWrong:
     'The buyer wrote before this payment was taken, so it is a later charge and not the purchase they cancelled. Use Correct the purchase… on this case.',
   belongsBefore: (number: string) =>
