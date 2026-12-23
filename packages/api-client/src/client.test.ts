@@ -14,7 +14,7 @@ import {
   phoneAwaitingCode,
   primaryEmailAddress,
 } from './client.ts';
-import { asGuestList } from './guests.ts';
+import { asGuestList, guestMatchFields } from './guests.ts';
 import { ApiError, ApiUnreachableError } from './problem.ts';
 
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
@@ -92,6 +92,36 @@ describe('people per event room', () => {
       people: 149,
       raised: expected,
     });
+  });
+});
+
+describe('guest add contact warnings', () => {
+  test('keeps recognised fields once in form order', () => {
+    expect(guestMatchFields(['mobile', 'email', 'guestId', 'fullName', 'mobile', 0])).toEqual([
+      'fullName',
+      'email',
+      'mobile',
+    ]);
+    expect(guestMatchFields('email')).toEqual([]);
+    expect(guestMatchFields({ email: true })).toEqual([]);
+  });
+
+  test('sends the add key in the header and reads the contact warning', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      problem(409, 'guest_already_listed', { matchedFields: ['email'] }),
+    );
+    const client = new ApiClient({ baseUrl: () => 'http://api.test', fetch });
+    const input = { fullName: 'Bisi', email: 'bisi@example.com', checkContactMatches: true };
+
+    await expect(client.addGuest('event-1', input, 'first-add')).rejects.toMatchObject({
+      code: 'guest_already_listed',
+      problem: { matchedFields: ['email'] },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    const [url, options] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('http://api.test/api/events/event-1/guests');
+    expect(new Headers(options?.headers).get('Idempotency-Key')).toBe('first-add');
+    expect(options?.body).toBe(JSON.stringify(input));
   });
 });
 

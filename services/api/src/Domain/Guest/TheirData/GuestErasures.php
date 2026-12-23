@@ -200,7 +200,9 @@ final readonly class GuestErasures
             <<<'SQL'
                 SELECT id FROM guests
                 WHERE id IN (:ids)
-                  AND (erased_at IS NULL OR full_name IS NOT NULL OR email IS NOT NULL OR mobile IS NOT NULL OR link_token IS NOT NULL OR check_in_code IS NOT NULL OR greet_as IS NOT NULL OR needs_note IS NOT NULL)
+                  AND (erased_at IS NULL OR full_name IS NOT NULL OR email IS NOT NULL OR mobile IS NOT NULL OR link_token IS NOT NULL OR check_in_code IS NOT NULL
+                    OR greet_as IS NOT NULL OR needs_note IS NOT NULL OR add_key IS NOT NULL OR add_fingerprint IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM guests host WHERE host.id = guests.host_id AND (host.add_key IS NOT NULL OR host.add_fingerprint IS NOT NULL)))
                 SQL,
             ['ids' => $guestIds],
             ['ids' => ArrayParameterType::STRING],
@@ -225,11 +227,21 @@ final readonly class GuestErasures
             <<<'SQL'
                 UPDATE guests
                 SET    erased_at = COALESCE(erased_at, :now), full_name = NULL, name_key = NULL, email = NULL, mobile = NULL, mobile_added_at = NULL, greet_as = NULL, link_token = NULL, check_in_code = NULL,
-                       other_allergy = NULL, other_diet = NULL, other_access = NULL, needs_note = NULL, updated_at = :now
+                       other_allergy = NULL, other_diet = NULL, other_access = NULL, needs_note = NULL, add_key = NULL, add_fingerprint = NULL, updated_at = :now
                 WHERE  id IN (:ids)
                 SQL,
             ['now' => $now, 'ids' => $guestIds],
             [...$ids, 'now' => Types::DATETIME_IMMUTABLE],
+        );
+        // The host's add fingerprint covers their companions' details too.
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE guests SET add_key = NULL, add_fingerprint = NULL
+                WHERE id IN (SELECT host_id FROM guests WHERE id IN (:ids))
+                  AND (add_key IS NOT NULL OR add_fingerprint IS NOT NULL)
+                SQL,
+            ['ids' => $guestIds],
+            $ids,
         );
         $this->connection->executeStatement('DELETE FROM guest_needs WHERE guest_id IN (:ids)', ['ids' => $guestIds], $ids);
         $this->connection->executeStatement(

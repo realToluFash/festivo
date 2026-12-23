@@ -28,7 +28,7 @@ import { pickOf } from '../guests/GuestNeedsStart.ts';
 import { GREET_AS_MAX, greetAsCount, sameNameAs } from '../guests/GuestsModel.ts';
 import { type GuestLanguage, type SampleGuest, languageName } from '../guests/GuestsSample.ts';
 import { W, say } from '../guests/GuestsWords.ts';
-import { backToField } from '../guests/backToField.ts';
+import { backToField } from '../../components/backToField.ts';
 import { TipLine } from '../messages/CopyCutParts.tsx';
 import { PROPOSED } from '../pagePattern/pagePatternTokens.ts';
 import { RepeatingList } from '../repeatingList/RepeatingList.tsx';
