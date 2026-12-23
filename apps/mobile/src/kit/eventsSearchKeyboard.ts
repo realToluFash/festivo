@@ -27,13 +27,12 @@ export function searchRest(
   gap: number,
   list: Rect,
   keyboardTop: number | null,
-  fullHeight = list.height,
 ): SearchRest {
   const to = Math.max(0, boxY - gap);
 
   return {
     to,
-    minHeight: to + Math.max(list.height, fullHeight),
+    minHeight: to + list.height,
     covered: keysOver(list, keyboardTop),
   };
 }

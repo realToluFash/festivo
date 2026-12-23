@@ -22,9 +22,6 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
-  Dimensions,
-  Keyboard,
-  type LayoutChangeEvent,
   Platform,
   RefreshControl,
   type ScrollViewInstance,
@@ -54,6 +51,7 @@ import { takeDeleted } from '../kit/eventSaved.ts';
 import { hasNoEvents } from '../kit/eventsOpen.ts';
 import { barAwayForSearch } from '../kit/eventsSearchKeyboard.ts';
 import { useServerNow } from '../kit/serverNow.ts';
+import { useWindowFrame } from '../layout/useLayout.ts';
 import { useOffline, usePullToRefresh } from '../offline.ts';
 import { afterFailedLoad } from '../offlineLoad.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -148,6 +146,7 @@ function EventsForOrganisation({
 }) {
   const { t } = useTranslation();
   const { kind } = useListAndPageLayout(SPACING, 'nothing');
+  const frame = useWindowFrame();
   const insets = useSafeAreaInsets();
   const underTabs = phoneTabBarClearance(insets.bottom);
   const organisationId = organisation?.id;
@@ -179,7 +178,6 @@ function EventsForOrganisation({
   const searchInput = useRef<TextInputInstance>(null);
   const searchBox = useRef<ViewInstance>(null);
   const listScroll = useRef<ScrollViewInstance>(null);
-  const listHeightBeforeKeyboard = useRef<{ screenHeight: number; height: number }>(null);
   const searchKeysUp = useKeysOn(searchInput);
   const filterWords = useFilterWords(filters, locale);
   // The rows stay in place while they reload; a failed load gives way to loading.
@@ -200,29 +198,12 @@ function EventsForOrganisation({
 
   const searchOff = stale != null;
   const showsSearch = load.kind === 'loaded' && !hasNoEvents(load);
-  const keyboardSearch =
-    reads &&
-    showsSearch &&
-    !searchOff &&
-    !newOpen &&
-    barAwayForSearch(Platform.OS, kind === 'phone', searchKeysUp);
-  const searchRest = useSearchAtTop(
-    listScroll,
-    keyboardSearch ? searchBox : null,
-    typed,
-    listHeightBeforeKeyboard,
-  );
-  function recordListLayout({ nativeEvent: { layout } }: LayoutChangeEvent) {
-    if (Keyboard.isVisible()) return;
-    const { height: screenHeight } = Dimensions.get('screen');
-    const before = listHeightBeforeKeyboard.current;
-    // Android can lay out the smaller list before it reports that the keyboard opened.
-    const height =
-      before?.screenHeight === screenHeight
-        ? Math.max(before.height, layout.height)
-        : layout.height;
-    listHeightBeforeKeyboard.current = { screenHeight, height };
-  }
+  const canSearch = reads && showsSearch && !searchOff && !newOpen;
+  const keyboardSearch = canSearch && barAwayForSearch(Platform.OS, kind === 'phone', searchKeysUp);
+  // Shrinking the viewport would let Android scroll the focused field before Search can place it.
+  const searchPadsForKeyboard =
+    canSearch && Platform.OS === 'android' && kind === 'phone' && frame.height >= frame.width;
+  const searchRest = useSearchAtTop(listScroll, keyboardSearch ? searchBox : null, typed);
   const search = searchOff
     ? null
     : eventsSearchOf({ q: searched, filters }, calendar.today, calendar.firstDay);
@@ -606,7 +587,7 @@ function EventsForOrganisation({
         kind={kind}
         hideListScrollIndicator={keyboardSearch}
         listScrollRef={listScroll}
-        onListLayout={Platform.OS === 'android' && kind === 'phone' ? recordListLayout : undefined}
+        avoidKeyboard={!searchPadsForKeyboard}
         listContentStyle={
           searchRest == null
             ? undefined

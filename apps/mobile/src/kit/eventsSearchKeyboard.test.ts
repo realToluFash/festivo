@@ -48,14 +48,13 @@ describe('Where Search rests while it is typed in (sc-201410)', () => {
     expect(searchRest(300, 18, { y: 24, height: 317 }, 341).covered).toBe(0);
   });
 
-  it('leaves enough scroll room when a shorter keyboard grows the viewport', () => {
-    const fullHeight = 616;
-    const before = searchRest(218, 18, { y: 24, height: 366 }, 390, fullHeight);
-    const after = searchRest(218, 18, { y: 24, height: 416 }, 440, fullHeight);
+  it('changes only the bottom clearance when the keyboard switches panels', () => {
+    const list = { y: 24, height: 616 };
+    const before = searchRest(218, 18, list, 390);
+    const after = searchRest(218, 18, list, 440);
 
-    expect(before.minHeight - 416).toBeGreaterThanOrEqual(before.to);
-    expect(before.minHeight - fullHeight).toBe(before.to);
-    expect(after).toEqual(before);
+    expect(before.minHeight - list.height).toBe(before.to);
+    expect(after).toEqual({ ...before, covered: before.covered - 50 });
   });
 
   it('never scrolls above the top of the list', () => {

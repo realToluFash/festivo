@@ -1441,6 +1441,7 @@ export function bothRefs<T>(held: RefObject<T | null>, ref: Ref<T> | undefined):
  * over a full-bleed header — can say so. SafeAreaView is all or nothing.
  */
 export interface ScreenProps {
+  avoidKeyboard?: boolean;
   children: ReactNode;
   /** Scrolls by default. Off for a screen that owns its own scrolling. */
   scroll?: boolean;
@@ -1458,6 +1459,7 @@ const ALL_EDGES = ['top', 'bottom', 'left', 'right'] as const;
 
 export function Screen({
   children,
+  avoidKeyboard = true,
   scroll = true,
   edges = ALL_EDGES,
   style,
@@ -1555,7 +1557,10 @@ export function Screen({
             onLayout={avoid}
             style={[
               styles.fill,
-              { paddingBottom: LIFT.avoid != null || docked != null ? keysCover : 0 },
+              {
+                paddingBottom:
+                  (avoidKeyboard && LIFT.avoid != null) || docked != null ? keysCover : 0,
+              },
             ]}
           >
             {body}
