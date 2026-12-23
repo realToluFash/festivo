@@ -54,12 +54,12 @@ import { ReadOut } from '../ReadOut.tsx';
 import { focusScreenReaderWithFallback } from '../screenReaderFocus.ts';
 import { screenReaderNow } from '../screenReaderNow.ts';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
-import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
 import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
+import { SeatingSectionActions } from './SeatingSectionActions.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
 import type { SeatingArrange } from './useSeatingArrange.ts';
 
@@ -1389,24 +1389,14 @@ function SectionForm({
     </>
   );
   const buttons = (
-    <View style={styles.pair}>
-      <Pill
-        label={t('seating.cancel')}
-        kind="secondary"
-        full={false}
-        height={tokens.sizeHit}
-        onPress={back}
-        testID="seating.section.cancel"
-      />
-      <Pill
-        label={t('seating.addSection')}
-        kind={off ? 'off' : 'primary'}
-        full={false}
-        height={tokens.sizeHit}
-        onPress={addSection}
-        testID="seating.section.add"
-      />
-    </View>
+    <SeatingSectionActions
+      cancelLabel={t('seating.cancel')}
+      addLabel={t('seating.addSection')}
+      disabled={off}
+      onCancel={back}
+      onAdd={addSection}
+      addTestID="seating.section.add"
+    />
   );
 
   if (layout != null) return layout(headAndName, colourField, buttons);
@@ -1553,5 +1543,4 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   colourFill: { width: 16, height: 16, borderRadius: 8 },
-  pair: { flexDirection: 'row', gap: tokens.spaceMd },
 });
