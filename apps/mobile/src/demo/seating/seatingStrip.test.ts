@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { NO_WIDTHS, stripShown, widthLaid } from './seatingStrip.ts';
+import { NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 
 describe('the strip above the tablet’s room (sc-204115)', () => {
   it('stays away while the views and Print fit side by side with the gap between them', () => {
