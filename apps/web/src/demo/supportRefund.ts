@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 import { type Currency, money } from './billing.ts';
 import type { DemoLink } from './settings.ts';
 import { type Invoice, LOCALE, day } from './supportBilling.ts';
-import { AGENT, OTHER_AGENT } from './supportCredits.ts';
+import { AGENT, NOW, OTHER_AGENT } from './supportCredits.ts';
 
 export const SUPPORT_REFUND_STATES = [
   'refund',
@@ -72,9 +72,9 @@ export function cash(cents: number, currency: Currency): string {
   return money(cents / 100, currency, LOCALE);
 }
 
-export const SAMPLE_ADJUSTMENTS: Readonly<Record<string, string>> = {
-  xp: 'adj_01jet9m2p4r6t8v1x3z5b7d9f2',
-  xr: 'adj_01jev3q5s7u9w2y4a6c8e1g3j5',
+const SAMPLE_ADJUSTMENTS: Readonly<Record<string, readonly string[]>> = {
+  xp: ['adj_01jet9m2p4r6t8v1x3z5b7d9f2', 'adj_01jevc4e6g8j1m3p5r7t9v2x4z'],
+  xr: ['adj_01jev3q5s7u9w2y4a6c8e1g3j5'],
 };
 
 export type Open = 'requested' | 'awaiting' | 'declined' | 'unmade';
@@ -84,6 +84,18 @@ export interface OpenRefund {
   look: Open;
   cents: number;
   unheard?: boolean;
+  /** The sc-202823 case it was asked for. */
+  forCase?: string | null;
+}
+
+/** A refund Paddle declined or made, and the sc-202823 case it is for, if any. */
+export interface RefundAnswer {
+  look: 'declined' | 'refunded';
+  cents: number;
+  adjustment: string | null;
+  at: string;
+  forCase: string | null;
+  matchedBy: string | null;
 }
 
 /** A refund that ended unmade gives its amount back, and Refund… is offered again. */
@@ -97,8 +109,7 @@ export interface Payment {
   taken: number;
   refunded: number;
   open: OpenRefund | null;
-  /** Paddle's own IDs for the refunds it confirmed. */
-  adjustments?: readonly string[];
+  answers?: readonly RefundAnswer[];
 }
 
 export function paymentOf(invoice: Invoice, currency: Currency): Payment {
@@ -120,16 +131,31 @@ export function leftOf(payment: Payment): number {
   return Math.max(0, payment.taken - payment.refunded - held);
 }
 
-/** What Paddle's confirmation adds to a payment, with its adjustment ID where the sample has one. */
-export function confirmed(
+/** The payment once Paddle has declined or made a refund: by default, the one that was open on it. */
+export function answered(
   payment: Payment,
-  cents: number,
-): Pick<Payment, 'refunded' | 'adjustments'> {
-  const id = SAMPLE_ADJUSTMENTS[payment.invoice.id];
+  look: RefundAnswer['look'],
+  given: Partial<Omit<RefundAnswer, 'look'>> = {},
+): Payment {
+  const held = payment.answers ?? [];
+  const answer: RefundAnswer = {
+    look,
+    cents: payment.open?.cents ?? 0,
+    adjustment:
+      SAMPLE_ADJUSTMENTS[payment.invoice.id]?.find((id) =>
+        held.every((one) => one.adjustment !== id),
+      ) ?? null,
+    at: NOW,
+    forCase: payment.open?.forCase ?? null,
+    matchedBy: null,
+    ...given,
+  };
 
   return {
-    refunded: payment.refunded + cents,
-    ...(id == null ? {} : { adjustments: [...(payment.adjustments ?? []), id] }),
+    ...payment,
+    refunded: payment.refunded + (look === 'refunded' ? answer.cents : 0),
+    open: look === 'refunded' ? null : { look, cents: answer.cents, forCase: answer.forCase },
+    answers: [...held, answer],
   };
 }
 
@@ -192,19 +218,27 @@ export type How = 'full' | 'part';
 
 export interface RefundForm {
   how: How;
+  /** Asked only on a payment with an open sc-202823 case. */
+  what?: 'case' | 'other';
   amount: string;
   reason: string;
 }
 
-export type RefundField = 'amount' | 'reason';
+export type RefundField = 'what' | 'amount' | 'reason';
 export type RefundErrors = Partial<Record<RefundField, string>>;
 
 export const BLANK_REFUND: RefundForm = { how: 'full', amount: '', reason: '' };
 
 const AMOUNT = /^-?(\d+(\.\d*)?|\.\d+)$/u;
 
-export function checkRefund(form: RefundForm, left: number, currency: Currency): RefundErrors {
+export function checkRefund(
+  form: RefundForm,
+  left: number,
+  currency: Currency,
+  asksWhat = false,
+): RefundErrors {
   const errors: RefundErrors = {};
+  if (asksWhat && form.what == null) errors.what = 'Choose what it is for.';
   if (form.how === 'part') {
     const amount = form.amount.trim();
     if (amount === '') errors.amount = 'Enter the amount.';
@@ -296,6 +330,11 @@ export const REFUND_WORDS = {
   taken: 'Taken',
   refunded: 'Refunded',
   left: 'Left unrefunded',
+  what: 'What it is for',
+  whatCase: 'The cancellation recorded on it',
+  whatCaseLine: 'Its outcome shows on the case',
+  whatOther: 'Something else',
+  whatOtherLine: 'The case does not count it as its own refund',
   how: 'How much',
   full: 'Full',
   fullLine: (left: string, all: boolean) =>

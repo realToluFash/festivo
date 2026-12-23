@@ -12,6 +12,7 @@ import {
   checkMatch,
   checkNew,
   checkNotice,
+  checkReopen,
   checkSentForm,
   closeFormAt,
   closedAs,
@@ -21,15 +22,20 @@ import {
   endedAt,
   instantOf,
   laterCharges,
+  matchable,
+  matched,
   mostKept,
   newFormAt,
   outstanding,
   readsAs,
   refundDueOn,
-  reopenedBecause,
+  reopenFormAt,
   shareAllowed,
   withMessage,
+  withReopenings,
 } from './supportCancellation.ts';
+import { NOW } from './supportCredits.ts';
+import { type Payment, answered } from './supportRefund.ts';
 
 function caseIn(state: Parameters<typeof cancellationSampleFor>[0]) {
   const sample = cancellationSampleFor(state);
@@ -235,61 +241,123 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
   });
 
   it('refuses a request as late only against a verified last day', () => {
-    const { one, purchase, bought, entries } = caseIn('cancelClose');
+    const { one, purchase, payments, entries } = caseIn('cancelClose');
     const form = {
       what: 'late',
       lastDay: '2026-11-25',
       reason: 'Sent after the last day',
       keptAt: 'Support ticket 4311',
     };
-    const check = checkClose(one, purchase, bought, entries);
+    const check = checkClose(one, purchase, payments, entries);
 
     expect(check(form)).toEqual({});
     expect(check({ ...form, lastDay: '' })['lastDay']).toBeDefined();
     expect(check({ ...form, lastDay: '2026-11-24' })['lastDay']).toContain('25 Nov 2026');
     expect(check({ ...form, lastDay: '2026-12-10' })['lastDay']).toContain('in time');
     expect(check({ what: 'late', lastDay: '2026-11-25' })).toHaveProperty('reason');
-    expect(checkClose({ ...one, sent: null }, purchase, bought, entries)(form)['what']).toContain(
+    expect(checkClose({ ...one, sent: null }, purchase, payments, entries)(form)['what']).toContain(
       'not known',
     );
     expect(
-      checkClose(one, purchase, bought, [entry('laterReported'), ...entries])(form)['what'],
+      checkClose(one, purchase, payments, [entry('laterReported'), ...entries])(form)['what'],
     ).toContain('not verified');
-    expect(checkClose(one, purchase, bought, [])(form)).toHaveProperty('legal');
-    expect(checkClose(one, { ...purchase, inEea: true }, bought, entries)(form)).toHaveProperty(
+    expect(checkClose(one, purchase, payments, [])(form)).toHaveProperty('legal');
+    expect(checkClose(one, { ...purchase, inEea: true }, payments, entries)(form)).toHaveProperty(
       'legal',
     );
   });
 
-  it('refuses to close as a mistake what Paddle has acted on', () => {
-    const { one, purchase, bought, entries } = caseIn('cancelCloseRefused');
+  it('refuses to close as a mistake what Paddle has done for the case', () => {
     const form = closeFormAt('cancelCloseRefused') ?? {};
+    const refused = (state: Parameters<typeof caseIn>[0], change: Partial<Cancellation> = {}) => {
+      const { one, purchase, payments, entries } = caseIn(state);
 
-    expect(checkClose(one, purchase, bought, entries)(form)['what']).toContain('Paddle has acted');
-    const fresh = caseIn('cancelSoirely');
-    expect(checkClose(fresh.one, fresh.purchase, fresh.bought, [])(form)).toEqual({});
-    const pending = caseIn('cancelPending');
-    expect(checkClose(pending.one, pending.purchase, pending.bought, [])(form)['what']).toContain(
-      'already asked for',
-    );
+      return checkClose({ ...one, ...change }, purchase, payments, entries)(form)['what'];
+    };
+
+    expect(refused('cancelSoirely')).toBeUndefined();
+    expect(refused('cancelSoirely', { ended: '2026-12-11T09:02:00Z' })).toContain('has acted');
+    expect(refused('cancelDeclined', { ended: null })).toContain('has acted');
+    expect(refused('cancelKept', { ended: null })).toContain('has acted');
+    expect(refused('cancelPending', { ended: null })).toContain('already asked for');
   });
 
-  it('opens a closed case again when the record no longer supports closing it', () => {
-    const late = caseIn('cancelClosed');
-    expect(closedAs(late.one, late.purchase, late.entries)?.what).toBe('late');
+  it('closes as a mistake beside a refund on the same payment that is not the case’s', () => {
+    const { one, purchase, payments, bought } = caseIn('cancelCloseUnrelated');
+    const form = closeFormAt('cancelCloseUnrelated') ?? {};
+    const check = (payment: Payment) => checkClose(one, purchase, [payment], [])(form);
+
+    expect(bought.refunded).toBe(1000);
+    expect(check(bought)).toEqual({});
+    expect(check({ ...bought, open: { look: 'requested', cents: 500 } })).toEqual({});
     expect(
-      closedAs(late.one, late.purchase, [entry('laterGiven', '2026-12-10'), ...late.entries]),
-    ).toBeNull();
+      check({ ...bought, open: { look: 'requested', cents: 500, forCase: one.id } }),
+    ).toHaveProperty('what');
+
+    const [item] = matchable(one, payments, []).listed;
+    if (item == null) throw new Error('no refund to match');
+    expect(item.words).toBe('£10 refunded, 2 Dec 2026 · invoice 2026-11-0533');
+    expect(check(matched(bought, item, one.id))).toHaveProperty('what');
+  });
+
+  it('opens a request refused as late again when the record shows it was in time', () => {
+    const late = caseIn('cancelClosed');
+    const after = (one: Cancellation, entries: readonly Evidence[]) =>
+      withReopenings([one], late.purchases, late.payments, { [one.invoiceId]: entries })[0];
+
+    expect(after(late.one, late.entries)).toBe(late.one);
+    const given = entry('laterGiven', '2026-12-10');
+    expect(after(late.one, [given, ...late.entries])?.closures).toEqual([
+      {
+        ...late.one.closures[0],
+        reopened: {
+          why: 'The buyer sent it on 10 Dec 2026, and the last day was 10 Dec 2026',
+          keptAt: given.source,
+          at: NOW,
+          by: given.agent,
+        },
+      },
+    ]);
     const earlier = withMessage(late.one, {
       origin: 'paddle',
       sent: { date: '2026-11-25', time: '18:00', zone: 'Europe/London' },
       keptAt: 'Paddle email, ticket 4330',
     });
-    expect(reopenedBecause(earlier, late.purchase, late.entries)).toContain('25 Nov 2026');
+    expect(after(earlier, late.entries)?.closures[0]?.reopened).toMatchObject({
+      why: 'The buyer sent it on 25 Nov 2026, and the last day was 25 Nov 2026',
+      keptAt: 'Paddle email, ticket 4330',
+    });
+  });
 
-    const mistake = caseIn('cancelClosedMistake');
-    expect(closedAs(mistake.one, mistake.purchase, [])?.what).toBe('mistake');
-    expect(closedAs(endedAt(mistake.one, '2026-12-11T09:02:00Z'), mistake.purchase, [])).toBeNull();
+  it('opens a mistake closure again on Paddle’s end, decline or refund for the case only', () => {
+    const { one, purchases, payments, bought } = caseIn('cancelClosedMistake');
+    const why = (held: Cancellation, payment: Payment = bought) =>
+      withReopenings([held], purchases, [payment], {})[0]?.closures[0]?.reopened?.why;
+    const its = { cents: 1000, forCase: one.id };
+
+    expect(withReopenings([one], purchases, payments, {})).toEqual([one]);
+    expect(why(one, answered(bought, 'refunded', { cents: 1000 }))).toBeUndefined();
+    expect(why(one, answered(bought, 'declined', { ...its, forCase: 'k2' }))).toBeUndefined();
+    expect(why(endedAt(one, '2026-12-11T09:02:00Z'))).toContain('ended the plan');
+    expect(why(one, answered(bought, 'declined', its))).toContain('declined a refund of £10');
+    expect(why(one, answered(bought, 'refunded', its))).toContain('refunded £10');
+  });
+
+  it('keeps a case open once it has opened again', () => {
+    const { one, purchases, payments, evidence } = caseIn('cancelReopenedInTime');
+    const [open] = withReopenings([one], purchases, payments, evidence);
+    if (open == null) throw new Error('no case');
+
+    expect(closedAs(one)?.what).toBe('late');
+    expect(closedAs(open)).toBeNull();
+    const again = withReopenings([open], purchases, payments, {});
+    expect(again[0]).toBe(open);
+  });
+
+  it('asks for what the evidence shows and where it is kept before it reopens a case', () => {
+    expect(Object.keys(checkReopen({}))).toEqual(['why', 'keptAt']);
+    expect(Object.keys(checkReopen(reopenFormAt('cancelReopenInvalid') ?? {}))).toEqual(['keptAt']);
+    expect(checkReopen({ why: 'It was in time', keptAt: 'Ticket 4331' })).toEqual({});
   });
 
   it('checks a new record before it is sent', () => {
@@ -318,14 +386,19 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
 
   it('matches one Paddle adjustment to one payment, up to what is left', () => {
     const { payments } = caseIn('cancelLater');
-    const check = checkMatch(payments);
-    const form = { payment: 'xr', adjustment: 'adj_01jev3q5s7u9w2y4a6c8e1g3j5', amount: '39' };
+    const check = checkMatch(payments, []);
+    const form = {
+      outcome: 'refunded',
+      payment: 'xr',
+      adjustment: 'adj_01jev3q5s7u9w2y4a6c8e1g3j5',
+      amount: '39',
+    };
 
     expect(check(form)).toEqual({});
     expect(check({ ...form, amount: '39.01' })['amount']).toContain('£39');
     expect(check({ ...form, adjustment: 'adj_1' })['adjustment']).toContain('whole ID');
     expect(
-      check({ ...form, adjustment: payments[1]?.adjustments?.[0] ?? '' })['adjustment'],
+      check({ ...form, adjustment: payments[1]?.answers?.[0]?.adjustment ?? '' })['adjustment'],
     ).toContain('already matched');
   });
 

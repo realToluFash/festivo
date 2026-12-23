@@ -3,9 +3,11 @@ import { type Invoice, PLAN_NAMES, type SupportBilling, day, sampleFor } from '.
 import { AGENT, NOW, OTHER_AGENT, atLine } from './supportCredits.ts';
 import {
   type Payment,
+  type RefundAnswer,
   type RefundAsked,
+  answered,
+  canRefund,
   cash,
-  confirmed,
   leftOf,
   lookOf,
   paymentOf,
@@ -31,8 +33,16 @@ export const SUPPORT_CANCELLATION_STATES = [
   'cancelClose',
   'cancelCloseInvalid',
   'cancelCloseRefused',
+  'cancelCloseUnrelated',
   'cancelClosed',
   'cancelClosedMistake',
+  'cancelReopen',
+  'cancelReopenInvalid',
+  'cancelReopened',
+  'cancelReopenedInTime',
+  'cancelReopenedEnded',
+  'cancelReopenedDeclined',
+  'cancelReopenedRefunded',
   'cancelNew',
   'cancelNewPaddle',
   'cancelInvalid',
@@ -105,6 +115,13 @@ export const CLOSINGS = [
 ] as const;
 export type Closing = (typeof CLOSINGS)[number][0];
 
+export interface Reopening {
+  why: string;
+  keptAt: string;
+  at: string;
+  by: string;
+}
+
 export interface Closure {
   what: Closing;
   lastDay: string | null;
@@ -113,7 +130,7 @@ export interface Closure {
   keptAt: string;
   at: string;
   agent: string;
-  reopened: { why: string; keptAt: string; at: string; agent: string } | null;
+  reopened: Reopening | null;
 }
 
 export interface Cancellation {
@@ -481,37 +498,206 @@ export function leastLastDay(purchase: Purchase, entries: readonly Evidence[]): 
   );
 }
 
-export function reopenedBecause(
+/** The purchase's payment and the charges after the message: where the case's refunds can be. */
+export function casePayments(
   one: Cancellation,
-  purchase: Purchase,
-  entries: readonly Evidence[],
-): string | null {
-  const [closure] = one.closures;
-  if (closure == null) return null;
-  if (closure.reopened != null) {
-    const { why, keptAt, agent, at } = closure.reopened;
-
-    return `${why} · ${keptAt} · ${agent}, ${atLine(at)}`;
-  }
-  if (closure.what === 'mistake')
-    return one.ended == null ? null : 'Paddle ended the plan on this request.';
-  const sent = effectiveOn(one);
-  if (sent == null || closure.lastDay == null) return null;
-  const last = [closure.lastDay, leastLastDay(purchase, entries)].sort().at(-1) ?? '';
-
-  return sent <= last
-    ? `The buyer sent it on ${day(sent)}, and the last day was ${day(last)}.`
-    : null;
+  payments: readonly Payment[],
+  purchases: readonly Purchase[],
+): Payment[] {
+  return [
+    ...payments.filter((payment) => payment.invoice.id === one.invoiceId),
+    ...laterCharges(one, payments, purchases),
+  ];
 }
 
-export function closedAs(
+/** A refund on the same payment for anything else is not the case's. */
+function answersFor(
   one: Cancellation,
-  purchase: Purchase | undefined,
-  entries: readonly Evidence[],
-): Closure | null {
-  if (purchase == null || reopenedBecause(one, purchase, entries) != null) return null;
+  payments: readonly Payment[],
+): { payment: Payment; answer: RefundAnswer }[] {
+  return payments.flatMap((payment) =>
+    (payment.answers ?? [])
+      .filter((answer) => answer.forCase === one.id)
+      .map((answer) => ({ payment, answer })),
+  );
+}
 
-  return one.closures[0] ?? null;
+function underWay(payment: Payment): boolean {
+  return payment.open?.look === 'requested' || payment.open?.look === 'awaiting';
+}
+
+function paddleActed(
+  one: Cancellation,
+  purchase: Purchase,
+  payments: readonly Payment[],
+): Reopening | null {
+  const acts: Reopening[] = answersFor(one, payments).map(({ payment, answer }) => ({
+    why: `Paddle ${answer.look} ${answer.look === 'declined' ? 'a refund of ' : ''}${cash(answer.cents, payment.currency)} for this case`,
+    keptAt:
+      answer.adjustment == null
+        ? `invoice ${payment.invoice.number}`
+        : `Paddle adjustment ${answer.adjustment}`,
+    at: answer.at,
+    by: answer.matchedBy == null ? 'Paddle' : `Paddle, matched by ${answer.matchedBy}`,
+  }));
+  if (one.ended != null)
+    acts.push({
+      why: 'Paddle ended the plan for this request',
+      keptAt: `Paddle transaction ${purchase.transaction}`,
+      at: one.ended,
+      by: 'Paddle',
+    });
+
+  return acts.sort((a, b) => a.at.localeCompare(b.at))[0] ?? null;
+}
+
+function shownInTime(
+  one: Cancellation,
+  closure: Closure,
+  purchase: Purchase,
+  entries: readonly Evidence[],
+): Reopening | null {
+  const sent = effectiveOn(one);
+  if (sent == null || closure.lastDay == null) return null;
+  const least = leastLastDay(purchase, entries);
+  const last = [closure.lastDay, least].sort().at(-1) ?? '';
+  if (sent > last) return null;
+  const why = `The buyer sent it on ${day(sent)}, and the last day was ${day(last)}`;
+  const entry = standing(entries).find(
+    ({ kind, on }) =>
+      on != null &&
+      ((kind === 'laterGiven' && on === least) ||
+        (kind === 'late' && addDays(on, REFUND_DAYS) === least)),
+  );
+
+  return sent <= closure.lastDay || entry == null
+    ? { why, keptAt: one.keptAt, at: NOW, by: AGENT }
+    : { why, keptAt: entry.source, at: entry.at, by: entry.agent };
+}
+
+/** Opens a closed case once its record contradicts the closure, and keeps the closure with why. The same list comes back when nothing opens. */
+export function withReopenings(
+  cases: readonly Cancellation[],
+  purchases: readonly Purchase[],
+  payments: readonly Payment[],
+  evidence: Readonly<Record<string, readonly Evidence[]>>,
+): readonly Cancellation[] {
+  const next = cases.map((one) => {
+    const closure = closedAs(one);
+    const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
+    if (closure == null || purchase == null) return one;
+    const found =
+      closure.what === 'mistake'
+        ? paddleActed(one, purchase, payments)
+        : shownInTime(one, closure, purchase, evidence[one.invoiceId] ?? []);
+    if (found == null) return one;
+    const at = found.at > closure.at ? found.at : NOW;
+
+    return reopen(one, { ...found, at });
+  });
+
+  return next.some((one, index) => one !== cases[index]) ? next : cases;
+}
+
+export function reopen(one: Cancellation, reopened: Reopening): Cancellation {
+  return {
+    ...one,
+    closures: one.closures.map((each, index) => (index === 0 ? { ...each, reopened } : each)),
+  };
+}
+
+export function closedAs(one: Cancellation): Closure | null {
+  const [closure] = one.closures;
+
+  return closure?.reopened == null ? (closure ?? null) : null;
+}
+
+/** The open case a refund of this payment could be for. */
+export function caseFor(
+  payment: Payment,
+  cases: readonly Cancellation[],
+  payments: readonly Payment[],
+  purchases: readonly Purchase[],
+): string | null {
+  const found = cases.find(
+    (one) =>
+      closedAs(one) == null &&
+      casePayments(one, payments, purchases).some((each) => each.invoice.id === payment.invoice.id),
+  );
+
+  return found?.id ?? null;
+}
+
+export interface Unmatched {
+  key: string;
+  invoiceId: string;
+  words: string;
+  /** Its place in the payment's answers, or null for a refund still under way. */
+  index: number | null;
+}
+
+/** Refunds on the case's payments that belong to no case yet. */
+export function unmatchedOn(payments: readonly Payment[]): Unmatched[] {
+  return payments.flatMap((payment) => {
+    const { id, number } = payment.invoice;
+    const money = (cents: number) => cash(cents, payment.currency);
+    const open: Unmatched[] =
+      payment.open != null && underWay(payment) && payment.open.forCase == null
+        ? [
+            {
+              key: `${id}:open`,
+              invoiceId: id,
+              words: `${money(payment.open.cents)} ${payment.open.look === 'awaiting' ? 'awaiting approval' : 'requested'} · invoice ${number}`,
+              index: null,
+            },
+          ]
+        : [];
+    const answers = (payment.answers ?? []).flatMap((answer, index) =>
+      answer.forCase == null
+        ? [
+            {
+              key: `${id}:${String(index)}`,
+              invoiceId: id,
+              words: `${money(answer.cents)} ${answer.look}, ${day(answer.at.slice(0, 10))} · invoice ${number}`,
+              index,
+            },
+          ]
+        : [],
+    );
+
+    return [...open, ...answers];
+  });
+}
+
+/** A mistake closure takes only what Paddle has done, which opens it again; a refund under way has no outcome to contradict it with. */
+export function matchable(
+  one: Cancellation,
+  payments: readonly Payment[],
+  purchases: readonly Purchase[],
+): { listed: Unmatched[]; direct: Payment[] } {
+  const closed = closedAs(one);
+  const its = casePayments(one, payments, purchases);
+  if (closed?.what === 'late') return { listed: [], direct: [] };
+
+  return {
+    listed: unmatchedOn(its).filter((each) => closed == null || each.index != null),
+    direct: its.filter(canRefund),
+  };
+}
+
+export function matched(payment: Payment, item: Unmatched, caseId: string): Payment {
+  if (payment.invoice.id !== item.invoiceId) return payment;
+  if (item.index == null)
+    return payment.open == null
+      ? payment
+      : { ...payment, open: { ...payment.open, forCase: caseId } };
+
+  return {
+    ...payment,
+    answers: (payment.answers ?? []).map((answer, index) =>
+      index === item.index ? { ...answer, forCase: caseId, matchedBy: AGENT } : answer,
+    ),
+  };
 }
 
 export type Form = Readonly<Record<string, string>>;
@@ -665,14 +851,13 @@ export const checkReopen: Check = (form) =>
 function closingBlock(
   what: string,
   one: Cancellation,
-  payment: Payment,
+  payments: readonly Payment[],
   entries: readonly Evidence[],
 ): string | null {
-  const open = lookOf(payment);
-  if (open === 'requested' || open === 'awaiting')
+  if (payments.some((payment) => underWay(payment) && payment.open?.forCase === one.id))
     return 'A refund is already asked for. Wait for its outcome first.';
   if (what === 'mistake')
-    return one.ended != null || open === 'declined' || payment.refunded > 0
+    return one.ended != null || answersFor(one, payments).length > 0
       ? 'Paddle has acted on this request, so it was not a mistake. Follow up what is still open instead.'
       : null;
   if (one.sent == null)
@@ -686,7 +871,7 @@ function closingBlock(
 export function checkClose(
   one: Cancellation,
   purchase: Purchase,
-  payment: Payment,
+  payments: readonly Payment[],
   entries: readonly Evidence[],
 ): Check {
   return (form) => {
@@ -701,7 +886,7 @@ export function checkClose(
       reason: 'Enter the reason.',
       keptAt: 'Enter where the decision is kept.',
     });
-    const block = what === '' ? null : closingBlock(what, one, payment, entries);
+    const block = what === '' ? null : closingBlock(what, one, payments, entries);
     if (block != null) errors['what'] = block;
     if (!late || errors['lastDay'] != null) return errors;
     const lastDay = form['lastDay'] ?? '';
@@ -719,15 +904,22 @@ export function checkClose(
 
 const ADJUSTMENT = /^adj_[0-9a-z]{26}$/u;
 
-export function checkMatch(payments: readonly Payment[]): Check {
+export const NOT_IN_LIST = 'other';
+
+export function checkMatch(payments: readonly Payment[], listed: readonly Unmatched[]): Check {
   return (form) => {
+    const which = listed.length === 0 ? NOT_IN_LIST : (form['which'] ?? '');
+    if (which !== NOT_IN_LIST) return missing(form, { which: 'Choose the refund.' });
     const payment = payments.find((one) => one.invoice.id === form['payment']);
-    const errors = missing(form, { payment: 'Choose the payment.' });
+    const errors = missing(form, {
+      outcome: 'Choose what Paddle did.',
+      payment: 'Choose the payment.',
+    });
     const id = (form['adjustment'] ?? '').trim();
     if (id === '') errors['adjustment'] = 'Enter Paddle’s adjustment ID.';
     else if (!ADJUSTMENT.test(id))
       errors['adjustment'] = 'Enter the whole ID: adj_ and 26 letters and digits.';
-    else if (payments.some((one) => one.adjustments?.includes(id)))
+    else if (payments.some((one) => one.answers?.some((answer) => answer.adjustment === id)))
       errors['adjustment'] = 'This adjustment is already matched to a payment here.';
     const most = payment == null ? 0 : leftOf(payment);
     const amount =
@@ -916,16 +1108,28 @@ export const CANCELLATION_WORDS = {
   closeKept: 'Where the decision is kept',
   closeLine:
     'This sends nothing to the buyer, and changes no plan or payment. The case and its evidence stay here.',
+  openAgain: 'The case is open again.',
+  reopenLine:
+    'Use this for verified evidence the case has no field for. The closure stays in the history. This sends nothing to the buyer, and changes no plan or payment.',
   reopenAct: 'Reopen on new evidence…',
   reopenTitle: 'Reopen on new evidence',
   reopenGo: 'Reopen',
   reopenWhy: 'What the evidence shows',
   matchAct: 'Match a Paddle refund…',
   matchTitle: 'Match a Paddle refund',
-  matchLine: 'For a refund Paddle made itself. This asks Paddle for nothing.',
+  matchLine: 'This ties a refund to the case. It asks Paddle for nothing.',
+  matchOpens: 'The case was closed as a mistake, so a refund that is for it opens it again.',
+  which: 'Refund',
+  whichOther: 'Not listed here, Paddle handled it directly',
+  outcome: 'What Paddle did',
+  outcomeRefunded: 'Refunded it',
+  outcomeDeclined: 'Declined it',
+  unmatchedRefund: 'Not matched to this case',
+  closeUnmatched: (words: string) =>
+    `This payment has a refund not matched to this case: ${words}. It does not stop this closing. If it is for this case, match it first.`,
   payment: 'Payment',
   adjustmentHelp: 'On the refund in Paddle’s dashboard.',
-  amount: 'Amount refunded',
+  amount: 'Amount of the refund',
   followAct: 'Record a follow-up…',
   followTitle: 'Record a follow-up',
   did: 'What you did',
@@ -987,6 +1191,10 @@ export function correctsWords(one: Evidence, entries: readonly Evidence[]): stri
   if (wrong == null || one.corrects == null) return null;
 
   return `Corrects “${evidenceName(wrong)}”, entered ${atLine(wrong.at)}: ${one.corrects.why}`;
+}
+
+export function reopeningWords(one: Reopening): string {
+  return `Open again: ${one.why} · ${one.keptAt} · ${one.by}, ${atLine(one.at)}`;
 }
 
 export function closureWords(one: Closure): string {
@@ -1152,6 +1360,10 @@ const LATE_REQUESTS: readonly SupportCancellationState[] = [
   'cancelClose',
   'cancelCloseInvalid',
   'cancelClosed',
+  'cancelReopen',
+  'cancelReopenInvalid',
+  'cancelReopened',
+  'cancelReopenedInTime',
 ];
 
 export function cancellationSampleFor(state: SupportCancellationState): Sample {
@@ -1269,8 +1481,13 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
       ];
     case 'cancelClose':
     case 'cancelCloseInvalid':
+    case 'cancelCloseUnrelated':
       return [{ ...BASE, acknowledged: null, ended: null }];
     case 'cancelClosed':
+    case 'cancelReopen':
+    case 'cancelReopenInvalid':
+    case 'cancelReopened':
+    case 'cancelReopenedInTime':
       return [
         {
           ...BASE,
@@ -1285,18 +1502,28 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
               keptAt: 'Support ticket 4311',
               at: '2026-12-11T09:40:00Z',
               agent: AGENT,
-              reopened: null,
+              reopened:
+                state === 'cancelReopened'
+                  ? {
+                      why: 'Legal corrected its review: the request was in time',
+                      keptAt: 'Legal review, ticket 4331',
+                      at: '2026-12-11T10:05:00Z',
+                      by: AGENT,
+                    }
+                  : null,
             },
           ],
         },
       ];
     case 'cancelClosedMistake':
+    case 'cancelReopenedEnded':
+    case 'cancelReopenedDeclined':
+    case 'cancelReopenedRefunded':
       return [
         {
           ...BASE,
-          handoff: { kind: 'waiting' },
           acknowledged: null,
-          ended: null,
+          ended: state === 'cancelReopenedEnded' ? BASE.ended : null,
           closures: [
             {
               what: 'mistake',
@@ -1371,15 +1598,17 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
 
 function paymentAt(state: SupportCancellationState, payment: Payment): Payment {
   if (payment.invoice.id !== PURCHASE) return payment;
-  const refunded = { ...payment, ...confirmed(payment, payment.taken) };
-  const without = (kept: number) => ({ ...payment, ...confirmed(payment, payment.taken - kept) });
+  const its = { forCase: BASE.id, at: '2026-12-11T09:30:00Z' };
+  const without = (kept: number) =>
+    answered(payment, 'refunded', { ...its, cents: payment.taken - kept });
   switch (state) {
     case 'cancelPaddle':
     case 'cancelPaddleCharge':
     case 'cancelPaddleSettled':
     case 'cancelSettled':
     case 'cancelLater':
-      return refunded;
+    case 'cancelReopenedRefunded':
+      return without(0);
     case 'cancelKept':
     case 'cancelCoveredNoProof':
       return without(1430);
@@ -1389,12 +1618,15 @@ function paymentAt(state: SupportCancellationState, payment: Payment): Payment {
       return without(1000);
     case 'cancelPending':
     case 'cancelRepeat':
-      return { ...payment, open: { look: 'requested', cents: payment.taken } };
+      return { ...payment, open: { look: 'requested', cents: payment.taken, forCase: BASE.id } };
     case 'cancelAwaiting':
-      return { ...payment, open: { look: 'awaiting', cents: payment.taken } };
+      return { ...payment, open: { look: 'awaiting', cents: payment.taken, forCase: BASE.id } };
     case 'cancelCloseRefused':
     case 'cancelDeclined':
-      return { ...payment, open: { look: 'declined', cents: payment.taken } };
+    case 'cancelReopenedDeclined':
+      return answered(payment, 'declined', { ...its, cents: payment.taken });
+    case 'cancelCloseUnrelated':
+      return answered(payment, 'refunded', { cents: 1000, at: '2026-12-02T14:10:00Z' });
     default:
       return payment;
   }
@@ -1441,8 +1673,25 @@ function evidenceFor(state: SupportCancellationState): Sample['evidence'] {
         onTime,
       ],
     };
-  if (state === 'cancelClose' || state === 'cancelClosed')
-    return { [PURCHASE]: [{ ...onTime, dated: '2026-11-11' }] };
+  const inWindow = { ...onTime, dated: '2026-11-11' };
+  if (state === 'cancelReopenedInTime')
+    return {
+      [PURCHASE]: [
+        {
+          ...LATE_ENTRY,
+          id: 'e2',
+          kind: 'laterGiven',
+          on: '2026-12-12',
+          source: 'Paddle email, ticket 4331',
+          dated: '2026-12-11',
+          at: '2026-12-11T10:05:00Z',
+          agent: AGENT,
+        },
+        inWindow,
+      ],
+    };
+  if (LATE_REQUESTS.includes(state) && state !== 'cancelCloseInvalid')
+    return { [PURCHASE]: [inWindow] };
   if (state === 'cancelSettled' || state === 'cancelNoticeCorrect') return { [PURCHASE]: [onTime] };
 
   return {};
@@ -1510,9 +1759,23 @@ export function closeFormAt(state: SupportCancellationState | null): Form | null
         reason: 'Recorded on the wrong organisation',
         keptAt: 'Support ticket 4311',
       };
+    case 'cancelCloseUnrelated':
+      return {
+        what: 'mistake',
+        reason: 'The buyer asked how to cancel and did not cancel',
+        keptAt: 'Support ticket 4311',
+      };
     default:
       return null;
   }
+}
+
+export function reopenFormAt(state: SupportCancellationState | null): Form | null {
+  if (state === 'cancelReopen') return {};
+  if (state === 'cancelReopenInvalid')
+    return { why: 'Legal corrected its review: the request was in time' };
+
+  return null;
 }
 
 export function startsAtNotice(state: SupportCancellationState | null): boolean {
@@ -1552,8 +1815,18 @@ const NAMES: Record<SupportCancellationState, string> = {
   cancelClose: 'Close without a refund, blank, on a request sent after the last day',
   cancelCloseInvalid: 'Refused as late, not saved: the last day and Legal’s review are missing',
   cancelCloseRefused: 'Recorded by mistake, not saved: Paddle ended the plan and a refund is owed',
+  cancelCloseUnrelated:
+    'Recorded by mistake, allowed: the £10 refund on this payment is not for the case',
   cancelClosed: 'Closed without a refund: refused as late, with the decision kept',
-  cancelClosedMistake: 'Closed without a refund: recorded by mistake',
+  cancelClosedMistake:
+    'Closed without a refund: recorded by mistake. Match a refund, or end the plan, to open it again',
+  cancelReopen: 'Reopen on new evidence, blank',
+  cancelReopenInvalid: 'Reopen refused: where the evidence is kept is missing, and it stays closed',
+  cancelReopened: 'Reopened by Support on new evidence, with the closure in the history',
+  cancelReopenedInTime: 'Opened again by itself: a later last day shows the request was in time',
+  cancelReopenedEnded: 'Closed as a mistake, opened again by itself: Paddle ended the plan',
+  cancelReopenedDeclined: 'Closed as a mistake, opened again by itself: Paddle declined a refund',
+  cancelReopenedRefunded: 'Closed as a mistake, opened again by itself: Paddle made a refund',
   cancelNew: 'Record a cancellation, blank',
   cancelNewPaddle: 'Record one sent to Paddle, with the sending date not known yet',
   cancelInvalid: 'Record refused before sending: three answers missing',

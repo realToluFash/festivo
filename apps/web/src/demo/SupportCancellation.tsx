@@ -24,6 +24,7 @@ import {
   type Evidence,
   type Form,
   NOTICES,
+  NOT_IN_LIST,
   NOT_LISTED,
   type NoticeKind,
   ORIGIN_NAMES,
@@ -33,6 +34,7 @@ import {
   ZONES,
   acknowledgedWords,
   caseAudit,
+  casePayments,
   centsIn,
   checkAcknowledged,
   checkClose,
@@ -61,6 +63,8 @@ import {
   isCovered,
   isSuperseded,
   laterCharges,
+  matchable,
+  matched,
   nameIn,
   needsDay,
   needsLegal,
@@ -71,16 +75,19 @@ import {
   purchaseWords,
   readsAs,
   refundDueOn,
-  reopenedBecause,
+  reopen,
+  reopenFormAt,
+  reopeningWords,
   sentFrom,
   sentWords,
   shareAllowed,
   startsAtNotice,
+  unmatchedOn,
   utc,
   withMessage,
 } from './supportCancellation.ts';
 import { AGENT, NOW, atLine } from './supportCredits.ts';
-import { type Payment, canRefund, cash, leftOf, statusWords } from './supportRefund.ts';
+import { type Payment, answered, canRefund, cash, leftOf, statusWords } from './supportRefund.ts';
 import '../components/desk.css';
 import './supportCancellation.css';
 
@@ -96,37 +103,39 @@ export function CancellationsCard({
   billing,
   purchases,
   payments,
-  first,
+  cases,
   evidence,
   coverage,
   start,
   fallback,
+  onCases,
   onPayments,
   onEnded,
 }: {
   billing: Billing;
   purchases: readonly Purchase[];
   payments: readonly Payment[];
-  first: readonly Cancellation[];
+  cases: readonly Cancellation[];
   evidence: Readonly<Record<string, readonly Evidence[]>>;
   coverage: Coverage;
   start: SupportCancellationState | null;
   fallback: ReactNode;
+  onCases: (next: (now: readonly Cancellation[]) => readonly Cancellation[]) => void;
   onPayments: ChangePayments;
   onEnded: (at: string) => void;
 }) {
   const card = useRef<HTMLElement>(null);
   const notice = useRef<HTMLDivElement>(null);
-  const [cases, setCases] = useState(first);
   const [told, setTold] = useState<Told | null>(null);
   const closing = closeFormAt(start);
-  const opening = newFormAt(start) ?? closing;
+  const reopening = reopenFormAt(start);
+  const opening = newFormAt(start) ?? closing ?? reopening;
   const [asking, setAsking] = useState<{ what: Asking; id: string | null } | null>(() =>
     opening == null
       ? null
-      : closing == null
+      : closing == null && reopening == null
         ? { what: 'new', id: null }
-        : { what: 'close', id: first[0]?.id ?? null },
+        : { what: closing == null ? 'reopen' : 'close', id: cases[0]?.id ?? null },
   );
   const [unanswered, setUnanswered] = useState(start === 'cancelSaveFailed');
   const [sample, setSample] = useState<Form | null>(opening);
@@ -150,7 +159,7 @@ export function CancellationsCard({
   };
 
   const change = (id: string, next: (one: Cancellation) => Cancellation, words: Told) => {
-    setCases((now) => now.map((one) => (one.id === id ? next(one) : one)));
+    onCases((now) => now.map((one) => (one.id === id ? next(one) : one)));
     done(words);
   };
 
@@ -189,7 +198,7 @@ export function CancellationsCard({
       followUps: [],
       closures: [],
     };
-    setCases((now) => [added, ...now]);
+    onCases((now) => [added, ...now]);
     done({
       words: W.recorded,
       audit: caseAudit(
@@ -201,7 +210,7 @@ export function CancellationsCard({
 
   const end = (one: Cancellation) => {
     change(one.id, (now) => endedAt(now, NOW), {
-      words: 'Paddle confirmed that the plan has ended.',
+      words: withOpen('Paddle confirmed that the plan has ended.', one),
       audit: `Paddle ended the plan on ${atLine(NOW)}`,
     });
     onEnded(NOW);
@@ -281,9 +290,12 @@ export function CancellationsCard({
           purchases={purchases}
           payments={payments}
           evidence={evidence[onCase.invoiceId] ?? []}
-          first={asking.what === 'close' ? (sample ?? {}) : {}}
+          first={sample ?? {}}
           shown={
-            (start === 'cancelCloseInvalid' || start === 'cancelCloseRefused') && sample != null
+            (start === 'cancelCloseInvalid' ||
+              start === 'cancelCloseRefused' ||
+              start === 'cancelReopenInvalid') &&
+            sample != null
           }
           onDismiss={dismiss}
           onSave={(next, what) =>
@@ -297,6 +309,11 @@ export function CancellationsCard({
       )}
     </section>
   );
+}
+
+/** On a case closed as a mistake, what Paddle did opens it again. */
+function withOpen(words: string, one: Cancellation): string {
+  return closedAs(one)?.what === 'mistake' ? `${words} ${W.openAgain}` : words;
 }
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {
@@ -375,8 +392,7 @@ function Case({
   const { t } = useTranslation();
   const id = useId();
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
-  const closed = closedAs(one, purchase, evidence);
-  const reopened = purchase == null ? null : reopenedBecause(one, purchase, evidence);
+  const closed = closedAs(one);
   const past = closed == null ? one.closures : one.closures.slice(1);
   const left = closed == null ? outstanding(one, payments, purchases, coverage) : [];
   const bought = payments.find((each) => each.invoice.id === one.invoiceId);
@@ -385,7 +401,8 @@ function Case({
   const later = laterCharges(one, payments, purchases);
   const has = (key: string) => left.some((each) => each.key === key);
   const refunding = left.some((each) => each.key === 'refund' || each.key.startsWith('later-'));
-  const matching = [bought, ...later].some((each) => each != null && canRefund(each));
+  const { listed, direct } = matchable(one, payments, purchases);
+  const matching = listed.length + direct.length > 0;
   const open = left.length > 0;
 
   const share =
@@ -404,8 +421,18 @@ function Case({
       ? 'waiting'
       : 'attention';
   };
-  const adjustments = (payment: Payment) =>
-    payment.adjustments == null ? undefined : `${W.adjustment}: ${payment.adjustments.join(', ')}`;
+  const refundHelp = (payment: Payment) => {
+    const ids = (payment.answers ?? []).flatMap(({ adjustment, look }) =>
+      adjustment == null ? [] : [look === 'declined' ? `${adjustment}, declined` : adjustment],
+    );
+    const unmatched = unmatchedOn([payment]).map((each) => each.words);
+    const said = [
+      ids.length === 0 ? null : `${W.adjustment}: ${ids.join('; ')}.`,
+      unmatched.length === 0 ? null : `${W.unmatchedRefund}: ${unmatched.join('; ')}.`,
+    ].filter((words) => words != null);
+
+    return said.length === 0 ? undefined : said.join(' ');
+  };
 
   return (
     <li className="sx-case">
@@ -535,7 +562,7 @@ function Case({
                     ? `${statusWords(bought, t)} · ${cash(bought.refunded, bought.currency)}`
                     : statusWords(bought, t)
               }
-              help={adjustments(bought)}
+              help={refundHelp(bought)}
             >
               {has('refund') && (
                 <a className="desk-text is-wraps" href="#sb-invoices">
@@ -597,7 +624,7 @@ function Case({
                 name={effective == null ? W.laterUnknown : W.later}
                 look={moneyLook(charge, `later-${charge.invoice.id}`)}
                 words={`${day(charge.invoice.issued)} · ${cash(charge.taken, charge.currency)} · invoice ${charge.invoice.number} · ${statusWords(charge, t)}`}
-                help={adjustments(charge)}
+                help={refundHelp(charge)}
               >
                 {has(`later-${charge.invoice.id}`) && (
                   <a className="desk-text is-wraps" href="#sb-invoices">
@@ -636,11 +663,11 @@ function Case({
           <>
             <h4 className="sb-sub">{W.closures}</h4>
             <ul className="sx-list">
-              {past.map((each, index) => (
+              {past.map((each) => (
                 <li key={`${each.at}-${each.reason}`}>
                   {closureWords(each)}
-                  {index === 0 && closed == null && reopened != null && (
-                    <span className="sx-help">{`Open again: ${reopened}`}</span>
+                  {each.reopened != null && (
+                    <span className="sx-help">{reopeningWords(each.reopened)}</span>
                   )}
                 </li>
               ))}
@@ -657,6 +684,7 @@ function Case({
         {closed != null && (
           <div className="sx-foot">
             <Act words={W.reopenAct} onClick={() => onAsk('reopen')} />
+            {matching && <Act words={W.matchAct} onClick={() => onAsk('match')} />}
           </div>
         )}
         {one.ended == null && (one.handoff.kind === 'passed' || one.handoff.kind === 'direct') && (
@@ -967,6 +995,7 @@ function checkFor(
   purchase: Purchase | undefined,
   bought: Payment | undefined,
   payments: readonly Payment[],
+  purchases: readonly Purchase[],
   evidence: readonly Evidence[],
 ): (form: Form) => Errors {
   const most = bought == null ? 0 : bought.taken - bought.refunded;
@@ -984,13 +1013,11 @@ function checkFor(
     case 'proof':
       return checkProof;
     case 'match':
-      return checkMatch(payments);
+      return checkMatch(payments, matchable(one, payments, purchases).listed);
     case 'follow':
       return checkFollowUp;
     case 'close':
-      return purchase == null || bought == null
-        ? () => ({})
-        : checkClose(one, purchase, bought, evidence);
+      return purchase == null ? () => ({}) : checkClose(one, purchase, payments, evidence);
     case 'reopen':
       return checkReopen;
   }
@@ -1021,13 +1048,12 @@ function CaseDialog({
 }) {
   const bought = payments.find((each) => each.invoice.id === one.invoiceId);
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
-  const refundable = [bought, ...laterCharges(one, payments, purchases)].filter(
-    (each): each is Payment => each != null && canRefund(each),
-  );
+  const { listed, direct: refundable } = matchable(one, payments, purchases);
+  const unmatched = unmatchedOn(casePayments(one, payments, purchases));
   const only = refundable.length === 1 ? (refundable[0]?.invoice.id ?? '') : '';
   const answers = useAnswers(
     what === 'match' ? { payment: only } : first,
-    checkFor(what, one, purchase, bought, payments, evidence),
+    checkFor(what, one, purchase, bought, payments, purchases, evidence),
     shown,
   );
   if (what === 'new') return null;
@@ -1106,35 +1132,40 @@ function CaseDialog({
       }
       case 'reopen':
         onSave(
-          (now) => ({
-            ...now,
-            closures: now.closures.map((each, index) =>
-              index === 0
-                ? {
-                    ...each,
-                    reopened: { why: of('why'), keptAt: of('keptAt'), at: NOW, agent: AGENT },
-                  }
-                : each,
-            ),
-          }),
+          (now) => reopen(now, { why: of('why'), keptAt: of('keptAt'), at: NOW, by: AGENT }),
           'Reopened on new evidence.',
         );
         return;
-      case 'match':
+      case 'match': {
+        const item = listed.find((each) => each.key === of('which'));
+        const declined = of('outcome') === 'declined';
         onPayments((now) =>
           now.map((each) =>
-            each.invoice.id === of('payment')
-              ? {
-                  ...each,
-                  refunded: each.refunded + centsIn(of('amount')),
-                  adjustments: [...(each.adjustments ?? []), of('adjustment')],
-                  open: null,
-                }
-              : each,
+            item != null
+              ? matched(each, item, one.id)
+              : each.invoice.id === of('payment')
+                ? answered(each, declined ? 'declined' : 'refunded', {
+                    cents: centsIn(of('amount')),
+                    adjustment: of('adjustment'),
+                    forCase: one.id,
+                    matchedBy: AGENT,
+                  })
+                : each,
           ),
         );
-        onSave((now) => now, 'Matched a refund Paddle made.');
+        onSave(
+          (now) => now,
+          withOpen(
+            item != null
+              ? 'Matched a refund.'
+              : declined
+                ? 'Matched a refund Paddle declined.'
+                : 'Matched a refund Paddle made.',
+            one,
+          ),
+        );
         return;
+      }
       case 'follow':
         onSave(
           (now) => ({
@@ -1222,6 +1253,11 @@ function CaseDialog({
               line: id === 'late' ? W.closeLateLine : W.closeMistakeLine,
             }))}
           />
+          {answers.form['what'] === 'mistake' && unmatched.length > 0 && (
+            <p className="desk-help">
+              {W.closeUnmatched(unmatched.map((each) => each.words).join('; '))}
+            </p>
+          )}
           {answers.form['what'] === 'late' && (
             <>
               <Typed
@@ -1247,6 +1283,7 @@ function CaseDialog({
       )}
       {what === 'reopen' && (
         <>
+          <p className="desk-help">{W.reopenLine}</p>
           <Written answers={answers} name="why" label={W.reopenWhy} />
           <Written answers={answers} name="keptAt" label={W.followKept} help={W.keptHelp} />
         </>
@@ -1254,25 +1291,50 @@ function CaseDialog({
       {what === 'match' && (
         <>
           <p className="desk-help">{W.matchLine}</p>
-          <Listed
-            answers={answers}
-            name="payment"
-            label={W.payment}
-            choices={refundable.map(
-              (each) =>
-                [
-                  each.invoice.id,
-                  `${each.invoice.number} · ${day(each.invoice.issued)} · ${cash(leftOf(each), each.currency)} left`,
-                ] as const,
-            )}
-          />
-          <Written
-            answers={answers}
-            name="adjustment"
-            label={W.adjustment}
-            help={W.adjustmentHelp}
-          />
-          <Written answers={answers} name="amount" label={W.amount} />
+          {closedAs(one) != null && <p className="desk-help">{W.matchOpens}</p>}
+          {listed.length > 0 && (
+            <Listed
+              answers={answers}
+              name="which"
+              label={W.which}
+              choices={[
+                ...listed.map((each) => [each.key, each.words] as const),
+                ...(refundable.length === 0 ? [] : [[NOT_IN_LIST, W.whichOther] as const]),
+              ]}
+            />
+          )}
+          {(listed.length === 0 || answers.form['which'] === NOT_IN_LIST) && (
+            <>
+              <Picked
+                answers={answers}
+                name="outcome"
+                legend={W.outcome}
+                choices={[
+                  { id: 'refunded', name: W.outcomeRefunded },
+                  { id: 'declined', name: W.outcomeDeclined },
+                ]}
+              />
+              <Listed
+                answers={answers}
+                name="payment"
+                label={W.payment}
+                choices={refundable.map(
+                  (each) =>
+                    [
+                      each.invoice.id,
+                      `${each.invoice.number} · ${day(each.invoice.issued)} · ${cash(leftOf(each), each.currency)} left`,
+                    ] as const,
+                )}
+              />
+              <Written
+                answers={answers}
+                name="adjustment"
+                label={W.adjustment}
+                help={W.adjustmentHelp}
+              />
+              <Written answers={answers} name="amount" label={W.amount} />
+            </>
+          )}
         </>
       )}
       {what === 'follow' && (

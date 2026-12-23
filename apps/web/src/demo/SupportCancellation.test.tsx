@@ -106,12 +106,78 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
 
     fireEvent.click(cancellations().getByRole('button', { name: 'Reopen on new evidence…' }));
     const again = await screen.findByRole('dialog', { name: 'Reopen on new evidence' });
-    type(again, 'What the evidence shows', 'Paddle gave the buyer until 12 Dec');
-    type(again, 'Where it is kept', 'Paddle email, ticket 4331');
+    type(again, 'What the evidence shows', 'Legal corrected its review');
+    fireEvent.click(within(again).getByRole('button', { name: 'Reopen' }));
+    expect(within(again).getByText('Enter where it is kept.')).toBeDefined();
+    expect(cancellations().getByText('Closed without a refund')).toBeDefined();
+    type(again, 'Where it is kept', 'Legal review, ticket 4331');
     fireEvent.click(within(again).getByRole('button', { name: 'Reopen' }));
 
     expect(cancellations().getByText('Open')).toBeDefined();
-    expect(cancellations().getByText(/^Open again: Paddle gave the buyer/u)).toBeDefined();
+    expect(
+      cancellations().getByText(
+        /^Open again: Legal corrected its review · Legal review, ticket 4331/u,
+      ),
+    ).toBeDefined();
+  });
+
+  it.each([
+    ['Refunded it', /^Open again: Paddle refunded £39 for this case/u],
+    ['Declined it', /^Open again: Paddle declined a refund of £39 for this case/u],
+  ])('opens a mistake closure again when Support matches: %s', async (did, history) => {
+    await open('cancelClosedMistake');
+
+    expect(cancellations().getByText('Closed without a refund')).toBeDefined();
+    fireEvent.click(cancellations().getByRole('button', { name: 'Match a Paddle refund…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Match a Paddle refund' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: did }));
+    type(dialog, 'Paddle adjustment', 'adj_01jet9m2p4r6t8v1x3z5b7d9f2');
+    type(dialog, 'Amount of the refund', '39');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText('Closed before')).toBeDefined();
+    expect(cancellations().getByText(history)).toBeDefined();
+    expect(cancellations().getByText(/The case is open again\.$/u)).toBeDefined();
+  });
+
+  it.each([
+    ['cancelReopened', /^Open again: Legal corrected its review/u],
+    ['cancelReopenedInTime', /^Open again: The buyer sent it on 10 Dec 2026/u],
+    ['cancelReopenedEnded', /^Open again: Paddle ended the plan/u],
+    ['cancelReopenedDeclined', /^Open again: Paddle declined a refund/u],
+    ['cancelReopenedRefunded', /^Open again: Paddle refunded/u],
+  ])('shows the closure and why it opened again: %s', async (state, history) => {
+    await open(state);
+
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText('Closed before')).toBeDefined();
+    expect(cancellations().getByText(history)).toBeDefined();
+  });
+
+  it('asks what a refund is for, so one for something else does not stop a mistake closure', async () => {
+    await open('cancelSoirely');
+
+    fireEvent.click(
+      card('Payments and invoices').getByRole('button', { name: 'Refund invoice 2026-11-0533…' }),
+    );
+    const refund = await screen.findByRole('dialog', { name: 'Refund invoice 2026-11-0533' });
+    type(refund, 'Reason', 'Goodwill, ticket 4302');
+    fireEvent.click(within(refund).getByRole('button', { name: 'Refund' }));
+    expect(within(refund).getByText('Choose what it is for.')).toBeDefined();
+    fireEvent.click(within(refund).getByRole('radio', { name: /^Something else/u }));
+    fireEvent.click(within(refund).getByRole('button', { name: 'Refund' }));
+
+    fireEvent.click(cancellations().getByRole('button', { name: 'Close without a refund…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Close without a refund' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Recorded by mistake/u }));
+    expect(
+      within(dialog).getByText(/refund not matched to this case: £39 requested/u),
+    ).toBeDefined();
+    type(dialog, 'Reason', 'The buyer did not cancel');
+    type(dialog, 'Where the decision is kept', 'Support ticket 4311');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close case' }));
+    expect(cancellations().getByText('Closed without a refund')).toBeDefined();
   });
 
   it('refuses to close while a refund is still owed', async () => {
@@ -160,8 +226,9 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
 
     fireEvent.click(cancellations().getByRole('button', { name: 'Match a Paddle refund…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Match a Paddle refund' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Refunded it' }));
     type(dialog, 'Paddle adjustment', 'adj_01jev3q5s7u9w2y4a6c8e1g3j5');
-    type(dialog, 'Amount refunded', '39');
+    type(dialog, 'Amount of the refund', '39');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(cancellations().getByText('Settled')).toBeDefined();

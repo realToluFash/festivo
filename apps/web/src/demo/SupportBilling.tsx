@@ -41,7 +41,9 @@ import {
   type SupportCancellationState,
   cancellationSampleFor,
   cancellationStateOf,
+  caseFor,
   movedToFree,
+  withReopenings,
 } from './supportCancellation.ts';
 import { type SupportCreditsState, creditsSampleFor, creditsStateOf } from './supportCredits.ts';
 import { type SupportOverrideState, overrideStateOf } from './supportOverride.ts';
@@ -177,6 +179,9 @@ function BillingPage({
   const [ended, setEnded] = useState<string | null>(null);
   const billing = ended == null ? first : movedToFree(first, ended);
   const purchases = sample?.purchases ?? [];
+  const [held, setCases] = useState(sample?.cases ?? []);
+  const cases = withReopenings(held, purchases, payments, evidence);
+  if (cases !== held) setCases(cases);
 
   useEffect(() => {
     if (loading == null) return;
@@ -269,6 +274,7 @@ function BillingPage({
             payments={payments}
             askedFirst={sample?.asked ?? sampleRefundAsked(refund)}
             fallback={fallback(section)}
+            caseOn={(payment) => caseFor(payment, cases, payments, purchases)}
             renderBelow={(payment) => {
               const { id } = payment.invoice;
               const purchase = purchases.find((one) => one.invoiceId === id);
@@ -294,11 +300,12 @@ function BillingPage({
             billing={billing}
             purchases={purchases}
             payments={payments}
-            first={sample?.cases ?? []}
+            cases={cases}
             evidence={evidence}
             coverage={sample?.coverage ?? null}
             start={cancel}
             fallback={fallback(section)}
+            onCases={setCases}
             onPayments={setPayments}
             onEnded={setEnded}
           />
