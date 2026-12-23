@@ -32,6 +32,12 @@ export function isSignupClosed(error: unknown): boolean {
 
 export async function replaceWithClosedSignup(fromCode = false): Promise<void> {
   await dropRegistration();
-  if (fromCode && router.canDismiss()) router.dismissAll();
-  router.replace('/sign-up-closed');
+  if (!fromCode) {
+    router.replace('/sign-up-closed');
+    return;
+  }
+
+  if (router.canDismiss()) router.dismissAll();
+  router.replace('/welcome');
+  router.push('/sign-up-closed');
 }

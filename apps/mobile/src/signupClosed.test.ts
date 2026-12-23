@@ -2,17 +2,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openSignup, replaceWithClosedSignup } from './signupClosed.ts';
 
-const { router, signupIsOpen, dropRegistration } = vi.hoisted(() => ({
-  router: { push: vi.fn(), replace: vi.fn(), dismissAll: vi.fn(), canDismiss: vi.fn(() => true) },
-  signupIsOpen: vi.fn<() => Promise<boolean>>(),
-  dropRegistration: vi.fn(async () => {}),
-}));
+const { moves, router, signupIsOpen, dropRegistration } = vi.hoisted(() => {
+  const moves: unknown[] = [];
+
+  return {
+    moves,
+    router: {
+      push: vi.fn((to: string) => void moves.push(['push', to])),
+      replace: vi.fn((to: string) => void moves.push(['replace', to])),
+      dismissAll: vi.fn(() => void moves.push('dismissAll')),
+      canDismiss: vi.fn(() => true),
+    },
+    signupIsOpen: vi.fn<() => Promise<boolean>>(),
+    dropRegistration: vi.fn(async () => {}),
+  };
+});
 
 vi.mock('expo-router', () => ({ router }));
 vi.mock('./api.ts', () => ({ api: { signupIsOpen } }));
 vi.mock('./pendingRegistration.ts', () => ({ dropRegistration }));
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  moves.length = 0;
+});
 afterEach(() => vi.useRealTimers());
 
 describe('Create an account', () => {
@@ -63,11 +76,27 @@ describe('Create an account', () => {
 });
 
 describe('a sign-up refused part way', () => {
-  it('forgets the held registration and leaves no form to go back to', async () => {
+  it('forgets the held registration and opens over welcome from the code screen', async () => {
     await replaceWithClosedSignup(true);
 
     expect(dropRegistration).toHaveBeenCalledOnce();
-    expect(router.dismissAll).toHaveBeenCalledOnce();
-    expect(router.replace.mock.calls).toEqual([['/sign-up-closed']]);
+    expect(moves).toEqual(['dismissAll', ['replace', '/welcome'], ['push', '/sign-up-closed']]);
+  });
+
+  it('opens over welcome when the code screen has nothing under it', async () => {
+    router.canDismiss.mockReturnValueOnce(false);
+    await replaceWithClosedSignup(true);
+
+    expect(moves).toEqual([
+      ['replace', '/welcome'],
+      ['push', '/sign-up-closed'],
+    ]);
+  });
+
+  it('takes the place of the form, which already has welcome under it', async () => {
+    await replaceWithClosedSignup();
+
+    expect(dropRegistration).toHaveBeenCalledOnce();
+    expect(moves).toEqual([['replace', '/sign-up-closed']]);
   });
 });
