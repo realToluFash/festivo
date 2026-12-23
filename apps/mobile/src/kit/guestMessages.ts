@@ -44,7 +44,7 @@ import {
   changeAudienceWords,
   changeFollowUpChip,
   conditionKey,
-  untoldKeys,
+  untoldLines,
   type Who,
   wallDay,
   whatsAppFailed,
@@ -921,9 +921,12 @@ export function reachLinesOf(
   });
 }
 
-export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
+export function cantBeTold(check: GuestMessageCheck, t: TFunction, locale = 'en-GB'): string[] {
   return check.cantBeTold.map((one) =>
-    [one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · '),
+    [
+      one.name,
+      ...untoldLines(one, locale).map(({ key, ...values }) => t(`eventMessages.${key}`, values)),
+    ].join(' · '),
   );
 }
 

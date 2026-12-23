@@ -263,7 +263,8 @@ final readonly class GuestMessageSerialiser
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT d.recipient_id, g.full_name, d.round, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.last_error, d.address, d.finished_at, d.created_at,
-                       (g.mobile IS NULL OR g.mobile_added_at > d.created_at) AS lacked_phone
+                       (g.mobile IS NULL OR g.mobile_added_at > d.created_at) AS lacked_phone,
+                       (g.email IS NULL OR g.email = '') AS lacks_email
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND (d.source_id = :source OR d.event_id = :event) AND d.status IN (:only)
@@ -299,7 +300,10 @@ final readonly class GuestMessageSerialiser
                     self::BOUNCED === $state && NotificationChannel::Sms->value === $channel => SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value,
                     default => $reason,
                 },
-                ...$destinationRefused ? ['country' => EventSmsDestinations::country(Type\nullable(Type\string())->coerce($row['address']))] : [],
+                ...$destinationRefused ? [
+                    'country' => EventSmsDestinations::country(Type\nullable(Type\string())->coerce($row['address'])),
+                    ...true === $row['lacks_email'] ? ['lacksEmail' => true] : [],
+                ] : [],
                 'held' => DeliveryNotSentReason::WaitedForCredits->value === $row['not_sent_reason'] ? NotificationHold::Credits->value : Type\nullable(Type\string())->coerce($row['held']),
                 'waitsForMorning' => self::waitsForMorning($row, $channel, $now),
                 'code' => Type\nullable(Type\string())->coerce($row['provider_code']),

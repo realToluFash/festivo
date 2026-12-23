@@ -1,3 +1,4 @@
+import type { GuestMessageChannel, NotSentReason } from './guestMessages.ts';
 import type { Plan } from './planChange.ts';
 
 /**
@@ -86,6 +87,7 @@ export interface Problem {
   email?: string;
   /** On a contract the invoice provider refused (sc-613): its reason, in its own words. On a `service_unavailable` for a tax ID (sc-3940): `tax_id_unchecked` when the provider could not check the number, rather than our side failing. On a follow-up 409 (sc-184409): `no_follow_up_recipients` when no original recipients remain. */
   reason?: string;
+  country?: string | null;
   /** On an `internal_error` saving a contract (sc-121133): the provider had issued the invoice, and it has been cancelled. */
   invoice?: 'cancelled';
   /** On a `validation_failed` shift (sc-3908): how many people are on it as the API now has them. */
@@ -162,7 +164,11 @@ export interface Problem {
   guests?: {
     guestId: string;
     name: string;
-    reasons: { channel: string; reason: string | null }[];
+    reasons: {
+      channel: GuestMessageChannel;
+      reason: NotSentReason | null;
+      country?: string | null;
+    }[];
   }[];
 }
 

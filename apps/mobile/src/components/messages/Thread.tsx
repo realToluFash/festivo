@@ -565,7 +565,10 @@ export function CheckCard({
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
   const told = channels.length > 0;
-  const names = told ? cantBeTold(check, t) : [];
+  const onlyPages =
+    check.cantBeTold.length === check.people &&
+    check.cantBeToldByTexts.some((guest) => guest.reason === 'sms_destination_unavailable');
+  const names = told ? cantBeTold(check, t, currentLocale()) : [];
   const figure = numberFormat(currentLocale());
   const send = t('eventMessages.sendTo', { count: check.people });
   const smsOff =
@@ -582,7 +585,8 @@ export function CheckCard({
         {t('eventMessages.cannotUndo', { count: check.people })}
       </Text>
       <Text size={14} weight="medium" style={styles.secondary}>
-        {instead ?? `${t('eventMessages.goesOnPage')} ${toldWords(channels, t, currentLocale())}`}
+        {instead ??
+          `${t('eventMessages.goesOnPage')} ${toldWords(onlyPages ? [] : channels, t, currentLocale())}`}
       </Text>
       {onChannels != null && (
         <ChannelTicks
@@ -625,7 +629,9 @@ export function CheckCard({
           </View>
         )}
       </View>
-      {onChannels != null && resend == null && <ReachLines check={check} channels={channels} />}
+      {(onChannels != null ||
+        check.cantBeToldByTexts.some((guest) => guest.reason === 'sms_destination_unavailable')) &&
+        resend == null && <ReachLines check={check} channels={channels} names="outsideCant" />}
       {resend == null && smsOff > 0 && (
         <Text size={14} weight="semibold" style={styles.figures}>
           {t('eventMessages.smsOff', { count: smsOff })}
@@ -652,7 +658,7 @@ export function CheckCard({
           )}
         </View>
       )}
-      {(told ? creditLines(check, channels) : []).map((line) =>
+      {(told && !onlyPages ? creditLines(check, channels) : []).map((line) =>
         line.kind === 'emailFree' ? (
           <Text key={line.kind} size={13.5} weight="medium" style={[styles.small, styles.figures]}>
             {t('eventMessages.emailNoCredits')}

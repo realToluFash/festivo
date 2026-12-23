@@ -18,6 +18,7 @@ use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -44,6 +45,7 @@ use App\Enum\SeededRole;
 use App\Enum\UsageKind;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
+use App\Tests\Double\Billing\ScriptedSmsPriceList;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
@@ -176,6 +178,146 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertSame(0, $smsOnly['toldByEmail']);
         self::assertSame(['Kemi Bello'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($smsOnly['cantBeTold']), static fn (array $row): mixed => $row['name']));
+    }
+
+    #[Test]
+    public function closedDestinationsAreSkippedAndAnOptOutTakesPrecedence(): void
+    {
+        $this->closedSmsDestinations('NG, US');
+        $this->changeMobile($this->add('Ryan Cole', null), '+12025550123');
+        $this->changeMobile($this->add('Tola Adeyemi', 'tola@example.test'), '+2348031234567');
+        $this->changeMobile($this->add('Grace Mensah', null), '+2348039876543');
+        $this->changeMobile($this->add('Liam Shaw', null), '+447400123456');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348039876543', GuestSuppressionReason::OptedOut);
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['email', 'sms']]);
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame(1, $check['toldByEmail']);
+        self::assertSame(1, $check['toldByTexts']);
+        $blocked = Dict\from_entries(Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($check['cantBeToldByTexts']), static fn (array $row): array => [Type\string()->coerce($row['name']), [$row['reason'], $row['country'] ?? null]]));
+        self::assertSame(['sms_destination_unavailable', 'US'], $blocked['Ryan Cole']);
+        self::assertSame(['sms_destination_unavailable', 'NG'], $blocked['Tola Adeyemi']);
+        self::assertSame(['opted_out', null], $blocked['Grace Mensah']);
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['email', 'sms']]);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::assertSame(['email' => 1, 'sms' => 1], $sent['queued']);
+        $this->work();
+
+        $texts = self::service(RecordingTextMessageSender::class)->sent;
+        self::assertSame(['+447400123456'], Vec\map($texts, static fn (array $text): string => $text['to']));
+    }
+
+    #[Test]
+    public function closingTheUsStillLetsANewMessageTextCanada(): void
+    {
+        $this->textedGuests(['Ryan Cole' => '+12025550123', 'Liam Shaw' => '+14165550123']);
+        $this->closedSmsDestinations(' us, ');
+        self::service(ScriptedSmsPriceList::class)->prices['CA'] = 60_000;
+        self::mockTime(new DateTimeImmutable('2026-11-21T15:20:00+00:00'));
+
+        $body = ['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']];
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', $body);
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame(1, $check['toldByTexts'], Json\encode($check));
+        self::assertSame([['Ryan Cole', 'sms_destination_unavailable', 'US']], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($check['cantBeToldByTexts']), static fn (array $row): array => [$row['name'], $row['reason'], $row['country']]));
+
+        $sent = $this->send($body);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::assertSame(['sms' => 1], $sent['queued']);
+        $this->work();
+
+        self::assertSame(['+14165550123'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+    }
+
+    #[Test]
+    public function aMessageStillGoesToEveryPageWhenEverySmsDestinationIsClosed(): void
+    {
+        $guests = $this->textedGuests(['Tola Adeyemi' => '+2348031234567', 'Ryan Cole' => '+12025550123']);
+        $this->closedSmsDestinations('NG,US');
+        $body = ['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']];
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', $body);
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame(0, $check['toldByTexts']);
+        self::assertCount(2, Type\vec(Type\mixed())->coerce($check['cantBeTold']));
+
+        $sent = $this->send($body);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::assertSame(['sms' => 0], $sent['queued']);
+        $id = Type\string()->coerce($sent['id']);
+        $this->work();
+
+        foreach ($guests as $guest) {
+            self::assertSame([[$id, null]], $this->pageMessageLinks($guest));
+        }
+        self::assertSame(0, $this->attempts($id));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function closingTheDestinationAfterTheRecoveryCheckRefusesSendBySms(): void
+    {
+        $guest = $this->add('Tola Adeyemi', null);
+        $this->changeMobile($guest, '+2348031234567');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.'])['id']);
+        $path = $this->messages() . '/' . $id . '/try-sms/' . $guest;
+        $check = $this->as($this->owner, 'POST', $path . '/check');
+        self::assertSame([200, 1], [$this->statusCode(), $check['toldByTexts']], Json\encode($check));
+        $before = $this->deliveries($id);
+        $credits = $this->creditsFree();
+
+        $this->closedSmsDestinations('NG');
+        $refused = $this->as($this->owner, 'POST', $path, ['rates' => $check['rates']]);
+
+        self::assertSame([409, 'sms_destination_unavailable', 'NG'], [$this->statusCode(), $refused['reason'], $refused['country']], Json\encode($refused));
+        $this->work();
+        self::assertSame($before, $this->deliveries($id));
+        self::assertSame(0, $this->attempts($id));
+        self::assertSame($credits, $this->creditsFree());
+    }
+
+    #[Test]
+    public function aDestinationClosedAtHandOffIsSkippedAndReopeningOnlyOffersRecovery(): void
+    {
+        $guest = $this->add('Tola Adeyemi', null);
+        $this->changeMobile($guest, '+2348031234567');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $id = Type\string()->coerce($sent['id']);
+        $credits = $this->creditsFree();
+        $hold = self::service(UsageMeter::class)->reserve($this->organisation->getId(), new MeteredUse(UsageKind::Sms, 3, 'NG'));
+        self::em()->getConnection()->executeStatement(
+            "UPDATE notification_deliveries SET usage_reservation_id = ? WHERE source_id = ? AND channel = 'sms'",
+            [$hold->reservationId->toRfc4122(), $id],
+        );
+        self::assertGreaterThan(0, $hold->credits());
+        self::assertSame($credits - $hold->credits(), $this->creditsFree());
+
+        $this->closedSmsDestinations('NG');
+        $this->work();
+
+        self::assertSame($credits, $this->creditsFree());
+
+        self::assertSame([['Tola Adeyemi', 'not_sent', 'sms_destination_unavailable']], $this->states($id));
+        self::assertSame(0, $this->attempts($id));
+        self::assertTrue($this->deliveries($id)[0]['lacksEmail'] ?? false);
+        self::assertSame([], $this->shown($id)['textable']);
+
+        $this->closedSmsDestinations('');
+        $this->work();
+
+        self::assertSame([['Tola Adeyemi', 'not_sent', 'sms_destination_unavailable']], $this->states($id));
+        self::assertSame([$guest], $this->shown($id)['textable']);
+        self::assertSame(0, $this->attempts($id));
+        self::assertSame(100000, $this->creditsFree());
+    }
+
+    private function closedSmsDestinations(string $countries): void
+    {
+        self::$kernel?->shutdown();
+        self::$kernel?->boot();
+        self::getContainer()->set(EventSmsDestinations::class, new EventSmsDestinations($countries));
     }
 
     #[Test]

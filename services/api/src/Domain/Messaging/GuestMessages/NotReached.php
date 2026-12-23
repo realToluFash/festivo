@@ -7,9 +7,11 @@ namespace App\Domain\Messaging\GuestMessages;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
+use App\Enum\ErrorCode;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationHold;
@@ -89,7 +91,20 @@ final readonly class NotReached
     {
         $guest = $this->groups($message, recovery: true)[$guestId] ?? null;
 
-        if (null === $guest || !self::offersText($guest) || ($message instanceof Event && !Iter\contains($this->textable($message), $guestId))) {
+        if (null === $guest || !self::offersText($guest)) {
+            throw ApiException::conflict('guest_message.not_resendable');
+        }
+
+        $event = $message instanceof Event ? $message : $message->getEvent();
+        $text = Iter\first($this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), [Uuid::fromString($guestId)])));
+        if (DeliveryNotSentReason::SmsDestinationUnavailable === $text?->notSent) {
+            throw new ApiException(ErrorCode::Conflict, 'guest_message.sms_destination_unavailable', members: [
+                'reason' => DeliveryNotSentReason::SmsDestinationUnavailable->value,
+                'country' => EventSmsDestinations::country($text->address),
+            ]);
+        }
+
+        if ($message instanceof Event && true !== $text?->isQueued()) {
             throw ApiException::conflict('guest_message.not_resendable');
         }
     }
@@ -113,7 +128,7 @@ final readonly class NotReached
     {
         $candidates = Vec\keys(Dict\filter($this->groups($message), static fn (array $guest): bool => self::REACHED !== $guest['group']));
 
-        return [] === $candidates ? [] : $this->withLiveNumbers($message, $candidates);
+        return [] === $candidates ? [] : $this->numbersWhere($message, $candidates, static fn (PlannedDelivery $text): bool => $text->isQueued() || DeliveryNotSentReason::SmsDestinationUnavailable === $text->notSent);
     }
 
     /** @return list<string> The guests not reached whose mobile number has stopped texts (sc-3946), but for one whose text for this message was refused for it, whose SMS line already says so: their row says so whether or not a text went (sc-115363). */

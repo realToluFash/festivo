@@ -98,6 +98,7 @@ import {
   addressFixesOf,
   emailFailed,
   onlyEmailLackedPhone,
+  showsMissingEmail,
   againChannelsOf,
   type AddressFix,
   showItems,
@@ -111,11 +112,13 @@ import {
   serverClock,
   shortTitle,
   smsDestinationLine,
+  smsDestinationOutcomeId,
+  smsDestinationOutcomes,
   smsFailed,
   smsFailureLine,
   tellItemKey,
   sortedGroups,
-  untoldKeys,
+  untoldLines,
   wallDay,
   whatsAppFailed,
   readFewAtATime,
@@ -3289,7 +3292,10 @@ function ComposePane({
             disabled={off || step.kind === 'sending'}
             labelled
           />
-          {reach != null && channels.includes('sms') && <SmsReach check={reach} />}
+          <SmsReach
+            check={channels.includes('sms') ? reach : null}
+            names={step == null ? 'all' : 'none'}
+          />
           {reach != null && channels.includes('whatsapp') && <WhatsAppReach check={reach} />}
           {reach != null && channels.includes('sms') && channels.includes('whatsapp') && (
             <InsteadOfSms check={reach} />
@@ -3499,13 +3505,7 @@ function InviteCompose({
   const [channels, setChannels] = useState<GuestMessageChannel[]>([
     ...(first.channels ?? INVITE_CHANNELS),
   ]);
-  const reach = useTextsReach(
-    desk.event.id,
-    who,
-    false,
-    step == null && channels.includes('whatsapp') ? channels : [],
-    'invitation',
-  );
+  const reach = useTextsReach(desk.event.id, who, false, channels, 'invitation');
   const [cancelled, setCancelled] = useState(first.cancelled === true);
   const [view, setView] = useState<'note' | 'preview' | 'guests-failed' | 'failed-list-preview'>(
     'note',
@@ -3902,8 +3902,17 @@ function InviteCompose({
           disabled={off || step?.kind === 'sending'}
           labelled
         />
-        {reach != null && <WhatsAppReach check={reach} />}
-        {reach != null && channels.includes('sms') && <InsteadOfSms check={reach} />}
+        <SmsReach
+          check={channels.includes('sms') ? reach : null}
+          names={step == null ? 'all' : 'none'}
+          onlyWithClosed
+        />
+        {step == null && reach != null && channels.includes('whatsapp') && (
+          <WhatsAppReach check={reach} />
+        )}
+        {step == null && reach != null && channels.includes('sms') && (
+          <InsteadOfSms check={reach} />
+        )}
       </header>
       <div className="mg-compose-body">
         <InviteInset eventId={desk.event.id} guest={firstGuest} />
@@ -4107,8 +4116,8 @@ function notSentWords(
 }
 
 function untoldWords(one: GuestMessageCheck['cantBeTold'][number], t: TFunction): string {
-  return untoldKeys(one)
-    .map((key) => t(`eventMessages.${key}`))
+  return untoldLines(one, currentLocale())
+    .map(({ key, ...values }) => t(`eventMessages.${key}`, values))
     .join(' · ');
 }
 
@@ -4196,11 +4205,16 @@ function CheckCard({
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const whatsApp = channels.includes('whatsapp');
-  const told = [
-    email ? t('eventMessages.byEmail') : null,
-    sms ? t('eventMessages.bySms') : null,
-    whatsApp ? t('eventMessages.byWhatsApp') : null,
-  ].filter((one) => one != null);
+  const onlyPages =
+    cant.length === check.people &&
+    check.cantBeToldByTexts.some((guest) => guest.reason === 'sms_destination_unavailable');
+  const told = onlyPages
+    ? []
+    : [
+        email ? t('eventMessages.byEmail') : null,
+        sms ? t('eventMessages.bySms') : null,
+        whatsApp ? t('eventMessages.byWhatsApp') : null,
+      ].filter((one) => one != null);
 
   return (
     <div
@@ -4251,14 +4265,14 @@ function CheckCard({
             disabled={step.kind === 'sending'}
           />
           <SendPills check={check} channels={channels} />
-          {sms && <SmsReach check={check} />}
+          {sms && <SmsReach check={check} names="outsideCant" />}
           {whatsApp && <WhatsAppReach check={check} />}
           {sms && whatsApp && <InsteadOfSms check={check} />}
           {email && !sms && smsOff > 0 && (
             <p className="mg-cant-head">{t('eventMessages.smsOff', { count: smsOff })}</p>
           )}
           {cant.length > 0 && (
-            <div className="mg-cant">
+            <div className="mg-cant" role={onlyPages ? 'status' : undefined}>
               <p className="mg-cant-head">
                 {t('eventMessages.cantBeTold', { count: cant.length })}
               </p>
@@ -4277,13 +4291,15 @@ function CheckCard({
               )}
             </div>
           )}
-          <SendCredits
-            check={check}
-            email={email}
-            sms={sms}
-            whatsApp={whatsApp}
-            wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
-          />
+          {!onlyPages && (
+            <SendCredits
+              check={check}
+              email={email}
+              sms={sms}
+              whatsApp={whatsApp}
+              wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
+            />
+          )}
           <WaysPast
             check={check}
             channels={channels}
@@ -6205,6 +6221,10 @@ function ReachedList({
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [trying, setTrying] = useState<string | null>(null);
+  const [destinationRefusal, setDestinationRefusal] = useState<{
+    guestId: string;
+    words: string;
+  } | null>(null);
   const [fixing, setFixing] = useState<{ guestId: string; fix: AddressFix } | null>(null);
   const [offered, setOffered] = useState<{
     guestId: string;
@@ -6253,6 +6273,33 @@ function ReachedList({
   const [asked, ask] = useAskedTell(`${desk.event.id}:reached:${id}`);
 
   const inQuestion = useRef<string | null>(null);
+  const announcedDestinations = useRef(new Set<string>());
+  const [destinationAnnouncement, setDestinationAnnouncement] = useState('');
+
+  useEffect(() => {
+    if (message == null || message === 'failed') return;
+    const outcomes = smsDestinationOutcomes(message.deliveries);
+    const changed = outcomes.filter(
+      (delivery) => !announcedDestinations.current.has(smsDestinationOutcomeId(delivery)),
+    );
+    announcedDestinations.current = new Set(outcomes.map(smsDestinationOutcomeId));
+    if (changed.length > 0) {
+      setDestinationAnnouncement(
+        changed
+          .map((delivery) =>
+            [
+              delivery.name,
+              t('eventMessages.sms'),
+              t(`eventMessages.${stateKey(delivery)}`),
+              smsDestinationWords(delivery, t),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          )
+          .join('. '),
+      );
+    }
+  }, [message, t]);
 
   useEffect(() => {
     const seen = () => {
@@ -6475,6 +6522,9 @@ function ReachedList({
     <div className="mg-in is-reached">
       {head}
       <div className="mg-reached-body">
+        <p className="desk-unseen" role="status">
+          {destinationAnnouncement}
+        </p>
         <div className="mg-reached-said" role="status">
           {status != null && (
             <p className="mg-status">
@@ -6598,6 +6648,14 @@ function ReachedList({
                           {name}
                         </p>
                         <ul className="mg-person-lines">
+                          {showsMissingEmail(lines) && (
+                            <li>
+                              <DeliveryMark kind="none" />
+                              <span>
+                                <strong>{t('eventMessages.noEmail')}</strong>
+                              </span>
+                            </li>
+                          )}
                           {(before ? beforeLines(lines) : lines).map((delivery) =>
                             before && beforeLineOf(delivery) != null ? (
                               <SentLine
@@ -6724,6 +6782,17 @@ function ReachedList({
                             })}
                           </p>
                         )}
+                        {destinationRefusal?.guestId === guestId && (
+                          <p
+                            className="desk-error"
+                            role="alert"
+                            tabIndex={-1}
+                            data-focus={`sms-destination:${guestId}`}
+                          >
+                            <Glyph name="alert" size={15} weight={2.3} />
+                            {destinationRefusal.words}
+                          </p>
+                        )}
                         {tryingHere && (
                           <TrySmsCard
                             event={desk.event}
@@ -6740,6 +6809,12 @@ function ReachedList({
                               desk.focus('not-reached');
                             }}
                             onStopped={() => refusedByStop(`person:${guestId}`)}
+                            onDestinationRefused={(words) => {
+                              setTrying(null);
+                              setDestinationRefusal({ guestId, words });
+                              refresh();
+                              desk.focus(`sms-destination:${guestId}`);
+                            }}
                             onConflict={
                               before
                                 ? () => {

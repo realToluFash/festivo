@@ -131,6 +131,8 @@ describe('a delivery’s words', () => {
     });
 
     expect(smsFailed(text('not_sent', 'opted_out'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'sms_destination_unavailable'))).toBe(false);
+    expect(smsFailed(text('bounced', 'sms_destination_unavailable'))).toBe(true);
     expect(smsFailed(text('not_sent', 'no_address'))).toBe(false);
     expect(smsFailed(text('not_sent', 'too_late'))).toBe(false);
     expect(smsFailed(text('not_sent', 'failed'))).toBe(true);

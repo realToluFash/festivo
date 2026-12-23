@@ -791,7 +791,12 @@ export function EventMessages({
   const phoneLandscape = phoneOnItsSide({ phone, ...frame });
   const [asks] = useState(latestAsks);
   const writingTo = draft?.written.to ?? ALL_GUESTS;
-  const textsReach = useTextsReach(event.id, writingTo, draft != null && open?.kind === 'new');
+  const textsReach = useTextsReach(
+    event.id,
+    writingTo,
+    draft != null && open?.kind === 'new',
+    draft?.written.channels ?? [],
+  );
   const counted = useAudienceMatch(
     event.id,
     draft != null && open?.kind === 'new' && writingTo.kind === 'conditions'
@@ -5378,6 +5383,7 @@ function NewPage({
         channelsOff={waits(step)}
         onChannels={onChannels}
         reach={reach}
+        showingCheck={checking}
         onLineFoot={(foot) => {
           pageView.current.lineFoot = foot;
           settle();

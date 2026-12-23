@@ -1,7 +1,9 @@
+import { ApiError } from '@soirely/api-client';
 import type {
   CreditsWarning,
   DeliveryState,
   GuestMessageChannel,
+  GuestMessageDelivery,
   GuestMessageSummary,
   NotSentReason,
 } from '@soirely/api-client';
@@ -142,9 +144,59 @@ export function notSentOnKey(channel: GuestMessageChannel, reason: NotSentReason
   return notSentKey(reason);
 }
 
+export function smsDestinationGuests(
+  check: {
+    cantBeToldByTexts: readonly {
+      guestId: string;
+      name: string;
+      reason: string;
+      country?: string | null;
+    }[];
+    cantBeTold: readonly { guestId: string }[];
+  },
+  skipUntold: boolean,
+) {
+  const untold = new Set(skipUntold ? check.cantBeTold.map((guest) => guest.guestId) : []);
+
+  return check.cantBeToldByTexts.filter(
+    (guest) => guest.reason === 'sms_destination_unavailable' && !untold.has(guest.guestId),
+  );
+}
+
+export function smsReachCounts(check: { cantBeToldByTexts: readonly { reason: string }[] }) {
+  return {
+    noMobile: check.cantBeToldByTexts.filter((one) => one.reason === 'no_address').length,
+    stopped: check.cantBeToldByTexts.filter((one) => one.reason === 'opted_out').length,
+    closed: check.cantBeToldByTexts.filter((one) => one.reason === 'sms_destination_unavailable')
+      .length,
+  };
+}
+
+export function untoldLines(
+  one: {
+    reasons: readonly {
+      channel: GuestMessageChannel;
+      reason: NotSentReason | null;
+      country?: string | null;
+    }[];
+    smsOff: boolean;
+  },
+  locale: string,
+) {
+  const ordinary = untoldKeys({
+    ...one,
+    reasons: one.reasons.filter((why) => why.reason !== 'sms_destination_unavailable'),
+  }).map((key) => ({ key, country: null }));
+  const destinations = one.reasons
+    .filter((why) => why.reason === 'sms_destination_unavailable')
+    .map((why) => smsDestinationLine(why.country, null, locale));
+
+  return [...ordinary, ...destinations];
+}
+
 /** Why no ticked channel reaches a guest, each reason once: "No email address · No phone number", ending "SMS is off" when an unticked text would have reached them. */
 export function untoldKeys(one: {
-  reasons: readonly { channel: GuestMessageChannel; reason: NotSentReason }[];
+  reasons: readonly { channel: GuestMessageChannel; reason: NotSentReason | null }[];
   smsOff: boolean;
 }) {
   const keys = one.reasons.map((why) => notSentOnKey(why.channel, why.reason));
@@ -232,6 +284,22 @@ export function smsFailureKey(reason: NotSentReason | null) {
   }
 }
 
+export function smsDestinationOutcomes(deliveries: readonly GuestMessageDelivery[]) {
+  return deliveries.filter((delivery) => delivery.reason === 'sms_destination_unavailable');
+}
+
+export function smsDestinationOutcomeId(delivery: GuestMessageDelivery) {
+  return `${delivery.guestId}:${delivery.state}:${delivery.country ?? ''}:${delivery.code ?? ''}`;
+}
+
+export function smsDestinationRefusal(error: unknown, locale: string) {
+  return error instanceof ApiError &&
+    error.status === 409 &&
+    error.problem.reason === 'sms_destination_unavailable'
+    ? smsDestinationLine(error.problem.country, null, locale)
+    : null;
+}
+
 export function smsDestinationLine(
   country: string | null | undefined,
   code: string | null,
@@ -240,6 +308,7 @@ export function smsDestinationLine(
   if (country == null) {
     return {
       key: code == null ? 'smsDestinationUnavailable' : 'smsDestinationUnavailableCode',
+      country: null,
       code,
     } as const;
   }
