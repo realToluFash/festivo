@@ -79,6 +79,7 @@ export const SEATING_STATES = [
   'roomChanged',
   'usCustomary',
   'sectionAdd',
+  'sectionKeysUp',
   'sectionTaken',
   'sectionBlank',
   'sectionLimit',
@@ -408,7 +409,7 @@ export interface Seating {
   roomDraft: { name: string; width: string; length: string; error: string | null };
   outside: string[];
   wallAt: number | null;
-  sectionForm: { name: string; colour: ColourName; error: string | null };
+  sectionForm: { name: string; colour: ColourName; error: string | null; keysUp?: boolean };
   zoom: Zoom | null;
   shown: View | null;
   size: { w: number; h: number; pad: Pad } | null;

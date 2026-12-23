@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   type StyleProp,
@@ -44,6 +45,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { Bell } from '../settings/Frame.tsx';
 import type { Action } from './SeatingActs.ts';
 import { PAD_FRAME, PAD_UNDER_TOOLS, fit, free, pct } from './SeatingGeometry.ts';
+import { SeatingKeysPanel } from './SeatingKeysPanel.tsx';
 import {
   type Seating,
   addBarShown,
@@ -752,7 +754,7 @@ function panelShows(m: Seating): 'layouts' | 'loading' | 'arrange' | 'seat' {
   return m.tab === 'Arrange' || m.load === 'start' ? 'arrange' : 'seat';
 }
 
-/** Add a section is the panel's form: what docks its buttons above the keys on its side. */
+/** Add a section is the panel's form: on its side with the keys up, iOS docks its buttons above them and Android scrolls Name above them. */
 function addingSection(m: Seating): boolean {
   return panelShows(m) === 'arrange' && arrangeShows(m) === 'sectionAdd';
 }
@@ -1007,8 +1009,9 @@ export function SeatingTablet({
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
   const keysTop = useKeyboardTop();
   const panelBox = useRef<ViewInstance>(null);
-  const docks = layout === 'landscape' && addingSection(m);
-  const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
+  const adds = layout === 'landscape' && addingSection(m);
+  const docks = adds && Platform.OS === 'ios';
+  const keys = useKeysCover(panelBox, useWindowOrigin(), { on: adds });
   const docked = docks && keys.cover > 0;
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
@@ -1098,19 +1101,23 @@ export function SeatingTablet({
             )}
             {panel && (
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
-                <SeatingSidePanel
-                  dock={
-                    docks
-                      ? {
-                          colourField: <SectionColour m={m} go={go} />,
-                          buttons: <SectionButtons m={m} go={go} />,
-                          keyboardCover: keys.cover,
-                        }
-                      : undefined
-                  }
-                >
-                  {panelBody}
-                </SeatingSidePanel>
+                {Platform.OS === 'android' ? (
+                  <SeatingKeysPanel cover={adds ? keys.cover : 0}>{panelBody}</SeatingKeysPanel>
+                ) : (
+                  <SeatingSidePanel
+                    dock={
+                      docks
+                        ? {
+                            colourField: <SectionColour m={m} go={go} />,
+                            buttons: <SectionButtons m={m} go={go} />,
+                            keyboardCover: keys.cover,
+                          }
+                        : undefined
+                    }
+                  >
+                    {panelBody}
+                  </SeatingSidePanel>
+                )}
               </View>
             )}
           </View>
