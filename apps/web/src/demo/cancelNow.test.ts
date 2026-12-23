@@ -85,14 +85,14 @@ describe('The immediate cancellation route (sc-201662)', () => {
   });
 
   it.each([
-    ['en', 'London time', 'Lagos time', 'Cairo time'],
-    ['es', 'hora de Londres', 'hora de Lagos', 'hora de Cairo'],
-    ['fr', 'heure de Londres', 'heure de Lagos', 'heure du Cairo'],
-    ['pt', 'hora de Londres', 'hora de Lagos', 'hora do Cairo'],
-  ] as const)('names the zone by its city in %s', (copy, london, lagos, cairo) => {
+    ['en', 'London time', 'Lagos time', 'New York time'],
+    ['es', 'hora de Londres', 'hora de Lagos', 'hora de Nueva York'],
+    ['fr', 'heure de Londres', 'heure de Lagos', 'heure de New York'],
+    ['pt', 'hora de Londres', 'hora de Lagos', 'hora de Nova Iorque'],
+  ] as const)('names the zone by its city in %s', (copy, london, lagos, newYork) => {
     expect(zoneText('Europe/London', copy)).toBe(london);
     expect(zoneText('Africa/Lagos', copy)).toBe(lagos);
-    expect(zoneText('Africa/Cairo', copy)).toBe(cairo);
+    expect(zoneText('America/New_York', copy)).toBe(newYork);
   });
 });
 

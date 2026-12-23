@@ -31,6 +31,10 @@ import { priceDiffers, tierOf, tieredCatalogue } from './priceTier.ts';
 /** A sample page in the renewal cutoff is read 15 minutes before the renewal. */
 const READ_BEFORE_MS = 15 * 60_000;
 
+function cutoffRead(renews: string, clock: PlanChangeStart['clock']): string {
+  return new Date(Date.parse(renewalInstant(renews, clock)) - READ_BEFORE_MS).toISOString();
+}
+
 /** Your plan on sc-3934's card, with what sc-3935 adds: Change plan, Switch to yearly, Cancel plan, the waits and the scheduled move, and the dialogs they open. */
 export function PlanChange({
   start: from,
@@ -84,9 +88,7 @@ export function PlanChange({
   );
   const { purchase } = start;
   const [readsAt, setReadsAt] = useState(() =>
-    start.renewing
-      ? new Date(Date.parse(renewalInstant(start.renews, clock)) - READ_BEFORE_MS).toISOString()
-      : readAt(from.window),
+    start.renewing ? cutoffRead(start.renews, clock) : readAt(from.window),
   );
   const route = purchase == null ? null : nowRoute(purchase, readsAt);
   const planName = useRef<HTMLSpanElement>(null);
@@ -258,6 +260,11 @@ export function PlanChange({
     focusLater(() => planName.current);
   };
 
+  const cutoffStarts = () => {
+    setReadsAt(cutoffRead(renews, clock));
+    setRenewing(true);
+  };
+
   const periodEnds = () => {
     setReadsAt(renewalInstant(renews, clock));
     setScheduled(false);
@@ -397,7 +404,7 @@ export function PlanChange({
           {purchase != null && <p>{sampleLine(purchase, readsAt)}</p>}
           {start.selfServe && <p>{W.sandbox}</p>}
           {scheduled && to !== 'free' && !renewing && (
-            <button type="button" className="desk-text" onClick={() => setRenewing(true)}>
+            <button type="button" className="desk-text" onClick={cutoffStarts}>
               {cutoffText(renews, locale, clock)}: the renewal cutoff starts
             </button>
           )}

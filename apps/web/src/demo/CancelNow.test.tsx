@@ -154,6 +154,23 @@ describe('Cancelling now, within the cooling-off period (sc-201662)', () => {
     },
   );
 
+  it('reads Your plan at the cutoff once it starts, when only a longer window is still open', async () => {
+    const startCutoff = () =>
+      fireEvent.click(screen.getByRole('button', { name: /the renewal cutoff starts$/u }));
+
+    await billing('?state=now_scheduled_solo');
+    expect(within(yourPlan()).getByRole('link', { name: datedLink })).toBeDefined();
+    startCutoff();
+    expect(screen.getByText(/Read 2027-01-10 23:15 UTC\.$/u)).toBeDefined();
+    expect(within(yourPlan()).queryByText(heading)).toBeNull();
+    cleanup();
+
+    await billing('?state=now_scheduled_solo&window=notice');
+    startCutoff();
+    expect(within(yourPlan()).getByText(undated)).toBeDefined();
+    expect(within(yourPlan()).getByRole('link', { name: undatedLink })).toBeDefined();
+  });
+
   it.each([
     ['now_cancel_late', 'Cancel Agency?'],
     ['now_downgrade_late', 'Downgrade to Free?'],
