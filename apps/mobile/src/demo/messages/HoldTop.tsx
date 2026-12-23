@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   type ReactNode,
   type RefObject,
@@ -14,16 +15,22 @@ import { heldAt } from './heldAt.ts';
 /** Set by the phone's conversation and the tablet's pane: where a block that must open whole sits in its stream. */
 export const HoldTop = createContext<((y: number | null) => void) | null>(null);
 
-/** A block the stream scrolls to from its top, not past it, when it is taller than the screen. */
-export function Held({ children }: { children: ReactNode }) {
+/** A block the stream scrolls to from its top, not past it, when it is taller than the screen; `atFoot` shows its end instead, where Send's outcome is (sc-203546). */
+export function Held({ children, atFoot = false }: { children: ReactNode; atFoot?: boolean }) {
   const hold = useContext(HoldTop);
+
+  useLayoutEffect(() => {
+    if (atFoot) hold?.(null);
+  }, [atFoot, hold]);
 
   useEffect(() => () => hold?.(null), [hold]);
 
   return (
     <View
       style={styles.held}
-      onLayout={hold == null ? undefined : (event) => hold(event.nativeEvent.layout.y)}
+      onLayout={
+        hold == null ? undefined : (event) => hold(atFoot ? null : event.nativeEvent.layout.y)
+      }
     >
       {children}
     </View>

@@ -9,7 +9,8 @@ import { Text, type TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
-import { BigButton, CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
+import { BigButton } from './BigButton.tsx';
+import { CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
 import { sendWithout } from './CheckWaits.ts';
 import {
   AnswerBox,
@@ -32,7 +33,7 @@ import {
   type ReachedOf,
   ANSWER_SECONDS,
   answeredOf,
-  answering,
+  heldAtCheck,
   bubbleHeld,
   channelsWords,
   checkLine,
@@ -883,6 +884,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       draft={draft}
       picking={m.picking}
       locked={locked}
+      held={heldAtCheck(draft)}
       toRef={talk.refFor('to')}
       onTo={talk.onTo}
       onChannel={(key) => dispatch({ type: 'channel', key })}
@@ -898,7 +900,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       <NewComposer
         draft={draft}
         tools={tools}
-        held={answering(draft)}
+        held={heldAtCheck(draft)}
         autoFocus={draft.cancelled}
         locale={talk.locale}
         subjectRef={talk.subjectRef}
@@ -977,12 +979,14 @@ function ownParts(talk: Talk, followUp: string): Own {
       stream: (
         <>
           {earlier}
-          <Held>
+          <Held atFoot={draft.unsure != null || draft.going === 'refused'}>
             <CheckCard
               draft={draft}
               locale={talk.locale}
               headRef={talk.checkRef}
               goRef={talk.refFor('go')}
+              statusRef={talk.refFor('status')}
+              onCheckStatus={() => dispatch({ type: 'checkStatus' })}
               onGo={talk.onConfirm}
               onLater={talk.onLater}
               onChange={talk.onChangeIt}
