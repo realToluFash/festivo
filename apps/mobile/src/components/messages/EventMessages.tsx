@@ -4084,9 +4084,7 @@ export function EventMessages({
 
     const noRecipientsLeft = shown?.noRecipientsLeft === true;
     const reachedLine =
-      phone && open.kind === 'reached' && shown != null
-        ? reachedHeaderLine(t, shown, zone, locale)
-        : line;
+      open.kind === 'reached' && shown != null ? reachedHeaderLine(t, shown, zone, locale) : line;
     const reachedHead = phone ? (
       <View>
         <View style={styles.reachedTop}>
@@ -4113,12 +4111,19 @@ export function EventMessages({
         </View>
       </View>
     ) : (
-      <View style={styles.start}>
-        <Back
-          label={title === '' ? t('eventNav.messages') : title}
-          onPress={() => latestBack.current?.()}
-          testID="messages.back"
-        />
+      <View style={styles.reachedPane}>
+        <View style={styles.start}>
+          <Back
+            label={title === '' ? t('eventNav.messages') : title}
+            onPress={() => latestBack.current?.()}
+            testID="messages.back"
+          />
+        </View>
+        {reachedLine != null && (
+          <Text size={15} weight="medium" style={styles.secondary}>
+            {reachedLine}
+          </Text>
+        )}
       </View>
     );
 
@@ -5721,6 +5726,7 @@ const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
+  reachedPane: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },
   bare: { padding: 0, gap: 0 },

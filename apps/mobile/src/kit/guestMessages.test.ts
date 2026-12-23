@@ -128,6 +128,24 @@ describe('the subtitle above the nobody-left receipt (sc-174692)', () => {
     );
   });
 
+  it.each([
+    [[], 'eventMessages.toAll · Mon, Oct 12, 10:00'],
+    [['email'], 'eventMessages.toAll · eventMessages.email · Mon, Oct 12, 10:00'],
+    [
+      ['email', 'sms'],
+      'eventMessages.toAll · eventMessages.email and eventMessages.sms · Mon, Oct 12, 10:00',
+    ],
+  ] as const)('names only the channels a held send has told people by: %j', (toldBy, line) => {
+    expect(
+      reachedHeaderLine(
+        t,
+        { ...invitation, channels: ['email', 'sms', 'whatsapp'], toldBy: [...toldBy] },
+        zone,
+        'en',
+      ),
+    ).toBe(line);
+  });
+
   it('shows the page label and time for a send without channels or a separate dispatch time', () => {
     expect(reachedHeaderLine(t, { ...invitation, channels: [], wentAt: null }, zone, 'en')).toBe(
       'eventMessages.toAll · eventMessages.headOnTheirPage · Mon, Oct 12, 09:59',
@@ -462,6 +480,16 @@ describe('the head of an opened message (sc-117928)', () => {
     [[], '2 guests · on their page'],
   ] as const)('shows the opened change count and page line for %j', (channels, line) => {
     expect(head({ kind: 'change', people: 2, channels: [...channels] })).toBe(line);
+  });
+
+  it.each([
+    ['every notice held', [], 'on their page'],
+    ['Email gone and both paid channels held', ['email'], 'on their page · told by Email'],
+    ['the first text gone too', ['email', 'sms'], 'on their page · told by Email and SMS'],
+  ] as const)('names a paid channel only once it told someone, with %s', (_, toldBy, page) => {
+    expect(
+      head({ people: 64, channels: ['email', 'sms', 'whatsapp'], toldBy: [...toldBy] }),
+    ).toMatch(new RegExp(`· 64 · ${page}$`));
   });
 
   it('keeps the original channel without the guest count after the only recipient is removed', () => {
