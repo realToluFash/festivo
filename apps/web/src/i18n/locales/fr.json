@@ -3124,6 +3124,7 @@
     "continue": "Continuer"
   },
   "seating": {
+    "tableSeat": "{{table}}, place {{seat, number}}",
     "area": "Plan de table",
     "events": "Événements",
     "crumb": "Fil d’Ariane",

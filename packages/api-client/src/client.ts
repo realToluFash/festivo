@@ -8521,16 +8521,24 @@ export class ApiClient {
   }
 
   /** The door's list (sc-1454): names, replies and arrivals with sc-99's attended of expected; needs guests.check_in, refused 403 for Can view. */
-  async checkIn(eventId: string): Promise<CheckIn> {
-    return this.checkInOf(await this.get<unknown>(this.checkInPath(eventId)));
+  async checkIn(eventId: string, signal?: AbortSignal): Promise<CheckIn> {
+    return this.checkInOf(
+      await this.get<unknown>(this.checkInPath(eventId), signal == null ? undefined : { signal }),
+    );
   }
 
   /** Arrived, for a guest or a companion by id: one already arrived keeps their first arrival and nobody else is arrived. `arrivedAt` is when a device that was offline recorded it (sc-1301), and the earlier arrival stands. Refused 409 `check_in_closed` outside the window. */
-  async arrive(eventId: string, guestId: string, arrivedAt?: string): Promise<CheckIn> {
+  async arrive(
+    eventId: string,
+    guestId: string,
+    arrivedAt?: string,
+    signal?: AbortSignal,
+  ): Promise<CheckIn> {
     return this.checkInOf(
       await this.post<unknown>(
         `${this.checkInPath(eventId)}/arrivals`,
         arrivedAt == null ? { guestId } : { guestId, arrivedAt },
+        signal == null ? undefined : { signal },
       ),
     );
   }

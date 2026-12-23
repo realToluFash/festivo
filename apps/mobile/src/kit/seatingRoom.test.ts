@@ -55,7 +55,7 @@ describe('the zoom', () => {
 
     expect(v.ox).toBeGreaterThanOrEqual(16);
     expect(v.ox + room.widthCm * v.s).toBeLessThanOrEqual(box.w - 16 + 1e-9);
-    expect(v.oy).toBeGreaterThanOrEqual(72);
+    expect(v.oy).toBeGreaterThanOrEqual(74);
     expect(v.oy + room.lengthCm * v.s).toBeLessThanOrEqual(box.h - 76 + 1e-9);
   });
 

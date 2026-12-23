@@ -49,7 +49,7 @@ describe('the tablet screen on its side on Android, the keys up (sc-202774)', ()
 
   it('puts the panel in the scroll that follows the focused field, and the dock’s panel on iOS', () => {
     expect(tablet).toMatch(
-      /\{Platform\.OS === 'android' \? \(\s*<SeatingKeysPanel>\{panelBody\}<\/SeatingKeysPanel>\s*\) : \(\s*<SeatingSidePanel\s+dock=\{/,
+      /\{Platform\.OS === 'android' \? \(\s*<SeatingKeysPanel>\{panelBody\}<\/SeatingKeysPanel>\s*\) : docks \? \(\s*<SeatingSidePanel\s+dock=\{/,
     );
   });
 

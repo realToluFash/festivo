@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { membersOf } from '../assistant/seatProposal.ts';
@@ -19,6 +22,42 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
       'A chair with arms, and room beside it for crutches',
       'Lip-reads, so a seat facing the speeches',
     ]);
+  });
+
+  it.each(['landscape', 'portrait'] as const)(
+    'is there for a party near the foot of the list, and for the first one, %s',
+    (layout) => {
+      const m = startOf('accessPickedLow', layout);
+      const party = partyOf(m, m.picked);
+
+      expect(m.tray.findIndex((p) => p.id === m.picked)).toBe(m.tray.length - 2);
+      expect(party == null ? [] : membersOf(party)).toEqual(['Sophie Laurent', 'Marc Laurent']);
+      for (const who of [
+        'Sophie Laurent',
+        'Marc Laurent',
+        LEAD[layout],
+        `Guest of ${LEAD[layout]}`,
+      ])
+        expect(requestOf(m, who), who).not.toBeNull();
+    },
+  );
+
+  it('scrolls into view on the iPad on its side, on iOS and Android', () => {
+    const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
+
+    expect(read('SeatingTablet.tsx')).toContain(
+      '<SeatingSideScroll>{panelBody}</SeatingSideScroll>',
+    );
+    for (const file of ['SeatingSideScroll.tsx', 'SeatingKeysPanel.tsx'])
+      expect(read(file), file).toMatch(
+        /<RevealContext\.Provider value=\{reveal\}>\s*<ScrollView\s+ref=\{scroller\}/,
+      );
+  });
+
+  it('scrolls clear of the keys while a search has them up', () => {
+    expect(readFileSync(join(__dirname, 'SeatingReveal.tsx'), 'utf8')).toContain(
+      'Math.min(paneY + paneH, keyboardTopNow(origin) ?? Infinity)',
+    );
   });
 
   it.each(LAYOUTS)('is left out for whoever in the party wrote nothing, %s', (layout) => {

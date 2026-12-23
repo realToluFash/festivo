@@ -3030,6 +3030,7 @@
     "continue": "Continue"
   },
   "seating": {
+    "tableSeat": "{{table}}, seat {{seat, number}}",
     "area": "Seating",
     "events": "Events",
     "crumb": "Breadcrumb",

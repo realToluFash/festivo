@@ -220,7 +220,9 @@ final class GuestLinksTest extends ApiTestCase
         self::assertSame(['adaeze@example.com', 'noReply'], [$row['email'], $row['reply']]);
 
         $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => InvitationLinks::REPLACED]) ?? self::fail('no audit entry');
-        self::assertSame([$guest, $this->owner->getId()->toRfc4122(), []], [$entry->getSubjectId()->toRfc4122(), $entry->getActorId()?->toRfc4122(), $entry->getChanges()]);
+        self::assertSame($guest, $entry->getSubjectId()->toRfc4122());
+        self::assertSame($this->owner->getId()->toRfc4122(), $entry->getActorId()?->toRfc4122());
+        self::assertSame([InvitationLinks::TRACKED_NOTICE => [null, true]], $entry->getChanges());
         self::assertStringNotContainsString($old, Json\encode(self::em()->getConnection()->fetchAllAssociative('SELECT * FROM audit_entries')));
         self::assertStringNotContainsString($new, Json\encode(self::em()->getConnection()->fetchAllAssociative('SELECT * FROM audit_entries')));
     }
