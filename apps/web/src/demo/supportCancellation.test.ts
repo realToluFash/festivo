@@ -581,6 +581,53 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(refusal(next)).toEqual({});
   });
 
+  const inParis = (date: string, time: string) => ({ date, time, zone: 'Europe/Paris' });
+  const inLagos = (date: string, time: string) => ({ date, time, zone: 'Africa/Lagos' });
+  const inUtc = (date: string, time: string) => ({ date, time, zone: 'UTC' });
+
+  it.each([
+    ['GB', inParis('2027-05-24', '00:30'), 'which was 23 May 2027 in London time'],
+    ['GB', inParis('2027-05-24', ''), 'which counts as 23 May 2027 in London time'],
+    ['GB', inParis('2027-05-24', '01:30'), null],
+    ['GB', inUtc('2027-05-23', '22:30'), 'The buyer sent it on 23 May 2027, and the record'],
+    ['GB', inUtc('2027-05-23', '23:30'), null],
+    ['FR', inUtc('2027-05-24', '21:30'), 'The buyer sent it on 24 May 2027, and the record'],
+    ['FR', inUtc('2027-05-24', '22:30'), null],
+    ['CA', inParis('2027-05-25', '00:30'), 'which was 24 May 2027 in Lagos time'],
+    ['CA', inUtc('2027-05-24', '23:30'), null],
+  ] as const)('refuses as late by the purchase’s own calendar: %s, %o', (country, sent, inTime) => {
+    const { one, purchase: sample, payments } = caseIn('cancelClose');
+    const purchase = { ...sample, country, from: '2027-03-01', orgZone: 'Africa/Lagos' };
+    const held = [entry('late', '2027-05-10')];
+    const errors = checkClose(
+      { ...one, sent },
+      purchase,
+      payments,
+      held,
+    )({
+      what: 'late',
+      lastDay: leastLastDay(purchase, held),
+      legal: 'Legal review, ticket 4331',
+      review: 'confirms',
+      reason: 'Sent after the last day',
+      keptAt: 'Support ticket 4311',
+    });
+
+    if (inTime == null) expect(errors).toEqual({});
+    else expect(errors['lastDay']).toContain(inTime);
+  });
+
+  it('lists missing notice evidence by the purchase’s own calendar', () => {
+    const { one, purchase: sample, payments } = caseIn('cancelSoirely');
+    const purchase = { ...sample, country: 'CA' as const };
+    const listed = (sent: Cancellation['sent']) =>
+      outstanding({ ...one, sent }, payments, [purchase]).some(({ key }) => key === 'notice');
+
+    expect(leastLastDay(purchase, [])).toBe('2026-12-12');
+    expect(listed(inLagos('2026-12-13', '00:30'))).toBe(false);
+    expect(listed(inLagos('2026-12-13', '01:30'))).toBe(true);
+  });
+
   it('refuses to close as a mistake what Paddle has done for the case', () => {
     const form = closeFormAt('cancelCloseRefused') ?? {};
     const refused = (state: Parameters<typeof caseIn>[0], change: Partial<Cancellation> = {}) => {
@@ -658,6 +705,22 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     };
 
     expect(dated('2026-11-26')?.closures).toEqual(one.closures);
+
+    const timed = (sent: Cancellation['sent'] & object) => {
+      const next = withSent(one, 0, sent, 'Paddle email, ticket 4333', 'Typed the wrong time');
+
+      return withReopenings([next], purchases, payments, evidence)[0];
+    };
+
+    expect(timed(inLagos('2026-11-26', '01:30'))?.closures).toEqual(one.closures);
+    const again = timed(inLagos('2026-11-26', '00:30'));
+    expect(again?.closures[0]?.reopened?.why).toBe(
+      'The buyer sent it on 26 Nov 2026, which was 25 Nov 2026 in London time, and the last day was 25 Nov 2026',
+    );
+    expect(again == null ? null : [effectiveOn(again), refundDueOn(again)]).toEqual([
+      '2026-11-26',
+      '2026-12-10',
+    ]);
     expect(dated('2026-11-20')?.closures).toEqual([
       {
         ...one.closures[0],

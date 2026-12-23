@@ -1,3 +1,4 @@
+import { dayIn } from '../routes/app/events/shareArea.ts';
 import { yearAfter } from './cancelNow.ts';
 import type { DemoLink } from './settings.ts';
 import { type Invoice, PLAN_NAMES, type SupportBilling, day, sampleFor } from './supportBilling.ts';
@@ -166,10 +167,10 @@ export interface Cancellation extends Message {
 }
 
 const COUNTRIES = {
-  GB: { name: 'the UK', where: 'uk' },
-  FR: { name: 'France', where: 'eea' },
-  NG: { name: 'Nigeria', where: 'nigeria' },
-  CA: { name: 'Canada', where: 'elsewhere' },
+  GB: { name: 'the UK', where: 'uk', zone: 'Europe/London' },
+  FR: { name: 'France', where: 'eea', zone: 'Europe/Paris' },
+  NG: { name: 'Nigeria', where: 'nigeria', zone: null },
+  CA: { name: 'Canada', where: 'elsewhere', zone: null },
 } as const;
 
 export interface Purchase {
@@ -183,6 +184,8 @@ export interface Purchase {
   startsAt: string;
   paidAt: string;
   country: keyof typeof COUNTRIES;
+  /** The organisation's zone at the purchase, which a later change leaves as it was. */
+  orgZone: string;
   renewal: boolean;
   planChanged: boolean;
 }
@@ -244,6 +247,24 @@ export function addDays(date: string, days: number): string {
 /** Never Paddle's end time: the day the buyer sent the first message, or not known. */
 export function effectiveOn(one: Cancellation): string | null {
   return one.sent?.date ?? null;
+}
+
+interface SentDay {
+  day: string;
+  words: string;
+}
+
+/** Legal on sc-134204: a request is late by the purchase's own calendar, never the buyer's clock. A time not known counts from the start of the buyer's day. */
+function sentDayFor(one: Cancellation, purchase: Purchase): SentDay | null {
+  const { sent } = one;
+  if (sent == null) return null;
+  const zone = COUNTRIES[purchase.country].zone ?? purchase.orgZone;
+  const on = dayIn(new Date(instantOf(sent)).toISOString(), zone);
+  const words = `The buyer sent it on ${day(sent.date)}`;
+  if (on === sent.date) return { day: on, words };
+  const was = sent.time === '' ? 'counts as' : 'was';
+
+  return { day: on, words: `${words}, which ${was} ${day(on)} in ${nameIn(ZONES, zone)}` };
 }
 
 export function refundDueOn(one: Cancellation): string | null {
@@ -459,7 +480,8 @@ export function outstanding(
     );
   }
   if (left.length > 0 && purchase != null && lastDayUnknown(purchase, entries)) {
-    const inTime = effective != null && effective <= leastLastDay(purchase, entries);
+    const sent = sentDayFor(one, purchase);
+    const inTime = sent != null && sent.day <= leastLastDay(purchase, entries);
     if (!inTime)
       add(
         'notice',
@@ -750,18 +772,18 @@ function shownInTime(
   purchase: Purchase,
   entries: readonly Evidence[],
 ): Reopening | null {
-  const sent = effectiveOn(one);
+  const sent = sentDayFor(one, purchase);
   if (sent == null || closure.lastDay == null) return null;
   const least = leastLastDay(purchase, entries);
   const last = [closure.lastDay, least].sort().at(-1) ?? '';
   const unknown = lastDayUnknown(purchase, entries);
-  if (sent > last && !unknown) return null;
+  if (sent.day > last && !unknown) return null;
   const why =
-    sent > last
+    sent.day > last
       ? 'Nothing proves the notice arrived now, so the last day is not known'
-      : `The buyer sent it on ${day(sent)}, and the last day was ${day(last)}`;
+      : `${sent.words}, and the last day was ${day(last)}`;
   const [corrected] = one.sentBefore;
-  if (sent <= closure.lastDay)
+  if (sent.day <= closure.lastDay)
     return {
       why,
       keptAt: one.sentProof ?? one.keptAt,
@@ -1121,15 +1143,14 @@ export function checkClose(
     if (!late || errors['lastDay'] != null) return errors;
     const lastDay = form['lastDay'] ?? '';
     const least = leastLastDay(purchase, entries);
-    const sent = effectiveOn(one);
-    if (sent != null && sent <= least)
+    const sent = sentDayFor(one, purchase);
+    if (sent != null && sent.day <= least)
       errors['lastDay'] =
-        `The buyer sent it on ${day(sent)}, and the record gives the buyer until ${day(least)}, so it was in time. It cannot be refused as late.`;
+        `${sent.words}, and the record gives the buyer until ${day(least)}, so it was in time. It cannot be refused as late.`;
     else if (lastDay < least)
       errors['lastDay'] = `Enter ${day(least)} or later: the record gives the buyer until then.`;
-    else if (sent != null && sent <= lastDay)
-      errors['lastDay'] =
-        `The buyer sent it on ${day(sent)}, so it was in time. It cannot be refused as late.`;
+    else if (sent != null && sent.day <= lastDay)
+      errors['lastDay'] = `${sent.words}, so it was in time. It cannot be refused as late.`;
 
     return errors;
   };
@@ -1494,6 +1515,7 @@ const SOLO_PURCHASE: Purchase = {
   startsAt: '2026-11-28T10:13:00Z',
   paidAt: '2026-11-28T10:14:00Z',
   country: 'GB',
+  orgZone: 'Europe/London',
   renewal: false,
   planChanged: false,
 };
