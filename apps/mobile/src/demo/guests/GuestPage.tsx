@@ -9,11 +9,15 @@ import { tokens } from '../../theme/tokens.ts';
 import { AlertLine } from '../events/EventEdits.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import { LineIcon } from '../../components/AccountCard.tsx';
+import { LinkReplacedRow } from '../../components/LinkReplacedRow.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/Summary.tsx';
+import { recordOffered } from '../../kit/replyBy.ts';
 import {
   type Role,
   dayWords,
+  guestPageInvites,
+  guestPageShows,
   handMarked,
   invitationWords,
   invitedWords,
@@ -32,10 +36,7 @@ import {
   type SampleGuest,
   languageName,
 } from './GuestsSample.ts';
-import { guestPageInvites, guestPageShows } from './GuestsModel.ts';
-import { recordOffered } from '../../kit/replyBy.ts';
-import { NOTICE_LINE, NOTICE_MARK, type Replacement } from './LinkReplaced.ts';
-import { DeliveryMark } from '../../components/MessageMarks.tsx';
+import { type Replacement } from './LinkReplaced.ts';
 import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
@@ -431,7 +432,12 @@ export function GuestPage({
                     {
                       key: 'replaced',
                       inset: 40,
-                      row: <ReplacedRow one={replaced} locale={locale} />,
+                      row: (
+                        <LinkReplacedRow
+                          date={dayWords(replaced.day, locale)}
+                          notice={replaced.notice}
+                        />
+                      ),
                     },
                   ]
                 : []),
@@ -590,34 +596,6 @@ function WrongPerson({
         />
       </View>
     </View>
-  );
-}
-
-/** sc-203099: the day of the latest replacement, and what Soirely's message about it did. */
-function ReplacedRow({ one, locale }: { one: Replacement; locale: string }) {
-  const title = say.linkReplaced(dayWords(one.day, locale));
-  const line = NOTICE_LINE[one.notice];
-  const mark = NOTICE_MARK[one.notice];
-
-  return (
-    <Row
-      title={title}
-      lead={<LineIcon name="refresh" />}
-      below={
-        <View style={styles.notice}>
-          {mark != null && (
-            <View style={styles.noticeMark}>
-              <DeliveryMark mark={mark} />
-            </View>
-          )}
-          <Text size={14} weight="medium" style={[styles.secondary, styles.noticeLine]}>
-            {line}
-          </Text>
-        </View>
-      }
-      accessibilityLabel={`${title}, ${line}`}
-      testID="guest.replaced"
-    />
   );
 }
 
@@ -796,9 +774,6 @@ function NotFound({ onBack }: { onBack: () => void }) {
 const styles = StyleSheet.create({
   blocks: { gap: 18 },
   chose: { paddingLeft: 40, paddingBottom: 12 },
-  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
-  noticeMark: { paddingTop: 3 },
-  noticeLine: { flexShrink: 1, lineHeight: 20 },
   optOutMark: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   agree: { paddingLeft: 40, paddingBottom: tokens.spaceXs, alignItems: 'flex-start' },
   readOnly: {

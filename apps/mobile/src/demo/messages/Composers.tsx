@@ -128,6 +128,7 @@ export function ToHead({
   draft,
   picking,
   locked = false,
+  held = false,
   toRef,
   onTo,
   onChannel,
@@ -135,6 +136,7 @@ export function ToHead({
   draft: Draft;
   picking: boolean;
   locked?: boolean;
+  held?: boolean;
   toRef?: Ref<ViewInstance> | undefined;
   onTo: () => void;
   onChannel: (key: ChannelKey) => void;
@@ -162,7 +164,14 @@ export function ToHead({
     <View style={styles.head}>
       <View style={styles.headRow}>
         {toWord}
-        <ToChip ref={toRef} text={draftChip(draft)} toWord={W.to} onPress={onTo} open={picking} />
+        <ToChip
+          ref={toRef}
+          text={draftChip(draft)}
+          toWord={W.to}
+          onPress={onTo}
+          off={held}
+          open={picking}
+        />
         {matchesNobody(draft) && (
           <View style={styles.nobody} testID="messages.nobody">
             <Glyph name="info" size={15} ink={INK2} weight={2.2} />
@@ -188,6 +197,7 @@ export function ToHead({
               channel={key}
               on={draft.channels[key]}
               onPress={() => onChannel(key)}
+              off={held}
               testID={`messages.channel.${key}`}
             />
           ))}

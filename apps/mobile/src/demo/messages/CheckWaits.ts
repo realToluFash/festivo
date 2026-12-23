@@ -129,9 +129,9 @@ export function waitsCheckOf(draft: Draft, balance: number, locale = 'en-US'): W
   };
 }
 
-/** Send without: the dropped channels unticked, then straight into the ten seconds, as Send does; nobody moves to another channel. */
+/** Send without: straight into the ten seconds, as Send does, less the dropped channels; the check keeps its ticks until Soirely answers, and nobody moves to another channel. */
 export function sendWithout(drops: readonly ChannelKey[]): Action[] {
-  return [...drops.map((key): Action => ({ type: 'channel', key })), { type: 'confirm' }];
+  return [{ type: 'confirm', without: drops }];
 }
 
 /** A press while one is under way, or once sent, sends nothing more; a press after a failure clears it and tries again. */

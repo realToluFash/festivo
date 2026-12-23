@@ -25,7 +25,7 @@ class CountdownFocusHandoffTest {
     override fun isShown() = true
   }
   private var focused: View? = null
-  private val handoff = CountdownFocusHandoff()
+  private val handoff = CountdownFocusHandoff(ArrivalFocusGuard { null })
   private val confirm = node("confirm")
   private val row = node("counting row")
 

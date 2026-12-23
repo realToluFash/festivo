@@ -2863,8 +2863,13 @@
     "flaggedLine": "Alguém que abriu a ligação de {{name}} avisou-nos de que lhe chegou por engano. A resposta não mudou. Substitua a ligação para que a antiga deixe de funcionar e envie a nova a {{name}}.",
     "notCopied": "Não foi possível copiar. A ligação não está na área de transferência. Tente novamente.",
     "linkReplacedOn": "Ligação substituída no dia {{date}}",
-    "linkReplacedSent": "A ligação antiga já não funciona.",
-    "linkReplacedLine": "Esta pessoa só tem a ligação antiga até lhe enviar a nova.",
+    "linkReplacementNotice": {
+      "unsent": "A Soirely ainda não enviou a nova ligação.",
+      "pending": "A mensagem da Soirely com a nova ligação aguarda envio.",
+      "sent": "A Soirely enviou a nova ligação.",
+      "notSent": "A Soirely não conseguiu enviar a nova ligação.",
+      "unknown": "Não há registo que indique se a Soirely enviou a nova ligação."
+    },
     "withGroup": "{{reply}} · {{group}}",
     "repliesClosedManage": "Fim do prazo de resposta: {{date}}. «Registar resposta» volta a estar disponível se permitir alterar a resposta.",
     "repliesClosedOn": "Fim do prazo de resposta: {{date}}.",

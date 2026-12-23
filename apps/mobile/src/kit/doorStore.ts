@@ -30,11 +30,17 @@ export async function keptList(eventId: string): Promise<KeptList | null> {
     checkIn?: unknown;
     savedAt?: unknown;
   } | null;
-  const checkIn = value?.checkIn == null ? null : asCheckIn(value.checkIn);
+  const list = value?.checkIn;
+  const checkIn =
+    typeof list === 'object' && list != null ? asCheckIn({ ...list, checkIn: list }) : null;
 
   return checkIn == null || typeof value?.savedAt !== 'string'
     ? null
     : { checkIn, savedAt: value.savedAt };
+}
+
+export async function forgetList(eventId: string): Promise<void> {
+  await AsyncStorage.removeItem(listKey(eventId)).catch(() => {});
 }
 
 export async function keepWaiting(

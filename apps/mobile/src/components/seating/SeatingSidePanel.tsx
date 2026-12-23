@@ -1,9 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
-import { scrollLaidOut } from '../keyboardWatch.ts';
-import { SeatingRevealContext, useSeatingReveal } from './seatingReveal.ts';
+import { RevealContext, useReveal } from './SeatingReveal.tsx';
 
 export function SeatingSidePanel({
   children,
@@ -14,7 +13,7 @@ export function SeatingSidePanel({
   dock?: { colourField: ReactNode; buttons: ReactNode; keyboardCover: number } | undefined;
   testID?: string;
 }) {
-  const { scroller: sideScroll, onScroll, reveal } = useSeatingReveal(0);
+  const { scroller: sideScroll, onScroll, reveal } = useReveal(0);
   const [nameHeight, setNameHeight] = useState(0);
   const [nameContentHeight, setNameContentHeight] = useState(0);
   const docked = dock != null && dock.keyboardCover > 0;
@@ -25,7 +24,7 @@ export function SeatingSidePanel({
   }, [docked, nameOverflow, sideScroll]);
 
   return (
-    <SeatingRevealContext.Provider value={reveal}>
+    <RevealContext.Provider value={reveal}>
       <ScrollView
         ref={sideScroll}
         style={docked ? styles.pinned : styles.grow}
@@ -35,13 +34,7 @@ export function SeatingSidePanel({
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets={dock == null}
-        onLayout={(event) => {
-          const { height } = event.nativeEvent.layout;
-          if (Platform.OS === 'android' && sideScroll.current != null) {
-            scrollLaidOut(sideScroll.current, height);
-          }
-          setNameHeight(height);
-        }}
+        onLayout={(event) => setNameHeight(event.nativeEvent.layout.height)}
         onContentSizeChange={(_, height) => setNameContentHeight(height)}
         testID={testID}
       >
@@ -65,7 +58,7 @@ export function SeatingSidePanel({
           </View>
         </>
       )}
-    </SeatingRevealContext.Provider>
+    </RevealContext.Provider>
   );
 }
 

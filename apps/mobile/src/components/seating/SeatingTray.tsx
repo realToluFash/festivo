@@ -21,7 +21,7 @@ import { Glyph } from '../Glyph.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
-import { SeatingRevealContext } from './seatingReveal.ts';
+import { RevealContext } from './SeatingReveal.tsx';
 import { AccessRequests } from './SeatingRequests.tsx';
 import { CountBadge } from './SeatingMarks.tsx';
 import { Text } from '../Text.tsx';
@@ -49,12 +49,12 @@ export function SeatingTray({
   onPick: (id: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const reveal = useContext(SeatingRevealContext);
+  const reveal = useContext(RevealContext);
   const pickedRow = useRef<ViewInstance>(null);
   const requests = useRef<ViewInstance>(null);
 
   useEffect(() => {
-    if (reveal == null || picked == null) return;
+    if (picked == null) return;
     const frame = requestAnimationFrame(() => reveal(requests.current, pickedRow.current));
     return () => cancelAnimationFrame(frame);
   }, [picked, reveal]);

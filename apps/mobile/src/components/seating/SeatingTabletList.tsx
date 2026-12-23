@@ -32,7 +32,7 @@ import { Text } from '../Text.tsx';
 import type { ChairAct } from './SeatingSheets.tsx';
 import { useEventAssistant } from '../assistant/EventAssistant.tsx';
 import { ChairMark, ProposedLine, ShapeTile } from './SeatingMarks.tsx';
-import { type Reveal, useSeatingReveal } from './seatingReveal.ts';
+import { type Reveal, useReveal } from './SeatingReveal.tsx';
 import { AccessRequests } from './SeatingRequests.tsx';
 import { useChairWord, useProposedSeats } from './proposedSeats.ts';
 import { proposedPlaceSaid } from '../../kit/seatingProposed.ts';
@@ -115,7 +115,7 @@ export function SeatingTabletList({
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const lines = useRef<Record<string, ViewInstance | null>>({});
   const was = useRef({ tab, ids: idsOf(idsKey) });
-  const { scroller, onScroll, reveal } = useSeatingReveal(top);
+  const { scroller, onScroll, reveal } = useReveal(top);
 
   useEffect(() => {
     const before = was.current;

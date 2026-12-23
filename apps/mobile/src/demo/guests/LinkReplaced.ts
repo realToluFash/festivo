@@ -1,30 +1,9 @@
-import type { MarkKey } from '../../components/MessageMarks.tsx';
-
-/** sc-203099: what Soirely's own message about a guest's latest replacement did, whichever button sent it. Copying the link and telling them in person never change it. */
-export type LinkNotice = 'unsent' | 'pending' | 'sent' | 'notSent' | 'unknown';
+import type { LinkReplacementNotice } from '@soirely/domain';
 
 export interface Replacement {
   day: string;
-  notice: LinkNotice;
+  notice: LinkReplacementNotice;
 }
-
-/** sc-203099's words, as l10n settled them on the story. */
-export const NOTICE_LINE: Record<LinkNotice, string> = {
-  unsent: 'Soirely has not sent the new link yet.',
-  pending: 'Soirely’s message with the new link is waiting to be sent.',
-  sent: 'Soirely sent the new link.',
-  notSent: 'Soirely could not send the new link.',
-  unknown: 'There is no record of whether Soirely sent the new link.',
-};
-
-/** The shapes Who it reached gives the same outcomes; unsent and unknown are not outcomes, so words alone. */
-export const NOTICE_MARK: Record<LinkNotice, MarkKey | null> = {
-  unsent: null,
-  pending: 'waiting',
-  sent: 'sent',
-  notSent: 'notsent',
-  unknown: null,
-};
 
 export type Replacements = Readonly<Partial<Record<string, Replacement>>>;
 

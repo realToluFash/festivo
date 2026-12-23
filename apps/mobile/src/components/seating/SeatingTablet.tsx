@@ -69,18 +69,20 @@ import { CardSays, GlassStep, OnCard, StepButton, SummaryCard } from '../Summary
 import { LayoutPreview, LayoutsPanel, useLayoutsPick } from './SeatingLayoutsPick.tsx';
 import { SeatIcon } from './SeatingMarks.tsx';
 import { SeatingArrangePanel } from './SeatingArrangePanel.tsx';
+import { SeatingKeysPanel } from './SeatingKeysPanel.tsx';
 import { SeatingMiniMap } from './SeatingMiniMap.tsx';
 import { SeatingPeopleList, SeatingPresence } from './SeatingPresence.tsx';
 import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
-import { SeatingRevealContext, useSeatingReveal } from './seatingReveal.ts';
+import { RevealContext, useReveal } from './SeatingReveal.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
 import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
+import { useSeatingKeyboard } from './useSeatingKeyboard.ts';
 
 const PANEL_WIDTH = 300;
 const LAYOUT_CAPTION = 120;
@@ -216,26 +218,21 @@ export function SeatingTablet({
   });
   const keysTop = useKeyboardTop();
   const panelBox = useRef<ViewInstance>(null);
-  const canDockSection =
-    Platform.OS === 'ios' &&
+  const seatingFrame = useRef<ViewInstance>(null);
+  const addingSection =
     kind === 'tabletLandscape' &&
     plan != null &&
     tab === 'arrange' &&
     manages &&
     arrange.shows.kind === 'sectionAdd';
+  const canDockSection = Platform.OS === 'ios' && addingSection;
+  const fitSectionAboveKeys = Platform.OS === 'android' && addingSection;
+  const seatingKeyboard = useSeatingKeyboard(seatingFrame, fitSectionAboveKeys);
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: canDockSection });
   const sectionDocked = canDockSection && keys.cover > 0;
   const roomBox = useRef<ViewInstance>(null);
-  const {
-    scroller: panelScroll,
-    onScroll: onPanelScroll,
-    reveal: revealInPanel,
-  } = useSeatingReveal(0);
-  const {
-    scroller: pageScroll,
-    onScroll: onPageScroll,
-    reveal: revealInPage,
-  } = useSeatingReveal(0);
+  const { scroller: panelScroll, onScroll: onPanelScroll, reveal: revealInPanel } = useReveal(0);
+  const { scroller: pageScroll, onScroll: onPageScroll, reveal: revealInPage } = useReveal(0);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
@@ -602,28 +599,34 @@ export function SeatingTablet({
       {plan != null && editable && <SaveLineView arrange={arrange} />}
     </>
   );
-  const head =
-    paneAssistant == null ? (
-      <View style={styles.head}>
-        {headTitle}
-        {headBeside}
-        <PaneBell />
-      </View>
-    ) : (
-      <View style={styles.head}>
-        <PaneTitleRow
-          title={headTitle}
-          words={t('eventNav.seating')}
-          size={24}
-          beside={headBeside}
-          gap={14}
-          style={styles.grow}
-          rowStyle={styles.headRow}
-          testID="seating.titleRow"
-        />
-        {plan != null && editable && <ReadOut words={saveWords(t, arrange.save)} />}
-      </View>
-    );
+  const head = (
+    <View
+      style={[styles.head, seatingKeyboard.hideHeader && styles.hidden]}
+      onLayout={kind === 'tabletLandscape' ? seatingKeyboard.measureHeader : undefined}
+    >
+      {paneAssistant == null ? (
+        <>
+          {headTitle}
+          {headBeside}
+          <PaneBell />
+        </>
+      ) : (
+        <>
+          <PaneTitleRow
+            title={headTitle}
+            words={t('eventNav.seating')}
+            size={24}
+            beside={headBeside}
+            gap={14}
+            style={styles.grow}
+            rowStyle={styles.headRow}
+            testID="seating.titleRow"
+          />
+          {plan != null && editable && <ReadOut words={saveWords(t, arrange.save)} />}
+        </>
+      )}
+    </View>
+  );
 
   const deleteAsk = (
     <Sheet
@@ -654,16 +657,24 @@ export function SeatingTablet({
 
   if (kind === 'tabletLandscape')
     return (
-      <View style={styles.grow}>
+      <View
+        ref={seatingFrame}
+        onLayout={seatingKeyboard.measureFrame}
+        style={[styles.grow, seatingKeyboard.cover > 0 && { paddingBottom: seatingKeyboard.cover }]}
+      >
         {head}
         {summary}
-        <SeatBanner />
+        <View onLayout={seatingKeyboard.measureBanner}>
+          <SeatBanner />
+        </View>
         <View style={styles.side}>
           {roomArea(styles.grow)}
           {!cardOnly && (
             <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
               {canDockSection ? (
                 panelBody
+              ) : Platform.OS === 'android' ? (
+                <SeatingKeysPanel>{panel}</SeatingKeysPanel>
               ) : (
                 <SeatingSidePanel testID="seating.sidePanel">{panel}</SeatingSidePanel>
               )}
@@ -693,9 +704,9 @@ export function SeatingTablet({
           testID="seating.pageScroll"
         >
           {roomArea(styles.uprightRoom)}
-          <SeatingRevealContext.Provider value={revealInPage}>
+          <RevealContext.Provider value={revealInPage}>
             <View style={styles.uprightPanel}>{panel}</View>
-          </SeatingRevealContext.Provider>
+          </RevealContext.Provider>
         </ScrollView>
       ) : (
         <>
@@ -718,9 +729,7 @@ export function SeatingTablet({
             automaticallyAdjustKeyboardInsets
             onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END - barRoom)}
           >
-            <SeatingRevealContext.Provider value={revealInPanel}>
-              {panel}
-            </SeatingRevealContext.Provider>
+            <RevealContext.Provider value={revealInPanel}>{panel}</RevealContext.Provider>
           </ScrollView>
         </>
       )}
@@ -1452,6 +1461,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
     paddingVertical: tokens.spaceSm,
   },
+  hidden: { display: 'none' },
   side: { flex: 1, flexDirection: 'row', borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   room: { backgroundColor: tokens.colorInset, overflow: 'hidden' },
   panel: {
