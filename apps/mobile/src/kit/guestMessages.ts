@@ -301,6 +301,14 @@ export function sendProblem(error: unknown): SendProblem {
 /** Send to {count} people pressed (sc-134695): Soirely not yet answered while `notSent` is null, then the line saying why it was not sent. */
 export interface Going {
   notSent: string | null;
+  /** The app cannot tell whether Soirely accepted it (sc-203546): held as while unanswered, until Check status finds out. */
+  unsure?: Unsure;
+}
+
+export interface Unsure {
+  /** Lookups that could not tell. */
+  tries: number;
+  looking: boolean;
 }
 
 export const WAITING: Going = { notSent: null };

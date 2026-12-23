@@ -124,7 +124,9 @@ describe('New’s countdown (sc-176552)', () => {
   });
 
   it('feeds the selected message to the conversation heading', () => {
-    expect(page).toContain('const countdown = answer.message;');
+    expect(page).toContain(
+      'newWent(answer.id, answer.message, answer.goesAt != null, requestKey, countdownFocus);',
+    );
     expect(page).toMatch(
       /conversationMessage\(\s*detail,\s*openId,\s*newMessages,\s*open\?\.kind === 'message' && openConversation\?\.first\.state === 'sent'\s*\? open\.newCountdown\s*:\s*undefined,\s*\)/,
     );
@@ -414,7 +416,7 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
       /if \(\s*watchFocusHandoff\(\s*confirmRef\.current,\s*handoffKey,\s*\[[^\]]*\],\s*phone,\s*\)\s*\) \{\s*countdownFocus = handoffKey;/,
     );
     expect(page).toMatch(
-      /if \(countdownFocus == null\) \{\s*setTimeout\(\(\) => moveScreenReaderFocus\(cancelRefOf\(answer\.id\)\.current\), SETTLED_MS\);/,
+      /if \(countdownFocus == null\) \{\s*setTimeout\(\(\) => moveScreenReaderFocus\(cancelRefOf\(id\)\.current\), SETTLED_MS\);/,
     );
   });
 
@@ -427,7 +429,7 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
 
   it('uses the same focus targets before and after the New conversation read lands', () => {
     expect(page).toMatch(
-      /setOpen\(\{\s*kind: 'message',\s*id: answer\.id,\s*openedOnCancel: answer\.goesAt != null,\s*countdownFocus,\s*newCountdown:/,
+      /setOpen\(\{\s*kind: 'message',\s*id,\s*openedOnCancel: counts,\s*countdownFocus,\s*newCountdown: countdown,/,
     );
     for (const message of ['pendingNew', 'shown']) {
       expect(page).toMatch(

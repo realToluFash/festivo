@@ -30,6 +30,7 @@ import {
   releaseOnceSaid,
   sayQueued,
 } from '../../kit/queuedAtZero.ts';
+import { unsureLine } from '../../kit/unconfirmedSend.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -38,6 +39,7 @@ import { ReadOut, readOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { UnconfirmedSend } from './UnconfirmedSend.tsx';
 import { ChannelTicks, ReachLines } from './LetThemKnowBy.tsx';
 import { HeldSentLine } from './HeldPage.tsx';
 import { WaysPast } from './WaysPast.tsx';
@@ -523,6 +525,8 @@ export function CheckCard({
   onChannels,
   busy = false,
   going,
+  onCheckStatus,
+  statusRef,
   waysPast,
   resend,
   tickRef,
@@ -538,6 +542,9 @@ export function CheckCard({
   busy?: boolean | undefined;
   /** Send to {count} people pressed: everything greyed until Soirely answers, then the line saying why it was not sent (sc-134695). */
   going?: Going | undefined;
+  /** Check status, in place of every other action while the send is unconfirmed (sc-203546). */
+  onCheckStatus?: (() => void) | undefined;
+  statusRef?: Ref<ViewInstance> | undefined;
   headRef: RefObject<TextHandle | null>;
   goRef?: Ref<ViewInstance> | undefined;
   onGo: () => void;
@@ -598,6 +605,7 @@ export function CheckCard({
   const morning = told ? morningWait(check, channels, t, currentLocale()) : null;
   const waiting = answering(going);
   const notSent = going?.notSent ?? null;
+  const unsure = going?.unsure;
 
   return (
     <View style={styles.card} testID="messages.check">
@@ -716,7 +724,7 @@ export function CheckCard({
           )}
         </View>
       )}
-      {(told && !onlyPages ? creditLines(check, channels) : []).map((line) => {
+      {(told && !onlyPages && unsure == null ? creditLines(check, channels) : []).map((line) => {
         if (line.kind === 'uses') {
           const credits = t(`eventMessages.${line.key}`, { count: line.count });
           const uses =
@@ -781,7 +789,7 @@ export function CheckCard({
           </View>
         );
       })}
-      {waysPast != null && (
+      {waysPast != null && unsure == null && (
         <WaysPast check={check} channels={channels} busy={busy} off={waiting} {...waysPast} />
       )}
       {morning != null && (
@@ -794,46 +802,56 @@ export function CheckCard({
           </Text>
         </View>
       )}
-      <View style={styles.actions}>
-        <Pressable
-          ref={goRef}
-          onPress={onGo}
-          disabled={busy || waiting}
-          style={({ pressed }) => [
-            styles.big,
-            (busy || waiting) && styles.bigOff,
-            pressed && styles.pressed,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={send}
-          accessibilityState={{ disabled: busy || waiting, busy }}
-          testID="messages.check.go"
-        >
-          <Text
-            size={16}
-            weight="semibold"
-            accessible={false}
-            style={busy || waiting ? styles.secondary : styles.onAccent}
-          >
-            {send}
-          </Text>
-        </Pressable>
-        {onLater != null && (
-          <TextAction
-            ref={laterRef}
-            label={t('eventMessages.later')}
-            onPress={onLater}
-            off={waiting}
-            testID="messages.check.later"
-          />
-        )}
-        <TextAction
-          label={changeLabel ?? t('eventMessages.changeIt')}
-          onPress={onChange}
-          off={waiting}
-          testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
+      {unsure != null ? (
+        <UnconfirmedSend
+          line={unsureLine(unsure, t)}
+          label={t('eventMessages.checkStatus')}
+          looking={unsure.looking}
+          statusRef={statusRef}
+          onCheck={() => onCheckStatus?.()}
         />
-      </View>
+      ) : (
+        <View style={styles.actions}>
+          <Pressable
+            ref={goRef}
+            onPress={onGo}
+            disabled={busy || waiting}
+            style={({ pressed }) => [
+              styles.big,
+              (busy || waiting) && styles.bigOff,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={send}
+            accessibilityState={{ disabled: busy || waiting, busy }}
+            testID="messages.check.go"
+          >
+            <Text
+              size={16}
+              weight="semibold"
+              accessible={false}
+              style={busy || waiting ? styles.secondary : styles.onAccent}
+            >
+              {send}
+            </Text>
+          </Pressable>
+          {onLater != null && (
+            <TextAction
+              ref={laterRef}
+              label={t('eventMessages.later')}
+              onPress={onLater}
+              off={waiting}
+              testID="messages.check.later"
+            />
+          )}
+          <TextAction
+            label={changeLabel ?? t('eventMessages.changeIt')}
+            onPress={onChange}
+            off={waiting}
+            testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
+          />
+        </View>
+      )}
       {notSent != null && (
         <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
       )}

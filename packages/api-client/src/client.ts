@@ -184,6 +184,7 @@ import type {
   AutomaticSendDetails,
   GuestMessageEdit,
   GuestMessageList,
+  GuestMessageAttempt,
   GuestMessageSent,
   TrySmsCheck,
   GuestMessageWhatsApp,
@@ -6261,6 +6262,20 @@ export class ApiClient {
       this.messagesPath(eventId),
       input.goes === 'countdown' ? { ...input, pressedAt: this.pressedAt() } : input,
       key == null ? undefined : { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  /** Looks up a send by the key and press it went with; it never sends (sc-203546). */
+  guestMessageAttempt(
+    eventId: string,
+    key: string,
+    pressedAt: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageAttempt> {
+    return this.post<GuestMessageAttempt>(
+      `${this.messagesPath(eventId)}/attempts`,
+      { key, pressedAt },
+      signal == null ? undefined : { signal },
     );
   }
 

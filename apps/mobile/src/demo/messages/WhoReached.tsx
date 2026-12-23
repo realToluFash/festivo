@@ -17,7 +17,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { EventField } from '../events/EventEdits.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { FocusedScreen, TextAction } from '../../components/Summary.tsx';
-import { BigButton } from './BigButton.tsx';
+import { BigButton } from '../../components/messages/BigButton.tsx';
 import { OWNER, type Waits } from './CheckWaits.ts';
 import { WaysPastFor } from './WaitBlock.tsx';
 import { WhyNot } from './Composers.tsx';

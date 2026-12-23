@@ -140,7 +140,13 @@ export type { GuestMessageState } from '@soirely/domain';
 export interface GuestMessageRow extends GuestMessageSummary {
   /** The guests it went to, each once however many ways. */
   deliveries: number;
+  /** The Idempotency-Key it was sent with, on the reader's own sends (sc-203546). */
+  attempt?: string;
 }
+
+/** What became of a send whose answer was lost (sc-203546): `refused` means it was never accepted and no longer can be; `unknown`, no message found included, that it still might. */
+export type GuestMessageAttempt =
+  { state: 'accepted'; message: GuestMessageDetails } | { state: 'refused' } | { state: 'unknown' };
 
 export interface GuestMessageDelivery {
   recovery?: boolean;
