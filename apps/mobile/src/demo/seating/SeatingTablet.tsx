@@ -16,7 +16,11 @@ import Svg, { Circle, Rect } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useKeyboardTop, useKeysCover } from '../../components/keyboardWatch.ts';
-import { focusedField } from '../../components/focusedField.ts';
+import {
+  focusedField,
+  watchFocusedField,
+  watchFocusedFieldReshaped,
+} from '../../components/focusedField.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { SeatingSidePanel } from '../../components/seating/SeatingSidePanel.tsx';
@@ -1020,12 +1024,23 @@ export function SeatingTablet({
     on: adds && Platform.OS === 'android',
   });
   const [headHeight, setHeadHeight] = useState(0);
+  const [bannerHeight, setBannerHeight] = useState(0);
   const [fieldHeight, setFieldHeight] = useState(0);
-  const headAway = adds && headGivesWay(side.room, headHeight, fieldHeight);
+  const headAway = adds && headGivesWay(side.room, headHeight + bannerHeight, fieldHeight);
+  const sideKeysUp = side.room != null;
   useEffect(() => {
-    if (side.room != null)
+    if (!sideKeysUp) return undefined;
+    const measureField = () =>
       focusedField()?.measureInWindow((_x, _y, _w, height) => setFieldHeight(height));
-  }, [side.room]);
+    measureField();
+    const unwatchFocus = watchFocusedField(measureField);
+    const unwatchReshaped = watchFocusedFieldReshaped(measureField);
+
+    return () => {
+      unwatchFocus();
+      unwatchReshaped();
+    };
+  }, [sideKeysUp]);
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
@@ -1103,7 +1118,9 @@ export function SeatingTablet({
               </>
             )}
           </View>
-          <SeatBanner />
+          <View onLayout={(event) => setBannerHeight(event.nativeEvent.layout.height)}>
+            <SeatBanner />
+          </View>
           <View style={styles.body}>
             {out ? (
               <ScrollView
