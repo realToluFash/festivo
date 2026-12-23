@@ -5,14 +5,6 @@ import { CHANNEL_WORD } from './MessagesWords.ts';
 export const HW = {
   waitingForCredits: 'Waiting for credits',
   inOrder: 'In the order they were held.',
-  waTextsHeld: (count: number) =>
-    count === 1
-      ? '1 WhatsApp message is waiting for credits. The email was sent.'
-      : `${count} WhatsApp messages are waiting for credits. The emails were sent.`,
-  smsHeld: (count: number) =>
-    count === 1
-      ? '1 SMS message is waiting for credits. The email was sent.'
-      : `${count} SMS messages are waiting for credits. The emails were sent.`,
   smsHeldAlone: (count: number) =>
     count === 1
       ? '1 SMS message is waiting for credits.'

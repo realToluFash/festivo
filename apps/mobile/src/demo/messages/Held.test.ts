@@ -8,7 +8,6 @@ import {
   HELD,
   HELD_STATES,
   type HeldState,
-  HW,
   heldAfterSendOf,
   heldAskOf,
   heldCounts,
@@ -65,12 +64,12 @@ describe('Waiting for credits in the app (sc-3932)', () => {
   it('tells the sender what waits after a send, in both forms', () => {
     expect(startOf('heldSent', false).heldAfterSend).toEqual({ sms: 0, whatsApp: 3, guests: 3 });
     expect(startOf('heldSentOne', false).heldAfterSend?.whatsApp).toBe(1);
-    expect(HW.waTextsHeld(3)).toBe(
+    expect(heldSentLines({ sms: 0, whatsApp: 3, guests: 3 })).toEqual([
       '3 WhatsApp messages are waiting for credits. The emails were sent.',
-    );
-    expect(HW.waTextsHeld(1)).toBe(
+    ]);
+    expect(heldSentLines({ sms: 0, whatsApp: 1, guests: 1 })).toEqual([
       '1 WhatsApp message is waiting for credits. The email was sent.',
-    );
+    ]);
   });
 
   it('says held texts in the SMS family', () => {
