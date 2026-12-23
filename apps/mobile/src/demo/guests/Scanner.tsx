@@ -35,6 +35,7 @@ import {
   type Scanned,
   isClosed,
   isOffline,
+  isRefused,
   lineOf,
   nextRead,
   readOf,
@@ -417,10 +418,10 @@ function GlassBack({ from }: { from: DoorFrom }) {
   );
 }
 
-function CameraTop({ landscape, from }: { landscape: boolean; from: DoorFrom }) {
+function CameraTop({ landscape, from }: { landscape: boolean; from: DoorFrom | null }) {
   return (
     <View style={[styles.top, landscape && styles.topWide]}>
-      <GlassBack from={from} />
+      {from != null && <GlassBack from={from} />}
       <View style={styles.title} pointerEvents="none">
         <Text size={17} weight="bold" accessibilityRole="header" style={styles.white}>
           {W.scanCode}
@@ -468,6 +469,7 @@ export function ScannerScreen({
   });
   useReadOut(told?.words ?? null, { answer: told?.tap });
   const closed = isClosed(state);
+  const backTo = isRefused(state) ? null : from;
   const camera = !closed && state !== 'cameraOff';
   const big = layout === 'phone';
 
@@ -526,7 +528,7 @@ export function ScannerScreen({
             { paddingTop: insets.top },
           ]}
         >
-          <CameraTop landscape from={from} />
+          <CameraTop landscape from={backTo} />
           {camera && (
             <View style={styles.room}>
               <Viewfinder side={360} onRead={onRead} open={result == null} />
@@ -570,7 +572,7 @@ export function ScannerScreen({
       style={[styles.camera, camera ? null : styles.closed, { paddingTop: insets.top }]}
       testID="scan.screen"
     >
-      <CameraTop landscape={false} from={from} />
+      <CameraTop landscape={false} from={backTo} />
       <View style={[styles.under, portrait && [styles.underWide, { top: insets.top + 10 }]]}>
         {showChip && <CountChip {...count} />}
         {strip}

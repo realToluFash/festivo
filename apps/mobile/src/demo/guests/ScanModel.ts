@@ -147,7 +147,12 @@ export function wayOnOf(way: WayBack): { label: string; href: string } {
 
 /** Nothing of the event shows without its list: no camera, count, card or offline strip. */
 export function isClosed(state: ScanState | null): boolean {
-  return state === 'offlineNoList' || refusedTo(state) != null;
+  return state === 'offlineNoList' || isRefused(state);
+}
+
+/** A refused event has no Check-in to go back to: the answer's button is the only way on. */
+export function isRefused(state: ScanState | null): boolean {
+  return refusedTo(state) != null;
 }
 
 function refusedTo(state: ScanState | null): OutsideState | undefined {

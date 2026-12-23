@@ -7,6 +7,7 @@ import {
   SCAN_STATES,
   isClosed,
   isOffline,
+  isRefused,
   lineOf,
   nextRead,
   readOf,
@@ -123,6 +124,16 @@ describe('the scanner’s states, as guests-a-spec §19 names them', () => {
       'accessEndedMember',
     ]);
     expect(isOffline('accessEnded')).toBe(false);
+  });
+
+  it('keeps ‹ Check-in where the list is only missing, and drops it where the event is refused', () => {
+    expect(SCAN_STATES.filter((state) => isRefused(state))).toEqual([
+      'accessEnded',
+      'accessEndedOther',
+      'accessEndedMember',
+    ]);
+    expect(isRefused('offlineNoList')).toBe(false);
+    expect(isRefused(null)).toBe(false);
   });
 
   it('says how many arrivals wait on the device, each count its own words', () => {
