@@ -27,6 +27,9 @@ const drawn = new Map<string, Props>();
 const seen = vi.hoisted(() => ({
   keysAway: vi.fn(),
   scrollTo: vi.fn(),
+  scrollLaidOut: vi.fn(),
+  moveKeys: vi.fn(),
+  focusScreenReader: vi.fn(),
   addTable: vi.fn(() => new Promise(() => undefined)),
   addRow: vi.fn(),
   addSection: vi.fn(() => new Promise(() => undefined)),
@@ -87,6 +90,7 @@ vi.mock('react-native', () => ({
   },
   Keyboard: {
     addListener: () => ({ remove: () => undefined }),
+    isVisible: () => false,
   },
   Pressable: host(),
   ScrollView: (props: Props) => {
@@ -158,6 +162,11 @@ vi.mock('../../layout/textSize.ts', () => ({ atAccessibilitySizes: () => false }
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../keyboardWatch.ts', () => ({
   putKeysAway: seen.keysAway,
+  onceKeysDownThen: (then: () => void) => {
+    then();
+    return () => undefined;
+  },
+  scrollLaidOut: seen.scrollLaidOut,
   keyboardTopNow: () => null,
   settledLift: () => ({ lift: () => undefined, cancel: () => undefined }),
   useKeyboardTop: () => null,
@@ -174,7 +183,11 @@ vi.mock('../bodyEdges.ts', () => ({ bodyEdges: () => [] }));
 vi.mock('../Events.tsx', () => ({ EventsFailed: nothing }));
 vi.mock('../FrameOverlay.tsx', () => ({ OverTabs: host() }));
 vi.mock('../Screen.tsx', () => ({ Screen: host(), SETTLED_MS: 0, useWindowOrigin: () => 0 }));
-vi.mock('../screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => undefined }));
+vi.mock('../screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: () => undefined,
+  moveKeys: seen.moveKeys,
+  focusScreenReaderWithFallback: seen.focusScreenReader,
+}));
 vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
 vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing, usePaneAssistant: () => null }));
@@ -224,7 +237,10 @@ vi.mock('../SummaryRows.tsx', () => ({
       null,
       ...props.items.map((item) => createElement('div', { key: item.key }, item.row)),
     ),
-  TextAction: labelled,
+  TextAction: (props: Props) => {
+    useImperativeHandle(props.ref as Ref<unknown>, () => ({ opener: props.testID }));
+    return labelled(props);
+  },
   TurningMark: nothing,
 }));
 vi.mock('./SeatingMarks.tsx', () => ({
@@ -529,6 +545,30 @@ describe('Add a section on a tablet (sc-184323)', () => {
     expect(shown('seating.field.section')).toBe(name);
     expect(drawn.get('seating.field.section')?.value).toBe('Window side');
     expect(checked('teal')).toBe(true);
+  });
+
+  it('returns focus to Add a section on Android once the form closes, in the same panel', async () => {
+    seen.platform = 'android';
+    await open('tabletLandscape', plan);
+    const panel = shown('seating.sidePanel');
+    await call('seating.addSection', 'onPress');
+    expect(shown('seating.sidePanel')).toBe(panel);
+    seen.moveKeys.mockClear();
+    seen.focusScreenReader.mockClear();
+
+    await call('seating.section.close', 'onPress');
+
+    expect(shown('seating.sidePanel')).toBe(panel);
+    const opener = { opener: 'seating.addSection' };
+    expect(seen.moveKeys).toHaveBeenCalledExactlyOnceWith(opener);
+    expect(seen.focusScreenReader).toHaveBeenCalledExactlyOnceWith(opener, expect.any(Function));
+  });
+
+  it('reports the Android panel’s height to what waits for the keys to go', async () => {
+    seen.platform = 'android';
+    await open('tabletLandscape', plan);
+    await call('seating.sidePanel', 'onLayout', { nativeEvent: { layout: { height: 430 } } });
+    expect(seen.scrollLaidOut).toHaveBeenLastCalledWith(expect.anything(), 430);
   });
 
   it('keeps Name mounted while Colour scrolls and the actions dock above the keys', async () => {

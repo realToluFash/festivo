@@ -672,7 +672,7 @@ export function SeatingTablet({
             <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
               {canDockSection ? (
                 panelBody
-              ) : fitSectionAboveKeys ? (
+              ) : Platform.OS === 'android' ? (
                 <SeatingKeysPanel>{panel}</SeatingKeysPanel>
               ) : (
                 <SeatingSidePanel testID="seating.sidePanel">{panel}</SeatingSidePanel>

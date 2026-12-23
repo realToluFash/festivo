@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { tokens } from '../../theme/tokens.ts';
 
 import { useFocusedFieldInSight } from '../focusedFieldInSight.ts';
+import { scrollLaidOut } from '../keyboardWatch.ts';
 import { useWindowOrigin } from '../Screen.tsx';
 import { RevealContext, useReveal } from './SeatingReveal.tsx';
 
@@ -26,7 +27,12 @@ export function SeatingKeysPanel({ children }: { children: ReactNode }) {
         keyboardShouldPersistTaps="handled"
         removeClippedSubviews={false}
         scrollEventThrottle={16}
-        onLayout={sight.resized}
+        onLayout={(event) => {
+          if (scroller.current != null) {
+            scrollLaidOut(scroller.current, event.nativeEvent.layout.height);
+          }
+          sight.resized();
+        }}
         onScroll={(event) => {
           onScroll(event);
           sight.scrolled();
