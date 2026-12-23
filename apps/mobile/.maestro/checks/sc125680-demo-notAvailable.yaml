@@ -1,0 +1,12 @@
+# sc-125680: the app's Design demo of Make live's offer answered 404 (makeLiveOfferNotAvailable), at ${ORIENT}, for the pair with sc125680-offer-404. Needs ${METRO_URL}, and ${LAYOUT} for the screenshot name.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOfferNotAvailable
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.failDeleted}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${LAYOUT}

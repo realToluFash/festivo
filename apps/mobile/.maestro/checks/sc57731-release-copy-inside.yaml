@@ -1,0 +1,49 @@
+# sc-57731, on the iOS release build: copies Adaeze Okafor's link from her record on ${EVENT_ID}'s Guests (a copy made inside Soirely), returns to Guests, and presses Paste a reply at once; Whose reply is this? must open with the link, with no Allow Paste? question. Shots: copied, whose (or miss).
+appId: com.soirely.app
+---
+- setOrientation: PORTRAIT
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- runFlow:
+    when:
+      visible: 'Open in .*Soirely.*'
+    commands:
+      - tapOn: 'Open'
+- tapOn: 'Adaeze Okafor'
+- scrollUntilVisible:
+    element:
+      id: 'guest.copy'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'guest.copy'
+- extendedWaitUntil:
+    visible: '.*[Cc]opied.*'
+    timeout: 10000
+    optional: true
+- takeScreenshot: copied
+- tapOn:
+    id: 'frame.back'
+- tapOn:
+    id: 'guests.paste'
+- extendedWaitUntil:
+    visible:
+      id: 'paste.whose'
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      visible: '.*Allow Paste.*'
+    commands:
+      - takeScreenshot: allow-paste-asked
+- runFlow:
+    when:
+      notVisible:
+        id: 'paste.whose'
+    commands:
+      - takeScreenshot: miss
+- runFlow:
+    when:
+      visible:
+        id: 'paste.whose'
+    commands:
+      - takeScreenshot: whose

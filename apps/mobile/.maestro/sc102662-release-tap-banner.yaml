@@ -1,0 +1,13 @@
+# Taps the push banner at the top of the screen, about ten seconds after the flow starts: send the push in that window (sc-102662).
+# Input: Y, the banner's height as a percentage of the screen, e.g. 6.
+# The wait on sc102662.never is a deliberate ten-second pause: nothing renders that id, and optional lets it time out.
+appId: com.soirely.app
+---
+- extendedWaitUntil:
+    visible:
+      id: 'sc102662.never'
+    timeout: 10000
+    optional: true
+- tapOn:
+    point: '50%,${Y}'
+- takeScreenshot: banner-tapped

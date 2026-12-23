@@ -1,0 +1,32 @@
+# sc-7579, Android release build below 17, Contacts not yet decided: Deny falls back to the system's one-person picker; Back returns to Add guest unchanged; pressing again opens the picker with no ask; picking Dr Kofi Asante gives one row.
+# Run: sign in first (release-sign-in.yaml), adb pm grant/revoke android.permission.READ_CONTACTS to match this flow, then pass EVENT_ID.
+appId: com.soirely.app
+---
+# Signed in already, launched by openLink, so Maestro sets no permission: adb sets Contacts before the run.
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fromContacts' }, timeout: 15000 }
+- tapOn: { id: 'guest.form.fromContacts' }
+- extendedWaitUntil:
+    {
+      visible: { id: 'com.android.permissioncontroller:id/permission_deny_button' },
+      timeout: 15000,
+    }
+- takeScreenshot: refused-ask
+- tapOn: { id: 'com.android.permissioncontroller:id/permission_deny_button' }
+- extendedWaitUntil: { visible: 'Dr Kofi Asante', timeout: 15000 }
+- takeScreenshot: refused-picker-first
+- back
+- extendedWaitUntil: { visible: { id: 'guest.form.fromContacts' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refused-cancel-back-on-add
+- tapOn: { id: 'guest.form.fromContacts' }
+- extendedWaitUntil: { visible: 'Dr Kofi Asante', timeout: 15000 }
+- takeScreenshot: refused-picker-second
+- assertNotVisible: { id: 'com.android.permissioncontroller:id/permission_deny_button' }
+- tapOn: 'Dr Kofi Asante'
+- extendedWaitUntil: { visible: { id: 'guests.review.add' }, timeout: 15000 }
+- takeScreenshot: refused-after-contact-tap
+- assertVisible: 'Dr Kofi Asante'
+- assertNotVisible: { id: 'guests.review.0.choose' }
