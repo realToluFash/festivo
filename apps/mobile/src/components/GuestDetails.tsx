@@ -194,8 +194,9 @@ export function GuestDetails({
   const whatsApp = whatsAppReading == null ? null : whatsAppRowWords(whatsAppReading, t, dayOf);
   const group = guest.group?.name ?? null;
   const groupWords = group ?? t('guestGroups.noGroup');
-  const after = guestReplyBy(guest, shown, replies, manages, timeZone, locale, t);
-  const records = after.records && invitation?.records === true;
+  const offered = invitation?.records === true;
+  const after = guestReplyBy(guest, shown, replies, manages, offered, timeZone, locale, t);
+  const { records } = after;
   const recordedBy = guest.replyRecorded ?? null;
   const greets =
     guest.greetAs == null
