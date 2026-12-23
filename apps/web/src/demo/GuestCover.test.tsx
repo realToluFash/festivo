@@ -72,6 +72,16 @@ describe('names and details over any cover (sc-203779)', () => {
     expect(screen.getByRole('button', { name: new RegExp(name, 'u') })).toBeDefined();
   });
 
+  it.each(['household', 'householdChief', 'householdReturning', 'withYou'])(
+    'says the long guest name, and never the sample one, in %s',
+    async (state) => {
+      await open(`state=${state}&names=long`);
+
+      expect(screen.getAllByText(/Okonkwo-Williams of Umuahia/u).length).toBeGreaterThan(1);
+      expect(document.body.textContent).not.toContain('Maria Fernanda');
+    },
+  );
+
   it('links each state once', () => {
     const links = GUEST_COVER_PAGES.flatMap((one) => one.states).map((one) => one.to);
 
