@@ -69,6 +69,7 @@ import {
   RESTORED_AFTER_MS,
   lastGoesAt,
   inConversation,
+  sendWaits,
   unconfirmedAt,
 } from './messages.ts';
 import { SETTLES_MS, UNCONFIRMED_WORDS, WAIT_SECONDS } from './messagesUnconfirmed.ts';
@@ -86,7 +87,7 @@ import { AssistantAside, AssistantProvider, useAssistantShared } from './Assista
 import { DraftAside } from './DraftMessage.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
 import { draftStartOf, draftStateOf, usedChipOf } from './draftMessage.ts';
-import { focusTarget, saidKey } from './messagesFocus.ts';
+import { cancelKey, focusTarget, keyOnceGone, saidKey } from './messagesFocus.ts';
 import { UntoldBanner } from './MessagesTell.tsx';
 import { MESSAGES_WORD } from './messagesWords.ts';
 import { resetLooked } from './changedSince.ts';
@@ -491,13 +492,13 @@ function Messages({
 
   /** The Cancel button goes with the countdown: focus on it moves to its own message's bubble, and any other stays (sc-147622). An invitation with no note has no bubble. */
   const leaveCancel = (out: Out) => {
-    const key = saidKey(inbox.outs.indexOf(out));
-    const held = document.activeElement;
-    const bubble = root.current == null ? null : focusTarget(root.current, key);
+    const at = inbox.outs.indexOf(out);
 
-    if (held?.getAttribute('data-focus') !== 'cancel') return;
-    if (bubble == null) focus('follow');
-    else if (bubble.closest('li')?.contains(held)) focus(key);
+    if (document.activeElement?.getAttribute('data-cancels') !== cancelKey(at)) return;
+
+    const bubble = root.current == null ? null : focusTarget(root.current, saidKey(at));
+
+    focus(bubble == null ? 'follow' : saidKey(at));
   };
 
   const onTick = useEffectEvent(() => {
@@ -571,7 +572,8 @@ function Messages({
   const unconfirmed = inbox.outs[unconfirmedAt(inbox)];
   const settles = unconfirmed?.settles;
   const unconfirmedHere = unconfirmed != null && inConversation(inbox, unconfirmed.thread);
-  const wordsBack = useRef(false);
+  const wordsBack = useRef<{ keep: string | null } | null>(null);
+  const settleDue = useRef(false);
 
   const sayUnconfirmed = useEffectEvent(() => {
     if (unconfirmed?.unconfirmedSaid === true) return;
@@ -584,17 +586,23 @@ function Messages({
   }, [unconfirmedHere]);
 
   const onSettled = useEffectEvent(() => {
+    settleDue.current = sendWaits(inbox);
+    if (settleDue.current) return;
+
     const cancelled = settles?.by === 'cancelled';
+    const keep = keyOnceGone(document.activeElement, unconfirmedAt(inbox));
 
     say(cancelled && !unconfirmedHere ? MW.cancelledSaid : '');
     act({ kind: 'settled' });
-    wordsBack.current = cancelled && unconfirmedHere;
+    wordsBack.current = cancelled && unconfirmedHere ? { keep } : null;
   });
 
   useEffect(() => {
-    if (!wordsBack.current || unconfirmed != null) return;
-    wordsBack.current = false;
-    if (focusLost()) focus('body');
+    const back = wordsBack.current;
+
+    if (back == null || unconfirmed != null) return;
+    wordsBack.current = null;
+    if (back.keep != null || focusLost()) focus(back.keep ?? 'body');
   }, [unconfirmed, focus]);
 
   const settling = settles != null && settles.by !== 'never';
@@ -653,6 +661,11 @@ function Messages({
         window.setTimeout(() => onCancelled(holding), 0),
       );
     }
+    if (!settleDue.current) return;
+
+    const timer = window.setTimeout(() => onSettled(), 0);
+
+    return () => window.clearTimeout(timer);
   }, [waiting]);
 
   useEffect(() => {

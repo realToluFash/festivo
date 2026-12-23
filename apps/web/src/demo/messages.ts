@@ -6278,6 +6278,11 @@ export function unconfirmedAt(inbox: Inbox): number {
   return lastAt(inbox.outs, 'unconfirmed');
 }
 
+/** The host confirmed this Send, so a late answer to an earlier Cancel waits for its answer rather than taking its box (sc-203924). */
+export function sendWaits(inbox: Pick<Inbox, 'draft' | 'followUps'>): boolean {
+  return [inbox.draft, ...(inbox.followUps ?? [])].some((one) => one?.going === 'waiting');
+}
+
 export function inConversation(inbox: Inbox, id: ConvoId): boolean {
   return (
     (inbox.pane.kind === 'convo' && inbox.pane.id === id) ||

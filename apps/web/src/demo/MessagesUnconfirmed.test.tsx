@@ -39,6 +39,26 @@ const cancel = () => within(bubble()).queryByRole('button', { name: 'Cancel' });
 const spoken = (words: string) =>
   [...document.querySelectorAll('[role="status"]')].filter((one) => one.textContent === words);
 
+const open = (thread: string) =>
+  fireEvent.click(document.querySelector<HTMLElement>(`[data-row="${thread}"]`)!);
+const said = (words: string) => screen.getByText(words).closest('li') as HTMLElement;
+const cancelOf = (words: string) => within(said(words)).getByRole('button', { name: 'Cancel' });
+
+const sendTo = () => screen.queryByRole('button', { name: /^Send to \d/ });
+
+/** Written, checked and confirmed; Soirely answers two seconds later. */
+async function sendFollowUp(words: string) {
+  fireEvent.change(screen.getByRole('textbox', { name: /follow-up/ }), {
+    target: { value: words },
+  });
+  await settle();
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  for (let step = 0; step < 20 && sendTo() == null; step += 1)
+    await act(() => vi.advanceTimersByTime(100));
+  fireEvent.click(sendTo()!);
+  await settle();
+}
+
 describe('A follow-up whose Cancel is not yet confirmed, on the page (sc-203924)', () => {
   beforeEach(() => {
     __setConfig({ ...tested, environment: 'development' });
@@ -268,6 +288,83 @@ describe('A follow-up whose Cancel is not yet confirmed, on the page (sc-203924)
 
     expect(document.querySelector('[data-focus="cancel"]')).toBeNull();
     expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it.each([
+    { state: 'unconfirmedCancelled', by: 'the wait for an answer ending' },
+    { state: 'unconfirmedEarly', by: 'a countdown reaching 0' },
+  ])('leaves focus on another conversation’s Cancel through $by', SLOW, async ({ state }) => {
+    await messages(state);
+    open('parking');
+    await settle();
+    await sendFollowUp('Park behind the hall');
+    await seconds(2);
+    await settle();
+    expect(document.activeElement).toBe(cancelOf('Park behind the hall'));
+
+    for (let left = 7; left > 0 && !row().textContent?.includes(UNCONFIRMED_WORDS.en); left -= 1)
+      await seconds(1);
+    await settle();
+
+    expect(row().textContent).toContain(UNCONFIRMED_WORDS.en);
+    expect(document.activeElement).toBe(cancelOf('Park behind the hall'));
+  });
+
+  it(
+    'leaves focus on another conversation’s Cancel when an ordinary countdown ends',
+    SLOW,
+    async () => {
+      await messages('countdown');
+      open('parking');
+      await settle();
+      await sendFollowUp('Park behind the hall');
+      await seconds(2);
+      await settle();
+      expect(document.activeElement).toBe(cancelOf('Park behind the hall'));
+
+      for (let left = 8; left > 0 && row().textContent?.includes('Sending in'); left -= 1)
+        await seconds(1);
+      await settle();
+
+      expect(row().textContent).not.toContain('Sending in');
+      expect(document.activeElement).toBe(cancelOf('Park behind the hall'));
+    },
+  );
+
+  it(
+    'finishes a Send confirmed before the cancellation is, then gives the words back beside it',
+    SLOW,
+    async () => {
+      await messages('unconfirmedCancelled');
+      await seconds(8);
+      expect(status()).not.toBeNull();
+      await sendFollowUp('Gates');
+      await seconds(1);
+      expect(status()).not.toBeNull();
+      await seconds(2);
+      await settle();
+
+      expect(status()).toBeNull();
+      expect(document.activeElement).toBe(cancelOf('Gates'));
+      expect(screen.getAllByText(CANCELLED)).toHaveLength(1);
+      expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(FOLLOW_UP);
+    },
+  );
+
+  it('finishes that Send though the host has gone to another conversation', SLOW, async () => {
+    await messages('unconfirmedCancelled');
+    await seconds(8);
+    await sendFollowUp('Gates');
+    open('ines');
+    await seconds(3);
+    await settle();
+
+    expect(spoken(MW.cancelledSaid)).toHaveLength(1);
+    open('new');
+    await settle();
+    expect(cancelOf('Gates')).toBeDefined();
+    expect(screen.getAllByText(CANCELLED)).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(FOLLOW_UP);
   });
 
   it('marks the status with its language', SLOW, async () => {

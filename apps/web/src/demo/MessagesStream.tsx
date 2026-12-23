@@ -30,7 +30,7 @@ import {
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
-import { saidKey } from './messagesFocus.ts';
+import { cancelKey, saidKey } from './messagesFocus.ts';
 import { heldSentLines } from './messagesHeld.ts';
 import { guestsAffected } from './messagesTell.ts';
 import { NCW, type NotCancelled } from './messagesNotCancelled.ts';
@@ -44,7 +44,16 @@ const RING = 2 * Math.PI * 12.5;
 const iw = demoWords(IW);
 
 /** Ten seconds on the message (sc-3963): said at 10, 5 and 0 only, by the page's status line. */
-export function Countdown({ left, onCancel }: { left: number; onCancel: () => void }) {
+export function Countdown({
+  left,
+  cancels,
+  onCancel,
+}: {
+  left: number;
+  /** Which message this Cancel is for, as several can count at once (sc-203924). */
+  cancels: string;
+  onCancel: () => void;
+}) {
   return (
     <div className="mg-countdown" data-newest-end>
       <span className="mg-clock" aria-hidden="true">
@@ -69,6 +78,7 @@ export function Countdown({ left, onCancel }: { left: number; onCancel: () => vo
         type="button"
         className="desk-text"
         data-focus="cancel"
+        data-cancels={cancels}
         aria-keyshortcuts="Meta+Z Control+Z"
         onClick={onCancel}
       >
@@ -214,6 +224,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         {out.stage === 'countdown' && (
           <Countdown
             left={out.left}
+            cancels={cancelKey(inbox.outs.indexOf(out))}
             onCancel={() => act({ kind: 'hold', at: inbox.outs.indexOf(out) })}
           />
         )}
