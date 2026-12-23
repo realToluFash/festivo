@@ -1,0 +1,29 @@
+# The bell's Turn on push? card at the device's text size, its words and then its two actions reached by scrolling (sc-192307). Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: b307-card-top
+- swipe: { start: '50%,85%', end: '50%,35%', duration: 1200 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: b307-card-mid
+- swipe: { start: '50%,85%', end: '50%,45%', duration: 1200 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: b307-card-mid2
+- scrollUntilVisible:
+    element:
+      id: notifications.pushAsk.notNow
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: b307-card-actions
+- assertVisible:
+    id: notifications.pushAsk.turnOn
+- assertVisible:
+    id: notifications.pushAsk.notNow

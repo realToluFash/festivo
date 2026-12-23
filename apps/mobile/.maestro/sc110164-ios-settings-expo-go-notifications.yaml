@@ -1,0 +1,22 @@
+# iOS Settings › Apps › Expo Go › Notifications, to read whether the simulator allows them.
+appId: com.apple.Preferences
+---
+- launchApp:
+    stopApp: true
+- scrollUntilVisible:
+    element: 'Apps'
+    timeout: 15000
+- tapOn: 'Apps'
+- scrollUntilVisible:
+    element: 'Expo Go'
+    timeout: 20000
+- tapOn: 'Expo Go'
+- waitForAnimationToEnd
+- takeScreenshot: ios-settings-expo-go
+- scrollUntilVisible:
+    element: 'Notifications'
+    timeout: 15000
+- takeScreenshot: ios-settings-expo-go-notifications-row
+- tapOn: 'Notifications'
+- waitForAnimationToEnd
+- takeScreenshot: ios-settings-expo-go-notifications

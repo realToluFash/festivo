@@ -1,0 +1,58 @@
+/* sc-5223: Who's coming? for a household, on the guest's page; the rows are sc-3779's. */
+
+.gh-count {
+  margin: 4px 0 0;
+  color: var(--colorInk);
+  font: 600 17px/1.4 var(--fontFamily);
+}
+
+.gh .gp-filled {
+  margin-top: 4px;
+}
+
+.gh-unsure {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--colorBorder);
+}
+
+.gh-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gh-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--colorInk);
+  font: 500 17px/1.4 var(--fontFamily);
+}
+
+.gh-line > .gp-mark {
+  flex: none;
+  margin-top: 2px;
+}
+
+.gh-nobody {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1.5px solid var(--colorBorder);
+  border-radius: 18px;
+  background: var(--colorCard);
+}
+
+.gh-nobody-head {
+  margin: 0 0 4px;
+  color: var(--colorInk);
+  font: 600 17px/1.35 var(--fontFamily);
+}

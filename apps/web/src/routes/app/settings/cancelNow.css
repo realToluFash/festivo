@@ -1,0 +1,54 @@
+.cn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: var(--borderInset);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  color: var(--colorInk);
+  font: var(--typeBody);
+}
+
+.cn > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.cn-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.cn-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.cn .cn-words p {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeBody);
+}
+
+.cn .cn-words .cn-heading {
+  font: var(--typeBodyStrong);
+}
+
+.cn-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  line-height: 1.5;
+  text-align: start;
+  text-decoration: underline;
+}
+
+.cn-plan {
+  margin-top: var(--spaceMd);
+}

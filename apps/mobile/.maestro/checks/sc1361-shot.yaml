@@ -1,0 +1,19 @@
+# sc-1361 (in ${ORIENT}): Next of ${EV} as it stands, once ${ID} shows: the top, then further down, for a side-by-side with the demo. Needs ${ID} and ${NAME}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: ${ID}
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: ${NAME}-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: ${NAME}-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: ${NAME}-3
