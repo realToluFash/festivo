@@ -1,74 +1,28 @@
 import { cityWords, formatLongDate } from '@soirely/domain';
 import i18next from 'i18next';
 
+import { RESOURCES } from '../i18n/index.ts';
 import { addDays } from '../routes/app/events/paymentShapes.ts';
 import { dayIn } from '../routes/app/events/shareArea.ts';
 import type { Period } from './comparePlans.ts';
 import type { LegalLang } from './legal.ts';
 import { cityOf } from './tellClient.ts';
 
-/** The linguist's copy (sc-201662, #201926). */
-export const NOW_WORDS: Readonly<
-  Record<
-    LegalLang,
-    {
-      cutoff: string;
-      late: string;
-      heading: string;
-      dated: (date: string, zone: string) => string;
-      datedLink: string;
-      undated: string;
-      undatedLink: string;
-    }
-  >
-> = {
-  en: {
-    cutoff:
-      'Your renewal will go ahead as scheduled. Once it finishes, you can ask to cancel at the end of the new billing period.',
-    late: 'End-of-period cancellation was not scheduled. Your renewal will go ahead as scheduled. Once it finishes, you can ask to cancel at the end of the new billing period.',
-    heading: 'Did you buy this plan for your own event?',
-    dated: (date, zone) =>
-      `Request cancellation by the end of ${date} (${zone}) to end your plan immediately and get a refund.`,
-    datedLink: 'How to cancel now',
-    undated: 'Contact Support to ask about cancelling now.',
-    undatedLink: 'Refund policy',
-  },
-  es: {
-    cutoff:
-      'Su plan se renovará según lo previsto. Cuando termine la renovación, podrá solicitar la cancelación para el final del nuevo periodo de facturación.',
-    late: 'No se ha programado la cancelación al final del periodo. Su plan se renovará según lo previsto. Cuando termine la renovación, podrá solicitar la cancelación para el final del nuevo periodo de facturación.',
-    heading: '¿Contrató este plan para su propio evento?',
-    dated: (date, zone) =>
-      `Solicite la cancelación antes de que termine el día ${date} (${zone}) para cancelar el plan de inmediato y obtener un reembolso.`,
-    datedLink: 'Cómo cancelar de inmediato',
-    undated: 'Contacte con el equipo de soporte para consultar si puede cancelar de inmediato.',
-    undatedLink: 'Política de reembolso',
-  },
-  fr: {
-    cutoff:
-      'Votre forfait sera renouvelé comme prévu. Une fois le renouvellement terminé, vous pourrez demander la résiliation à la fin de la nouvelle période de facturation.',
-    late: 'La résiliation en fin de période n’a pas été programmée. Votre forfait sera renouvelé comme prévu. Une fois le renouvellement terminé, vous pourrez demander la résiliation à la fin de la nouvelle période de facturation.',
-    heading: 'Avez-vous souscrit ce forfait pour votre propre évènement ?',
-    dated: (date, zone) =>
-      `Demandez la résiliation avant la fin de la journée du ${date} (${zone}) pour mettre fin à votre forfait immédiatement et obtenir un remboursement.`,
-    datedLink: 'Comment résilier immédiatement',
-    undated: 'Contactez l’assistance pour savoir si vous pouvez résilier immédiatement.',
-    undatedLink: 'Politique de remboursement',
-  },
-  pt: {
-    cutoff:
-      'O seu plano será renovado como previsto. Quando a renovação terminar, pode pedir o cancelamento para o fim do novo período de faturação.',
-    late: 'O cancelamento no fim do período não foi agendado. O seu plano será renovado como previsto. Quando a renovação terminar, pode pedir o cancelamento para o fim do novo período de faturação.',
-    heading: 'Contratou este plano para o seu próprio evento?',
-    dated: (date, zone) =>
-      `Peça o cancelamento até ao fim do dia ${date} (${zone}) para cancelar o plano de imediato e receber um reembolso.`,
-    datedLink: 'Como cancelar de imediato',
-    undated: 'Contacte o apoio para saber se pode cancelar de imediato.',
-    undatedLink: 'Política de reembolso',
-  },
+const copyOf = (language: LegalLang) => {
+  const { cancelNow, cancelRenewing, cancelLate } = RESOURCES[language].planAndBilling.compare;
+
+  return { ...cancelNow, cutoff: cancelRenewing, late: cancelLate };
+};
+
+export const NOW_WORDS = {
+  en: copyOf('en'),
+  es: copyOf('es'),
+  fr: copyOf('fr'),
+  pt: copyOf('pt'),
 };
 
 const WINDOW_DAYS = 14;
+const VISIBILITY_MARGIN_DAYS = 28;
 const LONDON = 'Europe/London';
 
 const EEA: ReadonlySet<string> = new Set(
@@ -77,18 +31,8 @@ const EEA: ReadonlySet<string> = new Set(
   ),
 );
 
-/** Official public holidays by country and year, a regional one counted for the whole country. A year not listed leaves the end of a window unknown. */
-const CALENDARS: Readonly<
-  Record<string, { zone: string; holidays: Readonly<Record<string, string>> }>
-> = {
-  FR: {
-    zone: 'Europe/Paris',
-    holidays: {
-      2025: '01-01 04-18 04-21 05-01 05-08 05-29 06-09 07-14 08-15 11-01 11-11 12-25 12-26',
-      2026: '01-01 04-03 04-06 05-01 05-08 05-14 05-25 07-14 08-15 11-01 11-11 12-25 12-26',
-      2027: '01-01 03-26 03-29 05-01 05-06 05-08 05-17 07-14 08-15 11-01 11-11 12-25 12-26',
-    },
-  },
+const EEA_ZONES: Readonly<Partial<Record<string, string>>> = {
+  FR: 'Europe/Paris',
 };
 
 export interface LastDay {
@@ -116,33 +60,30 @@ function yearAfter(day: string): string {
   const at = new Date(`${day}T00:00:00Z`);
   at.setUTCFullYear(at.getUTCFullYear() + 1);
 
-  return at.toISOString().slice(0, 10);
+  const anniversary = at.toISOString().slice(0, 10);
+
+  return day.endsWith('-02-29') ? addDays(anniversary, -1) : anniversary;
 }
 
-function workingDay(country: string, day: string): string | null {
-  const holidays = CALENDARS[country]?.holidays[day.slice(0, 4)];
-  if (holidays == null) return null;
-  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-  const closed = weekday === 0 || weekday === 6 || holidays.split(' ').includes(day.slice(5));
-
-  return closed ? workingDay(country, addDays(day, 1)) : day;
-}
-
-/** The last day of an EU or EEA window (Legal, sc-134204 #202098), or none while it cannot be established. The page never shows it. */
 export function eeaLastDay({ country, boughtAt, notice, given }: Purchase): LastDay | null {
-  const zone = country == null ? null : CALENDARS[country]?.zone;
-  if (country == null || zone == null || given === 'unverified') return null;
+  const zone = country == null ? null : EEA_ZONES[country];
+  if (zone == null || given === 'unverified') return null;
 
   const bought = dayIn(boughtAt, zone);
-  const initial = workingDay(country, addDays(bought, WINDOW_DAYS));
-  if (initial == null) return null;
+  const initial = addDays(bought, WINDOW_DAYS);
   const received =
-    typeof notice === 'object' && notice.receivedOn <= yearAfter(bought) ? notice.receivedOn : null;
-  const day =
+    typeof notice === 'object' &&
+    notice.receivedOn >= bought &&
+    notice.receivedOn <= yearAfter(bought)
+      ? notice.receivedOn
+      : null;
+  const baseDay =
     notice === 'timely'
       ? initial
-      : workingDay(country, received == null ? yearAfter(initial) : addDays(received, WINDOW_DAYS));
-  if (day == null) return null;
+      : received == null
+        ? yearAfter(initial)
+        : addDays(received, WINDOW_DAYS);
+  const day = addDays(baseDay, VISIBILITY_MARGIN_DAYS);
 
   return { day: given != null && given > day ? given : day, zone };
 }
@@ -226,6 +167,8 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
     notice: 'unverified',
   };
 
+  const franceSample = { ...france, boughtAt: '2027-02-28T23:30:00Z' };
+
   switch (window) {
     case 'org':
       return { ...base, country: 'NG' };
@@ -233,19 +176,18 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
       return france;
     case 'eu_holiday':
     case 'eu_holiday_after':
-      return { ...france, boughtAt: '2027-03-12T23:30:00Z', notice: 'timely' };
+      return { ...franceSample, notice: 'timely' };
     case 'eu_late':
     case 'eu_late_after':
       return {
-        ...france,
-        boughtAt: '2027-02-28T23:30:00Z',
+        ...franceSample,
         notice: { receivedOn: '2027-05-10' },
       };
     case 'eu_limit':
     case 'eu_limit_after':
-      return { ...france, boughtAt: '2025-12-17T23:30:00Z' };
+      return franceSample;
     case 'eu_unresolved':
-      return { ...france, boughtAt: '2025-12-17T23:30:00Z', given: 'unverified' };
+      return { ...franceSample, given: 'unverified' };
     case 'unknown':
       return { ...base, country: null };
     case 'renewal':
@@ -265,13 +207,13 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
 const READ_AT: Partial<Record<WindowKey, string>> = {
   gb_last_minute: '2026-12-24T23:59:00Z',
   expired: '2026-12-25T00:00:00Z',
-  eu_holiday: '2027-03-30T21:59:00Z',
-  eu_holiday_after: '2027-03-30T22:00:00Z',
-  eu_late: '2027-05-24T21:59:00Z',
-  eu_late_after: '2027-05-24T22:00:00Z',
-  eu_limit: '2027-01-04T22:59:00Z',
-  eu_limit_after: '2027-01-04T23:00:00Z',
-  eu_unresolved: '2027-01-04T23:00:00Z',
+  eu_holiday: '2027-04-12T21:59:00Z',
+  eu_holiday_after: '2027-04-12T22:00:00Z',
+  eu_late: '2027-06-21T21:59:00Z',
+  eu_late_after: '2027-06-21T22:00:00Z',
+  eu_limit: '2028-04-12T21:59:00Z',
+  eu_limit_after: '2028-04-12T22:00:00Z',
+  eu_unresolved: '2028-04-12T22:00:00Z',
 };
 
 export function readAt(window: WindowKey): string {

@@ -10394,8 +10394,15 @@
         "next_date": "Ha cambiado la fecha del próximo pago ({{was}} → {{now}}).",
         "next_price": "El importe del próximo pago ha pasado de {{was}} a {{now}}."
       },
-      "cancelRenewing": "Su renovación está en curso y se completará según lo previsto. Podrá solicitar la cancelación cuando termine.",
-      "cancelLate": "No se ha programado la cancelación. Su renovación seguirá según lo previsto. Podrá solicitar la cancelación cuando termine.",
+      "cancelNow": {
+        "heading": "¿Contrató este plan para su propio evento?",
+        "dated": "Solicite la cancelación antes de que termine el día {{date}} ({{zone}}) para cancelar el plan de inmediato y obtener un reembolso.",
+        "datedLink": "Cómo cancelar de inmediato",
+        "undated": "Contacte con el equipo de soporte para consultar si puede cancelar de inmediato.",
+        "undatedLink": "Política de reembolso"
+      },
+      "cancelRenewing": "Su plan se renovará según lo previsto. Cuando termine la renovación, podrá solicitar la cancelación para el final del nuevo periodo de facturación.",
+      "cancelLate": "No se ha programado la cancelación al final del periodo. Su plan se renovará según lo previsto. Cuando termine la renovación, podrá solicitar la cancelación para el final del nuevo periodo de facturación.",
       "orYear": "o {{price}} al año",
       "taxIncluded": {
         "vat": "Los precios incluyen el IVA.",
