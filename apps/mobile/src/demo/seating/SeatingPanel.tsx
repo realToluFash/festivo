@@ -1,5 +1,12 @@
 import { type ReactNode, useRef } from 'react';
-import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -9,6 +16,7 @@ import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
+import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
@@ -425,6 +433,10 @@ function ColourGrid({
   off: boolean;
   onPick: (colour: (typeof COLOURS)[number][0]) => void;
 }) {
+  const { colours } = useSeatingFrameWords();
+  const { fontScale } = useWindowDimensions();
+  const alone = fontScale > 1;
+
   return (
     <View style={styles.colours} accessibilityRole="radiogroup">
       {COLOURS.map(([name, hex]) => (
@@ -432,10 +444,10 @@ function ColourGrid({
           key={name}
           onPress={off ? undefined : () => onPick(name)}
           disabled={off}
-          style={styles.colour}
+          style={[styles.colour, alone && styles.colourAlone]}
           accessibilityRole="radio"
           accessibilityState={{ checked: name === on, disabled: off }}
-          accessibilityLabel={name}
+          accessibilityLabel={colours[name]}
           testID={`seating.colour.${name}`}
         >
           <RadioMark on={name === on} />
@@ -444,9 +456,14 @@ function ColourGrid({
             size={15}
             weight={name === on ? 'semibold' : 'medium'}
             accessible={false}
-            style={off ? styles.offInk : undefined}
+            {...(!alone && {
+              numberOfLines: linesFor(colours[name]),
+              adjustsFontSizeToFit: true,
+              minimumFontScale: 0.75,
+            })}
+            style={[styles.grow, off && styles.offInk]}
           >
-            {name}
+            {breakableName(colours[name])}
           </Text>
         </Pressable>
       ))}
@@ -1190,6 +1207,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceMd,
   },
+  colourAlone: { width: '100%' },
   fact: {
     minHeight: 40,
     flexDirection: 'row',

@@ -3031,6 +3031,31 @@ describe('Add a section’s buttons at a large text size (sc-202773)', () => {
   });
 });
 
+describe('the section colours at a large text size (sc-203932)', () => {
+  const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+  const grid = panel.slice(
+    panel.indexOf('function ColourGrid('),
+    panel.indexOf('export function SectionButtons('),
+  );
+  const fit =
+    /\{\.\.\.\(!alone && \{\s*numberOfLines: linesFor\(colours\[name\]\),\s*adjustsFontSizeToFit: true,\s*minimumFontScale: 0\.75,\s*\}\)\}/;
+
+  it('gives each colour its own row above the default text size, with no line limit or fit', () => {
+    expect(grid).toContain('const alone = fontScale > 1;');
+    expect(grid).toContain('style={[styles.colour, alone && styles.colourAlone]}');
+    expect(panel).toContain("colourAlone: { width: '100%' }");
+    expect(grid.replace(fit, '')).not.toMatch(
+      /numberOfLines|adjustsFontSizeToFit|minimumFontScale/,
+    );
+  });
+
+  it('keeps two columns at the default text size, each name fitted as the app fits one', () => {
+    expect(panel).toMatch(/colours: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+    expect(panel).toMatch(/colour: \{\s*width: '46%'/);
+    expect(grid).toMatch(fit);
+  });
+});
+
 describe('on its side with the keys up, Name stays put and Colour scrolls (sc-189648, #190126)', () => {
   const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
   const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
