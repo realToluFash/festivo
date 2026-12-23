@@ -51,7 +51,7 @@ import { onceKeysDownThen, putKeysDownThen } from '../keyboardWatch.ts';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { RadioMark } from '../RadioMark.tsx';
 import { ReadOut } from '../ReadOut.tsx';
-import { focusScreenReaderWithFallback } from '../screenReaderFocus.ts';
+import { focusScreenReaderWithFallback, moveKeys } from '../screenReaderFocus.ts';
 import { screenReaderNow } from '../screenReaderNow.ts';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { Pill } from '../SettingsParts.tsx';
@@ -109,12 +109,13 @@ export function SeatingArrangePanel({
   useEffect(() => {
     if (shows.kind !== 'room' || !sectionClosed.current) return;
     sectionClosed.current = false;
-    if (!manageSectionFocus) return;
+    const opener = addSectionOpener.current;
+    if (!manageSectionFocus || opener == null || screenReaderNow() === false) return;
 
     let cancelled = false;
+    moveKeys(opener);
     const stopWaiting = onceKeysDownThen(() => {
-      const opener = addSectionOpener.current;
-      if (opener == null || screenReaderNow() === false) return;
+      if (screenReaderNow() === false) return;
       void focusScreenReaderWithFallback(opener, () =>
         cancelled ? null : addSectionOpener.current,
       );
