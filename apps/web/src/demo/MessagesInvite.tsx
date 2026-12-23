@@ -22,6 +22,7 @@ import {
   inviteCheck,
   inviteShut,
   many,
+  countOf,
   refusalOf,
 } from './messages.ts';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
@@ -144,7 +145,7 @@ export function InviteCompose() {
   }
 
   function send(): void {
-    const why = refusalOf(current.to, groups, INVITE_WORLD);
+    const why = refusalOf(current.to, groups, countOf(current.to, groups, INVITE_WORLD));
 
     if (why != null) {
       setRefused(why);
