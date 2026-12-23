@@ -1,0 +1,489 @@
+import { getFixedT } from 'i18next';
+import { useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
+import { PickerLayer, type Picking, pick } from '../../components/MomentPick.tsx';
+import { readOut } from '../../components/ReadOut.tsx';
+import { ASK_WIDTH, type AskProps, FocusedScreen } from '../../components/SummaryOverlays.tsx';
+import { PageToast } from '../../components/Summary.tsx';
+import { Text } from '../../components/Text.tsx';
+import { useLayout } from '../../layout/useLayout.ts';
+import { DemoOnly } from '../../steps/Lines.tsx';
+import { tokens } from '../../theme/tokens.ts';
+import { goBack } from '../DemoScreen.tsx';
+import { type TimesDraft, draftOf, timesProblem } from '../shiftClock/clock.ts';
+import { HoursRowView, SummaryCard } from '../shiftClock/StaffHoursScreen.tsx';
+import {
+  CORRECTED_AT,
+  EVENT,
+  HW,
+  type HoursRow,
+  LIVE_NOW,
+  YOU,
+  corrected,
+  stillOnOf,
+} from '../shiftClock/staffHoursModel.ts';
+import {
+  RecoveryStatus,
+  type Said,
+  TimesCard,
+  TimesFields,
+  hintsOf,
+  shiftWords,
+  timesOf,
+} from './RecoveryParts.tsx';
+import {
+  type CheckAnswer,
+  type Recovery,
+  type RecoveryState,
+  afterCheck,
+  closeAsk,
+  fieldsOf,
+  lost,
+  recoveryStart,
+  saveOn,
+  shiftAfter,
+} from './recoveryRules.ts';
+import { LOCALE, type Language, RECOVERY_WORDS } from './recoveryWords.ts';
+
+const ANSWERS: readonly [CheckAnswer, string][] = [
+  ['saved', 'It saved'],
+  ['refused', 'It was refused'],
+  ['savedChanged', 'It saved, then the shift changed'],
+  ['refusedChanged', 'It was refused, and the shift changed'],
+  ['unknown', 'Still running, or no result'],
+  ['unknownChanged', 'No result, and the shift changed'],
+  ['failed', 'The check fails'],
+  ['staffLost', 'No longer manages staff'],
+  ['eventLost', 'No longer on the event'],
+];
+
+interface Sheet {
+  id: string;
+  first: TimesDraft;
+  draft: TimesDraft;
+  recovery: Recovery | null;
+}
+
+/** Staff, Hours, Correct times (sc-203599): a save whose reply was lost, checked without sending the correction again. */
+export function RecoveryScreen({ state, language }: { state: RecoveryState; language: Language }) {
+  const [start] = useState(() => recoveryStart(state));
+  const [rows, setRows] = useState(start.rows);
+  const [sheet, setSheet] = useState<Sheet | null>(
+    start.open == null
+      ? null
+      : { ...start.open, draft: openingDraft(start.rows, start.open, start.live) },
+  );
+  const [toast, setToast] = useState<string | null>(null);
+  const opener = useRef<ViewInstance | null>(null);
+  const insets = useSafeAreaInsets();
+  const phone = useLayout().kind === 'phone';
+  const said: Said = {
+    t: getFixedT(language),
+    locale: LOCALE[language],
+    words: RECOVERY_WORDS[language],
+  };
+  const row = rows.find((one) => one.id === sheet?.id);
+
+  return (
+    <View style={styles.page}>
+      <ScrollView
+        contentContainerStyle={[
+          phone ? styles.bodyPhone : styles.bodyTablet,
+          {
+            paddingTop: insets.top + tokens.spaceSm,
+            paddingBottom: insets.bottom + tokens.space3xl,
+          },
+        ]}
+        testID={`recovery.${state}`}
+      >
+        <View style={styles.column}>
+          <QuietButton label="Back" onPress={goBack} testID="recovery.back" />
+          <Text size={tokens.typeTitlePhone.size} weight="bold" accessibilityRole="header">
+            {HW.heading(EVENT)}
+          </Text>
+          <SummaryCard rows={rows} live={start.live} />
+          <View style={styles.list} accessibilityRole="list">
+            {rows.map((one) => (
+              <HoursRowView
+                key={one.id}
+                one={one}
+                live={start.live}
+                phone={phone}
+                manage
+                onCorrect={(ref) => {
+                  opener.current = ref;
+                  const first = draftOf(one, one, stillOnOf(one, start.live));
+                  setSheet({ id: one.id, first, draft: first, recovery: null });
+                }}
+              />
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+      <CorrectSheet
+        key={sheet?.id ?? 'closed'}
+        open={sheet != null && row != null}
+        sheet={sheet}
+        row={row}
+        live={start.live}
+        asking={start.asking}
+        said={said}
+        opener={opener}
+        onSheet={setSheet}
+        onRow={(next) => setRows(rows.map((one) => (one.id === next.id ? next : one)))}
+        onSaved={(name) => {
+          const words = said.t('staffHours.saved', { name });
+          setSheet(null);
+          setToast(words);
+          readOut(words);
+        }}
+      />
+      {toast != null && (
+        <PageToast
+          words={toast}
+          onClose={() => setToast(null)}
+          bottom={insets.bottom + tokens.spaceXl}
+        />
+      )}
+    </View>
+  );
+}
+
+function openingDraft(
+  rows: readonly HoursRow[],
+  open: { id: string; recovery: Recovery },
+  live: boolean,
+): TimesDraft {
+  const row = rows.find((one) => one.id === open.id);
+
+  return open.recovery.latest === 'shown' && row != null
+    ? draftOf(row, row, stillOnOf(row, live))
+    : open.recovery.submitted;
+}
+
+function CorrectSheet({
+  open,
+  sheet,
+  row,
+  live,
+  asking,
+  said,
+  opener,
+  onSheet,
+  onRow,
+  onSaved,
+}: {
+  open: boolean;
+  sheet: Sheet | null;
+  row: HoursRow | undefined;
+  live: boolean;
+  asking: boolean;
+  said: Said;
+  opener: React.RefObject<ViewInstance | null>;
+  onSheet: (sheet: Sheet | null) => void;
+  onRow: (row: HoursRow) => void;
+  onSaved: (name: string) => void;
+}) {
+  const { t, words } = said;
+  const [saving, setSaving] = useState(false);
+  const [pressed, setPressed] = useState(0);
+  const [question, setQuestion] = useState<'leave' | 'discard' | null>(asking ? 'leave' : null);
+  const [answered, setAnswered] = useState(0);
+  const [loads, setLoads] = useState(0);
+  const [toTop, setToTop] = useState(0);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const recovery = sheet?.recovery ?? null;
+  const settled = recovery?.original === 'saved' && !recovery.shiftChanged;
+
+  function save(): void {
+    if (sheet == null || row == null) return;
+    setPressed((n) => n + 1);
+    if (timesProblem(sheet.draft, stillOnOf(row, live)) != null) return;
+    setSaving(true);
+  }
+
+  function replyLost(): void {
+    if (sheet == null) return;
+    setSaving(false);
+    setPressed(0);
+    setAnswered(0);
+    setLoads(0);
+    setToTop((n) => n + 1);
+    onSheet({ ...sheet, recovery: lost(sheet.draft) });
+  }
+
+  function replied(): void {
+    if (sheet == null || row == null) return;
+    onRow(corrected(row, sheet.draft, YOU, live ? LIVE_NOW : CORRECTED_AT));
+    onSaved(row.name);
+  }
+
+  function hear(answer: CheckAnswer): void {
+    if (sheet == null || row == null || recovery == null) return;
+    const already = recovery.shiftChanged;
+    const next = afterCheck(recovery, answer);
+    const now = already ? row : shiftAfter(row, recovery.submitted, answer);
+    onRow(now);
+    setAnswered((n) => (answer === 'failed' ? n : n + 1));
+    onSheet({ ...sheet, recovery: next });
+  }
+
+  function loaded(works: boolean): void {
+    if (sheet == null || row == null || recovery == null) return;
+    if (works) setLoads((n) => n + 1);
+    onSheet({
+      ...sheet,
+      draft: works ? draftOf(row, row, stillOnOf(row, live)) : sheet.draft,
+      recovery: { ...recovery, latest: works ? 'shown' : 'failed' },
+    });
+  }
+
+  function cancel(): void {
+    if (sheet == null || row == null) return;
+    const ask = closeAsk(recovery, sheet.draft, sheet.first, row);
+    if (ask == null) onSheet(null);
+    else setQuestion(ask);
+  }
+
+  const leaving = {
+    onKeep: () => setQuestion(null),
+    onConfirm: () => {
+      setQuestion(null);
+      onSheet(null);
+    },
+    width: ASK_WIDTH,
+    testID: 'recovery.ask',
+  };
+  const ask: AskProps | null =
+    question === 'leave'
+      ? {
+          title: words.leaveTitle,
+          line: words.leaveLine,
+          keep: { label: words.stay, testID: 'recovery.stay' },
+          confirm: { label: words.leave, testID: 'recovery.leave' },
+          ...leaving,
+        }
+      : question === 'discard'
+        ? {
+            title: t('eventEdit.discardTitle'),
+            line: t('eventEdit.discardLine'),
+            keep: { label: t('eventEdit.keepEditing'), testID: 'recovery.keep' },
+            confirm: { label: t('eventEdit.discard'), removes: true, testID: 'recovery.discard' },
+            ...leaving,
+          }
+        : null;
+
+  function pickDate(side: 'in' | 'out'): void {
+    if (sheet == null) return;
+    const { draft } = sheet;
+    pick(
+      {
+        title: t('staffHours.date'),
+        mode: 'date',
+        field:
+          side === 'in'
+            ? { date: draft.inDate, time: draft.inTime }
+            : { date: draft.outDate, time: draft.outTime },
+        take: ({ date }) =>
+          onSheet({ ...sheet, draft: { ...draft, [side === 'in' ? 'inDate' : 'outDate']: date } }),
+      },
+      setPicking,
+    );
+  }
+
+  return (
+    <FocusedScreen
+      open={open}
+      title={t('staffHours.correct')}
+      docked
+      cancels={!settled}
+      cancelLabel={t('staffHours.cancel')}
+      waits={saving}
+      onCancel={cancel}
+      cancelTestID="recovery.cancel"
+      verb={
+        settled
+          ? {
+              label: t('eventForm.pickerDone'),
+              on: true,
+              onPress: () => onSheet(null),
+              testID: 'recovery.done',
+            }
+          : {
+              label: t('eventEdit.savePart'),
+              busyLabel: t('staffHours.saving'),
+              busy: saving,
+              on: !saving && sheet != null && row != null && saveOn(recovery, sheet.draft, row),
+              onPress: save,
+              testID: 'recovery.save',
+            }
+      }
+      opener={opener}
+      ask={ask}
+      over={
+        picking == null
+          ? null
+          : {
+              layer: (
+                <PickerLayer
+                  picking={picking}
+                  locale={said.locale}
+                  onClose={() => setPicking(null)}
+                />
+              ),
+              onClose: () => setPicking(null),
+            }
+      }
+      toTop={toTop}
+      testID="recovery.sheet"
+    >
+      {sheet != null && row != null && (
+        <>
+          <View style={styles.who}>
+            <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
+              {row.name}
+            </Text>
+            <Text size={tokens.typeBodyPhone.size} style={styles.secondary}>
+              {shiftWords(row, said)}
+            </Text>
+          </View>
+          {recovery != null && (
+            <RecoveryStatus
+              recovery={recovery}
+              answered={answered}
+              said={said}
+              onCheck={() => onSheet({ ...sheet, recovery: { ...recovery, check: 'checking' } })}
+              onLatest={() => onSheet({ ...sheet, recovery: { ...recovery, latest: 'loading' } })}
+            />
+          )}
+          <Times
+            sheet={sheet}
+            row={row}
+            stillOn={stillOnOf(row, live)}
+            pressed={pressed}
+            loads={loads}
+            said={said}
+            onDraft={(draft) => onSheet({ ...sheet, draft })}
+            onPickDate={pickDate}
+          />
+          {saving && (
+            <DemoOnly title="Demo only: how Soirely answers Save">
+              <SecondaryButton label="Saved" onPress={replied} testID="recovery.demo.saved" />
+              <SecondaryButton
+                label="The reply is lost"
+                onPress={replyLost}
+                testID="recovery.demo.lost"
+              />
+            </DemoOnly>
+          )}
+          {recovery?.check === 'checking' && (
+            <DemoOnly title="Demo only: what the check finds">
+              {ANSWERS.map(([answer, label]) => (
+                <SecondaryButton
+                  key={answer}
+                  label={label}
+                  onPress={() => hear(answer)}
+                  testID={`recovery.demo.${answer}`}
+                />
+              ))}
+            </DemoOnly>
+          )}
+          {recovery?.latest === 'loading' && (
+            <DemoOnly title="Demo only: how the latest times load">
+              <SecondaryButton
+                label="They load"
+                onPress={() => loaded(true)}
+                testID="recovery.demo.loads"
+              />
+              <SecondaryButton
+                label="The load fails"
+                onPress={() => loaded(false)}
+                testID="recovery.demo.loadFails"
+              />
+            </DemoOnly>
+          )}
+        </>
+      )}
+    </FocusedScreen>
+  );
+}
+
+function Times({
+  sheet,
+  row,
+  stillOn,
+  pressed,
+  loads,
+  said,
+  onDraft,
+  onPickDate,
+}: {
+  sheet: Sheet;
+  row: HoursRow;
+  stillOn: boolean;
+  pressed: number;
+  loads: number;
+  said: Said;
+  onDraft: (draft: TimesDraft) => void;
+  onPickDate: (side: 'in' | 'out') => void;
+}) {
+  const { recovery, draft } = sheet;
+  const { words } = said;
+  const hints = hintsOf(row, stillOn, said);
+  const fields = recovery == null ? 'editSubmitted' : fieldsOf(recovery);
+  const both = fields === 'readLatest' || fields === 'editLatest';
+  const shownBy = loads === 0 ? undefined : loads;
+  const edits = {
+    draft,
+    hints,
+    problem: pressed > 0 ? timesProblem(draft, stillOn) : null,
+    attempt: pressed,
+    said,
+    onDraft,
+    onPickDate,
+  };
+
+  return (
+    <>
+      {recovery != null && (fields === 'submitted' || both) && (
+        <TimesCard
+          heading={both ? words.submitted : undefined}
+          times={timesOf(recovery.submitted)}
+          hints={both || recovery.shiftChanged || recovery.access !== 'allowed' ? undefined : hints}
+          said={said}
+          testID="recovery.submitted"
+        />
+      )}
+      {fields === 'confirmed' && (
+        <TimesCard times={row} hints={hints} said={said} testID="recovery.confirmed" />
+      )}
+      {fields === 'readLatest' && (
+        <TimesCard
+          heading={words.latest}
+          times={row}
+          hints={hints}
+          shownBy={shownBy}
+          said={said}
+          testID="recovery.latest"
+        />
+      )}
+      {fields === 'editSubmitted' && <TimesFields {...edits} />}
+      {fields === 'editLatest' && (
+        <TimesFields {...edits} heading={words.latest} shownBy={shownBy} />
+      )}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: tokens.colorPage },
+  bodyPhone: { paddingHorizontal: tokens.spaceLg },
+  bodyTablet: { paddingHorizontal: tokens.spaceXl, alignItems: 'center' },
+  column: { width: '100%', maxWidth: 1040, gap: tokens.spaceLg },
+  list: { gap: tokens.spaceSm },
+  who: { gap: tokens.spaceXxs },
+  secondary: { color: tokens.colorInkSecondary },
+});

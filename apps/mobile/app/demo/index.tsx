@@ -157,6 +157,7 @@ import {
   STAFF_TEXT_BOARDS,
 } from '../../src/demo/staffLink/StaffLinkBoards.ts';
 import { SHIFT_CLOCK_BOARDS, STAFF_HOURS_BOARDS } from '../../src/demo/shiftClock/boards.ts';
+import { HOURS_RECOVERY_BOARDS } from '../../src/demo/hoursRecovery/RecoveryBoards.ts';
 import { WHOS_HERE_BOARDS } from '../../src/demo/whosHere/WhosHereBoards.ts';
 import { tokens } from '../../src/theme/tokens.ts';
 
@@ -3817,6 +3818,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Staffing · the event’s hours, actual times and corrections (sc-234) · phone, tablet portrait and landscape',
     boards: STAFF_HOURS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Staffing · Correct times, checking a save whose reply was lost (sc-203599) · phone, tablet portrait and landscape',
+    boards: HOURS_RECOVERY_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
