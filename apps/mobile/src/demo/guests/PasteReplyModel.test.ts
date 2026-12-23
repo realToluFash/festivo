@@ -79,6 +79,9 @@ describe('Paste a reply on Guests (sc-54450)', () => {
       'pausedNotYet',
       'pausedLink',
       'pausedReopened',
+      'pausedClosed',
+      'pausedClosedNow',
+      'pausedClosedViewer',
     ] as const)
       expect(shownAt(state), state).toBe(false);
   });
