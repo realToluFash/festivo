@@ -7096,7 +7096,7 @@
     "dragDiameter": "Diamètre {{size}}",
     "tableSizeRange": "Indiquez une dimension comprise entre {{min}} et {{max}}.",
     "tryAgain": "Réessayer",
-    "usHint": "Saisissez 12′ 4″, 12 pi 4 po, 12,5 pi ou 148 po.",
+    "usHint": "Saisissez 12′ 6″, 12 pi 6 po, 12,5 pi ou 150 po.",
     "width": "Largeur",
     "zoomIn": "Zoom avant",
     "zoomIs": "Zoom à {{share, number(style: percent)}}",
