@@ -1,0 +1,9 @@
+# sc-120407: fail, as sc120407/fail.yaml says.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc120407/fail.yaml
