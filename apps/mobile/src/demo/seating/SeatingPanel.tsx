@@ -16,7 +16,7 @@ import { Avatar, Pill } from '../../components/SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
-import { breakableName } from '../../kit/nameBreaks.ts';
+import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { membersOf } from '../assistant/seatProposal.ts';
 import type { Action } from './SeatingActs.ts';
@@ -435,6 +435,7 @@ function ColourGrid({
 }) {
   const { colours } = useSeatingFrameWords();
   const { fontScale } = useWindowDimensions();
+  const alone = fontScale > 1;
 
   return (
     <View style={styles.colours} accessibilityRole="radiogroup">
@@ -443,7 +444,7 @@ function ColourGrid({
           key={name}
           onPress={off ? undefined : () => onPick(name)}
           disabled={off}
-          style={[styles.colour, fontScale > 1 && styles.colourAlone]}
+          style={[styles.colour, alone && styles.colourAlone]}
           accessibilityRole="radio"
           accessibilityState={{ checked: name === on, disabled: off }}
           accessibilityLabel={colours[name]}
@@ -455,6 +456,11 @@ function ColourGrid({
             size={15}
             weight={name === on ? 'semibold' : 'medium'}
             accessible={false}
+            {...(!alone && {
+              numberOfLines: linesFor(colours[name]),
+              adjustsFontSizeToFit: true,
+              minimumFontScale: 0.75,
+            })}
             style={[styles.grow, off && styles.offInk]}
           >
             {breakableName(colours[name])}
