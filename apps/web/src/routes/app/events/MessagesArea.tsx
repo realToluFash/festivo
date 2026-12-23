@@ -5154,6 +5154,7 @@ function MessagePane({
       stopped(one, restored == null ? undefined : { message: restored, at: Date.now() });
     };
     cancelAnswered(answer, () => countdownRunOut(one), {
+      lateAfterShortWait: cancelOutsideGate && one.follows == null,
       late: (restored) => {
         desk.miss((missed) => (missed?.id === one.id ? null : missed));
         confirmed(restored);
