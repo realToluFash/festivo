@@ -87,6 +87,7 @@ function withWalkIn(people: readonly DoorPerson[], name: string): DoorPerson[] {
 function startTyped(state: DoorState | null): string {
   if (state === 'doorSearch' || state === 'doorArrived' || state === 'doorUndone')
     return 'okon fola';
+  if (state === 'doorSearchTable') return 'duarte';
   if (
     state === 'doorNoMatch' ||
     state === 'walkIn' ||

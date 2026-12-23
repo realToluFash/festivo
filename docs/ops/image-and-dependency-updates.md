@@ -11,6 +11,14 @@ The runbook for any change that moves a base image tag (`services/api/Dockerfile
 3. Run `npm audit` and `node scripts/php-tool.mjs composer audit`, and list what the bump
    fixes or leaves open in the pull request.
 
+## When the update moves a PHP extension
+
+`redis`, `imagick` and `zip` come from PECL and are pinned in `services/api/Dockerfile`
+(`redis-6.3.0`). Unpinned, a new release changes the next uncached build: redis 6.4.0 broke
+it on 22 Dec 2026 (sc-202671). The other extensions come with PHP and move with the base
+image. After a bump, build without the cached layer:
+`docker buildx build services/api --target dev --no-cache-filter base`.
+
 ## When the update moves the kitchen sheet's PDF tools
 
 The kitchen sheet's PDF (sc-3911, sc-5821) is drawn by WeasyPrint from PyPI, checked by

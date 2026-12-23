@@ -60,6 +60,13 @@ describe('the scanner’s states, as guests-a-spec §19 names them', () => {
     expect(notComing && lineOf(notComing, 'en', false)).toBe('Not coming · replied Oct 20');
   });
 
+  it('reads the same guest offline as online, and starts the turn again after a seat’s own state (sc-202680)', () => {
+    expect(isOffline('offlineValid')).toBe(true);
+    expect(resultOf('offlineValid')).toEqual(resultOf('valid'));
+    expect(isOffline('validNoChair')).toBe(false);
+    expect(nextRead(scannedOf('validNoChair'))).toBe('ines');
+  });
+
   it('gives one answer for any code not on the list, online or offline', () => {
     expect(resultOf('notOnList')).toEqual({ kind: 'notOnList' });
     expect(resultOf('offlineNotOnList')).toEqual({ kind: 'notOnList' });

@@ -629,8 +629,15 @@ const GUESTS: Record<GuestsState, Board> = {
 };
 
 const DOOR: Record<DoorState, Board> = {
-  door: ['the door', '41 of 98 arrived; Arrived, or the time and Undo'],
+  door: [
+    'the door',
+    '41 of 98 arrived; Arrived, or the time and Undo. sc-202680: each table seat with its chair, Marta’s with none saved',
+  ],
   doorSearch: ['searching by name', '“okon fola” finds the guest and their companion'],
+  doorSearchTable: [
+    'searching, two chairs at one table',
+    'sc-202680: “duarte” finds Inês in Table 4, seat 7 and Rui in seat 8',
+  ],
   doorArrived: ['arrived', 'Not sure yet: 42 of 99'],
   doorUndone: ['Undo arrival', 'Arrived offered again, nothing asked'],
   doorNoMatch: ['nobody matches', 'Add walk-in'],
@@ -646,13 +653,25 @@ const DOOR: Record<DoorState, Board> = {
 
 const SCAN: Record<ScanState, Board> = {
   scanning: ['scanning', 'The camera, the count, Point at the code; press the code to read it'],
-  valid: ['a valid code', 'Inês Duarte and Rui Duarte, each with Arrived'],
+  valid: [
+    'a valid code',
+    'Inês Duarte and Rui Duarte, each with Arrived; sc-202680: Table 4, seats 7 and 8',
+  ],
   arrivedFromScan: ['Arrived pressed', 'Arrived at 18:41, Undo arrival; 42 of 98'],
   validHeld: ['a held companion', 'Held · until their host is coming'],
+  validNoSection: ['a table chair in no section', 'sc-202680: Kwame Mensah, Table 7, seat 4'],
+  validNoChair: [
+    'a table with no chair saved',
+    'sc-202680: Marta Silva, Table 6 · Garden side, no seat number',
+  ],
   alreadyArrived: ['scanned twice', 'Arrived at 18:12 · Ana Souza; nothing new recorded'],
   notComingNow: ['now Not coming', 'Camille Dubois, Not coming, Arrived still there'],
   notOnList: ['not on the list', 'One answer, with Search by name'],
   offline: ['offline', 'Offline since 18:31 · 12 arrivals waiting to sync'],
+  offlineValid: [
+    'offline, the downloaded chair',
+    'sc-202680: Inês in seat 3 as last downloaded, though the plan now has seat 7',
+  ],
   offlineNotOnList: ['offline, not on the list', 'The same answer from the list on the device'],
   offlineNoList: ['offline, no list', 'Connect once to scan codes; no button'],
   cameraOff: ['the camera not allowed', 'Open Settings, or Search by name'],

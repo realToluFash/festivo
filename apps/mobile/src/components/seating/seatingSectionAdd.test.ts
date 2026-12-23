@@ -40,7 +40,10 @@ describe('closing Add a section on Android (sc-202772)', () => {
     expect(tablet).toContain(landscapeAndroidFocus);
     expect(form).toMatch(/<CloseHead[\s\S]*?onClose\(\);\s*back\(\);/u);
     expect(panel).toContain("shows.kind !== 'room' || !sectionClosed.current");
-    expect(panel).toMatch(/return onceKeysDownThen\([\s\S]*?takeScreenReaderFocus\(opener\)/u);
+    expect(panel).toMatch(
+      /const stopWaiting = onceKeysDownThen\([\s\S]*?focusScreenReaderWithFallback\(opener, \(\) =>\s*cancelled \? null : addSectionOpener\.current,/u,
+    );
+    expect(panel).toMatch(/return \(\) => \{\s+cancelled = true;\s+stopWaiting\(\);/u);
     expect(panel).toMatch(/ref=\{addSectionOpener\}\s+label=\{t\('seating.addASection'\)\}/u);
   });
 });
@@ -66,10 +69,8 @@ describe('opening Add a section on Android (sc-203088)', () => {
   it('requests focus once per heading mount, even if showing the keyboard lays it out again', () => {
     expect(heading).toContain('const laidOut = useRef(false)');
     expect(heading).toMatch(
-      /if \(laidOut\.current \|\| target == null\) return;\s+laidOut\.current = true;\s+if \(screenReaderNow\(\) === false\) return;\s+void takeScreenReaderFocus\(target\)/u,
+      /if \(laidOut\.current \|\| target == null\) return;\s+laidOut\.current = true;\s+if \(screenReaderNow\(\) === false\) return;\s+void focusScreenReaderWithFallback\(target, \(\) => \(closing\.current \? null : heading\.current\)\)/u,
     );
-    expect(heading).toContain(
-      'if (!focused && heading.current === target) moveScreenReaderFocus(target)',
-    );
+    expect(heading).toMatch(/onPress=\{\(\) => \{\s+closing\.current = true;\s+onClose\(\);/u);
   });
 });

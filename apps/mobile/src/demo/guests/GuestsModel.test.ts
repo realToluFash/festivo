@@ -107,7 +107,7 @@ describe('the states, as guests-a-spec §15 names them', () => {
       GUESTS_STATES.filter((state) => (DOOR_STATES as readonly string[]).includes(state)),
     ).toEqual([]);
     expect(GUESTS_STATES).toHaveLength(282);
-    expect(DOOR_STATES).toHaveLength(13);
+    expect(DOOR_STATES).toHaveLength(14);
   });
 
   it('opens each guest state on the guest the boards draw', () => {
