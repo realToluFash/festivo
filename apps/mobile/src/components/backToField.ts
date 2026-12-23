@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 import type { TextInputInstance } from 'react-native';
 
 import { focusChecked } from './Field.tsx';
+import { raiseWatched } from './keyboardWatch.ts';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { SETTLED_MS } from './intoView.ts';
 
@@ -11,7 +12,9 @@ export const BACK_TO_FIELD_MS = 300;
 /** Puts the cursor, the keys and the screen reader on `field`. A question's `onKeep` names its field in `goesTo` instead: called there, this starts before the question lets go of its own field, and that field can win (sc-202200). */
 export function backToField(field: RefObject<TextInputInstance | null>): void {
   setTimeout(() => {
-    focusChecked(field);
+    const input = field.current;
+    if (input == null) return;
+    raiseWatched(input, () => focusChecked(field));
     setTimeout(() => moveScreenReaderFocus(field.current), SETTLED_MS);
   }, BACK_TO_FIELD_MS);
 }

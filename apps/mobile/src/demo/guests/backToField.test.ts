@@ -14,34 +14,60 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
 }));
 vi.mock('../../components/intoView.ts', () => ({ SETTLED_MS: 500 }));
 
-const { holdKeysForAsk } = await import('../../kit/keyboard.ts');
-const { leaveQuestion } = await import('../../components/backToField.ts');
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  raiseWatched: (field: TextInputInstance, first: () => void) =>
+    raiseAndWatch(androidKeys, field, first),
+}));
+
+const { endRaiseWatch, holdKeysForAsk, raiseAndWatch } = await import('../../kit/keyboard.ts');
+const { BACK_TO_FIELD_MS, leaveQuestion } = await import('../../components/backToField.ts');
 
 const email = { name: 'email' } as unknown as TextInputInstance;
 const companion = { name: 'companion' } as unknown as TextInputInstance;
 
 const FOCUS_LANDS_MS = 100;
 
+const release = vi.fn();
+const raise = vi.fn((to: TextInputInstance) => Object.assign(at, { cursor: to, keysUp: true }));
+const focusKeysDown = vi.fn((to: TextInputInstance) => {
+  setTimeout(() => Object.assign(at, { cursor: to, keysUp: false }), FOCUS_LANDS_MS);
+});
+const androidKeys = {
+  focused: () => at.cursor as TextInputInstance | null,
+  up: () => at.keysUp,
+  raise,
+  retry: {
+    everyMs: 350,
+    times: 6,
+    later: (run: () => void, afterMs: number) => {
+      const timer = setTimeout(run, afterMs);
+
+      return () => clearTimeout(timer);
+    },
+    onShown: () => () => {},
+    mounted: () => true,
+  },
+};
+
 /** Android's own steps: a kept question hands its field focus back only once that field can take it. */
 function questionOver(field: TextInputInstance, keysUp: boolean) {
   Object.assign(at, { cursor: field, keysUp, reader: null });
 
   return holdKeysForAsk<TextInputInstance>({
-    focused: () => at.cursor as TextInputInstance | null,
-    up: () => at.keysUp,
+    ...androidKeys,
     putDown: () => Object.assign(at, { cursor: null, keysUp: false }),
-    raise: (to) => Object.assign(at, { cursor: to, keysUp: true }),
-    inert: () => () => {},
-    focusKeysDown: (to) =>
-      setTimeout(() => Object.assign(at, { cursor: to, keysUp: false }), FOCUS_LANDS_MS),
+    inert: () => release,
+    focusKeysDown,
   });
 }
 
 describe('leaving a question for the first matching field (sc-202200)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.clearAllMocks();
   });
   afterEach(() => {
+    endRaiseWatch();
     vi.useRealTimers();
   });
 
@@ -56,6 +82,19 @@ describe('leaving a question for the first matching field (sc-202200)', () => {
     expect(leaveQuestion(questionOver(held, keysUp), true, goesTo)).toBeNull();
     vi.runAllTimers();
 
+    expect(at).toEqual({ cursor: email, keysUp: true, reader: email });
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(raise).not.toHaveBeenCalled();
+    expect(focusKeysDown).not.toHaveBeenCalled();
+  });
+
+  it('raises the keys on it again when Android drops its focus after the move (sc-108268)', () => {
+    leaveQuestion(questionOver(email, true), true, { current: { current: email } });
+    vi.advanceTimersByTime(BACK_TO_FIELD_MS);
+    Object.assign(at, { cursor: null, keysUp: false });
+    vi.runAllTimers();
+
+    expect(raise).toHaveBeenCalledExactlyOnceWith(email);
     expect(at).toEqual({ cursor: email, keysUp: true, reader: email });
   });
 
