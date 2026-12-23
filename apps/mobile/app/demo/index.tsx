@@ -27,6 +27,7 @@ import {
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
+import { NOTICE_BUTTON_SIZE_BOARDS } from '../../src/demo/noticeButtonSize/NoticeButtonSizeBoards.ts';
 import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeNoteMarksBoards.ts';
 import { CONVERSATION_TEXT_SIZE_BOARDS } from '../../src/demo/conversationTextSize/ConversationTextSizeBoards.ts';
 import {
@@ -309,6 +310,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Settings · Sign out at the largest text sizes (sc-66900)',
     boards: SIGN_OUT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Shared parts · the notice and the primary button whole at the largest text size (sc-204108)',
+    boards: NOTICE_BUTTON_SIZE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
