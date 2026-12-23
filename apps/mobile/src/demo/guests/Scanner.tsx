@@ -28,6 +28,7 @@ import { ARRIVALS, READER, WEDDING } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
+import { UnsyncedWarning } from './UnsyncedWarning.tsx';
 import {
   NOW_AT,
   OFFLINE_SINCE,
@@ -40,6 +41,7 @@ import {
   lineOf,
   nextRead,
   readOf,
+  refusedSaid,
   resultOf,
   scannedOf,
   searchHref,
@@ -69,7 +71,7 @@ function saidOf(result: ScanResult, locale: string, seating: Seating, offline: b
   if (result.kind === 'notOnList') return W.notOnList;
   if (result.kind === 'noList') return `${W.noListTitle}. ${W.noListBody}`;
   if (result.kind === 'cameraOff') return `${W.cameraOffTitle}. ${W.cameraOffBody}`;
-  if (result.kind === 'accessEnded') return W.eventUnavailable;
+  if (result.kind === 'accessEnded') return refusedSaid(result.unsynced);
   const [host, ...rest] = result.people;
   if (host == null) return '';
   const said = (p: Scanned, line: string) =>
@@ -183,8 +185,31 @@ function Result({
     );
   if (result.kind === 'accessEnded') {
     const on = wayOnOf(result.way);
+    const onBack = () => router.replace(on.href as Href);
+    if (result.unsynced === 0)
+      return <ScanUnavailable big={big} label={on.label} onBack={onBack} />;
     return (
-      <ScanUnavailable big={big} label={on.label} onBack={() => router.replace(on.href as Href)} />
+      <View style={styles.result} testID="scan.result.accessEnded">
+        <View
+          style={styles.bigDisc}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Glyph name="info" size={22} ink={tokens.colorInk} weight={2.2} />
+        </View>
+        <Text size={20} weight="bold" accessibilityRole="header" style={styles.head}>
+          {W.eventUnavailable}
+        </Text>
+        <UnsyncedWarning count={result.unsynced} />
+        <Pill
+          label={on.label}
+          kind="secondary"
+          grows
+          height={buttonHeight}
+          onPress={onBack}
+          testID="scan.accessEnded.back"
+        />
+      </View>
     );
   }
   if (result.kind === 'noList' || result.kind === 'cameraOff') {
@@ -417,11 +442,13 @@ function CameraTop({ landscape, from }: { landscape: boolean; from: DoorFrom | n
 export function ScannerScreen({
   state,
   waiting,
+  unsynced,
   seating,
   from,
 }: {
   state: ScanState | null;
   waiting: number;
+  unsynced: number;
   seating: Seating;
   from: DoorFrom;
 }) {
@@ -436,14 +463,14 @@ export function ScannerScreen({
     return shownEvent(base, now);
   }, [now]);
   const offline = isOffline(state);
-  const [result, setResult] = useState<ScanResult | null>(() => resultOf(state));
+  const [result, setResult] = useState<ScanResult | null>(() => resultOf(state, unsynced));
   const [last, setLast] = useState<string | null | undefined>(() => scannedOf(state));
   const [count, setCount] = useState<{ arrived: number; expected: number }>(() =>
     state === 'arrivedFromScan' ? { arrived: 42, expected: 98 } : ARRIVALS.onTheDay,
   );
   const [kept, setKept] = useState(waiting);
   const [told, setTold] = useState<Told | null>(() => {
-    const first = resultOf(state);
+    const first = resultOf(state, unsynced);
     if (first == null) return null;
     const host = first.kind === 'guest' ? first.people[0] : undefined;
     if (state === 'arrivedFromScan' && host != null) return tell(null, say.arrivedName(host.name));

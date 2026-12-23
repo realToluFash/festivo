@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { howToReadOut, shownBeforeAnswer } from '../../kit/readOut.ts';
 import { E1, E2 } from '../outsideEvents/OutsideModel.ts';
+import { GUESTS_BOARDS } from './GuestsBoards.ts';
 import { W, say } from './GuestsWords.ts';
 import {
   SCAN_STATES,
@@ -11,6 +12,7 @@ import {
   lineOf,
   nextRead,
   readOf,
+  refusedSaid,
   resultOf,
   scanStateOf,
   scannedOf,
@@ -20,6 +22,7 @@ import {
   doorHref,
   scanHref,
   tell,
+  unsyncedOf,
   waitingOf,
   wayOnOf,
 } from './ScanModel.ts';
@@ -113,6 +116,37 @@ describe('the scanner’s states, as guests-a-spec §19 names them', () => {
       label: `Back to ${E1.name}`,
       href: `/demo/outside-events?state=several&ended=${E2.id}`,
     });
+  });
+
+  it.each([
+    ['1', '1 offline arrival could not be confirmed as synced'],
+    ['2', '2 offline arrivals could not be confirmed as synced'],
+  ])('warns of %s unconfirmed on every refusal, keeping its way on (sc-203584)', (asked, words) => {
+    for (const state of SCAN_STATES.filter((one) => isRefused(one))) {
+      const plain = resultOf(state);
+      const warned = resultOf(state, unsyncedOf(asked));
+      expect(warned).toEqual({ ...plain, unsynced: Number(asked) });
+      expect(refusedSaid(unsyncedOf(asked))).toBe(
+        `This event is not available. ${words}. Ask the organiser to check the arrival count.`,
+      );
+    }
+  });
+
+  it('warns of nothing when every arrival was confirmed', () => {
+    expect([undefined, '0', '', '7'].map(unsyncedOf)).toEqual([0, 0, 0, 0]);
+    expect(refusedSaid(0)).toBe('This event is not available');
+  });
+
+  it('lists each warning on both screens', () => {
+    const hrefs = GUESTS_BOARDS.map((board) => board.href);
+    for (const screen of ['check-in', 'scan'])
+      for (const query of [
+        'accessEnded&unsynced=1',
+        'accessEnded&unsynced=2',
+        'accessEndedOther&unsynced=2',
+        'accessEndedMember&unsynced=2',
+      ])
+        expect(hrefs).toContain(`/demo/guests/${screen}?state=${query}`);
   });
 
   it('shows nothing of the event once the grant has ended, online as it is', () => {

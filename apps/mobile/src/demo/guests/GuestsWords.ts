@@ -250,6 +250,7 @@ export const W = {
   // the door grant ended (sc-202680): eventsScreen's and outsideEvent's settled words
   eventUnavailable: 'This event is not available',
   backToEvents: 'Back to Events',
+  askCheckCount: 'Ask the organiser to check the arrival count.',
   // the numbers
   openGuestList: 'Open the guest list',
   numbersFailed: 'Guest numbers didn’t load.',
@@ -492,6 +493,10 @@ export const say = {
       : waiting === 1
         ? `Offline since ${time} · 1 arrival waiting to sync`
         : `Offline since ${time} · ${waiting} arrivals waiting to sync`,
+  unsyncedArrivals: (count: number) =>
+    count === 1
+      ? '1 offline arrival could not be confirmed as synced'
+      : `${count} offline arrivals could not be confirmed as synced`,
   numbersLead: (says: string) => `${says}. Each number opens the guests it counts.`,
   notYetInvited: (count: number) => `${count} not yet invited`,
   opens: (word: string) => `opens ${word}`,
