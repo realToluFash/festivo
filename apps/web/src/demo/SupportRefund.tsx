@@ -26,6 +26,7 @@ import {
   cash,
   centsOf,
   checkRefund,
+  confirmed,
   declineApprovedLine,
   formFor,
   inUsdLine,
@@ -36,7 +37,6 @@ import {
   refundAuditLine,
   refusalAt,
   sampleRefundAsked,
-  samplePayments,
   soirelySilentLine,
   statusWords,
   waitsForApproval,
@@ -77,19 +77,25 @@ const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
 export function PaymentsCard({
   billing,
   start,
+  payments,
+  askedFirst,
   fallback,
+  renderBelow,
+  onPayments,
   onDownload,
 }: {
   billing: Billing;
   start: SupportRefundState | null;
+  payments: readonly Payment[];
+  askedFirst: readonly RefundAsked[];
   fallback: ReactNode;
+  /** What a payment's row carries under it, as sc-202823's notice evidence does. */
+  renderBelow: (payment: Payment) => ReactNode;
+  onPayments: (next: (now: readonly Payment[]) => readonly Payment[]) => void;
   onDownload: (number: string) => void;
 }) {
   const card = useRef<HTMLElement>(null);
-  const [payments, setPayments] = useState<readonly Payment[]>(() =>
-    samplePayments(start, billing.invoices, billing.currency),
-  );
-  const [asked, setAsked] = useState<readonly RefundAsked[]>(() => sampleRefundAsked(start));
+  const [asked, setAsked] = useState(askedFirst);
   const [acting, setActing] = useState<string | null>(() => openingOn(start));
   const [sample, setSample] = useState(start);
   const [answering, setAnswering] = useState(start);
@@ -143,7 +149,7 @@ export function PaymentsCard({
   }, [start]);
 
   const change = (id: string, next: (one: Payment) => Payment) =>
-    setPayments((now) => now.map((one) => (one.invoice.id === id ? next(one) : one)));
+    onPayments((now) => now.map((one) => (one.invoice.id === id ? next(one) : one)));
 
   const kept = (payment: Payment) => {
     setActing(null);
@@ -239,7 +245,7 @@ export function PaymentsCard({
     const cents = payment.open?.cents ?? 0;
     change(payment.invoice.id, (one) =>
       confirms
-        ? { ...one, refunded: one.refunded + cents, open: null }
+        ? { ...one, ...confirmed(one, cents), open: null }
         : { ...one, open: { look: 'declined', cents } },
     );
     setTold(null);
@@ -249,7 +255,7 @@ export function PaymentsCard({
     const cents = payment.open?.cents ?? 0;
     change(payment.invoice.id, (one) =>
       made
-        ? { ...one, refunded: one.refunded + cents, open: null }
+        ? { ...one, ...confirmed(one, cents), open: null }
         : { ...one, open: { look: 'unmade', cents } },
     );
     setTold(null);
@@ -288,6 +294,7 @@ export function PaymentsCard({
                 <PaymentRow
                   key={payment.invoice.id}
                   payment={payment}
+                  below={renderBelow(payment)}
                   onRefund={() => setActing(payment.invoice.id)}
                   onDownload={() => onDownload(payment.invoice.number)}
                 />
@@ -362,10 +369,12 @@ export function PaymentsCard({
 
 function PaymentRow({
   payment,
+  below,
   onRefund,
   onDownload,
 }: {
   payment: Payment;
+  below: ReactNode;
   onRefund: () => void;
   onDownload: () => void;
 }) {
@@ -412,6 +421,7 @@ function PaymentRow({
           Download
         </button>
       </span>
+      {below}
     </li>
   );
 }

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
+import { CancellationsCard, NoticeEvidence } from './SupportCancellation.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverride.tsx';
 import { ChangePlansVersion } from './SupportPlansVersion.tsx';
@@ -36,6 +37,12 @@ import {
   sampleFor,
   supportBillingStateOf,
 } from './supportBilling.ts';
+import {
+  type SupportCancellationState,
+  cancellationSampleFor,
+  cancellationStateOf,
+  movedToFree,
+} from './supportCancellation.ts';
 import { type SupportCreditsState, creditsSampleFor, creditsStateOf } from './supportCredits.ts';
 import { type SupportOverrideState, overrideStateOf } from './supportOverride.ts';
 import {
@@ -44,7 +51,12 @@ import {
   versionStateOf,
   versionToldFor,
 } from './supportPlansVersion.ts';
-import { type SupportRefundState, refundStateOf } from './supportRefund.ts';
+import {
+  type SupportRefundState,
+  refundStateOf,
+  samplePayments,
+  sampleRefundAsked,
+} from './supportRefund.ts';
 import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
@@ -64,19 +76,22 @@ export function SupportBilling() {
   const version = versionStateOf(params.get('state'));
   const credits = creditsStateOf(params.get('state'));
   const refund = refundStateOf(params.get('state'));
+  const cancel = cancellationStateOf(params.get('state'));
   const state =
     overrides != null || refund === 'refundEur'
       ? 'free'
-      : trial != null || version != null || credits != null || refund != null
+      : trial != null || version != null || credits != null || refund != null || cancel != null
         ? 'filled'
         : supportBillingStateOf(params.get('state'));
   const org = params.get('org');
   const sampled =
-    trial != null
-      ? trialSampleFor(trial)
-      : version != null
-        ? versionSampleFor(version)
-        : sampleFor(state, org);
+    cancel != null
+      ? cancellationSampleFor(cancel).billing
+      : trial != null
+        ? trialSampleFor(trial)
+        : version != null
+          ? versionSampleFor(version)
+          : sampleFor(state, org);
   const billing = credits == null || sampled == null ? sampled : creditsSampleFor(credits, sampled);
   const { layers, covered, setHost } = useDeskLayers();
 
@@ -85,7 +100,8 @@ export function SupportBilling() {
     trial === 'trialNoBilling' ||
     version === 'versionNoBilling' ||
     credits === 'creditsNoBilling' ||
-    refund === 'refundNoBilling'
+    refund === 'refundNoBilling' ||
+    cancel === 'cancelNoBilling'
   )
     return <NotFound />;
 
@@ -110,8 +126,15 @@ export function SupportBilling() {
             version={version}
             credits={credits}
             refund={refund}
+            cancel={cancel}
             covered={covered}
-            failed={state === 'sectionFailed' ? FAILED_SECTION : null}
+            failed={
+              state === 'sectionFailed'
+                ? FAILED_SECTION
+                : cancel === 'cancelSectionFailed'
+                  ? 'cancellations'
+                  : null
+            }
           />
         )}
       </div>
@@ -121,13 +144,14 @@ export function SupportBilling() {
 }
 
 function BillingPage({
-  billing,
+  billing: first,
   state,
   overrides,
   trial,
   version,
   credits,
   refund,
+  cancel,
   covered,
   failed,
 }: {
@@ -138,12 +162,21 @@ function BillingPage({
   version: SupportVersionState | null;
   credits: SupportCreditsState | null;
   refund: SupportRefundState | null;
+  cancel: SupportCancellationState | null;
   covered: boolean;
   failed: Section | null;
 }) {
   const [down, setDown] = useState<Section | null>(failed);
   const [loading, setLoading] = useState<Section | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
+  const [sample] = useState(() => (cancel == null ? null : cancellationSampleFor(cancel)));
+  const [payments, setPayments] = useState(
+    () => sample?.payments ?? samplePayments(refund, first.invoices, first.currency),
+  );
+  const [evidence, setEvidence] = useState(sample?.evidence ?? {});
+  const [ended, setEnded] = useState<string | null>(null);
+  const billing = ended == null ? first : movedToFree(first, ended);
+  const purchases = sample?.purchases ?? [];
 
   useEffect(() => {
     if (loading == null) return;
@@ -162,6 +195,7 @@ function BillingPage({
     account: <Account billing={billing} state={credits === 'nothingLeft' ? credits : state} />,
     rail: <Rail billing={billing} />,
     invoices: null,
+    cancellations: null,
     usage: <Usage billing={billing} />,
     credits: null,
     held: <HeldList billing={billing} />,
@@ -203,7 +237,7 @@ function BillingPage({
           />
         ) : section === 'subscription' ? (
           <SubscriptionCard
-            key={section}
+            key={`${section}:${ended ?? ''}`}
             billing={billing}
             start={trial}
             actions={[
@@ -232,8 +266,40 @@ function BillingPage({
             key={section}
             billing={billing}
             start={refund}
+            payments={payments}
+            askedFirst={sample?.asked ?? sampleRefundAsked(refund)}
             fallback={fallback(section)}
+            renderBelow={(payment) => {
+              const { id } = payment.invoice;
+              const purchase = purchases.find((one) => one.invoiceId === id);
+              if (purchase == null) return null;
+
+              return (
+                <NoticeEvidence
+                  purchase={purchase}
+                  entries={evidence[id] ?? []}
+                  start={cancel}
+                  onAdd={(entry) =>
+                    setEvidence((now) => ({ ...now, [id]: [entry, ...(now[id] ?? [])] }))
+                  }
+                />
+              );
+            }}
+            onPayments={setPayments}
             onDownload={setAsked}
+          />
+        ) : section === 'cancellations' ? (
+          <CancellationsCard
+            key={section}
+            billing={billing}
+            purchases={purchases}
+            payments={payments}
+            first={sample?.cases ?? []}
+            evidence={evidence}
+            start={cancel}
+            fallback={fallback(section)}
+            onPayments={setPayments}
+            onEnded={setEnded}
           />
         ) : (
           <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>

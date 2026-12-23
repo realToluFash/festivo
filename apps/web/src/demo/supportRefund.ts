@@ -72,6 +72,11 @@ export function cash(cents: number, currency: Currency): string {
   return money(cents / 100, currency, LOCALE);
 }
 
+export const SAMPLE_ADJUSTMENTS: Readonly<Record<string, string>> = {
+  xp: 'adj_01jet9m2p4r6t8v1x3z5b7d9f2',
+  xr: 'adj_01jev3q5s7u9w2y4a6c8e1g3j5',
+};
+
 export type Open = 'requested' | 'awaiting' | 'declined' | 'unmade';
 
 /** sc-166197: a refund kept before Paddle was asked, whose answer from Paddle was lost. Soirely's settling run reads Paddle and ends it. */
@@ -92,6 +97,8 @@ export interface Payment {
   taken: number;
   refunded: number;
   open: OpenRefund | null;
+  /** Paddle's own IDs for the refunds it confirmed. */
+  adjustments?: readonly string[];
 }
 
 export function paymentOf(invoice: Invoice, currency: Currency): Payment {
@@ -111,6 +118,19 @@ export function leftOf(payment: Payment): number {
   const held = payment.open == null || ended(payment.open) ? 0 : payment.open.cents;
 
   return Math.max(0, payment.taken - payment.refunded - held);
+}
+
+/** What Paddle's confirmation adds to a payment, with its adjustment ID where the sample has one. */
+export function confirmed(
+  payment: Payment,
+  cents: number,
+): Pick<Payment, 'refunded' | 'adjustments'> {
+  const id = SAMPLE_ADJUSTMENTS[payment.invoice.id];
+
+  return {
+    refunded: payment.refunded + cents,
+    ...(id == null ? {} : { adjustments: [...(payment.adjustments ?? []), id] }),
+  };
 }
 
 export function canRefund(payment: Payment): boolean {

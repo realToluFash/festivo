@@ -1,0 +1,179 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+
+const tested = config();
+const FIRST_LOAD = { timeout: 15000 };
+
+async function open(state: string) {
+  const router = createMemoryRouter(routes, {
+    initialEntries: [`/demo/support/billing?state=${state}`],
+  });
+  render(<RouterProvider router={router} />);
+  await screen.findByRole('heading', { level: 1, name: 'Billing' }, FIRST_LOAD);
+}
+
+function card(name: string) {
+  const section = screen.getByRole('heading', { level: 2, name }).closest('section');
+  if (section == null) throw new Error(`no ${name} card`);
+
+  return within(section);
+}
+
+const cancellations = () => card('Cancellations');
+
+function type(dialog: HTMLElement, label: string, value: string) {
+  fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+}
+
+describe('Immediate cancellations on Billing in the support console (sc-202823)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it('records one sent to Soirely, open until it is passed on, acknowledged, ended and refunded', async () => {
+    await open('cancelEmpty');
+
+    expect(cancellations().getByText('No cancellations recorded.')).toBeDefined();
+    fireEvent.click(cancellations().getByRole('button', { name: 'Record a cancellation…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Soirely Support/u }));
+    type(dialog, 'Purchase', 'xp');
+    type(dialog, 'Date sent', '2026-12-10');
+    type(dialog, 'Time sent', '08:40');
+    type(dialog, 'Time zone', 'Europe/London');
+    type(dialog, 'Date Soirely received it', '2026-12-10');
+    type(dialog, 'Time, in UTC', '08:41');
+    type(dialog, 'Where the message is kept', 'Support ticket 4311');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record' }));
+
+    const held = cancellations();
+    expect(held.getByText('Soirely Support')).toBeDefined();
+    expect(held.getByText('10 Dec 2026, 08:40 London time')).toBeDefined();
+    expect(held.getByText('24 Dec 2026')).toBeDefined();
+    expect(held.getByText('Open')).toBeDefined();
+    expect(
+      held.getByText('Not passed to Paddle yet. Pass it on the day it arrives.'),
+    ).toBeDefined();
+  });
+
+  it('keeps one sent to Paddle open while its sending date is not known, then settles it', async () => {
+    await open('cancelPaddle');
+
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText('Not known')).toBeDefined();
+    fireEvent.click(cancellations().getByRole('button', { name: 'Record when it was sent…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Record when it was sent' });
+    type(dialog, 'Date sent', '2026-12-09');
+    type(dialog, 'Time sent', '14:30');
+    type(dialog, 'Time zone', 'Europe/London');
+    type(dialog, 'Where the evidence is kept', 'Paddle email, ticket 4322');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(cancellations().getByText('Settled')).toBeDefined();
+    expect(cancellations().getByText('23 Dec 2026')).toBeDefined();
+  });
+
+  it('settles a pending refund only when Paddle confirms it', async () => {
+    await open('cancelPending');
+
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText('24 Dec 2026')).toBeDefined();
+    fireEvent.click(
+      card('Payments and invoices').getByRole('button', { name: 'Paddle confirms it' }),
+    );
+    expect(cancellations().getByText('Settled')).toBeDefined();
+    expect(cancellations().getByText(/^Paddle adjustment: adj_/u)).toBeDefined();
+  });
+
+  it('keeps a declined refund open, with the money still owed', async () => {
+    await open('cancelDeclined');
+
+    expect(
+      cancellations().getByText(
+        'The purchase: Paddle declined the refund, and £39 is still owed. Take it back to Paddle and tell Legal.',
+      ),
+    ).toBeDefined();
+    expect(cancellations().getByText(/^Told Legal · Ana Lima/u)).toBeDefined();
+  });
+
+  it('matches a refund Paddle made itself, without asking for a second', async () => {
+    await open('cancelLater');
+
+    fireEvent.click(cancellations().getByRole('button', { name: 'Match a Paddle refund…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Match a Paddle refund' });
+    type(dialog, 'Paddle adjustment', 'adj_01jev3q5s7u9w2y4a6c8e1g3j5');
+    type(dialog, 'Amount refunded', '39');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(cancellations().getByText('Settled')).toBeDefined();
+    expect(card('Payments and invoices').queryByText(/^Refund requested/u)).toBeNull();
+  });
+
+  it('adds a repeat to the case it belongs to, and keeps the first sending time', async () => {
+    await open('cancelRepeat');
+
+    expect(cancellations().getAllByRole('heading', { level: 3 })).toHaveLength(1);
+    expect(cancellations().getByText('10 Dec 2026, 08:40 London time')).toBeDefined();
+    expect(cancellations().getByText(/ticket 4316$/u)).toBeDefined();
+  });
+
+  it('moves the plan to Free when Paddle ends it', async () => {
+    await open('cancelSoirely');
+
+    expect(card('Subscription').getAllByText('Solo').length).toBeGreaterThan(0);
+    fireEvent.click(cancellations().getByRole('button', { name: 'Paddle ends the plan' }));
+    expect(card('Subscription').getByText('Free', { selector: 'dd' })).toBeDefined();
+    expect(
+      cancellations().queryByText('Paddle has not confirmed that the plan has ended.'),
+    ).toBeNull();
+  });
+
+  it('saves nothing with answers missing, and puts the focus on the first', async () => {
+    await open('cancelNew');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record' }));
+    expect(within(dialog).getByText('Choose where the buyer sent it.')).toBeDefined();
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('radio', { name: /^Soirely Support/u }),
+    );
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Paddle/u }));
+    expect(within(dialog).queryByText('Choose where the buyer sent it.')).toBeNull();
+  });
+
+  it('saves nothing against a purchase that is not on the organisation', async () => {
+    await open('cancelUnmatched');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Record a cancellation' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record' }));
+    expect(within(dialog).getByText(/^This purchase is not on this organisation/u)).toBeDefined();
+    expect(cancellations().getByText('No cancellations recorded.')).toBeDefined();
+  });
+
+  it('records notice evidence on a payment with no cancellation', async () => {
+    await open('cancelNotice');
+
+    const name = 'Notice evidence for invoice 2026-11-0533';
+    const dialog = await screen.findByRole('dialog', { name });
+    type(dialog, 'What it shows', 'late');
+    type(dialog, 'Date the buyer received it', '2026-11-30');
+    type(dialog, 'Who it is from, and where it is kept', 'Paddle email, ticket 4288');
+    type(dialog, 'Date of the evidence', '2026-12-01');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(
+      card('Payments and invoices').getByText(/Notice received late, on 30 Nov 2026/u),
+    ).toBeDefined();
+    expect(cancellations().getByText('No cancellations recorded.')).toBeDefined();
+  });
+
+  it('offers Try again when the section does not load', async () => {
+    await open('cancelSectionFailed');
+
+    expect(cancellations().getByRole('alert').textContent).toContain('Cancellations did not load.');
+    fireEvent.click(cancellations().getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No cancellations recorded.')).toBeDefined();
+  });
+});

@@ -1,0 +1,158 @@
+.sx-cases,
+.sx-list,
+.sx-left ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sx-cases {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXl);
+}
+
+.sx-case + .sx-case {
+  padding-top: var(--spaceXl);
+  border-top: 1px solid var(--colorBorder);
+}
+
+.sx-case-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+}
+
+.sx-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceXs) var(--spaceLg);
+}
+
+.sx-name {
+  margin: 0;
+  font: var(--typeBodyStrong);
+  overflow-wrap: anywhere;
+}
+
+.sx-look {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  font: var(--typeBodyStrong);
+  overflow-wrap: anywhere;
+}
+
+.sx-look > svg {
+  flex: none;
+  margin-top: 0.2em;
+}
+
+.sx-look.is-done {
+  color: var(--colorAccentText);
+}
+
+.sx-look.is-waiting,
+.sx-look.is-attention {
+  color: var(--colorAttentionText);
+}
+
+.sx-look.is-none {
+  color: var(--colorInkSecondary);
+}
+
+.sx-left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: 1px solid var(--colorInsetBorder);
+  border-radius: var(--radiusRow);
+  background: var(--colorInset);
+}
+
+.sx-left ul,
+.sx-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  font: var(--typeBody);
+  overflow-wrap: anywhere;
+}
+
+.sx-left li {
+  position: relative;
+  padding-inline-start: var(--spaceLg);
+}
+
+.sx-left li::before {
+  content: '·';
+  position: absolute;
+  inset-inline-start: var(--spaceXs);
+  font: var(--typeBodyStrong);
+}
+
+.sx-step {
+  grid-template-columns: 12rem minmax(0, 1fr) minmax(0, max-content);
+  padding: var(--spaceSm) 0;
+}
+
+.sx-said {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sx-help {
+  display: block;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+  overflow-wrap: anywhere;
+}
+
+.sx-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceLg);
+}
+
+.sx-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--spaceMd);
+}
+
+.sx-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.sx-notice {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1 / -1;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  min-width: 0;
+}
+
+.sx-reads {
+  margin: 0;
+  font: var(--typeBody);
+  overflow-wrap: anywhere;
+}
+
+.sx-reads > .sx-help {
+  display: inline;
+}
+
+@media (width <= 40rem) {
+  .sx-step,
+  .sx-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
