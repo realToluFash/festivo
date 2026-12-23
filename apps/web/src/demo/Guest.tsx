@@ -84,6 +84,8 @@ import { KeptOut, YourMessages } from './GuestMessages.tsx';
 import { plusDays } from './dataControl.ts';
 import { GuestAsk } from './GuestAsk.tsx';
 import { LinkAnswer } from './GuestLink.tsx';
+import { CardViewer, SeeCard } from './GuestCard.tsx';
+import { CARD_LOAD_MS, CARD_REFRESH_MS, firstZoom, opensCard } from './guestCard.ts';
 import { carriesOn } from './guestLink.ts';
 import {
   type AskKey,
@@ -164,6 +166,7 @@ function Visitor({
   const walletOf = useMemo(() => ({ device, lang: visit.lang }), [device, visit.lang]);
   const later = useLater();
   const laterMessage = useLater();
+  const laterCard = useLater();
   const { hash } = useLocation();
 
   const go = useCallback((change: Change, want?: string) => {
@@ -232,6 +235,7 @@ function Visitor({
       sendingTap: () => record('notComing'),
       loading: () => go(() => ({ page: 'event' })),
       onTheDayLoading: () => go(() => ({ page: 'event' })),
+      cardLoading: () => go(() => ({ viewer: 'ready' })),
       replySending: () => go((was) => ({ mine: was.mine.map((one) => ({ ...one, sent: true })) })),
     };
     const land = state == null ? undefined : hold[state];
@@ -247,6 +251,23 @@ function Visitor({
       document.getElementById(hash.slice(1)) ?? document.getElementById(MESSAGES.at(-1)?.id ?? '');
     to?.scrollIntoView({ block: 'start' });
   }, [state, hash]);
+
+  useEffect(() => {
+    if (state !== 'cardRefreshed') return;
+    const timer = setTimeout(
+      () => go(() => ({ phase: 'calledOff', view: { kind: 'closed' }, viewer: 'closed' }), 'h1'),
+      CARD_REFRESH_MS,
+    );
+
+    return () => clearTimeout(timer);
+  }, [state, go]);
+
+  function openCard(): void {
+    go(() => ({ viewer: 'loading' }));
+    laterCard(CARD_LOAD_MS, () =>
+      go((was) => (was.viewer === 'loading' ? { viewer: 'ready' } : {})),
+    );
+  }
 
   function answer(chosen: Answer): void {
     const { view } = visit;
@@ -422,9 +443,13 @@ function Visitor({
   const two = twoColumns(layout);
   const band = visit.dayOrder && (layout === 'phone' || layout === 'small');
 
+  const see = opensCard(visit) ? <SeeCard visit={visit} onOpen={openCard} /> : null;
+  const viewing = see != null && visit.viewer !== 'closed';
+
   const under = (
     <Under
       visit={visit}
+      see={see}
       words={words}
       kitchen={kitchen}
       party={party}
@@ -458,7 +483,7 @@ function Visitor({
 
   return (
     <>
-      <div className={`gp desk is-${layout}`} lang={visit.lang}>
+      <div className={`gp desk is-${layout}`} lang={visit.lang} inert={viewing}>
         <header className="gp-header">
           <img className="gp-lockup" src={lockupUrl} alt="Soirely" />
           <LanguageMenu
@@ -483,6 +508,7 @@ function Visitor({
               two={two}
               band={band}
               under={under}
+              see={see}
               retrying={retrying}
               onRetry={retry}
               saving={saving}
@@ -507,7 +533,15 @@ function Visitor({
           </span>
         </footer>
       </div>
-      <div className="demo-way-in gp-way-in">
+      {viewing && (
+        <CardViewer
+          visit={visit}
+          zoomAt={firstZoom(state)}
+          onClose={() => go(() => ({ viewer: 'closed' }), 'card')}
+          onRetry={openCard}
+        />
+      )}
+      <div className="demo-way-in gp-way-in" inert={viewing}>
         <Link className="link-button" to="/demo">
           All states in the demo
         </Link>
@@ -523,6 +557,7 @@ function Body({
   two,
   band,
   under,
+  see,
   retrying,
   onRetry,
   saving,
@@ -535,6 +570,7 @@ function Body({
   two: boolean;
   band: boolean;
   under: ReactNode;
+  see: ReactNode;
   retrying: boolean;
   onRetry: () => void;
   saving: boolean;
@@ -633,7 +669,14 @@ function Body({
     <div ref={setBox} className="gp-columns">
       <PhaseNotice phase={visit.phase} words={words} />
       {visit.unsaved && <LanguageUnsaved words={words} busy={saving} onRetry={onSaveAgain} />}
-      <Cover visit={visit} words={words} ended={ended} band={band && inDayOrder(visit)} />
+      {see == null || inDayOrder(visit) ? (
+        <Cover visit={visit} words={words} ended={ended} band={band && inDayOrder(visit)} />
+      ) : (
+        <div className="ic-under-cover gp-left">
+          <Cover visit={visit} words={words} ended={ended} />
+          {see}
+        </div>
+      )}
       {under}
       {details && <Details visit={visit} words={words} hosts={hosts} />}
       {foot && (
@@ -651,6 +694,7 @@ function Body({
 
 function Under({
   visit,
+  see,
   words,
   kitchen,
   party,
@@ -669,6 +713,7 @@ function Under({
   onAskSave,
 }: {
   visit: Visit;
+  see: ReactNode;
   words: Words;
   kitchen: GuestKitchenActions;
   party: PartyActions;
@@ -694,6 +739,7 @@ function Under({
       <div className="gp-under is-day">
         <YourCode visit={visit} words={words} />
         <WhereBlock visit={visit} words={words} />
+        {see}
         <YourTable visit={visit} onTheDay />
         <Programme visit={visit} />
         <DayAnswer

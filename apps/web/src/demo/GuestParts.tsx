@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
+import { CardArt } from './CardArt.tsx';
 import {
   ANSWERS,
   type Answer,
@@ -131,7 +132,10 @@ export function Cover({
   const time = eventTime(visit.lang);
   const day = shortDay(EVENT.startsAt, visit.lang, EVENT.timeZone);
   const when = zoned ? words.timeInZone(time, EVENT.timeZone) : time;
-  const look = visit.photo ? 'is-photo' : `today-cover is-${EVENT.mesh}`;
+  const look = visit.photo
+    ? `is-photo${visit.card == null ? '' : ' is-card'}`
+    : `today-cover is-${EVENT.mesh}`;
+  const art = visit.card != null && <CardArt crop={50} earlier={visit.card.stale} />;
   const place = placeOf(visit);
   const dayOrder = inDayOrder(visit);
   const line = [day, dayOrder && hasWhere(place) ? null : when, dayOrder ? null : place.name]
@@ -155,6 +159,7 @@ export function Cover({
     return (
       <>
         <span className={`gp-band gp-left ev-card ${look}`} aria-hidden="true">
+          {art}
           <span className="ev-scrim" />
         </span>
         <section className="gp-head" aria-labelledby="gp-h1">
@@ -170,16 +175,17 @@ export function Cover({
       className={`gp-cover gp-left ev-card ${look}${visit.phase === 'calledOff' ? ' is-grey' : ''}`}
       aria-labelledby="gp-h1"
     >
+      {art}
       <span className="ev-scrim" aria-hidden="true" />
-      {visit.photo ? (
-        <span className="ev-card-photo" aria-hidden="true">
-          <Glyph name="photo" size={64} weight={1.6} />
-        </span>
-      ) : (
-        PIECES.map((piece) => (
-          <span key={piece} className={`gp-piece p${piece}`} aria-hidden="true" />
-        ))
-      )}
+      {visit.photo
+        ? visit.card == null && (
+            <span className="ev-card-photo" aria-hidden="true">
+              <Glyph name="photo" size={64} weight={1.6} />
+            </span>
+          )
+        : PIECES.map((piece) => (
+            <span key={piece} className={`gp-piece p${piece}`} aria-hidden="true" />
+          ))}
       <div className={tagged ? 'gp-cover-inner has-tag' : 'gp-cover-inner'}>
         {tagged && shown != null && (
           <p className="gp-tag">
