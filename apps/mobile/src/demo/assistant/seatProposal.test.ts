@@ -478,7 +478,7 @@ describe('the closed bar and the Why line at the largest text (sc-147449, QA #17
     const phone = readFileSync(join('src', 'demo', 'seating', 'SeatingPhone.tsx'), 'utf8');
     expect(phone).toContain('onLayout={undoMeasured}');
     expect(phone).toContain('bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}');
-    expect(phone).toContain('barFoot + (barFoot > 0 ? undoRoom : 0)');
+    expect(phone).toMatch(/barFoot \+\s+\(barFoot > 0 \|\| asks \? undoRoom : 0\)/u);
   });
 
   it('draws the bar in a phone’s page under the heading and Refreshing… from the accessibility sizes (qa #195275)', () => {

@@ -316,6 +316,7 @@ export function MessageBar({
   onCancel,
   onCentre,
   onStop,
+  under,
   testID,
 }: {
   bar: Bar;
@@ -323,12 +324,19 @@ export function MessageBar({
   onCancel: () => void;
   onCentre: () => void;
   onStop: () => void;
+  /** Under the words and across the bar: on the phone, what the picked people wrote in Access, Other (sc-202198). */
+  under?: ReactNode;
   testID: string;
 }) {
   const look = BAR_LOOK[bar.kind];
   return (
     <View
-      style={[styles.bar, { backgroundColor: look.fill }, bar.kind === 'white' && styles.raised]}
+      style={[
+        styles.bar,
+        { backgroundColor: look.fill },
+        bar.kind === 'white' && styles.raised,
+        under != null && under !== false && styles.barOver,
+      ]}
       testID={testID}
     >
       <View style={styles.barMark}>
@@ -364,6 +372,7 @@ export function MessageBar({
           <TextAction label={W.cancel} onPress={onCancel} testID={`${testID}.cancel`} />
         )}
       </View>
+      {under}
     </View>
   );
 }
@@ -763,6 +772,7 @@ const styles = StyleSheet.create({
     paddingRight: tokens.spaceXl,
     borderRadius: tokens.spaceXl,
   },
+  barOver: { rowGap: 0 },
   raised: {
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
