@@ -12,6 +12,7 @@ const DOOR_RETRY_MS = 3_000;
 const SCAN_WAIT_MS = 2_000;
 
 type DoorRead = CheckIn | null | undefined;
+type DoorAfterWrite = 'open' | 'closed' | 'unchecked';
 const openDoors = new Map<string, Set<(error: ApiError) => void>>();
 
 export function doorAccessRefused(error: unknown): boolean {
@@ -119,14 +120,14 @@ export function followDoor(
     }
   };
   const read = () => queue(refresh);
-  const acceptsAfterWrite = async (error: unknown): Promise<boolean> => {
-    if (stopped || doorSignInRequired(error)) return false;
-    if (doorAccessRefused(error)) {
-      verifyNextRead = true;
-      await read();
-      while (retry?.rateLimited) await retry.finished;
-    }
-    return !stopped;
+  const afterFailedWrite = async (error: unknown): Promise<DoorAfterWrite> => {
+    if (stopped || doorSignInRequired(error)) return 'closed';
+    if (!doorAccessRefused(error)) return 'open';
+    verifyNextRead = true;
+    let list = await read();
+    while (retry?.rateLimited) list = await retry.finished;
+    if (stopped) return 'closed';
+    return list == null ? 'unchecked' : 'open';
   };
   const stopFollowing = followReadingAgain(
     realtimeTopic('EventCheckIn', eventId),
@@ -160,7 +161,7 @@ export function followDoor(
     stopFollowing();
   }
 
-  return { acceptsAfterWrite, read, stop };
+  return { afterFailedWrite, read, stop };
 }
 
 export async function listForScan(

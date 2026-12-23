@@ -104,7 +104,7 @@ function useDoorList(eventId: string, by: string | null) {
 
   const read = useCallback(async () => following.current?.read(), []);
   const verifyWrite = useCallback(
-    (error: unknown) => following.current?.acceptsAfterWrite(error) ?? false,
+    (error: unknown) => following.current?.afterFailedWrite(error) ?? 'closed',
     [],
   );
 
@@ -172,7 +172,8 @@ function useDoorList(eventId: string, by: string | null) {
           api.arrive(eventId, one.guestId, one.at, signal),
         );
       } catch (error) {
-        if (!(await verifyWrite(error))) throw new Error('The door list is no longer open.');
+        if ((await verifyWrite(error)) !== 'open')
+          throw new Error('The door list could not be confirmed open.');
         throw error;
       }
     }).then(async ({ left, checkIn }) => {
@@ -205,7 +206,7 @@ function useDoorList(eventId: string, by: string | null) {
       shown(await api.arrive(eventId, personId));
       return 'recorded';
     } catch (error) {
-      if (!(await verifyWrite(error)) || !passesLater(error)) return 'refused';
+      if ((await verifyWrite(error)) === 'closed' || !passesLater(error)) return 'refused';
       lost(error);
       keep();
       return 'recorded';
@@ -222,7 +223,7 @@ function useDoorList(eventId: string, by: string | null) {
       shown(await api.undoArrival(eventId, personId));
       return 'undone';
     } catch (error) {
-      if (await verifyWrite(error)) lost(error);
+      if ((await verifyWrite(error)) !== 'closed') lost(error);
       return 'refused';
     }
   };

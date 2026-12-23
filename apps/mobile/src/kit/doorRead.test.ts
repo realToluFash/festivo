@@ -135,7 +135,7 @@ it('keeps the door open after a missing guest when the list still reads', async 
   request.mockResolvedValueOnce(list);
   const door = watch();
 
-  await expect(door.acceptsAfterWrite(missing)).resolves.toBe(true);
+  await expect(door.afterFailedWrite(missing)).resolves.toBe('open');
   expect(door.shown).toHaveBeenCalledExactlyOnceWith(list);
   expect(door.failed).not.toHaveBeenCalled();
 });
@@ -146,7 +146,7 @@ it('closes both door screens when a missing guest is followed by a missing list'
   const checkIn = watch();
   const scanner = watch();
 
-  await expect(scanner.acceptsAfterWrite(missing)).resolves.toBe(false);
+  await expect(scanner.afterFailedWrite(missing)).resolves.toBe('closed');
   expect(scanner.failed).toHaveBeenCalledExactlyOnceWith(missing);
   expect(checkIn.failed).toHaveBeenCalledExactlyOnceWith(missing);
   await expect(checkIn.read()).resolves.toBeNull();
@@ -157,7 +157,7 @@ it('leaves sign-in failures to the sign-in flow without trying the list', async 
   const missing = new ApiError({ type: 'about:blank', title: 'Sign in', status: 401 });
   const door = watch();
 
-  await expect(door.acceptsAfterWrite(missing)).resolves.toBe(false);
+  await expect(door.afterFailedWrite(missing)).resolves.toBe('closed');
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -264,13 +264,42 @@ it.each([403, 404])(
     const writer = status === 403 ? checkIn : scanner;
 
     await writer.read();
-    await expect(writer.acceptsAfterWrite(refused)).resolves.toBe(false);
+    await expect(writer.afterFailedWrite(refused)).resolves.toBe('closed');
     expect(checkIn.failed).toHaveBeenLastCalledWith(refused);
     expect(scanner.failed).toHaveBeenLastCalledWith(refused);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(request).toHaveBeenCalledTimes(2);
   },
 );
+
+it('cannot confirm the door after a refused write when the verifying read gets a 503', async () => {
+  const unavailable = new ApiError({ type: 'about:blank', title: 'Unavailable', status: 503 });
+  const refused = new ApiError({ type: 'about:blank', title: 'Not found', status: 404 });
+  request.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(refused);
+  const door = watch();
+
+  await expect(door.afterFailedWrite(refused)).resolves.toBe('unchecked');
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(door.failed.mock.calls).toEqual([[unavailable], [refused]]);
+  await expect(door.afterFailedWrite(refused)).resolves.toBe('closed');
+});
+
+it('cannot confirm the door after a refused write when the device drops during the verifying read', async () => {
+  const hanging = Promise.withResolvers<CheckIn>();
+  const next = Promise.withResolvers<CheckIn>();
+  const refused = new ApiError({ type: 'about:blank', title: 'Not found', status: 404 });
+  request.mockReturnValueOnce(hanging.promise).mockReturnValueOnce(next.promise);
+  const door = watch();
+
+  const verification = door.afterFailedWrite(refused);
+  connection.deviceOffline();
+  connection.deviceOnline();
+  await expect(verification).resolves.toBe('unchecked');
+  expect(door.failed).not.toHaveBeenCalled();
+  next.reject(refused);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(door.failed).toHaveBeenCalledExactlyOnceWith(refused);
+});
 
 it('uses an already queued read to verify a refused write after a refresh times out', async () => {
   const hanging = Promise.withResolvers<CheckIn>();
@@ -280,12 +309,12 @@ it('uses an already queued read to verify a refused write after a refresh times 
 
   const active = door.read();
   const queued = door.read();
-  const verification = door.acceptsAfterWrite(refused);
+  const verification = door.afterFailedWrite(refused);
   await vi.advanceTimersByTimeAsync(4_500);
 
   await expect(active).resolves.toBeUndefined();
   await expect(queued).resolves.toBeNull();
-  await expect(verification).resolves.toBe(false);
+  await expect(verification).resolves.toBe('closed');
   expect(door.failed).toHaveBeenLastCalledWith(refused);
   expect(request).toHaveBeenCalledTimes(2);
 });
@@ -324,7 +353,7 @@ it('waits for the rate-limited read before answering a refused write and closing
   await vi.advanceTimersByTimeAsync(0);
   request.mockReset().mockRejectedValueOnce(limited).mockReturnValueOnce(retry.promise);
   await scanner.read();
-  const verification = scanner.acceptsAfterWrite(refused).then(answered);
+  const verification = scanner.afterFailedWrite(refused).then(answered);
   await vi.advanceTimersByTimeAsync(4_999);
   expect(request).toHaveBeenCalledTimes(1);
   expect(answered).not.toHaveBeenCalled();
@@ -334,7 +363,7 @@ it('waits for the rate-limited read before answering a refused write and closing
   expect(answered).not.toHaveBeenCalled();
   retry.reject(refused);
   await verification;
-  expect(answered).toHaveBeenCalledExactlyOnceWith(false);
+  expect(answered).toHaveBeenCalledExactlyOnceWith('closed');
   expect(checkIn.failed).toHaveBeenCalledExactlyOnceWith(refused);
   expect(scanner.failed).toHaveBeenLastCalledWith(refused);
 });
@@ -346,10 +375,10 @@ it('finishes write verification when the door closes during the rate-limit wait'
   const door = watch();
 
   await door.read();
-  const verification = door.acceptsAfterWrite(refused);
+  const verification = door.afterFailedWrite(refused);
   await vi.advanceTimersByTimeAsync(0);
   door.stop();
-  await expect(verification).resolves.toBe(false);
+  await expect(verification).resolves.toBe('closed');
   await vi.advanceTimersByTimeAsync(5_000);
   expect(request).toHaveBeenCalledTimes(1);
 });

@@ -104,7 +104,8 @@ function useDoor(eventId: string, onUnavailable: () => void) {
     load,
     read: () => void following.current?.read(),
     accepts,
-    writeFailed: (error: unknown) => following.current?.acceptsAfterWrite(error) ?? false,
+    closedAfter: async (error: unknown) =>
+      ((await following.current?.afterFailedWrite(error)) ?? 'closed') === 'closed',
     shown,
   };
 }
@@ -192,7 +193,7 @@ export function CheckInView({
         setSaid(t('checkIn.arrivedName', { name: row.name }));
       },
       async (error: unknown) => {
-        if (!(await door.writeFailed(error))) return;
+        if (await door.closedAfter(error)) return;
         failedOn(row.id, true);
         setSaid(t('checkIn.notRecorded'));
       },
@@ -207,7 +208,7 @@ export function CheckInView({
         setSaid(t('checkIn.undone'));
       },
       async (error: unknown) => {
-        if (await door.writeFailed(error)) setSaid(t('checkIn.notRecorded'));
+        if (!(await door.closedAfter(error))) setSaid(t('checkIn.notRecorded'));
       },
     );
   };
@@ -224,7 +225,7 @@ export function CheckInView({
         setSaid(t('checkIn.arrivedName', { name }));
       },
       async (error: unknown) => {
-        if (!(await door.writeFailed(error))) return;
+        if (await door.closedAfter(error)) return;
         if (error instanceof ApiError && error.is('guest_already_listed')) {
           const listed = (error.problem as { guest?: { id?: unknown; fullName?: unknown } }).guest;
           if (typeof listed?.id === 'string') {
