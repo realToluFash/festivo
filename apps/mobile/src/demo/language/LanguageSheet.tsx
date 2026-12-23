@@ -36,6 +36,7 @@ export function DemoLanguageChoice({
       forceUnder={start.doneUnder}
       onChoose={setLocale}
       renderWithTrigger={renderWithTrigger}
+      keepFocusOnTurn
     />
   );
 }

@@ -4,6 +4,7 @@ import { Platform, type ViewProps } from 'react-native';
 
 interface ScreenReaderFocus {
   hasTabCycleView?: boolean;
+  hasSheetTurnFocusView?: boolean;
   /** Whether VoiceOver's or TalkBack's focus is on the view with this tag, or inside it. */
   holds(viewTag: number): Promise<boolean>;
   /** Android only, absent on older builds. Resolves true if TalkBack takes focus or already has focus on or inside the view, and false if the view is hidden or focus fails. */
@@ -36,4 +37,11 @@ export const TabCycleView: ComponentType<
 > | null =
   Platform.OS === 'android' && screenReaderFocusModule?.hasTabCycleView === true
     ? requireNativeView('ScreenReaderFocus', 'TabCycleView')
+    : null;
+
+export const SheetTurnFocusView: ComponentType<
+  ViewProps & { headingId: string; landscape: boolean; watching: boolean }
+> | null =
+  Platform.OS === 'android' && screenReaderFocusModule?.hasSheetTurnFocusView === true
+    ? requireNativeView('ScreenReaderFocus', 'SheetTurnFocusView')
     : null;

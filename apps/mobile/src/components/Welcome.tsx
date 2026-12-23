@@ -92,7 +92,7 @@ export function Welcome({ devTools }: { devTools?: ReactNode }) {
     />
   );
 
-  return <LanguageChoice renderWithTrigger={renderWithTrigger} />;
+  return <LanguageChoice renderWithTrigger={renderWithTrigger} keepFocusOnTurn />;
 }
 
 /** The welcome's line, smaller under 380 wide and larger on a tablet. */
