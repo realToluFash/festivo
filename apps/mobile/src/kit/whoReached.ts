@@ -18,7 +18,7 @@ import {
   beforeAddressFixesAllowed,
   beforeLineOf,
   beforeLines,
-  notSentOnKey,
+  deliveryNotSentWords,
   numberFormat,
   showAfter,
   showItems,
@@ -231,7 +231,7 @@ export function whoView(
                   return {
                     ...line,
                     mark: 'none',
-                    word: t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
+                    word: deliveryNotSentWords(delivery, locale, t),
                     details: [],
                   };
                 const channel = t(
@@ -250,9 +250,7 @@ export function whoView(
                   mark: own.kind === 'held' ? line.mark : 'none',
                   word,
                   details:
-                    own.kind === 'notReached'
-                      ? [t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)]
-                      : [],
+                    own.kind === 'notReached' ? [deliveryNotSentWords(delivery, locale, t)] : [],
                   ...(own.under == null
                     ? {}
                     : { under: t(`eventMessages.automatic.${own.under}`) }),

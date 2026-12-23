@@ -435,7 +435,6 @@ export function DraftRow({
   );
 }
 
-/** The offer in Make live's own dialog, turned (sc-3971): its title takes focus; under it the event is live, then what the texts cost, then a send that did not arrive. Its refusal is a dialog of its own, keyed apart, so its title takes the focus from the pressed Send them (sc-131411). */
 export function MakeLiveReachLines({
   line,
   names,
@@ -491,6 +490,7 @@ function MakeLiveSmsReach({ check }: { check: GuestMessageCheck }) {
   );
 }
 
+/** The offer in Make live's own dialog, turned (sc-3971): its title takes focus; under it the event is live, then what the texts cost, then a send that did not arrive. Its refusal is a dialog of its own, keyed apart, so its title takes the focus from the pressed Send them (sc-131411). */
 function InvitationOffer({
   asking,
   name,

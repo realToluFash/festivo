@@ -10410,6 +10410,37 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
+  it('closes a stale SMS preview and announces the country on the guest’s row', async () => {
+    let closed = false;
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), textable: closed ? [] : ['g_olu'] } }),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu/check': () => json(trySmsCheck()),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu': () => {
+        closed = true;
+        return json(
+          {
+            type: 'https://soirely.com/errors/conflict',
+            title: 'Conflict',
+            status: 409,
+            reason: 'sms_destination_unavailable',
+            country: 'NG',
+          },
+          409,
+        );
+      },
+    });
+    const row = within(screen.getByText('Olu Bello').closest('li') as HTMLElement);
+    fireEvent.click(row.getByRole('button', { name: 'Try SMS instead' }));
+    fireEvent.click(await row.findByRole('button', { name: 'Send by SMS' }));
+
+    expect(
+      (await row.findByText('SMS unavailable (Nigeria)')).closest('[role="alert"]'),
+    ).not.toBeNull();
+    expect(row.queryByRole('button', { name: 'Send by SMS' })).toBeNull();
+    await waitFor(() => expect(row.queryByRole('button', { name: 'Try SMS instead' })).toBeNull());
+  });
+
   it('reads a message sent with no channel ticked as Reached 0 of {m}, each guest On their page only (Decided, 14 Dec)', async () => {
     const pageOnly = (deliveries: unknown[]) => ({
       ...SENT,

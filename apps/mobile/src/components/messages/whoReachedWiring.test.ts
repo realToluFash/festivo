@@ -87,6 +87,14 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(pane).toContain("t('eventMessages.who.textNotSent', { name: person.name })");
   });
 
+  it('closes a refused SMS preview, rereads reach and focuses the guest’s country alert', () => {
+    expect(pane).toMatch(
+      /const destination = smsDestinationRefusal\(error, currentLocale\(\)\);\s+if \(destination != null\) \{\s+const \{ key, \.\.\.values \} = destination;\s+setTrying\(null\);\s+alert\(guestId, t\(`eventMessages\.\$\{key\}`, values\)\);\s+onChanged\(\);\s+focus\(`sms-destination\.\$\{guestId\}`\);/,
+    );
+    expect(screen).toContain('ref={refFor(`sms-destination.${person.guestId}`)}');
+    expect(screen).toMatch(/<ReadOutAlertLine\s+key=\{state\.alert\}\s+text=\{state\.alert\}/u);
+  });
+
   it('closes stale Before you come recovery checks and refreshes the receipt', () => {
     expect(page).toMatch(/onConflict=\{\(\) => \{\s+closeResend\(\);\s+again\(\);/);
     expect(resend).toContain('!checkConflict(error)');

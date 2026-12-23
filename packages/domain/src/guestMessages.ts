@@ -10,6 +10,7 @@ import type {
 import { wallDay } from './calendar.ts';
 import { clockText, eventFormat, formatWallDay } from './datetime.ts';
 import { wallDayNumber } from './dayTiles.ts';
+import type { Translate } from './eventWords.ts';
 import { countryName } from './regions.ts';
 import { visibleLength } from './visibleText.ts';
 
@@ -128,6 +129,8 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'hasUsNumber';
     case 'no_country_price':
       return 'smsNoCountryPrice';
+    case 'sms_destination_unavailable':
+      return 'smsDestinationUnavailable';
     case 'no_reason_given':
       return 'smsNoReasonGiven';
     default:
@@ -142,6 +145,29 @@ export function notSentOnKey(channel: GuestMessageChannel, reason: NotSentReason
   if (channel === 'whatsapp' && reason === 'opted_out') return 'stoppedWhatsApp';
 
   return notSentKey(reason);
+}
+
+type DeliveryReason = {
+  channel: GuestMessageChannel;
+  reason: NotSentReason | null;
+  country?: string | null;
+  code?: string | null;
+};
+
+export function deliveryNotSentWords(delivery: DeliveryReason, locale: string, t: Translate) {
+  if (delivery.reason === 'sms_destination_unavailable') {
+    const { key, country, code } = smsDestinationLine(
+      delivery.country,
+      delivery.code ?? null,
+      locale,
+    );
+    return t(`eventMessages.${key}`, {
+      ...(country == null ? {} : { country }),
+      ...(code == null ? {} : { code }),
+    });
+  }
+
+  return t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`);
 }
 
 export function smsDestinationGuests(
@@ -313,15 +339,9 @@ export function smsDestinationLine(
     } as const;
   }
 
-  const name = countryName(country, locale);
-  const namedCountry =
-    locale.startsWith('en') && ['GB', 'US', 'NL', 'PH', 'AE'].includes(country)
-      ? `the ${name}`
-      : name;
-
   return {
     key: code == null ? 'smsCountryUnavailable' : 'smsCountryUnavailableCode',
-    country: namedCountry,
+    country: countryName(country, locale),
     code,
   } as const;
 }
