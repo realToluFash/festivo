@@ -1607,8 +1607,9 @@ function paymentAt(state: SupportCancellationState, payment: Payment): Payment {
     case 'cancelPaddleSettled':
     case 'cancelSettled':
     case 'cancelLater':
-    case 'cancelReopenedRefunded':
       return without(0);
+    case 'cancelReopenedRefunded':
+      return without(1900);
     case 'cancelKept':
     case 'cancelCoveredNoProof':
       return without(1430);
@@ -1826,7 +1827,7 @@ const NAMES: Record<SupportCancellationState, string> = {
   cancelReopenedInTime: 'Opened again by itself: a later last day shows the request was in time',
   cancelReopenedEnded: 'Closed as a mistake, opened again by itself: Paddle ended the plan',
   cancelReopenedDeclined: 'Closed as a mistake, opened again by itself: Paddle declined a refund',
-  cancelReopenedRefunded: 'Closed as a mistake, opened again by itself: Paddle made a refund',
+  cancelReopenedRefunded: 'Closed as a mistake, opened again by itself: Paddle refunded part of it',
   cancelNew: 'Record a cancellation, blank',
   cancelNewPaddle: 'Record one sent to Paddle, with the sending date not known yet',
   cancelInvalid: 'Record refused before sending: three answers missing',

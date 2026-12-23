@@ -34,7 +34,7 @@ import {
   withMessage,
   withReopenings,
 } from './supportCancellation.ts';
-import { NOW } from './supportCredits.ts';
+import { AGENT, NOW } from './supportCredits.ts';
 import { type Payment, answered } from './supportRefund.ts';
 
 function caseIn(state: Parameters<typeof cancellationSampleFor>[0]) {
@@ -326,6 +326,8 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(after(earlier, late.entries)?.closures[0]?.reopened).toMatchObject({
       why: 'The buyer sent it on 25 Nov 2026, and the last day was 25 Nov 2026',
       keptAt: 'Paddle email, ticket 4330',
+      at: NOW,
+      by: AGENT,
     });
   });
 
