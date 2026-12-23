@@ -113,6 +113,7 @@ final readonly class GuestMessageSender
         private MessagesStop $messagesStop,
         private ReminderTextsInterface $reminderTexts,
         private ReminderWhatsAppInterface $reminderWhatsApp,
+        private GuestMessageAttempts $guestMessageAttempts,
     ) {
     }
 
@@ -456,6 +457,10 @@ final readonly class GuestMessageSender
     private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, GuestMessageKind $kind, bool $again, array $rates, ?array $approvals, ?array $changeDetails, bool $remindersBySms, bool $remindersByWhatsApp): GuestMessageSent
     {
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails, $remindersBySms, $remindersByWhatsApp): GuestMessageSent {
+            if (null !== $idempotencyKey) {
+                $this->guestMessageAttempts->requireOpen($event, $by, $idempotencyKey);
+            }
+
             $changeLines = self::changeLines($changeDetails);
             $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: GuestMessageKind::Change === $kind ? ChangeLine::atOnce($changeLines, $event, $this->clock->now()) : [], changeLines: $changeLines, followUp: null !== $conversation);
             $this->assertReachable($plan, $kind);
@@ -524,6 +529,10 @@ final readonly class GuestMessageSender
     private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again, ?DateTimeImmutable $pressedAt, array $rates, ?array $approvals, bool $remindersBySms, bool $remindersByWhatsApp): GuestMessageSent
     {
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals, $remindersBySms, $remindersByWhatsApp): GuestMessageSent {
+            if (null !== $idempotencyKey) {
+                $this->guestMessageAttempts->requireOpen($event, $by, $idempotencyKey);
+            }
+
             $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, followUp: null !== $conversation), $kind);
             $now = $this->clock->now();
             $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : self::unshownUntil($now, $pressedAt);

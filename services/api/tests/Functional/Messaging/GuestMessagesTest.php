@@ -82,6 +82,8 @@ final class GuestMessagesTest extends ApiTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
+    private const array COUNTDOWN_BODY = ['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['email'], 'goes' => 'countdown'];
+
     private User $owner;
 
     private Organisation $organisation;
@@ -126,6 +128,88 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertStringContainsString('“telegram” is not a way to tell guests. Use email, sms or whatsapp.', Json\encode($sent));
         self::assertStringContainsString('"code":"channel_unknown"', Json\encode($sent));
         self::assertSame(0, $this->messageCount());
+    }
+
+    #[Test]
+    public function aLostAnswerIsRecoveredFromItsKeyWithNothingSentAgain(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->as($this->owner, 'POST', $this->messages(), self::COUNTDOWN_BODY, 'key-lost');
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+
+        $counting = $this->attempt($this->owner, 'key-lost');
+        self::assertSame(200, $this->statusCode(), Json\encode($counting));
+        self::assertSame('accepted', $counting['state']);
+        self::assertSame($sent['message'], $counting['message']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:00+00:00'));
+        $this->work();
+        $gone = $this->attempt($this->owner, 'key-lost');
+        self::assertSame('accepted', $gone['state']);
+        self::assertSame([$sent['id'], 'sent'], [Type\dict(Type\string(), Type\mixed())->coerce($gone['message'])['id'], Type\dict(Type\string(), Type\mixed())->coerce($gone['message'])['state']]);
+        self::assertSame(1, $this->messageCount());
+        self::assertCount(1, $this->toGuests());
+    }
+
+    #[Test]
+    public function aSendNotFoundYetStaysUnknownAndIsStillAcceptedLater(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:59+00:00'));
+
+        self::assertSame(['state' => 'unknown'], $this->attempt($this->owner, 'key-late'));
+
+        $sent = $this->as($this->owner, 'POST', $this->messages(), self::COUNTDOWN_BODY, 'key-late');
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::mockTime(new DateTimeImmutable('2026-11-21T14:00:00+00:00'));
+        self::assertSame('accepted', $this->attempt($this->owner, 'key-late')['state']);
+    }
+
+    #[Test]
+    public function aSendSaidNeverAcceptedIsRefusedWhenItArrivesAfterAll(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:22:00+00:00'));
+
+        self::assertSame(['state' => 'refused'], $this->attempt($this->owner, 'key-never'));
+        self::assertSame(['state' => 'refused'], $this->attempt($this->owner, 'key-never'));
+
+        foreach ([self::COUNTDOWN_BODY, ['goes' => 'now'] + self::COUNTDOWN_BODY] as $body) {
+            $late = $this->as($this->owner, 'POST', $this->messages(), $body, 'key-never');
+            self::assertSame(409, $this->statusCode(), Json\encode($late));
+        }
+        self::assertSame(0, $this->messageCount());
+
+        $this->as($this->owner, 'POST', $this->messages(), self::COUNTDOWN_BODY, 'key-again');
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(1, $this->messageCount());
+    }
+
+    #[Test]
+    public function anAttemptIsKnownOnlyToWhoeverSentItAndOnlyWhileTheyMayWrite(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $host = $this->member('host@ire.events', EventRole::CanEdit);
+        $sent = $this->as($this->owner, 'POST', $this->messages(), self::COUNTDOWN_BODY, 'key-mine');
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+
+        self::assertSame(['state' => 'unknown'], $this->attempt($host, 'key-mine'));
+        self::assertSame(['key-mine'], $this->attemptsListed($this->owner));
+        self::assertSame([null], $this->attemptsListed($host));
+
+        $stranger = $this->account('stranger@example.test');
+        $refused = $this->attempt($stranger, 'key-mine');
+        self::assertContains($this->statusCode(), [403, 404]);
+        self::assertArrayNotHasKey('message', $refused);
+    }
+
+    #[Test]
+    public function anAttemptNeedsAKeyAndTheTimeItWasPressed(): void
+    {
+        $this->attempt($this->owner, ' ');
+        self::assertSame(400, $this->statusCode());
+        $this->as($this->owner, 'POST', $this->messages() . '/attempts', ['key' => 'key-mine', 'pressedAt' => 'yesterday']);
+        self::assertSame(400, $this->statusCode());
     }
 
     #[Test]
@@ -2530,6 +2614,20 @@ final class GuestMessagesTest extends ApiTestCase
     private function send(array $body): array
     {
         return $this->as($this->owner, 'POST', $this->messages(), $body);
+    }
+
+    /** @return array<string, mixed> */
+    private function attempt(User $by, string $key): array
+    {
+        return $this->as($by, 'POST', $this->messages() . '/attempts', ['key' => $key, 'pressedAt' => '2026-11-21T13:20:00.000+00:00']);
+    }
+
+    /** @return list<mixed> */
+    private function attemptsListed(User $by): array
+    {
+        $rows = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($by, 'GET', $this->messages())['messages']);
+
+        return Vec\map($rows, static fn (array $row): mixed => $row['attempt'] ?? null);
     }
 
     /** @return list<array{delivery: string, recipient: Recipient, notification: RenderedNotification}> */
