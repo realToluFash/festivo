@@ -101,7 +101,7 @@ describe('Guests we can’t text, the rules (sc-201616)', () => {
     expect(namedOf([mobile('Grace Mensah', 'GB', true), RYAN], [])).toEqual([]);
     expect(lines(namedOf([mobile('Grace Mensah', 'GB', true), RYAN, NOBODY], CLOSED))).toEqual([
       'Grace Mensah · Stopped texts',
-      'Ryan Cole · Texts to the United States are unavailable',
+      'Ryan Cole · SMS unavailable (United States)',
     ]);
   });
 
@@ -122,8 +122,8 @@ describe('Guests we can’t text, the check (sc-201616)', () => {
     ]);
     expect(check.sms).toBe('SMS reaches 1 of 3 · 2 in countries we can’t text');
     expect(lines(check.smsNames)).toEqual([
-      'Ryan Cole · Texts to the United States are unavailable',
-      'Tola Bakare · Texts to Nigeria are unavailable',
+      'Ryan Cole · SMS unavailable (United States)',
+      'Tola Bakare · SMS unavailable (Nigeria)',
     ]);
     expect(check.credits).toBe('Texts use 9 credits. Credits after sending: 1,491.');
     expect(check.wait).toBe('The text to 1 person waits until 09:00, their time.');
@@ -138,9 +138,7 @@ describe('Guests we can’t text, the check (sc-201616)', () => {
     expect(check.wait).toBeNull();
     expect(check.cantTell).toBe(3);
     expect(check.smsNames).toEqual([]);
-    expect(lines(check.untold)).toContain(
-      'Grace Mensah · Texts to the United Kingdom are unavailable',
-    );
+    expect(lines(check.untold)).toContain('Grace Mensah · SMS unavailable (United Kingdom)');
   });
 
   it('keeps a stopped guest out of the countries’ count, and stopped once they reopen', () => {
@@ -223,13 +221,13 @@ describe('Guests we can’t text, Who it reached (sc-201616)', () => {
     expect(whoOf(sent, 'cannotText', 'new', GROUPS).reach).toMatchObject({ reached: 2, of: 4 });
     expect(peopleIn(sent)).toEqual({
       Bounced: [
-        'Tola Bakare · Email · Bounced · This address doesn’t exist (5.1.1) · SMS · Not sent · Texts to Nigeria are unavailable',
+        'Tola Bakare · Email · Bounced · This address doesn’t exist (5.1.1) · SMS · Not sent · SMS unavailable (Nigeria)',
       ],
       'Can’t be told': [
-        'Sade Okafor · Email · No email address · SMS · Not sent · Texts to Nigeria are unavailable',
+        'Sade Okafor · Email · No email address · SMS · Not sent · SMS unavailable (Nigeria)',
       ],
       Reached: [
-        'Ryan Cole · Email · Delivered · 09:41 · SMS · Not sent · Texts to the United States are unavailable',
+        'Ryan Cole · Email · Delivered · 09:41 · SMS · Not sent · SMS unavailable (United States)',
         'Grace Mensah · Email · Delivered · 09:41 · SMS · Delivered · 09:42',
       ],
     });
@@ -239,9 +237,9 @@ describe('Guests we can’t text, Who it reached (sc-201616)', () => {
     const { Failed, Bounced } = peopleIn(seedOf('cannotTextFailed'));
 
     expect(Failed).toEqual([
-      'Sade Okafor · Email · No email address · SMS · Failed · Texts to Nigeria are unavailable (21408)',
+      'Sade Okafor · Email · No email address · SMS · Failed · SMS unavailable (Nigeria, 21408)',
     ]);
-    expect(Bounced?.[0]).toContain('SMS · Failed · Texts to Nigeria are unavailable (21408)');
+    expect(Bounced?.[0]).toContain('SMS · Failed · SMS unavailable (Nigeria, 21408)');
   });
 
   it('never offers Try SMS instead or a phone number to a guest whose country is closed', () => {
@@ -270,7 +268,7 @@ describe('Guests we can’t text, Who it reached (sc-201616)', () => {
 
     expect(sent.balance).toBeLessThan(open.balance);
     expect(peopleIn(sent)['In progress']).toEqual([
-      'Sade Okafor · Email · No email address · SMS · Not sent · Texts to Nigeria are unavailable · SMS · Sent · 09:41',
+      'Sade Okafor · Email · No email address · SMS · Not sent · SMS unavailable (Nigeria) · SMS · Sent · 09:41',
     ]);
   });
 
@@ -293,10 +291,7 @@ describe('Guests we can’t text, Who it reached (sc-201616)', () => {
       count: 0,
       texts: 0,
       credits: 0,
-      cant: [
-        'Tola Bakare · Texts to Nigeria are unavailable',
-        'Sade Okafor · Texts to Nigeria are unavailable',
-      ],
+      cant: ['Tola Bakare · SMS unavailable (Nigeria)', 'Sade Okafor · SMS unavailable (Nigeria)'],
     });
   });
 
@@ -404,7 +399,7 @@ describe('Guests we can’t text, Make live (sc-201616)', () => {
     });
     expect(lines(offerIn('makeLiveCannotTextMixed').routes?.line?.names)?.slice(0, 2)).toEqual([
       'Joaquín Ruiz · No email address · No phone number',
-      'Ryan Cole · No email address · Texts to the United States are unavailable',
+      'Ryan Cole · No email address · SMS unavailable (United States)',
     ]);
     expect(offerIn('makeLiveCannotTextCloses').reached).toBe(1);
     expect(draft == null ? null : closedOfferOf(draft, 'makeLiveCannotTextCloses')).toMatchObject({

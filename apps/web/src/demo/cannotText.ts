@@ -1,6 +1,6 @@
 import { listFormat } from '@soirely/domain';
 
-import { CTW, ctw } from './cannotTextWords.ts';
+import { CTW, ctw, smsDestinationWords } from './cannotTextWords.ts';
 import type { Ticks, Untellable } from './messages.ts';
 import type { Audience, OneGuest } from './messagesTo.ts';
 import {
@@ -72,8 +72,8 @@ export function countryWords(country: string): string {
   return WITH_ARTICLE[country] ?? REGIONS.of(country) ?? country;
 }
 
-export function unavailable(country: string): string {
-  return ctw.filled(CTW.unavailable, { country: countryWords(country) });
+export function unavailable(country: string | undefined): string {
+  return smsDestinationWords(country, null);
 }
 
 export function shutsNote(closed: Closed, closes: Closed): string {
@@ -85,7 +85,7 @@ export function shutsNote(closed: Closed, closes: Closed): string {
 }
 
 export function refusedBy(country: string): string {
-  return ctw.filled(CTW.refused, { country: countryWords(country), code: TWILIO_REFUSED });
+  return smsDestinationWords(country, TWILIO_REFUSED);
 }
 
 export type Mobile = Pick<Pickable, 'mobile' | 'stoppedTexts'> & { country: string | undefined };
@@ -107,7 +107,7 @@ export function smsWhyWords(guest: Mobile, closed: Closed): string | null {
     case 'stopped':
       return MW.stoppedTexts;
     case 'closed':
-      return unavailable(guest.country ?? '');
+      return unavailable(guest.country);
     case null:
       return null;
   }

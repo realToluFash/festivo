@@ -1,4 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { changeLanguage, init, t } from 'i18next';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import pt from '../../i18n/locales/pt.json';
 
 import {
   ALL_CLOSED,
@@ -28,8 +34,21 @@ import {
 import { reachViewOf, resendOf } from './Reach.ts';
 import { matching } from './ToAudience.ts';
 
-const RYAN = 'Ryan Cole · Texts to the United States are unavailable';
-const TOLA = 'Tola Bakare · Texts to Nigeria are unavailable';
+beforeAll(() =>
+  init({
+    lng: 'en',
+    resources: {
+      en: { translation: en },
+      es: { translation: es },
+      fr: { translation: fr },
+      pt: { translation: pt },
+    },
+    interpolation: { escapeValue: false },
+  }),
+);
+
+const RYAN = 'Ryan Cole · SMS unavailable (United States)';
+const TOLA = 'Tola Bakare · SMS unavailable (Nigeria)';
 
 function draftOf(m: Messages): Draft {
   if (m.draft == null) throw new Error('no draft');
@@ -141,7 +160,7 @@ describe('the check', () => {
       smsReach: 'SMS reaches 0 of 3 · 3 in countries we can’t text',
       told: [{ key: 'sms', count: 0 }],
       cantTell: 3,
-      names: ['Grace Mensah · Texts to the United Kingdom are unavailable', RYAN],
+      names: ['Grace Mensah · SMS unavailable (United Kingdom)', RYAN],
       seeAll: true,
       smsNames: [],
       nobody: true,
@@ -214,7 +233,7 @@ describe('who it reached', () => {
             name: 'Tola Bakare',
             lines: [
               'Email · Bounced · This address doesn’t exist (5.1.1)',
-              'SMS · Not sent · Texts to Nigeria are unavailable',
+              'SMS · Not sent · SMS unavailable (Nigeria)',
               'Their page · Not seen yet',
             ],
             fixes: ['Fix email address', 'Mark as told in person'],
@@ -229,7 +248,7 @@ describe('who it reached', () => {
             name: 'Sade Okafor',
             lines: [
               'No email address',
-              'SMS · Not sent · Texts to Nigeria are unavailable',
+              'SMS · Not sent · SMS unavailable (Nigeria)',
               'Their page · Not seen yet',
             ],
             fixes: ['Add an email address', 'Mark as told in person'],
@@ -254,7 +273,7 @@ describe('who it reached', () => {
             name: 'Ryan Cole',
             lines: [
               'Email · Delivered · 09:41',
-              'SMS · Not sent · Texts to the United States are unavailable',
+              'SMS · Not sent · SMS unavailable (United States)',
               'Their page · Seen 09:42',
             ],
             fixes: [],
@@ -274,12 +293,34 @@ describe('who it reached', () => {
       name: 'Sade Okafor',
       lines: [
         'No email address',
-        'SMS · Failed · Texts to Nigeria are unavailable (21408)',
+        'SMS · Failed · SMS unavailable (Nigeria, 21408)',
         'Their page · Not seen yet',
       ],
       trySms: false,
     });
   });
+
+  it.each([
+    ['es', 'Estados Unidos', 'Nigeria'],
+    ['fr', 'États-Unis', 'Nigeria'],
+    ['pt', 'Estados Unidos', 'Nigéria'],
+  ])(
+    'uses the %s catalogue for country and provider-code reasons',
+    async (language, us, nigeria) => {
+      await changeLanguage(language);
+
+      try {
+        expect(smsNamesOf(draftOf(startOf('cannotTextLine', false)))).toContain(
+          `Ryan Cole · ${t('eventMessages.smsCountryUnavailable', { country: us })}`,
+        );
+        expect(rowsOf(startOf('cannotTextFailed', false))[1]?.people[0]?.lines).toContain(
+          `SMS · Failed · ${t('eventMessages.smsCountryUnavailableCode', { country: nigeria, code: '21408' })}`,
+        );
+      } finally {
+        await changeLanguage('en');
+      }
+    },
+  );
 
   it('offers Try SMS instead again once their country is open, each Not sent line kept', () => {
     const [bounced, cant, reached] = rowsOf(startOf('cannotTextNotSentReopened', false));
@@ -289,7 +330,7 @@ describe('who it reached', () => {
         name: 'Tola Bakare',
         lines: [
           'Email · Bounced · This address doesn’t exist (5.1.1)',
-          'SMS · Not sent · Texts to Nigeria are unavailable',
+          'SMS · Not sent · SMS unavailable (Nigeria)',
           'Their page · Not seen yet',
         ],
         fixes: ['Fix email address', 'Mark as told in person'],
@@ -321,7 +362,7 @@ describe('who it reached', () => {
           name: 'Sade Okafor',
           lines: [
             'No email address',
-            'SMS · Not sent · Texts to Nigeria are unavailable',
+            'SMS · Not sent · SMS unavailable (Nigeria)',
             'SMS · Sent · 09:41',
             'Their page · Not seen yet',
           ],
@@ -350,10 +391,7 @@ describe('who it reached', () => {
       count: 0,
       texts: 0,
       credits: 0,
-      names: [
-        'Tola Bakare · Texts to Nigeria are unavailable',
-        'Sade Okafor · Texts to Nigeria are unavailable',
-      ],
+      names: ['Tola Bakare · SMS unavailable (Nigeria)', 'Sade Okafor · SMS unavailable (Nigeria)'],
     });
   });
 
@@ -369,7 +407,7 @@ describe('who it reached', () => {
 
     expect(refused.balance).toBe(m.balance);
     expect(refused.texted ?? {}).toEqual({});
-    expect(sadeIn(refused)).toMatchObject({ textRefused: 'Texts to Nigeria are unavailable' });
+    expect(sadeIn(refused)).toMatchObject({ textRefused: 'SMS unavailable (Nigeria)' });
     expect(sadeIn(refused)?.trying).toBeUndefined();
     expect(rowsOf(refused).flatMap((group) => group.people.map((one) => one.trySms))).toEqual([
       false,
@@ -395,8 +433,8 @@ describe('who it reached', () => {
       n: 2,
       count: 0,
       names: [
-        'Tola Bakare · This address doesn’t exist (5.1.1) · Texts to Nigeria are unavailable',
-        'Sade Okafor · No email address · Texts to Nigeria are unavailable',
+        'Tola Bakare · This address doesn’t exist (5.1.1) · SMS unavailable (Nigeria)',
+        'Sade Okafor · No email address · SMS unavailable (Nigeria)',
       ],
     });
     expect(resendOf(added, 'draft')).toMatchObject({ n: 2, count: 1, texts: 0 });

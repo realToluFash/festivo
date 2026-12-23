@@ -127,7 +127,6 @@ import {
   isCannotTextState,
   namedOf,
   smsWhyOf,
-  unavailable,
   untoldOf,
 } from './CannotText.ts';
 import {
@@ -702,7 +701,7 @@ export interface Messages {
   trying?: string | null;
   texted?: Partial<Record<string, Texted>>;
   /** sc-201616: the one Send by SMS last refused, and why. */
-  textRefused?: { at: string; words: string } | undefined;
+  textRefused?: { at: string; country: string } | undefined;
   /** A resend of a message that went on no channel: the channels each person was told on, and how many of those not drawn it told (sc-3966, Decided 14 Dec). */
   resentOn?: Partial<Record<string, readonly ChannelKey[]>>;
   resentOut?: number;
@@ -3462,7 +3461,7 @@ function textShut(m: Messages, key: PersonKey, at: string): Messages | null {
     ...m,
     draft: { ...draft, cannotText: { ...cannotText, since: { closed } } },
     trying: null,
-    textRefused: { at, words: unavailable(country) },
+    textRefused: { at, country },
   };
 }
 

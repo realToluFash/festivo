@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { changeLanguage, t } from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -11,8 +12,8 @@ const tested = config();
 const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
 const REACH = 'SMS reaches 1 of 3 · 2 in countries we can’t text';
-const RYAN = 'Ryan Cole · Texts to the United States are unavailable';
-const TOLA = 'Tola Bakare · Texts to Nigeria are unavailable';
+const RYAN = 'Ryan Cole · SMS unavailable (United States)';
+const TOLA = 'Tola Bakare · SMS unavailable (Nigeria)';
 
 function open(at: string): void {
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />);
@@ -161,6 +162,30 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     expect(status.textContent).toContain(TOLA);
   });
 
+  it(
+    'updates the country and provider-code reason when the shown language changes',
+    SLOW,
+    async () => {
+      await messages('cannotTextFailed');
+      const failed = await screen.findByRole('region', { name: 'Failed · 1' }, WAIT);
+
+      expect(failed.textContent).toContain('SMS unavailable (Nigeria, 21408)');
+
+      try {
+        await act(async () => {
+          await changeLanguage('pt');
+        });
+
+        expect(failed.textContent).toContain(
+          t('eventMessages.smsCountryUnavailableCode', { country: 'Nigéria', code: '21408' }),
+        );
+      } finally {
+        cleanup();
+        await changeLanguage('en');
+      }
+    },
+  );
+
   it('groups Who it reached with the reason under each name', SLOW, async () => {
     await messages('cannotTextNotSent');
     expect(await screen.findByRole('heading', { name: 'Reached 2 of 4' }, WAIT)).toBeDefined();
@@ -168,7 +193,7 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     const cant = screen.getByRole('region', { name: 'Can’t be told · 1' });
 
     expect(cant.textContent).toContain('Sade Okafor');
-    expect(cant.textContent).toContain('Texts to Nigeria are unavailable');
+    expect(cant.textContent).toContain('SMS unavailable (Nigeria)');
     expect(within(cant).queryByRole('button', { name: 'Try SMS instead' })).toBeNull();
   });
 
@@ -182,7 +207,7 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
       press('Send by SMS', cant);
 
       const alert = await within(cant).findByRole('alert', {}, WAIT);
-      expect(alert.textContent).toBe('Texts to Nigeria are unavailable');
+      expect(alert.textContent).toBe('SMS unavailable (Nigeria)');
       await waitFor(() => expect(document.activeElement).toBe(alert), WAIT);
       expect(screen.queryByRole('button', { name: 'Try SMS instead' })).toBeNull();
       expect(within(cant).getByRole('button', { name: 'Add an email address' })).toBeDefined();
