@@ -71,6 +71,7 @@ import {
   purchaseWords,
   readsAs,
   refundDueOn,
+  reopenFormAt,
   reopenedBecause,
   sentFrom,
   sentWords,
@@ -88,6 +89,12 @@ interface Told {
   words: string;
   audit: string | null;
 }
+
+const SHOWN_CHECKED: readonly (SupportCancellationState | null)[] = [
+  'cancelCloseInvalid',
+  'cancelCloseRefused',
+  'cancelReopenInvalid',
+];
 
 type ChangePayments = (next: (now: readonly Payment[]) => readonly Payment[]) => void;
 
@@ -120,14 +127,14 @@ export function CancellationsCard({
   const [cases, setCases] = useState(first);
   const [told, setTold] = useState<Told | null>(null);
   const closing = closeFormAt(start);
-  const opening = newFormAt(start) ?? closing;
-  const [asking, setAsking] = useState<{ what: Asking; id: string | null } | null>(() =>
-    opening == null
-      ? null
-      : closing == null
-        ? { what: 'new', id: null }
-        : { what: 'close', id: first[0]?.id ?? null },
-  );
+  const reopening = reopenFormAt(start);
+  const opening = newFormAt(start) ?? closing ?? reopening;
+  const [asking, setAsking] = useState<{ what: Asking; id: string | null } | null>(() => {
+    if (opening == null) return null;
+    if (closing == null && reopening == null) return { what: 'new', id: null };
+
+    return { what: closing == null ? 'reopen' : 'close', id: first[0]?.id ?? null };
+  });
   const [unanswered, setUnanswered] = useState(start === 'cancelSaveFailed');
   const [sample, setSample] = useState<Form | null>(opening);
   const onCase = cases.find((one) => one.id === asking?.id) ?? null;
@@ -163,7 +170,7 @@ export function CancellationsCard({
     const message = { origin, sent: sentFrom(form), keptAt: (form['keptAt'] ?? '').trim() };
     const held = cases.find((one) => one.invoiceId === invoiceId);
     if (held != null) {
-      const next = withMessage(held, message);
+      const next = withMessage(held, { ...message, added: { at: NOW, agent: AGENT } });
       if (next === held) {
         done({ words: W.already, audit: null });
         return;
@@ -174,6 +181,7 @@ export function CancellationsCard({
       });
       return;
     }
+    const bought = payments.find((each) => each.invoice.id === invoiceId);
     const added: Cancellation = {
       id: `k${String(cases.length + 10)}`,
       invoiceId,
@@ -187,6 +195,10 @@ export function CancellationsCard({
       proof: null,
       repeats: [],
       followUps: [],
+      before: {
+        refunded: bought?.refunded ?? 0,
+        open: bought?.open ?? null,
+      },
       closures: [],
     };
     setCases((now) => [added, ...now]);
@@ -281,10 +293,8 @@ export function CancellationsCard({
           purchases={purchases}
           payments={payments}
           evidence={evidence[onCase.invoiceId] ?? []}
-          first={asking.what === 'close' ? (sample ?? {}) : {}}
-          shown={
-            (start === 'cancelCloseInvalid' || start === 'cancelCloseRefused') && sample != null
-          }
+          first={sample ?? {}}
+          shown={sample != null && SHOWN_CHECKED.includes(start)}
           onDismiss={dismiss}
           onSave={(next, what) =>
             change(onCase.id, next, {
@@ -375,11 +385,11 @@ function Case({
   const { t } = useTranslation();
   const id = useId();
   const purchase = purchases.find((each) => each.invoiceId === one.invoiceId);
-  const closed = closedAs(one, purchase, evidence);
-  const reopened = purchase == null ? null : reopenedBecause(one, purchase, evidence);
+  const bought = payments.find((each) => each.invoice.id === one.invoiceId);
+  const closed = closedAs(one, purchase, bought, evidence);
+  const reopened = purchase == null ? null : reopenedBecause(one, purchase, bought, evidence);
   const past = closed == null ? one.closures : one.closures.slice(1);
   const left = closed == null ? outstanding(one, payments, purchases, coverage) : [];
-  const bought = payments.find((each) => each.invoice.id === one.invoiceId);
   const effective = effectiveOn(one);
   const due = refundDueOn(one);
   const later = laterCharges(one, payments, purchases);
@@ -535,7 +545,16 @@ function Case({
                     ? `${statusWords(bought, t)} · ${cash(bought.refunded, bought.currency)}`
                     : statusWords(bought, t)
               }
-              help={adjustments(bought)}
+              help={
+                [
+                  adjustments(bought),
+                  one.before.refunded === 0
+                    ? null
+                    : W.unrelated(cash(one.before.refunded, bought.currency)),
+                ]
+                  .filter((words) => words != null)
+                  .join('. ') || undefined
+              }
             >
               {has('refund') && (
                 <a className="desk-text is-wraps" href="#sb-invoices">
@@ -1128,6 +1147,7 @@ function CaseDialog({
                   ...each,
                   refunded: each.refunded + centsIn(of('amount')),
                   adjustments: [...(each.adjustments ?? []), of('adjustment')],
+                  heard: NOW,
                   open: null,
                 }
               : each,

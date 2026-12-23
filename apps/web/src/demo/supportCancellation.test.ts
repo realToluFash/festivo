@@ -12,6 +12,7 @@ import {
   checkMatch,
   checkNew,
   checkNotice,
+  checkReopen,
   checkSentForm,
   closeFormAt,
   closedAs,
@@ -26,6 +27,7 @@ import {
   outstanding,
   readsAs,
   refundDueOn,
+  reopenFormAt,
   reopenedBecause,
   shareAllowed,
   withMessage,
@@ -276,20 +278,72 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
 
   it('opens a closed case again when the record no longer supports closing it', () => {
     const late = caseIn('cancelClosed');
-    expect(closedAs(late.one, late.purchase, late.entries)?.what).toBe('late');
+    expect(closedAs(late.one, late.purchase, late.bought, late.entries)?.what).toBe('late');
     expect(
-      closedAs(late.one, late.purchase, [entry('laterGiven', '2026-12-10'), ...late.entries]),
+      closedAs(late.one, late.purchase, late.bought, [
+        entry('laterGiven', '2026-12-10'),
+        ...late.entries,
+      ]),
     ).toBeNull();
     const earlier = withMessage(late.one, {
       origin: 'paddle',
       sent: { date: '2026-11-25', time: '18:00', zone: 'Europe/London' },
       keptAt: 'Paddle email, ticket 4330',
+      added: { at: '2026-12-11T10:42:00Z', agent: 'Ana Lima' },
     });
-    expect(reopenedBecause(earlier, late.purchase, late.entries)).toContain('25 Nov 2026');
+    expect(reopenedBecause(earlier, late.purchase, late.bought, late.entries)).toBe(
+      'The buyer sent it on 25 Nov 2026, and the last day was 25 Nov 2026 · Paddle email, ticket 4330 · Ana Lima, 11 Dec 2026, 10:42 UTC',
+    );
 
     const mistake = caseIn('cancelClosedMistake');
-    expect(closedAs(mistake.one, mistake.purchase, [])?.what).toBe('mistake');
-    expect(closedAs(endedAt(mistake.one, '2026-12-11T09:02:00Z'), mistake.purchase, [])).toBeNull();
+    expect(closedAs(mistake.one, mistake.purchase, mistake.bought, [])?.what).toBe('mistake');
+    expect(
+      closedAs(endedAt(mistake.one, '2026-12-11T09:02:00Z'), mistake.purchase, mistake.bought, []),
+    ).toBeNull();
+  });
+
+  it('says why and when a closed case opened again, with its evidence', () => {
+    const why = (state: Parameters<typeof cancellationSampleFor>[0]) => {
+      const { one, purchase, bought, entries, left } = caseIn(state);
+      expect(closedAs(one, purchase, bought, entries)).toBeNull();
+      expect(one.closures).toHaveLength(1);
+      expect(left.length).toBeGreaterThan(0);
+
+      return reopenedBecause(one, purchase, bought, entries);
+    };
+
+    expect(why('cancelReopened')).toContain('Paddle email, ticket 4331 · Ada Okafor, 11 Dec 2026');
+    expect(why('cancelReopenedInTime')).toContain(
+      'the last day was 12 Dec 2026 · Paddle email, ticket 4331 · Ada Okafor, 11 Dec 2026',
+    );
+    expect(why('cancelReopenedEnded')).toContain(
+      'Paddle ended the plan on this request · Paddle, ',
+    );
+    expect(why('cancelReopenedDeclined')).toContain('declined a refund of £39 for this case');
+    expect(why('cancelReopenedRefunded')).toContain('refunded £20 for this case · adj_');
+  });
+
+  it('takes no refund made before the case as the case’s own', () => {
+    const { one, purchase, bought } = caseIn('cancelCloseUnrelated');
+    const form = closeFormAt('cancelCloseUnrelated') ?? {};
+
+    expect(bought.refunded).toBe(1000);
+    expect(checkClose(one, purchase, bought, [])(form)).toEqual({});
+    const more = { ...bought, refunded: 1500 };
+    expect(checkClose(one, purchase, more, [])(form)['what']).toContain('Paddle has acted');
+    const declined = { look: 'declined' as const, cents: 2900 };
+    const asked = { ...bought, open: declined };
+    expect(checkClose(one, purchase, asked, [])(form)['what']).toContain('Paddle has acted');
+    const older = { ...one, before: { refunded: 1000, open: declined } };
+    expect(checkClose(older, purchase, asked, [])(form)).toEqual({});
+  });
+
+  it('reopens by hand only with what the evidence shows and where it is kept', () => {
+    const form = reopenFormAt('cancelReopenInvalid') ?? {};
+
+    expect(Object.keys(checkReopen(form))).toEqual(['keptAt']);
+    expect(Object.keys(checkReopen({}))).toEqual(['why', 'keptAt']);
+    expect(checkReopen({ ...form, keptAt: 'Paddle email, ticket 4331' })).toEqual({});
   });
 
   it('checks a new record before it is sent', () => {

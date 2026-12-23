@@ -31,8 +31,15 @@ export const SUPPORT_CANCELLATION_STATES = [
   'cancelClose',
   'cancelCloseInvalid',
   'cancelCloseRefused',
+  'cancelCloseUnrelated',
   'cancelClosed',
   'cancelClosedMistake',
+  'cancelReopenInvalid',
+  'cancelReopened',
+  'cancelReopenedInTime',
+  'cancelReopenedEnded',
+  'cancelReopenedDeclined',
+  'cancelReopenedRefunded',
   'cancelNew',
   'cancelNewPaddle',
   'cancelInvalid',
@@ -86,10 +93,17 @@ export interface Acknowledged {
   states: string;
 }
 
+/** Who added a message to the case, and when. */
+export interface Added {
+  at: string;
+  agent: string;
+}
+
 export interface Message {
   origin: Origin;
   sent: Sent | null;
   keptAt: string;
+  added?: Added;
 }
 
 export interface FollowUp {
@@ -123,6 +137,7 @@ export interface Cancellation {
   sent: Sent | null;
   sentProof: string | null;
   keptAt: string;
+  added?: Added;
   received: string;
   handoff: Handoff;
   acknowledged: Acknowledged | null;
@@ -131,6 +146,8 @@ export interface Cancellation {
   proof: { information: string; request: string } | null;
   repeats: readonly Message[];
   followUps: readonly FollowUp[];
+  /** The payment's refunds when the case was recorded. They are for something else, so they are never the case's. */
+  before: Pick<Payment, 'refunded' | 'open'>;
   /** Newest first. */
   closures: readonly Closure[];
 }
@@ -481,9 +498,32 @@ export function leastLastDay(purchase: Purchase, entries: readonly Evidence[]): 
   );
 }
 
+/** What Paddle has done for this case, not for another refund on the same payment. */
+export function paddleActed(one: Cancellation, payment: Payment | undefined): string | null {
+  if (one.ended != null)
+    return `Paddle ended the plan on this request · Paddle, ${atLine(one.ended)}`;
+  if (payment == null) return null;
+  const heard = payment.heard == null ? 'Paddle' : `Paddle, ${atLine(payment.heard)}`;
+  const own = payment.refunded - one.before.refunded;
+  if (own > 0) {
+    const adjustment = payment.adjustments?.at(-1);
+
+    return [
+      `Paddle refunded ${cash(own, payment.currency)} for this case`,
+      ...(adjustment == null ? [] : [adjustment]),
+      heard,
+    ].join(' · ');
+  }
+
+  return payment.open?.look === 'declined' && payment.open !== one.before.open
+    ? `Paddle declined a refund of ${cash(payment.open.cents, payment.currency)} for this case · ${heard}`
+    : null;
+}
+
 export function reopenedBecause(
   one: Cancellation,
   purchase: Purchase,
+  payment: Payment | undefined,
   entries: readonly Evidence[],
 ): string | null {
   const [closure] = one.closures;
@@ -493,23 +533,29 @@ export function reopenedBecause(
 
     return `${why} · ${keptAt} · ${agent}, ${atLine(at)}`;
   }
-  if (closure.what === 'mistake')
-    return one.ended == null ? null : 'Paddle ended the plan on this request.';
+  if (closure.what === 'mistake') return paddleActed(one, payment);
   const sent = effectiveOn(one);
   if (sent == null || closure.lastDay == null) return null;
   const last = [closure.lastDay, leastLastDay(purchase, entries)].sort().at(-1) ?? '';
 
-  return sent <= last
-    ? `The buyer sent it on ${day(sent)}, and the last day was ${day(last)}.`
-    : null;
+  if (sent > last) return null;
+  const entry = standing(entries).find((each) => each.at >= closure.at);
+  const shown =
+    one.added != null && one.added.at >= closure.at ? { ...one.added, source: one.keptAt } : entry;
+
+  return [
+    `The buyer sent it on ${day(sent)}, and the last day was ${day(last)}`,
+    ...(shown == null ? [] : [shown.source, `${shown.agent}, ${atLine(shown.at)}`]),
+  ].join(' · ');
 }
 
 export function closedAs(
   one: Cancellation,
   purchase: Purchase | undefined,
+  payment: Payment | undefined,
   entries: readonly Evidence[],
 ): Closure | null {
-  if (purchase == null || reopenedBecause(one, purchase, entries) != null) return null;
+  if (purchase == null || reopenedBecause(one, purchase, payment, entries) != null) return null;
 
   return one.closures[0] ?? null;
 }
@@ -672,9 +718,9 @@ function closingBlock(
   if (open === 'requested' || open === 'awaiting')
     return 'A refund is already asked for. Wait for its outcome first.';
   if (what === 'mistake')
-    return one.ended != null || open === 'declined' || payment.refunded > 0
-      ? 'Paddle has acted on this request, so it was not a mistake. Follow up what is still open instead.'
-      : null;
+    return paddleActed(one, payment) == null
+      ? null
+      : 'Paddle has acted on this request, so it was not a mistake. Follow up what is still open instead.';
   if (one.sent == null)
     return 'The sending date is not known, so it cannot be shown to be late. Record when it was sent first.';
 
@@ -868,6 +914,8 @@ export const CANCELLATION_WORDS = {
   refund: 'Refund',
   keptBack: 'Kept by Paddle',
   keptNone: 'Nothing recorded',
+  unrelated: (amount: string) =>
+    `${amount} was refunded before this case was recorded, so it is not for this request.`,
   later: 'Charges after the message',
   laterUnknown: 'Charges after the purchase',
   laterNone: 'None',
@@ -1058,6 +1106,7 @@ const BASE: Cancellation = {
   proof: null,
   repeats: [],
   followUps: [],
+  before: { refunded: 0, open: null },
   closures: [],
 };
 
@@ -1152,7 +1201,32 @@ const LATE_REQUESTS: readonly SupportCancellationState[] = [
   'cancelClose',
   'cancelCloseInvalid',
   'cancelClosed',
+  'cancelReopenInvalid',
+  'cancelReopened',
+  'cancelReopenedInTime',
 ];
+
+const CLOSED_LATE: Closure = {
+  what: 'late',
+  lastDay: '2026-11-25',
+  legal: null,
+  reason: 'Sent 15 days after the last day',
+  keptAt: 'Support ticket 4311',
+  at: '2026-12-11T09:40:00Z',
+  agent: AGENT,
+  reopened: null,
+};
+
+const CLOSED_MISTAKE: Closure = {
+  what: 'mistake',
+  lastDay: null,
+  legal: null,
+  reason: 'The buyer asked how to cancel and did not cancel',
+  keptAt: 'Support ticket 4311',
+  at: '2026-12-10T09:20:00Z',
+  agent: OTHER_AGENT,
+  reopened: null,
+};
 
 export function cancellationSampleFor(state: SupportCancellationState): Sample {
   const yearly: Purchase = { ...SOLO_PURCHASE, interval: 'year', to: '2027-11-28' };
@@ -1271,6 +1345,10 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
     case 'cancelCloseInvalid':
       return [{ ...BASE, acknowledged: null, ended: null }];
     case 'cancelClosed':
+    case 'cancelReopenInvalid':
+    case 'cancelReopenedInTime':
+      return [{ ...BASE, acknowledged: null, ended: null, closures: [CLOSED_LATE] }];
+    case 'cancelReopened':
       return [
         {
           ...BASE,
@@ -1278,16 +1356,25 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
           ended: null,
           closures: [
             {
-              what: 'late',
-              lastDay: '2026-11-25',
-              legal: null,
-              reason: 'Sent 15 days after the last day',
-              keptAt: 'Support ticket 4311',
-              at: '2026-12-11T09:40:00Z',
-              agent: AGENT,
-              reopened: null,
+              ...CLOSED_LATE,
+              reopened: {
+                why: 'Paddle’s chat with the buyer gave them until 12 Dec',
+                keptAt: 'Paddle email, ticket 4331',
+                at: '2026-12-11T10:05:00Z',
+                agent: OTHER_AGENT,
+              },
             },
           ],
+        },
+      ];
+    case 'cancelCloseUnrelated':
+      return [
+        {
+          ...BASE,
+          handoff: { kind: 'waiting' },
+          acknowledged: null,
+          ended: null,
+          before: { refunded: 1000, open: null },
         },
       ];
     case 'cancelClosedMistake':
@@ -1297,20 +1384,14 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
           handoff: { kind: 'waiting' },
           acknowledged: null,
           ended: null,
-          closures: [
-            {
-              what: 'mistake',
-              lastDay: null,
-              legal: null,
-              reason: 'The buyer asked how to cancel and did not cancel',
-              keptAt: 'Support ticket 4311',
-              at: '2026-12-10T09:20:00Z',
-              agent: OTHER_AGENT,
-              reopened: null,
-            },
-          ],
+          closures: [CLOSED_MISTAKE],
         },
       ];
+    case 'cancelReopenedEnded':
+      return [{ ...BASE, acknowledged: null, closures: [CLOSED_MISTAKE] }];
+    case 'cancelReopenedDeclined':
+    case 'cancelReopenedRefunded':
+      return [{ ...BASE, acknowledged: null, ended: null, closures: [CLOSED_MISTAKE] }];
     case 'cancelCloseRefused':
     case 'cancelPending':
     case 'cancelAwaiting':
@@ -1392,6 +1473,16 @@ function paymentAt(state: SupportCancellationState, payment: Payment): Payment {
       return { ...payment, open: { look: 'requested', cents: payment.taken } };
     case 'cancelAwaiting':
       return { ...payment, open: { look: 'awaiting', cents: payment.taken } };
+    case 'cancelCloseUnrelated':
+      return without(payment.taken - 1000);
+    case 'cancelReopenedRefunded':
+      return { ...without(1900), heard: '2026-12-11T08:30:00Z' };
+    case 'cancelReopenedDeclined':
+      return {
+        ...payment,
+        heard: '2026-12-11T08:30:00Z',
+        open: { look: 'declined', cents: payment.taken },
+      };
     case 'cancelCloseRefused':
     case 'cancelDeclined':
       return { ...payment, open: { look: 'declined', cents: payment.taken } };
@@ -1441,8 +1532,24 @@ function evidenceFor(state: SupportCancellationState): Sample['evidence'] {
         onTime,
       ],
     };
-  if (state === 'cancelClose' || state === 'cancelClosed')
-    return { [PURCHASE]: [{ ...onTime, dated: '2026-11-11' }] };
+  const onTimeThen = { ...onTime, dated: '2026-11-11' };
+  if (state === 'cancelReopenedInTime')
+    return {
+      [PURCHASE]: [
+        {
+          ...LATE_ENTRY,
+          id: 'e2',
+          kind: 'laterGiven',
+          on: '2026-12-12',
+          source: 'Paddle email, ticket 4331',
+          dated: '2026-12-11',
+          at: '2026-12-11T10:05:00Z',
+        },
+        onTimeThen,
+      ],
+    };
+  if (LATE_REQUESTS.includes(state) && state !== 'cancelCloseInvalid')
+    return { [PURCHASE]: [onTimeThen] };
   if (state === 'cancelSettled' || state === 'cancelNoticeCorrect') return { [PURCHASE]: [onTime] };
 
   return {};
@@ -1510,9 +1617,21 @@ export function closeFormAt(state: SupportCancellationState | null): Form | null
         reason: 'Recorded on the wrong organisation',
         keptAt: 'Support ticket 4311',
       };
+    case 'cancelCloseUnrelated':
+      return {
+        what: 'mistake',
+        reason: 'The buyer asked how to cancel and did not cancel',
+        keptAt: 'Support ticket 4311',
+      };
     default:
       return null;
   }
+}
+
+export function reopenFormAt(state: SupportCancellationState | null): Form | null {
+  return state === 'cancelReopenInvalid'
+    ? { why: 'Paddle’s chat with the buyer gave them until 12 Dec' }
+    : null;
 }
 
 export function startsAtNotice(state: SupportCancellationState | null): boolean {
@@ -1552,8 +1671,18 @@ const NAMES: Record<SupportCancellationState, string> = {
   cancelClose: 'Close without a refund, blank, on a request sent after the last day',
   cancelCloseInvalid: 'Refused as late, not saved: the last day and Legal’s review are missing',
   cancelCloseRefused: 'Recorded by mistake, not saved: Paddle ended the plan and a refund is owed',
+  cancelCloseUnrelated:
+    'Recorded by mistake, ready to close: a refund made before the case is for something else',
   cancelClosed: 'Closed without a refund: refused as late, with the decision kept',
   cancelClosedMistake: 'Closed without a refund: recorded by mistake',
+  cancelReopenInvalid: 'Reopen on new evidence, not saved: where it is kept is missing',
+  cancelReopened: 'Reopened by Support on new evidence: the closure stays in the history',
+  cancelReopenedInTime: 'Open again by itself: a corrected last day shows the request was in time',
+  cancelReopenedEnded: 'Open again by itself: Paddle ended the plan on a case closed as a mistake',
+  cancelReopenedDeclined:
+    'Open again by itself: Paddle declined a refund on a case closed as a mistake',
+  cancelReopenedRefunded:
+    'Open again by itself: Paddle refunded part of a case closed as a mistake',
   cancelNew: 'Record a cancellation, blank',
   cancelNewPaddle: 'Record one sent to Paddle, with the sending date not known yet',
   cancelInvalid: 'Record refused before sending: three answers missing',

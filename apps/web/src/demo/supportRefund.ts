@@ -99,6 +99,8 @@ export interface Payment {
   open: OpenRefund | null;
   /** Paddle's own IDs for the refunds it confirmed. */
   adjustments?: readonly string[];
+  /** When Paddle last confirmed or declined a refund. */
+  heard?: string;
 }
 
 export function paymentOf(invoice: Invoice, currency: Currency): Payment {

@@ -245,8 +245,8 @@ export function PaymentsCard({
     const cents = payment.open?.cents ?? 0;
     change(payment.invoice.id, (one) =>
       confirms
-        ? { ...one, ...confirmed(one, cents), open: null }
-        : { ...one, open: { look: 'declined', cents } },
+        ? { ...one, ...confirmed(one, cents), heard: NOW, open: null }
+        : { ...one, heard: NOW, open: { look: 'declined', cents } },
     );
     setTold(null);
   };
@@ -255,7 +255,7 @@ export function PaymentsCard({
     const cents = payment.open?.cents ?? 0;
     change(payment.invoice.id, (one) =>
       made
-        ? { ...one, ...confirmed(one, cents), open: null }
+        ? { ...one, ...confirmed(one, cents), heard: NOW, open: null }
         : { ...one, open: { look: 'unmade', cents } },
     );
     setTold(null);

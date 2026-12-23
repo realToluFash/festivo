@@ -114,6 +114,32 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     expect(cancellations().getByText(/^Open again: Paddle gave the buyer/u)).toBeDefined();
   });
 
+  it('keeps a closed case closed until the evidence has a reference', async () => {
+    await open('cancelReopenInvalid');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Reopen on new evidence' });
+    expect(within(dialog).getByText('Enter where it is kept.')).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reopen' }));
+    expect(cancellations().getByText('Closed without a refund')).toBeDefined();
+  });
+
+  it('opens a case closed as a mistake again when Paddle declines its refund', async () => {
+    await open('cancelReopenedDeclined');
+
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText(/^Recorded by mistake · /u)).toBeDefined();
+    expect(cancellations().getByText(/^Open again: Paddle declined a refund/u)).toBeDefined();
+  });
+
+  it('closes a mistake beside a refund made for something else', async () => {
+    await open('cancelCloseUnrelated');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close without a refund' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close case' }));
+    expect(cancellations().getByText('Closed without a refund')).toBeDefined();
+    expect(cancellations().getByText(/£10 was refunded before this case/u)).toBeDefined();
+  });
+
   it('refuses to close while a refund is still owed', async () => {
     await open('cancelCloseRefused');
 
