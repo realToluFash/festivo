@@ -2660,7 +2660,7 @@
     "replyReceived": "Réponse reçue",
     "recordReply": "Saisir la réponse",
     "sendReminder": "Envoyer un rappel",
-    "recordFor": "Pour {{name}}. Cette réponse compte comme la sienne et apparaît comme saisie par vous.",
+    "recordCounts": "Cette réponse compte comme la sienne et apparaîtra comme saisie par vous.",
     "theirReply": "Sa réponse",
     "howTold": "Comment vous a-t-on répondu ?",
     "toldHow": {
@@ -2681,6 +2681,7 @@
     "householdComing_one": "Présence : {{count, number}} sur {{people, number}}",
     "householdComing_other": "Présence : {{count, number}} sur {{people, number}}",
     "householdComing_many": "Présence : {{count, number}} sur {{people, number}}",
+    "invitationHolder": "Titulaire de l’invitation",
     "invitationHolderLine": "Titulaire de l’invitation · {{reply}}",
     "householdWhoComing": "Qui vient",
     "householdRecordPlaces_one": "Présence : {{count, number}} sur {{people, number}}. Décochez les personnes qui ne viennent pas.",

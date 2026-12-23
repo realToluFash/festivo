@@ -2559,7 +2559,7 @@
     "replyReceived": "Reply received",
     "recordReply": "Record a reply",
     "sendReminder": "Send reminder",
-    "recordFor": "For {{name}}. It counts as their reply, marked as recorded by you.",
+    "recordCounts": "This counts as their reply and will be marked as recorded by you.",
     "theirReply": "Their reply",
     "howTold": "How did they tell you?",
     "toldHow": {
@@ -2579,6 +2579,7 @@
     "householdTitle": "Household",
     "householdComing_one": "{{count, number}} of {{people, number}} coming",
     "householdComing_other": "{{count, number}} of {{people, number}} coming",
+    "invitationHolder": "Invitation holder",
     "invitationHolderLine": "Invitation holder · {{reply}}",
     "householdWhoComing": "Who’s coming",
     "householdRecordPlaces_one": "{{count, number}} of {{people, number}} coming. Untick anyone who isn’t coming.",

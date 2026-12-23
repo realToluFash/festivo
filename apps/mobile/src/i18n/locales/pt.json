@@ -2660,7 +2660,7 @@
     "replyReceived": "Resposta recebida",
     "recordReply": "Registar resposta",
     "sendReminder": "Enviar lembrete",
-    "recordFor": "Para {{name}}. Conta como resposta desta pessoa e fica indicado que foi registada por si.",
+    "recordCounts": "Conta como resposta desta pessoa e ficará indicado que foi registada por si.",
     "theirReply": "Resposta",
     "howTold": "Como recebeu a resposta?",
     "toldHow": {
@@ -2681,6 +2681,7 @@
     "householdComing_one": "Presenças: {{count, number}} de {{people, number}}",
     "householdComing_other": "Presenças: {{count, number}} de {{people, number}}",
     "householdComing_many": "Presenças: {{count, number}} de {{people, number}}",
+    "invitationHolder": "Titular do convite",
     "invitationHolderLine": "Titular do convite · {{reply}}",
     "householdWhoComing": "Quem vem",
     "householdRecordPlaces_one": "Presenças: {{count, number}} de {{people, number}}. Desmarque quem não vem.",
