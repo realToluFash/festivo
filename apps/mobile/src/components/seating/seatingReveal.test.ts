@@ -38,8 +38,19 @@ describe('scrolling a picked party’s Access needs into view (sc-202198)', () =
   });
 
   it('stops above the keys while a search has them up', () => {
-    expect(read('SeatingReveal.tsx')).toContain(
-      'Math.min(paneY + paneH, keyboardTopNow(origin) ?? Infinity)',
+    const reveal = read('SeatingReveal.tsx');
+
+    expect(reveal).toContain('const keysTop = keyboardTopNow(origin) ?? Infinity;');
+    expect(reveal).toContain('height: Math.min(boxY + boxH, keysTop) - boxY,');
+    expect(reveal).toContain('pane: aboveKeys(paneY, paneH)');
+    expect(reveal).toContain('column: aboveKeys(columnY, columnH)');
+  });
+
+  it('scrolls the column the List sits in while the strip is up', () => {
+    expect(read('SeatingTabletList.tsx')).toContain(
+      'useReveal(top, useContext(ListColumnContext))',
     );
+    expect(read('SeatingTablet.tsx')).toContain('<ListColumnContext value={column}>');
+    expect(read('SeatingReveal.tsx')).toContain('revealInColumn({');
   });
 });

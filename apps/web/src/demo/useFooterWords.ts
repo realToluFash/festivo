@@ -6,6 +6,8 @@ import { leftOutWords } from '../routes/app/events/messagesArea.ts';
 
 import { type LeftOut, leftOutLine } from './guestsRemind.ts';
 import { CHW } from './messagesChoose.ts';
+import { countFailedLine } from './messagesCount.ts';
+import { PW } from './messagesPreviewWords.ts';
 import { MW } from './messagesWords.ts';
 
 /** The composer's footer row, the Preview's footer, the Invitation note's header, send's name and the reminder's left-out line above the footer, in the product's own words when `?locale=` names a language (the footer and header in the product's English otherwise, the line in the demo's), so they can be checked at 320 px in every language (sc-159620, sc-162682, sc-166736, sc-171684), the scheduled edit's Change when and Save included (sc-175598). */
@@ -28,6 +30,11 @@ export function useFooterWords() {
     noteHint: t('eventMessages.invite.noteHint', { lng }),
     noteForGuests: t('eventMessages.invite.noteForGuests', { lng }),
     optional: t('eventMessages.optional', { lng }),
+    tryAgain: t('eventMessages.tryAgain', { lng }),
+    countFailed: countFailedLine(lng) ?? '',
+    loadingNumbers: t('eventMessages.loadingNumbers', { lng }),
+    nobodyToPreview:
+      asked == null ? PW.nobodyToPreview : t('eventMessages.nobodyToPreview', { lng }),
     soirelysOwn: asked == null ? MW.soirelysOwn : t('eventMessages.invite.soirelysOwn', { lng }),
     leftOutChange: asked == null ? CHW.change : t('eventMessages.leftOutChange', { lng }),
     leftOut: ({ replied, notInvited }: LeftOut): string | null => {

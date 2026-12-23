@@ -10,6 +10,7 @@ use App\Domain\User\Model\SessionsEnded;
 use App\Entity\RefreshToken;
 use App\Entity\User;
 use App\Enum\IdentityProvider;
+use App\Http\Access\PaddleReviewAccess;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
@@ -50,18 +51,22 @@ final readonly class TokenIssuer
         private int $accessTokenTtl,
         private StaffLinkGrants $staffLinkGrants,
         private ClockInterface $clock,
+        private PaddleReviewAccess $paddleReviewAccess,
     ) {
     }
 
     /** The caller flushes. `$signedInWith` is the provider the sign-in came through, null for a password; `$endsWithGrants` for a browser signed in by phone code (sc-4235). */
     public function issueFor(User $user, ?Request $request = null, ?IdentityProvider $signedInWith = null, bool $endsWithGrants = false, bool $bySingleSignOn = false): IssuedTokens
     {
+        $this->paddleReviewAccess->requireAccount($user);
+
         return $this->issue($user, null, $request, $signedInWith, $endsWithGrants, $bySingleSignOn);
     }
 
     /** The caller flushes, so the revocation and the new row commit together. */
     public function rotate(RefreshToken $used, ?Request $request = null): IssuedTokens
     {
+        $this->paddleReviewAccess->requireAccount($used->getUser());
         $used->setRevokedAt(new DateTimeImmutable());
 
         return $this->issue($used->getUser(), $used->getChainId(), $request, $used->getSignedInWith(), $used->endsWithGrants(), $used->isBySingleSignOn());

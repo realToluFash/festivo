@@ -564,6 +564,20 @@ describe('a held sign-up on a device whose session has ended', () => {
     expect(screen.getByText(/We sent a code to folake@ire\.events/)).toBeDefined();
   });
 
+  it('opens the closed page, and drops the sign-up, when sign-up has closed', async () => {
+    answering({
+      'GET /api/auth/register/resend': () => json({ cooldownSeconds: 0, codeState: 'live' }),
+      'POST /api/auth/register/verify': () => problem('signup_closed', 403),
+    });
+
+    open();
+    await screen.findByLabelText('Code from the email');
+    enter('123456');
+
+    expect(await screen.findByRole('heading', { name: 'Soirely is not open yet' })).toBeDefined();
+    expect(sessionStorage.getItem('soirely.registration')).toBeNull();
+  });
+
   it('says signed out on sign-in, and drops the sign-up, once its handle has run out', async () => {
     answering({ 'GET /api/auth/register/resend': () => problem('registration_expired', 410) });
 

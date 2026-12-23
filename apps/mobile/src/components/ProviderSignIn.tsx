@@ -7,6 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { type SsoRequiredStep, ssoRequiredRefusal } from '../kit/redeem.ts';
 import { signInRoute } from '../kit/signInRules.ts';
+import { isSignupClosed } from '../signupClosed.ts';
 import { signInOver } from '../steps/signInOver.ts';
 import { PROVIDER_NAMES, signInWithProvider } from '../providerSignIn.ts';
 import { carryOnAfter, nextAfterSignIn } from '../challenge.ts';
@@ -87,6 +88,11 @@ export function ProviderButtons({
     } catch (error) {
       // Closing the provider is not a failure, so it says nothing; anything else says it did not work.
       if (error instanceof ProviderCancelled) return;
+
+      if (isSignupClosed(error)) {
+        router.push('/sign-up-closed');
+        return;
+      }
 
       const required = ssoRequiredRefusal(error);
       if (required != null) onSsoRequired(required);

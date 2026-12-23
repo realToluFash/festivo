@@ -38,6 +38,8 @@ import {
   shownOf,
   stateFits,
 } from './events.ts';
+import { HOST_CARD_WORDS as C, cardIsStale, isHostCardState, withHostCard } from './hostCard.ts';
+import { StaleRow } from './HostCard.tsx';
 import { EndNowAsk, ThankYouCard } from './ThankYou.tsx';
 import { HowServiceWentRow } from './HowServiceWent.tsx';
 import { eventWhile } from './messagesScheduled.ts';
@@ -448,11 +450,13 @@ function EventAt({
             state === 'coverPhotoUploading' ||
             state === 'coverChangeRefused'
           ? { ...event, photo: true }
-          : state === 'noteNoVenue' || state === 'noteWide' || state === 'noteMarkup'
-            ? withNote(event, state)
-            : isMakeLive(state)
-              ? seededEvent(event, state)
-              : event;
+          : isHostCardState(state)
+            ? withHostCard(event, state)
+            : state === 'noteNoVenue' || state === 'noteWide' || state === 'noteMarkup'
+              ? withNote(event, state)
+              : isMakeLive(state)
+                ? seededEvent(event, state)
+                : event;
 
     return { event: shown, state, seed };
   });
@@ -586,7 +590,10 @@ function EventView({
   const [event, setEvent] = useState(initial);
   const [replyBy, setReplyBy] = useState(() => replyByStart(state, initial.id));
   const [tellMoved, setTellMoved] = useState<string | null>(null);
-  const [part, setPart] = useState<Part | null>(partOf(state) ?? arrival.open ?? null);
+  const opening = partOf(state) ?? arrival.open ?? null;
+  const [part, setPart] = useState<Part | null>(opening);
+  const [cardStarted, setCardStarted] = useState(false);
+  if (!cardStarted && part !== opening) setCardStarted(true);
   const [dirty, setDirty] = useState(false);
   const [noPhoto, setNoPhoto] = useState(arrival.noPhoto ?? null);
   const [leaving, setLeaving] = useState<{ to: Part | null } | null>(null);
@@ -768,7 +775,7 @@ function EventView({
                       event={event}
                       now={now}
                       part={part}
-                      state={state}
+                      state={cardStarted && isHostCardState(state) ? null : state}
                       onOpen={open}
                       onDirty={setDirty}
                       onClose={() => {
@@ -1348,7 +1355,8 @@ function Details({
               <Thumb event={event} size={28} />
             </span>,
             event.photo ? W.yourPhoto : W.defaultCover,
-            event.photo ? W.coverMiddle : W.cover,
+            event.card?.guests === true ? C.rowOn : event.photo ? W.coverMiddle : W.cover,
+            event.card != null && cardIsStale(event.card, event) && <StaleRow />,
           )}
         </ul>
       </section>

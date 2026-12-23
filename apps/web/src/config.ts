@@ -22,6 +22,7 @@ export interface Config {
   mercureUrl: string;
   /** Named so a support conversation can establish which deployment. */
   environment: string;
+  paddleReviewPreview?: boolean;
   /** Google's authorization endpoint and this client's id; the API redeems the code, so no token endpoint. */
   google: { authorizeUrl: string; clientId: string } | null;
   /** Apple's, the same way: the code is redeemed by the API. */
@@ -102,6 +103,7 @@ function parse(raw: unknown): Config {
     apiBaseUrl: apiBaseUrl.replace(/\/$/, ''),
     mercureUrl: typeof candidate.mercureUrl === 'string' ? candidate.mercureUrl : '',
     environment: typeof candidate.environment === 'string' ? candidate.environment : 'unknown',
+    paddleReviewPreview: candidate.paddleReviewPreview === true,
     google: providerFrom(candidate.google),
     apple: providerFrom(candidate.apple),
     scheme: schemeFrom(candidate.scheme),

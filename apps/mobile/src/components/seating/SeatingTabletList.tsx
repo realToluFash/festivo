@@ -6,7 +6,7 @@ import {
   ringsOnChair,
 } from '@soirely/api-client';
 import { type WaitingParty, seatingName } from '@soirely/domain';
-import { type ReactNode, useEffect, useEffectEvent, useRef } from 'react';
+import { type ReactNode, useContext, useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -32,7 +32,7 @@ import { Text } from '../Text.tsx';
 import type { ChairAct } from './SeatingSheets.tsx';
 import { useEventAssistant } from '../assistant/EventAssistant.tsx';
 import { ChairMark, ProposedLine, ShapeTile } from './SeatingMarks.tsx';
-import { type Reveal, useReveal } from './SeatingReveal.tsx';
+import { ListColumnContext, type Reveal, useReveal } from './SeatingReveal.tsx';
 import { AccessRequests } from './SeatingRequests.tsx';
 import { useChairWord, useProposedSeats } from './proposedSeats.ts';
 import { proposedPlaceSaid } from '../../kit/seatingProposed.ts';
@@ -115,7 +115,7 @@ export function SeatingTabletList({
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const lines = useRef<Record<string, ViewInstance | null>>({});
   const was = useRef({ tab, ids: idsOf(idsKey) });
-  const { scroller, onScroll, reveal } = useReveal(top);
+  const { scroller, onScroll, reveal } = useReveal(top, useContext(ListColumnContext));
 
   useEffect(() => {
     const before = was.current;
@@ -136,9 +136,11 @@ export function SeatingTabletList({
   return (
     <ScrollView
       ref={scroller}
+      nestedScrollEnabled
       onScroll={onScroll}
       scrollEventThrottle={16}
       contentContainerStyle={[styles.listView, { paddingTop: top }]}
+      testID="seating.listPane"
     >
       <SeatingSegments
         items={TABS.map((one) => ({

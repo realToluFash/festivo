@@ -60,6 +60,7 @@ If metrics did not improve, revert and try the next suggested fix.
 - Do not report stale closures speculatively. Show the stale read path, a repro, or profiler evidence before calling it out.
 - When profiling a flow, measure the target interaction itself. Do not treat component tree depth or component count as the main performance evidence.
 - A text that wraps gets lines of whole points at the size it is drawn at: `wholeLines` on `Text` (a ratio, `wholeLines={1.4}`, when it is not the label line), or `wholeLineHeight(size, drawn)` from `src/layout/textSize.ts` where a style sets its own line, never `lineHeight: size * ratio`. A fractional line (`14 * 1.45` is 43.5 points at the largest text size) rounds the box short and iOS clips the last line, depending on the words (sc-69816, sc-13281, sc-94081). Where it matters, guard it from the source in `src/kitGuard.test.ts`.
+- An Android `ExpoView` that holds React children overrides both `onMeasure`, taking the size from the specs, and `onLayout`, doing nothing, as `ReactViewGroup` does, unless it wants Android's layout. `ExpoView` is a horizontal `LinearLayout`, so without them an Android layout pass moves the children from where React Native put them into a row (sc-203043). `TabCycleView` has the pair and `TabCycleViewTest` the guard to copy.
 
 ### Critical: FPS & Re-renders
 

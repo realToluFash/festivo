@@ -31,7 +31,7 @@ import {
   typedIn,
 } from './draftMessage.ts';
 import { type Draft, type Segment, tokenWord } from './messages.ts';
-import { BOOK } from './messagesTo.ts';
+import { type World, BOOK, MESSAGES_WORLD } from './messagesTo.ts';
 import './assistantPanel.css';
 import './draftMessage.css';
 
@@ -70,6 +70,7 @@ function MessageText({ body }: { body: readonly Segment[] }) {
 /** sc-3994's card: the draft read-only until used, its audience as the composer's To names it with the server's count. */
 function DraftCard({
   proposed,
+  world,
   at,
   typed,
   onUse,
@@ -79,6 +80,7 @@ function DraftCard({
   onUndo,
 }: {
   proposed: Proposed;
+  world: World;
   at: CardAt;
   typed: boolean;
   onUse: () => void;
@@ -119,13 +121,13 @@ function DraftCard({
   return (
     <section className="dm-card" aria-labelledby={titleId}>
       <h3 id={titleId} className="visually-hidden">
-        {DM.draftFor} {audienceLine(proposed.audience)}
+        {DM.draftFor} {audienceLine(proposed.audience, BOOK, world)}
       </h3>
       <dl className="dm-fields">
         <div className="dm-field is-to">
           <dt>{DM.draftFor}</dt>
           <dd>
-            <span className="dm-to">{audienceLine(proposed.audience)}</span>
+            <span className="dm-to">{audienceLine(proposed.audience, BOOK, world)}</span>
           </dd>
         </div>
         {proposed.subject !== '' && (
@@ -178,6 +180,7 @@ export function DraftAside({
   tell,
   composer,
   inert = false,
+  world = MESSAGES_WORLD,
 }: {
   start: DraftStart;
   area: 'messages' | 'overview';
@@ -187,6 +190,8 @@ export function DraftAside({
   /** New message beside the panel; none on Overview, where Use it in Messages goes to Messages. */
   composer: ComposerLink | null;
   inert?: boolean;
+  /** Whose guests the card counts (sc-203614). */
+  world?: World;
 }) {
   const shared = useAssistantShared();
   const navigate = useNavigate();
@@ -238,7 +243,7 @@ export function DraftAside({
     setSpoken(
       left != null || proposed.audience.kind === 'other'
         ? `${DM.leftOut} ${DM.reasons[left ?? 'incomplete']}`
-        : `${DM.draftFor} ${audienceLine(proposed.audience)}`,
+        : `${DM.draftFor} ${audienceLine(proposed.audience, BOOK, world)}`,
     );
   });
 
@@ -399,6 +404,7 @@ export function DraftAside({
                   <span className="visually-hidden">{AW.answer}: </span>
                   <DraftCard
                     proposed={proposed}
+                    world={world}
                     at={shown}
                     typed={typedIn(holding)}
                     onUse={useIt}

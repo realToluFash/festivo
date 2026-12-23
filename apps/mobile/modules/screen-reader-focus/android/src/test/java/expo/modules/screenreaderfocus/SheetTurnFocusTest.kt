@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Looper
 import android.view.KeyEvent
@@ -110,6 +111,28 @@ class SheetTurnFocusTest {
   }
 
   @Test
+  fun `an Android layout pass keeps the list where React Native put it`() = withTurnView {
+    val exactly = { size: Int -> View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY) }
+    fun place(child: View, top: Int, bottom: Int) {
+      child.measure(exactly(400), exactly(bottom - top))
+      child.layout(0, top, 400, bottom)
+    }
+    view.measure(exactly(400), exactly(500))
+    view.layout(0, 0, 400, 500)
+    place(heading, 0, 100)
+    place(spanish, 100, 300)
+    place(french, 300, 500)
+
+    view.requestLayout()
+    view.measure(exactly(400), exactly(500))
+    view.layout(0, 0, 400, 500)
+
+    assertEquals(Rect(0, 0, 400, 100), boundsOf(heading))
+    assertEquals(Rect(0, 100, 400, 300), boundsOf(spanish))
+    assertEquals(Rect(0, 300, 400, 500), boundsOf(french))
+  }
+
+  @Test
   fun `focus returns to the replacement with the same ID without choosing it`() {
     val title = stop("title", "Language")
     val selected = stop("en", "English")
@@ -157,6 +180,8 @@ class SheetTurnFocusTest {
     assertEquals("title", restoreSheetFocus(sheet, "title", "title"))
     assertEquals(emptyList<Int>(), title.actions)
   }
+
+  private fun boundsOf(view: View) = Rect(view.left, view.top, view.right, view.bottom)
 
   private fun withTurnView(check: TurnWindow.() -> Unit) {
     Robolectric.buildActivity(Activity::class.java).setup().use { controller ->

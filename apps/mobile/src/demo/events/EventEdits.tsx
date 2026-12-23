@@ -74,6 +74,7 @@ import {
   suggestionsFor,
   wallOf,
 } from './EventsModel.ts';
+import { WholeCoverEdit } from './HostCardEdit.tsx';
 import {
   CLOSES_AT,
   datesAsk,
@@ -150,7 +151,7 @@ export function EditScreen({ part, ...edit }: EditProps & { part: EditPart }) {
     case 'name':
       return <NameEdit {...edit} />;
     case 'cover':
-      return <CoverEdit {...edit} />;
+      return edit.event.card === undefined ? <CoverEdit {...edit} /> : <WholeCoverEdit {...edit} />;
   }
 }
 

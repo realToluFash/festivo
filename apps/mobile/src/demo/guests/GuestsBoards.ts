@@ -107,7 +107,10 @@ const GUESTS: Record<GuestsState, Board> = {
     'replies closed',
     'Let them change their reply is the step; Send reminder stays and reopens nothing (sc-155983)',
   ],
-  repliesClosedViewer: ['replies closed, Can view', 'Replies closed on Wed, Nov 4, and no step'],
+  repliesClosedViewer: [
+    'replies closed, Can view',
+    'Replies closed on Wed, Nov 4, 2026, and no step',
+  ],
   reopened: ['one reply reopened', 'They can answer until the event starts'],
   saved: ['saved', 'Back on the guest, Saved'],
   guestNeeds: [
@@ -165,6 +168,18 @@ const GUESTS: Record<GuestsState, Board> = {
   pausedReopened: [
     'a Paused event’s guest, reply reopened',
     'sc-203067: Ayo Lawal, still no Record a reply; Send reminder stays',
+  ],
+  pausedClosed: [
+    'a Paused event’s guest, replies closed',
+    'sc-203670: Replies closed on Wed, Nov 4, 2026, the Reply by day, and Let them change their reply; no Record a reply, before or after',
+  ],
+  pausedClosedNow: [
+    'a Paused event’s guest, after Close replies now',
+    'sc-203670: Replies closed on Tue, Nov 3, 2026, the day the host closed them',
+  ],
+  pausedClosedViewer: [
+    'a Paused event’s guest, replies closed, Can view',
+    'sc-203670: the same sentence, and no step',
   ],
   markAsInvited: ['Mark as invited', 'How did you invite them?, nothing chosen'],
   markRefused: ['Mark as invited refused', 'Choose how you invited them'],
@@ -709,6 +724,29 @@ const EVENTS: readonly (readonly [string, string, string])[] = [
   ['eventsOffline', 'Events · offline', 'The last figures fetched'],
 ];
 
+const UNSYNCED_REFUSALS: readonly (readonly [string, string, string])[] = [
+  [
+    'state=accessEnded&unsynced=1',
+    '1 arrival not confirmed',
+    'sc-203584: 1 offline arrival could not be confirmed as synced; ask the organiser. Continue',
+  ],
+  [
+    'state=accessEnded&unsynced=2',
+    '2 arrivals not confirmed',
+    'sc-203584: 2 offline arrivals could not be confirmed as synced; ask the organiser. Continue',
+  ],
+  [
+    'state=accessEndedOther&unsynced=2',
+    '2 arrivals not confirmed, another event still open',
+    'sc-203584: the same warning, over Back to the congress',
+  ],
+  [
+    'state=accessEndedMember&unsynced=2',
+    '2 arrivals not confirmed, for a member of an organisation',
+    'sc-203584: the same warning, over Back to Events',
+  ],
+];
+
 export const GUESTS_BOARDS: readonly { title: string; what: string; href: string }[] = [
   ...Object.entries(GUESTS).map(([state, [title, what]]) => ({
     title: `Guests · ${title}`,
@@ -760,5 +798,9 @@ export const GUESTS_BOARDS: readonly { title: string; what: string; href: string
     what: 'Inês and Rui with no seat line (sc-60684)',
     href: '/demo/guests/scan?state=valid&seats=none',
   },
+  ...UNSYNCED_REFUSALS.flatMap(([query, title, what]) => [
+    { title: `Check-in refused · ${title}`, what, href: `/demo/guests/check-in?${query}` },
+    { title: `Scan a code refused · ${title}`, what, href: `/demo/guests/scan?${query}` },
+  ]),
   ...EVENTS.map(([state, title, what]) => ({ title, what, href: `/demo/events?state=${state}` })),
 ];

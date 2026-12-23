@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { type GoesTo, leaveQuestion } from './backToField.ts';
 import { Glyph } from './Glyph.tsx';
 import { holdKeysUnderLayer } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
@@ -39,6 +40,8 @@ export interface AskProps {
   /** `busy` while the answer is out: the turning mark and these words in Ink 2, off. None once nothing is left to decide. */
   confirm: AskConfirm | null;
   onKeep: () => void;
+  /** `onKeep` names a field here to go back to, with the keys up, rather than the one the ask opened over. The same ref while the ask is open. */
+  goesTo?: GoesTo;
   /** `sendingSaid` is awaited before the answer closes the ask (sc-166076). */
   onConfirm?: (sendingSaid: () => Promise<void>) => void;
   /** The line says the question no longer stands, with the alert mark, and is read out. */
@@ -63,6 +66,7 @@ export function AskLayer({
   keep,
   confirm,
   onKeep,
+  goesTo,
   onConfirm,
   alert = false,
   failed = null,
@@ -79,6 +83,7 @@ export function AskLayer({
   const heading = useRef<TextHandle>(null);
   const confirmed = useRef(false);
   const kept = useRef(false);
+  const [goes] = useState(goesTo);
   const sendingSaid = useSendingWords(confirm?.busy);
   const keepAsk = () => {
     kept.current = true;
@@ -166,11 +171,11 @@ export function AskLayer({
     const giveKeysBack = holdKeysUnderLayer();
 
     return () => {
-      const field = giveKeysBack(kept.current && !confirmed.current);
+      const field = leaveQuestion(giveKeysBack, kept.current && !confirmed.current, goes);
       if (field == null) return;
       setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
     };
-  }, []);
+  }, [goes]);
 
   useEffect(() => {
     if (failed != null) confirmed.current = false;

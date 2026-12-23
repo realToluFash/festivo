@@ -15,7 +15,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { revealBy } from '../../kit/seatingListOpen.ts';
+import { revealBy, revealInColumn } from '../../kit/seatingListOpen.ts';
 import { keyboardTopNow } from '../keyboardWatch.ts';
 import { useWindowOrigin } from '../Screen.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
@@ -25,6 +25,14 @@ export type Reveal = (view: ViewInstance | null, line: ViewInstance | null) => v
 
 /** Scrolls the List, or the iPad's panel (upright at the accessibility sizes, its page), just far enough to show what a tap opened under a row, never past the line tapped (sc-138425, #145123). */
 export const RevealContext = createContext<Reveal>(() => undefined);
+
+/** The column the List sits in while the strip is up, and the first thing in it, which says how far it has scrolled. */
+interface ListColumn {
+  scroller: RefObject<ScrollViewInstance | null>;
+  first: RefObject<ViewInstance | null>;
+}
+
+export const ListColumnContext = createContext<ListColumn | null>(null);
 
 export function Revealed({
   children,
@@ -48,8 +56,8 @@ export function Revealed({
   );
 }
 
-/** What a scroll view needs to reveal: its ref, its offset as its onScroll keeps it, and the reveal its context carries; `top` is what floats over its first lines, and the keys, while up, are its foot. */
-export function useReveal(top: number) {
+/** What a scroll view needs to reveal: its ref, its offset as its onScroll keeps it, and the reveal its context carries; `top` is what floats over its first lines, and the keys, while up, are its foot. A `column` around it scrolls first. */
+export function useReveal(top: number, column: ListColumn | null = null) {
   const scroller = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const reduced = useReducedMotion();
@@ -64,20 +72,38 @@ export function useReveal(top: number) {
       pane.measureInWindow((_x, paneY, _w, paneH) => {
         line.measureInWindow((_lx, lineY) => {
           view.measureInWindow((_bx, y, _bw, h) => {
-            const foot = Math.min(paneY + paneH, keyboardTopNow(origin) ?? Infinity);
-            const by = revealBy({
-              pane: { y: paneY, height: foot - paneY },
-              top,
-              opened: { y, height: h },
-              gap: tokens.spaceMd,
-              tapped: lineY,
+            const keysTop = keyboardTopNow(origin) ?? Infinity;
+            const aboveKeys = (boxY: number, boxH: number) => ({
+              y: boxY,
+              height: Math.min(boxY + boxH, keysTop) - boxY,
             });
-            if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
+            const at = { top, opened: { y, height: h }, gap: tokens.spaceMd, tapped: lineY };
+            const scrollPane = (by: number) => {
+              if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
+            };
+            const around = column?.scroller.current;
+            const first = column?.first.current;
+            if (around == null || first == null) {
+              scrollPane(revealBy({ ...at, pane: aboveKeys(paneY, paneH) }));
+              return;
+            }
+            around.measureInWindow((_cx, columnY, _cw, columnH) => {
+              first.measureInWindow((_fx, firstY) => {
+                const by = revealInColumn({
+                  ...at,
+                  pane: { y: paneY, height: paneH },
+                  column: aboveKeys(columnY, columnH),
+                });
+                if (by.column > 0)
+                  around.scrollTo({ y: columnY - firstY + by.column, animated: !reduced });
+                scrollPane(by.pane);
+              });
+            });
           });
         });
       });
     },
-    [top, reduced, origin],
+    [top, column, reduced, origin],
   );
   return { scroller, offset, onScroll, reveal };
 }

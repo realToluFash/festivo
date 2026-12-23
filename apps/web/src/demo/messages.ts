@@ -51,6 +51,7 @@ import {
   toLine,
   toSeedOf,
 } from './messagesTo.ts';
+import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
 import { type PersonId, previewDraftOf } from './messagesPreviewSample.ts';
 import {
   CHOSE_NOBODY,
@@ -469,6 +470,7 @@ export const MESSAGE_STATES = [
   ...LIST_FAILED_STATES,
   ...FOLLOW_REFUSED_STATES,
   ...CANNOT_TEXT_STATES,
+  ...COUNT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -537,7 +539,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key) &&
         !FAILED_STATES.some((failed) => failed.key === one.key) &&
         !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
-        !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key),
+        !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key) &&
+        !isCountState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -739,6 +742,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
+  },
+  {
+    name: COUNT_GROUP,
+    states: COUNT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
 ];
 
@@ -5146,6 +5153,17 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         pane: { kind: 'compose' },
         draft: { ...draftOf(COMING), ...previewDraftOf(state) },
       };
+    case 'countPending':
+    case 'countPendingNobody':
+    case 'countNobody':
+    case 'countFailed':
+    case 'countFailedNobody':
+    case 'countFailedAgain':
+    case 'countTimedOut':
+    case 'countTimedOutAgain':
+      return compose(base, NOT_REPLIED, 'write');
+    case 'countSwitched':
+      return compose(base, COMING, 'write');
     case 'previewNobody':
       return compose(base, { kind: 'who', conditions: [] }, 'write');
     case 'composeListFailed':

@@ -11,7 +11,6 @@ import {
   type Condition,
   type ToPick,
   ADDABLE,
-  MESSAGES_WORLD,
   NO_GROUP,
   TW,
   addLine,
@@ -34,9 +33,9 @@ import {
   withSaved,
   without,
 } from './messagesTo.ts';
+import { type Counted, COUNTING_MS } from './messagesCount.ts';
 import './messagesTo.css';
 
-const COUNTING_MS = 600;
 const BY_NAME = new Intl.Collator('en', { sensitivity: 'base' });
 
 /** More actions: three dots, drawn here rather than added to the product's icons. */
@@ -78,6 +77,7 @@ export function ToPopover({
   onNobody,
   choosingFirst = false,
   invite = false,
+  counted,
 }: {
   to: Audience;
   chip: RefObject<HTMLButtonElement | null>;
@@ -86,13 +86,16 @@ export function ToPopover({
   onNobody?: () => void;
   choosingFirst?: boolean;
   invite?: boolean;
+  /** New message's own count of To, which this list waits for too (sc-203614). */
+  counted?: Counted;
 }) {
   const { say, to: event } = useInbox();
   const { book, setBook, viewed } = event;
   const [first] = useState(event.view);
   const [adding, setAdding] = useState(first.adding);
   const [seeing, setSeeing] = useState(first.seeing);
-  const [counting, setCounting] = useState(first.counting);
+  const [recounting, setCounting] = useState(first.counting);
+  const counting = recounting || counted?.counting === true;
   const [saveRefused, setSaveRefused] = useState(first.saveRefused);
   const [saving, setSaving] = useState(first.saving);
   const [menu, setMenu] = useState(first.menu);
@@ -107,14 +110,14 @@ export function ToPopover({
   const name = useId();
   const ids = useId();
   const groups = book.groups;
-  const world = invite ? INVITE_WORLD : MESSAGES_WORLD;
+  const world = invite ? INVITE_WORLD : event.world;
   const quicks = invite
     ? (['notInvited', 'coming', 'notReplied'] as const)
     : (['coming', 'notReplied'] as const);
   const who = to.kind === 'who' && to.pick !== 'chosen' ? to.conditions : null;
   const pick = pickOf(to, book);
   const from = savedOf(book, pick);
-  const count = who == null ? null : countIn(who, groups, world);
+  const count = who == null ? null : counted == null ? countIn(who, groups, world) : counted.count;
   const live = groups
     .filter((group) => group.deleted !== true)
     .sort((a, b) => BY_NAME.compare(a.name, b.name));
@@ -478,7 +481,11 @@ export function ToPopover({
                 onChange={() => choose({ kind: 'who', conditions: [quick], pick: quick })}
               />
               <span className="today-grow">{quickWord(quick)}</span>
-              <span className="mg-radio-count">{countIn([quick], groups, world)}</span>
+              <span className="mg-radio-count">
+                {pick === quick && counted?.unknown === true
+                  ? null
+                  : countIn([quick], groups, world)}
+              </span>
             </label>
           ))}
           {to.kind === 'guest' && (

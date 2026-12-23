@@ -107,6 +107,16 @@ port and `REDIS_PASSWORD`; this path does not set it.
 - **Billing** (`PADDLE_API_BASE`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`,
   `PADDLE_CLIENT_TOKEN`, sc-159404): all four or none. On production the pre-flight refuses
   Paddle's sandbox and a half-set group; `docs/ops/billing-credentials.md` says who makes each.
+- **Paddle review preview** (sc-202137). With owner approval, set `PADDLE_REVIEW_PREVIEW=1` in
+  `deploy/.env` and deploy. This closes account creation and guest access (provider webhooks and
+  unsubscribe links keep working), restricts live API
+  access to the privately prepared accounts named by comma-separated UUIDs in
+  `PADDLE_REVIEW_ACCOUNT_IDS`, and adds `X-Robots-Tag: noindex` to HTML. Prepare those
+  accounts in their test workspace before enabling preview. Keep `PUBLIC_EUR_PRICES=0`
+  until the owner records REP27 clearance on sc-147994. Keep `PADDLE_CHECKOUT_ENABLED=0`
+  until the separate checkout gates on sc-127742 are met. With owner authorization, set
+  `PADDLE_REVIEW_PREVIEW=0` and deploy to reopen registration and remove the preview
+  indexing directive. Restore `1` and deploy to withdraw public access again.
 - **`ENTERPRISE_OFFER_LAST_START`** (sc-197107, sc-200199): the last start date of the
   Enterprise founding offer, shared by Pricing and the staff contract form. **Leave it empty
   in production until the owner says Soirely is released**, and set it to R + 90

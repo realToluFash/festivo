@@ -20,6 +20,7 @@ vi.mock('expo-router', () => ({
 }));
 vi.mock('expo-status-bar', () => ({ setStatusBarStyle: vi.fn() }));
 vi.mock('../api.ts', () => ({ api: {} }));
+vi.mock('../signupClosed.ts', () => ({ openSignup: vi.fn() }));
 vi.mock('../tokens.ts', () => ({ holdsSession: vi.fn(async () => false) }));
 vi.mock('../unreachable.ts', () => ({
   retry: () => ({ stop: vi.fn() }),
