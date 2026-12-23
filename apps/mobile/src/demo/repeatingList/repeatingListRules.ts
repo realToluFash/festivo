@@ -41,8 +41,11 @@ export function nextKey<T extends Keyed>(draft: ListDraft<T>): number {
   return Math.max(0, ...keys) + 1;
 }
 
-export function added<T extends Keyed>(draft: ListDraft<T>, item: T): ListDraft<T> {
-  return { ...draft, items: [...draft.items, item] };
+/** An item that takes the last place ends Undo, which could only bring the list back past its limit. */
+export function added<T extends Keyed>(draft: ListDraft<T>, item: T, most: number): ListDraft<T> {
+  const items = [...draft.items, item];
+
+  return { items, removed: items.length >= most ? null : draft.removed };
 }
 
 /** `name` is the item as the list called it before the removal, so Undo still says "host 3 of 3" once the list is shorter. */
@@ -68,6 +71,8 @@ export function undone<T extends Keyed>(draft: ListDraft<T>): ListDraft<T> {
     removed: null,
   };
 }
+
+export const removedLine = (name: string): string => `${name} removed. It stays until you save.`;
 
 export function movedTo<T extends Keyed>(
   draft: ListDraft<T>,

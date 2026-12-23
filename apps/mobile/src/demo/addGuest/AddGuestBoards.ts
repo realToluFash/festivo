@@ -12,6 +12,9 @@ const WHAT: Record<AddGuestState, string> = {
   companionBlank: 'A place with no name: Done keeps it, and the row says whose guest they are',
   unnamed: 'Three places with no name, called the same on screen and told apart by a screen reader',
   ten: 'Ten companions: the add row gives way to the reason',
+  removedNamed:
+    'Obinna Eze removed: the strip under the card names him, and Undo puts him back first',
+  removedUnnamed: 'The place with no name removed: Companion removed, and Undo puts it back',
   noName: 'Add pressed with no name: the notice, the line under Full name, and the cursor in it',
   wrong: 'An address and a number that cannot be right, each saying so under itself',
   duplicate: 'Marta Silva is already on the list: Change the name is the filled button',
@@ -37,6 +40,8 @@ const TITLES: Record<AddGuestState, string> = {
   companionBlank: 'A companion’s sheet · no name',
   unnamed: 'Three companions with no name',
   ten: 'Ten companions',
+  removedNamed: 'Companion removed · named',
+  removedUnnamed: 'Companion removed · no name',
   noName: 'Refused · no name',
   wrong: 'Refused · address and number',
   duplicate: 'Already on the list',

@@ -104,6 +104,7 @@ export function CompanionSheet({
       verb={{ label: AW.done, on: true, onPress: done, testID: 'addGuest.companion.done' }}
       onCancel={onCancel}
       covered={covered}
+      startsIn={edit.key == null ? inputOf('name') : undefined}
     >
       <RefusedSummary refusals={refusals} />
       <Card icon="user" heading={AW.who}>
@@ -120,6 +121,7 @@ export function CompanionSheet({
               wrong={lineOf('name') != null}
               autoCapitalize="words"
               autoCorrect={false}
+              autoFocus={edit.key == null}
               onChangeText={(name) => {
                 onEdit({ ...edit, name });
                 changed('name', name);

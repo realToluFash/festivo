@@ -46,6 +46,7 @@ import {
   counterShown,
   needsNoted,
   rowName,
+  sentRows,
 } from './addGuestRules.ts';
 
 const hidden = {
@@ -621,27 +622,26 @@ export function HeldGuest({
   );
 }
 
+function SentRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.pair} accessible accessibilityLabel={`${label}, ${value}`}>
+      <Text size={14} accessible={false} style={styles.secondary}>
+        {label}
+      </Text>
+      <Text size={17} accessible={false}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
 function WhatYouSent({ sent, phone }: { sent: GuestDraft; phone: string | null }) {
-  const rows = (
-    [
-      [W.fullName, sent.name.trim()],
-      [W.greetAs, sent.greetAs.trim()],
-      [W.emailAddress, sent.email.trim()],
-      [W.mobileNumber, phone ?? ''],
-    ] as const
-  ).filter(([, value]) => value !== '');
+  const note = sent.needs.note.trim();
 
   return (
     <Card icon="clipboard" heading={W.whatYouSent}>
-      {rows.map(([label, value]) => (
-        <View key={label} style={styles.pair} accessible accessibilityLabel={`${label}, ${value}`}>
-          <Text size={14} accessible={false} style={styles.secondary}>
-            {label}
-          </Text>
-          <Text size={17} accessible={false}>
-            {value}
-          </Text>
-        </View>
+      {sentRows(sent, phone).map(([label, value]) => (
+        <SentRow key={label} label={label} value={value} />
       ))}
       {spokenNeeds(sent.needs) !== '' && (
         <View
@@ -655,20 +655,25 @@ function WhatYouSent({ sent, phone }: { sent: GuestDraft; phone: string | null }
           <SavedChips needs={sent.needs} />
         </View>
       )}
+      {note !== '' && <SentRow label={NW.privateNote} value={note} />}
       {sent.companions.length > 0 && (
         <View style={styles.person}>
           <Text size={14} style={styles.secondary}>
             {W.companions}
           </Text>
           {sent.companions.map((one) => (
-            <View
-              key={one.key}
-              accessible
-              accessibilityLabel={[rowName(one.name, sent.name), spokenNeeds(one.needs)]
-                .filter((words) => words !== '')
-                .join(', ')}
-            >
-              <CompanionSummary name={rowName(one.name, sent.name)} needs={one.needs} />
+            <View key={one.key} style={styles.person}>
+              <View
+                accessible
+                accessibilityLabel={[rowName(one.name, sent.name), spokenNeeds(one.needs)]
+                  .filter((words) => words !== '')
+                  .join(', ')}
+              >
+                <CompanionSummary name={rowName(one.name, sent.name)} needs={one.needs} />
+              </View>
+              {one.needs.note.trim() !== '' && (
+                <SentRow label={NW.privateNote} value={one.needs.note.trim()} />
+              )}
             </View>
           ))}
         </View>

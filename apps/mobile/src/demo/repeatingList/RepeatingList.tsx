@@ -27,6 +27,7 @@ import {
   movedTo,
   movesOf,
   removedAt,
+  removedLine,
   reorders,
   shiftOf,
   swipeOffset,
@@ -46,6 +47,8 @@ export interface RepeatingListProps<T extends Keyed> {
   draft: ListDraft<T>;
   onDraft: (next: ListDraft<T>) => void;
   nameOf: (item: T, at: number) => string;
+  /** What the Undo strip says and a screen reader hears, when the form has words of its own. */
+  removedWords?: (item: T, name: string) => string;
   renderItem: (item: T, at: number) => ReactNode;
   addLabel: string;
   onAdd: () => void;
@@ -71,6 +74,7 @@ export function RepeatingList<T extends Keyed>({
   draft,
   onDraft,
   nameOf,
+  removedWords = (_, name) => removedLine(name),
   renderItem,
   addLabel,
   onAdd,
@@ -94,7 +98,7 @@ export function RepeatingList<T extends Keyed>({
     setOpenKey(null);
     setMovesKey(null);
     onDraft(removedAt(draft, at, name));
-    readOut(`${name} removed. Undo is under the list.`);
+    readOut(`${removedWords(item, name)} Undo is under the list.`);
   };
 
   const move = (from: number, to: number) => {
@@ -196,7 +200,7 @@ export function RepeatingList<T extends Keyed>({
       {draft.removed != null && removedName != null && (
         <View style={styles.undo} testID={`${testID}.undo`}>
           <Text size={tokens.typeSmall.size} weight="medium" style={styles.grow}>
-            {`${removedName} removed. It stays until you save.`}
+            {removedWords(draft.removed.item, removedName)}
           </Text>
           <TextAction
             label="Undo"

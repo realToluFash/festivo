@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { NO_NEEDS, needsOf } from '../guests/GuestNeeds.ts';
+import { withConfirmed } from '../guests/AddCheck.ts';
 import { sameNameAs } from '../guests/GuestsModel.ts';
 import { GUESTS } from '../guests/GuestsSample.ts';
+import { removedLine, undone } from '../repeatingList/repeatingListRules.ts';
 import { shownCheck } from '../requiredFields/formErrorRules.ts';
 import { ADD_GUEST_BOARDS } from './AddGuestBoards.ts';
 import {
@@ -18,10 +20,14 @@ import {
   holdsChange,
   needsCount,
   needsNoted,
+  newSubmission,
   problemsOf,
+  removalLine,
   rowName,
+  sentRows,
   spokenName,
   startDraft,
+  startList,
   stateOf,
 } from './addGuestRules.ts';
 import { refinedAddOf } from './refinedAdd.ts';
@@ -112,6 +118,59 @@ describe('companions', () => {
     ]);
     expect(guest.companions[0]?.needs?.allergies).toEqual(['sesame']);
     expect(guest.group).toBe('Bride’s side');
+  });
+});
+
+describe('removing a companion', () => {
+  it('names the one removed, or says Companion for a blank name, and nothing about saving', () => {
+    const named = startList('removedNamed');
+    const unnamed = startList('removedUnnamed');
+
+    expect(removalLine(named.removed?.item.name ?? '')).toBe('Obinna Eze removed.');
+    expect(removalLine(unnamed.removed?.item.name ?? 'none')).toBe('Companion removed.');
+    expect(removalLine('  ')).toBe('Companion removed.');
+    expect(removedLine('Chief Emeka Okafor')).toBe(
+      'Chief Emeka Okafor removed. It stays until you save.',
+    );
+  });
+
+  it('puts either back at its place with its needs', () => {
+    expect(undone(startList('removedNamed')).items).toEqual(KELECHI.companions);
+    expect(undone(startList('removedUnnamed')).items).toEqual(KELECHI.companions);
+  });
+});
+
+describe('one guest for each Add', () => {
+  const ada = { ...EMPTY_DRAFT, name: 'Ada Obi' };
+
+  it('lists both guests of two separate adds, even of one name', () => {
+    const one = withConfirmed([], guestOf(ada, newSubmission(), null));
+    const two = withConfirmed(one, guestOf(ada, newSubmission(), null));
+
+    expect(two).toHaveLength(2);
+  });
+
+  it('lists the guest of a resent add once', () => {
+    const key = newSubmission();
+    const one = withConfirmed([], guestOf(ada, key, null));
+
+    expect(withConfirmed(one, guestOf(ada, key, null))).toHaveLength(1);
+  });
+});
+
+describe('what you sent', () => {
+  it('shows every field that was filled in, and none left blank', () => {
+    const sent = { ...KELECHI, language: 'fr' as const };
+
+    expect(sentRows(sent, '+44 7700 900418').map(([, value]) => value)).toEqual([
+      'Kelechi Nwosu',
+      'Auntie Kelechi',
+      'Bride’s side',
+      'kelechi.nwosu@gmail.com',
+      '+44 7700 900418',
+      'Français',
+    ]);
+    expect(sentRows({ ...EMPTY_DRAFT, name: 'Ada' }, null)).toHaveLength(1);
   });
 });
 

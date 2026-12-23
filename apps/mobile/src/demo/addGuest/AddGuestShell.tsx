@@ -7,6 +7,7 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
+  type TextInputInstance,
   View,
   type ViewInstance,
 } from 'react-native';
@@ -54,15 +55,24 @@ export interface PrimaryAsk {
   testID: string;
 }
 
-function useTitleFocus(up: boolean, covered: boolean): RefObject<TextHandle | null> {
+/** To the title, or first to the field a sheet opens ready to type in. */
+function useTitleFocus(
+  up: boolean,
+  covered: boolean,
+  startsIn?: RefObject<TextInputInstance | null>,
+): RefObject<TextHandle | null> {
   const title = useRef<TextHandle>(null);
+  const started = useRef(false);
 
   useEffect(() => {
     if (!up || covered) return;
-    const move = setTimeout(() => moveScreenReaderFocus(title.current), SETTLED_MS);
+    const move = setTimeout(() => {
+      moveScreenReaderFocus((started.current ? null : startsIn?.current) ?? title.current);
+      started.current = true;
+    }, SETTLED_MS);
 
     return () => clearTimeout(move);
-  }, [up, covered]);
+  }, [up, covered, startsIn]);
 
   return title;
 }
@@ -111,6 +121,8 @@ function KeptBody({
       showsVerticalScrollIndicator={false}
       scrollEnabled={scrollEnabled}
       scrollEventThrottle={16}
+      // With the keys up an iPad sheet's Done is so near the top that iOS takes its tap for the status bar's too, and the form would lose its place.
+      scrollsToTop={fills}
       onLayout={() => {
         sight.resized();
         screenScroll.resized.forEach((follow) => follow());
@@ -250,19 +262,22 @@ export function OverSheet({
   verb,
   onCancel,
   covered,
+  startsIn,
   children,
 }: {
   title: string;
   verb: FocusVerb;
   onCancel: () => void;
   covered: boolean;
+  /** The field that has the cursor as the sheet opens. */
+  startsIn?: RefObject<TextInputInstance | null> | undefined;
   children: ReactNode;
 }) {
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
   const layer = useRef<ViewInstance>(null);
   const { cover, measure } = useKeysCover(layer, useWindowOrigin());
-  const heading = useTitleFocus(true, covered);
+  const heading = useTitleFocus(true, covered, startsIn);
   useSystemBack(!covered, onCancel);
 
   return (

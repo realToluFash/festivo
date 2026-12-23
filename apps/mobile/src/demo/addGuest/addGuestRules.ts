@@ -1,6 +1,7 @@
 import {
   ALLERGENS,
   type Allergen,
+  GW,
   NEEDS_FIELDS,
   NO_NEEDS,
   NW,
@@ -23,11 +24,16 @@ import {
   namedBlanks,
   phoneCheck,
 } from '../guests/GuestsModel.ts';
-import type { GuestLanguage, SampleGuest } from '../guests/GuestsSample.ts';
+import { type GuestLanguage, type SampleGuest, languageName } from '../guests/GuestsSample.ts';
 import { W, say } from '../guests/GuestsWords.ts';
 import type { ShownError, ShownErrors } from '../requiredFields/formErrorRules.ts';
 import type { Check, Summary } from '../requiredFields/requiredFieldsRules.ts';
-import type { Keyed } from '../repeatingList/repeatingListRules.ts';
+import {
+  type Keyed,
+  type ListDraft,
+  draftOf,
+  removedAt,
+} from '../repeatingList/repeatingListRules.ts';
 
 /** sc-190495's Add guest copy inventory, 22 Dec 2026: the English of the lines settled for this form. */
 export const AW = {
@@ -39,6 +45,7 @@ export const AW = {
   companionName: 'Companion’s full name',
   companionNameHelp: 'Leave blank if you do not know the name yet.',
   unnamed: 'Companion with no name yet',
+  unnamedRemoved: 'Companion removed.',
   offlineDetail: 'Your details are kept in this form. Tap ‘Add’ when you are back online.',
   who: 'Who',
   contact: 'Contact',
@@ -136,6 +143,11 @@ export function spokenName(
   return nth > 1 ? `${AW.unnamed} · ${nth}` : AW.unnamed;
 }
 
+/** Not the shared list's words: a guest who is not saved yet has nothing that stays (pm #202939). */
+export function removalLine(name: string): string {
+  return name.trim() === '' ? AW.unnamedRemoved : `${name.trim()} removed.`;
+}
+
 export function holdsChange(draft: GuestDraft): boolean {
   return addHoldsChange({
     texts: [draft.name, draft.greetAs, draft.email, draft.number],
@@ -152,6 +164,29 @@ export function addedLine(name: string, companions: number): string {
   if (companions === 0) return say.added(name);
 
   return `Added ${name} and ${say.companions(companions)}.`;
+}
+
+let submissions = 0;
+
+/** One key for each press of Add that is sent, across every opening of the form; Check again and Send again keep it. */
+export function newSubmission(): string {
+  submissions += 1;
+
+  return `added-refined-${submissions}`;
+}
+
+/** Each field that was sent, in the form's order; needs, companions and the note have shapes of their own. */
+export function sentRows(sent: GuestDraft, phone: string | null): [label: string, value: string][] {
+  const rows: [string, string][] = [
+    [W.fullName, sent.name.trim()],
+    [W.greetAs, sent.greetAs.trim()],
+    [GW.group, sent.group ?? ''],
+    [W.emailAddress, sent.email.trim()],
+    [W.mobileNumber, phone ?? ''],
+    [W.language, languageName(sent.language) ?? ''],
+  ];
+
+  return rows.filter(([, value]) => value !== '');
 }
 
 /** The guest one submission makes, however often it is sent: the caller's one `key`. */
@@ -280,6 +315,8 @@ const STARTS = {
       needs: at === 0 ? (KELECHI.companions[0]?.needs ?? NO_NEEDS) : NO_NEEDS,
     })),
   },
+  removedNamed: KELECHI,
+  removedUnnamed: KELECHI,
   noName: { ...KELECHI, name: '' },
   wrong: { ...KELECHI, email: 'kelechi.nwosu@gmail', number: '7700 90' },
   duplicate: { ...EMPTY_DRAFT, name: 'Marta Silva' },
@@ -303,6 +340,16 @@ export const stateOf = (raw?: string): AddGuestState =>
   ADD_GUEST_STATES.find((state) => state === raw) ?? 'blank';
 
 export const startDraft = (state: AddGuestState): GuestDraft => STARTS[state];
+
+const REMOVED: Partial<Record<AddGuestState, number>> = { removedNamed: 0, removedUnnamed: 1 };
+
+export function startList(state: AddGuestState): ListDraft<CompanionDraft> {
+  const { name, companions } = startDraft(state);
+  const list = draftOf(companions);
+  const at = REMOVED[state];
+
+  return at == null ? list : removedAt(list, at, spokenName(companions, name, at));
+}
 
 /** The states that open on Guests once the add is known to be saved, by the first answer or by the check. */
 export const opensAdded = (state: AddGuestState): boolean =>

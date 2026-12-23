@@ -32,7 +32,7 @@ import { backToField } from '../guests/backToField.ts';
 import { TipLine } from '../messages/CopyCutParts.tsx';
 import { PROPOSED } from '../pagePattern/pagePatternTokens.ts';
 import { RepeatingList } from '../repeatingList/RepeatingList.tsx';
-import { type ListDraft, added, draftOf, nextKey } from '../repeatingList/repeatingListRules.ts';
+import { type ListDraft, added, nextKey } from '../repeatingList/repeatingListRules.ts';
 import { REQUIRED_WORD } from '../requiredFields/requiredFieldsRules.ts';
 import {
   Card,
@@ -58,10 +58,13 @@ import {
   guestOf,
   holdsChange,
   needsNoted,
+  newSubmission,
   problemsOf,
+  removalLine,
   rowName,
   spokenName,
   startDraft,
+  startList,
 } from './addGuestRules.ts';
 import {
   type CompanionEdit,
@@ -137,7 +140,7 @@ export function AddGuestForm({
   const [number, setNumber] = useState(start.number);
   const [language, setLanguage] = useState<GuestLanguage | null>(start.language);
   const [needs, setNeeds] = useState<Needs>(start.needs);
-  const [list, setList] = useState<ListDraft<CompanionDraft>>(() => draftOf(start.companions));
+  const [list, setList] = useState<ListDraft<CompanionDraft>>(() => startList(state));
   const [edit, setEdit] = useState<CompanionEdit | null>(() => startEdit(state, start.companions));
   const [opened, setOpened] = useState<CompanionEdit | null>(edit);
   const [choosing, setChoosing] = useState(false);
@@ -155,7 +158,7 @@ export function AddGuestForm({
   );
   const [check, setCheck] = useState<SaveCheck | null>(CHECKS[state] ?? null);
   const [toTop, setToTop] = useState(0);
-  const [submission, setSubmission] = useState(0);
+  const [submission, setSubmission] = useState(newSubmission);
   const refusals = useRefusals(
     state === 'noName' || state === 'wrong' || state === 'otherRefused' ? problemsOf(start) : {},
   );
@@ -193,7 +196,7 @@ export function AddGuestForm({
   const problems = () => problemsOf(draft);
   const kit = kitOf(refusals, problems);
 
-  const saved = () => onConfirmed(guestOf(draft, `added-refined-${submission}`, phone));
+  const saved = (key: string) => onConfirmed(guestOf(draft, key, phone));
   const send = () => {
     if (link === 'offline') {
       setFailed({ why: 'offline', at: (failed?.at ?? 0) + 1 });
@@ -201,13 +204,14 @@ export function AddGuestForm({
       return;
     }
     setFailed(null);
+    const key = newSubmission();
     if (link === 'lost') {
-      setSubmission((now) => now + 1);
+      setSubmission(key);
       setCheck('checking');
       setToTop((now) => now + 1);
       return;
     }
-    saved();
+    saved(key);
   };
   const add = () => {
     if (refusals.refuse(problems())) return;
@@ -221,7 +225,7 @@ export function AddGuestForm({
   const answer = (said: CheckAnswer) => {
     const next = afterAnswer(said);
     if (next === 'confirmed') {
-      saved();
+      saved(submission);
       return;
     }
     if (next === 'refused') {
@@ -243,7 +247,7 @@ export function AddGuestForm({
     const { key, ...rest } = edit;
     setList((now) =>
       key == null
-        ? added(now, { key: nextKey(now), ...rest })
+        ? added(now, { key: nextKey(now), ...rest }, COMPANIONS_MOST)
         : { ...now, items: now.items.map((one) => (one.key === key ? { key, ...rest } : one)) },
     );
     setEdit(null);
@@ -502,6 +506,7 @@ export function AddGuestForm({
                 draft={list}
                 onDraft={setList}
                 nameOf={(_, at) => spokenName(list.items, name, at)}
+                removedWords={(one) => removalLine(one.name)}
                 renderItem={(one, at) => (
                   <Pressable
                     onPress={() =>
