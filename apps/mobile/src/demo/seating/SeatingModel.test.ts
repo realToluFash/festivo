@@ -138,7 +138,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(182);
+    expect(SEATING_STATES).toHaveLength(183);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -3050,7 +3050,7 @@ describe('on its side with the keys up, Name stays put and Colour scrolls (sc-18
   it('puts Colour and the buttons in the docked layout only while the keys cover the panel', () => {
     expect(panel).toContain('{!docked && <SectionColour m={m} go={go} />}');
     expect(tablet).toMatch(
-      /dock=\{\s*docks\s*\?[\s\S]*?colourField: <SectionColour m=\{m\} go=\{go\} \/>/,
+      /docks \? \(\s*<SeatingSidePanel\s+dock=\{\{\s*colourField: <SectionColour m=\{m\} go=\{go\} \/>/,
     );
     expect(sidePanel).toMatch(
       /\{docked && \(\s*<>\s*<ScrollView\s+style=\{styles\.colourScroll\}[^>]*>\s*\{dock\.colourField\}\s*<\/ScrollView>/,
