@@ -1197,7 +1197,7 @@
     "how_service_went.diet.other": "Autre régime",
     "before_you_come.email.subject": "{event}, le {date} : avant de venir",
     "before_you_come.email.preview": "L’heure, le lieu et votre code d’accès.",
-    "before_you_come.email.opening": "L’événement {event} a lieu le {date}. Voici tout ce qu’il vous faut pour ce jour-là.",
+    "before_you_come.email.opening": "L’événement {event} a lieu le {date} et vous trouverez ici tout ce qu’il vous faut pour le jour J.",
     "before_you_come.email.still_need": "Il manque encore :",
     "before_you_come.email.when": "Quand",
     "before_you_come.email.when_value": "{date} à {time}",
