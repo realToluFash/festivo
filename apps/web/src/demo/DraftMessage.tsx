@@ -300,6 +300,7 @@ export function DraftAside({
     composer.set(now);
     setCard('replaced');
     setSpoken(DM.replaced);
+    toSubject();
   };
 
   const undo = () => {

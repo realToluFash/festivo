@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -75,6 +75,31 @@ describe('the assistant drafts a message (sc-3994)', () => {
     expect(screen.getByDisplayValue('Parking on the day')).toBeDefined();
     expect(body()).toContain('parking is on Marylebone Road');
     expect(body()).not.toContain('we’re looking forward to');
+  });
+
+  it('puts focus in Subject after Use this draft, and after Undo (sc-202299)', async () => {
+    messages('beside');
+    await screen.findByDisplayValue('Parking on the day');
+
+    for (const [action, words] of [
+      ['Use this draft', 'Can you still make it?'],
+      ['Undo', 'Parking on the day'],
+    ] as const) {
+      const button = within(panel()).getByRole('button', { name: action });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByDisplayValue(words)));
+    }
+  });
+
+  it('puts focus in the Subject that Use it in Messages opens (sc-202299)', async () => {
+    messages('card');
+    const button = await screen.findByRole('button', { name: 'Use it in Messages' });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByDisplayValue('Can you still make it?')),
+    );
   });
 
   it('drops Undo once the Subject is edited, and keeps it gone when the edit is typed back', async () => {
