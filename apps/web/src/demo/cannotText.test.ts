@@ -8,6 +8,7 @@ import {
   namedOf,
   reachOfMobiles,
   routesOfMobiles,
+  shutsNote,
   smsWhyWords,
 } from './cannotText.ts';
 import {
@@ -331,9 +332,17 @@ describe('Guests we can’t text, Who it reached (sc-201616)', () => {
     );
     const email = { email: true, sms: false, whatsApp: false };
 
-    expect(resendOf(sent, 'new', email, GROUPS, 'cannotText').count).toBe(2);
+    expect(resendOf(sent, 'new', email, GROUPS, 'cannotText')).toMatchObject({
+      count: 2,
+      cant: ['Tola Bakare · Address is bouncing'],
+    });
     expect(resendOf(sent, 'new', { ...email, email: false, sms: true }, GROUPS).count).toBe(0);
   });
+});
+
+it('names the country that closes while the check is open', () => {
+  expect(shutsNote(CLOSED, ALL_CLOSED)).toContain('texts to the United Kingdom become');
+  expect(shutsNote([], ['NG'])).toContain('texts to Nigeria become');
 });
 
 it('lists every state in its own group of the demo', () => {

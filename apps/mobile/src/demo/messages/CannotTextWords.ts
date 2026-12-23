@@ -11,7 +11,7 @@ export const CTW = {
       : `None of the ${count} guests can be reached. Add an email address for them in Guests.`,
   early:
     'Tue, Nov 3 at 08:20 London time, so a text to the United Kingdom waits. In the sample, texts to the United States and Nigeria are unavailable.',
-  shuts:
-    'In the sample, texts to the United Kingdom also become unavailable while this is open, so the server finds it when you press Send.',
+  shuts: (country: string) =>
+    `In the sample, texts to ${country} become unavailable while this is open, so the server finds it when you press Send.`,
   demoClosed: 'Demo only: what is closed',
 } as const;

@@ -1,3 +1,5 @@
+import { listFormat } from '@soirely/domain';
+
 import { CTW, ctw } from './cannotTextWords.ts';
 import type { Ticks, Untellable } from './messages.ts';
 import type { Audience, OneGuest } from './messagesTo.ts';
@@ -72,6 +74,15 @@ export function countryWords(country: string): string {
 
 export function unavailable(country: string): string {
   return ctw.filled(CTW.unavailable, { country: countryWords(country) });
+}
+
+/** The demo's own word that a country closes before Send is answered. */
+export function shutsNote(closed: Closed, closes: Closed): string {
+  const shutting = closes.filter((country) => !closed.includes(country)).map(countryWords);
+
+  return ctw.filled(CTW.shuts, {
+    country: listFormat('en', { style: 'long', type: 'conjunction' }).format(shutting),
+  });
 }
 
 export function refusedBy(country: string): string {

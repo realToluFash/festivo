@@ -32,7 +32,6 @@ export interface Went {
   channels: Readonly<Record<ChannelKey, boolean>>;
   countries: CannotText;
   sent: boolean;
-  clock?: string | undefined;
 }
 
 const TEXTED_AT = '09:42';
@@ -69,7 +68,7 @@ const smsLine = (mark: MarkKey, word: string, reason: string): ReachLine => ({
   reason,
 });
 
-function textWent(guest: Pickable, { countries, sent, clock }: Went): Channel {
+function textWent(guest: Pickable, { countries, sent }: Went): Channel {
   const country = guest.country ?? '';
 
   switch (smsWhyOf(guest, countries.closed)) {
@@ -82,7 +81,7 @@ function textWent(guest: Pickable, { countries, sent, clock }: Went): Channel {
     case null:
       break;
   }
-  if (clock === EARLY) return { line: TEXTED_LINE.waiting, group: 'inProgress' };
+  if (countries.sentAt === EARLY) return { line: TEXTED_LINE.waiting, group: 'inProgress' };
   if (!sent) return { line: SENDING_LINE.sms, group: 'inProgress' };
   if (countries.refused?.includes(country) === true)
     return { line: smsLine('bounced', W.failedReceipt, refusedBy(country)), group: 'failed' };
@@ -158,7 +157,11 @@ export function cannotTextReach(went: Went): CannotTextReach {
           went.sent && group == null && guest.seen === true ? SEEN : PAGE_LINE,
         ],
         fixes: group == null ? [] : fixesOf(guest, group, went.channels.email),
-        ...(guest.email != null && group === 'bounced' ? { bounced: guest.email } : {}),
+        ...(guest.email == null
+          ? {}
+          : guest.bounces === true
+            ? { bounced: guest.email }
+            : { emailable: true }),
         ...(mobile == null ? {} : { mobile, tellable: true, notTexted: true }),
       },
     };

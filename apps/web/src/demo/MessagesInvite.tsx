@@ -639,7 +639,7 @@ function InviteCard({
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
         {many('cannotUndo', result.count)}
       </p>
-      <SmsShuts closes={draft.closes} />
+      <SmsShuts closed={draft.closed} closes={draft.closes} />
       {seeAllList || (
         <>
           {result.already > 0 && (

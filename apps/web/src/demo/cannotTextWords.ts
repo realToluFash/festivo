@@ -14,7 +14,7 @@ export const CTW = {
   early:
     'Tue, Nov 3 at 08:20 London time, so a text to the United Kingdom waits. In the sample, texts to the United States and Nigeria are unavailable.',
   shuts:
-    'In the sample, texts to the United Kingdom also become unavailable while this is open, so the server finds it when you press Send.',
+    'In the sample, texts to {{country}} become unavailable while this is open, so the server finds it when you press Send.',
 } as const;
 
 export const ctw = demoWords(CTW);

@@ -2625,7 +2625,11 @@ const CHANNEL_WORD: Record<keyof Ticks, string> = {
 const NOTHING_ON: Partial<Record<keyof Ticks, string>> = { email: MW.noEmail, sms: MW.noPhone };
 
 function derivedWhy(one: Unreached, channel: keyof Ticks): string | null {
-  if (channel === 'email') return one.address == null ? MW.noEmail : null;
+  if (channel === 'email') {
+    if (one.address == null) return MW.noEmail;
+
+    return pickedOf([one.id]).some((it) => it.bounces) ? MW.addressBouncing : null;
+  }
   if (channel === 'whatsApp') {
     return agreedWhatsApp(one.id) ? null : MW.hasNotAgreedWhatsApp;
   }

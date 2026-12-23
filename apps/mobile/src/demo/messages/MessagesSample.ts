@@ -445,6 +445,7 @@ export interface NotReached {
   fixes: readonly string[];
   updated?: string;
   tellable?: boolean;
+  emailable?: boolean;
   mobile?: Mobile;
   /** Their text for this message never went: their country was closed, and is open again (sc-201616). */
   notTexted?: boolean;

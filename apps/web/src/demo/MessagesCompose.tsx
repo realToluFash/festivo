@@ -808,7 +808,7 @@ export function CheckCard({
         }}
       />
       <SmsClock hour={draft.hour} />
-      <SmsShuts closes={draft.closes} />
+      <SmsShuts closed={draft.closed} closes={draft.closes} />
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
         {many('cannotUndo', check.count)}
       </p>

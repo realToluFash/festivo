@@ -82,6 +82,8 @@ export interface CannotText {
   closes?: Closed | undefined;
   refused?: Closed;
   since?: Since;
+  /** The clock Send was pressed at, so a text that waits for morning still does wherever the message is read. */
+  sentAt?: string | undefined;
 }
 
 export const TWO_CLOSED: Closed = ['US', 'NG'];
@@ -313,8 +315,8 @@ export function cannotTextSeedOf(state: CannotTextState): CannotTextSeed {
   }
 }
 
-export function closedNow(countries: CannotText): CannotText {
-  return countries.closes == null ? countries : { closed: countries.closes };
+export function closedNow({ closes, ...countries }: CannotText): CannotText {
+  return closes == null ? countries : { ...countries, closed: closes };
 }
 
 /** What a follow-up starts from: the countries as they are now. */
@@ -322,11 +324,17 @@ export function routesAfter(countries: CannotText): CannotText {
   return countries.since ?? { closed: countries.closed };
 }
 
+function shutsNote(closed: Closed, closes: Closed): string {
+  const shutting = closes.filter((country) => !closed.includes(country)).map(countryWords);
+
+  return CTW.shuts(listFormat('en-US', { style: 'long', type: 'conjunction' }).format(shutting));
+}
+
 export function cannotTextNote(
   countries: CannotText | undefined,
   clock: string | undefined,
 ): string | null {
-  if (countries?.closes != null) return CTW.shuts;
+  if (countries?.closes != null) return shutsNote(countries.closed, countries.closes);
 
   return countries != null && clock === EARLY ? CTW.early : null;
 }

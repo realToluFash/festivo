@@ -65,7 +65,10 @@ describe('sc-201616’s states', () => {
       return cannotTextNote(m.draft?.cannotText, m.clock);
     });
 
-    expect(notes.filter((note) => note != null)).toEqual([CTW.early, CTW.shuts]);
+    expect(notes.filter((note) => note != null)).toEqual([
+      CTW.early,
+      CTW.shuts('the United Kingdom'),
+    ]);
     expect(cannotTextNote(undefined, startOf('cannotTextCheck', false).clock)).toBeNull();
   });
 });
@@ -373,6 +376,32 @@ describe('who it reached', () => {
     expect(resendOf(added, 'draft')).toMatchObject({ n: 2, count: 1, texts: 0 });
   });
 
+  it.each(['cannotTextCloses', 'cannotTextNobody', 'cannotTextStopped'] as const)(
+    'can resend by email to a guest whose text could not go, from %s',
+    (state) => {
+      const sent = ticked(reduce(startOf(state, false), { type: 'confirm' }), 30);
+      const email = { email: true, sms: false, wa: false };
+
+      expect(draftOf(sent).step).toBe('sent');
+      expect(resendOf(sent, 'draft', email)).toMatchObject({
+        n: 3,
+        count: 2,
+        texts: 0,
+        names: ['Tola Bakare · Address is bouncing'],
+      });
+      expect(resendOf(sent, 'draft', { ...email, email: false, sms: true }).count).toBe(0);
+    },
+  );
+
+  it('counts a text that waits for morning as in progress in the receipt too', () => {
+    const byText = reduce(startOf('cannotTextCheck', false), { type: 'channel', key: 'email' });
+    const sent = ticked(reduce(byText, { type: 'confirm' }), 30);
+
+    expect(draftOf(sent)).toMatchObject({ step: 'sent', channels: { email: false, sms: true } });
+    expect(reachViewOf(sent, 'draft').title).toBe('Reached 0 of 3 so far');
+    expect(resultOf(draftOf(sent))).toMatchObject({ count: 3, reached: 0 });
+  });
+
   it('is still on its way while Soirely sends it', () => {
     const sending = ticked(reduce(startOf('cannotTextCheck', false), { type: 'confirm' }), 12);
 
@@ -399,6 +428,12 @@ describe('a follow-up', () => {
     expect(smsNamesOf(followIn('cannotTextNotSent'))).toContain(RYAN);
     expect(reachLines(followIn('cannotTextNotSentReopened')).sms).toBe('SMS reaches 4 of 4');
     expect(followIn('cannotTextNotSentCloses').cannotText).toEqual({ closed: [], closes: ['NG'] });
+  });
+
+  it('names the country that closes while its own check is open', () => {
+    expect(cannotTextNote(followIn('cannotTextNotSentCloses').cannotText, undefined)).toBe(
+      CTW.shuts('Nigeria'),
+    );
   });
 });
 

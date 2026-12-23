@@ -2682,7 +2682,15 @@ export function reduce(m: Messages, action: Action): Messages {
 
       return withDraft(unsaidAll(m), (draft) =>
         draft.step === 'check' && !answering(draft)
-          ? { ...draft, going: 'waiting', answerIn: ANSWER_SECONDS, notCancelled: undefined }
+          ? {
+              ...draft,
+              going: 'waiting',
+              answerIn: ANSWER_SECONDS,
+              notCancelled: undefined,
+              ...(draft.cannotText == null
+                ? {}
+                : { cannotText: { ...draft.cannotText, sentAt: m.clock } }),
+            }
           : draft,
       );
     }
@@ -3420,10 +3428,7 @@ export function quietOf(draft: Draft, clock: string | undefined): string | null 
 }
 
 /** Who a message to guests we cannot all text reached; null for any other. */
-export function cannotTextReachOf(
-  draft: Draft | null,
-  clock: string | undefined,
-): CannotTextReach | null {
+export function cannotTextReachOf(draft: Draft | null): CannotTextReach | null {
   return draft?.cannotText == null || !isChosen(draft.audience)
     ? null
     : cannotTextReach({
@@ -3431,13 +3436,12 @@ export function cannotTextReachOf(
         channels: draft.channels,
         countries: draft.cannotText,
         sent: draft.step === 'sent',
-        clock,
       });
 }
 
 function cannotTextPerson(m: Messages, key: PersonKey): NotReached | undefined {
   return reachedOf(m) === 'draft'
-    ? cannotTextReachOf(m.draft, m.clock)
+    ? cannotTextReachOf(m.draft)
         ?.groups.flatMap((group) => group.people)
         .find((one) => one.key === key)
     : undefined;
@@ -3553,7 +3557,7 @@ export function resultOf(draft: Draft): {
   const pageOnly = !draft.channels.email && !draft.channels.sms && !draft.channels.wa;
   const reach = pageOnly
     ? null
-    : cannotTextReachOf(draft.cannotText == null ? null : { ...draft, step: 'sent' }, undefined);
+    : cannotTextReachOf(draft.cannotText == null ? null : { ...draft, step: 'sent' });
 
   if (reach != null)
     return {

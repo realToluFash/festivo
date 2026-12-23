@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { type Closed, shutsNote } from './cannotText.ts';
 import { CTW } from './cannotTextWords.ts';
 import { type Untellable, MW, filled } from './messages.ts';
 import type { Hour } from './messagesSms.ts';
@@ -77,9 +78,14 @@ export function SmsWait({ line }: { line: string | null }) {
   );
 }
 
-/** The demo's own word that a country closes before Send is answered. */
-export function SmsShuts({ closes }: { closes: readonly string[] | undefined }) {
-  return closes == null ? null : <p className="mg-sms-clock">{CTW.shuts}</p>;
+export function SmsShuts({
+  closed = [],
+  closes,
+}: {
+  closed: Closed | undefined;
+  closes: Closed | undefined;
+}) {
+  return closes == null ? null : <p className="mg-sms-clock">{shutsNote(closed, closes)}</p>;
 }
 
 /** The demo's clock for `checkNow`: the hour the sample is read at, which the product takes from the device. */

@@ -411,7 +411,7 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       progress: 0,
     };
   if (isPageOnly(m, of)) return pageOnlyBase(m);
-  const cannotText = of === 'draft' ? cannotTextReachOf(m.draft, m.clock) : null;
+  const cannotText = of === 'draft' ? cannotTextReachOf(m.draft) : null;
   if (cannotText != null) {
     const { groups, reachedRows } = cannotText;
     const missed = groups.reduce((sum, group) => sum + group.people.length, 0);
@@ -821,7 +821,8 @@ function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly 
   if (isPageOnlyRow(person)) return [...(PAGE_ONLY_CAN[person.key] ?? []), ...givenBy(m, person)];
   const wa: ChannelKey[] =
     WHATSAPP_NUMBERS[person.key] != null || beforeWhatsApp(person.key) != null ? ['wa'] : [];
-  if (person.tellable !== true) return wa;
+  const own: ChannelKey[] = person.emailable === true ? ['email', ...wa] : wa;
+  if (person.tellable !== true) return own;
   const texts = person.mobile != null && person.mobile.stopped !== true;
   if (m.fixed[person.key] != null) {
     const hows = m.hows[person.key] ?? ['fixEmail'];
@@ -831,9 +832,9 @@ function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly 
         : key === 'email' && hows.some((how) => how !== 'addPhone'),
     );
 
-    return [...wa, ...given];
+    return [...own, ...given];
   }
-  if (person.mobile != null) return texts ? [...wa, 'sms'] : wa;
+  if (person.mobile != null) return texts ? [...own, 'sms'] : own;
 
   return [...wa, group === 'notConfirmed' ? 'sms' : 'email'];
 }
