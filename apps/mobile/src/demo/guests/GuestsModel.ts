@@ -1730,7 +1730,6 @@ export function overviewCountsOf(event: string, phase: string): Counts | null {
   return event === WEDDING ? countsOf(GUESTS) : null;
 }
 
-/** Guests as it opens on an event: the state, the list, the counts and the card, all from the event when the URL gives no state. */
 /** sc-203670: the day replies closed: the save's after Close replies now, else the Reply by day. */
 export function closedOnAt(state: GuestsState | null, event: string): string | null {
   if (state === 'pausedClosedNow') return TODAY;
@@ -1742,6 +1741,7 @@ export function closedOnAt(state: GuestsState | null, event: string): string | n
 export const closedLine = (day: string, records: boolean, locale: string): string =>
   (records ? say.closed : say.closedOn)(dayWords(day, locale, true));
 
+/** Guests as it opens on an event: the state, the list, the counts and the card, all from the event when the URL gives no state. */
 export function guestsOpening(given: GuestsState | null, event: string, locale: string) {
   const state = startStateOf(given, event);
   const start = areaStart(state);
