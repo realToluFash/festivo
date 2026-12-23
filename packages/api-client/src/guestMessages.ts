@@ -71,6 +71,7 @@ export type NotSentReason =
   | 'too_late'
   | 'stopped_after_24h'
   | 'messages_stopped'
+  | 'sms_destination_unavailable'
   | 'no_country_price'
   | 'no_credits'
   | SmsFailureReason;
@@ -148,6 +149,7 @@ export interface GuestMessageDelivery {
   channel: 'email' | 'sms' | 'whatsapp';
   state: DeliveryState;
   reason: NotSentReason | null;
+  country?: string | null;
   lackedPhone?: boolean;
   /** Why a queued text or WhatsApp message waits: its credits do not cover it yet (sc-3946). On one too late, that it waited for credits (sc-4329). */
   held?: 'credits' | null;

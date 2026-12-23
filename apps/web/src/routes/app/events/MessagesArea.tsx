@@ -110,6 +110,7 @@ import {
   countdownRunOut,
   serverClock,
   shortTitle,
+  smsDestinationLine,
   smsFailed,
   smsFailureLine,
   tellItemKey,
@@ -4118,6 +4119,12 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
+function smsDestinationWords(delivery: GuestMessageDelivery, t: TFunction): string {
+  const { key, ...values } = smsDestinationLine(delivery.country, delivery.code, currentLocale());
+
+  return t(`eventMessages.${key}`, values);
+}
+
 function smsFailureWords(reason: NotSentReason | null, code: string | null, t: TFunction): string {
   const line = smsFailureLine(reason, code);
 
@@ -6975,22 +6982,24 @@ function ReachedLine({
   const byWhatsApp = delivery.channel === 'whatsapp';
   const sending = delivery.state === 'queued' && !waiting && morning == null;
   const why =
-    morning ??
-    (sending
-      ? t(`eventMessages.${stateKey(delivery)}`)
-      : unconfirmed
-        ? t('eventMessages.deliveryNotConfirmed')
-        : stated != null
-          ? null
-          : smsFailed(delivery)
-            ? smsFailureWords(delivery.reason, delivery.code, t)
-            : whatsAppFailed(delivery)
+    delivery.reason === 'sms_destination_unavailable'
+      ? smsDestinationWords(delivery, t)
+      : (morning ??
+        (sending
+          ? t(`eventMessages.${stateKey(delivery)}`)
+          : unconfirmed
+            ? t('eventMessages.deliveryNotConfirmed')
+            : stated != null
               ? null
-              : delivery.state === 'not_sent'
-                ? notSentWords(delivery.channel, delivery.reason, t)
-                : byWhatsApp
+              : smsFailed(delivery)
+                ? smsFailureWords(delivery.reason, delivery.code, t)
+                : whatsAppFailed(delivery)
                   ? null
-                  : providerWords(delivery.state, delivery.code, t));
+                  : delivery.state === 'not_sent'
+                    ? notSentWords(delivery.channel, delivery.reason, t)
+                    : byWhatsApp
+                      ? null
+                      : providerWords(delivery.state, delivery.code, t)));
   const timed = before
     ? !emailFailed(delivery) &&
       morning == null &&
@@ -7357,22 +7366,27 @@ function SentLine({
                   ? []
                   : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
               ].join(' · ');
-  const why = morning
-    ? waits
-    : sending
-      ? t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)
-      : ended != null || (queued && delivery.held === 'credits')
-        ? null
-        : failedText
-          ? smsFailureWords(delivery.reason, delivery.code, t)
-          : delivery.state === 'not_sent'
-            ? notSentWords(delivery.channel, delivery.reason, t)
-            : (providerWords(delivery.state, delivery.code, t) ??
-              (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
+  const why =
+    delivery.reason === 'sms_destination_unavailable'
+      ? smsDestinationWords(delivery, t)
+      : morning
+        ? waits
+        : sending
+          ? t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)
+          : ended != null || (queued && delivery.held === 'credits')
+            ? null
+            : failedText
+              ? smsFailureWords(delivery.reason, delivery.code, t)
+              : delivery.state === 'not_sent'
+                ? notSentWords(delivery.channel, delivery.reason, t)
+                : (providerWords(delivery.state, delivery.code, t) ??
+                  (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
   const mark: Mark = failedText
     ? 'bounced'
     : delivery.state === 'not_sent'
-      ? RECEIPT_MARK[receiptGroupOf(delivery)]
+      ? delivery.reason === 'sms_destination_unavailable'
+        ? 'notsent'
+        : RECEIPT_MARK[receiptGroupOf(delivery)]
       : queued && (morning || delivery.held === 'credits')
         ? 'held'
         : MARKS[delivery.state];

@@ -188,7 +188,10 @@ final readonly class NotReached
             };
             $text = $channels[GuestChannel::Texts->value] ?? null;
 
-            return ['group' => $group, 'lines' => $lines, 'channels' => $byChannel, 'texted' => null !== $text && DeliveryNotSentReason::NoAddress->value !== $text['reason'], 'textRefused' => null !== $text && DeliveryNotSentReason::OptedOut->value === $text['reason']];
+            $skipped = null !== $text && GuestMessageSerialiser::NOT_SENT === $text['state']
+                && Iter\contains([DeliveryNotSentReason::NoAddress->value, DeliveryNotSentReason::SmsDestinationUnavailable->value], $text['reason']);
+
+            return ['group' => $group, 'lines' => $lines, 'channels' => $byChannel, 'texted' => null !== $text && !$skipped, 'textRefused' => null !== $text && DeliveryNotSentReason::OptedOut->value === $text['reason']];
         });
     }
 
@@ -202,7 +205,7 @@ final readonly class NotReached
             GuestMessageSerialiser::SENT => null !== $at && $now->getTimestamp() - new DateTimeImmutable($at)->getTimestamp() >= self::NOT_CONFIRMED_AFTER ? self::NOT_CONFIRMED : self::IN_PROGRESS,
             GuestMessageSerialiser::BOUNCED => NotificationChannel::Email->value === $delivery['channel'] ? self::BOUNCED : self::FAILED,
             GuestMessageSerialiser::NOT_SENT => match ($delivery['reason']) {
-                DeliveryNotSentReason::NoAddress->value => self::CANT,
+                DeliveryNotSentReason::NoAddress->value, DeliveryNotSentReason::SmsDestinationUnavailable->value => self::CANT,
                 DeliveryNotSentReason::Unsubscribed->value, DeliveryNotSentReason::OptedOut->value, DeliveryNotSentReason::NoWhatsAppConsent->value, DeliveryNotSentReason::UsNumber->value => self::OPTED_OUT,
                 DeliveryNotSentReason::Bouncing->value, DeliveryNotSentReason::Complained->value => self::SKIPPED,
                 DeliveryNotSentReason::TooLate->value, DeliveryNotSentReason::StoppedAfter24Hours->value => self::TOO_LATE,

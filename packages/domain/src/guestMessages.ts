@@ -8,6 +8,7 @@ import type {
 import { wallDay } from './calendar.ts';
 import { clockText, eventFormat, formatWallDay } from './datetime.ts';
 import { wallDayNumber } from './dayTiles.ts';
+import { countryName } from './regions.ts';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -174,6 +175,7 @@ export function smsFailed(delivery: {
 
   return (
     delivery.state === 'not_sent' &&
+    delivery.reason !== 'sms_destination_unavailable' &&
     delivery.reason !== 'opted_out' &&
     delivery.reason !== 'no_address' &&
     delivery.reason !== 'too_late' &&
@@ -228,6 +230,31 @@ export function smsFailureKey(reason: NotSentReason | null) {
     default:
       return null;
   }
+}
+
+export function smsDestinationLine(
+  country: string | null | undefined,
+  code: string | null,
+  locale: string,
+) {
+  if (country == null) {
+    return {
+      key: code == null ? 'smsDestinationUnavailable' : 'smsDestinationUnavailableCode',
+      code,
+    } as const;
+  }
+
+  const name = countryName(country, locale);
+  const namedCountry =
+    locale.startsWith('en') && ['GB', 'US', 'NL', 'PH', 'AE'].includes(country)
+      ? `the ${name}`
+      : name;
+
+  return {
+    key: code == null ? 'smsCountryUnavailable' : 'smsCountryUnavailableCode',
+    country: namedCountry,
+    code,
+  } as const;
 }
 
 /** A failed text's words and the provider's code to fill them with: no code is No reason given, a code with no words of its own is No reason given with the code in brackets (l10n #45569). */

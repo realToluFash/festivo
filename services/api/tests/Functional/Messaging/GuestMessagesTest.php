@@ -219,20 +219,27 @@ final class GuestMessagesTest extends ApiTestCase
     {
         yield 'a code with no words' => [400, '{"code":21211,"status":400}', '21211'];
         yield 'no code in the body' => [403, 'Forbidden', null];
+        yield 'destination unavailable' => [400, '{"code":21408,"status":400}', '21408'];
     }
 
     #[Test]
     #[DataProvider('finalRefusals')]
     public function aTextTwilioRefusesForGoodReadsFailedAtOnceAndUsesNoCredits(int $status, string $body, ?string $code): void
     {
-        $this->changeMobile($this->add('Oliver Grant', null), '+447700900123');
+        $this->changeMobile($this->add('Oliver Grant', null), '+447400123456');
         $this->answerTextsWith(new MockResponse($body, ['http_code' => $status]));
 
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
         $this->work();
 
-        self::assertSame([['Oliver Grant', 'bounced', 'no_reason_given']], $this->states($id));
-        self::assertSame($code, $this->deliveries($id)[0]['code']);
+        $reason = '21408' === $code ? 'sms_destination_unavailable' : 'no_reason_given';
+        self::assertSame([['Oliver Grant', 'bounced', $reason]], $this->states($id));
+        $delivery = $this->deliveries($id)[0];
+        self::assertSame($code, $delivery['code']);
+        if ('21408' === $code) {
+            self::assertSame('GB', $delivery['country']);
+        }
+        $this->work();
         self::assertSame(1, $this->attempts($id));
         self::assertSame(100000, $this->creditsFree());
     }

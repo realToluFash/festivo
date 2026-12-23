@@ -87,6 +87,7 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
       switch (delivery.reason) {
         case 'no_address':
           return 'cant';
+        case 'sms_destination_unavailable':
         case 'no_whatsapp_consent':
         case 'us_number':
           return 'cantBeTold';
