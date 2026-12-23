@@ -9,6 +9,7 @@ use App\Domain\Messaging\EmailAddressHash;
 use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Domain\Messaging\Sms\SmsQuietHours;
 use App\Domain\Messaging\Sms\SmsRecipientZoneResolver;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
@@ -52,6 +53,7 @@ final readonly class GuestReach
         private GuestRepository $guestRepository,
         private InboundMessageRepository $inboundMessages,
         private GuestSuppressions $guestSuppressions,
+        private EventSmsDestinations $eventSmsDestinations,
         private EmailSuppressions $emailSuppressions,
         private WhatsAppConsents $whatsAppConsents,
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
@@ -246,11 +248,13 @@ final readonly class GuestReach
         $stopped = $this->guestSuppressions->among($event->getOrganisation()->getId(), GuestChannel::Texts, Vec\values(Vec\filter_nulls($numbers)));
         $quiet = $this->quietHoursBut($event, $atOnce);
 
-        return Vec\map($emails, static function (PlannedDelivery $delivery) use ($numbers, $stopped, $quiet): PlannedDelivery {
+        return Vec\map($emails, function (PlannedDelivery $delivery) use ($numbers, $stopped, $quiet): PlannedDelivery {
             $number = $numbers[$delivery->recipientId->toRfc4122()] ?? null;
+            $country = EventSmsDestinations::country($number);
             $reason = match (true) {
                 null === $number => DeliveryNotSentReason::NoAddress,
                 isset($stopped[$number]) => DeliveryNotSentReason::OptedOut,
+                null !== $country && $this->eventSmsDestinations->closed($country) => DeliveryNotSentReason::SmsDestinationUnavailable,
                 default => null,
             };
 

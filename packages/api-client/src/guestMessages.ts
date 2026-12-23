@@ -71,6 +71,7 @@ export type NotSentReason =
   | 'too_late'
   | 'stopped_after_24h'
   | 'messages_stopped'
+  | 'sms_destination_unavailable'
   | 'no_country_price'
   | 'no_credits'
   | SmsFailureReason;
@@ -148,7 +149,9 @@ export interface GuestMessageDelivery {
   channel: 'email' | 'sms' | 'whatsapp';
   state: DeliveryState;
   reason: NotSentReason | null;
+  country?: string | null;
   lackedPhone?: boolean;
+  lacksEmail?: boolean;
   /** Why a queued text or WhatsApp message waits: its credits do not cover it yet (sc-3946). On one too late, that it waited for credits (sc-4329). */
   held?: 'credits' | null;
   /** A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-112821). */
@@ -248,13 +251,18 @@ export interface GuestMessageCheck {
     guestId: string;
     name: string;
     reason: NotSentReason | null;
-    reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
+    reasons: { channel: GuestMessageChannel; reason: NotSentReason; country?: string | null }[];
     /** SMS is not ticked and a text would have reached them (sc-3954). */
     smsOff: boolean;
   }[];
   /** Texts Soirely can send, and the guests it can't text with why; 0 and none when SMS is not ticked. */
   toldByTexts: number;
-  cantBeToldByTexts: { guestId: string; name: string; reason: NotSentReason }[];
+  cantBeToldByTexts: {
+    guestId: string;
+    name: string;
+    reason: NotSentReason;
+    country?: string | null;
+  }[];
   /** How many of the texts wait for 09:00 their time. */
   textsWaiting: number;
   textsHeld: number;

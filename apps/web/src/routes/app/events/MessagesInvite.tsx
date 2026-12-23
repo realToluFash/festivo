@@ -4,7 +4,7 @@ import {
   type GuestMessageCheck,
   type GuestMessagePreview,
 } from '@soirely/api-client';
-import { invitationLine, invitationWords } from '@soirely/domain';
+import { invitationLine, invitationWords, onlyEmailHelps } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -251,13 +251,16 @@ export function InviteCard({
 
   if (step.kind === 'refused') {
     const { refusal } = step;
+    const emailOnly = onlyEmailHelps(refusal.guests);
     const why = (one: Unreachable['guests'][number]) =>
       untold({
         guestId: one.guestId,
         name: one.name,
         reason: (one.reasons[0]?.reason ??
           null) as GuestMessageCheck['cantBeTold'][number]['reason'],
-        reasons: one.reasons as GuestMessageCheck['cantBeTold'][number]['reasons'],
+        reasons: one.reasons.flatMap((why) =>
+          why.reason == null ? [] : [{ ...why, reason: why.reason }],
+        ),
         smsOff: false,
       });
 
@@ -286,7 +289,9 @@ export function InviteCard({
         ) : (
           <>
             <p className="mg-check-line">
-              {t('eventMessages.invite.noneReached', { count: refusal.count })}
+              {t(emailOnly ? 'eventMessages.inviteEmailOnly' : 'eventMessages.invite.noneReached', {
+                count: refusal.count,
+              })}
             </p>
             <LetThemKnowBy channels={channels} onChange={onChannels} />
             {refusal.guests.length > 0 && (
@@ -421,7 +426,7 @@ export function InviteCard({
             disabled={step.kind === 'sending'}
           />
           <SendPills check={check} channels={channels} />
-          {sms && <SmsReach check={check} />}
+          {sms && <SmsReach check={check} names="outsideCant" />}
           {cant.length > 0 && (
             <div className="mg-cant">
               <p className="mg-cant-head">
