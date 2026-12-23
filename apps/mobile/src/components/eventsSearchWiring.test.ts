@@ -14,7 +14,7 @@ describe('Events Search with the keyboard open (sc-201410)', () => {
     );
     expect(events).toMatch(/<AppFrame\b[\s\S]*?hidePhoneTabs=\{keyboardSearch\}/u);
     expect(events).toMatch(
-      /useSearchAtTop\(\s*listScroll,\s*keyboardSearch \? searchBox : null,\s*typed,/u,
+      /useSearchAtTop\(\s*listScroll,\s*keyboardSearch \? searchBox : null,\s*typed[,) ]/u,
     );
   });
 
@@ -27,16 +27,15 @@ describe('Events Search with the keyboard open (sc-201410)', () => {
     );
   });
 
-  it('gives portrait Search the full list height before the keyboard changes the layout', () => {
+  it('keeps the portrait Search viewport fixed before and during keyboard focus', () => {
     expect(events).toMatch(
-      /useSearchAtTop\([^)]*listHeightBeforeKeyboard[^)]*\)[\s\S]*?recordListLayout[\s\S]*?if \(Keyboard\.isVisible\(\)\) return;[\s\S]*?listHeightBeforeKeyboard\.current = \{ screenHeight, height \}/u,
+      /const searchPadsForKeyboard\s*=\s*canSearch && Platform\.OS === 'android' && kind === 'phone' && frame\.height >= frame\.width;/u,
     );
-    expect(events).toContain(
-      "onListLayout={Platform.OS === 'android' && kind === 'phone' ? recordListLayout : undefined}",
+    expect(events).toMatch(/<ListAndPage\b[^>]*avoidKeyboard=\{!searchPadsForKeyboard\}/u);
+    expect(listAndPage).toMatch(/<Screen\b[^>]*avoidKeyboard=\{avoidKeyboard\}/u);
+    expect(screen).toContain(
+      '(avoidKeyboard && LIFT.avoid != null) || docked != null ? keysCover : 0',
     );
-    expect(listAndPage).toMatch(/<View\s+onLayout=\{onListLayout\}[\s\S]*?<ScrollColumn/u);
-    expect(keyboard).toMatch(/searchRest\([^;]+fullHeight\)/u);
-    expect(keyboard).toContain('listHeightBeforeKeyboard != null && screen.height >= screen.width');
   });
 
   it('updates the scroll room on keyboard resize without requesting another scroll', () => {

@@ -37,7 +37,6 @@ export function useSearchAtTop(
   list: RefObject<ScrollViewInstance | null>,
   box: RefObject<ViewInstance | null> | null,
   typed?: string,
-  listHeightBeforeKeyboard?: RefObject<{ screenHeight: number; height: number } | null>,
 ): SearchRest | null {
   const on = box != null;
   const edit = typed == null ? null : editToFollow(typed, Dimensions.get('screen'));
@@ -58,15 +57,7 @@ export function useSearchAtTop(
       box.current?.measureLayout(content, (_x, boxY) =>
         host.measureInWindow((_sx, y, _width, height) => {
           if (!live) return;
-          const screen = Dimensions.get('screen');
-          const before = listHeightBeforeKeyboard?.current;
-          const fullHeight =
-            listHeightBeforeKeyboard != null && screen.height >= screen.width
-              ? before?.screenHeight === screen.height
-                ? before.height
-                : screen.height
-              : undefined;
-          then(searchRest(boxY, LIST_GAP, { y, height }, keyboardTopNow(0), fullHeight));
+          then(searchRest(boxY, LIST_GAP, { y, height }, keyboardTopNow(0)));
         }),
       );
     };
@@ -94,7 +85,7 @@ export function useSearchAtTop(
       unwatchTurn();
       unwatch();
     };
-  }, [list, box, listHeightBeforeKeyboard]);
+  }, [list, box]);
 
   // Scrolled once the room is laid out: with few results the list is otherwise too short to go this far.
   useEffect(() => {
