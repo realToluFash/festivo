@@ -76,7 +76,6 @@ export const ZONES: readonly (readonly [string, string])[] = [
 
 export type Origin = 'soirely' | 'paddle';
 
-/** A moment as the buyer's message shows it: its date is the effective date, in the buyer's own zone. The time is empty when only the date is verified. */
 export interface Sent {
   date: string;
   time: string;
@@ -148,7 +147,6 @@ export interface Cancellation {
   proof: { information: string; request: string } | null;
   repeats: readonly Message[];
   followUps: readonly FollowUp[];
-  /** Newest first. */
   closures: readonly Closure[];
 }
 
@@ -246,7 +244,6 @@ export function mostKept(
   return { cents: Math.floor((taken * full) / of), full, of };
 }
 
-/** The date from which Legal approved Paddle's written confirmation, or null while it is pending. */
 export type Coverage = string | null;
 
 export function isCovered(purchase: Purchase, coverage: Coverage): boolean {
@@ -392,7 +389,6 @@ export function withMessage(one: Cancellation, message: Message): Cancellation {
     : { ...one, repeats: [...one.repeats, message] };
 }
 
-/** Paddle's webhook, however many times it arrives: the first end time stays. */
 export function endedAt(one: Cancellation, at: string): Cancellation {
   return { ...one, ended: one.ended ?? at };
 }
@@ -457,7 +453,6 @@ function hasStanding(entries: readonly Evidence[], ...kinds: NoticeKind[]): bool
   return standing(entries).some((one) => kinds.includes(one.kind));
 }
 
-/** What Billing uses for this transaction. A reported later day holds the route until a correction linked to that report settles it. */
 export function readsAs(entries: readonly Evidence[]): string {
   const late = latestDay(entries, 'late');
   const given = latestDay(entries, 'laterGiven');
@@ -498,7 +493,6 @@ export function leastLastDay(purchase: Purchase, entries: readonly Evidence[]): 
   );
 }
 
-/** The purchase's payment and the charges after the message: where the case's refunds can be. */
 export function casePayments(
   one: Cancellation,
   payments: readonly Payment[],
@@ -510,7 +504,6 @@ export function casePayments(
   ];
 }
 
-/** A refund on the same payment for anything else is not the case's. */
 function answersFor(
   one: Cancellation,
   payments: readonly Payment[],
@@ -575,7 +568,7 @@ function shownInTime(
     : { why, keptAt: entry.source, at: entry.at, by: entry.agent };
 }
 
-/** Opens a closed case once its record contradicts the closure, and keeps the closure with why. The same list comes back when nothing opens. */
+/** Returns the same list when nothing opens: Support Billing sets state while rendering whenever it differs. */
 export function withReopenings(
   cases: readonly Cancellation[],
   purchases: readonly Purchase[],
@@ -612,7 +605,6 @@ export function closedAs(one: Cancellation): Closure | null {
   return closure?.reopened == null ? (closure ?? null) : null;
 }
 
-/** The open case a refund of this payment could be for. */
 export function caseFor(
   payment: Payment,
   cases: readonly Cancellation[],
@@ -632,11 +624,9 @@ export interface Unmatched {
   key: string;
   invoiceId: string;
   words: string;
-  /** Its place in the payment's answers, or null for a refund still under way. */
   index: number | null;
 }
 
-/** Refunds on the case's payments that belong to no case yet. */
 export function unmatchedOn(payments: readonly Payment[]): Unmatched[] {
   return payments.flatMap((payment) => {
     const { id, number } = payment.invoice;
