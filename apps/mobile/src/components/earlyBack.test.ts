@@ -252,7 +252,7 @@ describe("Android's Back with the keys up puts them away first (sc-188405)", () 
       /private fun askScreen\(at: Long\) \{\s*hideKeys\(\)\s*keysAsked = true\s*pickerKeysBackAt = at\s*if \(!asksOnKeys\) finishPickerKeysBack\(\)\s*\}/,
     );
     expect(module()).toMatch(
-      /var asksOnKeys = false\s*set\(value\) \{\s*field = value\s*if \(!value\) finishPickerKeysBack\(\)\s*\}/,
+      /var asksOnKeys = false\s*set\(value\) \{\s*field = value\s*if \(!value\) finishPickerKeysBack\(\)\s*hearBackOverKeys\(\)\s*\}/,
     );
     expect(module()).toMatch(
       /private fun finishPickerKeysBack\(\) \{\s*val at = pickerKeysBackAt\s*pickerKeysBackAt = NEVER\s*if \(shouldDeliverPickerBack\(at, lastChoice\.at, SystemClock\.uptimeMillis\(\)\)\) onKeysBack\(mapOf\(\)\)\s*\}/,
@@ -414,6 +414,29 @@ describe('a Back pressed hard after a tap is heard before the keys take it (qa2 
     expect(native).toMatch(
       /private val keysAway =\s*object : OnBackPressedCallback\(false\) \{\s*override fun handleOnBackPressed\(\) \{\s*endSwipe\(\)[\s\S]*?override fun handleOnBackCancelled\(\) = endSwipe\(\)\s*\}\s*private val keysWatch/,
     );
+  });
+
+  it('outranks the keyboard for Back while the picker asks, so a swipe that beats its hide is heard (qa2 #202482)', () => {
+    const native = module();
+    const overKeys = readFileSync(
+      join(
+        import.meta.dirname,
+        '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/BackOverKeys.kt',
+      ),
+      'utf8',
+    );
+    expect(overKeys).toContain(
+      'registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)',
+    );
+    expect(overKeys).toContain('private val callback = OnBackInvokedCallback { onBack() }');
+    expect(native).toMatch(/if \(!value\) finishPickerKeysBack\(\)\s*hearBackOverKeys\(\)/);
+    expect(native).toContain(
+      'backOverKeys?.hearOn(if (asksOnKeys && isAttachedToWindow) dialog?.window else null)',
+    );
+    expect(native).toMatch(
+      /override fun onDetachedFromWindow\(\) \{[^}]*backOverKeys\?\.hearOn\(null\)/,
+    );
+    expect(native).toContain('keysAway.isEnabled = asksOnKeys && keysUp()');
   });
 
   it('hears a swipe after the picker closes in the same window (qa3 #201458)', () => {
