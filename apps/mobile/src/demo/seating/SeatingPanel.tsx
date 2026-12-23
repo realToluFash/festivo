@@ -41,7 +41,7 @@ import {
   withoutCount,
 } from './SeatingModel.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
-import { Revealed } from './SeatingReveal.tsx';
+import { Revealed } from '../../components/seating/SeatingReveal.tsx';
 import {
   FieldBox,
   Notice,

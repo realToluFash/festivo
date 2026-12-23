@@ -15,8 +15,8 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { keyboardTopNow } from '../../components/keyboardWatch.ts';
-import { useWindowOrigin } from '../../components/Screen.tsx';
+import { keyboardTopNow } from '../keyboardWatch.ts';
+import { useWindowOrigin } from '../Screen.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 

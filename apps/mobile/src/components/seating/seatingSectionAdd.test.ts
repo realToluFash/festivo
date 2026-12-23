@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 const panel = readFileSync(join('src', 'components', 'seating', 'SeatingArrangePanel.tsx'), 'utf8');
 const tablet = readFileSync(join('src', 'components', 'seating', 'SeatingTablet.tsx'), 'utf8');
-const sidePanel = readFileSync(
-  join('src', 'components', 'seating', 'SeatingSidePanel.tsx'),
+const keysPanel = readFileSync(
+  join('src', 'components', 'seating', 'SeatingKeysPanel.tsx'),
   'utf8',
 );
 const form = panel.slice(panel.indexOf('function SectionForm('));
@@ -55,8 +55,9 @@ describe('closing Add a section on Android (sc-202772)', () => {
   });
 
   it('reports the Android Arrange scroll height to the keyboard settle watcher', () => {
-    expect(sidePanel).toMatch(
-      /onLayout=\{\(event\) => \{\s*const \{ height \} = event.nativeEvent.layout;\s*if \(Platform.OS === 'android' && sideScroll.current != null\) \{\s*scrollLaidOut\(sideScroll.current, height\);/u,
+    expect(tablet).toMatch(/Platform\.OS === 'android' \? \(\s*<SeatingKeysPanel>/u);
+    expect(keysPanel).toContain(
+      'scrollLaidOut(scroller.current, event.nativeEvent.layout.height);',
     );
   });
 

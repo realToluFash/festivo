@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
-import { RevealContext, useReveal } from './SeatingReveal.tsx';
+import { RevealContext, useReveal } from '../../components/seating/SeatingReveal.tsx';
 
 /** The side panel on an iPad on its side, spaced as the app's SeatingSidePanel, which cannot reveal: a picked party's Access needs scroll into view here (sc-202198, #203769). */
 export function SeatingSideScroll({ children }: { children: ReactNode }) {

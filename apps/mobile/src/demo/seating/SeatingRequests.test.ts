@@ -48,16 +48,16 @@ describe('what a guest wrote in Access, Other (sc-202198)', () => {
     expect(read('SeatingTablet.tsx')).toContain(
       '<SeatingSideScroll>{panelBody}</SeatingSideScroll>',
     );
-    for (const file of ['SeatingSideScroll.tsx', 'SeatingKeysPanel.tsx'])
+    for (const file of ['SeatingSideScroll.tsx', '../../components/seating/SeatingKeysPanel.tsx'])
       expect(read(file), file).toMatch(
         /<RevealContext\.Provider value=\{reveal\}>\s*<ScrollView\s+ref=\{scroller\}/,
       );
   });
 
   it('scrolls clear of the keys while a search has them up', () => {
-    expect(readFileSync(join(__dirname, 'SeatingReveal.tsx'), 'utf8')).toContain(
-      'Math.min(paneY + paneH, keyboardTopNow(origin) ?? Infinity)',
-    );
+    expect(
+      readFileSync(join(__dirname, '../../components/seating/SeatingReveal.tsx'), 'utf8'),
+    ).toContain('Math.min(paneY + paneH, keyboardTopNow(origin) ?? Infinity)');
   });
 
   it.each(LAYOUTS)('is left out for whoever in the party wrote nothing, %s', (layout) => {

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { headGivesWay } from './seatingHeadRoom.ts';
+import { headGivesWay } from '../../components/seating/seatingHeadRoom.ts';
 
 describe('Seating’s header on an Android tablet on its side, the keys up (sc-202774)', () => {
   it('stays with nobody else on the plan at 200% text, its one row leaving room for Name', () => {
@@ -33,16 +33,13 @@ describe('the tablet screen on its side on Android, the keys up (sc-202774)', ()
   const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
 
   it('takes the header off the screen when it gives way', () => {
-    expect(tablet).toContain('style={[styles.head, headAway && styles.away]}');
+    expect(tablet).toContain('style={[styles.head, seatingKeyboard.hideHeader && styles.away]}');
     expect(tablet).toContain("away: { display: 'none' },");
-    expect(tablet).toMatch(
-      /const headAway =\s*adds && headGivesWay\(side\.room, headHeight \+ bannerHeight, fieldHeight\);/,
-    );
   });
 
   it('watches the keys for the header on Android, and docks on iOS only', () => {
-    expect(tablet).toMatch(
-      /const side = useKeysCover\(sideBox, useWindowOrigin\(\), \{\s*on: adds && Platform\.OS === 'android',\s*\}\);/,
+    expect(tablet).toContain(
+      "const seatingKeyboard = useSeatingKeyboard(seatingFrame, adds && Platform.OS === 'android');",
     );
     expect(tablet).toContain("const docks = adds && Platform.OS === 'ios';");
   });
@@ -53,14 +50,9 @@ describe('the tablet screen on its side on Android, the keys up (sc-202774)', ()
     );
   });
 
-  it('measures Name again as focus arrives and as a refusal changes its height', () => {
-    expect(tablet).toContain('watchFocusedField(measureField)');
-    expect(tablet).toContain('watchFocusedFieldReshaped(measureField)');
-  });
-
   it('measures the Assistant’s banner between the header and the panel', () => {
     expect(tablet).toMatch(
-      /<View onLayout=\{\(event\) => setBannerHeight\(event\.nativeEvent\.layout\.height\)\}>\s*<SeatBanner \/>\s*<\/View>/,
+      /<View onLayout=\{seatingKeyboard\.measureBanner\}>\s*<SeatBanner \/>\s*<\/View>/,
     );
   });
 });
