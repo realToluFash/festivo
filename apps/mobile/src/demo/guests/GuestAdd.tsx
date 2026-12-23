@@ -186,7 +186,7 @@ function PinnedScreen({
 }
 
 /** sc-171839: the clipboard is read only on the press; a text with no line to read opens nothing, and says so. */
-function usePasteList(onPasted: (text: string) => void, startNothing: boolean) {
+export function usePasteList(onPasted: (text: string) => void, startNothing: boolean) {
   const [nothing, setNothing] = useState(startNothing);
   const onText = (text: string) => {
     if (hasRows(text)) {
@@ -201,7 +201,7 @@ function usePasteList(onPasted: (text: string) => void, startNothing: boolean) {
 }
 
 /** The demo's stand-ins for a copied list, so each path opens on a simulator with nothing copied. */
-function PasteListDemo({ onText }: { onText: (text: string) => void }) {
+export function PasteListDemo({ onText }: { onText: (text: string) => void }) {
   return (
     <DemoOnly title={W.pasteDemoTitle}>
       <TextAction label={W.pasteWorked} onPress={() => onText(WORKED)} />
@@ -708,7 +708,7 @@ export function AddGuest({
 }
 
 /** iOS draws its own picker, many at once and with no permission: the demo stands in for it. */
-function IosPicker({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function IosPicker({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   return (
     <SheetLayer onClose={onClose} label={W.cancel}>
       <SheetBody title="Contacts" close={W.cancel} onClose={onClose}>

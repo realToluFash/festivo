@@ -39,6 +39,8 @@ const ROW_GAP = 1;
 
 export interface RepeatingListProps<T extends Keyed> {
   heading: string;
+  /** Before the heading: a card's icon tile. */
+  lead?: ReactNode;
   help?: string;
   aside?: string;
   draft: ListDraft<T>;
@@ -63,6 +65,7 @@ interface Drag {
 /** sc-190504's shared repeating list: one section card, rows with a handle, a remove icon and an iOS swipe, the add row last and Undo under the card. */
 export function RepeatingList<T extends Keyed>({
   heading,
+  lead,
   help,
   aside,
   draft,
@@ -109,7 +112,8 @@ export function RepeatingList<T extends Keyed>({
   return (
     <View style={styles.list}>
       <View style={styles.card} testID={testID}>
-        <View style={styles.head}>
+        <View style={[styles.head, lead != null && styles.headLed]}>
+          {lead}
           <Text size={CARD_HEADING} weight="bold" accessibilityRole="header" style={styles.grow}>
             {heading}
           </Text>
@@ -489,6 +493,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   head: { flexDirection: 'row', alignItems: 'baseline', gap: tokens.spaceSm },
+  headLed: { alignItems: 'center' },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },

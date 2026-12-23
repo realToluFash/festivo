@@ -1,7 +1,15 @@
 import { closedOf, exportFileName, exportNarrowing, formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Platform,
   ScrollView,
@@ -31,6 +39,9 @@ import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useSideListWidth } from '../../layout/useLayout.ts';
 import { Ask } from '../../components/Summary.tsx';
+import { AddGuestForm } from '../addGuest/AddGuestForm.tsx';
+import { addedLine } from '../addGuest/addGuestRules.ts';
+import { RefinedAddGuest } from '../addGuest/refinedAdd.ts';
 import { AddGuest, ChoosePeople, ReviewList } from './GuestAdd.tsx';
 import { EditGuest, MarkInvited, RecordReply } from './GuestEdit.tsx';
 import { conversationRowOn } from './GuestConversation.ts';
@@ -215,7 +226,13 @@ export function GuestsScreen({
       testID="guests.refreshing"
     />
   ) : null;
-  const confirmed = useMemo(() => confirmedOf(state), [state]);
+  const refined = useContext(RefinedAddGuest);
+  const addedWords = (g: SampleGuest) =>
+    refined == null ? say.added(g.name) : addedLine(g.name, g.companions.length);
+  const confirmed = useMemo(
+    () => (refined == null ? confirmedOf(state) : refined.listed),
+    [refined, state],
+  );
   const [guests, setGuests] = useState(() => withConfirmed(opening.guests, confirmed));
   const [added, setAdded] = useState(opening.added);
   const [filter, setFilter] = useState<ListFilter>(filterFrom ?? start.filter);
@@ -244,7 +261,7 @@ export function GuestsScreen({
     pasted.recorded
       ? { words: W.recorded }
       : confirmed != null
-        ? { words: say.added(confirmed.name) }
+        ? { words: addedWords(confirmed) }
         : start.toast === 'copied'
           ? { words: W.linkCopied, mark: true }
           : start.toast === 'manyAdded'
@@ -697,6 +714,27 @@ export function GuestsScreen({
     overlay === 'android' ||
     overlay === 'review' ||
     overlay === 'pasted';
+  const addWays = {
+    open: overlay === 'add' || overlay === 'picker',
+    guests,
+    opener,
+    onClose: close,
+    onConfirmed: (g: SampleGuest) => {
+      setEmpty(false);
+      setGuests((all) => withConfirmed(all, g));
+      close();
+      setFilter('all');
+      setToast({ words: addedWords(g) });
+    },
+    onFromContacts: () => setOverlay(Platform.OS === 'android' ? 'android' : 'picker'),
+    onPasted: (text: string) => {
+      setPastedList((was) => ({ text, at: was.at + 1 }));
+      setOverlay('pasted');
+    },
+    picking: overlay === 'picker',
+    onPicked: () => setOverlay('review'),
+    onPickClose: () => setOverlay('add'),
+  };
   const overlays = (
     <>
       {tell?.sheet}
@@ -802,33 +840,19 @@ export function GuestsScreen({
       )}
       {(adding || round > 0) && (
         <>
-          <AddGuest
-            key={`add:${round}`}
-            open={overlay === 'add' || overlay === 'picker'}
-            start={first != null && isIn(ADD_STATES, first) ? first : null}
-            guests={guests}
-            opener={opener}
-            onClose={close}
-            onAdded={(g) => {
-              setEmpty(false);
-              setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
-            }}
-            onConfirmed={(g) => {
-              setEmpty(false);
-              setGuests((all) => withConfirmed(all, g));
-              close();
-              setFilter('all');
-              setToast({ words: say.added(g.name) });
-            }}
-            onFromContacts={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
-            onPasted={(text) => {
-              setPastedList((was) => ({ text, at: was.at + 1 }));
-              setOverlay('pasted');
-            }}
-            picking={overlay === 'picker'}
-            onPicked={() => setOverlay('review')}
-            onPickClose={() => setOverlay('add')}
-          />
+          {refined == null ? (
+            <AddGuest
+              key={`add:${round}`}
+              start={first != null && isIn(ADD_STATES, first) ? first : null}
+              onAdded={(g) => {
+                setEmpty(false);
+                setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
+              }}
+              {...addWays}
+            />
+          ) : (
+            <AddGuestForm key={`add:${round}`} fresh={round > 0} {...addWays} />
+          )}
           <ChoosePeople
             key={`android:${round}`}
             open={overlay === 'android'}
