@@ -2,6 +2,7 @@ import {
   FIRST_ROWS as PRODUCT_FIRST_ROWS,
   emailProblem,
   eventAllows,
+  formatWallDay,
   phoneLengthProblem,
   type EventPhase,
 } from '@soirely/domain';
@@ -1739,7 +1740,7 @@ export function closedOnAt(state: GuestsState | null, event: string): string | n
 
 /** sc-203670: Record a reply is named only where reopening the reply brings it back, so not while paused. */
 export const closedLine = (day: string, records: boolean, locale: string): string =>
-  (records ? say.closed : say.closedOn)(dayWords(day, locale, true));
+  (records ? say.closed : say.closedOn)(formatWallDay(day, locale, true));
 
 /** Guests as it opens on an event: the state, the list, the counts and the card, all from the event when the URL gives no state. */
 export function guestsOpening(given: GuestsState | null, event: string, locale: string) {

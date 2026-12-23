@@ -20,18 +20,18 @@ function cardLine(state: GuestsState): string {
 
 describe('A guest’s card once replies are closed (sc-203670)', () => {
   it('gives only the day while the event is paused, the Reply by day or the day the host closed them', () => {
-    expect(cardLine('pausedClosed')).toBe('Replies closed on Wed, Nov 4.');
-    expect(cardLine('pausedClosedNow')).toBe('Replies closed on Tue, Nov 3.');
+    expect(cardLine('pausedClosed')).toBe('Replies closed on Wed, Nov 4, 2026.');
+    expect(cardLine('pausedClosedNow')).toBe('Replies closed on Tue, Nov 3, 2026.');
   });
 
   it('gives a member who can only view the same sentence, paused and live', () => {
-    expect(cardLine('pausedClosedViewer')).toBe('Replies closed on Wed, Nov 4.');
-    expect(cardLine('repliesClosedViewer')).toBe('Replies closed on Wed, Nov 4.');
+    expect(cardLine('pausedClosedViewer')).toBe('Replies closed on Wed, Nov 4, 2026.');
+    expect(cardLine('repliesClosedViewer')).toBe('Replies closed on Wed, Nov 4, 2026.');
   });
 
   it('says on a Live event how Record a reply comes back', () => {
     expect(cardLine('repliesClosed')).toBe(
-      'Replies closed on Wed, Nov 4. Record a reply opens again if you let them change their reply.',
+      'Replies closed on Wed, Nov 4, 2026. Record a reply opens again if you let them change their reply.',
     );
   });
 });
