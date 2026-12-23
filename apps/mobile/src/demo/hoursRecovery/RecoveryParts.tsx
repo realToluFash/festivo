@@ -1,13 +1,10 @@
-import { formatWallClock, formatWallDay } from '@soirely/domain';
+import { formatEventDate, formatWallClock, formatWallDay } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, type Ref, useRef } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import type { ReactNode, Ref } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { MomentBox } from '../../components/MomentPick.tsx';
-import { Notice } from '../../components/Notice.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
@@ -19,6 +16,7 @@ import { PROPOSED } from '../pagePattern/pagePatternTokens.ts';
 import type { Recorded, TimeProblem, TimesDraft } from '../shiftClock/clock.ts';
 import { type HoursRow, recordedOf } from '../shiftClock/staffHoursModel.ts';
 import { type Recovery, actionsOf, recordedFrom, wallOf } from './recoveryRules.ts';
+import { ClockTile, SheetButton, SheetCard, SheetNotice } from './RecoveryControls.tsx';
 import type { RecoveryWords } from './recoveryWords.ts';
 
 export interface Said {
@@ -103,14 +101,12 @@ export function RecoveryStatus({
   return (
     <View style={styles.status} testID="recovery.status">
       {lostAccess ? (
-        <Notice
+        <SheetNotice
           key={recovery.access}
-          tone="attention"
-          mark="!"
-          body={t(
+          look="denied"
+          words={t(
             recovery.access === 'staffLost' ? 'staffHours.readOnly' : 'eventsScreen.notFound',
           )}
-          announce
           takesFocus={takesFocus}
           answer={answered}
         />
@@ -138,7 +134,7 @@ export function RecoveryStatus({
       )}
       {recovery.shiftChanged && !lostAccess && (
         <>
-          <Notice tone="attention" mark="!" body={words.changed} announce />
+          <SheetNotice look="attention" words={words.changed} />
           <StatusLine
             turning={recovery.latest === 'loading'}
             words={
@@ -153,7 +149,7 @@ export function RecoveryStatus({
         </>
       )}
       {first != null && (
-        <PrimaryButton
+        <SheetButton
           ref={firstRef}
           label={label[first]}
           busy={busy[first]}
@@ -162,11 +158,11 @@ export function RecoveryStatus({
         />
       )}
       {second != null && (
-        <SecondaryButton
+        <SheetButton
+          second
           ref={secondRef}
           label={label[second]}
           off={busy[second]}
-          stacked
           onPress={press[second]}
           testID="recovery.second"
         />
@@ -188,14 +184,12 @@ function Original({
 }) {
   const { original } = recovery;
   const look = {
-    unknown: { tone: 'attention', mark: '!', body: words.unconfirmed },
-    saved: { tone: 'done', mark: tokens.marks.done.glyph, body: words.saved },
-    refused: { tone: 'broken', mark: tokens.marks.broken.glyph, body: words.refused },
+    unknown: { look: 'attention', words: words.unconfirmed },
+    saved: { look: 'done', words: words.saved },
+    refused: { look: 'broken', words: words.refused },
   } as const;
 
-  return (
-    <Notice {...look[original]} announce interrupts takesFocus={takesFocus} answer={answered} />
-  );
+  return <SheetNotice {...look[original]} interrupts takesFocus={takesFocus} answer={answered} />;
 }
 
 function StatusLine({
@@ -233,17 +227,28 @@ function StatusLine({
   );
 }
 
-function CardHeading({ text, ref }: { text: string; ref?: Ref<TextHandle> }) {
+function CardHeading({
+  text,
+  tile = false,
+  ref,
+}: {
+  text: string;
+  tile?: boolean;
+  ref?: Ref<TextHandle>;
+}) {
   return (
-    <Text
-      ref={ref}
-      size={PROPOSED.typeCardHeading.size}
-      weight={PROPOSED.typeCardHeading.weight}
-      wholeLines={PROPOSED.typeCardHeading.lineHeight}
-      accessibilityRole="header"
-    >
-      {text}
-    </Text>
+    <View style={tile ? styles.head : styles.headAlone}>
+      {tile && <ClockTile />}
+      <Text
+        ref={ref}
+        size={PROPOSED.typeCardHeading.size}
+        weight={PROPOSED.typeCardHeading.weight}
+        wholeLines={PROPOSED.typeCardHeading.lineHeight}
+        accessibilityRole="header"
+      >
+        {text}
+      </Text>
+    </View>
   );
 }
 
@@ -266,50 +271,58 @@ export function TimesCard({
 }) {
   const { t, locale } = said;
   const { shown, read } = useFocusOnAnswer<TextHandle>(shownBy);
+  const large = useAccessibilitySizes();
   const rows = [
     { label: t('staffHours.clockIn'), at: times.clockIn, hint: hints?.in },
     { label: t('staffHours.clockOut'), at: times.clockOut, hint: hints?.out },
   ];
 
   return (
-    <View ref={shown} style={styles.card} testID={testID}>
-      {heading != null && <CardHeading ref={read} text={heading} />}
-      {rows.map(({ label, at, hint }) => {
+    <SheetCard ref={shown} reads={heading == null} testID={testID}>
+      {heading != null && <CardHeading ref={read} text={heading} tile />}
+      {rows.map(({ label, at, hint }, index) => {
         const value = at == null ? t('staffHours.notRecorded') : momentWords(at, locale);
-        const beside = hint === value ? null : hint;
+        const under = hint === value ? null : hint;
 
         return (
-          <View
-            key={label}
-            style={styles.row}
-            accessible
-            accessibilityLabel={[label, value, beside].filter((part) => part != null).join(', ')}
-          >
-            <Text
-              wholeLines
-              size={tokens.typeBodyPhone.size}
-              weight="medium"
-              style={styles.secondary}
+          <View key={label}>
+            {index > 0 && <View style={styles.rule} />}
+            <View
+              style={styles.row}
+              accessible
+              accessibilityLabel={[label, value, under].filter((part) => part != null).join(', ')}
             >
-              {label}
-            </Text>
-            <Text
-              wholeLines
-              size={PROPOSED.typeControl.size}
-              weight="semibold"
-              style={styles.figures}
-            >
-              {value}
-            </Text>
-            {beside != null && (
-              <Text wholeLines size={tokens.typeSmall.size} style={styles.secondary}>
-                {beside}
-              </Text>
-            )}
+              <View style={styles.pairOfWords}>
+                <Text
+                  size={PROPOSED.typeControl.size}
+                  wholeLines={PROPOSED.typeControl.lineHeight}
+                  style={styles.rowLabel}
+                >
+                  {label}
+                </Text>
+                <Text
+                  size={PROPOSED.typeControl.size}
+                  weight="semibold"
+                  wholeLines={PROPOSED.typeControl.lineHeight}
+                  style={large ? styles.figures : [styles.figures, styles.rowValue]}
+                >
+                  {value}
+                </Text>
+              </View>
+              {under != null && <Hint words={under} />}
+            </View>
           </View>
         );
       })}
-    </View>
+    </SheetCard>
+  );
+}
+
+function Hint({ words }: { words: string }) {
+  return (
+    <Text size={tokens.typeSmall.size} muted wholeLines={1.4} style={styles.figures}>
+      {words}
+    </Text>
   );
 }
 
@@ -322,7 +335,7 @@ const PROBLEM_KEYS: Record<Exclude<TimeProblem, null>, string> = {
   long: 'staffHours.long',
 };
 
-/** The two times to edit: a section card each, the recorded value beside its name. */
+/** The two times to edit: a section card each, the recorded value under its name. */
 export function TimesFields({
   heading,
   draft,
@@ -379,6 +392,41 @@ export function TimesFields({
   );
 }
 
+function DateBox({
+  label,
+  words,
+  line,
+  onPress,
+  testID,
+}: {
+  label: string;
+  words: string;
+  /** Read after the box while it is wrong: the line under it. */
+  line: string | null;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        styles.dateBox,
+        line != null && styles.dateWrong,
+        pressed && styles.pressed,
+      ]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${words}`}
+      {...(line == null ? {} : { accessibilityHint: line })}
+      testID={testID}
+    >
+      <Text size={PROPOSED.typeControl.size} accessible={false} style={styles.figures}>
+        {words}
+      </Text>
+      <Glyph name="calendar" size={useMarkSide(18, 2).width} ink={tokens.colorInkSecondary} />
+    </Pressable>
+  );
+}
+
 function TimeCard({
   name,
   hint,
@@ -405,36 +453,28 @@ function TimeCard({
   testID: string;
 }) {
   const stacked = useAccessibilitySizes();
-  const dateBox = useRef(null);
 
   return (
-    <View style={styles.card} testID={testID}>
-      <View style={styles.head}>
-        <CardHeading text={name} />
-        <Text wholeLines size={tokens.typeSmall.size} weight="medium" style={styles.secondary}>
-          {hint}
-        </Text>
-      </View>
+    <SheetCard testID={testID}>
+      <CardHeading text={name} tile />
+      <Hint words={hint} />
       <View style={stacked ? styles.stacked : styles.pair}>
         <View style={stacked ? undefined : styles.half}>
           <Field label={t('staffHours.date')} error={dateLine} errorAttempt={attempt}>
-            <View style={styles.dateRow}>
-              <MomentBox
-                ref={dateBox}
-                label={t('staffHours.dateLabel', { field: name })}
-                mode="date"
-                value={date}
-                locale={locale}
-                height={48}
-                wrong={dateLine != null}
-                line={dateLine}
-                onPress={onDate}
-                testID={`${testID}.date`}
-              />
-            </View>
+            <DateBox
+              label={t('staffHours.dateLabel', { field: name })}
+              words={
+                date === ''
+                  ? t('eventForm.notChosen')
+                  : formatEventDate(`${date}T12:00:00Z`, 'UTC', locale)
+              }
+              line={dateLine}
+              onPress={onDate}
+              testID={`${testID}.date`}
+            />
           </Field>
         </View>
-        <View style={stacked ? undefined : styles.half}>
+        <View style={stacked ? undefined : styles.time}>
           <Field
             label={t('staffHours.time')}
             help={t('staffHours.timeHelp')}
@@ -448,42 +488,72 @@ function TimeCard({
               keyboardType="numbers-and-punctuation"
               autoCorrect={false}
               accessibilityLabel={t('staffHours.time')}
+              style={styles.timeBox}
               testID={`${testID}.time`}
             />
           </Field>
         </View>
       </View>
-    </View>
+    </SheetCard>
   );
 }
 
 const styles = StyleSheet.create({
-  status: { gap: tokens.spaceMd },
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
-  lineBelow: { flexDirection: 'column', gap: tokens.spaceXs },
+  status: { gap: tokens.spaceXl },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    marginTop: -tokens.spaceXxs,
+    paddingHorizontal: tokens.spaceXxs,
+  },
+  lineBelow: { flexDirection: 'column' },
   shrink: { flex: 1, minWidth: 0 },
   words: { alignSelf: 'stretch' },
-  secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
-  fields: { gap: tokens.spaceLg },
-  card: {
-    gap: tokens.spaceLg,
-    padding: tokens.spaceXl,
-    borderRadius: tokens.radiusCardPhone,
-    borderWidth: 1,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  row: { gap: tokens.spaceXxs },
+  fields: { gap: tokens.spaceXl },
   head: {
+    minHeight: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    marginBottom: tokens.spaceXs,
+  },
+  headAlone: { paddingHorizontal: tokens.spaceXxs },
+  rule: { height: 1, backgroundColor: tokens.colorNeutralFill },
+  row: { minHeight: 48, gap: tokens.spaceHair, paddingVertical: tokens.spaceLg },
+  pairOfWords: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    columnGap: tokens.spaceSm,
+    columnGap: tokens.spaceLg,
+    rowGap: tokens.spaceHair,
   },
-  pair: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
-  stacked: { gap: tokens.spaceLg },
+  rowLabel: { flexGrow: 1 },
+  rowValue: { marginLeft: 'auto', textAlign: 'right' },
+  pair: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceSm,
+    paddingBottom: tokens.spaceLg,
+  },
+  stacked: { gap: tokens.spaceLg, paddingTop: tokens.spaceSm, paddingBottom: tokens.spaceLg },
   half: { flex: 1, minWidth: 0 },
-  dateRow: { flexDirection: 'row' },
+  time: { width: 120 },
+  timeBox: { minHeight: 48, fontSize: PROPOSED.typeControl.size },
+  dateBox: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: tokens.spaceXs,
+    paddingLeft: tokens.spaceLg,
+    paddingRight: tokens.spaceMd,
+    borderWidth: 1,
+    borderRadius: tokens.radiusField,
+    borderColor: tokens.colorFieldBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  dateWrong: { borderColor: tokens.colorBroken },
+  pressed: { opacity: tokens.opacityPressed },
 });

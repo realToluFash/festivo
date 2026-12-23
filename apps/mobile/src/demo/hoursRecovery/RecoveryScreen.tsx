@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { PickerLayer, type Picking, pick } from '../../components/MomentPick.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
-import { ASK_WIDTH, type AskProps, FocusedScreen } from '../../components/SummaryOverlays.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
@@ -31,6 +30,8 @@ import {
   corrected,
   stillOnOf,
 } from '../shiftClock/staffHoursModel.ts';
+import type { RecoveryAskProps } from './RecoveryAsk.tsx';
+import { RecoverySheet } from './RecoverySheet.tsx';
 import {
   RecoveryStatus,
   type Said,
@@ -313,10 +314,8 @@ function CorrectSheet({
       setQuestion(null);
       onSheet(null);
     },
-    width: ASK_WIDTH,
-    testID: 'recovery.ask',
   };
-  const ask: AskProps | null =
+  const ask: RecoveryAskProps | null =
     question === 'leave'
       ? {
           title: words.leaveTitle,
@@ -330,7 +329,7 @@ function CorrectSheet({
             title: t('eventEdit.discardTitle'),
             line: t('eventEdit.discardLine'),
             keep: { label: t('eventEdit.keepEditing'), testID: 'recovery.keep' },
-            confirm: { label: t('eventEdit.discard'), removes: true, testID: 'recovery.discard' },
+            confirm: { label: t('eventEdit.discard'), testID: 'recovery.discard' },
             ...leaving,
           }
         : null;
@@ -354,15 +353,12 @@ function CorrectSheet({
   }
 
   return (
-    <FocusedScreen
+    <RecoverySheet
       open={open}
       title={t('staffHours.correct')}
-      docked
-      cancels={!settled}
-      cancelLabel={t('staffHours.cancel')}
+      cancel={settled ? null : { label: t('staffHours.cancel'), testID: 'recovery.cancel' }}
       waits={saving}
       onCancel={cancel}
-      cancelTestID="recovery.cancel"
       verb={
         settled
           ? {
@@ -397,23 +393,9 @@ function CorrectSheet({
             }
       }
       toTop={toTop}
-      testID="recovery.sheet"
     >
       {sheet != null && row != null && (
         <>
-          <View style={styles.who}>
-            <Text
-              wholeLines
-              size={tokens.typeTitleSection.size}
-              weight="bold"
-              accessibilityRole="header"
-            >
-              {row.name}
-            </Text>
-            <Text wholeLines size={tokens.typeBodyPhone.size} style={styles.secondary}>
-              {shiftWords(row, said)}
-            </Text>
-          </View>
           {recovery != null && (
             <RecoveryStatus
               recovery={recovery}
@@ -426,6 +408,14 @@ function CorrectSheet({
               onLatest={() => onSheet({ ...sheet, recovery: { ...recovery, latest: 'loading' } })}
             />
           )}
+          <View style={styles.who}>
+            <Text size={17} weight="semibold" wholeLines={1.3} accessibilityRole="header">
+              {row.name}
+            </Text>
+            <Text size={tokens.typeBodyPhone.size} muted wholeLines={1.35} style={styles.figures}>
+              {shiftWords(row, said)}
+            </Text>
+          </View>
           <Times
             sheet={sheet}
             row={row}
@@ -474,7 +464,7 @@ function CorrectSheet({
           )}
         </>
       )}
-    </FocusedScreen>
+    </RecoverySheet>
   );
 }
 
@@ -552,6 +542,6 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: 1040, gap: tokens.spaceLg },
   back: { alignItems: 'flex-start' },
   list: { gap: tokens.spaceSm },
-  who: { gap: tokens.spaceXxs },
-  secondary: { color: tokens.colorInkSecondary },
+  who: { gap: tokens.spaceHair, paddingHorizontal: tokens.spaceXxs },
+  figures: { fontVariant: ['tabular-nums'] },
 });
