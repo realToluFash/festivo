@@ -773,6 +773,22 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     },
   );
 
+  it('offers a follow-up its channels only in the check (qa2 on #202820)', SLOW, async () => {
+    const by = () => screen.queryAllByRole('group', { name: 'Let them know by' });
+
+    await messages('newCancelledInFollowUp');
+
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).not.toBe('');
+    expect(by()).toHaveLength(0);
+    expect(screen.queryByText(/^SMS reaches/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+
+    expect(by()).toHaveLength(1);
+    expect(check.contains(by()[0]!)).toBe(true);
+  });
+
   it('names a message with no Subject by its first line, shortened', SLOW, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await messages('inUse');
