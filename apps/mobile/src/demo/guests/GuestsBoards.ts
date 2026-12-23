@@ -390,7 +390,35 @@ const GUESTS: Record<GuestsState, Board> = {
   whatsAppNotSaved: ['Agreed to WhatsApp failed', 'Nothing changed, the pick kept'],
   add: ['Add guest', 'From contacts first, the keys up'],
   addRefused: ['Add guest refused', 'A blank name, a number too short'],
-  addDuplicate: ['Add guest, a name on the list', 'Add anyway or Cancel'],
+  addDuplicate: ['Add guest, a name on the list', 'Add anyway or Change the name'],
+  addMatchEmail: [
+    'Add guest, an email address on the list',
+    'sc-202200: Adjoa Mensah with an address already there; Back to editing or Add anyway',
+  ],
+  addMatchMobile: [
+    'Add guest, a mobile number on the list',
+    'sc-202200: 07700 900412 typed, +44 7700 900412 on the list; Mobile number alone is named',
+  ],
+  addMatchBoth: ['Add guest, both on the list', 'sc-202200: one guest has both; each field once'],
+  addMatchSplit: [
+    'Add guest, both on the list, two guests',
+    'sc-202200: the address is one guest’s, the number another’s; the same warning',
+  ],
+  addMatchShared: [
+    'Add guest, a number two guests share',
+    'sc-202200: the same warning as one guest’s, with no count',
+  ],
+  addMatchName: [
+    'Add guest, a name and an email address on the list',
+    'sc-202200: one warning, Full name first',
+  ],
+  addMatchReturned: [
+    'Add guest, back to editing',
+    'sc-202200: companions, needs and the private note kept, the keys up on Email address',
+  ],
+  addMatchEs: ['Add guest, all three on the list, in Spanish', 'sc-202200: the warning alone'],
+  addMatchFr: ['Add guest, all three on the list, in French', 'sc-202200: the longest heading'],
+  addMatchPt: ['Add guest, all three on the list, in Portuguese', 'sc-202200: the warning alone'],
   added: ['added', 'Bimpe Adeyemi added; the form cleared'],
   addNotAdded: ['Add guest failed', 'Everything typed is kept'],
   addOffline: ['Add guest offline', 'Nothing saved, the form kept'],

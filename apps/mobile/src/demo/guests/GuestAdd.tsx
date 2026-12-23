@@ -1,3 +1,4 @@
+import { formatPhone, phoneE164 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { NO_NEEDS, NW, type Needs, firstFailing, needsLines, savedNeeds } from './GuestNeeds.ts';
 import {
@@ -68,7 +69,7 @@ import {
   rowToFix,
   sameNameAs,
 } from './GuestsModel.ts';
-import { Amber, AmberChoices, AmberLine } from '../../components/Amber.tsx';
+import { Amber, AmberLine } from '../../components/Amber.tsx';
 import { DoneLine } from './GuestsParts.tsx';
 import { liftLine, lifterOf } from '../limitReached/planLift.ts';
 import { CEILING } from '../limitReached/limitRules.ts';
@@ -83,6 +84,16 @@ import {
   holds,
 } from './AddCheck.ts';
 import { HeldAdd } from './AddCheckParts.tsx';
+import {
+  MATCH_WORDS,
+  type MatchField,
+  contactMatches,
+  matchList,
+  matchStartOf,
+  matchedFields,
+  nameOnly,
+} from './AddMatch.ts';
+import { backToField } from './backToField.ts';
 import { LanguageField } from './GuestLanguage.tsx';
 import {
   CONTACTS,
@@ -260,10 +271,13 @@ export function AddGuest({
     checkStart?.check === 'refused' ? null : (checkStart?.check ?? null),
   );
   const held = holds(check);
+  const [match] = useState(() => matchStartOf(start));
+  const draft = sent ?? match?.draft ?? null;
+  const onList = matchList(start, guests);
   const lucas = start === 'languageAdd';
   const [name, setName] = useState(
-    sent != null
-      ? sent.name
+    draft != null
+      ? draft.name
       : start === 'addDuplicate'
         ? 'Marta Silva'
         : kept
@@ -277,8 +291,8 @@ export function AddGuest({
                 : '',
   );
   const [email, setEmail] = useState(
-    sent != null
-      ? sent.email
+    draft != null
+      ? draft.email
       : start === 'addDuplicate'
         ? 'm.silva@gmail.com'
         : kept
@@ -292,13 +306,20 @@ export function AddGuest({
   const [choosing, setChoosing] = useState(false);
   const [country, setCountry] = useState(START_COUNTRY);
   const [number, setNumber] = useState(
-    sent != null ? sent.number : start === 'addRefused' ? '7700 90' : kept ? BIMPE.number : '',
+    draft != null ? draft.number : start === 'addRefused' ? '7700 90' : kept ? BIMPE.number : '',
   );
   const [companions, setCompanions] = useState<string[]>(() =>
-    sent != null ? [...sent.companions] : start === 'addOtherTick' ? [OTHER_COMPANION] : [],
+    draft != null ? [...draft.companions] : start === 'addOtherTick' ? [OTHER_COMPANION] : [],
   );
   const [checked, setChecked] = useState(start === 'addRefused');
-  const [same, setSame] = useState(start === 'addDuplicate');
+  const matching = () =>
+    matchedFields(
+      contactMatches(onList, { name, email, number, country }),
+      sameNameAs(onList, name, null) != null,
+    );
+  const [matched, setMatched] = useState<MatchField[]>(() =>
+    start === 'addDuplicate' || match?.open === true ? matching() : [],
+  );
   const [failed, setFailed] = useState<'notAdded' | 'offline' | null>(
     start === 'addNotAdded' || checkStart?.check === 'refused'
       ? 'notAdded'
@@ -376,16 +397,15 @@ export function AddGuest({
       return;
     }
     if (group.refusedOnSave()) return;
-    if (!anyway && sameNameAs(guests, name, null) != null) {
-      setSame(true);
-      return;
-    }
+    const found = anyway ? [] : matching();
+    setMatched(found);
+    if (found.length > 0) return;
     setFailed(null);
-    setSame(false);
+    const mobile = phoneE164(number, country);
     const made = addedGuest(`added-${Date.now()}`, {
       name,
       email,
-      phone: joinPhone(country, number),
+      phone: mobile == null ? joinPhone(country, number) : formatPhone(mobile),
       language,
       companions,
       greetAs,
@@ -425,6 +445,34 @@ export function AddGuest({
     group: group.name != null,
   });
   const asks = cancelAsk(held, changed);
+  const matchWords = MATCH_WORDS[match?.locale ?? 'en'];
+  const fieldRefs = { name: nameRef, email: emailRef, mobile: numberRef };
+  const backTo = (field: MatchField) => {
+    setMatched([]);
+    backToField(fieldRefs[field]);
+  };
+  const [firstMatched] = matched;
+  const matchAsk: AskProps | null =
+    firstMatched == null
+      ? null
+      : {
+          ...(nameOnly(matched)
+            ? {
+                title: say.sameName(name.trim()),
+                line: W.sameName,
+                keep: { label: W.changeName, testID: 'guests.add.changeName' },
+                confirm: { label: W.addAnyway, testID: 'guests.add.anyway' },
+              }
+            : {
+                title: matchWords.title,
+                line: matched.map((field) => matchWords.fields[field]).join('\n'),
+                keep: { label: matchWords.back, testID: 'guests.add.backToEditing' },
+                confirm: { label: matchWords.anyway, testID: 'guests.add.anyway' },
+              }),
+          onKeep: () => backTo(firstMatched),
+          onConfirm: () => add(true),
+          testID: 'guests.add.match',
+        };
   const discard: AskProps | null = !discarding
     ? null
     : asks === 'leaveHeld'
@@ -462,7 +510,7 @@ export function AddGuest({
       onCancel={() => (asks == null ? onClose() : setDiscarding(true))}
       cancelTestID="guests.add.cancel"
       opener={opener}
-      ask={discard}
+      ask={discard ?? matchAsk}
       over={
         picking
           ? { layer: <IosPicker onClose={onPickClose} onDone={onPicked} />, onClose: onPickClose }
@@ -548,6 +596,7 @@ export function AddGuest({
             error={errors.email}
             optional
             keyboard="email-address"
+            autoFocus={start === 'addMatchReturned'}
             fieldRef={emailRef}
             testID="guests.add.email"
           />
@@ -652,23 +701,6 @@ export function AddGuest({
               />
             )}
           </View>
-          {same && (
-            <Amber title={say.sameName(name.trim())} testID="guests.add.same">
-              <AmberChoices
-                primary
-                first={{
-                  label: W.addAnyway,
-                  onPress: () => add(true),
-                  testID: 'guests.add.anyway',
-                }}
-                second={{
-                  label: W.cancel,
-                  onPress: () => setSame(false),
-                  testID: 'guests.add.sameCancel',
-                }}
-              />
-            </Amber>
-          )}
         </>
       )}
     </FocusedScreen>
