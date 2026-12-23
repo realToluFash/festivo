@@ -242,8 +242,7 @@ export function worldOf(state: MessagesState | null): World {
     case 'countPendingNobody':
     case 'countNobody':
     case 'countSwitched':
-    case 'countFailed':
-    case 'countTimedOut':
+    case 'countFailedNobody':
       return REPLIED_WORLD;
     default:
       return MESSAGES_WORLD;
@@ -385,10 +384,11 @@ export function chipWords(
   return count == null ? lead : `${lead} · ${countWords(count)}`;
 }
 
+/** Refused for nobody only on a known zero: pass null while the count is not known. */
 export function refusalOf(
   audience: Audience,
   groups: readonly Group[],
-  world: World = MESSAGES_WORLD,
+  count: number | null = countOf(audience, groups),
 ): string | null {
   if (audience.kind !== 'who' || audience.pick === 'chosen') return null;
   if (audience.conditions.length === 0) return MW.noCondition;
@@ -397,7 +397,7 @@ export function refusalOf(
 
   if (gone != null) return tw.filled(TW.deletedSend, { group: gone.name });
 
-  return countIn(audience.conditions, groups, world) === 0 ? MW.nobodyLine : null;
+  return count === 0 ? MW.nobodyLine : null;
 }
 
 export function nameLength(name: string): number {

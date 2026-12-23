@@ -11,6 +11,8 @@ import { COUNTING_MS, COUNT_TIMES_OUT_MS } from './messagesCount.ts';
 const tested = config();
 const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
+const FAILED = 'We could not count the guests for this audience.';
+const REFUSED = 'Nobody matches these conditions, so there is no one to send it to.';
 const NOBODY = 'No guests chosen yet, so there is nobody to preview it as.';
 
 async function messages(query: string): Promise<void> {
@@ -47,7 +49,47 @@ function pick(name: string): void {
   fireEvent.click(screen.getByRole('button', { name: 'Close To' }));
 }
 
+const retry = (): HTMLElement | null => screen.queryByRole('button', { name: 'Try again' });
+const subject = (): HTMLInputElement =>
+  screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement;
+const message = (): HTMLElement => screen.getByRole('textbox', { name: 'Message' });
+
+function noFailure(): void {
+  expect(screen.queryByText(FAILED)).toBeNull();
+  expect(retry()).toBeNull();
+}
+
+function lost(): void {
+  expect(chip().textContent).toBe('Hasn’t replied');
+  expect(screen.getByRole('alert').textContent).toContain(FAILED);
+  expect(retry()).not.toBeNull();
+  expect(screen.queryByText(NOBODY)).toBeNull();
+  expect(off()).toBe('true');
+  expect(screen.queryByText(/^SMS reaches/u)).toBeNull();
+}
+
+function counted25(): void {
+  expect(chip().textContent).toBe('Hasn’t replied · 25');
+  expect(off()).toBe('false');
+  expect(screen.queryByText(NOBODY)).toBeNull();
+  noFailure();
+}
+
+async function tryAgain(): Promise<void> {
+  const button = retry() as HTMLElement;
+
+  button.focus();
+  fireEvent.click(button);
+  waiting();
+  await vi.waitFor(() => expect(document.activeElement).toBe(preview()));
+}
+
+function send(): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+}
+
 function waiting(): void {
+  noFailure();
   expect(chip().textContent).toBe('Hasn’t replied');
   expect(screen.queryByText(NOBODY)).toBeNull();
   expect(off()).toBe('true');
@@ -56,6 +98,7 @@ function waiting(): void {
 }
 
 function nobody(): void {
+  noFailure();
   expect(chip().textContent).toBe('Hasn’t replied · 0');
   expect(screen.getByText(NOBODY)).toBeDefined();
   expect(off()).toBe('true');
@@ -138,17 +181,109 @@ describe('New message while its guests are counted (sc-203614)', () => {
   it.each([
     ['countFailed', COUNTING_MS],
     ['countTimedOut', COUNT_TIMES_OUT_MS],
-  ])('keeps To and claims nothing when the count is lost (%s)', SLOW, async (state, after) => {
+  ])('says the count was lost, and Try again finds 25 (%s)', SLOW, async (state, after) => {
     await messages(`state=${state}`);
+    await vi.waitFor(() => expect(document.activeElement).toBe(message()));
+    fireEvent.change(subject(), { target: { value: 'Parking on Saturday' } });
+    const written = message().textContent;
+
     waiting();
     await ms(after);
-    waiting();
+    lost();
+    expect(document.activeElement).toBe(message());
 
-    pick('Coming');
+    await tryAgain();
     await ms(COUNTING_MS);
-    pick('Hasn’t replied');
-    waiting();
+    counted25();
+    expect(document.activeElement).toBe(preview());
+    expect(subject().value).toBe('Parking on Saturday');
+    expect(message().textContent).toBe(written);
+    fireEvent.click(preview());
+    expect(await screen.findByRole('heading', { level: 3, name: /will see it$/u })).toBeDefined();
+  });
+
+  it('says nobody when Try again finds nobody', SLOW, async () => {
+    await messages('state=countFailedNobody');
+    await ms(COUNTING_MS);
+    lost();
+    await tryAgain();
     await ms(COUNTING_MS);
     nobody();
   });
+
+  it.each([
+    ['countFailedAgain', COUNTING_MS],
+    ['countTimedOutAgain', COUNT_TIMES_OUT_MS],
+  ])('brings the line back when Try again is lost too (%s)', SLOW, async (state, after) => {
+    await messages(`state=${state}`);
+    await ms(after);
+    lost();
+    await tryAgain();
+    await ms(after);
+    lost();
+    expect(document.activeElement).toBe(preview());
+    await tryAgain();
+    await ms(COUNTING_MS);
+    counted25();
+  });
+
+  it('clears the line at once on a switch, and counts afresh on the way back', SLOW, async () => {
+    await messages('state=countFailed');
+    await ms(COUNTING_MS);
+    lost();
+    pick('Coming');
+    noFailure();
+    expect(chip().textContent).toBe('Coming');
+    pick('Hasn’t replied');
+    waiting();
+    await ms(COUNTING_MS);
+    counted25();
+  });
+
+  it('keeps Coming when the earlier count times out after it', SLOW, async () => {
+    await messages('state=countTimedOut');
+    waiting();
+    pick('Coming');
+    await ms(COUNTING_MS);
+    await ms(COUNT_TIMES_OUT_MS);
+    expect(chip().textContent).toBe('Coming · 96');
+    expect(off()).toBe('false');
+    expect(screen.queryByText(NOBODY)).toBeNull();
+    noFailure();
+  });
+
+  it.each([
+    ['es', 'No se ha podido contar a los invitados de este público.', 'Reintentar'],
+    ['fr', 'Impossible de compter les invités de cette audience.', 'Réessayer'],
+    ['pt', 'Não foi possível contar os convidados deste público.', 'Tentar novamente'],
+  ])('says it in %s', SLOW, async (locale, line, action) => {
+    await messages(`state=countFailed&locale=${locale}`);
+    await ms(COUNTING_MS);
+    expect(screen.getByRole('alert').textContent).toContain(line);
+    expect(screen.getByRole('button', { name: action })).toBeDefined();
+  });
+
+  it('lets Send through to the check while the count is held', SLOW, async () => {
+    await messages('state=countPending');
+    send();
+    expect(screen.queryByText(REFUSED)).toBeNull();
+    await ms(COUNTING_MS);
+    expect(screen.queryByText(REFUSED)).toBeNull();
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+  });
+
+  it.each([['countPendingNobody'], ['countFailedNobody']])(
+    'refuses Send for nobody only once the check has answered (%s)',
+    SLOW,
+    async (state) => {
+      await messages(`state=${state}`);
+      await ms(COUNTING_MS);
+      send();
+      expect(screen.queryByText(REFUSED)).toBeNull();
+      expect(screen.getByText('Loading the numbers')).toBeDefined();
+      await ms(COUNTING_MS);
+      expect(screen.getByText(REFUSED)).toBeDefined();
+      nobody();
+    },
+  );
 });

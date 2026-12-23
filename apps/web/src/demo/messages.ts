@@ -5157,7 +5157,10 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'countPendingNobody':
     case 'countNobody':
     case 'countFailed':
+    case 'countFailedNobody':
+    case 'countFailedAgain':
     case 'countTimedOut':
+    case 'countTimedOutAgain':
       return compose(base, NOT_REPLIED, 'write');
     case 'countSwitched':
       return compose(base, COMING, 'write');
