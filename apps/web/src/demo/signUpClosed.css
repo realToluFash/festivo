@@ -1,0 +1,21 @@
+/* Sign-up closed (sc-202137), in the signed-out frame. */
+
+.closed-email {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space3xl);
+  color: var(--colorAccentText);
+  text-decoration: underline;
+}
+
+/* "Se connecter" stays on one line at 320; the question beside it wraps instead. */
+.closed-sign-in {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (width <= 40rem) {
+  .closed-email {
+    min-height: var(--sizeHit);
+  }
+}

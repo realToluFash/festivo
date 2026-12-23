@@ -1,0 +1,14 @@
+# Settings > Data and control in the app: one line says deleting guest data after an event is on the web. sc-30194.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control
+- extendedWaitUntil:
+    visible:
+      id: 'dataAndControl.card'
+    timeout: 30000
+- scrollUntilVisible:
+    element: '{{t:dataAndControl.onTheWeb}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '{{t:dataAndControl.onTheWeb}}'
+- takeScreenshot: data-and-control-on-the-web

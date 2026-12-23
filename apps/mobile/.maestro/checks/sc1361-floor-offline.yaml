@@ -1,0 +1,24 @@
+# sc-1361 (in ${ORIENT}): Floor of ${EV} with no connection (stop api, mercure and service-heartbeat from outside first): its strip leads with the no-connection glyph as Next's does; then Floor's demo at ?state=offline, for the side-by-side.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.floor'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.floor'
+- extendedWaitUntil:
+    visible:
+      text: 'No connection.*'
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: floor-offline
+- openLink: ${METRO_URL}/--/demo/floor?state=offline
+- extendedWaitUntil:
+    visible:
+      text: 'No connection.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: floor-offline-demo

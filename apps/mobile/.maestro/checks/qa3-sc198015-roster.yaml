@@ -1,0 +1,24 @@
+# sc-198015 (qa3): the tablet Staff roster of EVENT in ORIENT, from the Roster heading down; S names the shots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'staff\.roster|staff\.empty'
+    timeout: 30000
+- waitForAnimationToEnd: { timeout: 5000 }
+- scrollUntilVisible:
+    { element: { id: 'staff.heading' }, direction: DOWN, timeout: 60000, centerElement: true }
+- scrollUntilVisible: { element: { id: 'staff\.row\..*' }, direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'staff\.row\..*' }, timeout: 10000 }
+- takeScreenshot: s198015-${S}-${ORIENT}-1
+- swipe: { start: '50%,80%', end: '50%,35%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'staff\.row\..*' }, timeout: 10000 }
+- takeScreenshot: s198015-${S}-${ORIENT}-2
+- swipe: { start: '50%,80%', end: '50%,35%', duration: 800 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'staff\.row\..*' }, timeout: 10000 }
+- takeScreenshot: s198015-${S}-${ORIENT}-3

@@ -1,0 +1,25 @@
+# sc-171229 (ORIENT: PORTRAIT or LANDSCAPE_LEFT): past the hourly ask budget, Ask an owner on the second of two credits-warning banners shows "Not sent. Try again at {time}." under that banner only. Needs EV, an event with two standing credits warnings, signed in without billing.manage and past the budget.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.credits.beforeYouCome.ask'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: 'messages.credits.beforeYouCome.ask'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.credits.beforeYouCome.failed'
+    timeout: 15000
+- assertNotVisible:
+    id: 'messages.credits.reminders.failed'
+- assertVisible:
+    id: 'messages.credits.reminders.ask'
+- assertVisible:
+    id: 'messages.credits.beforeYouCome.ask'
+- takeScreenshot: banner-limited

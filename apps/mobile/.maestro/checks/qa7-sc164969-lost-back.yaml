@@ -1,0 +1,46 @@
+# Needs METRO_URL, E1 (E1 is an open enquiry whose client is Adaeze Okafor, with an email and no consultation).
+# sc-164969 tablet on its side: Back over the docked Close as lost acts as Keep it open
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/enquiries/${E1}
+- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'enquiry.closeAsLost' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { id: 'enquiry.closeAsLost' }
+- takeScreenshot: lost-0-page
+- tapOn: { id: 'enquiry.closeAsLost' }
+- extendedWaitUntil: { visible: { id: 'enquiry.close' }, timeout: 5000 }
+- takeScreenshot: lost-1-panel
+- tapOn: { id: 'enquiry.close.line' }
+- inputText: 'Went with another planner'
+- extendedWaitUntil: { visible: 'Went with another planner', timeout: 5000 }
+- takeScreenshot: lost-2-keys-up
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'enquiry.close' }
+- assertVisible: 'Went with another planner'
+- takeScreenshot: lost-3-after-back1
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.close' }
+- assertVisible: 'Adaeze Okafor'
+- takeScreenshot: lost-4-after-back2
+- scrollUntilVisible: { element: { id: 'enquiry.closeAsLost' }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: 'enquiry.closeAsLost' }
+- extendedWaitUntil: { visible: { id: 'enquiry.close' }, timeout: 5000 }
+- assertVisible: { id: 'enquiry.close.keep' }
+- assertNotVisible: 'Went with another planner'
+- takeScreenshot: lost-5-reopened
+- tapOn: { id: 'enquiry.close.keep' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.close' }
+- assertVisible: 'Adaeze Okafor'
+- takeScreenshot: lost-6-after-keep
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: 'Adaeze Okafor'
+- takeScreenshot: lost-7-after-back-page

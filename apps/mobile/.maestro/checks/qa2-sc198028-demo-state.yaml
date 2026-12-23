@@ -1,0 +1,10 @@
+# sc-198028 (qa2): the demo's phone Staff top in one roster state at ROUTE, waiting for the id WAIT, as the demo's Back has no testID. P prefixes the shot, K is demo.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/${ROUTE}
+- extendedWaitUntil: { visible: { id: 'assistant.button' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: '${WAIT}' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: '{{t:eventNav.staff}}'
+- takeScreenshot: ${P}-${K}
