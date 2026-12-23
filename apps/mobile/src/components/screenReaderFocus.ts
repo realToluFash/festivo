@@ -70,6 +70,15 @@ export async function takeScreenReaderFocus(
   }
 }
 
+export async function focusScreenReaderWithFallback(
+  target: ScreenReaderTarget | null,
+  currentTarget: () => ScreenReaderTarget | null,
+): Promise<void> {
+  if (target == null || currentTarget() !== target) return;
+  const focused = await takeScreenReaderFocus(target);
+  if (!focused && currentTarget() === target) moveScreenReaderFocus(target);
+}
+
 export function watchFocusHandoff(
   view: ScreenReaderTarget | null,
   key: string,
