@@ -4129,17 +4129,17 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Sign-up closed · French',
-        what: 'The longest words, [bracketed] until l10n writes them',
+        what: 'The longest words, on the same screen',
         href: '/demo/sign-up-closed?lang=fr',
       },
       {
         title: 'Sign-up closed · Spanish',
-        what: '[Bracketed] until l10n writes them',
+        what: 'The same screen, in Spanish',
         href: '/demo/sign-up-closed?lang=es',
       },
       {
         title: 'Sign-up closed · Portuguese',
-        what: '[Bracketed] until l10n writes them',
+        what: 'The same screen, in Portuguese',
         href: '/demo/sign-up-closed?lang=pt',
       },
     ],
