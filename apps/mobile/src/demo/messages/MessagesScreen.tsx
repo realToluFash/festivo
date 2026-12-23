@@ -89,6 +89,10 @@ import {
   bookOf,
   matchesNobody,
   canSend,
+  reachLines,
+  refusesText,
+  checkSaid,
+  smsNamesOf,
   overOf,
   refusalToSettleAt,
   refusedForTo,
@@ -115,7 +119,7 @@ import {
   PARKING,
   SCHEDULE_AT,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, STOP, W, say, sayStop } from './MessagesWords.ts';
+import { STOP, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
@@ -681,11 +685,20 @@ export function MessagesScreen({
     onMatch: () => dispatch({ type: 'matching', open: true }),
     onChannel: (key) => {
       dispatch({ type: 'channel', key });
-      if (draft?.step !== 'check') return;
+      if (draft == null) return;
+      if (
+        draft.step === 'write' &&
+        key === 'sms' &&
+        draft.cannotText != null &&
+        !draft.channels.sms
+      ) {
+        const ticked = { ...draft, channels: { ...draft.channels, sms: true } };
+        readOut([reachLines(ticked).sms, ...smsNamesOf(ticked)].join('. '));
+      }
+      if (draft.step !== 'check') return;
       const next = { ...draft, channels: { ...draft.channels, [key]: !draft.channels[key] } };
       const check = waitsCheckOf(next, m.balance, locale)?.check ?? checkOf(next);
-      const told = check.told.map((one) => `${CHANNEL_WORD[one.key]} · ${one.count}`);
-      readOut([...told, say.cantTell(check.cantTell)].join('. '));
+      readOut(checkSaid(next, key, check));
     },
     onLater: () => {
       from('go');
@@ -916,7 +929,7 @@ export function MessagesScreen({
     },
     onSendBySms: (person) => {
       dispatch({ type: 'sendBySms', key: person.key });
-      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
+      if (onConfirmPress(m.soirelyStop) === 'refuse' || refusesText(m, person.key)) return;
       setTimeout(() => moveScreenReaderFocus(reachedHeadRef.current), 350);
     },
     onCancelSms: (person) => {

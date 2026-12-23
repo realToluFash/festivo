@@ -47,14 +47,18 @@ import {
   whoOf,
 } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
+import { cannotTextSeedOf, isCannotTextState, unavailable } from './cannotText.ts';
+import { recoveryOf } from './cannotTextReached.ts';
 import { DeliveryMark } from './DeliveryMark.tsx';
 import { WaysPast } from './MessagesWaits.tsx';
-import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { StoppedAbove, StoppedRefusal, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { Legend, ReachBar, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
 import { Field } from '../components/SettingsParts.tsx';
 import { keepAsked, keptAsked } from './whatsAppSend.ts';
+
+const SMS_REFUSED = 'sms-refused';
 
 interface Fixing {
   id: string;
@@ -67,6 +71,14 @@ const TRYING: Partial<Record<MessagesState, string>> = {
   trySmsQuiet: 'rafael',
   trySmsShort: 'yuki',
 };
+
+function tryingFirst(state: MessagesState | null, of: ReachedOf): string | null {
+  if (state == null) return null;
+  if (of === 'cannotText' && isCannotTextState(state))
+    return cannotTextSeedOf(state).trying ?? null;
+
+  return of === 'reasons' ? (TRYING[state] ?? null) : null;
+}
 
 /** sc-115363: the question open on a row from the start; any other state keeps what this tab asked. */
 const ASKED: Partial<Record<MessagesState, readonly string[]>> = {
@@ -96,6 +108,7 @@ function showFirst(state: MessagesState | null, of: ReachedOf): Show {
 
   return of === 'new' ||
     of === 'before' ||
+    of === 'cannotText' ||
     of === 'pageOnly' ||
     of === 'sched' ||
     of === 'receipts' ||
@@ -123,9 +136,8 @@ export function ReachedView({
       ? { id: 'tomas', fix: 'fixEmail', typed: NEW_ADDRESS }
       : null,
   );
-  const [trying, setTrying] = useState<string | null>(
-    of === 'reasons' && state != null ? (TRYING[state] ?? null) : null,
-  );
+  const [trying, setTrying] = useState<string | null>(tryingFirst(state, of));
+  const [smsRefused, setSmsRefused] = useState<{ id: string; words: string } | null>(null);
   const [show, setShow] = useState<Show>(showFirst(state, of));
   const [menu, setMenu] = useState(state === 'filterMenu' && of === 'parking');
   const [status, setStatus] = useState<string | null>(
@@ -148,7 +160,8 @@ export function ReachedView({
   const who = whoOf(inbox, of, thread, to.book.groups);
   const { reach } = who;
   const going = reach.parts.some((part) => part.kind === 'inProgress' && part.count > 0);
-  const handing = of === 'new' && outsIn(inbox, thread).at(-1)?.stage !== 'sent';
+  const handing =
+    (of === 'new' || of === 'cannotText') && outsIn(inbox, thread).at(-1)?.stage !== 'sent';
   const shown = shownOf(who, show);
   const first = outsIn(inbox, thread)[0] ?? inbox.scheds.find((one) => one.id === thread);
   const back =
@@ -183,7 +196,23 @@ export function ReachedView({
     focus('not-reached');
   }
 
+  /** Send by SMS once their country has closed (sc-201616): nothing goes, and the row says why in the preview's place. */
+  function sendSms(person: Unreached): void {
+    const shut = recoveryOf(inbox, thread, person.id)?.shut;
+    const change = { kind: 'textSms', id: person.id, thread } as const;
+
+    if (shut == null) {
+      hostDid(change, filled(MW.sentToSaid, { name: person.name }));
+      return;
+    }
+    act(change);
+    setStatus(null);
+    setSmsRefused({ id: person.id, words: unavailable(shut) });
+    focus(SMS_REFUSED);
+  }
+
   function onFix(person: Unreached, fix: Fix): void {
+    setSmsRefused(null);
     if (fix === 'trySms' && person.phone != null) {
       setTrying(person.id);
       focus('sms-send');
@@ -266,6 +295,7 @@ export function ReachedView({
                   trying={trying === person.id}
                   asked={asked.has(person.id) && group.key !== 'told'}
                   marked={group.key === 'told'}
+                  smsRefused={smsRefused?.id === person.id ? smsRefused.words : null}
                   onFix={(fix) => onFix(person, fix)}
                   onSave={(address) => {
                     if (fixing == null) return;
@@ -304,11 +334,7 @@ export function ReachedView({
                   }}
                   onSms={(send) => {
                     setTrying(null);
-                    if (send)
-                      hostDid(
-                        { kind: 'textSms', id: person.id, thread },
-                        filled(MW.sentToSaid, { name: person.name }),
-                      );
+                    if (send) sendSms(person);
                     else focus(`fix:${person.id}`);
                   }}
                 />
@@ -522,6 +548,7 @@ function Person({
   trying,
   asked,
   marked,
+  smsRefused,
   onFix,
   onSave,
   onCancel,
@@ -536,6 +563,7 @@ function Person({
   trying: boolean;
   asked: boolean;
   marked: boolean;
+  smsRefused: string | null;
   onFix: (fix: Fix) => void;
   onSave: (address: string) => void;
   onCancel: () => void;
@@ -672,6 +700,7 @@ function Person({
             )}
           </div>
         )}
+        {smsRefused != null && <StoppedRefusal words={smsRefused} focusKey={SMS_REFUSED} />}
         <StoppedSlot stop={stop} />
       </div>
     </li>

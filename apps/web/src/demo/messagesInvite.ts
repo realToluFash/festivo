@@ -42,7 +42,8 @@ import {
   type World,
   whoMatches,
 } from './messagesTo.ts';
-import { type Pickable, chosenIds, pickable, pickedOf } from './messagesChoose.ts';
+import { type Closed, type SmsLine, ctw, routesOf, withRoutes } from './cannotText.ts';
+import { type Pickable, chosenIds, mobileCountryOf, pickable, pickedOf } from './messagesChoose.ts';
 import { POPULATION } from './messagesPopulation.ts';
 import { MW } from './messagesWords.ts';
 import {
@@ -324,8 +325,21 @@ interface Members {
   counted: boolean;
 }
 
-function membersOf(audience: Audience, groups: readonly Group[], wa?: Category): Members {
-  const members = ownMembers(audience, groups);
+function membersOf(
+  audience: Audience,
+  groups: readonly Group[],
+  wa?: Category,
+  closed?: Closed,
+): Members {
+  const own = ownMembers(audience, groups);
+  const members =
+    closed == null
+      ? own
+      : {
+          ...own,
+          fresh: own.fresh.map((guest) => withRoutes(guest, closed)),
+          invited: own.invited.map((guest) => withRoutes(guest, closed)),
+        };
 
   return wa == null
     ? members
@@ -349,24 +363,21 @@ export function adoptInvitees(guests: readonly Guest[]): void {
   ]);
 }
 
-const PICKED_COUNTRIES = ['NG', 'NG', 'GB'] as const;
-
-/** A mobile number on a guest Choose guests added: Nigerian or British, as the wedding's own guests' are, the same each time. */
+/** A mobile number on a guest Choose guests added. */
 function pickedCountryOf(id: string): string | undefined {
   const picked = pickable().find((guest) => guest.id === id);
-  if (picked == null || !picked.mobile) return undefined;
-  const sum = [...picked.name].reduce((total, one) => total + (one.codePointAt(0) ?? 0), 0);
 
-  return PICKED_COUNTRIES[sum % PICKED_COUNTRIES.length];
+  return picked == null ? undefined : mobileCountryOf(picked);
 }
 
 /** A guest Choose guests added who did not come from the bar: their Invitation as the guest list, or else the sample, has it. */
 function inviteeOf(picked: Pickable): OneGuest {
-  const sample = POPULATION.find((guest) => guest.name === picked.name);
-  const listed = WEDDING_GUESTS.find((guest) => guest.name === picked.name);
+  const own = picked.country !== undefined;
+  const sample = own ? undefined : POPULATION.find((guest) => guest.name === picked.name);
+  const listed = own ? undefined : WEDDING_GUESTS.find((guest) => guest.name === picked.name);
 
   return (
-    invitees.get(picked.name) ??
+    (own ? null : invitees.get(picked.name)) ??
     (listed == null ? null : oneGuestOf(listed)) ?? {
       id: picked.id,
       name: picked.name,
@@ -442,6 +453,8 @@ export interface InviteCheck {
   /** sc-3950's reach line and sc-3954's instead line, while WhatsApp is ticked (sc-45251). */
   whatsApp: string | null;
   instead: string | null;
+  /** SMS's reach line, only while a chosen guest's country cannot be texted (sc-201616). */
+  sms?: SmsLine;
   /** Too few credits for the WhatsApp invitations (sc-3963): what waits, and email going either way. */
   waits: Waits | null;
   /** sc-5937's line while the reminders' SMS setting is on, sc-163997's checkbox while it is off. */
@@ -482,7 +495,7 @@ function byOf(
 
   return {
     email: ticks.email && guest.email,
-    sms: ticks.sms && guest.mobile && !whatsApp,
+    sms: ticks.sms && guest.mobile && guest.noText == null && !whatsApp,
     whatsApp,
   };
 }
@@ -500,7 +513,13 @@ function whyNot(guest: OneGuest, ticks: Ticks, wa?: Category): string[] {
 
   return [
     ...(guest.email ? [] : [MW.noEmail]),
-    ...(guest.mobile ? (ticks.sms ? [] : [MW.smsIsOff]) : [MW.noPhone]),
+    ...(guest.noText != null
+      ? [guest.noText]
+      : guest.mobile
+        ? ticks.sms
+          ? []
+          : [MW.smsIsOff]
+        : [MW.noPhone]),
     ...(notWa == null ? [] : [notWa]),
   ];
 }
@@ -544,6 +563,18 @@ export function inviteReachOf(
   return reachOf(membersOf(audience, groups, wa).fresh, ticks, wa);
 }
 
+/** The composer's: who a text would reach, with everyone it can't named, while SMS is ticked and a country is closed. */
+export function inviteSmsReachOf(
+  audience: Audience,
+  ticks: Ticks,
+  closed: Closed | undefined,
+  groups: readonly Group[] = [],
+): SmsLine | null {
+  if (closed == null || !ticks.sms) return null;
+
+  return routesOf(membersOf(audience, groups, undefined, closed).fresh, closed).line;
+}
+
 /** The check before an invitation goes, or why it cannot: the note first, then reach (sc-3971). */
 export function inviteCheckOf(
   audience: Audience,
@@ -555,8 +586,9 @@ export function inviteCheckOf(
   wa?: Category,
   remindersSms = false,
   remindersWhatsApp = false,
+  closed?: Closed,
 ): InviteCheck | InviteRefusal {
-  const members = membersOf(audience, groups, wa);
+  const members = membersOf(audience, groups, wa, closed);
   const everyone = again || members.fresh.length === 0;
   const individuals =
     everyone && !members.counted ? [...members.invited, ...members.fresh] : members.fresh;
@@ -577,13 +609,17 @@ export function inviteCheckOf(
     why: guest.invited == null ? [] : [guest.invited],
   }));
   const cant = on.length === 0 ? count : cantPeople.length + (base?.cantTell ?? 0);
+  const routes = closed == null ? null : routesOf(individuals, closed);
 
   if (count > 0 && cant >= count)
     return {
       kind: 'refused',
       count,
       title: iw.many('cannotSend', count),
-      reason: iw.many('noneReached', count),
+      reason:
+        routes?.onlyEmailHelps === true
+          ? ctw.many('noneReached', count)
+          : iw.many('noneReached', count),
       cant,
       cantNames,
       cantAll,
@@ -625,6 +661,16 @@ export function inviteCheckOf(
           ? MW.emailNoCredits
           : creditsLine(credits, messages, balance),
     ...reachOf(individuals, ticks, wa),
+    ...(!ticks.sms || routes?.line == null
+      ? {}
+      : {
+          sms: {
+            ...routes.line,
+            names: routes.line.names.filter(
+              (one) => !cantAll.some((other) => other.name === one.name),
+            ),
+          },
+        }),
     waits: short ? waitsOf({ pills }, ticks) : null,
     ...(on.length === 0 || (!short && credits + messages === 0)
       ? { reminders: null, tick: null, whatsAppReminders: null, whatsAppTick: null }

@@ -1,7 +1,7 @@
 import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Provider } from '@soirely/api-client';
 import Svg, { Path } from 'react-native-svg';
 import {
@@ -214,10 +214,10 @@ function RedeemFlow({ start }: { start: Flow }) {
 function Welcome({ onJoinCode }: { onJoinCode: () => void }) {
   const line = useLineSize();
 
-  return (
+  const renderWithTrigger = (trigger: ReactNode) => (
     <WelcomeFrame
       cover
-      top={<LanguageChoice />}
+      top={trigger}
       brand={
         <>
           <WelcomeBrand />
@@ -242,6 +242,8 @@ function Welcome({ onJoinCode }: { onJoinCode: () => void }) {
       }
     />
   );
+
+  return <LanguageChoice renderWithTrigger={renderWithTrigger} />;
 }
 
 /** The code's shift was full or over, so they joined without it (pm, 26 Nov). */

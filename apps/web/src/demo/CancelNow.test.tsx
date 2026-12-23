@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  getDefaultNormalizer,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -217,7 +225,11 @@ describe('Cancelling now, within the cooling-off period (sc-201662)', () => {
       lang === 'fr' ? 'Forfait et facturation' : 'Plan and billing',
     );
     const ask = await screen.findByRole('alertdialog', {}, FIRST_LOAD);
-    expect(within(ask).getByText(words.heading)).toBeDefined();
+    expect(
+      within(ask).getByText(words.heading, {
+        normalizer: getDefaultNormalizer({ collapseWhitespace: false }),
+      }),
+    ).toBeDefined();
     expect(within(ask).getByRole('link', { name: words.datedLink })).toBeDefined();
   });
 });

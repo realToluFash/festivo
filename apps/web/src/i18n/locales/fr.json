@@ -10394,8 +10394,15 @@
         "next_date": "La date du prochain paiement a changé ({{was}} → {{now}}).",
         "next_price": "Le montant du prochain paiement passe de {{was}} à {{now}}."
       },
-      "cancelRenewing": "Votre renouvellement est en cours et aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.",
-      "cancelLate": "La résiliation n’a pas été programmée. Votre renouvellement aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.",
+      "cancelNow": {
+        "heading": "Avez-vous souscrit ce forfait pour votre propre évènement ?",
+        "dated": "Demandez la résiliation avant la fin de la journée du {{date}} ({{zone}}) pour mettre fin à votre forfait immédiatement et obtenir un remboursement.",
+        "datedLink": "Comment résilier immédiatement",
+        "undated": "Contactez l’assistance pour savoir si vous pouvez résilier immédiatement.",
+        "undatedLink": "Politique de remboursement"
+      },
+      "cancelRenewing": "Votre forfait sera renouvelé comme prévu. Une fois le renouvellement terminé, vous pourrez demander la résiliation à la fin de la nouvelle période de facturation.",
+      "cancelLate": "La résiliation en fin de période n’a pas été programmée. Votre forfait sera renouvelé comme prévu. Une fois le renouvellement terminé, vous pourrez demander la résiliation à la fin de la nouvelle période de facturation.",
       "orYear": "ou {{price}} par an",
       "taxIncluded": {
         "vat": "Les prix incluent la TVA.",

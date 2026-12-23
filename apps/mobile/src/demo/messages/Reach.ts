@@ -6,6 +6,7 @@ import {
   type ReachFilter,
   type ReachedOf,
   blankDraft,
+  cannotTextReachOf,
   channelsWords,
   countOf,
   dayWords,
@@ -14,6 +15,7 @@ import {
   personAt,
   reachedOf,
   reduce,
+  refusesText,
   resultOf,
   sendsOff,
   toChip,
@@ -129,6 +131,8 @@ export interface ReachPerson extends NotReached {
   /** Try SMS instead: offered beside the fixes, or open in their place. */
   trySms?: boolean;
   trying?: TrySmsView;
+  /** Why Send by SMS was refused: their country closed while the preview was open (sc-201616). */
+  textRefused?: string;
 }
 
 function isChannel(line: ReachLine, how: FixKind): boolean {
@@ -408,6 +412,19 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       progress: 0,
     };
   if (isPageOnly(m, of)) return pageOnlyBase(m);
+  const cannotText = of === 'draft' ? cannotTextReachOf(m.draft) : null;
+  if (cannotText != null) {
+    const { groups, reachedRows } = cannotText;
+    const missed = groups.reduce((sum, group) => sum + group.people.length, 0);
+
+    return {
+      reached: reachedRows.length,
+      of: reachedRows.length + missed,
+      groups,
+      reachedRows,
+      progress: groups.find((group) => group.key === 'inProgress')?.people.length ?? 0,
+    };
+  }
   if (of === 'draft')
     return {
       reached: SENDING_REACH.reached,
@@ -469,10 +486,25 @@ function withActions(
   const trySms =
     !person.offer &&
     !sendsOff(m, of) &&
-    offersTrySms({ group, told: false, mobile: person.mobile, lines: person.lines });
+    offersTrySms({
+      group,
+      told: false,
+      mobile: person.mobile,
+      lines: person.lines,
+      notTexted: person.notTexted,
+    });
   const open = trySms && m.trying === personAt(of, person.key) ? person.mobile : undefined;
 
-  return { ...person, trySms, ...(open == null ? {} : { trying: trySmsOf(open, m.balance) }) };
+  const refused = m.textRefused;
+
+  return {
+    ...person,
+    trySms,
+    ...(open == null ? {} : { trying: trySmsOf(open, m.balance) }),
+    ...(refused?.at === personAt(of, person.key) && person.updated == null
+      ? { textRefused: refused.words }
+      : {}),
+  };
 }
 
 function counted(m: Messages, of: ReachedOf): Counted {
@@ -676,8 +708,9 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     .find((person) => person.key === said)?.name;
 
   const pageOnly = isPageOnly(m, of);
+  const drawnWhole = pageOnly || (of === 'draft' && m.draft?.cannotText != null);
   const line =
-    pageOnly || of === 'before'
+    drawnWhole || of === 'before'
       ? counts.join(' · ')
       : of === 'draft'
         ? [say.inProgressCount(count('inProgress')), say.cantBeToldCount(count('cant'))].join(' · ')
@@ -686,7 +719,7 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
   return {
     of,
     title:
-      of === 'draft' && (!pageOnly || count('inProgress') > 0)
+      of === 'draft' && (!drawnWhole || count('inProgress') > 0)
         ? say.soFar(c.reachedCount, c.base.of)
         : say.reached(c.reachedCount, c.base.of),
     line,
@@ -789,8 +822,10 @@ function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly 
   if (isPageOnlyRow(person)) return [...(PAGE_ONLY_CAN[person.key] ?? []), ...givenBy(m, person)];
   const wa: ChannelKey[] =
     WHATSAPP_NUMBERS[person.key] != null || beforeWhatsApp(person.key) != null ? ['wa'] : [];
-  if (person.tellable !== true) return wa;
-  const texts = person.mobile != null && person.mobile.stopped !== true;
+  const own: ChannelKey[] = person.emailable === true ? ['email', ...wa] : wa;
+  if (person.tellable !== true) return own;
+  const texts =
+    person.mobile != null && person.mobile.stopped !== true && !refusesText(m, person.key);
   if (m.fixed[person.key] != null) {
     const hows = m.hows[person.key] ?? ['fixEmail'];
     const given = CHANNELS.filter((key) =>
@@ -799,9 +834,9 @@ function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly 
         : key === 'email' && hows.some((how) => how !== 'addPhone'),
     );
 
-    return [...wa, ...given];
+    return [...own, ...given];
   }
-  if (person.mobile != null) return texts ? [...wa, 'sms'] : wa;
+  if (person.mobile != null) return texts ? [...own, 'sms'] : own;
 
   return [...wa, group === 'notConfirmed' ? 'sms' : 'email'];
 }

@@ -16,12 +16,15 @@ use App\Domain\Billing\Model\CreditLine;
 use App\Domain\Billing\Model\CreditLinesBefore;
 use App\Domain\Billing\PlanChange\Contracts;
 use App\Domain\Billing\Tax\CountryTable;
+use App\Entity\User;
 use App\Enum\BillingInterval;
 use App\Enum\CatalogueLimit;
 use App\Enum\Permission;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
+use App\Enum\SubscriptionStatus;
 use App\Enum\UsageKind;
+use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -36,6 +39,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -60,6 +64,8 @@ final readonly class PlanAndBillingController
         private CreditPacks $creditPacks,
         private CreditLineReader $creditLineReader,
         private MessageRates $messageRates,
+        private Security $security,
+        private MembershipDirectoryInterface $membershipDirectory,
     ) {
     }
 
@@ -88,6 +94,15 @@ final readonly class PlanAndBillingController
         $lastMove = Plan::Solo === $subscription->getPlan()
             ? $this->subscriptionRepository->lastPlanChange($subscription)
             : null;
+        $selfServe = $this->contracts->isSelfServe($subscription);
+        $user = $this->security->getUser();
+        $canCancel = $selfServe
+            && SubscriptionSource::Paddle === $subscription->getSource()
+            && null !== $interval
+            && SubscriptionStatus::Cancelled !== $subscription->getStatus()
+            && (Plan::Solo === $subscription->getPlan() || Plan::Agency === $subscription->getPlan())
+            && $user instanceof User
+            && true === $this->membershipDirectory->grantsIn($user, $subscription->getOrganisation()->getId())?->holds(Permission::BillingManage);
 
         return new JsonResponse([
             'plan' => $subscription->getPlan()->value,
@@ -104,7 +119,8 @@ final readonly class PlanAndBillingController
             // A staff-given Enterprise trial, which ends at `periodEnd` (sc-147457).
             'trial' => $this->contracts->isTrial($subscription),
             'awaitsTerm' => $this->contracts->awaitsTerm($subscription),
-            'selfServe' => $this->contracts->isSelfServe($subscription),
+            'selfServe' => $selfServe,
+            'immediateCancellation' => $canCancel ? ['kind' => 'undated'] : null,
             // Plans are not sold where the provider cannot sell (sc-3940): Free there reads so, with Talk to us in place of Change plan.
             'sold' => $this->countryTable->of($subscription->getBillingAccount()->getCountryCode())->sold,
             'movedFromAgency' => Plan::Agency->value === $lastMove?->getFromValue()

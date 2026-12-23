@@ -650,32 +650,32 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       ),
       at(
         'now_cancel_agency',
-        'France, notice on time, day 14 a Saturday before Easter Monday: still there late on Tuesday 30 March 2027',
+        'France, bought 1 March 2027, notice on time: still there late on 12 April 2027',
         `${BOUGHT_LATE}&window=eu_holiday`,
       ),
       at(
         'now_cancel_agency',
-        'The same, from Wednesday 31 March 2027: no immediate route',
+        'The same, from 13 April 2027: no immediate route',
         `${BOUGHT_LATE}&window=eu_holiday_after`,
       ),
       at(
         'now_cancel_agency',
-        'France, bought 1 March 2027, notice received 10 May: still there late on 24 May',
+        'France, bought 1 March 2027, notice received 10 May: still there late on 21 June',
         `${BOUGHT_LATE}&window=eu_late`,
       ),
       at(
         'now_cancel_agency',
-        'The same, from 25 May 2027: no immediate route',
+        'The same, from 22 June 2027: no immediate route',
         `${BOUGHT_LATE}&window=eu_late_after`,
       ),
       at(
         'now_cancel_agency',
-        'France, bought 18 December 2025, notice missing or unverified: still there late on Monday 4 January 2027, the outside limit',
+        'France, bought 1 March 2027, notice missing or unverified: still there late on 12 April 2028',
         `${BOUGHT_LATE}&window=eu_limit`,
       ),
       at(
         'now_cancel_agency',
-        'The same, from 5 January 2027: no immediate route',
+        'The same, from 13 April 2028: no immediate route',
         `${BOUGHT_LATE}&window=eu_limit_after`,
       ),
       at(

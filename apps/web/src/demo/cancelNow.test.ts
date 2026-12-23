@@ -54,7 +54,7 @@ describe('The immediate cancellation route (sc-201662)', () => {
 
   it.each([
     ['an EU purchase whose notice is unverified', { country: 'FR', notice: 'unverified' }],
-    ['an EEA purchase whose holidays are not listed', { country: 'NO' }],
+    ['an EEA purchase whose time zone is not listed', { country: 'NO' }],
     ['an unknown country', { country: null }],
     ['a missing notice', { notice: 'unverified' }],
   ] as const)('gives no date for %s, and no 14-day estimate hides the route', (_, change) => {
@@ -100,37 +100,45 @@ const FRANCE: Purchase = { ...GB, country: 'FR', orgZone: 'Europe/Paris' };
 const lastDay = (change: Partial<Purchase>) => eeaLastDay({ ...FRANCE, ...change })?.day ?? null;
 
 describe('When an EU or EEA window ends (sc-201662, Legal on sc-134204)', () => {
+  const boughtAt = '2027-02-28T23:30:00Z';
+
   it.each([
-    ['an ordinary working day', '2026-12-01T12:00:00Z', '2026-12-15'],
-    ['Christmas Day on a Friday', '2026-12-10T23:30:00Z', '2026-12-28'],
-    ['a Saturday before Easter Monday', '2027-03-12T23:30:00Z', '2027-03-30'],
-  ])('ends a timely notice on day 14 or the next working day: %s', (_, boughtAt, day) => {
-    expect(lastDay({ boughtAt })).toBe(day);
+    ['timely', '2027-04-12'],
+    [{ receivedOn: '2027-05-10' }, '2027-06-21'],
+    ['unverified', '2028-04-12'],
+  ] as const)('adds 28 calendar days for notice %j', (notice, day) => {
+    expect(lastDay({ boughtAt, notice })).toBe(day);
   });
 
-  it('counts a late notice from the day it was received, within 12 months of the purchase', () => {
-    const boughtAt = '2027-02-28T23:30:00Z';
-    expect(lastDay({ boughtAt, notice: { receivedOn: '2027-05-10' } })).toBe('2027-05-24');
-  });
-
-  it('runs to 12 months after the first deadline where no notice is shown, both ends on working days', () => {
+  it('counts New Year’s Day at both ends of the outside-limit calculation', () => {
     const boughtAt = '2025-12-17T23:30:00Z';
-    expect(lastDay({ boughtAt })).toBe('2026-01-02');
-    expect(lastDay({ boughtAt, notice: 'unverified' })).toBe('2027-01-04');
-    expect(lastDay({ boughtAt, notice: { receivedOn: '2026-12-19' } })).toBe('2027-01-04');
+    expect(lastDay({ boughtAt })).toBe('2026-01-29');
+    expect(lastDay({ boughtAt, notice: 'unverified' })).toBe('2027-01-29');
+    expect(lastDay({ boughtAt, notice: { receivedOn: '2026-12-19' } })).toBe('2027-01-29');
   });
+
+  it('clamps the outside limit when day 14 is 29 February', () => {
+    expect(lastDay({ boughtAt: '2028-02-15T12:00:00Z', notice: 'unverified' })).toBe('2029-03-28');
+  });
+
+  it.each(['2029-02-28', '2029-03-01'])(
+    'uses 28 February as the anniversary for receipt on %s',
+    (receivedOn) => {
+      expect(lastDay({ boughtAt: '2028-02-29T12:00:00Z', notice: { receivedOn } })).toBe(
+        '2029-04-11',
+      );
+    },
+  );
 
   it('keeps a later day given to the buyer, and its own day over an earlier one', () => {
-    const boughtAt = '2026-12-01T12:00:00Z';
-    expect(lastDay({ boughtAt, given: '2026-12-22' })).toBe('2026-12-22');
-    expect(lastDay({ boughtAt, given: '2026-12-10' })).toBe('2026-12-15');
+    expect(lastDay({ boughtAt, given: '2027-04-20' })).toBe('2027-04-20');
+    expect(lastDay({ boughtAt, given: '2027-04-10' })).toBe('2027-04-12');
   });
 
   it.each([
     ['a possible later date is unverified', { given: 'unverified' }],
     ['the country is not recorded', { country: null }],
-    ['the country’s holidays are not listed', { country: 'NO' }],
-    ['the year’s holidays are not listed', { boughtAt: '2031-03-01T12:00:00Z' }],
+    ['the country’s time zone is not listed', { country: 'NO' }],
   ] as const)('is not established while %s, so the route stays', (_, change) => {
     expect(lastDay(change)).toBeNull();
     expect(nowRoute({ ...FRANCE, ...change }, '2036-01-01T00:00:00Z')).toEqual({

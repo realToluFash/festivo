@@ -37,9 +37,9 @@ export function Welcome({ devTools }: { devTools?: ReactNode }) {
   const said = saidOnWelcome(params, providerFailed, t);
   const line = useLineSize();
 
-  return (
+  const renderWithTrigger = (trigger: ReactNode) => (
     <WelcomeFrame
-      top={<LanguageChoice />}
+      top={trigger}
       brand={
         <>
           <WelcomeBrand />
@@ -91,6 +91,8 @@ export function Welcome({ devTools }: { devTools?: ReactNode }) {
       }
     />
   );
+
+  return <LanguageChoice renderWithTrigger={renderWithTrigger} />;
 }
 
 /** The welcome's line, smaller under 380 wide and larger on a tablet. */

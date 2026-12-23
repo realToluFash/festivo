@@ -33,3 +33,26 @@
   color: var(--colorInkSecondary);
   font: var(--typeSmall);
 }
+
+.ml-reach {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.desk-ask .ml-reach p {
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.45 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-ask .ml-reach p.ml-reach-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+}
+
+.ml-reach-line svg {
+  flex: none;
+  margin-top: var(--spaceHair);
+}

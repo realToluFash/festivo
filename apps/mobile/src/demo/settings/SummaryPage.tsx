@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { sidePadding } from '../../components/bodyEdges.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { demoAnchorsUnderBand } from '../../components/heldOffset.ts';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
@@ -97,7 +98,7 @@ export function SummaryPage({
     : phone
       ? {
           paddingTop: (fixedTop ? 0 : insets.top) + tokens.spaceXxs,
-          paddingHorizontal: tokens.spaceXxl,
+          ...sidePadding(tokens.spaceXxl, insets),
           paddingBottom: foot + bar + tokens.space6xl * 2,
         }
       : {

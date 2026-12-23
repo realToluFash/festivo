@@ -38,6 +38,26 @@ export const MAKE_LIVE_STATES = [
   { key: 'makeLiveOfferRefused', name: 'Refused after Send them' },
   { key: 'makeLiveOfferForbidden', name: 'The role no longer sends (403)' },
   { key: 'makeLiveOfferNotAvailable', name: 'The event is no longer available (404)' },
+  {
+    key: 'makeLiveCannotText',
+    name: 'The offer, two guests in countries we can’t text (sc-201616)',
+  },
+  {
+    key: 'makeLiveCannotTextOne',
+    name: 'The offer, one guest we can’t text, by email (sc-201616)',
+  },
+  {
+    key: 'makeLiveCannotTextNobody',
+    name: 'Nobody can be reached: every country closed, add an email address (sc-201616)',
+  },
+  {
+    key: 'makeLiveCannotTextMixed',
+    name: 'Nobody can be reached, one with no mobile number (sc-201616)',
+  },
+  {
+    key: 'makeLiveCannotTextCloses',
+    name: 'The last country closes after Send them (sc-201616)',
+  },
   { key: 'makeLiveEndPassed', name: 'Refused: its end has passed' },
   { key: 'makeLiveNoOffer', name: 'Nobody on the list: no offer' },
   { key: 'madeLive', name: 'Live, nothing asked: ✓ Live' },

@@ -1,7 +1,15 @@
 import { closedOf, exportFileName, exportNarrowing, formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Platform,
   ScrollView,
@@ -31,6 +39,9 @@ import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useSideListWidth } from '../../layout/useLayout.ts';
 import { Ask } from '../../components/Summary.tsx';
+import { AddGuestForm } from '../addGuest/AddGuestForm.tsx';
+import { addedLine } from '../addGuest/addGuestRules.ts';
+import { RefinedAddGuest } from '../addGuest/refinedAdd.ts';
 import { AddGuest, ChoosePeople, ReviewList } from './GuestAdd.tsx';
 import { EditGuest, MarkInvited, RecordReply } from './GuestEdit.tsx';
 import { conversationRowOn } from './GuestConversation.ts';
@@ -215,7 +226,13 @@ export function GuestsScreen({
       testID="guests.refreshing"
     />
   ) : null;
-  const confirmed = useMemo(() => confirmedOf(state), [state]);
+  const refined = useContext(RefinedAddGuest);
+  const addedWords = (g: SampleGuest) =>
+    refined == null ? say.added(g.name) : addedLine(g.name, g.companions.length);
+  const confirmed = useMemo(
+    () => (refined == null ? confirmedOf(state) : refined.listed),
+    [refined, state],
+  );
   const [guests, setGuests] = useState(() => withConfirmed(opening.guests, confirmed));
   const [added, setAdded] = useState(opening.added);
   const [filter, setFilter] = useState<ListFilter>(filterFrom ?? start.filter);
@@ -244,7 +261,7 @@ export function GuestsScreen({
     pasted.recorded
       ? { words: W.recorded }
       : confirmed != null
-        ? { words: say.added(confirmed.name) }
+        ? { words: addedWords(confirmed) }
         : start.toast === 'copied'
           ? { words: W.linkCopied, mark: true }
           : start.toast === 'manyAdded'
@@ -697,6 +714,31 @@ export function GuestsScreen({
     overlay === 'android' ||
     overlay === 'review' ||
     overlay === 'pasted';
+  const addWays = {
+    open: overlay === 'add' || overlay === 'picker',
+    guests,
+    opener,
+    onClose: close,
+    onConfirmed: (g: SampleGuest) => {
+      setEmpty(false);
+      setGuests((all) => withConfirmed(all, g));
+      close();
+      setFilter('all');
+      setToast({ words: addedWords(g) });
+    },
+    onFromContacts: () => setOverlay(Platform.OS === 'android' ? 'android' : 'picker'),
+    onPasted: (text: string) => {
+      setPastedList((was) => ({ text, at: was.at + 1 }));
+      setOverlay('pasted');
+    },
+    picking: overlay === 'picker',
+    onPicked: () => setOverlay('review'),
+    onPickClose: () => setOverlay('add'),
+  };
+  // Beside the frame, which is a new one each way round: inside it, turning the iPad would empty the form.
+  const refinedForm = refined != null && (adding || round > 0) && (
+    <AddGuestForm key={`add:${round}`} fresh={round > 0} {...addWays} />
+  );
   const overlays = (
     <>
       {tell?.sheet}
@@ -802,33 +844,17 @@ export function GuestsScreen({
       )}
       {(adding || round > 0) && (
         <>
-          <AddGuest
-            key={`add:${round}`}
-            open={overlay === 'add' || overlay === 'picker'}
-            start={first != null && isIn(ADD_STATES, first) ? first : null}
-            guests={guests}
-            opener={opener}
-            onClose={close}
-            onAdded={(g) => {
-              setEmpty(false);
-              setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
-            }}
-            onConfirmed={(g) => {
-              setEmpty(false);
-              setGuests((all) => withConfirmed(all, g));
-              close();
-              setFilter('all');
-              setToast({ words: say.added(g.name) });
-            }}
-            onFromContacts={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
-            onPasted={(text) => {
-              setPastedList((was) => ({ text, at: was.at + 1 }));
-              setOverlay('pasted');
-            }}
-            picking={overlay === 'picker'}
-            onPicked={() => setOverlay('review')}
-            onPickClose={() => setOverlay('add')}
-          />
+          {refined == null && (
+            <AddGuest
+              key={`add:${round}`}
+              start={first != null && isIn(ADD_STATES, first) ? first : null}
+              onAdded={(g) => {
+                setEmpty(false);
+                setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
+              }}
+              {...addWays}
+            />
+          )}
           <ChoosePeople
             key={`android:${round}`}
             open={overlay === 'android'}
@@ -889,6 +915,51 @@ export function GuestsScreen({
 
   if (layout === 'landscape')
     return (
+      <>
+        <EventFrame
+          event={event}
+          now={now}
+          area="guests"
+          onArea={onArea}
+          more={more}
+          onMore={onMore}
+          fill
+          badge={badge}
+          overlay={overlays}
+        >
+          {band}
+          <View style={styles.panes}>
+            <View style={[styles.listPane, { width: listWidth }]}>
+              <PinHost store={listTop} style={styles.listTop} />
+              <ScrollView
+                ref={scroll}
+                style={styles.grow}
+                contentContainerStyle={[styles.listBody, holdsTop && styles.listUnder]}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                <PinProvider value={listTop}>{list}</PinProvider>
+              </ScrollView>
+            </View>
+            {exporting ? (
+              <ExportPanel key={`export:${exportRound}`} {...exportProps} />
+            ) : (
+              <ScrollView
+                style={styles.grow}
+                contentContainerStyle={styles.guestBody}
+                showsVerticalScrollIndicator={false}
+              >
+                {whose ?? page ?? <Nobody />}
+              </ScrollView>
+            )}
+          </View>
+        </EventFrame>
+        {refinedForm}
+      </>
+    );
+
+  return (
+    <>
       <EventFrame
         event={event}
         now={now}
@@ -896,90 +967,51 @@ export function GuestsScreen({
         onArea={onArea}
         more={more}
         onMore={onMore}
-        fill
         badge={badge}
+        scrollRef={scroll}
+        back={
+          whose != null
+            ? { label: W.guests, onPress: closeWhose }
+            : page != null
+              ? { label: W.guests, onPress: closeGuest }
+              : null
+        }
+        behind={behind}
+        phoneBack={
+          refreshing != null && inPortuguese
+            ? {
+                label: backName(behind?.screen ?? 'events', portuguese) ?? portuguese('frame.back'),
+                onPress: behind?.onPress ?? backToEvents,
+              }
+            : undefined
+        }
+        besideBack={
+          refreshing != null && layout === 'phone' && whose == null && page == null
+            ? { node: refreshing, onPlaced: setBesideBack }
+            : undefined
+        }
         overlay={overlays}
       >
-        {band}
-        <View style={styles.panes}>
-          <View style={[styles.listPane, { width: listWidth }]}>
-            <PinHost store={listTop} style={styles.listTop} />
-            <ScrollView
-              ref={scroll}
-              style={styles.grow}
-              contentContainerStyle={[styles.listBody, holdsTop && styles.listUnder]}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              <PinProvider value={listTop}>{list}</PinProvider>
-            </ScrollView>
-          </View>
-          {exporting ? (
-            <ExportPanel key={`export:${exportRound}`} {...exportProps} />
-          ) : (
-            <ScrollView
-              style={styles.grow}
-              contentContainerStyle={styles.guestBody}
-              showsVerticalScrollIndicator={false}
-            >
-              {whose ?? page ?? <Nobody />}
-            </ScrollView>
-          )}
-        </View>
-      </EventFrame>
-    );
-
-  return (
-    <EventFrame
-      event={event}
-      now={now}
-      area="guests"
-      onArea={onArea}
-      more={more}
-      onMore={onMore}
-      badge={badge}
-      scrollRef={scroll}
-      back={
-        whose != null
-          ? { label: W.guests, onPress: closeWhose }
-          : page != null
-            ? { label: W.guests, onPress: closeGuest }
-            : null
-      }
-      behind={behind}
-      phoneBack={
-        refreshing != null && inPortuguese
-          ? {
-              label: backName(behind?.screen ?? 'events', portuguese) ?? portuguese('frame.back'),
-              onPress: behind?.onPress ?? backToEvents,
-            }
-          : undefined
-      }
-      besideBack={
-        refreshing != null && layout === 'phone' && whose == null && page == null
-          ? { node: refreshing, onPlaced: setBesideBack }
-          : undefined
-      }
-      overlay={overlays}
-    >
-      {whose != null ? (
-        <>
-          {band && (
-            <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>{band}</View>
-          )}
-          {whose}
-        </>
-      ) : (
-        (page ?? (
+        {whose != null ? (
           <>
             {band && (
               <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>{band}</View>
             )}
-            {list}
+            {whose}
           </>
-        ))
-      )}
-    </EventFrame>
+        ) : (
+          (page ?? (
+            <>
+              {band && (
+                <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>{band}</View>
+              )}
+              {list}
+            </>
+          ))
+        )}
+      </EventFrame>
+      {refinedForm}
+    </>
   );
 }
 

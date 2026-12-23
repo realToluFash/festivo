@@ -1,5 +1,5 @@
 import { LOCALES } from '@soirely/domain';
-import { useContext, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useContext, useRef, useState } from 'react';
 import { Pressable, StyleSheet, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -8,66 +8,121 @@ import { chooseLanguage } from '../accountLanguage.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { tokens } from '../theme/tokens.ts';
 import { OnCover } from './Cover.tsx';
-import { LanguageSheetBody } from './LanguageSheetBody.tsx';
+import { LanguageSheetBody, type LanguageSheetWords } from './LanguageSheetBody.tsx';
 import { Sheet } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 
-/** The signed-out screens' language: the current one on a button, as dark glass on the cover, and the four in a sheet from the foot. */
-export function LanguageChoice() {
-  const onCover = useContext(OnCover);
+export function LanguageChoice({
+  renderWithTrigger,
+}: {
+  renderWithTrigger?: RenderWithLanguageTrigger | undefined;
+}) {
   const { t } = useTranslation();
-  const current = currentLocale();
-  const [open, setOpen] = useState(false);
+
+  return (
+    <LanguagePicker
+      current={currentLocale()}
+      words={{
+        title: t('language.label'),
+        line: t('language.follows'),
+        done: t('countryPicker.close'),
+        nameOf: (code) => t(`languageNames.${code}`),
+      }}
+      onChoose={(code) => void chooseLanguage(code)}
+      renderWithTrigger={renderWithTrigger}
+    />
+  );
+}
+
+export type RenderWithLanguageTrigger = (trigger: ReactNode) => ReactNode;
+
+export function LanguagePicker({
+  current,
+  words,
+  onChoose,
+  initiallyOpen = false,
+  forceUnder = false,
+  renderWithTrigger,
+}: {
+  current: string;
+  words: LanguageSheetWords;
+  onChoose: (code: string) => void;
+  initiallyOpen?: boolean;
+  forceUnder?: boolean;
+  renderWithTrigger?: RenderWithLanguageTrigger | undefined;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
   const opener = useRef<ViewInstance>(null);
   const currentName = LOCALES.find((locale) => locale.code === current)?.nativeName ?? current;
   const close = () => setOpen(false);
+  const trigger = (
+    <LanguageTrigger
+      opener={opener}
+      label={words.title}
+      currentName={currentName}
+      onPress={() => setOpen(true)}
+    />
+  );
 
   return (
     <>
-      <Pressable
-        ref={opener}
-        style={[styles.button, onCover && styles.glass]}
-        onPress={() => setOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel={t('language.label')}
-        accessibilityValue={{ text: currentName }}
-        testID="language.open"
-      >
-        <Globe ink={onCover ? tokens.colorInkOnDark : tokens.colorInk} />
-        <Text
-          size={tokens.typeButton.size}
-          weight="medium"
-          style={onCover ? styles.onCover : styles.ink}
-        >
-          {currentName}
-        </Text>
-        <Chevron ink={onCover ? tokens.colorInkOnDark : tokens.colorInkSecondary} />
-      </Pressable>
-
+      {renderWithTrigger == null ? trigger : renderWithTrigger(trigger)}
       <Sheet
         open={open}
         onClose={close}
-        scrimLabel={t('countryPicker.close')}
+        scrimLabel={words.done}
         opener={opener}
         headingTakesFocus
         testID="language.sheet"
       >
         <LanguageSheetBody
-          words={{
-            title: t('language.label'),
-            line: t('language.follows'),
-            done: t('countryPicker.close'),
-            nameOf: (code) => t(`languageNames.${code}`),
-          }}
+          words={words}
           current={current}
+          forceUnder={forceUnder}
           onClose={close}
           onChoose={(code) => {
             close();
-            void chooseLanguage(code);
+            onChoose(code);
           }}
         />
       </Sheet>
     </>
+  );
+}
+
+function LanguageTrigger({
+  opener,
+  label,
+  currentName,
+  onPress,
+}: {
+  opener: RefObject<ViewInstance | null>;
+  label: string;
+  currentName: string;
+  onPress: () => void;
+}) {
+  const onCover = useContext(OnCover);
+
+  return (
+    <Pressable
+      ref={opener}
+      style={[styles.button, onCover && styles.glass]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: currentName }}
+      testID="language.open"
+    >
+      <Globe ink={onCover ? tokens.colorInkOnDark : tokens.colorInk} />
+      <Text
+        size={tokens.typeButton.size}
+        weight="medium"
+        style={onCover ? styles.onCover : styles.ink}
+      >
+        {currentName}
+      </Text>
+      <Chevron ink={onCover ? tokens.colorInkOnDark : tokens.colorInkSecondary} />
+    </Pressable>
   );
 }
 

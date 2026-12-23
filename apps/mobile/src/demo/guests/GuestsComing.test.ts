@@ -83,6 +83,21 @@ describe('Guests’ title row while the list loads (sc-200735)', () => {
     expect(parts).toMatch(/atEnd: \{ marginLeft: 'auto' \}/u);
   });
 
+  it('stands as tall as the app’s: 48 on a phone, and no floor of its own on a tablet', () => {
+    const parts = readFileSync(join('src', 'demo', 'guests', 'GuestsParts.tsx'), 'utf8');
+
+    expect(parts).toMatch(
+      /rowStyle = \[styles\.titleRow, layout === 'phone' && styles\.phoneTitleRow\];/u,
+    );
+    expect(parts.match(/\{styles\.titleRow\}/gu)).toBeNull();
+    expect(parts).toMatch(
+      / titleRow: \{ flexDirection: 'row', alignItems: 'center', gap: tokens\.spaceMd \},\s+phoneTitleRow: \{ minHeight: tokens\.sizeHitPhonePrimary \},/u,
+    );
+    const line = /line=\{(?:layout === 'phone'|phone) \? 1\.12 : undefined\}/u;
+    expect(parts).toMatch(line);
+    expect(readFileSync(join('src', 'components', 'GuestsHeading.tsx'), 'utf8')).toMatch(line);
+  });
+
   it('is what the screen draws, and listArriving brings the list by itself', () => {
     const screen = readFileSync(join('src', 'demo', 'guests', 'GuestsScreen.tsx'), 'utf8');
 

@@ -18,12 +18,13 @@ import {
   overlapping,
   sidesOf,
 } from '@soirely/domain';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { SETTLED_MS } from '../../kit/keyboard.ts';
 import { breakableName, linesFor } from '../../kit/nameBreaks.ts';
 import {
   type FieldKind,
@@ -39,9 +40,12 @@ import { newestOf } from '../../kit/seatingWrites.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
+import { onceKeysDownThen } from '../keyboardWatch.ts';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { RadioMark } from '../RadioMark.tsx';
 import { ReadOut } from '../ReadOut.tsx';
+import { moveScreenReaderFocus, takeScreenReaderFocus } from '../screenReaderFocus.ts';
+import { screenReaderNow } from '../screenReaderNow.ts';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
@@ -75,6 +79,7 @@ export function SeatingArrangePanel({
   onMark,
   onDeletePlan,
   layoutSection,
+  restoreSectionOpenerFocus,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -87,9 +92,26 @@ export function SeatingArrangePanel({
   onDeletePlan: () => void;
   layoutSection?:
     ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
+  restoreSectionOpenerFocus: boolean;
 }) {
   const { t } = useTranslation();
   const { shows } = arrange;
+  const addSectionOpener = useRef<ViewInstance>(null);
+  const sectionClosed = useRef(false);
+
+  useEffect(() => {
+    if (shows.kind !== 'room' || !sectionClosed.current) return;
+    sectionClosed.current = false;
+    if (!restoreSectionOpenerFocus) return;
+
+    return onceKeysDownThen(() => {
+      const opener = addSectionOpener.current;
+      if (opener == null || screenReaderNow() === false) return;
+      void takeScreenReaderFocus(opener).then((focused) => {
+        if (!focused && addSectionOpener.current === opener) moveScreenReaderFocus(opener);
+      });
+    }, SETTLED_MS);
+  }, [shows.kind, restoreSectionOpenerFocus]);
 
   if (shows.kind === 'roomSettings')
     return (
@@ -110,6 +132,9 @@ export function SeatingArrangePanel({
         arrange={arrange}
         off={!editable}
         layout={shows.kind === 'sectionAdd' ? layoutSection : undefined}
+        onClose={() => {
+          sectionClosed.current = true;
+        }}
       />
     );
   const row = arrange.chosenRow;
@@ -195,6 +220,7 @@ export function SeatingArrangePanel({
           </Text>
           {editable && plan.sections.length < SEATING_LIMITS.sectionsMaximum && (
             <TextAction
+              ref={addSectionOpener}
               label={t('seating.addASection')}
               glyph="plus"
               onPress={() => arrange.setShows({ kind: 'sectionAdd' })}
@@ -1144,6 +1170,7 @@ function SectionForm({
   arrange,
   off,
   layout,
+  onClose,
 }: {
   event: OrganisationEvent;
   plan: SeatingPlan;
@@ -1151,6 +1178,7 @@ function SectionForm({
   off: boolean;
   layout:
     ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const editing =
@@ -1223,7 +1251,13 @@ function SectionForm({
   const headAndName = (
     <>
       {editing == null ? (
-        <CloseHead title={t('seating.addASection')} onClose={back} />
+        <CloseHead
+          title={t('seating.addASection')}
+          onClose={() => {
+            onClose();
+            back();
+          }}
+        />
       ) : (
         <BackHead title={editing.name} onBack={back} />
       )}

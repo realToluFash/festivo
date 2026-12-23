@@ -165,14 +165,14 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
   const ownWords = useOwnWords();
   const reach = outReach(withMarks(inbox, out, to.book.groups), to.book.groups);
   const of = reachedOfThread(out.thread, inbox);
-  const pageOnly =
-    of === 'pageOnly' && outsIn(inbox, out.thread).at(-1) === out
+  const whole =
+    (of === 'pageOnly' || of === 'cannotText') && outsIn(inbox, out.thread).at(-1) === out
       ? whoOf(inbox, of, out.thread, to.book.groups)
       : null;
   const note = out.invite?.note.trim() ?? '';
   const bare = (out.invite != null && note === '') || (out.change != null && out.body.length === 0);
   const openWho = () => {
-    act({ kind: 'reached', of: pageOnly == null ? 'new' : of, thread: out.thread });
+    act({ kind: 'reached', of: whole == null ? 'new' : of, thread: out.thread });
     focus('heading');
   };
 
@@ -220,7 +220,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         {out.stage === 'sent' && !compact && (
           <Receipt
             reach={
-              pageOnly?.reach ?? {
+              whole?.reach ?? {
                 reached: reach.reached,
                 of: reach.count,
                 seen: reach.seen,
@@ -231,11 +231,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
               }
             }
             gone={out.change?.gone === true}
-            {...(pageOnly != null
-              ? { line: pageOnly.line }
-              : out.change != null
-                ? { line: null }
-                : {})}
+            {...(whole != null ? { line: whole.line } : out.change != null ? { line: null } : {})}
             onWho={openWho}
           />
         )}

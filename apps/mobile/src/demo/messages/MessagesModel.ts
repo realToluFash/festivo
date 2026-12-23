@@ -22,8 +22,10 @@ import {
   LONG_BODY,
   LONG_SUBJECT,
   LOW_BALANCE,
+  MOBILES,
   type ManyKey,
   type MarkKey,
+  type NotReached,
   NOTICE_CREDITS,
   NOW,
   OTHER_CHANNELS,
@@ -104,14 +106,37 @@ import {
   baseOf as toBaseOf,
   chipWords,
   chosenAudience,
+  chosenOf,
   countOf as audienceCountOf,
+  isChosen,
   type Reached,
   resolvedOf,
   isToState,
   refusalOf as toRefusalOf,
   toStartOf,
 } from './ToAudience.ts';
-import { idOf } from './ToSample.ts';
+import { idOf, pickedOf } from './ToSample.ts';
+import {
+  type CannotText,
+  type CannotTextState,
+  CANNOT_TEXT_STATES,
+  cannotTextLine,
+  cannotTextSeedOf,
+  routesAfter,
+  closedNow,
+  isCannotTextState,
+  namedOf,
+  smsWhyOf,
+  unavailable,
+  untoldOf,
+} from './CannotText.ts';
+import {
+  type CannotTextReach,
+  cannotTextReach,
+  shutSince,
+  textsCreditsOf,
+  textsWaitLine,
+} from './CannotTextReached.ts';
 import { countKept } from './CountKept.ts';
 import {
   FOLLOW_AUDIENCES,
@@ -136,7 +161,7 @@ import {
   onSendPress,
   refusedNow,
 } from './SoirelyStop.ts';
-import { SMS_STATES, smsStart } from './Sms.ts';
+import { SMS_STATES, quietLineOf, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
 import {
   BEFORE_CASE,
@@ -301,6 +326,7 @@ export const MESSAGES_STATES = [
   ...TAP_STATES,
   ...STOP_STATES,
   ...SMS_STATES,
+  ...CANNOT_TEXT_STATES,
   'scheduledPaused',
   'scheduledPausedLate',
   'scheduledPausedEdit',
@@ -470,6 +496,7 @@ export interface Draft {
   toRefused?: ToRefusal | undefined;
   /** sc-31556: the event's saved audiences as this message last saw them, so its chip names the one picked. */
   book?: Book | undefined;
+  cannotText?: CannotText | undefined;
 }
 
 export type NotCancelled = 'offline' | 'retry' | 'went';
@@ -674,6 +701,8 @@ export interface Messages {
   /** The person whose Try SMS instead is open, and what Send by SMS did, by message. */
   trying?: string | null;
   texted?: Partial<Record<string, Texted>>;
+  /** sc-201616: the one Send by SMS last refused, and why. */
+  textRefused?: { at: string; words: string } | undefined;
   /** A resend of a message that went on no channel: the channels each person was told on, and how many of those not drawn it told (sc-3966, Decided 14 Dec). */
   resentOn?: Partial<Record<string, readonly ChannelKey[]>>;
   resentOut?: number;
@@ -749,8 +778,8 @@ function refusedBy(m: Messages, stop: SoirelyStop, where: StopRefusedIn): Messag
 
 /** The refusal stays where Send was pressed, so it goes once another conversation or draft opens; the notice stays. */
 function unrefused(m: Messages): Messages {
-  if (m.stopRefusedIn == null) return m;
-  const { stopRefusedIn: _gone, ...rest } = m;
+  if (m.stopRefusedIn == null && m.textRefused == null) return m;
+  const { stopRefusedIn: _gone, textRefused: _went, ...rest } = m;
 
   return rest;
 }
@@ -1457,7 +1486,28 @@ function followNobodyStart(state: FollowNobodyState): Messages {
   };
 }
 
+function cannotTextStart(state: CannotTextState): Messages {
+  const { chosen, step, channels, countries, clock, trying } = cannotTextSeedOf(state);
+
+  return {
+    ...BASE,
+    open: step === 'sent' ? { kind: 'reached', of: 'draft' } : { kind: 'draft' },
+    thread: NEW_THREAD,
+    draft: {
+      ...sampleDraft(step),
+      to: 'all',
+      audience: chosenAudience(chosen),
+      channels,
+      seen: 1,
+      cannotText: countries,
+    },
+    ...(clock == null ? {} : { clock }),
+    ...(trying == null ? {} : { trying: personAt('draft', trying) }),
+  };
+}
+
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
+  if (isCannotTextState(state)) return cannotTextStart(state);
   if (isToState(state)) return toMessagesStart(state);
   if (isFollowAudienceState(state)) return followAudienceStart(state);
   if (isFollowNobodyState(state)) return followNobodyStart(state);
@@ -2041,6 +2091,7 @@ export function tickDraft(draft: Draft): Draft {
           cancelled: false,
           at: null,
           time: NOW,
+          ...(draft.cannotText == null ? {} : { cannotText: closedNow(draft.cannotText) }),
         }
       : { ...answered(draft), step: 'write', cancelled: true };
   }
@@ -2330,6 +2381,7 @@ function anotherDraft(m: Messages): Messages {
     fixedBefore: Object.keys(m.fixed) as PersonKey[],
     said: m.said?.startsWith(DRAFT_AT) === true ? null : m.said,
     trying: m.trying?.startsWith(DRAFT_AT) === true ? null : (m.trying ?? null),
+    textRefused: undefined,
   };
 }
 
@@ -2388,6 +2440,7 @@ function writtenAfter(m: Messages, base: ManyKey | null): Messages {
       channels: BY_EMAIL,
       ...(here.draft.audience == null ? {} : { audience: here.draft.audience }),
       ...(here.draft.book == null ? {} : { book: here.draft.book }),
+      ...(here.draft.cannotText == null ? {} : { cannotText: routesAfter(here.draft.cannotText) }),
     },
   };
 }
@@ -2629,7 +2682,15 @@ export function reduce(m: Messages, action: Action): Messages {
 
       return withDraft(unsaidAll(m), (draft) =>
         draft.step === 'check' && !answering(draft)
-          ? { ...draft, going: 'waiting', answerIn: ANSWER_SECONDS, notCancelled: undefined }
+          ? {
+              ...draft,
+              going: 'waiting',
+              answerIn: ANSWER_SECONDS,
+              notCancelled: undefined,
+              ...(draft.cannotText == null
+                ? {}
+                : { cannotText: { ...draft.cannotText, sentAt: m.clock } }),
+            }
           : draft,
       );
     }
@@ -2837,7 +2898,7 @@ export function reduce(m: Messages, action: Action): Messages {
     }
     case 'trySms':
       return m.closed == null && !sendsOff(m, reachedOf(m))
-        ? { ...m, trying: personAt(reachedOf(m), action.key) }
+        ? { ...m, trying: personAt(reachedOf(m), action.key), textRefused: undefined }
         : m;
     case 'cancelTrySms':
       return { ...m, trying: null };
@@ -2845,12 +2906,15 @@ export function reduce(m: Messages, action: Action): Messages {
       const mobile = (
         reasonPerson(action.key) ??
         pageOnlyPerson(action.key) ??
-        beforePerson(m.autoBefore, action.key)
+        beforePerson(m.autoBefore, action.key) ??
+        cannotTextPerson(m, action.key)
       )?.mobile;
       if (m.closed != null || mobile == null || sendsOff(m, reachedOf(m))) return m;
       const refused = stopRefused(m, `person.${action.key}`);
       if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
+      const shut = textShut(m, action.key, at);
+      if (shut != null) return shut;
 
       return {
         ...m,
@@ -3119,6 +3183,8 @@ export interface Check {
   /** WhatsApp's reach line, only while it is ticked. */
   reach?: string;
   smsReach?: string;
+  smsNames?: readonly string[];
+  nobody?: boolean;
   instead?: string;
 }
 
@@ -3198,7 +3264,11 @@ function lessGone<T extends { count: number; email: number }>(figures: T, gone: 
 
 /** Each phone is told once: with WhatsApp ticked, those who agreed to it leave SMS (sc-3954, pm #36950). */
 export function checkOf(draft: Draft): Check {
-  if (draft.audience != null && isRich(draft)) return richCheckOf(draft, draft.audience);
+  if (draft.audience != null && isRich(draft)) {
+    const check = richCheckOf(draft, draft.audience);
+
+    return draft.cannotText == null ? check : cannotTextCheckOf(draft, draft.cannotText, check);
+  }
   if (draft.followChange != null) return changeCheckOf(draft, draft.followChange);
   const figures = matchesNobody(draft)
     ? { count: 0, email: 0, sms: 0, wa: 0, cantTell: 0 }
@@ -3284,6 +3354,122 @@ function richWhatsApp(people: readonly Reached[]): WhatsAppReach {
   };
 }
 
+const agreedToWhatsApp = (name: string): boolean => Object.values(AGREED_WHATSAPP).includes(name);
+
+function peopleOf(draft: Draft): readonly Reached[] {
+  return draft.audience == null ? [] : resolvedOf(draft.audience, draft.book ?? BOOK);
+}
+
+/** Those a text goes to: with WhatsApp ticked, whoever agreed to it leaves SMS. */
+function textableOf(draft: Draft, { closed }: CannotText): readonly Reached[] {
+  return peopleOf(draft).filter(
+    (one) => smsWhyOf(one, closed) == null && !(draft.channels.wa && agreedToWhatsApp(one.name)),
+  );
+}
+
+function cannotTextCheckOf(draft: Draft, countries: CannotText, check: Check): Check {
+  const { closed } = countries;
+  const people = peopleOf(draft);
+  const texted = textableOf(draft, countries);
+  const ticked = check.told.length > 0;
+  const untold = ticked ? untoldOf(people, draft.channels, closed, agreedToWhatsApp) : [];
+  const names = untold.slice(0, 2).map((one) => one.words);
+  const credits =
+    (draft.channels.sms ? textsCreditsOf(texted.map((one) => one.country)) : 0) +
+    (draft.channels.wa ? richWhatsApp(people).credits : 0);
+
+  return {
+    ...check,
+    told: check.told.map((one) => (one.key === 'sms' ? { ...one, count: texted.length } : one)),
+    cantTell: untold.length,
+    smsOff:
+      draft.channels.sms || !ticked
+        ? 0
+        : untold.filter(({ guest }) => smsWhyOf(guest, closed) == null).length,
+    names,
+    seeAll: untold.length > names.length,
+    credits,
+    after: formatCount(BALANCE - credits),
+    nobody: ticked && untold.length >= people.length,
+    smsNames: smsNamesOf(draft).filter((words) => !untold.some((one) => one.words === words)),
+  };
+}
+
+/** What a channel ticked or unticked in the check reads out; SMS ticked again says who it can't reach, as the composer does (sc-201616). */
+export function checkSaid(draft: Draft, key: ChannelKey, check: Check): string {
+  const told = check.told.map((one) => `${CHANNEL_WORD[one.key]} · ${one.count}`);
+  const reach =
+    draft.cannotText != null && key === 'sms' && draft.channels.sms
+      ? [...(check.smsReach == null ? [] : [check.smsReach]), ...(check.smsNames ?? [])]
+      : [];
+
+  return [...told, ...reach, say.cantTell(check.cantTell)].join('. ');
+}
+
+export function smsNamesOf(draft: Draft): readonly string[] {
+  return draft.cannotText == null || !draft.channels.sms
+    ? []
+    : namedOf(peopleOf(draft), draft.cannotText.closed);
+}
+
+export function headNamesOf(draft: Draft): readonly string[] {
+  return draft.step === 'write' ? smsNamesOf(draft) : [];
+}
+
+export function quietOf(draft: Draft, clock: string | undefined): string | null {
+  if (draft.cannotText == null) return quietLineOf(MOBILES[draft.to], draft.channels, clock);
+
+  return draft.channels.sms
+    ? textsWaitLine(
+        textableOf(draft, draft.cannotText).map((one) => one.country),
+        clock,
+      )
+    : null;
+}
+
+/** Who a message to guests we cannot all text reached; null for any other. */
+export function cannotTextReachOf(draft: Draft | null): CannotTextReach | null {
+  return draft?.cannotText == null || !isChosen(draft.audience)
+    ? null
+    : cannotTextReach({
+        guests: pickedOf(chosenOf(draft.audience)),
+        channels: draft.channels,
+        countries: draft.cannotText,
+        sent: draft.step === 'sent',
+      });
+}
+
+function cannotTextPerson(m: Messages, key: PersonKey): NotReached | undefined {
+  return reachedOf(m) === 'draft'
+    ? cannotTextReachOf(m.draft)
+        ?.groups.flatMap((group) => group.people)
+        .find((one) => one.key === key)
+    : undefined;
+}
+
+/** Send by SMS once their country has closed (sc-201616): nothing goes or is spent, and it is closed from here on. */
+function textShut(m: Messages, key: PersonKey, at: string): Messages | null {
+  const { draft } = m;
+  if (reachedOf(m) !== 'draft' || draft?.cannotText == null || !isChosen(draft.audience))
+    return null;
+  const { cannotText } = draft;
+  const guest = pickedOf(chosenOf(draft.audience)).find((one) => `guest:${one.id}` === key);
+  const country = shutSince(guest, cannotText);
+  if (country == null) return null;
+  const closed = cannotText.since?.closes ?? cannotText.closed;
+
+  return {
+    ...m,
+    draft: { ...draft, cannotText: { ...cannotText, since: { closed } } },
+    trying: null,
+    textRefused: { at, words: unavailable(country) },
+  };
+}
+
+export function refusesText(m: Messages, key: PersonKey): boolean {
+  return textShut(m, key, personAt(reachedOf(m), key)) != null;
+}
+
 function reachLine(reaches: string, cant: readonly string[]): string {
   return [
     reaches,
@@ -3301,10 +3487,13 @@ export function reachLines(draft: Draft): { sms: string; wa: string; instead: st
   const mobiles = people.length - wa.noMobile;
 
   return {
-    sms: reachLine(
-      say.smsReaches(mobiles, people.length),
-      wa.noMobile > 0 ? [say.noMobile(wa.noMobile)] : [],
-    ),
+    sms:
+      draft.cannotText != null
+        ? cannotTextLine(people, draft.cannotText.closed)
+        : reachLine(
+            say.smsReaches(mobiles, people.length),
+            wa.noMobile > 0 ? [say.noMobile(wa.noMobile)] : [],
+          ),
     wa: reachLine(say.whatsAppReaches(wa.reaches, people.length), [
       ...(wa.noMobile > 0 ? [say.noMobile(wa.noMobile)] : []),
       ...(wa.notAgreed > 0 ? [say.notAgreedWhatsApp(wa.notAgreed)] : []),
@@ -3366,6 +3555,17 @@ export function resultOf(draft: Draft): {
 } {
   const check = checkOf(draft);
   const pageOnly = !draft.channels.email && !draft.channels.sms && !draft.channels.wa;
+  const reach = pageOnly
+    ? null
+    : cannotTextReachOf(draft.cannotText == null ? null : { ...draft, step: 'sent' });
+
+  if (reach != null)
+    return {
+      count: check.count,
+      reached: reach.reachedRows.length,
+      soFar: draft.soFar ?? 0,
+      seen: draft.seen,
+    };
 
   return {
     count: check.count,

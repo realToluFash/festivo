@@ -194,6 +194,7 @@ import {
   lw,
   maySend,
   offerOf,
+  closedOfferOf,
   phaseOf,
   seededEvent,
 } from './makeLive.ts';
@@ -979,6 +980,7 @@ function EventView({
               event={event}
               phase={making}
               offer={maySend(live) ? offerOf(event, live) : null}
+              closedOffer={closedOfferOf(event, live)}
               stopped={live === 'makeLiveOfferStopped'}
               onLive={(host) =>
                 kept({ ...event, status: 'live', hosts: host == null ? event.hosts : [host] })

@@ -194,7 +194,7 @@ export function RepeatingListScreen({ kind, state }: { kind: ListKind; state: Li
                 addLabel="Add a host"
                 onAdd={() => {
                   const key = nextKey(hosts);
-                  setHosts(added(hosts, { key, name: '' }));
+                  setHosts(added(hosts, { key, name: '' }, HOSTS_MOST));
                   pending.current = key;
                 }}
                 most={HOSTS_MOST}
@@ -245,7 +245,9 @@ export function RepeatingListScreen({ kind, state }: { kind: ListKind; state: Li
                 addLabel="Add a companion"
                 onAdd={() => {
                   const key = nextKey(companions);
-                  setCompanions(added(companions, { key, name: '', diet: [], note: '' }));
+                  setCompanions(
+                    added(companions, { key, name: '', diet: [], note: '' }, COMPANIONS_MOST),
+                  );
                   pending.current = key;
                 }}
                 most={COMPANIONS_MOST}

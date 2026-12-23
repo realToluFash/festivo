@@ -39,6 +39,8 @@ export interface OneGuest {
   email: boolean;
   mobile: boolean;
   invited: string | null;
+  /** Why a text cannot go to their mobile number, when it cannot. */
+  noText?: string;
 }
 
 export type Audience =
