@@ -89,6 +89,8 @@ import {
   scheduleLocked,
   shownEvent,
 } from './EventsModel.ts';
+import { HOST_CARD_WORDS as C, cardIsStale, isHostCardState, withHostCard } from './HostCard.ts';
+import { StaleRow } from './HostCardEdit.tsx';
 import { seedFinalNumbers } from './FinalNumbers.ts';
 import { comingUpShows, seedRunOfShow, stepless } from './LiveOneDay.ts';
 import { ComingUpPart, KeepsHeight } from './LiveOneDayParts.tsx';
@@ -257,6 +259,7 @@ function startEvent(
     };
 
   if (state === 'noteNoVenue') return { ...event, venue: null };
+  if (isHostCardState(state)) return withHostCard(event, state);
   if (state === 'noteWide') return { ...event, arrivalNote: WIDE_NOTE };
 
   return state === 'photo' ? { ...event, photo: true } : readableSampleOf(event, state);
@@ -1458,7 +1461,13 @@ function NameAndCover({
         {
           part: 'cover',
           title: shown.photo ? W.yourPhoto : W.defaultCover,
-          line: shown.photo ? `${W.cover} · ${W.showingMiddle}` : W.cover,
+          line:
+            shown.card?.guests === true
+              ? C.rowOn
+              : shown.photo
+                ? `${W.cover} · ${W.showingMiddle}`
+                : W.cover,
+          after: shown.card != null && cardIsStale(shown.card, shown) ? <StaleRow /> : null,
           lead: <EventThumb event={shown} side={28} radius={8} />,
           opens: edits,
         },

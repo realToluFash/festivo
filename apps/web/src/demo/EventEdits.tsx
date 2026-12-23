@@ -65,6 +65,7 @@ import {
 } from '../components/EventPageParts.tsx';
 import { type CoverStart, type CoverUploaded, CoverEdit } from '../components/CoverEdit.tsx';
 import { Glyph } from '../components/Glyph.tsx';
+import { WholeCoverPart } from './HostCard.tsx';
 import { ZoneField } from './ZonePicker.tsx';
 import { zoneStateOpen } from './zoneRows.ts';
 import { Ask } from '../components/SettingsParts.tsx';
@@ -829,8 +830,16 @@ export function NamePart({ event, state, onDirty, onClose, onSave, onLatest }: P
 const UPLOAD_MS = 1500;
 const STAND_IN: CoverUploaded = { key: 'demo', url: '' };
 
+export function CoverPart(props: PartProps) {
+  return props.event.card === undefined ? (
+    <ProductCoverPart {...props} />
+  ) : (
+    <WholeCoverPart {...props} />
+  );
+}
+
 /** Cover: the product's edit on the sample event; a pick uploads after a moment and nothing is sent. */
-export function CoverPart({ event, state, onDirty, onClose, onSave }: PartProps) {
+function ProductCoverPart({ event, state, onDirty, onClose, onSave }: PartProps) {
   const timer = useRef<number | undefined>(undefined);
   const [start] = useState<CoverStart>(() =>
     state === 'coverUploading' || state === 'coverPhotoUploading'

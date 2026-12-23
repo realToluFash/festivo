@@ -40,6 +40,7 @@ import { U } from './unsubscribe.ts';
 import { type AskView, afterAnswer } from './guestAsk.ts';
 import { type ReplyByChoice, askStarts, isAskState } from './guestAskStates.ts';
 import { guestLinkStarts, isGuestLinkState } from './guestLink.ts';
+import { type GuestCard, type Viewer, guestCardStarts, isGuestCardState } from './guestCard.ts';
 import type { GuestCover } from './guestCover.ts';
 
 /** The guest's own page in A · The cover card (sc-31306), on the boards' sample: main's evt-wed-4 and one guest. */
@@ -331,6 +332,9 @@ export interface Visit {
   tableMoves: boolean;
   /** sc-1291: none of sc-1439's Yes steps applies to this guest, so Coming records at once, as the other two do. */
   yesRecords: boolean;
+  /** sc-203585: null when the cover is not a picture guests could open whole. */
+  card: GuestCard | null;
+  viewer: Viewer;
 }
 
 export const OPEN: View = { kind: 'answer', busy: null, note: null };
@@ -402,6 +406,8 @@ const BASE: Visit = {
   seating: null,
   tableMoves: false,
   yesRecords: false,
+  card: null,
+  viewer: 'closed',
 };
 
 const COMING = { answer: 'coming', on: TODAY } as const;
@@ -905,6 +911,7 @@ function startsOf(
   if (isGuestHouseholdState(value)) return guestHouseholdStarts(value);
   if (isGuestDayState(value)) return guestDayStarts(value);
   if (isGuestProgrammeState(value)) return guestProgrammeStarts(value);
+  if (isGuestCardState(value)) return guestCardStarts(value);
   const table = guestTableStateOf(value);
   if (table != null) return guestTableStarts(table);
 

@@ -99,6 +99,7 @@ import { GUEST_KITCHEN_PAGES } from './guestKitchen.ts';
 import { GUEST_PARTY_PAGES } from './guestCompanions.ts';
 import { GUEST_HOUSEHOLD_PAGES } from './guestHouseholdAnswer.ts';
 import { GUEST_ASK_PAGES } from './guestAskStates.ts';
+import { GUEST_CARD_PAGES } from './guestCard.ts';
 import { GUEST_COVER_PAGES } from './guestCover.ts';
 import { GUEST_DAY_PAGES } from './guestDay.ts';
 import { GUEST_PROGRAMME_PAGES } from './guestProgramme.ts';
@@ -686,6 +687,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             tablet landscape and desk
           </h3>
           <BoardPages pages={WALLET_PAGES} />
+          <h3>
+            The hosts’ own invitation card, opened whole from the guest’s page · sc-203585 · phone,
+            tablet and desk
+          </h3>
+          <BoardPages pages={GUEST_CARD_PAGES} />
           <h3>A guest’s link in a chat: its card (sc-89272) · WhatsApp at a phone’s width</h3>
           <BoardPages pages={LINK_CARD_PAGES} />
         </DemoPage>

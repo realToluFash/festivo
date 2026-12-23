@@ -16,6 +16,7 @@ import {
   THANK_YOU,
 } from './guest.ts';
 import { GUEST_ASK_PAGES } from './guestAskStates.ts';
+import { GUEST_CARD_PAGES } from './guestCard.ts';
 import { GUEST_COVER_PAGES } from './guestCover.ts';
 import { GUEST_DAY_PAGES } from './guestDay.ts';
 import { GUEST_PROGRAMME_PAGES } from './guestProgramme.ts';
@@ -99,6 +100,7 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
         ...GUEST_HOUSEHOLD_PAGES,
         ...GUEST_LINK_PAGES,
         ...GUEST_ASK_PAGES,
+        ...GUEST_CARD_PAGES,
         ...GUEST_COVER_PAGES,
         ...GUEST_DAY_PAGES,
         ...GUEST_PROGRAMME_PAGES,

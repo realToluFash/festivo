@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
+import { CardArt } from './CardArt.tsx';
 import { useCoverPhoto } from './useCoverPhoto.tsx';
 import {
   ANSWERS,
@@ -132,9 +133,13 @@ export function Cover({
   const day = shortDay(EVENT.startsAt, visit.lang, EVENT.timeZone);
   const when = zoned ? words.timeInZone(time, EVENT.timeZone) : time;
   const saved = useCoverPhoto(visit.cover?.photo ?? null);
-  const standIn = visit.photo && visit.cover == null;
-  const look =
-    standIn || saved.shown ? 'is-photo' : `today-cover is-${visit.cover?.mesh ?? EVENT.mesh}`;
+  const card = visit.cover == null ? visit.card : null;
+  const standIn = visit.photo && visit.cover == null && card == null;
+  const pictured = card != null || standIn || saved.shown;
+  const look = pictured
+    ? `is-photo${card == null ? '' : ' is-card'}`
+    : `today-cover is-${visit.cover?.mesh ?? EVENT.mesh}`;
+  const art = card == null ? saved.art : <CardArt crop={50} earlier={card.stale} />;
   const place = placeOf(visit);
   const dayOrder = inDayOrder(visit);
   const line = [day, dayOrder && hasWhere(place) ? null : when, dayOrder ? null : place.name]
@@ -158,7 +163,7 @@ export function Cover({
     return (
       <>
         <span className={`gp-band gp-left ev-card ${look}`} aria-hidden="true">
-          {saved.art}
+          {art}
           <span className="ev-scrim" />
         </span>
         <section className="gp-head" aria-labelledby="gp-h1">
@@ -174,15 +179,14 @@ export function Cover({
       className={`gp-cover gp-left ev-card ${look}${visit.phase === 'calledOff' ? ' is-grey' : ''}`}
       aria-labelledby="gp-h1"
     >
-      {saved.art}
+      {art}
       <span className="ev-scrim" aria-hidden="true" />
       {standIn && (
         <span className="ev-card-photo" aria-hidden="true">
           <Glyph name="photo" size={64} weight={1.6} />
         </span>
       )}
-      {!standIn &&
-        !saved.shown &&
+      {!pictured &&
         PIECES.map((piece) => (
           <span key={piece} className={`gp-piece p${piece}`} aria-hidden="true" />
         ))}
