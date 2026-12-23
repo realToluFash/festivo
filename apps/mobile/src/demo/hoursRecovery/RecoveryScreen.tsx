@@ -42,6 +42,7 @@ import {
 } from './RecoveryParts.tsx';
 import {
   type CheckAnswer,
+  type CloseAsk,
   type Recovery,
   type RecoveryState,
   actionsOf,
@@ -81,6 +82,7 @@ interface Sheet {
   first: TimesDraft;
   draft: TimesDraft;
   recovery: Recovery | null;
+  question: CloseAsk;
 }
 
 /** Staff, Hours, Correct times (sc-203599): a save whose reply was lost, checked without sending the correction again. */
@@ -92,6 +94,7 @@ export function RecoveryScreen({ state, language }: { state: RecoveryState; lang
       ? null
       : { ...start.open, draft: openingDraft(start.rows, start.open, start.live) },
   );
+  const [openings, setOpenings] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const insets = useSafeAreaInsets();
@@ -101,7 +104,6 @@ export function RecoveryScreen({ state, language }: { state: RecoveryState; lang
     locale: LOCALE[language],
     words: RECOVERY_WORDS[language],
   };
-  const row = rows.find((one) => one.id === sheet?.id);
 
   return (
     <View style={styles.page}>
@@ -134,7 +136,8 @@ export function RecoveryScreen({ state, language }: { state: RecoveryState; lang
                 onCorrect={(ref) => {
                   opener.current = ref;
                   const first = draftOf(one, one, stillOnOf(one, start.live));
-                  setSheet({ id: one.id, first, draft: first, recovery: null });
+                  setSheet({ id: one.id, first, draft: first, recovery: null, question: null });
+                  setOpenings((n) => n + 1);
                 }}
               />
             ))}
@@ -142,12 +145,10 @@ export function RecoveryScreen({ state, language }: { state: RecoveryState; lang
         </View>
       </ScrollView>
       <CorrectSheet
-        key={sheet?.id ?? 'closed'}
-        open={sheet != null && row != null}
+        key={openings}
         sheet={sheet}
-        row={row}
+        rows={rows}
         live={start.live}
-        asking={start.asking}
         said={said}
         opener={opener}
         onSheet={setSheet}
@@ -183,22 +184,18 @@ function openingDraft(
 }
 
 function CorrectSheet({
-  open,
   sheet,
-  row,
+  rows,
   live,
-  asking,
   said,
   opener,
   onSheet,
   onRow,
   onSaved,
 }: {
-  open: boolean;
   sheet: Sheet | null;
-  row: HoursRow | undefined;
+  rows: readonly HoursRow[];
   live: boolean;
-  asking: boolean;
   said: Said;
   opener: React.RefObject<ViewInstance | null>;
   onSheet: (sheet: Sheet | null) => void;
@@ -206,20 +203,28 @@ function CorrectSheet({
   onSaved: (name: string) => void;
 }) {
   const { t, words } = said;
+  const [drawn, setDrawn] = useState(sheet);
+  if (sheet != null && sheet !== drawn) setDrawn(sheet);
+  const row = rows.find((one) => one.id === drawn?.id);
   const [saving, setSaving] = useState(false);
   const [pressed, setPressed] = useState(0);
-  const [question, setQuestion] = useState<'leave' | 'discard' | null>(asking ? 'leave' : null);
   const [answered, setAnswered] = useState(0);
   const [loads, setLoads] = useState(0);
-  const [focusOn, setFocusOn] = useState<'result' | 'latest' | null>(null);
+  const [focusedAnswer, setFocusedAnswer] = useState<number | null>(null);
+  const [focusedLoad, setFocusedLoad] = useState<number | null>(null);
   const [coming, setComing] = useState<{ answer: Answer; afterMs: number } | null>(null);
   const firstAction = useRef<ViewInstance | null>(null);
   const secondAction = useRef<ViewInstance | null>(null);
   const readerOn = useScreenReaderOn();
   const [toTop, setToTop] = useState(0);
   const [picking, setPicking] = useState<Picking | null>(null);
-  const recovery = sheet?.recovery ?? null;
+  const recovery = drawn?.recovery ?? null;
+  const question = sheet?.question ?? null;
   const settled = recovery?.original === 'saved' && !recovery.shiftChanged;
+
+  function change(next: Partial<Sheet>): void {
+    if (sheet != null) onSheet({ ...sheet, ...next });
+  }
 
   function save(): void {
     if (sheet == null || row == null) return;
@@ -234,9 +239,10 @@ function CorrectSheet({
     setPressed(0);
     setAnswered(0);
     setLoads(0);
-    setFocusOn(null);
+    setFocusedAnswer(null);
+    setFocusedLoad(null);
     setToTop((n) => n + 1);
-    onSheet({ ...sheet, recovery: lost(sheet.draft) });
+    change({ recovery: lost(sheet.draft) });
   }
 
   function replied(): void {
@@ -253,37 +259,31 @@ function CorrectSheet({
     moveScreenReaderFocus((place === 0 ? firstAction : secondAction).current);
   }
 
-  /** Closes the question on screen when an answer has made it untrue. */
-  function overtakes(next: Recovery, draft: TimesDraft, now: HoursRow): boolean {
-    if (sheet == null || !askOvertaken(question, closeAsk(next, draft, sheet.first, now))) {
-      return false;
-    }
-    setQuestion(null);
-
-    return true;
-  }
-
   function hear(answer: CheckAnswer, held: number | null): void {
     if (sheet == null || row == null || recovery == null) return;
     const already = recovery.shiftChanged;
     const next = afterCheck(recovery, answer);
     const now = already ? row : shiftAfter(row, recovery.submitted, answer, live);
     onRow(now);
-    setAnswered((n) => (answer === 'failed' ? n : n + 1));
-    const overtaken = overtakes(next, sheet.draft, now);
-    setFocusOn(overtaken || focusGoes(next, held) ? 'result' : null);
-    onSheet({ ...sheet, recovery: next });
+    const count = answer === 'failed' ? answered : answered + 1;
+    setAnswered(count);
+    const overtaken = askOvertaken(question, closeAsk(next, sheet.draft, sheet.first, now));
+    if (overtaken || focusGoes(next, held)) setFocusedAnswer(count);
+    setFocusedLoad(null);
+    change({ recovery: next, question: overtaken ? null : question });
   }
 
   function loaded(works: boolean, held: number | null): void {
     if (sheet == null || row == null || recovery == null) return;
     const next: Recovery = { ...recovery, latest: works ? 'shown' : 'failed' };
     const draft = works ? draftOf(row, row, stillOnOf(row, live)) : sheet.draft;
-    const moves = overtakes(next, draft, row) || focusGoes(next, held);
-    setFocusOn(moves ? 'latest' : null);
-    if (works) setLoads((n) => n + 1);
-    if (works && !moves) readOut(words.latest);
-    onSheet({ ...sheet, draft, recovery: next });
+    const overtaken = askOvertaken(question, closeAsk(next, draft, sheet.first, row));
+    if (works) {
+      setLoads(loads + 1);
+      if (overtaken || focusGoes(next, held)) setFocusedLoad(loads + 1);
+      else readOut(words.latest);
+    }
+    change({ draft, recovery: next, question: overtaken ? null : question });
   }
 
   const arrive = useEffectEvent((answer: Answer, held: number | null) => {
@@ -314,15 +314,12 @@ function CorrectSheet({
     if (sheet == null || row == null) return;
     const ask = closeAsk(recovery, sheet.draft, sheet.first, row);
     if (ask == null) onSheet(null);
-    else setQuestion(ask);
+    else change({ question: ask });
   }
 
   const leaving = {
-    onKeep: () => setQuestion(null),
-    onConfirm: () => {
-      setQuestion(null);
-      onSheet(null);
-    },
+    onKeep: () => change({ question: null }),
+    onConfirm: () => onSheet(null),
   };
   const ask: RecoveryAskProps | null =
     question === 'leave'
@@ -355,7 +352,7 @@ function CorrectSheet({
             ? { date: draft.inDate, time: draft.inTime }
             : { date: draft.outDate, time: draft.outTime },
         take: ({ date }) =>
-          onSheet({ ...sheet, draft: { ...draft, [side === 'in' ? 'inDate' : 'outDate']: date } }),
+          change({ draft: { ...draft, [side === 'in' ? 'inDate' : 'outDate']: date } }),
       },
       setPicking,
     );
@@ -363,7 +360,7 @@ function CorrectSheet({
 
   return (
     <RecoverySheet
-      open={open}
+      open={sheet != null}
       title={t('staffHours.correct')}
       cancel={settled ? null : { label: t('staffHours.cancel'), testID: 'recovery.cancel' }}
       waits={saving}
@@ -380,7 +377,7 @@ function CorrectSheet({
               label: t('eventEdit.savePart'),
               busyLabel: t('staffHours.saving'),
               busy: saving,
-              on: !saving && sheet != null && row != null && saveOn(recovery, sheet.draft, row),
+              on: !saving && drawn != null && row != null && saveOn(recovery, drawn.draft, row),
               onPress: save,
               testID: 'recovery.save',
             }
@@ -403,18 +400,18 @@ function CorrectSheet({
       }
       toTop={toTop}
     >
-      {sheet != null && row != null && (
+      {drawn != null && row != null && (
         <>
           {recovery != null && (
             <RecoveryStatus
               recovery={recovery}
               answered={answered}
-              takesFocus={focusOn === 'result'}
+              takesFocus={focusedAnswer === answered}
               firstRef={firstAction}
               secondRef={secondAction}
               said={said}
-              onCheck={() => onSheet({ ...sheet, recovery: { ...recovery, check: 'checking' } })}
-              onLatest={() => onSheet({ ...sheet, recovery: { ...recovery, latest: 'loading' } })}
+              onCheck={() => change({ recovery: { ...recovery, check: 'checking' } })}
+              onLatest={() => change({ recovery: { ...recovery, latest: 'loading' } })}
             />
           )}
           <View style={styles.who}>
@@ -426,14 +423,14 @@ function CorrectSheet({
             </Text>
           </View>
           <Times
-            sheet={sheet}
+            sheet={drawn}
             row={row}
             stillOn={stillOnOf(row, live)}
             pressed={pressed}
             submitting={saving}
-            shownBy={focusOn === 'latest' ? loads : undefined}
+            shownBy={focusedLoad === loads ? loads : undefined}
             said={said}
-            onDraft={(draft) => onSheet({ ...sheet, draft })}
+            onDraft={(draft) => change({ draft })}
             onPickDate={pickDate}
           />
           {saving && (

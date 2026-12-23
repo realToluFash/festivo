@@ -187,8 +187,7 @@ export const recoveryStateOf = (raw: string | undefined): RecoveryState =>
 export interface RecoveryStart {
   live: boolean;
   rows: HoursRow[];
-  open: { id: string; first: TimesDraft; recovery: Recovery } | null;
-  asking: boolean;
+  open: { id: string; first: TimesDraft; recovery: Recovery; question: CloseAsk } | null;
 }
 
 const ANSWERED: Partial<Record<RecoveryState, CheckAnswer>> = {
@@ -223,7 +222,7 @@ const READ: Partial<Record<RecoveryState, Recovery['latest']>> = {
 export function recoveryStart(state: RecoveryState): RecoveryStart {
   const live = state === 'clockOut' || state === 'clockOutLatest';
   const rows = live ? liveRows() : sampleRows();
-  if (state === 'hours') return { live, rows, open: null, asking: false };
+  if (state === 'hours') return { live, rows, open: null };
   const id = live ? 'chidi' : 'tope';
   const row = rows.find((one) => one.id === id) as HoursRow;
   const first = draftOf(row, row, live);
@@ -246,8 +245,8 @@ export function recoveryStart(state: RecoveryState): RecoveryStart {
         latest: READ[state] ?? 'unread',
         ...(state === 'checking' && { check: 'checking' as const }),
       },
+      question: state === 'leave' || state === 'leaveUnavailable' ? 'leave' : null,
     },
-    asking: state === 'leave' || state === 'leaveUnavailable',
   };
 }
 
