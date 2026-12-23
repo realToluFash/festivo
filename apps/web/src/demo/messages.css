@@ -791,10 +791,14 @@
   overflow-wrap: anywhere;
 }
 
+.mg-not-cancelled.is-unconfirmed {
+  --mgLineMark: var(--colorInkSecondary);
+}
+
 .mg-not-cancelled svg {
   flex: none;
   margin-top: 3px;
-  color: var(--colorAttention);
+  color: var(--mgLineMark, var(--colorAttention));
 }
 
 .mg-goes {
@@ -2064,6 +2068,11 @@
 .mg h1:focus,
 .mg [tabindex='-1']:focus {
   outline: none;
+}
+
+.mg .mg-bubble[tabindex='-1']:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
 }
 
 .mg-match {

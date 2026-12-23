@@ -30,9 +30,11 @@ import {
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
+import { cancelKey, saidKey } from './messagesFocus.ts';
 import { heldSentLines } from './messagesHeld.ts';
 import { guestsAffected } from './messagesTell.ts';
 import { NCW, type NotCancelled } from './messagesNotCancelled.ts';
+import { type Language, UNCONFIRMED_WORDS } from './messagesUnconfirmed.ts';
 import type { Group } from './messagesTo.ts';
 import { demoWords } from './demoWords.ts';
 import { useFooterWords } from './useFooterWords.ts';
@@ -42,7 +44,16 @@ const RING = 2 * Math.PI * 12.5;
 const iw = demoWords(IW);
 
 /** Ten seconds on the message (sc-3963): said at 10, 5 and 0 only, by the page's status line. */
-export function Countdown({ left, onCancel }: { left: number; onCancel: () => void }) {
+export function Countdown({
+  left,
+  cancels,
+  onCancel,
+}: {
+  left: number;
+  /** Which message this Cancel is for, as several can count at once (sc-203924). */
+  cancels: string;
+  onCancel: () => void;
+}) {
   return (
     <div className="mg-countdown" data-newest-end>
       <span className="mg-clock" aria-hidden="true">
@@ -67,6 +78,7 @@ export function Countdown({ left, onCancel }: { left: number; onCancel: () => vo
         type="button"
         className="desk-text"
         data-focus="cancel"
+        data-cancels={cancels}
         aria-keyshortcuts="Meta+Z Control+Z"
         onClick={onCancel}
       >
@@ -83,6 +95,16 @@ export function NotCancelledLine({ line }: { line: NotCancelled }) {
     <p className="mg-not-cancelled" role="status">
       <Glyph name="alert" size={15} weight={2.2} />
       <span>{NCW[line]}</span>
+    </p>
+  );
+}
+
+/** Said by the page's status line: a live region here would say it again each time the conversation is reopened (sc-203924). */
+function UnconfirmedLine({ language }: { language: Language }) {
+  return (
+    <p className="mg-not-cancelled is-unconfirmed" lang={language}>
+      <Glyph name="clock" size={15} weight={2.2} />
+      <span>{UNCONFIRMED_WORDS[language]}</span>
     </p>
   );
 }
@@ -197,10 +219,12 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         bits={bare ? [] : stageBits(out, compact, to.book.groups)}
         look={out.stage === 'failed' ? 'faded' : out.stage === 'countdown' ? 'arriving' : 'sent'}
         bare={bare}
+        focusKey={saidKey(inbox.outs.indexOf(out))}
       >
         {out.stage === 'countdown' && (
           <Countdown
             left={out.left}
+            cancels={cancelKey(inbox.outs.indexOf(out))}
             onCancel={() => act({ kind: 'hold', at: inbox.outs.indexOf(out) })}
           />
         )}
@@ -215,6 +239,9 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
               <Glyph name="chevron" size={15} weight={2.4} />
             </button>
           </div>
+        )}
+        {out.stage === 'unconfirmed' && (
+          <UnconfirmedLine language={out.settles?.language ?? 'en'} />
         )}
         {out.notCancelled != null && <NotCancelledLine line={out.notCancelled} />}
         {out.stage === 'sent' && !compact && (
