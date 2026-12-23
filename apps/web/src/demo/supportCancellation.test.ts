@@ -73,8 +73,8 @@ const entry = (kind: Evidence['kind'], on: string | null = null): Evidence => ({
   agent: 'Ana Lima',
 });
 
-const reads = (entries: readonly Evidence[], where: Purchase['where'] = 'uk') =>
-  readsAs({ ...caseIn('cancelClose').purchase, where }, entries);
+const reads = (entries: readonly Evidence[], country: Purchase['country'] = 'GB') =>
+  readsAs({ ...caseIn('cancelClose').purchase, country }, entries);
 
 const message = (
   given: Pick<Message, 'origin' | 'sent' | 'keptAt'> & Partial<Message>,
@@ -398,15 +398,15 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
       checkClose(one, purchase, payments, [entry('laterReported'), ...entries])(form)['what'],
     ).toContain('not verified');
     expect(checkClose(one, purchase, payments, [])(form)).toHaveProperty('legal');
-    expect(checkClose(one, { ...purchase, where: 'eea' }, payments, entries)(form)).toHaveProperty(
+    expect(checkClose(one, { ...purchase, country: 'FR' }, payments, entries)(form)).toHaveProperty(
       'legal',
     );
   });
 
   it.each([
-    ['uk', '24 Nov 2027'],
-    ['eea', '25 Nov 2027'],
-  ] as const)('gives the buyer the longest limit with no verified notice: %s', (where, last) => {
+    ['GB', '24 Nov 2027'],
+    ['FR', '25 Nov 2027'],
+  ] as const)('gives the buyer the longest limit with no verified notice: %s', (country, last) => {
     const { one, purchase, payments, entries } = caseIn('cancelClose');
     const withdrawn: Evidence = {
       ...entry('notProven'),
@@ -416,11 +416,12 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
       what: 'late',
       lastDay: '2026-11-25',
       legal: 'Legal review, ticket 4331',
+      review: 'confirms',
       reason: 'Sent after the last day',
       keptAt: 'Support ticket 4311',
     };
     const lastDay = (held: readonly Evidence[], sent = one.sent) =>
-      checkClose({ ...one, sent }, { ...purchase, where }, payments, held)(form)['lastDay'];
+      checkClose({ ...one, sent }, { ...purchase, country }, payments, held)(form)['lastDay'];
 
     expect(lastDay(entries)).toBeUndefined();
     expect(lastDay([withdrawn, ...entries])).toContain(`until ${last}, so it was in time`);
@@ -429,7 +430,7 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(lastDay([], muchLater)).toContain(`Enter ${last} or later`);
 
     const closed = caseIn('cancelClosed');
-    const [after] = withReopenings([closed.one], [{ ...purchase, where }], payments, {
+    const [after] = withReopenings([closed.one], [{ ...purchase, country }], payments, {
       [one.invoiceId]: [withdrawn, ...entries],
     });
     expect(after?.closures[0]?.reopened).toMatchObject({
@@ -440,12 +441,19 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
 
   it('keeps a case open where no limit is agreed without a notice', () => {
     const { one, purchase, payments, entries } = caseIn('cancelClosed');
-    const elsewhere = { ...purchase, where: 'elsewhere' as const };
+    const elsewhere = { ...purchase, country: 'CA' as const };
     const withdrawn: Evidence = {
       ...entry('notProven'),
       corrects: { id: entries[0]?.id ?? '', why: 'Another transaction' },
     };
-    const form = { what: 'late', lastDay: '2026-11-25', legal: 'a', reason: 'b', keptAt: 'c' };
+    const form = {
+      what: 'late',
+      lastDay: '2026-11-25',
+      legal: 'a',
+      review: 'confirms',
+      reason: 'b',
+      keptAt: 'c',
+    };
     const close = (held: readonly Evidence[]) => checkClose(one, elsewhere, payments, held)(form);
 
     expect(close(entries)).toEqual({});
@@ -465,47 +473,93 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     expect(oldAfter?.closures[0]?.reopened?.keptAt).toBe(withdrawn.source);
   });
 
+  it.each(['CA', 'FR'] as const)(
+    'refuses as late outside the UK and Nigeria only on a review that confirms the last day: %s',
+    (country) => {
+      const { one, purchase, payments, entries } = caseIn('cancelCloseReviewed');
+      const form = closeFormAt('cancelCloseReviewed') ?? {};
+      const check = checkClose(one, { ...purchase, country }, payments, entries);
+
+      expect(purchase.country).toBe('CA');
+      expect(entries.map(({ kind }) => kind)).toEqual(['onTime']);
+      expect(check(form)).toEqual({});
+      expect(Object.keys(check({ ...form, legal: '' }))).toEqual(['legal']);
+      expect(Object.keys(check({ ...form, review: '' }))).toEqual(['review']);
+      expect(check({ ...form, review: 'open' })).toEqual({
+        review: expect.stringContaining('The case stays open'),
+      });
+      expect(check({ ...form, lastDay: '2026-12-10' })['lastDay']).toContain('in time');
+      expect(Object.keys(check(closeFormAt('cancelCloseNoReview') ?? {}))).toEqual([
+        'legal',
+        'review',
+      ]);
+      expect(Object.keys(check(closeFormAt('cancelCloseReviewOpen') ?? {}))).toEqual(['review']);
+    },
+  );
+
+  it.each(['GB', 'NG'] as const)(
+    'asks for a review there only when the notice was not on time: %s',
+    (country) => {
+      const { one, purchase, payments, entries } = caseIn('cancelClose');
+      const form = closeFormAt('cancelCloseNoReview') ?? {};
+      const close = (held: readonly Evidence[]) =>
+        checkClose(one, { ...purchase, country }, payments, held)(form);
+
+      expect(close(entries)).toEqual({});
+      expect(close([entry('late', '2026-11-13')])).toHaveProperty('legal');
+    },
+  );
+
+  it('holds a purchase in Nigeria open while no notice is verified', () => {
+    const { one, purchase, payments } = caseIn('cancelCloseReviewed');
+    const form = closeFormAt('cancelCloseReviewed') ?? {};
+
+    expect(checkClose(one, { ...purchase, country: 'NG' }, payments, [])(form)['what']).toContain(
+      'stays open until there is notice evidence',
+    );
+  });
+
   it('lists missing notice evidence only where it decides whether the request was late', () => {
     const { one, purchase, payments, purchases, entries } = caseIn('cancelCloseNoNotice');
     const left = (
-      where: Purchase['where'],
+      country: Purchase['country'],
       held: readonly Evidence[] = [],
       sent: Cancellation['sent'] = one.sent,
-    ) => keys(outstanding({ ...one, sent }, payments, [{ ...purchase, where }], null, held));
+    ) => keys(outstanding({ ...one, sent }, payments, [{ ...purchase, country }], null, held));
 
     expect(purchases).toEqual([purchase]);
-    expect(left('elsewhere')).toContain('notice');
-    expect(left('elsewhere', [], null)).toContain('notice');
-    expect(left('elsewhere', caseIn('cancelClose').entries)).not.toContain('notice');
+    expect(left('CA')).toContain('notice');
+    expect(left('CA', [], null)).toContain('notice');
+    expect(left('CA', caseIn('cancelClose').entries)).not.toContain('notice');
     expect(entries).toEqual([]);
-    expect(left('elsewhere', [], { date: '2026-11-25', time: '09:00', zone: 'UTC' })).not.toContain(
+    expect(left('CA', [], { date: '2026-11-25', time: '09:00', zone: 'UTC' })).not.toContain(
       'notice',
     );
-    expect(left('uk')).not.toContain('notice');
-    expect(left('eea')).not.toContain('notice');
+    expect(left('GB')).not.toContain('notice');
+    expect(left('FR')).not.toContain('notice');
 
     const settled = caseIn('cancelSettled');
-    const bought = [{ ...settled.purchase, where: 'elsewhere' as const }];
+    const bought = [{ ...settled.purchase, country: 'CA' as const }];
     expect(outstanding(settled.one, settled.payments, bought, null, [])).toEqual([]);
   });
 
   it.each([
-    ['a late notice', 'uk', '2027-03-01', [entry('late', '2027-05-10')], '2027-05-23'],
+    ['a late notice', 'GB', '2027-03-01', [entry('late', '2027-05-10')], '2027-05-23'],
     [
       'a later day given',
-      'uk',
+      'GB',
       '2027-03-01',
       [entry('late', '2027-05-10'), entry('laterGiven', '2027-05-24')],
       '2027-05-24',
     ],
-    ['a late notice', 'eea', '2027-03-01', [entry('late', '2027-05-10')], '2027-05-24'],
-    ['a late notice', 'elsewhere', '2027-03-01', [entry('late', '2027-05-10')], '2027-05-24'],
-    ['no notice, 14th day 1 Mar', 'uk', '2027-02-15', [], '2028-02-29'],
-    ['no notice, 14th day 29 Feb', 'uk', '2028-02-15', [], '2029-02-28'],
-    ['no notice', 'eea', '2027-03-01', [], '2028-03-15'],
-  ] as const)('counts the last day from %s: %s, bought %s', (_, where, from, held, last) => {
+    ['a late notice', 'FR', '2027-03-01', [entry('late', '2027-05-10')], '2027-05-24'],
+    ['a late notice', 'CA', '2027-03-01', [entry('late', '2027-05-10')], '2027-05-24'],
+    ['no notice, 14th day 1 Mar', 'GB', '2027-02-15', [], '2028-02-29'],
+    ['no notice, 14th day 29 Feb', 'GB', '2028-02-15', [], '2029-02-28'],
+    ['no notice', 'FR', '2027-03-01', [], '2028-03-15'],
+  ] as const)('counts the last day from %s: %s, bought %s', (_, country, from, held, last) => {
     const { one, purchase: sample, payments } = caseIn('cancelClose');
-    const purchase = { ...sample, where, from };
+    const purchase = { ...sample, country, from };
     const refusal = (date: string) =>
       checkClose(
         { ...one, sent: { date, time: '09:00', zone: 'Europe/London' } },
@@ -516,6 +570,7 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
         what: 'late',
         lastDay: last,
         legal: 'Legal review, ticket 4331',
+        review: 'confirms',
         reason: 'Sent after the last day',
         keptAt: 'Support ticket 4311',
       });
@@ -697,7 +752,7 @@ describe('An immediate cancellation in the support console (sc-202823)', () => {
     const none = 'No verified notice, so the longest limit applies';
 
     expect(reads([])).toBe(none);
-    expect(reads([], 'elsewhere')).toBe('No verified notice, so the last day is not known');
+    expect(reads([], 'CA')).toBe('No verified notice, so the last day is not known');
     expect(reads([entry('onTime')])).toBe('Notice received on time');
     expect(reads([entry('missing'), entry('onTime')])).toBe(none);
     expect(reads([entry('lateUnknown')])).toBe(none);

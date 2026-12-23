@@ -72,6 +72,7 @@ import {
   messagesOn,
   nameIn,
   needsDay,
+  legalHelp,
   needsLegal,
   noticeFormAt,
   openingAt,
@@ -312,6 +313,8 @@ export function CancellationsCard({
             (start === 'cancelCloseInvalid' ||
               start === 'cancelCloseRefused' ||
               start === 'cancelCloseNoNotice' ||
+              start === 'cancelCloseNoReview' ||
+              start === 'cancelCloseReviewOpen' ||
               start === 'cancelReopenInvalid') &&
             sample != null
           }
@@ -1329,12 +1332,23 @@ function CaseDialog({
                 help={W.closeLastDayHelp}
               />
               {purchase != null && needsLegal(purchase, evidence) && (
-                <Written
-                  answers={answers}
-                  name="legal"
-                  label={W.closeLegal}
-                  help={W.closeLegalHelp}
-                />
+                <>
+                  <Written
+                    answers={answers}
+                    name="legal"
+                    label={W.closeLegal}
+                    help={legalHelp(purchase)}
+                  />
+                  <Picked
+                    answers={answers}
+                    name="review"
+                    legend={W.closeReview}
+                    choices={[
+                      { id: 'confirms', name: W.closeReviewConfirms },
+                      { id: 'open', name: W.closeReviewOpen },
+                    ]}
+                  />
+                </>
               )}
             </>
           )}

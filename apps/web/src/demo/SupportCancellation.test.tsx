@@ -134,6 +134,29 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     ).toBeDefined();
   });
 
+  it('closes a late request from Canada only once Legal’s review confirms the last day', async () => {
+    await open('cancelCloseNoReview');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close without a refund' });
+    expect(within(dialog).getByText(/^Needed for a purchase in Canada/u)).toBeDefined();
+    const close = () => fireEvent.click(within(dialog).getByRole('button', { name: 'Close case' }));
+    close();
+    expect(within(dialog).getByText(/^Enter where Legal’s review is kept\./u)).toBeDefined();
+    expect(cancellations().getByText('Open')).toBeDefined();
+    expect(cancellations().getByText('Notice received on time')).toBeDefined();
+
+    type(dialog, 'Where Legal’s review is kept', 'Legal review, ticket 4331');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'It leaves the last day open' }));
+    close();
+    expect(within(dialog).getByText(/^Legal has to confirm the last day/u)).toBeDefined();
+    expect(cancellations().getByText('Open')).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^It confirms the last day/u }));
+    close();
+    expect(cancellations().getByText('Closed without a refund')).toBeDefined();
+    expect(cancellations().getByText(/Legal’s review: Legal review, ticket 4331/u)).toBeDefined();
+  });
+
   it('corrects the sending date of a late refusal, which opens it again and keeps the first date', async () => {
     await open('cancelSentCorrect');
 

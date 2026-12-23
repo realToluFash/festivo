@@ -36,6 +36,9 @@ export const SUPPORT_CANCELLATION_STATES = [
   'cancelCloseRefused',
   'cancelCloseUnrelated',
   'cancelCloseNoNotice',
+  'cancelCloseNoReview',
+  'cancelCloseReviewOpen',
+  'cancelCloseReviewed',
   'cancelClosed',
   'cancelClosedMistake',
   'cancelReopen',
@@ -162,6 +165,13 @@ export interface Cancellation extends Message {
   closures: readonly Closure[];
 }
 
+const COUNTRIES = {
+  GB: { name: 'the UK', where: 'uk' },
+  FR: { name: 'France', where: 'eea' },
+  NG: { name: 'Nigeria', where: 'nigeria' },
+  CA: { name: 'Canada', where: 'elsewhere' },
+} as const;
+
 export interface Purchase {
   invoiceId: string;
   number: string;
@@ -172,7 +182,7 @@ export interface Purchase {
   to: string;
   startsAt: string;
   paidAt: string;
-  where: 'uk' | 'eea' | 'elsewhere';
+  country: keyof typeof COUNTRIES;
   renewal: boolean;
   planChanged: boolean;
 }
@@ -612,13 +622,29 @@ export function readsAs(purchase: Purchase, entries: readonly Evidence[]): strin
   return given == null ? base : `${base}. Later last day given to the buyer: ${day(given)}`;
 }
 
-/** sc-201662: Legal reviews every EU or EEA refusal, and any other where the notice was not on time. */
+function whereBought(purchase: Purchase) {
+  return COUNTRIES[purchase.country].where;
+}
+
+function reviewedByPurchase(purchase: Purchase): boolean {
+  const where = whereBought(purchase);
+
+  return where !== 'uk' && where !== 'nigeria';
+}
+
+/** sc-201662: Legal reviews every late refusal outside the UK and Nigeria, and in those two when the notice was not on time. */
 export function needsLegal(purchase: Purchase, entries: readonly Evidence[]): boolean {
   return (
-    purchase.where === 'eea' ||
+    reviewedByPurchase(purchase) ||
     !hasStanding(entries, 'onTime') ||
     hasStanding(entries, 'late', 'lateUnknown', 'missing', 'notProven')
   );
+}
+
+export function legalHelp(purchase: Purchase): string {
+  return reviewedByPurchase(purchase)
+    ? `Needed for a purchase in ${COUNTRIES[purchase.country].name}, even when the notice came on time.`
+    : 'Needed here: no proof the notice came on time.';
 }
 
 function lastOfYearBeginning(date: string): string {
@@ -631,18 +657,19 @@ function lastOfYearBeginning(date: string): string {
 /** Legal on sc-134204: with no verified notice, 12 months after the 14th day in the EU and EEA, and 12 months beginning with it in the UK. None is agreed elsewhere. */
 function longestLastDay(purchase: Purchase): string | null {
   const fourteenth = addDays(purchase.from, REFUND_DAYS);
-  switch (purchase.where) {
+  switch (whereBought(purchase)) {
     case 'eea':
       return yearAfter(fourteenth);
     case 'uk':
       return lastOfYearBeginning(fourteenth);
+    case 'nigeria':
     case 'elsewhere':
       return null;
   }
 }
 
 function lateLastDay(purchase: Purchase, received: string): string {
-  return addDays(received, purchase.where === 'uk' ? REFUND_DAYS - 1 : REFUND_DAYS);
+  return addDays(received, whereBought(purchase) === 'uk' ? REFUND_DAYS - 1 : REFUND_DAYS);
 }
 
 export function lastDayUnknown(purchase: Purchase, entries: readonly Evidence[]): boolean {
@@ -1078,13 +1105,19 @@ export function checkClose(
       what: 'Choose why it closes.',
       ...(late ? { lastDay: 'Enter the last day the buyer could cancel.' } : {}),
       ...(late && needsLegal(purchase, entries)
-        ? { legal: 'Enter where Legal’s review is kept.' }
+        ? {
+            legal: 'Enter where Legal’s review is kept. The case stays open without it.',
+            review: 'Choose what the review says.',
+          }
         : {}),
       reason: 'Enter the reason.',
       keptAt: 'Enter where the decision is kept.',
     });
     const block = what === '' ? null : closingBlock(what, one, purchase, payments, entries);
     if (block != null) errors['what'] = block;
+    if (late && needsLegal(purchase, entries) && form['review'] === 'open')
+      errors['review'] =
+        'Legal has to confirm the last day before this can be refused as late. The case stays open until then.';
     if (!late || errors['lastDay'] != null) return errors;
     const lastDay = form['lastDay'] ?? '';
     const least = leastLastDay(purchase, entries);
@@ -1312,7 +1345,9 @@ export const CANCELLATION_WORDS = {
   closeLastDay: 'Last day the buyer could cancel',
   closeLastDayHelp: 'The latest of the legal deadline and any later day the buyer was given.',
   closeLegal: 'Where Legal’s review is kept',
-  closeLegalHelp: 'Needed here: an EU or EEA purchase, or no proof the notice came on time.',
+  closeReview: 'What the review says',
+  closeReviewConfirms: 'It confirms the last day above for this purchase',
+  closeReviewOpen: 'It leaves the last day open',
   closeReason: 'Reason',
   closeKept: 'Where the decision is kept',
   closeLine:
@@ -1458,7 +1493,7 @@ const SOLO_PURCHASE: Purchase = {
   to: '2026-12-28',
   startsAt: '2026-11-28T10:13:00Z',
   paidAt: '2026-11-28T10:14:00Z',
-  where: 'uk',
+  country: 'GB',
   renewal: false,
   planChanged: false,
 };
@@ -1607,6 +1642,9 @@ const LATE_REQUESTS: readonly SupportCancellationState[] = [
   'cancelClose',
   'cancelCloseInvalid',
   'cancelCloseNoNotice',
+  'cancelCloseNoReview',
+  'cancelCloseReviewOpen',
+  'cancelCloseReviewed',
   'cancelClosed',
   'cancelReopen',
   'cancelReopenInvalid',
@@ -1618,8 +1656,11 @@ const LATE_REQUESTS: readonly SupportCancellationState[] = [
   'cancelSentCorrect',
 ];
 
-const ELSEWHERE: readonly SupportCancellationState[] = [
+const IN_CANADA: readonly SupportCancellationState[] = [
   'cancelCloseNoNotice',
+  'cancelCloseNoReview',
+  'cancelCloseReviewOpen',
+  'cancelCloseReviewed',
   'cancelReopenedNoNotice',
 ];
 
@@ -1631,7 +1672,7 @@ export function cancellationSampleFor(state: SupportCancellationState): Sample {
     to: '2027-11-11',
     startsAt: '2026-11-11T10:13:00Z',
     paidAt: '2026-11-11T10:14:00Z',
-    where: ELSEWHERE.includes(state) ? 'elsewhere' : 'uk',
+    country: IN_CANADA.includes(state) ? 'CA' : 'GB',
   };
   const renewed: readonly Purchase[] = [
     {
@@ -1742,6 +1783,9 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
     case 'cancelCloseInvalid':
     case 'cancelCloseUnrelated':
     case 'cancelCloseNoNotice':
+    case 'cancelCloseNoReview':
+    case 'cancelCloseReviewOpen':
+    case 'cancelCloseReviewed':
       return [{ ...BASE, acknowledged: null, ended: null }];
     case 'cancelSentCorrect':
       return [MISDATED];
@@ -1770,6 +1814,7 @@ function casesFor(state: SupportCancellationState): readonly Cancellation[] {
           closures: [
             {
               ...LATE_CLOSURE,
+              legal: IN_CANADA.includes(state) ? 'Legal review, ticket 4331' : null,
               reopened:
                 state === 'cancelReopened'
                   ? {
@@ -2045,20 +2090,26 @@ export function newFormAt(state: SupportCancellationState | null): Form | null {
   }
 }
 
+const LATE_FORM: Form = {
+  what: 'late',
+  lastDay: '2026-11-25',
+  reason: 'Sent after the last day',
+  keptAt: 'Support ticket 4311',
+};
+
 export function closeFormAt(state: SupportCancellationState | null): Form | null {
   switch (state) {
     case 'cancelClose':
       return {};
     case 'cancelCloseInvalid':
       return { what: 'late', reason: 'Sent after the last day', keptAt: 'Support ticket 4311' };
+    case 'cancelCloseNoReview':
+      return LATE_FORM;
+    case 'cancelCloseReviewOpen':
+      return { ...LATE_FORM, legal: 'Legal review, ticket 4331', review: 'open' };
     case 'cancelCloseNoNotice':
-      return {
-        what: 'late',
-        lastDay: '2026-11-25',
-        legal: 'Legal review, ticket 4331',
-        reason: 'Sent after the last day',
-        keptAt: 'Support ticket 4311',
-      };
+    case 'cancelCloseReviewed':
+      return { ...LATE_FORM, legal: 'Legal review, ticket 4331', review: 'confirms' };
     case 'cancelCloseRefused':
       return {
         what: 'mistake',
@@ -2138,6 +2189,12 @@ const NAMES: Record<SupportCancellationState, string> = {
     'Recorded by mistake, allowed: the £10 refund on this payment is not for the case',
   cancelCloseNoNotice:
     'Refused as late, not saved: bought outside the UK, EU and EEA, and nothing proves the notice arrived',
+  cancelCloseNoReview:
+    'Refused as late, not saved: bought in Canada, the notice came on time, and Legal’s review is missing',
+  cancelCloseReviewOpen:
+    'Refused as late, not saved: bought in Canada, and Legal’s review leaves the last day open',
+  cancelCloseReviewed:
+    'Refused as late, allowed: bought in Canada, and Legal’s review confirms the last day',
   cancelClosed: 'Closed without a refund: refused as late, with the decision kept',
   cancelClosedMistake:
     'Closed without a refund: recorded by mistake. Match a refund, or end the plan, to open it again',
