@@ -873,7 +873,7 @@
     "validation.guest_message_no_guests": "Este evento ainda não tem convidados a quem escrever.",
     "guest_message.idempotency_key_invalid": "Envie uma Idempotency-Key com 1 a 100 caracteres, ou nenhuma.",
     "guest_message.no_follow_up_recipients": "Já não há ninguém a quem enviar a mensagem de seguimento.",
-    "guest_message.sms_destination_unavailable": "Texts to this destination are unavailable",
+    "guest_message.sms_destination_unavailable": "SMS indisponíveis para este destino",
     "guest_message.not_resendable": "Já não há ninguém a quem reenviar esta mensagem.",
     "conversation.whatsapp_window_closed": "Nada foi enviado. Enquanto escrevia, passaram 24 horas desde a última mensagem da pessoa convidada no WhatsApp.",
     "conversation.already_matched": "Este remetente já está associado a um convidado. Selecione «Mudar de convidado» para mover as mensagens.",
