@@ -211,7 +211,7 @@ export function GuestsScreen({
   const insets = useSafeAreaInsets();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const opening = useMemo(() => guestsOpening(given, event.id, locale), [given, event.id, locale]);
-  const { state, start, role, replyBy } = opening;
+  const { state, start, role, replyBy, closedOn } = opening;
   const pasted = useMemo(() => pasteStart(state), [state]);
   const [paste, setPaste] = useState<PasteFlow | null>(pasted.flow);
   const { t, i18n } = useTranslation();
@@ -646,6 +646,7 @@ export function GuestsScreen({
     guest != null || guestPhase !== 'ok' ? (
       <GuestPage
         replyBy={replyBy}
+        closedOn={closedOn}
         event={event}
         guest={guest}
         phase={guestPhase}

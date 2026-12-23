@@ -107,7 +107,7 @@ describe('the states, as guests-a-spec §15 names them', () => {
     expect(
       GUESTS_STATES.filter((state) => (DOOR_STATES as readonly string[]).includes(state)),
     ).toEqual([]);
-    expect(GUESTS_STATES).toHaveLength(282);
+    expect(GUESTS_STATES).toHaveLength(285);
     expect(DOOR_STATES).toHaveLength(17);
   });
 
@@ -206,6 +206,8 @@ describe('the states, as guests-a-spec §15 names them', () => {
     expect(roleOf('guestViewer')).toBe('viewer');
     expect(roleOf('repliesClosedViewer')).toBe('viewer');
     expect(guestOf('repliesClosedViewer')).toBe('emeka');
+    expect(roleOf('pausedClosedViewer')).toBe('viewer');
+    expect(guestOf('pausedClosedViewer')).toBe('ayo');
     expect(roleOf('inUse')).toBe('owner');
   });
 

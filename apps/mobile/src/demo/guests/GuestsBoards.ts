@@ -166,6 +166,18 @@ const GUESTS: Record<GuestsState, Board> = {
     'a Paused event’s guest, reply reopened',
     'sc-203067: Ayo Lawal, still no Record a reply; Send reminder stays',
   ],
+  pausedClosed: [
+    'a Paused event’s guest, replies closed',
+    'sc-203670: Replies closed on Wed, Nov 4, the Reply by day, and Let them change their reply; no Record a reply, before or after',
+  ],
+  pausedClosedNow: [
+    'a Paused event’s guest, after Close replies now',
+    'sc-203670: Replies closed on Tue, Nov 3, the day the host closed them',
+  ],
+  pausedClosedViewer: [
+    'a Paused event’s guest, replies closed, Can view',
+    'sc-203670: the same sentence, and no step',
+  ],
   markAsInvited: ['Mark as invited', 'How did you invite them?, nothing chosen'],
   markRefused: ['Mark as invited refused', 'Choose how you invited them'],
   marked: ['marked as invited', 'Invited by Folake Adeyemi, WhatsApp, Nov 3'],
