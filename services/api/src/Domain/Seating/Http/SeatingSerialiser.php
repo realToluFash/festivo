@@ -17,12 +17,9 @@ use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
 use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
-use App\Entity\User;
 use App\Enum\GuestReply;
 use App\Enum\MeasurementSystem;
 use App\Enum\NeedKind;
-use App\Enum\Permission;
-use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Repository\GuestRepository;
 use App\Repository\SeatAssignmentRepository;
 use App\Repository\SeatingFeatureRepository;
@@ -53,26 +50,11 @@ final readonly class SeatingSerialiser
         private TableSharingRepository $tableSharingRepository,
         private SeatingFeatureRepository $seatingFeatureRepository,
         private ProposalReader $proposalReader,
-        private MembershipDirectoryInterface $membershipDirectory,
     ) {
     }
 
     /** @return array<string, mixed> */
-    public function forViewer(Event $event, ?SeatingPlan $plan, User $viewer): array
-    {
-        $grants = $this->membershipDirectory->grantsOnEvent($viewer, $event->getOrganisation()->getId(), $event->getId());
-
-        return $this->answer($event, $plan, true === $grants?->allows(Permission::SeatingManage) && $grants->allows(Permission::GuestsManage));
-    }
-
-    /** @return array<string, mixed> */
-    public function seating(Event $event, ?SeatingPlan $plan): array
-    {
-        return $this->answer($event, $plan, false);
-    }
-
-    /** @return array<string, mixed> */
-    private function answer(Event $event, ?SeatingPlan $plan, bool $canReadAccessRequests): array
+    public function seating(Event $event, ?SeatingPlan $plan, bool $canReadAccessRequests = false): array
     {
         return [
             'measurementSystem' => MeasurementSystem::forTerritory($event->getOrganisation()->getCountryCode())->value,

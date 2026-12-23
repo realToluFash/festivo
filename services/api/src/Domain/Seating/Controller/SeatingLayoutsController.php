@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Controller;
 
-use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Http\SeatingForViewer;
 use App\Domain\Seating\Model\Room;
 use App\Domain\Seating\SeatingLayouts;
 use App\Domain\Seating\SeatingPlanEditor;
@@ -45,7 +45,7 @@ final readonly class SeatingLayoutsController
         private SeatingLayoutRepository $seatingLayoutRepository,
         private SeatingLayouts $seatingLayouts,
         private SeatingPlanEditor $seatingPlanEditor,
-        private SeatingSerialiser $seatingSerialiser,
+        private SeatingForViewer $seatingForViewer,
         private MembershipDirectoryInterface $membershipDirectory,
     ) {
     }
@@ -120,7 +120,7 @@ final readonly class SeatingLayoutsController
 
     private function seating(Event $event, SeatingPlan $plan): JsonResponse
     {
-        return new JsonResponse(['seating' => $this->seatingSerialiser->forViewer($event, $plan, $this->user())], Response::HTTP_CREATED, ['ETag' => EntityTag::of($plan->getVersion())]);
+        return new JsonResponse(['seating' => $this->seatingForViewer->seating($event, $plan, $this->user())], Response::HTTP_CREATED, ['ETag' => EntityTag::of($plan->getVersion())]);
     }
 
     private function layout(Organisation $organisation, string $id): SeatingLayout
