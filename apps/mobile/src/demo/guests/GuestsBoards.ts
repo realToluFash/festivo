@@ -649,6 +649,18 @@ const DOOR: Record<DoorState, Board> = {
   beforeOpen: ['before it opens', '15:20: search works, nobody marked yet'],
   ended: ['after the event', '93 of 99 arrived, read-only'],
   doorEmpty: ['nobody on the list', 'Walk-ins only'],
+  accessEnded: [
+    'the event refused, with nothing else open',
+    'sc-202680: This event is not available, and Continue; no list, card or ‹',
+  ],
+  accessEndedOther: [
+    'the event refused, another event still open',
+    'sc-202680: Back to the congress, the event they can still work',
+  ],
+  accessEndedMember: [
+    'the event refused, for a member of an organisation',
+    'sc-202680: Back to Events',
+  ],
 };
 
 const SCAN: Record<ScanState, Board> = {

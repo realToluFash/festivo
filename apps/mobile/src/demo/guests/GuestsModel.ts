@@ -433,6 +433,9 @@ export const DOOR_STATES = [
   'beforeOpen',
   'ended',
   'doorEmpty',
+  'accessEnded',
+  'accessEndedOther',
+  'accessEndedMember',
 ] as const;
 
 export type DoorState = (typeof DOOR_STATES)[number];
