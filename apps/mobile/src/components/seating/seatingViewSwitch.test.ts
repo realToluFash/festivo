@@ -47,4 +47,15 @@ describe('The tablet Seating view switch (sc-203089)', () => {
     );
     expect(room).toContain('top: NAME_BESIDE_VIEWS,');
   });
+
+  it('finds the plan again at each touch, as the column may have scrolled since (sc-203931)', () => {
+    expect(room).toMatch(
+      /onStartShouldSetResponderCapture=\{\(e\) => \{\s+measure\(\);\s+return gestures\.panHandlers\.onStartShouldSetResponderCapture/u,
+    );
+  });
+
+  it('lets Tables and List scroll inside a column that scrolls (sc-203931)', () => {
+    for (const file of ['SeatingTables.tsx', 'SeatingTabletList.tsx'])
+      expect(read(file)).toContain('nestedScrollEnabled');
+  });
 });

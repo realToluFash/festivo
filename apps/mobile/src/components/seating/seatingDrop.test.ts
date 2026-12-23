@@ -44,6 +44,7 @@ const seen = vi.hoisted(() => ({
   stale: null as { at: Date } | null,
   kind: 'phone',
   platform: 'ios',
+  largeText: false,
   keyboardCover: 0,
   keyboardRoom: null as number | null,
   seating: null as unknown,
@@ -158,7 +159,7 @@ vi.mock('../../layout/useLayout.ts', () => ({
   useLayout: () => ({ kind: seen.kind }),
   useAccessibilitySizes: () => false,
 }));
-vi.mock('../../layout/textSize.ts', () => ({ atAccessibilitySizes: () => false }));
+vi.mock('../../layout/textSize.ts', () => ({ atAccessibilitySizes: () => seen.largeText }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../keyboardWatch.ts', () => ({
   putKeysAway: seen.keysAway,
@@ -261,7 +262,10 @@ vi.mock('./SeatingPresence.tsx', () => ({
   SeatingPeopleList: nothing,
   SeatingPresence: nothing,
 }));
-vi.mock('./SeatingPrintSheet.tsx', () => ({ PrintButton: nothing, SeatingPrintSheet: nothing }));
+vi.mock('./SeatingPrintSheet.tsx', () => ({
+  PrintButton: (props: Props) => host()({ ...props, testID: 'seating.print.open' }),
+  SeatingPrintSheet: (props: Props) => host()({ testID: 'seating.print', open: props.open }),
+}));
 vi.mock('./SeatingRoomCard.tsx', () => ({ SeatingRoomCard: nothing }));
 vi.mock('./SeatingRoomSurface.tsx', () => ({
   SeatingRoomSurface: (props: Props) => {
@@ -399,6 +403,7 @@ beforeEach(() => {
   seen.stale = null;
   seen.view = 'plan';
   seen.platform = 'ios';
+  seen.largeText = false;
   seen.keyboardCover = 0;
   seen.keyboardRoom = null;
   opens = null;
@@ -449,6 +454,74 @@ describe('a member who cannot manage seating, on a tablet (#168042)', () => {
     event.permissions = [];
     await open(kind, one);
     expect(lines()).toBe(count);
+  });
+});
+
+describe('the views and Print at the accessibility text sizes on a tablet (sc-203931)', () => {
+  const styleOf = (id: string) =>
+    Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)) as Record<string, unknown>;
+  const controls = ['seating.view', 'seating.print.open'];
+
+  it.each(['tabletLandscape', 'tabletPortrait'] as const)(
+    'a %s holds both in a wrapping strip above a 560 drawing, in every view',
+    async (kind) => {
+      seen.largeText = true;
+      await open(kind, plan);
+      for (const view of ['plan', 'tables', 'list']) {
+        await call('seating.view', 'onPick', view);
+        for (const id of controls) {
+          expect(shown('seating.strip')?.contains(shown(id))).toBe(true);
+          expect(shown('seating.drawing')?.contains(shown(id))).toBe(false);
+        }
+      }
+      expect(styleOf('seating.strip')).toMatchObject({ flexWrap: 'wrap', gap: tokens.spaceSm });
+      expect(styleOf('seating.drawing').height).toBe(560);
+      expect(drawn.get('seating.tables')?.contentContainerStyle).toContainEqual({
+        paddingTop: tokens.spaceXl,
+      });
+    },
+  );
+
+  it.each([
+    ['tabletLandscape', 'seating.roomScroll'],
+    ['tabletPortrait', 'seating.pageScroll'],
+  ] as const)(
+    'a %s keeps its page still only while a finger is on the plan',
+    async (kind, page) => {
+      seen.largeText = true;
+      await open(kind, plan);
+      const hold = async (held: boolean) =>
+        act(async () => (drawn.get('room')?.onHold as (held: boolean) => void)(held));
+      expect(drawn.get(page)?.scrollEnabled).toBe(true);
+      await hold(true);
+      expect(drawn.get(page)?.scrollEnabled).toBe(false);
+      await hold(false);
+      expect(drawn.get(page)?.scrollEnabled).toBe(true);
+    },
+  );
+
+  it('Print in the strip opens the print sheet', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    expect(drawn.get('seating.print')?.open).toBe(false);
+    await call('seating.print.open', 'onPress');
+    expect(drawn.get('seating.print')?.open).toBe(true);
+  });
+
+  it('nothing at the drawing’s top is left for the room’s name to clear', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    expect(drawn.get('room')?.caption).toMatchObject({ viewsEnd: 0, printStart: 0 });
+  });
+
+  it('below those sizes both float over the room, which does not scroll', async () => {
+    await open('tabletLandscape', plan);
+    expect(shown('seating.strip')).toBeNull();
+    expect(shown('seating.roomScroll')).toBeNull();
+    for (const id of controls) {
+      expect(shown('seating.roomArea')?.contains(shown(id))).toBe(true);
+      expect(shown(id)?.parentElement?.style.position).toBe('absolute');
+    }
   });
 });
 

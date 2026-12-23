@@ -168,6 +168,7 @@ export function SeatingTabletList({
   return (
     <ScrollView
       ref={scroller}
+      nestedScrollEnabled
       onScroll={(e) => {
         offset.current = e.nativeEvent.contentOffset.y;
       }}
