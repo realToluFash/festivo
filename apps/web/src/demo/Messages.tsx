@@ -489,20 +489,21 @@ function Messages({
     .join(' ');
   const sending = inbox.outs.some((out) => out.stage === 'sending' && out.midSend !== true);
 
-  /** The Cancel button goes with the countdown: focus on it moves to its own message's bubble, and any other stays (sc-203924). */
+  /** The Cancel button goes with the countdown: focus on it moves to its own message's bubble, and any other stays (sc-147622). An invitation with no note has no bubble. */
   const leaveCancel = (out: Out) => {
     const key = saidKey(inbox.outs.indexOf(out));
     const held = document.activeElement;
-    const message = root.current == null ? null : focusTarget(root.current, key)?.closest('li');
+    const bubble = root.current == null ? null : focusTarget(root.current, key);
 
-    if (held?.getAttribute('data-focus') === 'cancel' && message?.contains(held)) focus(key);
+    if (held?.getAttribute('data-focus') !== 'cancel') return;
+    if (bubble == null) focus('follow');
+    else if (bubble.closest('li')?.contains(held)) focus(key);
   };
 
   const onTick = useEffectEvent(() => {
-    if (counting != null && counting.left <= 1) {
-      if (counting.settles == null) focus('follow');
-      else leaveCancel(counting);
-    }
+    inbox.outs
+      .filter((out) => out.stage === 'countdown' && out.holding == null && out.left <= 1)
+      .forEach(leaveCancel);
     act({ kind: 'tick' });
   });
 
@@ -570,12 +571,11 @@ function Messages({
   const unconfirmed = inbox.outs[unconfirmedAt(inbox)];
   const settles = unconfirmed?.settles;
   const unconfirmedHere = unconfirmed != null && inConversation(inbox, unconfirmed.thread);
-  const unconfirmedSaid = useRef(false);
   const wordsBack = useRef(false);
 
   const sayUnconfirmed = useEffectEvent(() => {
-    if (unconfirmedSaid.current) return;
-    unconfirmedSaid.current = true;
+    if (unconfirmed?.unconfirmedSaid === true) return;
+    act({ kind: 'unconfirmedSaid' });
     say(UNCONFIRMED_WORDS[settles?.language ?? 'en']);
   });
 
@@ -584,10 +584,11 @@ function Messages({
   }, [unconfirmedHere]);
 
   const onSettled = useEffectEvent(() => {
-    unconfirmedSaid.current = false;
-    say('');
+    const cancelled = settles?.by === 'cancelled';
+
+    say(cancelled && !unconfirmedHere ? MW.cancelledSaid : '');
     act({ kind: 'settled' });
-    wordsBack.current = unconfirmedHere && settles?.by === 'cancelled';
+    wordsBack.current = cancelled && unconfirmedHere;
   });
 
   useEffect(() => {

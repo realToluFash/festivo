@@ -2070,6 +2070,11 @@
   outline: none;
 }
 
+.mg .mg-bubble[tabindex='-1']:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
 .mg-match {
   display: flex;
   flex-direction: column;

@@ -3836,6 +3836,8 @@ export interface Out {
   holding?: number;
   /** sc-203924: what Soirely says of its Cancel once the ten seconds and the browser's wait are both over. */
   settles?: Settles;
+  /** Kept here, so leaving Messages and coming back does not say it again. */
+  unconfirmedSaid?: true;
   setAside?: SetAside;
   /** The countries Soirely could not text when it went, and those Twilio then refused (sc-201616). */
   closed?: Closed | undefined;
@@ -6072,6 +6074,7 @@ export type Change =
   | { kind: 'tick' }
   | { kind: 'hold'; at?: number }
   | { kind: 'waitedOut'; holding: number }
+  | { kind: 'unconfirmedSaid' }
   | { kind: 'settled' }
   | { kind: 'cancel'; at?: number }
   | { kind: 'stage'; from: Stage; to: Stage }
@@ -6288,7 +6291,7 @@ function settled(inbox: Inbox): Inbox {
 
   if (out == null) return inbox;
   if (out.settles?.by === 'went') {
-    const { settles: _settles, ...rest } = out;
+    const { settles: _settles, unconfirmedSaid: _said, ...rest } = out;
     const went: Out = { ...rest, stage: 'sent', notCancelled: 'went' };
 
     return { ...inbox, outs: inbox.outs.map((one, index) => (index === at ? went : one)) };
@@ -6995,6 +6998,13 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       return {
         ...inbox,
         outs: inbox.outs.map((out) => (out.holding === change.holding ? waitedOut(out) : out)),
+      };
+    case 'unconfirmedSaid':
+      return {
+        ...inbox,
+        outs: inbox.outs.map((out) =>
+          out.stage === 'unconfirmed' ? { ...out, unconfirmedSaid: true } : out,
+        ),
       };
     case 'settled':
       return settled(inbox);

@@ -624,7 +624,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect(screen.getByText(/Reached 38 of 96 so far/, { selector: '.mg-sending' })).toBeDefined();
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole('textbox', { name: 'Write a follow-up' }),
+        document.querySelector('.mg-sending')?.closest('li')?.querySelector('.mg-bubble'),
       ),
     );
 

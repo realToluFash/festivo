@@ -570,6 +570,43 @@ function read(node: Node): Segment[] {
   }, []);
 }
 
+const sizeOf = (part: Segment) => (part.kind === 'text' ? part.text.length : 1);
+
+/** How far the caret is from the end of the box, a chip counting as one; null when it is not in the box. */
+function caretFromEnd(field: HTMLElement): number | null {
+  const at = window.getSelection();
+
+  if (at?.focusNode == null || document.activeElement !== field || !field.contains(at.focusNode))
+    return null;
+
+  const after = document.createRange();
+
+  after.setStart(at.focusNode, at.focusOffset);
+  after.setEnd(field, field.childNodes.length);
+
+  return read(after.cloneContents()).reduce((sum, part) => sum + sizeOf(part), 0);
+}
+
+function caretBack(field: HTMLElement, fromEnd: number): void {
+  const nodes = [...field.childNodes];
+  let left = fromEnd;
+  let at = nodes.length;
+
+  for (; at > 0; at -= 1) {
+    const node = nodes[at - 1]!;
+    const text = node.nodeType === Node.TEXT_NODE;
+    const size = text ? (node.textContent ?? '').length : 1;
+
+    if (text && left <= size) {
+      window.getSelection()?.collapse(node, size - left);
+      return;
+    }
+    if (left === 0) break;
+    left -= size;
+  }
+  window.getSelection()?.collapse(field, at);
+}
+
 function MessageField({
   body,
   seed,
@@ -596,8 +633,17 @@ function MessageField({
   }, [body]);
 
   useLayoutEffect(() => {
-    box.current?.replaceChildren(...first.current.map(nodeOf));
-    toEnd.current = (box.current?.childNodes.length ?? 0) > 0;
+    const field = box.current;
+    if (field == null) return;
+
+    const fromEnd = caretFromEnd(field);
+    const kept = plainOf(first.current).endsWith(plainOf(read(field)));
+
+    field.replaceChildren(...first.current.map(nodeOf));
+    toEnd.current = field.childNodes.length > 0;
+    if (fromEnd == null || !kept) return;
+    caretBack(field, fromEnd);
+    toEnd.current = false;
   }, [seed]);
 
   return (

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { FOLLOW_UP, resetInbox } from './messages.ts';
+import { FOLLOW_UP, MW, resetInbox } from './messages.ts';
 import { UNCONFIRMED_WORDS } from './messagesUnconfirmed.ts';
 
 const tested = config();
@@ -197,6 +197,77 @@ describe('A follow-up whose Cancel is not yet confirmed, on the page (sc-203924)
     await seconds(6);
     expect(within(bubble()).getByText(WENT)).toBeDefined();
     expect(document.activeElement).toBe(focused);
+  });
+
+  it('says it once, though the host leaves Messages and comes back', SLOW, async () => {
+    await messages('unconfirmed');
+    await seconds(1);
+    expect(spoken(UNCONFIRMED_WORDS.en)).toHaveLength(1);
+
+    cleanup();
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [AT] })} />);
+    await screen.findByRole('heading', { level: 1, name: 'Messages' }, WAIT);
+    fireEvent.click(row());
+    await seconds(1);
+
+    expect(status()?.textContent).toBe(UNCONFIRMED_WORDS.en);
+    expect(spoken(UNCONFIRMED_WORDS.en)).toHaveLength(0);
+  });
+
+  it('says it was cancelled to a host who is in another conversation', SLOW, async () => {
+    await messages('unconfirmedCancelled');
+    await seconds(6);
+    fireEvent.click(document.querySelector<HTMLElement>('[data-row="ines"]')!);
+    await seconds(5);
+
+    expect(spoken(MW.cancelledSaid)).toHaveLength(1);
+  });
+
+  it(
+    'keeps the caret in the host’s own words when the message comes back before them',
+    SLOW,
+    async () => {
+      await messages('unconfirmedCancelled');
+      await seconds(6);
+      fireEvent.change(screen.getByRole('textbox', { name: /follow-up/ }), {
+        target: { value: 'Gates' },
+      });
+      await settle();
+      const box = screen.getByRole('textbox', { name: 'Message' });
+      box.focus();
+      await settle();
+      window.getSelection()?.collapse(box.firstChild, 3);
+      await seconds(5);
+
+      expect(box.textContent).toBe(`${FOLLOW_UP}\n\nGates`);
+      expect(document.activeElement).toBe(box);
+      const at = window.getSelection()!;
+      expect(at.focusNode?.textContent?.slice(at.focusOffset)).toBe('es');
+    },
+  );
+
+  it('sends focus from an ordinary Cancel at 0 to its own message’s bubble', SLOW, async () => {
+    await messages('countdown');
+    const button = document.querySelector<HTMLElement>('[data-focus="cancel"]')!;
+    const own = button.closest('li')?.querySelector('.mg-bubble');
+    button.focus();
+    await seconds(10);
+    await settle();
+
+    expect(button.isConnected).toBe(false);
+    expect(own).not.toBeNull();
+    expect(document.activeElement).toBe(own);
+  });
+
+  it('leaves focus elsewhere when an ordinary countdown reaches 0', SLOW, async () => {
+    await messages('countdown');
+    const elsewhere = screen.getByRole('button', { name: 'New' });
+    elsewhere.focus();
+    await seconds(10);
+    await settle();
+
+    expect(document.querySelector('[data-focus="cancel"]')).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it('marks the status with its language', SLOW, async () => {
