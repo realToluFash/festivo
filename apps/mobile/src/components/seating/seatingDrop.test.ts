@@ -15,9 +15,11 @@ import {
   useImperativeHandle,
 } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { ViewInstance } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tokens } from '../../theme/tokens.ts';
+import { fieldFocused, fieldReshaped } from '../focusedField.ts';
 
 type Props = Record<string, unknown> & { children?: ReactNode };
 
@@ -38,7 +40,9 @@ const seen = vi.hoisted(() => ({
   view: 'plan',
   stale: null as { at: Date } | null,
   kind: 'phone',
+  platform: 'ios',
   keyboardCover: 0,
+  keyboardRoom: null as number | null,
   seating: null as unknown,
   live: null as {
     heard: (heard: { kind: 'reread' } | { kind: 'seating'; seating: unknown }) => void;
@@ -53,7 +57,7 @@ function host(words: (props: Props) => unknown = () => null) {
 
     return createElement(
       'div',
-      { 'data-testid': id },
+      { 'data-testid': id, style: Object.assign({}, ...[props.style].flat(3).filter(Boolean)) },
       words(props) as ReactNode,
       typeof props.children === 'function' ? null : props.children,
     );
@@ -63,7 +67,10 @@ function host(words: (props: Props) => unknown = () => null) {
 const LaidOut = (props: Props) => {
   const onLayout = props.onLayout as ((event: unknown) => void) | undefined;
   useEffect(() => {
-    onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 800, height: 600 } } });
+    const style = Object.assign({}, ...[props.style].flat(3).filter(Boolean));
+    const height =
+      seen.platform === 'android' ? (style.minHeight ?? (props.style == null ? 0 : 600)) : 600;
+    onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 800, height } } });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the view is laid out
   }, []);
 
@@ -73,7 +80,14 @@ const nothing = () => null;
 const labelled = host((props) => props.label);
 
 vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
+  Platform: {
+    get OS() {
+      return seen.platform;
+    },
+  },
+  Keyboard: {
+    addListener: () => ({ remove: () => undefined }),
+  },
   Pressable: host(),
   ScrollView: (props: Props) => {
     useImperativeHandle(props.ref as Ref<{ scrollTo: typeof seen.scrollTo }>, () => ({
@@ -144,8 +158,14 @@ vi.mock('../../layout/textSize.ts', () => ({ atAccessibilitySizes: () => false }
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../keyboardWatch.ts', () => ({
   putKeysAway: seen.keysAway,
+  keyboardTopNow: () => null,
+  settledLift: () => ({ lift: () => undefined, cancel: () => undefined }),
   useKeyboardTop: () => null,
-  useKeysCover: () => ({ cover: seen.keyboardCover, measure: () => undefined }),
+  useKeysCover: (_ref: unknown, _origin: unknown, { on }: { on: boolean }) => ({
+    cover: on ? seen.keyboardCover : 0,
+    room: on ? seen.keyboardRoom : null,
+    measure: () => undefined,
+  }),
 }));
 vi.mock('../Text.tsx', () => ({ Text: host() }));
 vi.mock('../Title.tsx', () => ({ BodyTitle: host() }));
@@ -362,7 +382,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   seen.stale = null;
   seen.view = 'plan';
+  seen.platform = 'ios';
   seen.keyboardCover = 0;
+  seen.keyboardRoom = null;
   opens = null;
   box = document.createElement('div');
   root = createRoot(box);
@@ -370,6 +392,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+  fieldFocused(null);
   vi.unstubAllGlobals();
 });
 
@@ -452,6 +475,61 @@ describe('no plan yet, offline (#154700)', () => {
 describe('Add a section on a tablet (sc-184323)', () => {
   const checked = (colour: string) =>
     (drawn.get(`seating.colour.${colour}`)?.accessibilityState as { checked: boolean }).checked;
+
+  it('makes room for Name on Android without remounting the draft or docking its actions', async () => {
+    seen.platform = 'android';
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+    const name = shown('seating.field.section');
+    expect(name).not.toBeNull();
+    const panel = shown('seating.sidePanel');
+    const header = Array.from(box.querySelectorAll('div')).find(
+      (view) => view.textContent === 'eventNav.seating',
+    )?.parentElement;
+    expect(header).toBeDefined();
+    const frame = header?.parentElement;
+    const field = {
+      measureInWindow: (measure: (x: number, y: number, w: number, h: number) => void) =>
+        measure(0, 0, 300, fieldHeight),
+    } as ViewInstance;
+    let fieldHeight = 105;
+    fieldFocused(field);
+    await call('seating.field.section', 'onChangeText', 'Window side');
+    await call('seating.colour.teal', 'onPress');
+
+    seen.keyboardRoom = 190;
+    seen.keyboardCover = 210;
+    await render();
+    expect(frame?.style.paddingBottom).toBe('210px');
+    expect(header?.style.display).toBe('');
+
+    seen.keyboardRoom = 155;
+    await render();
+    expect(header?.style.display).toBe('none');
+    expect(shown('seating.field.section')).toBe(name);
+
+    seen.keyboardRoom = 190;
+    await render();
+    fieldHeight = 130;
+    await act(() => fieldReshaped(field));
+    expect(header?.style.display).toBe('none');
+    expect(shown('seating.field.section')).toBe(name);
+    expect(panel?.contains(shown('seating.section.add'))).toBe(true);
+    expect(shown('seating.section.dock')).toBeNull();
+
+    fieldHeight = 105;
+    await act(() => fieldReshaped(field));
+    expect(header?.style.display).toBe('');
+
+    seen.keyboardRoom = null;
+    seen.keyboardCover = 0;
+    await render();
+    expect(frame?.style.paddingBottom).toBe('');
+    expect(header?.style.display).toBe('');
+    expect(shown('seating.field.section')).toBe(name);
+    expect(drawn.get('seating.field.section')?.value).toBe('Window side');
+    expect(checked('teal')).toBe(true);
+  });
 
   it('keeps Name mounted while Colour scrolls and the actions dock above the keys', async () => {
     await open('tabletLandscape', plan);

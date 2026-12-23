@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { ScrollView, type ScrollViewInstance, StyleSheet } from 'react-native';
 
-import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
-import { useWindowOrigin } from '../../components/Screen.tsx';
 import { tokens } from '../../theme/tokens.ts';
 
-/** The side panel on Android, which the event's frame ends at the keys' top edge: it scrolls only as far as the focused field needs, its label with it (sc-202774). */
+import { useFocusedFieldInSight } from '../focusedFieldInSight.ts';
+import { useWindowOrigin } from '../Screen.tsx';
+
 export function SeatingKeysPanel({ children }: { children: ReactNode }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
@@ -23,6 +23,7 @@ export function SeatingKeysPanel({ children }: { children: ReactNode }) {
       style={styles.panel}
       contentContainerStyle={styles.inside}
       keyboardShouldPersistTaps="handled"
+      removeClippedSubviews={false}
       scrollEventThrottle={16}
       onLayout={sight.resized}
       onScroll={(event) => {
