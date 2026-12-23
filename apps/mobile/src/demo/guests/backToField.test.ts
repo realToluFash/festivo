@@ -12,7 +12,7 @@ vi.mock('../../components/intoView.ts', () => ({ SETTLED_MS: 500 }));
 
 const { moveScreenReaderFocus } = await import('../../components/screenReaderFocus.ts');
 const { SETTLED_MS } = await import('../../components/intoView.ts');
-const { backToField } = await import('./backToField.ts');
+const { backToField } = await import('../../components/backToField.ts');
 
 const email = { name: 'email' } as unknown as TextInputInstance;
 const mobile = { name: 'mobile' } as unknown as TextInputInstance;

@@ -2769,6 +2769,8 @@
     "languageNotSetLine": "Non défini · la langue du navigateur ou, si Soirely ne la propose pas, celle de l’organisation : {{language}}",
     "languageChose": "Langue choisie sur sa propre page : {{language}}. Ce choix l’emporte.",
     "duplicateLine": "Deux invités peuvent porter le même nom. Enregistrez les deux, ou modifiez ce nom.",
+    "contactMatch": "Ces informations figurent déjà sur la liste des invités",
+    "backToEditing": "Revenir au formulaire",
     "saveAnyway": "Enregistrer quand même",
     "changeName": "Modifier le nom",
     "conflict": "Quelqu’un d’autre a modifié les informations de cet invité. Voici sa version.",

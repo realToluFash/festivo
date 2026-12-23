@@ -308,6 +308,13 @@ export interface GuestList {
 /** The Group field: a group by `id`, a `name` found or made on save, or null for none. Left out of an edit, it stays as it was. With `create`, a name already used is refused 422 on `group.name` rather than joined (sc-5519). */
 export type GroupChoice = { id: string } | { name: string; create?: boolean } | null;
 
+export type GuestMatchField = 'fullName' | 'email' | 'mobile';
+
+export function guestMatchFields(value: unknown): GuestMatchField[] {
+  const fields: GuestMatchField[] = ['fullName', 'email', 'mobile'];
+  return Array.isArray(value) ? fields.filter((field) => value.includes(field)) : [];
+}
+
 export interface NewGuest {
   fullName: string;
   email?: string | null;
