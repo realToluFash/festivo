@@ -18,9 +18,16 @@ import {
   overlapping,
   sidesOf,
 } from '@soirely/domain';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
@@ -40,7 +47,7 @@ import { newestOf } from '../../kit/seatingWrites.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
-import { onceKeysDownThen } from '../keyboardWatch.ts';
+import { onceKeysDownThen, putKeysDownThen } from '../keyboardWatch.ts';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { RadioMark } from '../RadioMark.tsx';
 import { ReadOut } from '../ReadOut.tsx';
@@ -137,7 +144,7 @@ export function SeatingArrangePanel({
         arrange={arrange}
         off={!editable}
         layout={shows.kind === 'sectionAdd' ? layoutSection : undefined}
-        focusHeadingOnOpen={manageSectionFocus && shows.kind === 'sectionAdd'}
+        manageAddSectionFocus={manageSectionFocus && shows.kind === 'sectionAdd'}
         onClose={() => {
           sectionClosed.current = true;
         }}
@@ -1205,7 +1212,7 @@ function SectionForm({
   arrange,
   off,
   layout,
-  focusHeadingOnOpen,
+  manageAddSectionFocus,
   onClose,
 }: {
   event: OrganisationEvent;
@@ -1214,7 +1221,7 @@ function SectionForm({
   off: boolean;
   layout:
     ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
-  focusHeadingOnOpen: boolean;
+  manageAddSectionFocus: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -1234,7 +1241,12 @@ function SectionForm({
   );
   const [asking, setAsking] = useState(false);
   const opener = useRef<ViewInstance>(null);
+  const nameField = useRef<TextInputInstance>(null);
+  const cancelClose = useRef<(() => void) | null>(null);
   const adding = useRef(false);
+
+  useLayoutEffect(() => () => cancelClose.current?.(), []);
+
   const checked = (typed: string): string | null => {
     const trimmed = typed.trim();
     if (trimmed === '') return t('seating.sectionBlank');
@@ -1252,8 +1264,20 @@ function SectionForm({
     arrange.clearRefusal('section');
     arrange.setShows({ kind: 'room' });
   };
+  const close = () => {
+    if (cancelClose.current != null) return;
+    const finishClose = () => {
+      onClose();
+      back();
+    };
+    if (manageAddSectionFocus && screenReaderNow() !== false && Keyboard.isVisible()) {
+      cancelClose.current = putKeysDownThen(finishClose, SETTLED_MS, nameField.current);
+      return;
+    }
+    finishClose();
+  };
   const addSection = () => {
-    if (off || adding.current) return;
+    if (off || adding.current || cancelClose.current != null) return;
     const refused = checked(name);
     if (refused != null) {
       arrange.refuse('section', refused);
@@ -1290,11 +1314,8 @@ function SectionForm({
       {editing == null ? (
         <CloseHead
           title={t('seating.addASection')}
-          focusOnOpen={focusHeadingOnOpen}
-          onClose={() => {
-            onClose();
-            back();
-          }}
+          focusOnOpen={manageAddSectionFocus}
+          onClose={close}
         />
       ) : (
         <BackHead title={editing.name} onBack={back} />
@@ -1305,6 +1326,7 @@ function SectionForm({
         errorAttempt={arrange.refusals.section}
       >
         <TextField
+          ref={nameField}
           value={name}
           editable={!off}
           style={off && styles.offInk}
