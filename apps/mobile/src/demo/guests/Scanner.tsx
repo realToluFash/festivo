@@ -33,6 +33,7 @@ import {
   type ScanResult,
   type ScanState,
   type Scanned,
+  isClosed,
   isOffline,
   lineOf,
   nextRead,
@@ -44,6 +45,7 @@ import {
   type DoorFrom,
   doorHref,
   type Told,
+  wayOnOf,
 } from './ScanModel.ts';
 
 const SIDE_PANEL = 420;
@@ -65,6 +67,7 @@ function saidOf(result: ScanResult, locale: string, seating: Seating, offline: b
   if (result.kind === 'notOnList') return W.notOnList;
   if (result.kind === 'noList') return `${W.noListTitle}. ${W.noListBody}`;
   if (result.kind === 'cameraOff') return `${W.cameraOffTitle}. ${W.cameraOffBody}`;
+  if (result.kind === 'accessEnded') return W.eventUnavailable;
   const [host, ...rest] = result.people;
   if (host == null) return '';
   const said = (p: Scanned, line: string) =>
@@ -176,6 +179,31 @@ function Result({
         {next}
       </View>
     );
+  if (result.kind === 'accessEnded') {
+    const on = wayOnOf(result.way);
+    return (
+      <View style={styles.result} testID="scan.result.accessEnded">
+        <View
+          style={styles.bigDisc}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Glyph name="info" size={22} ink={tokens.colorInk} weight={2.2} />
+        </View>
+        <Text size={20} weight="bold" accessibilityRole="header" style={styles.head}>
+          {W.eventUnavailable}
+        </Text>
+        <Pill
+          label={on.label}
+          kind="secondary"
+          grows
+          height={buttonHeight}
+          onPress={() => router.replace(on.href as Href)}
+          testID="scan.accessEnded.back"
+        />
+      </View>
+    );
+  }
   if (result.kind === 'noList' || result.kind === 'cameraOff') {
     const cameraOff = result.kind === 'cameraOff';
     return (
@@ -439,7 +467,8 @@ export function ScannerScreen({
     return tell(null, saidOf(first, locale, seating, offline));
   });
   useReadOut(told?.words ?? null, { answer: told?.tap });
-  const camera = state !== 'offlineNoList' && state !== 'cameraOff';
+  const closed = isClosed(state);
+  const camera = !closed && state !== 'cameraOff';
   const big = layout === 'phone';
 
   const change = (key: string, by: 1 | -1) => {
@@ -483,10 +512,8 @@ export function ScannerScreen({
       />
     );
   const strip =
-    offline && state !== 'offlineNoList' ? (
-      <OfflineStrip waiting={kept} fits={layout === 'portrait'} />
-    ) : null;
-  const showChip = state !== 'offlineNoList';
+    offline && !closed ? <OfflineStrip waiting={kept} fits={layout === 'portrait'} /> : null;
+  const showChip = !closed;
 
   if (layout === 'landscape')
     return (
@@ -512,7 +539,7 @@ export function ScannerScreen({
           style={styles.sidePanel}
           contentContainerStyle={[styles.sideBody, { paddingTop: insets.top + 22 }]}
         >
-          {state !== 'offlineNoList' && (
+          {!closed && (
             <GuestsCard
               event={event}
               words={{

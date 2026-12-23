@@ -34,7 +34,6 @@ import {
   type Outside,
   type OutsideEvent,
   outsideOf,
-  type OutsideState,
   outsideStateOf,
   rowLabel,
   rowLine,
@@ -44,6 +43,7 @@ import {
   wallTime,
   type WayBack,
   wayBack,
+  withoutGrant,
   WORDS,
 } from './OutsideModel.ts';
 import { OutsideSwitcher } from './OutsideSwitcher.tsx';
@@ -61,10 +61,12 @@ const LATER = {
 };
 
 export function OutsideEventsRoute() {
-  const { state } = useLocalSearchParams<{ state?: string }>();
+  const { state, ended } = useLocalSearchParams<{ state?: string; ended?: string }>();
   const shown = outsideStateOf(state);
 
-  return <OutsideEvents key={shown} state={shown} />;
+  return (
+    <OutsideEvents key={`${shown}.${ended ?? ''}`} opened={withoutGrant(outsideOf(shown), ended)} />
+  );
 }
 
 function shownOf(event: OutsideEvent): Shown {
@@ -79,11 +81,11 @@ function shownOf(event: OutsideEvent): Shown {
   };
 }
 
-function OutsideEvents({ state }: { state: OutsideState }) {
+function OutsideEvents({ opened }: { opened: Outside }) {
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
-  const [outside, setOutside] = useState(() => outsideOf(state));
+  const [outside, setOutside] = useState(opened);
   const [screen, setScreen] = useState<Screen>(() => {
-    const here = hereEvent(outsideOf(state));
+    const here = hereEvent(opened);
 
     return here == null
       ? { kind: 'switcher' }

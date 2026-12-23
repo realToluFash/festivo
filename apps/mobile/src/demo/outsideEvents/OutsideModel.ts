@@ -244,6 +244,14 @@ export function afterRequest(outside: Outside): Outside {
   };
 }
 
+/** Opened once the grant on `ended` is gone: that event off the list, and inside the one wayBack names. */
+export function withoutGrant(outside: Outside, ended: string | undefined): Outside {
+  if (!outside.events.some((event) => event.id === ended)) return outside;
+  const events = outside.events.filter((event) => event.id !== ended);
+
+  return { ...outside, events, here: landingOf(events, NOW)?.id ?? null };
+}
+
 export type Choice =
   | { kind: 'close' }
   | { kind: 'open'; event: OutsideEvent }

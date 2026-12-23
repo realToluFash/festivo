@@ -1,5 +1,16 @@
 import { doorPeople, replyLine } from './GuestsModel.ts';
 import { GUESTS, READER, WEDDING, replyByOf } from './GuestsSample.ts';
+import {
+  E2,
+  NOW,
+  NO_ORG_HOME,
+  type OutsideState,
+  WORDS,
+  type WayBack,
+  backTo,
+  outsideOf,
+  wayBack,
+} from '../outsideEvents/OutsideModel.ts';
 import { REPLY_WORD, type ReplyKind, W, say } from './GuestsWords.ts';
 
 /** sc-1301's scanner, by guests-a-spec §19's ?state=: each result the boards draw. */
@@ -18,6 +29,9 @@ export const SCAN_STATES = [
   'offlineNotOnList',
   'offlineNoList',
   'cameraOff',
+  'accessEnded',
+  'accessEndedOther',
+  'accessEndedMember',
 ] as const;
 
 export type ScanState = (typeof SCAN_STATES)[number];
@@ -50,7 +64,8 @@ export type ScanResult =
   | { kind: 'guest'; people: Scanned[]; twice: boolean }
   | { kind: 'notOnList' }
   | { kind: 'noList' }
-  | { kind: 'cameraOff' };
+  | { kind: 'cameraOff' }
+  | { kind: 'accessEnded'; way: WayBack };
 
 /** The codes the demo's camera reads in turn, each the guest a board draws: a code holds the guest and nothing else. */
 export const READS = ['ines', 'folasade', 'musa', 'camille', null] as const;
@@ -113,9 +128,38 @@ export function scannedOf(state: ScanState | null): string | null | undefined {
   return state != null && Object.hasOwn(READ_IN, state) ? READ_IN[state] : undefined;
 }
 
+/** Who each refused state is: João with this event only, João with others, or a member. */
+const REFUSED_TO: Partial<Record<ScanState, OutsideState>> = {
+  accessEnded: 'one',
+  accessEndedOther: 'several',
+  accessEndedMember: 'inside-member',
+};
+
+/** The way on from a refused event, by sc-68438's rule: Events for a member, else the event they still have, else Continue. */
+export function wayOnOf(way: WayBack): { label: string; href: string } {
+  if (way.kind === 'events') return { label: W.backToEvents, href: '/demo/events' };
+  if (way.kind === 'continue') return { label: WORDS.continue, href: NO_ORG_HOME };
+  return {
+    label: backTo(way.event.name),
+    href: `/demo/outside-events?state=several&ended=${E2.id}`,
+  };
+}
+
+/** Nothing of the event shows without its list: no camera, count, card or offline strip. */
+export function isClosed(state: ScanState | null): boolean {
+  return state === 'offlineNoList' || refusedTo(state) != null;
+}
+
+function refusedTo(state: ScanState | null): OutsideState | undefined {
+  return state == null ? undefined : REFUSED_TO[state];
+}
+
 export function resultOf(state: ScanState | null): ScanResult | null {
   if (state === 'offlineNoList') return { kind: 'noList' };
   if (state === 'cameraOff') return { kind: 'cameraOff' };
+  const refused = refusedTo(state);
+  if (refused != null)
+    return { kind: 'accessEnded', way: wayBack(outsideOf(refused), E2.id, null, NOW) };
   const key = scannedOf(state);
   if (key === undefined) return null;
   const read = readOf(key);

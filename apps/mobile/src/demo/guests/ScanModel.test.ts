@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { howToReadOut, shownBeforeAnswer } from '../../kit/readOut.ts';
+import { E1, E2 } from '../outsideEvents/OutsideModel.ts';
 import { W, say } from './GuestsWords.ts';
 import {
   SCAN_STATES,
+  isClosed,
   isOffline,
   lineOf,
   nextRead,
@@ -18,6 +20,7 @@ import {
   scanHref,
   tell,
   waitingOf,
+  wayOnOf,
 } from './ScanModel.ts';
 
 describe('the scanner’s states, as guests-a-spec §19 names them', () => {
@@ -91,11 +94,35 @@ describe('the scanner’s states, as guests-a-spec §19 names them', () => {
       const key = scannedOf(state);
       if (shown?.kind === 'guest') expect(shown.people[0]?.key).toBe(key);
       if (shown?.kind === 'notOnList') expect(key).toBeNull();
-      if (shown == null || shown.kind === 'noList' || shown.kind === 'cameraOff')
-        expect(key).toBeUndefined();
+      if (shown?.kind !== 'guest' && shown?.kind !== 'notOnList') expect(key).toBeUndefined();
     }
     expect(nextRead(scannedOf('validHeld'))).toBe('musa');
     expect(nextRead(scannedOf('scanning'))).toBe('ines');
+  });
+
+  it('says an ended grant’s event is not available, and leads on by who was refused (sc-202680)', () => {
+    const onFrom = (state: 'accessEnded' | 'accessEndedOther' | 'accessEndedMember') => {
+      const shown = resultOf(state);
+      return shown?.kind === 'accessEnded' ? wayOnOf(shown.way) : null;
+    };
+    expect(W.eventUnavailable).toBe('This event is not available');
+    expect(onFrom('accessEnded')).toEqual({ label: 'Continue', href: '/demo/today?orgs=none' });
+    expect(onFrom('accessEndedMember')).toEqual({ label: 'Back to Events', href: '/demo/events' });
+    expect(onFrom('accessEndedOther')).toEqual({
+      label: `Back to ${E1.name}`,
+      href: `/demo/outside-events?state=several&ended=${E2.id}`,
+    });
+  });
+
+  it('shows nothing of the event once the grant has ended, online as it is', () => {
+    const closed = SCAN_STATES.filter((state) => isClosed(state));
+    expect(closed).toEqual([
+      'offlineNoList',
+      'accessEnded',
+      'accessEndedOther',
+      'accessEndedMember',
+    ]);
+    expect(isOffline('accessEnded')).toBe(false);
   });
 
   it('says how many arrivals wait on the device, each count its own words', () => {

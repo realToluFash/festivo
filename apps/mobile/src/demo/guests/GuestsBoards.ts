@@ -640,6 +640,15 @@ const SCAN: Record<ScanState, Board> = {
   offlineNotOnList: ['offline, not on the list', 'The same answer from the list on the device'],
   offlineNoList: ['offline, no list', 'Connect once to scan codes; no button'],
   cameraOff: ['the camera not allowed', 'Open Settings, or Search by name'],
+  accessEnded: [
+    'access ended mid-shift',
+    'sc-202680: This event is not available; no organisation and no other event, so Continue',
+  ],
+  accessEndedOther: [
+    'access ended, another event still open',
+    'sc-202680: Back to the congress, the event they can still work',
+  ],
+  accessEndedMember: ['access ended, for a member of an organisation', 'sc-202680: Back to Events'],
 };
 
 const EVENTS: readonly (readonly [string, string, string])[] = [
