@@ -14,9 +14,12 @@ use App\Domain\User\UserRegistrar;
 use App\Entity\EmailAddress;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Http\Access\PaddleReviewAccess;
+use App\Http\Access\SignupAvailability;
 use App\Http\Exception\ApiException;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
+use App\Tests\Traits\InvitesPeople;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -28,6 +31,7 @@ use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use SensitiveParameter;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -36,8 +40,47 @@ use Symfony\Component\Yaml\Yaml;
 
 final class SignInTest extends ApiTestCase
 {
+    use InvitesPeople;
+
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
+
+    #[Test]
+    public function previewAdmitsTheReviewerAndKeepsOrganisationCreationAndCheckoutClosed(): void
+    {
+        $reviewer = self::preparedAccount('reviewer@example.com');
+        self::preparedAccount('unapproved@example.com');
+        $organisation = self::organisationFor($reviewer);
+
+        $this->client->disableReboot();
+        $signup = new SignupAvailability(true);
+        self::getContainer()->set(SignupAvailability::class, $signup);
+        self::getContainer()->set(PaddleReviewAccess::class, new PaddleReviewAccess(
+            $signup,
+            self::service(Security::class),
+            $reviewer->getId()->toRfc4122(),
+            true,
+        ));
+
+        $refusal = $this->signIn('unapproved@example.com', self::PASSWORD);
+        self::assertResponseStatusCodeSame(403);
+        self::assertArrayNotHasKey('accessToken', $refusal);
+
+        $session = $this->signIn('reviewer@example.com', self::PASSWORD);
+        self::assertResponseIsSuccessful();
+        $headers = [
+            'HTTP_AUTHORIZATION' => 'Bearer ' . Type\string()->assert($session['accessToken']),
+            'CONTENT_TYPE' => 'application/json',
+        ];
+        $this->client->request('GET', '/api/orgs', server: $headers);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString($organisation->getId()->toRfc4122(), (string) $this->client->getResponse()->getContent());
+
+        $this->client->request('POST', '/api/orgs', server: $headers, content: '{}');
+        self::assertResponseStatusCodeSame(404);
+        $this->client->request('POST', '/api/orgs/' . $organisation->getId()->toRfc4122() . '/billing/checkout', server: $headers, content: '{}');
+        self::assertResponseStatusCodeSame(404);
+    }
 
     #[Test]
     public function itReturnsAPairAndASessionId(): void
@@ -376,6 +419,20 @@ final class SignInTest extends ApiTestCase
         self::em()->flush();
 
         return $result->user;
+    }
+
+    /** @param non-empty-string $address */
+    private static function preparedAccount(string $address): User
+    {
+        $user = new User('Signer', self::service(PasswordResolver::class)->hash(self::PASSWORD));
+        $user->markDetailsSaved();
+        $email = new EmailAddress($user, $address, true);
+        $email->setVerifiedAt(new DateTimeImmutable());
+        self::em()->persist($user);
+        self::em()->persist($email);
+        self::em()->flush();
+
+        return $user;
     }
 
     /** @return array{status: int, body: string} */
