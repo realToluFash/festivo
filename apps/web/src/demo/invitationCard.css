@@ -246,11 +246,11 @@
   display: none;
 }
 
-.ev-preview.ic-frame:has(.ic-art, .ev-photo) {
+.ic-frame.is-photo:has(.ic-art, .ev-photo) {
   background: var(--colorInset);
 }
 
-.ev-preview > .ic-art.is-crop {
+.ic-frame > .ic-art.is-crop {
   position: absolute;
   z-index: 0;
 }
@@ -274,7 +274,7 @@
   margin: 0;
 }
 
-.ic-switch .general-switch {
+.ic-switch [role='switch'] {
   margin-top: -10px;
 }
 
