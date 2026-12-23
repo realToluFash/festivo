@@ -3726,7 +3726,9 @@ export function resendOf(
   const countIn = (key: ReachGroup['key']) => listed.find((group) => group.key === key)?.count ?? 0;
   const unsent = (id: string) => savedOn(inbox, id, thread).filter((one) => !one.sent);
   const byPhone = (one: (typeof waiting)[number]) =>
-    (of === 'cannotText' && one.fixes.includes('trySms')) ||
+    (of === 'cannotText' &&
+      one.fixes.includes('trySms') &&
+      recoveryOf(inbox, thread, one.id)?.shut == null) ||
     ((of === 'reasons' || of === 'before') && one.phone != null && one.phone.stopped !== true);
   const byEmail = (one: (typeof waiting)[number]) =>
     (of === 'parking' && EMAIL_NOW.includes(one.id)) ||

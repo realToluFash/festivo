@@ -15,6 +15,7 @@ import {
   personAt,
   reachedOf,
   reduce,
+  refusesText,
   resultOf,
   sendsOff,
   toChip,
@@ -823,7 +824,8 @@ function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly 
     WHATSAPP_NUMBERS[person.key] != null || beforeWhatsApp(person.key) != null ? ['wa'] : [];
   const own: ChannelKey[] = person.emailable === true ? ['email', ...wa] : wa;
   if (person.tellable !== true) return own;
-  const texts = person.mobile != null && person.mobile.stopped !== true;
+  const texts =
+    person.mobile != null && person.mobile.stopped !== true && !refusesText(m, person.key);
   if (m.fixed[person.key] != null) {
     const hows = m.hows[person.key] ?? ['fixEmail'];
     const given = CHANNELS.filter((key) =>

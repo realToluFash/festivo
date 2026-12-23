@@ -101,6 +101,17 @@ describe('while SMS is ticked', () => {
 
     expect(matching('Tola Bakare', false).map((one) => one.id)).toEqual(['ct-tola']);
   });
+
+  it('lists Grace Mensah once, as the state opened last has them', () => {
+    const graces = () => matching('Grace Mensah', false).map((one) => one.stopped === true);
+
+    startOf('cannotTextLine', false);
+    startOf('cannotTextStopped', false);
+    expect(graces()).toEqual([true]);
+
+    startOf('cannotTextLine', false);
+    expect(graces()).toEqual([false]);
+  });
 });
 
 describe('the check', () => {
@@ -328,6 +339,21 @@ describe('who it reached', () => {
       n: 2,
       count: 2,
       texts: 2,
+    });
+  });
+
+  it('leaves them out of a resend by text once their country closes again', () => {
+    const sms = { email: false, sms: true, wa: false };
+
+    expect(resendOf(startOf('cannotTextNotSentCloses', false), 'draft', sms)).toMatchObject({
+      n: 2,
+      count: 0,
+      texts: 0,
+      credits: 0,
+      names: [
+        'Tola Bakare · Texts to Nigeria are unavailable',
+        'Sade Okafor · Texts to Nigeria are unavailable',
+      ],
     });
   });
 

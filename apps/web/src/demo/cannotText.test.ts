@@ -283,6 +283,23 @@ describe('Guests we can’t text, Who it reached (sc-201616)', () => {
     expect(texts('cannotTextNotSentReopened')).toBe(2);
   });
 
+  it('leaves them out of a resend by text once their country closes again', () => {
+    const sms = { email: false, sms: true, whatsApp: false };
+
+    expect(
+      resendOf(seedOf('cannotTextNotSentCloses'), 'new', sms, GROUPS, 'cannotText'),
+    ).toMatchObject({
+      waiting: 2,
+      count: 0,
+      texts: 0,
+      credits: 0,
+      cant: [
+        'Tola Bakare · Texts to Nigeria are unavailable',
+        'Sade Okafor · Texts to Nigeria are unavailable',
+      ],
+    });
+  });
+
   it('refuses Send by SMS when the country closed while it was open: nothing sent, no credits', () => {
     const open = seedOf('cannotTextNotSentCloses');
     const refused = changed(open, { kind: 'textSms', id: 'ct-sade', thread: 'new' });

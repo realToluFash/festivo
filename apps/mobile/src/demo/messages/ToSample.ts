@@ -198,9 +198,11 @@ export const PICKABLE: readonly Pickable[] = POPULATION.map((guest, index) => ({
 
 let seated: readonly Pickable[] = [];
 
-/** A state's own guests join the list Choose guests reads, once each. */
+/** These guests in place of any of the same name, so each state's own details win over an earlier state's. */
 export function seat(people: readonly Pickable[]): void {
-  seated = [...seated, ...people.filter((one) => !seated.some(({ id }) => id === one.id))];
+  const names = new Set(people.map((one) => one.name));
+
+  seated = [...seated.filter((one) => !names.has(one.name)), ...people];
 }
 
 export function pickables(): readonly Pickable[] {
