@@ -38,9 +38,29 @@ final readonly class PaddleReviewAccess
         'terms_in_force',
     ];
 
+    /** Their callers prove themselves by signature or by the token in the link, and are still owed an answer after a rollback to preview. */
+    private const array KEPT_OPEN_ROUTES = [
+        'guest_replies_unsubscribe',
+        'guest_replies_unsubscribe_post',
+        'guest_replies_unsubscribe_set',
+        'guest_replies_unsubscribe_status',
+        'guest_unsubscribe',
+        'guest_unsubscribe_post',
+        'webhook_mail',
+        'webhook_mail_inbound',
+        'webhook_paddle',
+        'webhook_sms_inbound',
+        'webhook_sms_status',
+        'webhook_whatsapp',
+        'webhook_whatsapp_verify',
+        'your_messages',
+        'your_messages_set',
+    ];
+
     private const array CHECKOUT_ROUTES = [
         'orgs_billing_checkout',
         'orgs_billing_credit_packs_checkout',
+        'orgs_billing_invoice_pay',
         'orgs_billing_payment_method',
     ];
 
@@ -76,7 +96,7 @@ final readonly class PaddleReviewAccess
             return;
         }
 
-        if ('orgs_create' === $route || ($public && !Iter\contains(self::PUBLIC_ROUTES, $route))) {
+        if ('orgs_create' === $route || ($public && !Iter\contains([...self::PUBLIC_ROUTES, ...self::KEPT_OPEN_ROUTES], $route))) {
             throw ApiException::notFound('access.not_found');
         }
     }
