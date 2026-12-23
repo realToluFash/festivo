@@ -600,7 +600,18 @@ function asChair(raw: unknown): SeatingChair | null {
 
 function asGuest(raw: unknown): SeatingGuest | null {
   if (!isRecord(raw)) return null;
-  const { id, fullName, leadId, household, position, reply, groupId, groupName, seat } = raw;
+  const {
+    id,
+    accessRequest,
+    fullName,
+    leadId,
+    household,
+    position,
+    reply,
+    groupId,
+    groupName,
+    seat,
+  } = raw;
   if (
     typeof id !== 'string' ||
     !(fullName === null || typeof fullName === 'string') ||
@@ -615,6 +626,7 @@ function asGuest(raw: unknown): SeatingGuest | null {
     id,
     fullName,
     leadId,
+    ...(typeof accessRequest === 'string' && accessRequest !== '' ? { accessRequest } : {}),
     household: typeof household === 'string' ? household : null,
     position,
     reply,

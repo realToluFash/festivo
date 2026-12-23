@@ -24,6 +24,7 @@ import { TRAY_SAID } from './autoSeat.ts';
 import { type AutoSeatActs, ProposalTray } from './AutoSeat.tsx';
 import { BackHead, Line, ShapeTile } from './SeatingParts.tsx';
 import { NotesButton, TraySwitch, useBrokenAt, useNotes } from './SeatingNotes.tsx';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { rowLine } from './SeatingRows.tsx';
 import { StateMark, chairStateWord, tableLine } from './SeatingTables.tsx';
 
@@ -189,6 +190,11 @@ export function SeatTray({
             <ul className="st-rows" aria-labelledby={headId}>
               {shown.map((party) => {
                 const on = picked === party.lead.id;
+                const people = [party.lead, ...party.companions];
+                const requestId =
+                  on && !readOnly && people.some((guest) => guest.accessRequest)
+                    ? `${headId}-access-${party.lead.id}`
+                    : undefined;
                 const reply =
                   party.lead.reply === 'maybe'
                     ? t('seating.notSureYet')
@@ -207,6 +213,7 @@ export function SeatTray({
                       type="button"
                       className={on ? 'st-party is-on' : 'st-party'}
                       aria-pressed={on}
+                      aria-describedby={requestId}
                       data-party={party.lead.id}
                       disabled={readOnly}
                       onClick={() => onPick(on ? null : party.lead.id)}
@@ -224,6 +231,9 @@ export function SeatTray({
                       </span>
                     </button>
                     {chips && <NotesButton guestId={party.lead.id} />}
+                    {requestId != null && (
+                      <AccessRequests id={requestId} plan={plan} people={people} />
+                    )}
                   </li>
                 );
               })}
@@ -259,6 +269,7 @@ export function PlaceGuests({
 }) {
   const { t } = useTranslation();
   const notes = useNotes();
+  const requestGroup = useId();
   const place = item.one;
   const line = item.kind === 'table' ? tableLine(t, plan, item.one) : rowLine(t, plan, item.one);
   const broken = useBrokenAt(place.id);
@@ -312,17 +323,22 @@ export function PlaceGuests({
                 </>
               );
               const on = movingSeat === seat;
+              const requestId =
+                !readOnly && guest?.accessRequest ? `${requestGroup}-access-${seat}` : undefined;
+              const canPick = state === 'taken' && !readOnly;
 
               return (
                 <li
                   key={seat}
+                  aria-describedby={canPick ? undefined : requestId}
                   className={notes == null ? 'st-row is-dense' : 'st-row is-dense snote-with'}
                 >
-                  {state === 'taken' && !readOnly ? (
+                  {canPick ? (
                     <button
                       type="button"
                       className={on ? 'st-party is-seat is-on' : 'st-party is-seat'}
                       aria-pressed={on}
+                      aria-describedby={requestId}
                       onClick={() => onPickSeated(item, seat)}
                     >
                       {words}
@@ -331,6 +347,9 @@ export function PlaceGuests({
                     words
                   )}
                   {state === 'taken' && guest != null && <NotesButton guestId={guest.id} />}
+                  {requestId != null && guest != null && (
+                    <AccessRequests id={requestId} plan={plan} people={[guest]} at="panel" />
+                  )}
                 </li>
               );
             })}

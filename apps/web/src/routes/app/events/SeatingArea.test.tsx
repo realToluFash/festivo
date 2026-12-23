@@ -5907,6 +5907,81 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     localStorage.clear();
   });
 
+  it('describes a picked party with the saved access requests of each person', async () => {
+    signedIn();
+    const leadRequest = 'Room for my guide dog.';
+    const companionRequest = 'A seat facing the speeches.';
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests(
+            [
+              guest({ accessRequest: leadRequest }),
+              guest({
+                id: 'unnamed',
+                fullName: null,
+                leadId: 'g_ada',
+                position: 2,
+                accessRequest: companionRequest,
+              }),
+              guest({ id: 'no-request', fullName: 'Bola Ade', leadId: 'g_ada', position: 3 }),
+            ],
+            table(),
+          ),
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    const party = within(screen.getByRole('list', { name: 'Without a seat' })).getByRole('button', {
+      name: /Ada Obi/,
+    });
+    expect(screen.queryByText(leadRequest)).toBeNull();
+    fireEvent.click(party);
+    const description = document.getElementById(party.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toContain(`Ada Obi${leadRequest}`);
+    expect(description?.textContent).toContain(`Guest of Ada Obi${companionRequest}`);
+    expect(description?.textContent).not.toContain('Bola Ade');
+    expect(screen.getByText(companionRequest).getAttribute('dir')).toBe('auto');
+  });
+
+  it('keeps each access request with its own chair, including a held companion chair', async () => {
+    signedIn();
+    const leadRequest = 'Room for my guide dog.';
+    const companionRequest = 'A seat facing the speeches.';
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests(
+            [
+              guest({
+                accessRequest: leadRequest,
+                seat: { kind: 'table', id: 't1', seat: 1 },
+              }),
+              guest({
+                id: 'unnamed',
+                fullName: null,
+                leadId: 'g_ada',
+                position: 2,
+                accessRequest: companionRequest,
+                seat: { kind: 'table', id: 't1', seat: 2 },
+              }),
+            ],
+            table(),
+          ),
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    fireEvent.click(screen.getByRole('button', { name: /All · 1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Table 1/ }));
+
+    const lead = screen.getByRole('button', { name: 'Ada Obi', description: /my guide dog/ });
+    const companion = screen.getByRole('cell', { description: /seat facing the speeches/ });
+    expect(lead.closest('tr')?.textContent).not.toContain(companionRequest);
+    expect(companion.textContent).toContain('Guest of Ada Obi');
+    expect(companion.textContent).not.toContain(leadRequest);
+  });
+
   it('lists who is coming without a seat in Seat, with Not sure yet behind the switch, and finds by name', async () => {
     signedIn();
     await onSeating({

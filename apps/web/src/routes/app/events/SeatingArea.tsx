@@ -57,6 +57,8 @@ import {
   snapToGrid,
   visibleLength,
   withAssistSeats,
+  keepAccessRequests,
+  withoutAccessRequests,
 } from '@soirely/domain';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -669,7 +671,13 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   }, [comingNow]);
 
   useLiveSeating(event.id, editor, presence.controller, {
-    onSeating: take,
+    onSeating: (seating) => {
+      arrived.current += 1;
+      setLoad((was) => ({
+        kind: 'loaded',
+        seating: keepAccessRequests(seating, was.kind === 'loaded' ? was.seating : null),
+      }));
+    },
     onNumbers: (raw) => {
       takeNumbers(raw);
       const now = asSeatingNumbers(raw);
@@ -828,7 +836,12 @@ function Plan({
   const [placeCanvas, size] = useCanvasSize();
   const [start, setStart] = useState({ name: '', width: '', length: '' });
   const fromLayout = panel?.kind === 'fromLayout';
-  const plan = fromLayout ? null : seating.plan;
+  const readsAccessRequests = canOn(event, 'seating.manage') && canOn(event, 'guests.manage');
+  const plan = useMemo(
+    () =>
+      fromLayout ? null : readsAccessRequests ? seating.plan : withoutAccessRequests(seating.plan),
+    [fromLayout, readsAccessRequests, seating.plan],
+  );
   useEffect(() => onFromLayout(fromLayout), [fromLayout, onFromLayout]);
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');

@@ -1,4 +1,4 @@
-import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
+import type { Seating, SeatingGuest, SeatingPlan } from '@soirely/api-client';
 
 import type { Translate } from './eventWords.ts';
 
@@ -58,6 +58,48 @@ export function waitingParties(guests: readonly SeatingGuest[]): WaitingParty[] 
 export function seatingName(t: Translate, guest: SeatingGuest): string {
   if (guest.fullName != null) return guest.fullName;
   return guest.household == null ? '' : t('guestList.guestOf', { host: guest.household });
+}
+
+export interface SeatingAccessRequest {
+  id: string;
+  name: string;
+  request: string;
+}
+
+export function keepAccessRequests(seating: Seating, previous: Seating | null): Seating {
+  if (seating.plan == null || previous?.plan == null) return seating;
+  const requests = new Map(
+    previous.plan.guests.flatMap((guest) =>
+      guest.accessRequest ? [[guest.id, guest.accessRequest] as const] : [],
+    ),
+  );
+  if (requests.size === 0) return seating;
+
+  const guests = seating.plan.guests.map((guest) => {
+    const accessRequest = requests.get(guest.id);
+    return accessRequest == null ? guest : { ...guest, accessRequest };
+  });
+  return { ...seating, plan: { ...seating.plan, guests } };
+}
+
+export function withoutAccessRequests(plan: SeatingPlan | null): SeatingPlan | null {
+  if (plan == null || !plan.guests.some((guest) => guest.accessRequest != null)) return plan;
+
+  return { ...plan, guests: plan.guests.map(({ accessRequest: _request, ...guest }) => guest) };
+}
+
+export function seatingAccessRequests(
+  t: Translate,
+  plan: SeatingPlan,
+  guests: readonly SeatingGuest[],
+): SeatingAccessRequest[] {
+  return guests.flatMap((guest) => {
+    if (!guest.accessRequest) return [];
+    const host = guest.household ?? guestOf(plan, guest.leadId)?.fullName;
+    const name =
+      guest.fullName ?? (host == null ? t('seating.held') : t('guestList.guestOf', { host }));
+    return [{ id: guest.id, name, request: guest.accessRequest }];
+  });
 }
 
 /** A row's title in Without a seat, on the web and in the app: its lead, and how many come with them. */

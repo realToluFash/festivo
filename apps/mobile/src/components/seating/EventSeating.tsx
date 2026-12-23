@@ -25,7 +25,15 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
@@ -64,6 +72,7 @@ import {
   sideWords,
 } from '../../kit/seatingWords.ts';
 import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
+import { withoutAccessRequests } from '@soirely/domain';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
 import { afterFailedRead, keepPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';
@@ -78,6 +87,7 @@ import { useOfflineAsOf } from '../useOfflineAsOf.ts';
 import { SeatBar, useSeatBarRoom } from '../assistant/SeatCard.tsx';
 import { shareSeating, useSeatProposalShared } from '../assistant/seatProposalStore.ts';
 import { proposedSeatsOf } from '../../kit/seatingProposed.ts';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { ProposedSeatsContext } from './proposedSeats.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
@@ -174,6 +184,7 @@ export function EventSeating({
   const { kind } = useLayout();
   const grown = useAccessibilitySizes();
   const manages = event.permissions.includes('seating.manage');
+  const readsAccessRequests = manages && event.permissions.includes('guests.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const writeVersion = useRef(0);
   const [attempt, setAttempt] = useState(0);
@@ -197,6 +208,7 @@ export function EventSeating({
   const printOpener = useRef<ViewInstance>(null);
   const [printing, setPrinting] = useState(false);
   const organisation = useSignedIn().organisation;
+  const { height } = useWindowDimensions();
   const barInPage = kind === 'phone' && grown;
   const seatBar = useSeatBarRoom();
 
@@ -275,7 +287,11 @@ export function EventSeating({
     );
   };
 
-  const plan: SeatingPlan | null = load.kind === 'loaded' ? load.seating.plan : null;
+  const loadedPlan = load.kind === 'loaded' ? load.seating.plan : null;
+  const plan = useMemo(
+    () => (readsAccessRequests ? loadedPlan : withoutAccessRequests(loadedPlan)),
+    [loadedPlan, readsAccessRequests],
+  );
 
   /** The assistant's seat card reads the plan on screen, and an Accept or Undo shows its own plan here (sc-147449). */
   const adopting = useRef(adopt);
@@ -820,6 +836,21 @@ export function EventSeating({
       ? null
       : seatedAt(plan, open.id, open.seat);
 
+  const barPeople =
+    kind === 'phone' && editable && message == null && bar != null && party != null
+      ? [party.lead, ...party.companions]
+      : [];
+  const barHasRequests = barPeople.some((guest) => guest.accessRequest);
+  const barRequests = barHasRequests && plan != null && (
+    <ScrollView
+      style={[styles.barAsked, !barInPage && { maxHeight: height * 0.4 }]}
+      scrollEnabled={!barInPage}
+      contentContainerStyle={styles.barAskedWords}
+      nestedScrollEnabled
+    >
+      <AccessRequests plan={plan} people={barPeople} />
+    </ScrollView>
+  );
   const barTone = [
     bar?.tone === 'done' && styles.barRaised,
     bar?.tone === 'amber' && styles.barAmber,
@@ -1105,7 +1136,19 @@ export function EventSeating({
               onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
               testID="seating.bar"
             >
-              {barInside}
+              {barInPage && barHasRequests ? (
+                <ScrollView style={{ maxHeight: height * 0.5 }}>
+                  <View style={styles.barContents}>
+                    {barInside}
+                    {barRequests}
+                  </View>
+                </ScrollView>
+              ) : (
+                <>
+                  {barInside}
+                  {barRequests}
+                </>
+              )}
             </View>
           )}
           {!barInPage && (
@@ -1270,6 +1313,14 @@ const styles = StyleSheet.create({
   },
   barAmber: { backgroundColor: tokens.colorAttentionTint },
   barTint: { backgroundColor: tokens.colorAccentTint },
+  barContents: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  barAsked: { flexBasis: '100%', paddingStart: 30 },
+  barAskedWords: { paddingTop: tokens.spaceXxs, paddingBottom: tokens.spaceXl },
   barMark: { width: BAR_MARK, alignItems: 'center' },
   barWords: { flex: 1, minWidth: BAR_WORDS_WRAP_WIDTH },
 });

@@ -10,8 +10,9 @@ import {
   seatingName,
   shownParties,
 } from '@soirely/domain';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { trayChips, withoutSeat } from '../../kit/seatingList.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -20,6 +21,8 @@ import { Glyph } from '../Glyph.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
+import type { Reveal } from './seatingReveal.ts';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { CountBadge } from './SeatingMarks.tsx';
 import { Text } from '../Text.tsx';
 
@@ -31,6 +34,7 @@ export function SeatingTray({
   filter,
   picked,
   readOnly,
+  reveal,
   onOpen,
   onFilter,
   onPick,
@@ -41,11 +45,20 @@ export function SeatingTray({
   filter: TrayFilter;
   picked: string | null;
   readOnly: boolean;
+  reveal?: Reveal | undefined;
   onOpen: (open: boolean) => void;
   onFilter: (filter: TrayFilter) => void;
   onPick: (id: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const pickedRow = useRef<ViewInstance>(null);
+  const requests = useRef<ViewInstance>(null);
+
+  useEffect(() => {
+    if (reveal == null || picked == null) return;
+    const frame = requestAnimationFrame(() => reveal(requests.current, pickedRow.current));
+    return () => cancelAnimationFrame(frame);
+  }, [picked, reveal]);
   const { parties, coming, undecided } = withoutSeat(plan.guests);
   const title = (party: WaitingParty) => partyTitle(t, party);
   const listed = parties.filter((party) => filter.unsure || party.lead.reply === 'coming');
@@ -212,28 +225,39 @@ export function SeatingTray({
               .filter(Boolean)
               .join(' · ');
             const on = picked === party.lead.id;
+            const people = [party.lead, ...party.companions];
+            const showRequests =
+              fixed && on && !readOnly && people.some((guest) => guest.accessRequest);
 
             return {
               key: party.lead.id,
               inset: tokens.sizeAvatar + tokens.spaceLg,
               selected: on,
               row: (
-                <Row
-                  title={title(party)}
-                  line={line}
-                  lead={
-                    <Avatar
-                      initials={initialsOf(seatingName(t, party.lead))}
-                      side={tokens.sizeAvatar}
-                    />
-                  }
-                  selected={on}
-                  pad={8}
-                  {...(readOnly
-                    ? { accessibilityLabel: `${title(party)}, ${line}` }
-                    : { onPress: () => onPick(on ? null : party.lead.id) })}
-                  testID={`seating.party.${party.lead.id}`}
-                />
+                <>
+                  <Row
+                    ref={showRequests ? pickedRow : undefined}
+                    title={title(party)}
+                    line={line}
+                    lead={
+                      <Avatar
+                        initials={initialsOf(seatingName(t, party.lead))}
+                        side={tokens.sizeAvatar}
+                      />
+                    }
+                    selected={on}
+                    pad={8}
+                    {...(readOnly
+                      ? { accessibilityLabel: `${title(party)}, ${line}` }
+                      : { onPress: () => onPick(on ? null : party.lead.id) })}
+                    testID={`seating.party.${party.lead.id}`}
+                  />
+                  {showRequests && (
+                    <View ref={requests} collapsable={false}>
+                      <AccessRequests plan={plan} people={people} style={styles.asked} />
+                    </View>
+                  )}
+                </>
               ),
             };
           })}
@@ -244,6 +268,7 @@ export function SeatingTray({
 }
 
 const styles = StyleSheet.create({
+  asked: { paddingStart: 48, paddingTop: tokens.spaceXs, paddingBottom: tokens.spaceLg },
   grow: { flex: 1, minWidth: 0 },
   gap: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },

@@ -23,7 +23,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
   View,
   type ViewInstance,
@@ -76,6 +75,7 @@ import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
+import { useSeatingReveal } from './seatingReveal.ts';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
@@ -226,7 +226,16 @@ export function SeatingTablet({
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: canDockSection });
   const sectionDocked = canDockSection && keys.cover > 0;
   const roomBox = useRef<ViewInstance>(null);
-  const panelScroll = useRef<ScrollViewInstance>(null);
+  const {
+    scroller: panelScroll,
+    onScroll: onPanelScroll,
+    reveal: revealInPanel,
+  } = useSeatingReveal(0);
+  const {
+    scroller: pageScroll,
+    onScroll: onPageScroll,
+    reveal: revealInPage,
+  } = useSeatingReveal(0);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
@@ -557,6 +566,7 @@ export function SeatingTablet({
         filter={filter}
         picked={party?.lead.id ?? null}
         readOnly={!editable}
+        reveal={kind === 'tabletLandscape' ? undefined : out ? revealInPage : revealInPanel}
         onOpen={() => undefined}
         onFilter={onFilter}
         onPick={onPick}
@@ -677,6 +687,9 @@ export function SeatingTablet({
           contentContainerStyle={{ paddingBottom: barRoom }}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
+          ref={pageScroll}
+          onScroll={onPageScroll}
+          scrollEventThrottle={16}
           testID="seating.pageScroll"
         >
           {roomArea(styles.uprightRoom)}
@@ -692,6 +705,8 @@ export function SeatingTablet({
           </View>
           <ScrollView
             ref={panelScroll}
+            onScroll={onPanelScroll}
+            scrollEventThrottle={16}
             style={styles.grow}
             contentContainerStyle={[
               styles.uprightPanel,
