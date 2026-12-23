@@ -56,8 +56,6 @@ export const AW = {
   showFewer: 'Show fewer',
 } as const;
 
-export const COMPANIONS_MOST = 10;
-
 export const FIRST_ALLERGENS: readonly Allergen[] = [
   'peanuts',
   'tree_nuts',

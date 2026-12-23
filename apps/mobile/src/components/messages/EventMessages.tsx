@@ -237,9 +237,9 @@ import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { BodyTop, Screen, useWindowOrigin } from '../Screen.tsx';
 import {
   focusField,
+  focusScreenReaderWithFallback,
   moveScreenReaderFocus,
   stopFocusHandoff,
-  takeScreenReaderFocus,
   watchFocusHandoff,
   watchListFocus,
 } from '../screenReaderFocus.ts';
@@ -1362,9 +1362,7 @@ export function EventMessages({
 
       const heading = headRef.current;
       if (focusPaneHeading && heading != null) {
-        void takeScreenReaderFocus(heading).then((focused) => {
-          if (!focused && !cancelled && headRef.current === heading) moveScreenReaderFocus(heading);
-        });
+        void focusScreenReaderWithFallback(heading, () => (cancelled ? null : headRef.current));
         return;
       }
       moveScreenReaderFocus(heading ?? chipRef.current);
