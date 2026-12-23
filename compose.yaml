@@ -193,6 +193,9 @@ services:
       MINIMUM_APP_VERSION_IOS: ${MINIMUM_APP_VERSION_IOS:-}
       MINIMUM_APP_VERSION_ANDROID: ${MINIMUM_APP_VERSION_ANDROID:-}
       PADDLE_REVIEW_PREVIEW: ${PADDLE_REVIEW_PREVIEW:-0}
+      PADDLE_REVIEW_ACCOUNT_IDS: ${PADDLE_REVIEW_ACCOUNT_IDS:-}
+      PUBLIC_EUR_PRICES: ${PUBLIC_EUR_PRICES:-1}
+      PADDLE_CHECKOUT_ENABLED: ${PADDLE_CHECKOUT_ENABLED:-1}
       ENTERPRISE_OFFER_LAST_START:
       TERMS_EFFECTIVE_DATE: ${TERMS_EFFECTIVE_DATE:-}
       CORS_EXPO_WEB_ORIGIN: ${CORS_EXPO_WEB_ORIGIN:-http://localhost:8081}
@@ -445,6 +448,7 @@ services:
       # The store's public origin, for img-src and connect-src: covers and
       # avatars are uploaded to and load from it.
       SOIRELY_STORAGE_URL: ${STORAGE_PUBLIC_ENDPOINT:-http://localhost:4566}
+      PADDLE_REVIEW_PREVIEW: ${PADDLE_REVIEW_PREVIEW:-0}
       SOIRELY_ENVIRONMENT: ${APP_ENV:-dev}
       # The local sign-in sandbox (service `oidc`) stands in for Google.
       SOIRELY_GOOGLE_AUTHORIZE_URL: ${SOIRELY_GOOGLE_AUTHORIZE_URL:-http://localhost:8089/google/authorize}

@@ -13,6 +13,7 @@ use App\Domain\User\Verification\VerificationCodeIssuer;
 use App\Entity\PendingRegistration;
 use App\Enum\CodeState;
 use App\Enum\ErrorCode;
+use App\Http\Access\SignupAvailability;
 use App\Http\Exception\ApiException;
 use App\Repository\PendingRegistrationRepository;
 use Doctrine\ORM\EntityManagerInterface;

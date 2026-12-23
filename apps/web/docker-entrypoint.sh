@@ -35,6 +35,19 @@ SUPPORT_ADDRESS="$(json_string SOIRELY_SUPPORT_EMAIL "${SOIRELY_SUPPORT_EMAIL:-s
 PADDLE_CLIENT_TOKEN="$(json_string SOIRELY_PADDLE_CLIENT_TOKEN "${SOIRELY_PADDLE_CLIENT_TOKEN:-}")"
 PADDLE_SCRIPT_URL="$(json_string SOIRELY_PADDLE_SCRIPT_URL "${SOIRELY_PADDLE_SCRIPT_URL:-}")"
 
+case "${PADDLE_REVIEW_PREVIEW:-0}" in
+    0) PREVIEW=false; PREVIEW_ROBOTS="" ;;
+    1) PREVIEW=true; PREVIEW_ROBOTS="noindex" ;;
+    *) echo "soirely: PADDLE_REVIEW_PREVIEW must be 0 or 1" >&2; exit 1 ;;
+esac
+
+cat > "${SOIRELY_PREVIEW_CONF_FILE:-/etc/nginx/conf.d/soirely-preview.conf}" <<CONF
+map \$sent_http_content_type \$soirely_preview_robots {
+    ~^text/html "${PREVIEW_ROBOTS}";
+    default "";
+}
+CONF
+
 ROOT="${SOIRELY_WEB_ROOT:-/usr/share/nginx/html}"
 TARGET="$ROOT/config.json"
 
@@ -43,6 +56,7 @@ cat > "$TARGET" <<JSON
   "apiBaseUrl": ${API_URL},
   "mercureUrl": ${MERCURE_URL},
   "environment": ${ENVIRONMENT},
+  "paddleReviewPreview": ${PREVIEW},
   "google": {
     "authorizeUrl": ${GOOGLE_AUTHORIZE_URL},
     "clientId": ${GOOGLE_CLIENT_ID}

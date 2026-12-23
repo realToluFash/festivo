@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\User\Registration;
+namespace App\Http\Access;
 
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;

@@ -12,6 +12,7 @@ const run = (env) => {
       PATH: process.env.PATH,
       SOIRELY_WEB_ROOT: root,
       SOIRELY_HEADERS_FILE: join(root, 'headers.conf'),
+      SOIRELY_PREVIEW_CONF_FILE: join(root, 'preview.conf'),
       SOIRELY_API_CONF_FILE: join(root, 'api.conf'),
       SOIRELY_API_URL: 'https://api.example.test',
       ...env,
@@ -48,6 +49,23 @@ const logMap = (conf, source, target) => {
     return input;
   };
 };
+
+describe('Paddle review preview', () => {
+  it.each([
+    ['0', false, ''],
+    ['1', true, 'noindex'],
+  ])(
+    'sets registration and HTML indexing together when the switch is %s',
+    (value, closed, robots) => {
+      const root = run({ PADDLE_REVIEW_PREVIEW: value });
+
+      expect(json(root, 'config.json').paddleReviewPreview).toBe(closed);
+      expect(readFileSync(join(root, 'preview.conf'), 'utf8')).toContain(
+        `~^text/html "${robots}";`,
+      );
+    },
+  );
+});
 
 describe('the web access log', () => {
   const conf = readFileSync('apps/web/nginx.conf', 'utf8');

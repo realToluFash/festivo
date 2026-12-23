@@ -11,7 +11,6 @@ use App\Domain\User\Password\PasswordPolicy;
 use App\Domain\User\Password\PasswordResolver;
 use App\Domain\User\Password\ScriptedBreachedPasswordChecker;
 use App\Domain\User\Registration\PendingRegistrations;
-use App\Domain\User\Registration\SignupAvailability;
 use App\Domain\User\UserRegistrar;
 use App\Entity\EmailAddress;
 use App\Entity\PhoneNumber;
@@ -20,6 +19,7 @@ use App\Entity\User;
 use App\Entity\VerificationChallenge;
 use App\Enum\AccountOrigin;
 use App\Enum\ErrorCode;
+use App\Http\Access\SignupAvailability;
 use App\Http\CodeField;
 use App\Http\Exception\ApiException;
 use App\Repository\UserRepository;
@@ -80,7 +80,20 @@ final class RegisterTest extends ApiTestCase
         $this->confirm(Str\repeat('a', 64), '123456');
         self::assertSame(403, $this->statusCode());
         self::assertSame(ErrorCode::SignupClosed->type(), $this->last()['type']);
+        $this->client->request('POST', '/api/auth/register', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
+            'email' => 'invite@example.com',
+            'name' => 'Ada Lovelace',
+            'password' => self::GOOD_PASSWORD,
+            'invitationToken' => Str\repeat('ab', 32),
+        ]));
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::SignupClosed->type(), $this->last()['type']);
+        self::assertArrayNotHasKey('accessToken', $this->last());
+        $this->client->request('POST', '/api/guest-links/page', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+        self::assertSame(404, $this->statusCode());
         self::assertSame(0, self::service(UserRepository::class)->count([]));
+        self::assertSame(0, self::em()->getRepository(RefreshToken::class)->count([]));
+        self::assertCount(0, self::getMailerMessages());
     }
 
     /** The same status, shape and handle for a new address and one an account holds (OWASP Authentication Cheat Sheet). */
@@ -569,6 +582,7 @@ final class RegisterTest extends ApiTestCase
             new RefusingRateLimiterFactory(),
             self::service(CodeField::class),
             self::service(InvitationResponder::class),
+            self::service(SignupAvailability::class),
         );
 
         try {
@@ -591,6 +605,7 @@ final class RegisterTest extends ApiTestCase
             new RefusingRateLimiterFactory(),
             self::service(CodeField::class),
             self::service(InvitationResponder::class),
+            self::service(SignupAvailability::class),
         );
         $body = Json\encode([
             'email' => 'kemi.l@example.com',

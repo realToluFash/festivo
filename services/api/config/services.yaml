@@ -11,6 +11,9 @@ parameters:
     env(SIGNUP_SOURCE_NOTICE_PUBLISHED): '0'
     env(DEPLOY_KIND): ''
     env(PADDLE_REVIEW_PREVIEW): '0'
+    env(PADDLE_REVIEW_ACCOUNT_IDS): ''
+    env(PUBLIC_EUR_PRICES): '1'
+    env(PADDLE_CHECKOUT_ENABLED): '1'
     app.refresh_token_ttl: '%env(int:REFRESH_TOKEN_TTL)%'
 
 services:

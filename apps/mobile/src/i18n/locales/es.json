@@ -104,6 +104,11 @@
     "ssoThroughLine": "Su dirección es de {{domain}}, así que inicia sesión con {{provider}}. No necesitará una contraseña de Soirely.",
     "ssoRequiredLine": "La contraseña, Google y Apple no se usan para {{domain}}."
   },
+  "signupClosed": {
+    "title": "Soirely aún no ha abierto",
+    "body": "Por ahora, no puede crear una cuenta.",
+    "support": "¿Alguna pregunta? Escriba a {{address}}"
+  },
   "register": {
     "title": "Cree su cuenta",
     "name": "Nombre completo",

@@ -13,7 +13,7 @@ ok() { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
 # Keys left empty on purpose: empty means off, no limit, or a documented fallback.
-optional=" PHP_MEMORY_LIMIT PHP_BUILD_MEMORY_LIMIT EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE PHONE_CODES_SMS_CLOSED_COUNTRIES ENTERPRISE_OFFER_LAST_START SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN "
+optional=" PHP_MEMORY_LIMIT PHP_BUILD_MEMORY_LIMIT EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE PHONE_CODES_SMS_CLOSED_COUNTRIES PADDLE_REVIEW_ACCOUNT_IDS ENTERPRISE_OFFER_LAST_START SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN "
 
 # The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
 channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
@@ -140,7 +140,16 @@ is_calendar_date() {
 
 # Empty holds the Enterprise offer back; the line is required so each deploy states its choice (sc-200199).
 offer="$(value_of ENTERPRISE_OFFER_LAST_START)"
-if [ -z "$offer" ]; then
+for flag in PADDLE_REVIEW_PREVIEW PUBLIC_EUR_PRICES PADDLE_CHECKOUT_ENABLED; do
+  case "$(value_of "$flag")" in
+    0|1) ;;
+    *) fail "$flag must be 0 or 1" ;;
+  esac
+done
+
+if [ "$(value_of PADDLE_REVIEW_PREVIEW)" = 1 ] && [ -n "$offer" ]; then
+  fail "ENTERPRISE_OFFER_LAST_START must be empty during Paddle review preview"
+elif [ -z "$offer" ]; then
   ok "ENTERPRISE_OFFER_LAST_START is empty: Pricing shows no Enterprise offer"
 elif is_calendar_date "$offer"; then
   ok "ENTERPRISE_OFFER_LAST_START is $offer: Pricing shows the Enterprise offer to that date"

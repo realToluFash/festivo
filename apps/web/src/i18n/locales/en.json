@@ -928,6 +928,13 @@
     "termsNewTab": "Terms, opens in a new tab",
     "privacyNewTab": "Privacy, opens in a new tab"
   },
+  "signupClosed": {
+    "title": "Soirely is not open yet",
+    "body": "You cannot create an account for now.",
+    "support": "Questions? Email <email>{{address}}</email>",
+    "pricing": "Pricing shows what each plan includes.",
+    "button": "See Pricing"
+  },
   "register": {
     "title": "Create your account",
     "intro": "Next, we email you a code to check the address is yours.",

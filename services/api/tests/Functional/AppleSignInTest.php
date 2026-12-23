@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Domain\User\UserRegistrar;
 use App\Enum\ErrorCode;
+use App\Http\Access\SignupAvailability;
 use App\Repository\UserRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer;
@@ -30,6 +31,19 @@ final class AppleSignInTest extends ApiTestCase
     }
 
     /** Apple sends the name only once, so the first authorisation is the only chance to keep it. */
+    #[Test]
+    public function previewRefusesCreatingAnAccountThroughTheProvider(): void
+    {
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+        $body = $this->signIn($this->token(['sub' => 'preview-new', 'email' => 'preview@example.com']));
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::SignupClosed->type(), $body['type']);
+        self::assertArrayNotHasKey('accessToken', $body);
+        self::assertSame(0, self::service(UserRepository::class)->count([]));
+        self::assertCount(0, self::getMailerMessages());
+    }
+
     #[Test]
     public function theNameFromTheFirstAuthorisationIsKept(): void
     {

@@ -102,6 +102,11 @@
     "ssoThroughLine": "Your address is at {{domain}}, so {{provider}} signs you in. You will not need a Soirely password.",
     "ssoRequiredLine": "A password, Google and Apple are not used for {{domain}}."
   },
+  "signupClosed": {
+    "title": "Soirely is not open yet",
+    "body": "You cannot create an account for now.",
+    "support": "Questions? Email {{address}}"
+  },
   "register": {
     "title": "Create your account",
     "name": "Full name",
