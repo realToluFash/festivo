@@ -11,7 +11,6 @@ import {
   channelsWords,
   countOf,
   dayWords,
-  draftChip,
   isRich,
   personAt,
   reachedOf,
@@ -19,7 +18,6 @@ import {
   refusesText,
   resultOf,
   sendsOff,
-  toChip,
 } from './MessagesModel.ts';
 import {
   type GroupKey,
@@ -67,6 +65,8 @@ import {
 } from './ReasonsSample.ts';
 import { BW, beforeReachOf, beforeWhatsApp } from './BeforeSent.ts';
 import { heldReachOf, toldByOf } from './HeldSent.ts';
+import { audienceWords } from './ToAudience.ts';
+import { BOOK } from './ToSample.ts';
 import { STW } from './SoirelyStop.ts';
 import { readsOnly } from './NoticeStates.ts';
 import { failedReason } from './Sms.ts';
@@ -1158,20 +1158,18 @@ export function reachedLine(m: Messages, of: ReachedOf, locale: string): string 
       say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
     ].join(' · ');
   const draft = m.draft ?? blankDraft();
+  const to = say.toGroup(
+    draft.audience != null && isRich(draft)
+      ? audienceWords(draft.audience, (draft.book ?? BOOK).groups)
+      : TO_WORD[draft.to],
+  );
+  const when = say.dayTime(dayWords(DAYS.today, locale), draft.time);
   if (draft.heldReport != null) {
     const told = toldByOf(draft.heldReport);
 
-    return [
-      say.toGroup(draftChip(draft)),
-      ...(told.length === 0 ? [] : [channelsWords(told, locale)]),
-      draft.time,
-    ].join(' · ');
+    return [to, ...(told.length === 0 ? [] : [channelsWords(told, locale)]), when].join(' · ');
   }
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
 
-  return [
-    say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
-    wentByWords(ticked, locale),
-    draft.time,
-  ].join(' · ');
+  return [to, wentByWords(ticked, locale), when].join(' · ');
 }
