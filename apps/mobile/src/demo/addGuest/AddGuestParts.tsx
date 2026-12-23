@@ -189,6 +189,9 @@ export function QuickWays({
         </Text>
         <Glyph name="chevron" size={PROPOSED.sizeChevron} ink={tokens.colorInkSecondary} />
       </Pressable>
+      <Text size={14} style={styles.secondary}>
+        {W.fromContactsLine}
+      </Text>
       <View style={styles.hairline} />
       <View style={styles.way}>
         <Glyph name="clipboard" size={20} ink={tokens.colorAccentText} weight={2.1} />
@@ -202,9 +205,6 @@ export function QuickWays({
           {W.nothingToPasteList}
         </Text>
       )}
-      <Text size={14} style={styles.secondary}>
-        {W.fromContactsLine}
-      </Text>
     </View>
   );
 }

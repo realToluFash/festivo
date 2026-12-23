@@ -184,9 +184,9 @@ export const FIELD_LABELS: Record<FormField, string> = {
   greetAs: W.greetAs,
   email: W.emailAddress,
   number: W.mobileNumber,
-  otherAllergy: NW.whichAllergy,
-  otherDiet: NW.whichDiet,
-  otherAccess: NW.whatElse,
+  otherAllergy: 'Allergies › Other allergy',
+  otherDiet: 'Diet › Other',
+  otherAccess: 'Access › Other',
   note: NW.privateNote,
 };
 
