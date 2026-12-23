@@ -9729,8 +9729,15 @@
         "next_date": "The next payment date changed ({{was}} → {{now}}).",
         "next_price": "The next payment amount went from {{was}} to {{now}}."
       },
-      "cancelRenewing": "Your renewal is being processed and will go ahead as scheduled. You can request cancellation once it finishes.",
-      "cancelLate": "Cancellation was not scheduled. Your renewal will go ahead as scheduled. You can request cancellation once renewal finishes.",
+      "cancelNow": {
+        "heading": "Did you buy this plan for your own event?",
+        "dated": "Request cancellation by the end of {{date}} ({{zone}}) to end your plan immediately and get a refund.",
+        "datedLink": "How to cancel now",
+        "undated": "Contact Support to ask about cancelling now.",
+        "undatedLink": "Refund policy"
+      },
+      "cancelRenewing": "Your renewal will go ahead as scheduled. Once it finishes, you can ask to cancel at the end of the new billing period.",
+      "cancelLate": "End-of-period cancellation was not scheduled. Your renewal will go ahead as scheduled. Once it finishes, you can ask to cancel at the end of the new billing period.",
       "orYear": "or {{price}} a year",
       "taxIncluded": {
         "vat": "Prices include VAT.",

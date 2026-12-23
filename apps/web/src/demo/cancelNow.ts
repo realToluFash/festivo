@@ -1,71 +1,24 @@
 import { cityWords, formatLongDate } from '@soirely/domain';
 import i18next from 'i18next';
 
+import { RESOURCES } from '../i18n/index.ts';
 import { addDays } from '../routes/app/events/paymentShapes.ts';
 import { dayIn } from '../routes/app/events/shareArea.ts';
 import type { Period } from './comparePlans.ts';
 import type { LegalLang } from './legal.ts';
 import { cityOf } from './tellClient.ts';
 
-/** The linguist's copy (sc-201662, #201926). */
-export const NOW_WORDS: Readonly<
-  Record<
-    LegalLang,
-    {
-      cutoff: string;
-      late: string;
-      heading: string;
-      dated: (date: string, zone: string) => string;
-      datedLink: string;
-      undated: string;
-      undatedLink: string;
-    }
-  >
-> = {
-  en: {
-    cutoff:
-      'Your renewal will go ahead as scheduled. Once it finishes, you can ask to cancel at the end of the new billing period.',
-    late: 'End-of-period cancellation was not scheduled. Your renewal will go ahead as scheduled. Once it finishes, you can ask to cancel at the end of the new billing period.',
-    heading: 'Did you buy this plan for your own event?',
-    dated: (date, zone) =>
-      `Request cancellation by the end of ${date} (${zone}) to end your plan immediately and get a refund.`,
-    datedLink: 'How to cancel now',
-    undated: 'Contact Support to ask about cancelling now.',
-    undatedLink: 'Refund policy',
-  },
-  es: {
-    cutoff:
-      'Su plan se renovará según lo previsto. Cuando termine la renovación, podrá solicitar la cancelación para el final del nuevo periodo de facturación.',
-    late: 'No se ha programado la cancelación al final del periodo. Su plan se renovará según lo previsto. Cuando termine la renovación, podrá solicitar la cancelación para el final del nuevo periodo de facturación.',
-    heading: '¿Contrató este plan para su propio evento?',
-    dated: (date, zone) =>
-      `Solicite la cancelación antes de que termine el día ${date} (${zone}) para cancelar el plan de inmediato y obtener un reembolso.`,
-    datedLink: 'Cómo cancelar de inmediato',
-    undated: 'Contacte con el equipo de soporte para consultar si puede cancelar de inmediato.',
-    undatedLink: 'Política de reembolso',
-  },
-  fr: {
-    cutoff:
-      'Votre forfait sera renouvelé comme prévu. Une fois le renouvellement terminé, vous pourrez demander la résiliation à la fin de la nouvelle période de facturation.',
-    late: 'La résiliation en fin de période n’a pas été programmée. Votre forfait sera renouvelé comme prévu. Une fois le renouvellement terminé, vous pourrez demander la résiliation à la fin de la nouvelle période de facturation.',
-    heading: 'Avez-vous souscrit ce forfait pour votre propre évènement ?',
-    dated: (date, zone) =>
-      `Demandez la résiliation avant la fin de la journée du ${date} (${zone}) pour mettre fin à votre forfait immédiatement et obtenir un remboursement.`,
-    datedLink: 'Comment résilier immédiatement',
-    undated: 'Contactez l’assistance pour savoir si vous pouvez résilier immédiatement.',
-    undatedLink: 'Politique de remboursement',
-  },
-  pt: {
-    cutoff:
-      'O seu plano será renovado como previsto. Quando a renovação terminar, pode pedir o cancelamento para o fim do novo período de faturação.',
-    late: 'O cancelamento no fim do período não foi agendado. O seu plano será renovado como previsto. Quando a renovação terminar, pode pedir o cancelamento para o fim do novo período de faturação.',
-    heading: 'Contratou este plano para o seu próprio evento?',
-    dated: (date, zone) =>
-      `Peça o cancelamento até ao fim do dia ${date} (${zone}) para cancelar o plano de imediato e receber um reembolso.`,
-    datedLink: 'Como cancelar de imediato',
-    undated: 'Contacte o apoio para saber se pode cancelar de imediato.',
-    undatedLink: 'Política de reembolso',
-  },
+const copyOf = (language: LegalLang) => {
+  const { cancelNow, cancelRenewing, cancelLate } = RESOURCES[language].planAndBilling.compare;
+
+  return { ...cancelNow, cutoff: cancelRenewing, late: cancelLate };
+};
+
+export const NOW_WORDS = {
+  en: copyOf('en'),
+  es: copyOf('es'),
+  fr: copyOf('fr'),
+  pt: copyOf('pt'),
 };
 
 const WINDOW_DAYS = 14;

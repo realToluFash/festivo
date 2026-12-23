@@ -1,5 +1,13 @@
 .cn {
-  flex-wrap: nowrap;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: var(--borderInset);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  color: var(--colorInk);
+  font: var(--typeBody);
 }
 
 .cn > svg {
@@ -23,6 +31,7 @@
 }
 
 .cn .cn-words p {
+  margin: 0;
   color: var(--colorInk);
   font: var(--typeBody);
 }

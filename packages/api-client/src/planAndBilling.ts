@@ -1,6 +1,9 @@
 import type { SubscriptionStatus } from './client.ts';
 import { PLANS, isPlan, type Plan } from './planChange.ts';
 
+export type ImmediateCancellation =
+  { kind: 'dated'; day: string; zone: string } | { kind: 'undated' };
+
 /** Your plan's card (sc-3934): `price` only for an interval a provider bills; `invoiced` when paid by invoice (sc-613). */
 export interface BillingPlan {
   plan: Plan;
@@ -24,6 +27,7 @@ export interface BillingPlan {
   sold: boolean;
   /** The downgrade or cancellation waiting for the period to end. */
   scheduled: { plan: Plan; at: string } | null;
+  immediateCancellation?: ImmediateCancellation | null;
   movedFromAgency?: boolean;
 }
 
@@ -206,8 +210,19 @@ export function asBillingPlan(raw: unknown): BillingPlan {
     selfServe: body.selfServe === true,
     sold: body.sold !== false,
     scheduled: asScheduled(body.scheduled),
+    immediateCancellation: asImmediateCancellation(body.immediateCancellation),
     ...(body.movedFromAgency === true ? { movedFromAgency: true } : {}),
   };
+}
+
+function asImmediateCancellation(raw: unknown): ImmediateCancellation | null {
+  const { kind, day, zone } = record(raw);
+  if (kind === 'undated') return { kind };
+  if (kind === 'dated' && typeof day === 'string' && typeof zone === 'string') {
+    return { kind, day, zone };
+  }
+
+  return null;
 }
 
 function asScheduled(raw: unknown): BillingPlan['scheduled'] {
