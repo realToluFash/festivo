@@ -351,6 +351,7 @@ export function GuestsTitle({
 }) {
   const size = layout === 'landscape' ? 26 : 30;
   const titleStyle = { letterSpacing: size * -0.02 };
+  const rowStyle = [styles.titleRow, layout === 'phone' && styles.phoneTitleRow];
   const pane = usePaneAssistant();
   const holds = held !== 'unseen' || pane != null;
   const plus = adds && holds;
@@ -552,7 +553,7 @@ export function GuestsTitle({
   return (
     <Pinned>
       <View
-        style={under || line ? styles.titleStack : styles.titleRow}
+        style={under || line ? styles.titleStack : rowStyle}
         onLayout={widthOf(setRoom)}
         testID="guests.titleRow"
       >
@@ -568,7 +569,7 @@ export function GuestsTitle({
         {measureWidest}
         {under ? (
           <>
-            <View style={styles.titleRow}>
+            <View style={rowStyle}>
               {heading}
               {pane == null ? <PaneBell /> : pane.bell}
             </View>
@@ -581,7 +582,7 @@ export function GuestsTitle({
             </View>
           </>
         ) : line ? (
-          <View style={styles.titleRow}>
+          <View style={rowStyle}>
             {heading}
             {actions}
             {rowEnd}
@@ -677,7 +678,8 @@ const styles = StyleSheet.create({
   },
   headTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
   shown: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  titleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  phoneTitleRow: { minHeight: tokens.sizeHitPhonePrimary },
   titleStack: { gap: tokens.spaceSm },
   actionsRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   actionsWrap: { flexWrap: 'wrap' },
