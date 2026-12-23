@@ -79,6 +79,7 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
   const [waiting, setWaiting] = useState<WaitingArrival[]>([]);
   const waitingNow = useRef<WaitingArrival[]>([]);
   const settled = useRef(new Set<WaitingArrival>());
+  const unanswered = useRef(new Set<WaitingArrival>());
   const listNow = useRef<CheckIn | null>(null);
   const live = useRef(true);
   const refused = useRef(false);
@@ -86,19 +87,21 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
   const following = useRef<ReturnType<typeof followDoor> | null>(null);
   const accepts = useCallback(() => live.current && !refused.current, []);
 
+  const keepUnsettled = useCallback(async () => {
+    if (accountId == null || refused.current) return;
+    const waitingStill = waitingNow.current.filter((one) => !settled.current.has(one));
+    await keepWaiting(accountId, eventId, [...unanswered.current].reduce(waitFor, waitingStill));
+  }, [accountId, eventId]);
+
   const changeWaiting = useCallback(
     (change: (was: WaitingArrival[]) => WaitingArrival[]) => {
       if (accountId == null || refused.current) return;
       const next = change(waitingNow.current);
       waitingNow.current = next;
       setWaiting(next);
-      void keepWaiting(
-        accountId,
-        eventId,
-        next.filter((one) => !settled.current.has(one)),
-      );
+      void keepUnsettled();
     },
-    [accountId, eventId],
+    [accountId, keepUnsettled],
   );
 
   const shown = useCallback(
@@ -237,20 +240,33 @@ function useDoorList(eventId: string, accountId: string | null, by: string | nul
   ]);
 
   const arrive = async (personId: string): Promise<'recorded' | 'refused'> => {
-    if (list == null || !accepts()) return 'refused';
-    const keep = () =>
-      changeWaiting((was) =>
-        waitFor(was, { guestId: personId, at: zonedStamp(new Date(), list.timeZone), by }),
-      );
+    if (accountId == null || list == null || !accepts()) return 'refused';
+    const tap = { guestId: personId, at: zonedStamp(new Date(), list.timeZone), by };
+    const keep = () => changeWaiting((was) => waitFor(was, tap));
+    const answered = (one: WaitingArrival) => {
+      unanswered.current.delete(one);
+      void settleWaiting(accountId, eventId, one);
+    };
     if (offlineSince != null) {
       keep();
       return 'recorded';
     }
+    unanswered.current.add(tap);
+    // Stored before it is sent: a refusal, or a force close, while it is out must still count it.
+    await keepUnsettled();
+    if (refused.current) return 'refused';
     try {
-      shown(await api.arrive(eventId, personId));
+      const checkIn = await api.arrive(eventId, personId);
+      for (const one of unanswered.current) if (one.guestId === personId) answered(one);
+      if (accepts() && waitingNow.current.some((one) => one.guestId === personId))
+        changeWaiting((was) => unwait(was, personId));
+      shown(checkIn);
       return 'recorded';
     } catch (error) {
-      if ((await verifyWrite(error)) === 'closed' || !passesLater(error)) return 'refused';
+      const later = passesLater(error);
+      if (!later) answered(tap);
+      if ((await verifyWrite(error)) === 'closed' || !later) return 'refused';
+      if (!unanswered.current.delete(tap)) return 'recorded';
       lost(error);
       keep();
       return 'recorded';
