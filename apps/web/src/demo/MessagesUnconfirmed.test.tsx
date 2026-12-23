@@ -1,0 +1,144 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { resetSample } from './events.ts';
+import { FOLLOW_UP, resetInbox } from './messages.ts';
+import { UNCONFIRMED_WORDS } from './messagesUnconfirmed.ts';
+
+const tested = config();
+const SLOW = { timeout: 20000 };
+const WAIT = { timeout: 8000 };
+const AT = '/demo/events/evt-wed-4/messages';
+const CANCELLED = 'Cancelled. Nothing was sent; your message is back in the box.';
+const WENT = 'Not cancelled. It went before your Cancel reached Soirely.';
+
+async function messages(state: string) {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  render(
+    <RouterProvider
+      router={createMemoryRouter(routes, { initialEntries: [`${AT}?state=${state}`] })}
+    />,
+  );
+  await screen.findByRole('heading', { level: 1, name: 'Messages' }, WAIT);
+}
+
+async function seconds(count: number): Promise<void> {
+  for (let second = 0; second < count; second += 1) await act(() => vi.advanceTimersByTime(1000));
+}
+
+const status = () => document.querySelector('.is-unconfirmed');
+const row = () => document.querySelector<HTMLElement>('[data-row="new"]')!;
+const bubble = () => screen.getByText(FOLLOW_UP).closest('li') as HTMLElement;
+const spoken = (words: string) =>
+  [...document.querySelectorAll('[role="status"]')].filter((one) => one.textContent === words);
+
+describe('A follow-up whose Cancel is not yet confirmed, on the page (sc-203924)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+    resetSample();
+    resetInbox();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it(
+    'says it in the conversation and on the row, with no Cancel and no Who it reached',
+    SLOW,
+    async () => {
+      await messages('unconfirmed');
+      await seconds(1);
+
+      expect(status()?.textContent).toBe(UNCONFIRMED_WORDS.en);
+      expect(row().textContent).toContain(`Follow-up · ${UNCONFIRMED_WORDS.en}`);
+      expect(within(bubble()).queryByRole('button')).toBeNull();
+      expect(spoken(UNCONFIRMED_WORDS.en)).toHaveLength(1);
+      expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+    },
+  );
+
+  it('gives way to the cancelled line and the words, once', SLOW, async () => {
+    await messages('unconfirmedCancelled');
+    expect(status()).toBeNull();
+    await seconds(5);
+    expect(status()?.textContent).toBe(UNCONFIRMED_WORDS.en);
+    await seconds(6);
+
+    expect(status()).toBeNull();
+    expect(screen.getAllByText(CANCELLED)).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(FOLLOW_UP);
+    expect(row().textContent).not.toContain('Follow-up');
+    expect(spoken(UNCONFIRMED_WORDS.en)).toHaveLength(0);
+  });
+
+  it('gives way to It went and Who it reached', SLOW, async () => {
+    await messages('unconfirmedWent');
+    await seconds(11);
+
+    expect(status()).toBeNull();
+    expect(within(bubble()).getByText(WENT)).toBeDefined();
+    expect(within(bubble()).getByRole('button', { name: 'Who it reached' })).toBeDefined();
+    expect(screen.queryByText(CANCELLED)).toBeNull();
+  });
+
+  it('offers Cancel again while the countdown resumes from a Cancel at 9', SLOW, async () => {
+    await messages('unconfirmedEarly');
+    await seconds(5);
+
+    expect(screen.getByText('Not cancelled. Check your connection and try again.')).toBeDefined();
+    expect(within(bubble()).getByRole('button', { name: 'Cancel' })).toBeDefined();
+    await seconds(4);
+    expect(status()?.textContent).toBe(UNCONFIRMED_WORDS.en);
+    await seconds(6);
+    expect(screen.getAllByText(CANCELLED)).toHaveLength(1);
+  });
+
+  it(
+    'leaves the words and focus of a New alone, and waits with its line in its own conversation',
+    SLOW,
+    async () => {
+      await messages('unconfirmedCancelled');
+      await seconds(6);
+      fireEvent.click(screen.getByRole('button', { name: 'New' }));
+      const subject = await screen.findByRole('textbox', { name: /^Subject/ });
+      fireEvent.change(subject, { target: { value: 'Band call at five' } });
+      subject.focus();
+      await seconds(6);
+
+      expect(document.activeElement).toBe(subject);
+      expect((subject as HTMLInputElement).value).toBe('Band call at five');
+      expect(screen.queryByText(CANCELLED)).toBeNull();
+
+      fireEvent.click(row());
+      await seconds(1);
+      expect(screen.getAllByText(CANCELLED)).toHaveLength(1);
+      expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(FOLLOW_UP);
+    },
+  );
+
+  it('stays through failed rereads and reopening, and is said once', SLOW, async () => {
+    await messages('unconfirmed');
+    await seconds(12);
+    fireEvent.click(document.querySelector<HTMLElement>('[data-row="ines"]')!);
+    expect(status()).toBeNull();
+    expect(row().textContent).toContain(UNCONFIRMED_WORDS.en);
+
+    fireEvent.click(row());
+    await act(() => vi.advanceTimersByTime(10));
+    expect(status()?.textContent).toBe(UNCONFIRMED_WORDS.en);
+    expect(spoken(UNCONFIRMED_WORDS.en)).toHaveLength(1);
+  });
+
+  it('marks the status with its language', SLOW, async () => {
+    await messages('unconfirmedFr');
+
+    expect(status()?.getAttribute('lang')).toBe('fr');
+    expect(status()?.textContent).toBe(UNCONFIRMED_WORDS.fr);
+    expect(row().textContent).toContain(`Suivi · ${UNCONFIRMED_WORDS.fr}`);
+  });
+});

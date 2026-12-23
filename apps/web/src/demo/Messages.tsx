@@ -67,7 +67,10 @@ import {
   FOLLOW_REFUSED_FOCUS,
   RESTORED_AFTER_MS,
   lastGoesAt,
+  inConversation,
+  unconfirmedAt,
 } from './messages.ts';
+import { SETTLES_MS, UNCONFIRMED_WORDS, WAIT_SECONDS } from './messagesUnconfirmed.ts';
 import { ConversationPane, type SortKey } from './MessagesThread.tsx';
 import { answerSaid } from './messagesAnswer.ts';
 import { demoWords } from './demoWords.ts';
@@ -181,6 +184,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'notCancelledRetry':
     case 'notCancelledNew':
     case 'notCancelledSendNow':
+    case 'unconfirmedCancelled':
+    case 'unconfirmedReread':
+    case 'unconfirmedWent':
+    case 'unconfirmedEarly':
       return 'cancel';
     case 'failed':
       return 'try';
@@ -470,8 +477,16 @@ function Messages({
     .join(' ');
   const sending = inbox.outs.some((out) => out.stage === 'sending' && out.midSend !== true);
 
+  /** The Cancel button goes with the countdown: focus on it moves to the follow-up box, and any other stays (sc-203924). */
+  const leaveCancel = () => {
+    if (document.activeElement?.getAttribute('data-focus') === 'cancel') focus('follow');
+  };
+
   const onTick = useEffectEvent(() => {
-    if (counting != null && counting.left <= 1) focus('follow');
+    if (counting != null && counting.left <= 1) {
+      if (counting.settles == null) focus('follow');
+      else leaveCancel();
+    }
     act({ kind: 'tick' });
   });
 
@@ -511,6 +526,18 @@ function Messages({
     if (answeredAway) say(MW.cancelledSaid);
   }, [answeredAway, say]);
 
+  const onWaitedOut = useEffectEvent((holding: number) => {
+    const out = inbox.outs.find((one) => one.holding === holding);
+
+    answers.current.delete(holding);
+    if (out != null && out.left <= WAIT_SECONDS) leaveCancel();
+    act({ kind: 'waitedOut', holding });
+  });
+
+  const neverAnswered = useEffectEvent((holding: number) =>
+    inbox.outs.some((one) => one.holding === holding && one.settles != null),
+  );
+
   useEffect(() => {
     const waiting = answers.current;
 
@@ -518,9 +545,43 @@ function Messages({
       if (!waiting.has(holding))
         waiting.set(
           holding,
-          window.setTimeout(() => onCancelled(holding), ANSWER_MS),
+          neverAnswered(holding)
+            ? window.setTimeout(() => onWaitedOut(holding), WAIT_SECONDS * 1000)
+            : window.setTimeout(() => onCancelled(holding), ANSWER_MS),
         );
   }, [heldKey]);
+
+  const unconfirmed = inbox.outs[unconfirmedAt(inbox)];
+  const settles = unconfirmed?.settles;
+  const unconfirmedHere = unconfirmed != null && inConversation(inbox, unconfirmed.thread);
+  const unconfirmedSaid = useRef(false);
+
+  const sayUnconfirmed = useEffectEvent(() => {
+    if (unconfirmedSaid.current) return;
+    unconfirmedSaid.current = true;
+    say(UNCONFIRMED_WORDS[settles?.language ?? 'en']);
+  });
+
+  useEffect(() => {
+    if (unconfirmedHere) sayUnconfirmed();
+  }, [unconfirmedHere]);
+
+  const onSettled = useEffectEvent(() => {
+    unconfirmedSaid.current = false;
+    say('');
+    act({ kind: 'settled' });
+    if (unconfirmedHere && settles?.by === 'cancelled') focus('body');
+  });
+
+  const settling = settles != null && settles.by !== 'never';
+
+  useEffect(() => {
+    if (!settling) return;
+
+    const timer = window.setTimeout(() => onSettled(), SETTLES_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [settling]);
 
   useEffect(() => {
     const waiting = answers.current;

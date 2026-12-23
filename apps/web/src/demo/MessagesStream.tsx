@@ -33,6 +33,7 @@ import { IW, REPLY_BY } from './messagesInvite.ts';
 import { heldSentLines } from './messagesHeld.ts';
 import { guestsAffected } from './messagesTell.ts';
 import { NCW, type NotCancelled } from './messagesNotCancelled.ts';
+import { type Language, UNCONFIRMED_WORDS } from './messagesUnconfirmed.ts';
 import type { Group } from './messagesTo.ts';
 import { demoWords } from './demoWords.ts';
 import { useFooterWords } from './useFooterWords.ts';
@@ -83,6 +84,16 @@ export function NotCancelledLine({ line }: { line: NotCancelled }) {
     <p className="mg-not-cancelled" role="status">
       <Glyph name="alert" size={15} weight={2.2} />
       <span>{NCW[line]}</span>
+    </p>
+  );
+}
+
+/** Said by the page's status line: a live region here would say it again each time the conversation is reopened (sc-203924). */
+function UnconfirmedLine({ language }: { language: Language }) {
+  return (
+    <p className="mg-not-cancelled is-unconfirmed" lang={language}>
+      <Glyph name="clock" size={15} weight={2.2} />
+      <span>{UNCONFIRMED_WORDS[language]}</span>
     </p>
   );
 }
@@ -215,6 +226,9 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
               <Glyph name="chevron" size={15} weight={2.4} />
             </button>
           </div>
+        )}
+        {out.stage === 'unconfirmed' && (
+          <UnconfirmedLine language={out.settles?.language ?? 'en'} />
         )}
         {out.notCancelled != null && <NotCancelledLine line={out.notCancelled} />}
         {out.stage === 'sent' && !compact && (

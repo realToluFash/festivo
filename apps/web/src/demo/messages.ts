@@ -155,6 +155,17 @@ import {
   notCancelledOf,
 } from './messagesNotCancelled.ts';
 import {
+  type Settles,
+  UNCONFIRMED_GROUP,
+  UNCONFIRMED_STATES,
+  UNCONFIRMED_WORDS,
+  type UnconfirmedState,
+  WAIT_SECONDS,
+  isUnconfirmedState,
+  unconfirmedOf,
+  unconfirmedRow,
+} from './messagesUnconfirmed.ts';
+import {
   AWAY,
   CANCELLED_AWAY_GROUP,
   CANCELLED_AWAY_STATES,
@@ -469,6 +480,7 @@ export const MESSAGE_STATES = [
   ...LIST_FAILED_STATES,
   ...FOLLOW_REFUSED_STATES,
   ...CANNOT_TEXT_STATES,
+  ...UNCONFIRMED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -523,6 +535,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isHeldState(one.key) &&
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
         !isNotCancelledState(one.key) &&
+        !isUnconfirmedState(one.key) &&
         !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
         !isCreditsWarningState(one.key) &&
@@ -736,6 +749,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: CANNOT_TEXT_GROUP,
     states: CANNOT_TEXT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: UNCONFIRMED_GROUP,
+    states: UNCONFIRMED_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -3780,7 +3800,7 @@ export function resendOf(
   };
 }
 
-export type Stage = 'countdown' | 'sending' | 'sent' | 'failed';
+export type Stage = 'countdown' | 'unconfirmed' | 'sending' | 'sent' | 'failed';
 
 export interface Out {
   thread: ConvoId;
@@ -3807,6 +3827,8 @@ export interface Out {
   listed?: number | undefined;
   /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. Each hold has its own number, so each gets its own answer. */
   holding?: number;
+  /** sc-203924: what Soirely says of its Cancel once the ten seconds and the browser's wait are both over. */
+  settles?: Settles;
   setAside?: SetAside;
   /** The countries Soirely could not text when it went, and those Twilio then refused (sc-201616). */
   closed?: Closed | undefined;
@@ -5255,6 +5277,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
 
       if (isRefusalState(state)) return refusedSeed(base, state);
       if (isNotCancelledState(state)) return notCancelledSeed(base, state);
+      if (isUnconfirmedState(state)) return unconfirmedSeed(base, state);
       if (isChooseState(state)) {
         const seed = chooseSeedOf(state);
 
@@ -5499,6 +5522,8 @@ export function outLine(
   switch (out.stage) {
     case 'countdown':
       return filled(MW.sendingIn, { count: out.left });
+    case 'unconfirmed':
+      return UNCONFIRMED_WORDS[out.settles?.language ?? 'en'];
     case 'sending':
       return about(filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count }));
     case 'sent':
@@ -5570,7 +5595,13 @@ export function routesAfter(out: Out | undefined): Pick<Draft, 'closed' | 'close
 }
 
 function busy(out: Out | undefined): boolean {
-  return out?.stage === 'countdown' || out?.stage === 'sending' || out?.stage === 'failed';
+  return out != null && out.stage !== 'sent';
+}
+
+function followUpLine(out: Out, groups: readonly Group[], to: Audience | string): string {
+  return out.stage === 'unconfirmed'
+    ? unconfirmedRow(out.settles?.language ?? 'en')
+    : `${MW.followUp} · ${outLine(out, groups, to)}`;
 }
 
 function manyRow(id: ConvoId, title: string, line: string, when: string, tag: Tag | null): Row {
@@ -5687,7 +5718,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
 
   const to = isSentTo(id) ? SENT_TO_MESSAGES[id].to : { kind: 'all' as const };
 
-  return { ...own, line: `${MW.followUp} · ${outLine(last, groups, to)}`, when: last.at };
+  return { ...own, line: followUpLine(last, groups, to), when: last.at };
 }
 
 /** A conversation whose first message the page starts with, so its row is its own until a follow-up is busy under it. */
@@ -5795,7 +5826,7 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
 
   const line =
     outs.length > 1 && busy(last)
-      ? `${MW.followUp} · ${outLine(withMarks(inbox, last, groups), groups, named)}`
+      ? followUpLine(withMarks(inbox, last, groups), groups, named)
       : outLine(withMarks(inbox, last, groups), groups, named);
 
   return manyRow(
@@ -5868,7 +5899,13 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     const last = outsIn(inbox, id).at(-1);
     const row = rowOf(inbox, id, groups);
 
-    if (id === lit || last == null || last.stage === 'countdown' || last.stage === 'sending')
+    if (
+      id === lit ||
+      last == null ||
+      last.stage === 'countdown' ||
+      last.stage === 'unconfirmed' ||
+      last.stage === 'sending'
+    )
       top.push(row);
     else if (needing(row)) needs.push(row);
     else done.push(doneRow(row));
@@ -6016,6 +6053,8 @@ export type Change =
   | { kind: 'followRestored' }
   | { kind: 'tick' }
   | { kind: 'hold'; at?: number }
+  | { kind: 'waitedOut'; holding: number }
+  | { kind: 'settled' }
   | { kind: 'cancel'; at?: number }
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'tryAgain' }
@@ -6049,7 +6088,11 @@ function lastAt(outs: readonly Out[], stage: Stage): number {
 
 /** The counting message a Cancel was pressed on, by its place in `outs`, or the last one counting (⌘ Z). */
 function countingAt(inbox: Inbox, at: number | undefined): number {
-  return at != null && inbox.outs[at]?.stage === 'countdown' ? at : lastAt(inbox.outs, 'countdown');
+  const stage = at == null ? undefined : inbox.outs[at]?.stage;
+
+  return at != null && (stage === 'countdown' || stage === 'unconfirmed')
+    ? at
+    : lastAt(inbox.outs, 'countdown');
 }
 
 /** Where a working Cancel leaves focus: a Scheduled row's Send now, back in its row, or the field the words went back to (sc-134174). */
@@ -6178,6 +6221,85 @@ function notCancelledSeed(base: Inbox, state: Parameters<typeof notCancelledOf>[
         ],
       };
   }
+}
+
+function unconfirmedSeed(base: Inbox, state: UnconfirmedState): Inbox {
+  const { left, settles } = unconfirmedOf(state);
+
+  return {
+    ...base,
+    pane: { kind: 'convo', id: 'new' },
+    outs: [
+      outOf('sent', { seen: 41 }),
+      outOf(left === 0 ? 'unconfirmed' : 'countdown', {
+        subject: '',
+        body: textOf(FOLLOW_UP),
+        at: '10:05',
+        left,
+        settles,
+        ...(left === 0 ? {} : { holding: 1 }),
+      }),
+    ],
+  };
+}
+
+/** The browser stops waiting for Cancel's answer: the ten seconds ran on meanwhile, so either some are left to try again in, or nothing can be said yet. */
+function waitedOut(out: Out): Out {
+  const { holding: _holding, ...rest } = out;
+  const left = Math.max(0, out.left - WAIT_SECONDS);
+
+  return left === 0
+    ? { ...rest, stage: 'unconfirmed', left }
+    : { ...rest, left, notCancelled: 'offline' };
+}
+
+export function unconfirmedAt(inbox: Inbox): number {
+  return lastAt(inbox.outs, 'unconfirmed');
+}
+
+export function inConversation(inbox: Inbox, id: ConvoId): boolean {
+  return (
+    (inbox.pane.kind === 'convo' && inbox.pane.id === id) ||
+    (inbox.pane.kind === 'compose' && inbox.draft?.thread === id)
+  );
+}
+
+function settled(inbox: Inbox): Inbox {
+  const at = unconfirmedAt(inbox);
+  const out = inbox.outs[at];
+
+  if (out == null) return inbox;
+  if (out.settles?.by === 'went') {
+    const { settles: _settles, ...rest } = out;
+    const went: Out = { ...rest, stage: 'sent', notCancelled: 'went' };
+
+    return { ...inbox, outs: inbox.outs.map((one, index) => (index === at ? went : one)) };
+  }
+  if (inConversation(inbox, out.thread)) return changed(inbox, { kind: 'cancel', at });
+
+  const outs = inbox.outs.filter((_, index) => index !== at);
+  const typed =
+    inbox.draft?.thread === out.thread
+      ? inbox.draft
+      : (inbox.followUps?.find((one) => one.thread === out.thread) ?? null);
+
+  return {
+    ...putBack(inbox, out),
+    outs,
+    draft: inbox.draft?.thread === out.thread ? null : inbox.draft,
+    followUps: [
+      ...(inbox.followUps ?? []).filter((one) => one.thread !== out.thread),
+      {
+        ...draftOf(out.to, 'write', false, out.thread),
+        ...followUpOf({ ...inbox, outs }, out.thread, GROUPS),
+        ...routesAfter(out),
+        ticks: out.ticks,
+        subject: out.subject,
+        body: backInTheBox(out, typed),
+        cancelled: { at: out.at },
+      },
+    ],
+  };
 }
 
 /** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said with the check's own words; a Schedule names its time. */
@@ -6672,9 +6794,13 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           ...inbox,
           ...kept,
           pane: { kind: 'compose' },
-          draft: { ...waiting, seed: (inbox.draft?.seed ?? 0) + 1 },
+          draft: {
+            ...waiting,
+            ...(openedCancelled(waiting) ? { cancelled: undefined, wasCancelled: true } : {}),
+            seed: (inbox.draft?.seed ?? 0) + 1,
+          },
           followUps: kept.followUps?.filter((one) => one !== waiting),
-          cancelled: false,
+          cancelled: openedCancelled(waiting),
           refused: undefined,
         };
       }
@@ -6829,9 +6955,11 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         outs: inbox.outs.map((out) =>
           out.stage !== 'countdown' || out.holding != null
             ? out
-            : out.left <= 1
-              ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
-              : { ...out, left: out.left - 1 },
+            : out.left <= 1 && out.settles != null
+              ? { ...out, stage: 'unconfirmed', left: 0, notCancelled: undefined }
+              : out.left <= 1
+                ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
+                : { ...out, left: out.left - 1 },
         ),
       };
     case 'hold': {
@@ -6845,6 +6973,13 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ),
       };
     }
+    case 'waitedOut':
+      return {
+        ...inbox,
+        outs: inbox.outs.map((out) => (out.holding === change.holding ? waitedOut(out) : out)),
+      };
+    case 'settled':
+      return settled(inbox);
     case 'cancel': {
       const at = countingAt(inbox, change.at);
       const out = inbox.outs[at];
