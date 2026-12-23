@@ -14,6 +14,7 @@ import {
   corrected,
   liveRows,
   sampleRows,
+  stillOnOf,
 } from '../shiftClock/staffHoursModel.ts';
 
 export type Original = 'unknown' | 'saved' | 'refused';
@@ -127,18 +128,32 @@ export function closeAsk(
   if (now.original === 'unknown') return 'leave';
   if (now.latest === 'shown') return sameTimes(draft, row) ? null : 'discard';
 
-  return now.original === 'refused' ? 'discard' : null;
+  if (now.original === 'saved') return null;
+
+  return sameTimes(draft, recordedFrom(first)) ? null : 'discard';
 }
 
+/** Whether an answer overtakes the question on screen, as "may already be saved" is once the result is known. */
+export const askOvertaken = (asked: CloseAsk, now: CloseAsk): boolean =>
+  asked != null && asked !== now;
+
 export const OTHER = 'Ngozi Eze';
+const OTHER_OUT = 25 * 60 + 40;
 
 /** The shift as Soirely holds it once a check has answered: the original's one correction if it saved, then whatever came after. */
-export function shiftAfter(row: HoursRow, submitted: TimesDraft, answer: CheckAnswer): HoursRow {
-  const own = answer.startsWith('saved') ? corrected(row, submitted, YOU, CORRECTED_AT) : row;
+export function shiftAfter(
+  row: HoursRow,
+  submitted: TimesDraft,
+  answer: CheckAnswer,
+  live: boolean,
+): HoursRow {
+  const at = live ? LIVE_NOW : CORRECTED_AT;
+  const own = answer.startsWith('saved') ? corrected(row, submitted, YOU, at) : row;
   if (!answer.endsWith('Changed')) return own;
-  if (row.id === 'chidi') return { ...own, clockOut: LIVE_NOW - 2 };
+  const out = live ? LIVE_NOW - 2 : OTHER_OUT;
+  if (stillOnOf(own, live)) return { ...own, clockOut: out };
 
-  return corrected(own, { ...draftOf(own, own), outTime: '01:40' }, OTHER, CORRECTED_AT + 5);
+  return corrected(own, draftOf(own, { clockIn: own.clockIn, clockOut: out }), OTHER, at + 5);
 }
 
 export const RECOVERY_STATES = [
@@ -223,7 +238,7 @@ export function recoveryStart(state: RecoveryState): RecoveryStart {
     rows:
       answer == null
         ? rows
-        : rows.map((one) => (one.id === id ? shiftAfter(one, submitted, answer) : one)),
+        : rows.map((one) => (one.id === id ? shiftAfter(one, submitted, answer, live) : one)),
     open: {
       id,
       first,

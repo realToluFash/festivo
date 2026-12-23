@@ -39,7 +39,6 @@ import {
   TimesFields,
   hintsOf,
   shiftWords,
-  timesOf,
 } from './RecoveryParts.tsx';
 import {
   type CheckAnswer,
@@ -47,10 +46,12 @@ import {
   type RecoveryState,
   actionsOf,
   afterCheck,
+  askOvertaken,
   closeAsk,
   fieldsOf,
   focusGoes,
   lost,
+  recordedFrom,
   recoveryStart,
   saveOn,
   shiftAfter,
@@ -252,29 +253,37 @@ function CorrectSheet({
     moveScreenReaderFocus((place === 0 ? firstAction : secondAction).current);
   }
 
+  /** Closes the question on screen when an answer has made it untrue. */
+  function overtakes(next: Recovery, draft: TimesDraft, now: HoursRow): boolean {
+    if (sheet == null || !askOvertaken(question, closeAsk(next, draft, sheet.first, now))) {
+      return false;
+    }
+    setQuestion(null);
+
+    return true;
+  }
+
   function hear(answer: CheckAnswer, held: number | null): void {
     if (sheet == null || row == null || recovery == null) return;
     const already = recovery.shiftChanged;
     const next = afterCheck(recovery, answer);
-    const now = already ? row : shiftAfter(row, recovery.submitted, answer);
+    const now = already ? row : shiftAfter(row, recovery.submitted, answer, live);
     onRow(now);
     setAnswered((n) => (answer === 'failed' ? n : n + 1));
-    setFocusOn(focusGoes(next, held) ? 'result' : null);
+    const overtaken = overtakes(next, sheet.draft, now);
+    setFocusOn(overtaken || focusGoes(next, held) ? 'result' : null);
     onSheet({ ...sheet, recovery: next });
   }
 
   function loaded(works: boolean, held: number | null): void {
     if (sheet == null || row == null || recovery == null) return;
     const next: Recovery = { ...recovery, latest: works ? 'shown' : 'failed' };
-    const moves = focusGoes(next, held);
+    const draft = works ? draftOf(row, row, stillOnOf(row, live)) : sheet.draft;
+    const moves = overtakes(next, draft, row) || focusGoes(next, held);
     setFocusOn(moves ? 'latest' : null);
     if (works) setLoads((n) => n + 1);
     if (works && !moves) readOut(words.latest);
-    onSheet({
-      ...sheet,
-      draft: works ? draftOf(row, row, stillOnOf(row, live)) : sheet.draft,
-      recovery: next,
-    });
+    onSheet({ ...sheet, draft, recovery: next });
   }
 
   const arrive = useEffectEvent((answer: Answer, held: number | null) => {
@@ -421,6 +430,7 @@ function CorrectSheet({
             row={row}
             stillOn={stillOnOf(row, live)}
             pressed={pressed}
+            submitting={saving}
             shownBy={focusOn === 'latest' ? loads : undefined}
             said={said}
             onDraft={(draft) => onSheet({ ...sheet, draft })}
@@ -473,6 +483,7 @@ function Times({
   row,
   stillOn,
   pressed,
+  submitting,
   shownBy,
   said,
   onDraft,
@@ -482,6 +493,7 @@ function Times({
   row: HoursRow;
   stillOn: boolean;
   pressed: number;
+  submitting: boolean;
   /** The load that took Show the latest away from under screen reader focus. */
   shownBy: number | undefined;
   said: Said;
@@ -498,6 +510,7 @@ function Times({
     hints,
     problem: pressed > 0 ? timesProblem(draft, stillOn) : null,
     attempt: pressed,
+    submitting,
     said,
     onDraft,
     onPickDate,
@@ -508,7 +521,7 @@ function Times({
       {recovery != null && (fields === 'submitted' || both) && (
         <TimesCard
           heading={both ? words.submitted : undefined}
-          times={timesOf(recovery.submitted)}
+          times={recordedFrom(recovery.submitted)}
           hints={both || recovery.shiftChanged || recovery.access !== 'allowed' ? undefined : hints}
           said={said}
           testID="recovery.submitted"

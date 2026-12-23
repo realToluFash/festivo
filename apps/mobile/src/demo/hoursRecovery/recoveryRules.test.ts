@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { draftOf } from '../shiftClock/clock.ts';
-import { YOU, sampleRows } from '../shiftClock/staffHoursModel.ts';
+import { YOU, liveRows, sampleRows } from '../shiftClock/staffHoursModel.ts';
 import {
   type CheckAnswer,
   OTHER,
   actionsOf,
   afterCheck,
+  askOvertaken,
   closeAsk,
   fieldsOf,
   focusGoes,
@@ -69,11 +70,30 @@ describe('once the original is known', () => {
     expect(closeAsk(now, submitted, first, tope)).toBe('discard');
   });
 
+  it.each(['refused', 'refusedChanged'] as const)('%s closes over unchanged times', (answer) => {
+    expect(closeAsk(answered(answer), first, first, tope)).toBeNull();
+  });
+
+  it.each([
+    ['saved', true],
+    ['refused', true],
+    ['otherManager', true],
+    ['unknown', false],
+    ['failed', false],
+    ['staffLost', false],
+  ] as const)('%s overtakes Leave this correction?: %s', (answer, gone) => {
+    expect(askOvertaken('leave', closeAsk(answered(answer), submitted, first, tope))).toBe(gone);
+  });
+
+  it('has no question to overtake when none is open', () => {
+    expect(askOvertaken(null, 'leave')).toBe(false);
+  });
+
   it.each(['savedChanged', 'refusedChanged'] as const)(
     '%s holds Save until the latest is read and a time is changed',
     (answer) => {
       const unread = answered(answer);
-      const row = shiftAfter(tope, submitted, answer);
+      const row = shiftAfter(tope, submitted, answer, false);
       const latest = draftOf(row, row);
       const read = { ...unread, latest: 'shown' as const };
 
@@ -89,17 +109,41 @@ describe('once the original is known', () => {
 
 describe('the shift behind it', () => {
   it('holds the original correction once, and nothing for a refusal', () => {
-    expect(shiftAfter(tope, submitted, 'saved').corrected).toMatchObject({
+    expect(shiftAfter(tope, submitted, 'saved', false).corrected).toMatchObject({
       by: YOU,
       changes: [{ field: 'out', was: null }],
     });
-    expect(shiftAfter(tope, submitted, 'refused')).toBe(tope);
+    expect(shiftAfter(tope, submitted, 'refused', false)).toBe(tope);
   });
 
   it('keeps the other manager’s times after either outcome', () => {
     for (const answer of ['savedChanged', 'refusedChanged'] as const) {
-      expect(shiftAfter(tope, submitted, answer).corrected?.by).toBe(OTHER);
+      expect(shiftAfter(tope, submitted, answer, false).corrected?.by).toBe(OTHER);
     }
+  });
+
+  it('records a clock-out only for someone still on', () => {
+    const chidi = sampleRows().find((one) => one.id === 'chidi')!;
+    const times = draftOf(chidi, chidi);
+
+    for (const answer of ['savedChanged', 'refusedChanged'] as const) {
+      const now = shiftAfter(chidi, { ...times, outTime: '00:45' }, answer, false);
+
+      expect(draftOf(now, now).outTime).toBe('01:40');
+      expect(now.corrected).toMatchObject({
+        by: OTHER,
+        changes: [{ field: 'out', was: chidi.clockOut }],
+      });
+    }
+  });
+
+  it('keeps the original correction beside a clock-out recorded after it', () => {
+    const chidi = liveRows().find((one) => one.id === 'chidi')!;
+    const times = { ...draftOf(chidi, chidi, true), inTime: '12:45' };
+    const now = shiftAfter(chidi, times, 'savedChanged', true);
+
+    expect(draftOf(now, now)).toMatchObject({ inTime: '12:45', outTime: '21:28' });
+    expect(now.corrected).toMatchObject({ by: YOU, changes: [{ field: 'in' }] });
   });
 
   it('fills a newly recorded clock-out from the shift, not from the draft', () => {

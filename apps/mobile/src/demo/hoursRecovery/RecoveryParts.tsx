@@ -15,7 +15,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PROPOSED } from '../pagePattern/pagePatternTokens.ts';
 import type { Recorded, TimeProblem, TimesDraft } from '../shiftClock/clock.ts';
 import { type HoursRow, recordedOf } from '../shiftClock/staffHoursModel.ts';
-import { type Recovery, actionsOf, recordedFrom, wallOf } from './recoveryRules.ts';
+import { type Recovery, actionsOf, wallOf } from './recoveryRules.ts';
 import { ClockTile, SheetButton, SheetCard, SheetNotice } from './RecoveryControls.tsx';
 import type { RecoveryWords } from './recoveryWords.ts';
 
@@ -326,8 +326,6 @@ function Hint({ words }: { words: string }) {
   );
 }
 
-export const timesOf = (draft: TimesDraft): Recorded => recordedFrom(draft);
-
 const PROBLEM_KEYS: Record<Exclude<TimeProblem, null>, string> = {
   inBlank: 'staffHours.inBlank',
   outBlank: 'staffHours.outBlank',
@@ -342,6 +340,7 @@ export function TimesFields({
   hints,
   problem,
   attempt,
+  submitting,
   shownBy,
   said,
   onDraft,
@@ -352,6 +351,7 @@ export function TimesFields({
   hints: { in: string; out: string };
   problem: { field: 'in' | 'out'; problem: TimeProblem } | null;
   attempt: number;
+  submitting: boolean;
   shownBy?: number | undefined;
   said: Said;
   onDraft: (draft: TimesDraft) => void;
@@ -375,6 +375,7 @@ export function TimesFields({
         dateLine={long ? line : null}
         timeLine={long ? null : line}
         attempt={attempt}
+        submitting={submitting}
         said={{ ...said, locale }}
         onDate={() => onPickDate(key)}
         onTime={(time) => onDraft({ ...draft, [key === 'in' ? 'inTime' : 'outTime']: time })}
@@ -396,6 +397,7 @@ function DateBox({
   label,
   words,
   line,
+  submitting,
   onPress,
   testID,
 }: {
@@ -403,6 +405,7 @@ function DateBox({
   words: string;
   /** Read after the box while it is wrong: the line under it. */
   line: string | null;
+  submitting: boolean;
   onPress: () => void;
   testID: string;
 }) {
@@ -413,8 +416,9 @@ function DateBox({
         line != null && styles.dateWrong,
         pressed && styles.pressed,
       ]}
-      onPress={onPress}
+      onPress={submitting ? undefined : onPress}
       accessibilityRole="button"
+      accessibilityState={{ disabled: submitting }}
       accessibilityLabel={`${label}, ${words}`}
       {...(line == null ? {} : { accessibilityHint: line })}
       testID={testID}
@@ -435,6 +439,7 @@ function TimeCard({
   dateLine,
   timeLine,
   attempt,
+  submitting,
   said: { t, locale },
   onDate,
   onTime,
@@ -447,6 +452,7 @@ function TimeCard({
   dateLine: string | null;
   timeLine: string | null;
   attempt: number;
+  submitting: boolean;
   said: Said;
   onDate: () => void;
   onTime: (time: string) => void;
@@ -469,6 +475,7 @@ function TimeCard({
                   : formatEventDate(`${date}T12:00:00Z`, 'UTC', locale)
               }
               line={dateLine}
+              submitting={submitting}
               onPress={onDate}
               testID={`${testID}.date`}
             />
@@ -484,6 +491,7 @@ function TimeCard({
             <TextField
               value={time}
               onChangeText={onTime}
+              submitting={submitting}
               wrong={timeLine != null}
               keyboardType="numbers-and-punctuation"
               autoCorrect={false}
