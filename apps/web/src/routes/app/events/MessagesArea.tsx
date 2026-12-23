@@ -205,6 +205,7 @@ import {
   unsent,
   withStream,
   writesToNotReplied,
+  withMessages,
 } from './messagesArea.ts';
 import { opensMessage } from './makeLiveOffer.ts';
 import {
@@ -274,6 +275,21 @@ import {
   useMessageDraftShared,
   waitInMessages,
 } from './messageDraftStore.ts';
+import {
+  cancelRanOut,
+  cancelRead,
+  cancelSaid,
+  cancelWent,
+  certainOutcome,
+  closeCancel,
+  isUnconfirmed,
+  type OpenCancel,
+  openCancel,
+  type OpenCancels,
+  pastCountdown,
+  settleCancel,
+  useOpenCancels,
+} from './messagesOpenCancels.ts';
 import { gate } from './messagesGate.ts';
 import { ToRow } from './MessagesToRow.tsx';
 import { MessagesActionFailure } from './MessagesActionFailure.tsx';
@@ -401,6 +417,9 @@ interface Desk {
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174). */
   missed: Missed | null;
   miss: Dispatch<SetStateAction<Missed | null>>;
+  cancels: OpenCancels;
+  /** A follow-up's Cancel that ended with no certain answer, and how many have failed on it. */
+  unanswered: (message: GuestMessageDetails, tries: number) => void;
 }
 
 /** Which message, its line, and how many Cancels have failed on it, so a repeat with the same words is said again. */
@@ -439,6 +458,7 @@ export function MessagesArea({
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<Missed | null>(null);
+  const cancels = useOpenCancels<Sent>(event.id);
   const [{ ask, refusedFollowUps }, setFollowUpReads] = useState<{
     ask: number;
     refusedFollowUps: ReadonlyMap<string, FollowUpRefusal>;
@@ -679,6 +699,14 @@ export function MessagesArea({
     say,
     missed,
     miss: setMissed,
+    cancels,
+    unanswered: (message, tries) => {
+      if (backInTheBoxOnce.current.has(message.id)) return;
+      const draft = sent.current?.id === message.id ? sent.current : undefined;
+      openCancel({ eventId: event.id, message, draft, tries });
+      const read = latestStream.current.get(message.id)?.message;
+      if (read != null) cancelRead(read);
+    },
   };
 
   function leaveCard(state?: typeof HANDLED_FOCUS): void {
@@ -815,6 +843,7 @@ export function MessagesArea({
   const heard = useCallback(
     (read: MessageRead | undefined, generation?: number) => {
       if (read == null) return;
+      cancelRead(read.message);
       const was = latestStream.current;
       const previous = was.get(read.message.id);
       if (previous != null && previous.at > read.at) return;
@@ -848,6 +877,171 @@ export function MessagesArea({
     },
     [focus, refusedFollowUps, root, visible],
   );
+
+  const rereadCancel = useEffectEvent((id: string, left: () => boolean): Promise<void> => {
+    const at = Date.now();
+
+    return gate((signal) => api.guestMessage(event.id, id, { signal }), left).then(
+      (message) => {
+        if (!left()) heard({ message, at });
+      },
+      (error: unknown) => {
+        if (!left() && error instanceof ApiError && error.status === 404)
+          settleCancel(id, 'cancelled');
+      },
+    );
+  });
+  const unsettled = [...cancels]
+    .filter(([, one]) => one.stage === 'went' || (one.stage === 'unconfirmed' && !one.outcome))
+    .map(([id]) => id)
+    .join(' ');
+
+  useEffect(() => {
+    if (unsettled === '') return;
+    let left = false;
+    let timer = 0;
+    const reread = (tries: number) => {
+      void Promise.all(unsettled.split(' ').map((id) => rereadCancel(id, () => left))).then(() => {
+        if (left) return;
+        timer = window.setTimeout(
+          () => reread(tries + 1),
+          READS_WHILE_SENDING[Math.min(tries, READS_WHILE_SENDING.length - 1)],
+        );
+      });
+    };
+    reread(0);
+
+    return () => {
+      left = true;
+      window.clearTimeout(timer);
+    };
+  }, [unsettled, event.id, ask]);
+
+  /** Nothing went: the words go back in the box once. `late` is a Cancel confirmed after its status showed, which moves focus only if it was lost and keeps a box being written in. */
+  function putBack(message: GuestMessageDetails, late?: OpenCancel<Sent>): void {
+    closeCancel(message.id);
+    if (backInTheBoxOnce.current.has(message.id)) return;
+    backInTheBoxOnce.current.add(message.id);
+    const draft =
+      sent.current?.id === message.id
+        ? sent.current
+        : (sentNew.current.get(message.id) ?? late?.draft);
+    const invite = draft?.invite ?? message.kind === 'invitation';
+    const first =
+      message.follows == null ? undefined : latestStream.current.get(message.follows)?.message;
+    const follows =
+      message.follows == null
+        ? (draft?.follows ?? null)
+        : {
+            id: message.follows,
+            count:
+              first == null
+                ? (draft?.follows?.count ?? message.people ?? peopleOf(message))
+                : followUpRecipientCount(first, first.people ?? peopleOf(first)),
+          };
+    const current = visible.current;
+    const openConversation =
+      current?.kind === 'message'
+        ? current.id
+        : current?.kind === 'compose'
+          ? current.follows?.id
+          : undefined;
+    const returnToBox =
+      follows != null
+        ? openConversation === follows.id
+        : invite
+          ? openConversation === conversation ||
+            (current?.kind === 'compose' && current.follows == null && keptNews.length === 0)
+          : current?.kind === 'message' && current.id === message.id;
+    const openWords = inTheBox.current;
+    let held = '';
+    let failure: string | null = null;
+    if (follows != null) {
+      held = returnToBox
+        ? openWords?.follows === follows.id
+          ? openWords.message
+          : ''
+        : (restored.current.get(follows.id)?.body ?? '');
+      if (returnToBox && openWords?.follows === follows.id) failure = openWords.failure;
+    }
+    if (sent.current?.id === message.id) sent.current = null;
+    setLastFollowUp((was) => (was?.id === message.id ? null : was));
+    sentNew.current.delete(message.id);
+    setGone((was) => new Set(was).add(message.id));
+    const keepEditor =
+      returnToBox && current?.kind === 'compose' && (failure != null || late != null);
+    const restoredSeed = keepEditor ? current.seed : returnToBox ? ++seed.current : undefined;
+    const returned: Extract<Pane, { kind: 'compose' }> = {
+      kind: 'compose',
+      who: draft?.who ?? (first == null ? whoOf(message) : followWho(first)),
+      openTo: false,
+      body: backInTheBox(draft?.body ?? message.message, held),
+      subject: draft?.subject ?? message.subject ?? '',
+      channels: draft?.channels ?? message.channels,
+      follows,
+      cancelled: true,
+      failure,
+      invite,
+      ...(!invite && follows == null ? { rowId: message.id } : {}),
+      ...(draft?.listed === true ? { listed: true } : {}),
+      ...(restoredSeed == null ? {} : { seed: restoredSeed }),
+    };
+    if (follows != null) {
+      cancelledChecks.current.set(follows.id, (cancelledChecks.current.get(follows.id) ?? 0) + 1);
+      restored.current.set(follows.id, returned);
+    }
+    if (returnToBox) {
+      visible.current = returned;
+      inTheBox.current = {
+        who: returned.who,
+        message: returned.body,
+        subject: returned.subject ?? '',
+        follows: follows?.id ?? null,
+        sending: false,
+        channels: returned.channels ?? [],
+        cancelled: true,
+        failure,
+      };
+      setPane(returned);
+      focus(follows?.count === 0 ? 'heading' : 'body', { onlyIfBodyFocused: late != null });
+      if (late != null) setSaid('');
+    } else if (!invite && follows == null) {
+      setWaitingNews((was) =>
+        keepWaitingNew(was, {
+          id: message.id,
+          draft: returned,
+          cancelledAt: message.sentAt,
+        }),
+      );
+      say(t('eventMessages.cancelledSaid'));
+    } else if (follows != null) say(t('eventMessages.cancelledSaid'));
+    again();
+  }
+
+  const settleCancels = useEffectEvent(() => {
+    if (words?.sending === true) return;
+    for (const [id, one] of cancels) {
+      if (one.outcome == null || one.stage === 'went') continue;
+      if (one.outcome === 'cancelled') {
+        putBack(one.message, one);
+        continue;
+      }
+      const { follows } = one.message;
+      if (latestStream.current.get(id)?.message.state === 'sent') closeCancel(id);
+      else cancelWent(id);
+      if (follows != null) setRetriedFollowUps((was) => new Map(was).set(id, follows));
+      setMissed({ id, line: 'went', tries: one.tries });
+      setSaid('');
+      again();
+    }
+  });
+
+  // After the commit, so the Cancel of a follow-up that has just been sent takes focus before an earlier one's words come back.
+  useEffect(() => {
+    const timer = window.setTimeout(() => settleCancels(), 0);
+
+    return () => window.clearTimeout(timer);
+  }, [cancels, words?.sending]);
 
   function retryFollowUp(failed: FailedFollowUp): void {
     if (retrying.current.has(failed.key)) return;
@@ -1054,7 +1248,9 @@ export function MessagesArea({
               : null;
   const rows =
     list.kind === 'loaded'
-      ? withStream(list.messages, list.readAt, stream).filter((one) => !gone.has(one.id))
+      ? withCancels(withStream(list.messages, list.readAt, stream), cancels).filter(
+          (one) => !gone.has(one.id),
+        )
       : [];
   const conversations = conversationsOf(rows);
   const inboxRows = people?.conversations ?? [];
@@ -1480,6 +1676,7 @@ export function MessagesArea({
               manyRows={manyRows}
               onPerson={openPerson}
               automatic={list.automatic}
+              cancels={cancels}
               drafts={drafts}
               onDraft={(id) => {
                 if (drafts.find((row) => row.id === id)?.active) {
@@ -1589,7 +1786,10 @@ export function MessagesArea({
                   : lastFollowUp?.follows?.id === conversation
                     ? lastFollowUp.id
                     : undefined,
-                [...retriedFollowUps].flatMap(([id, follows]) =>
+                [
+                  ...[...cancels].map(([id, one]) => [id, one.message.follows] as const),
+                  ...retriedFollowUps,
+                ].flatMap(([id, follows]) =>
                   follows === conversation && !gone.has(id) ? [id] : [],
                 ),
               )}
@@ -1612,111 +1812,7 @@ export function MessagesArea({
                 setPane({ kind: 'reached', id, of: conversation });
                 focus('heading');
               }}
-              onCancelled={(message) => {
-                if (backInTheBoxOnce.current.has(message.id)) return;
-                backInTheBoxOnce.current.add(message.id);
-                const draft =
-                  sent.current?.id === message.id ? sent.current : sentNew.current.get(message.id);
-                const invite = draft?.invite ?? message.kind === 'invitation';
-                const first =
-                  message.follows == null
-                    ? undefined
-                    : latestStream.current.get(message.follows)?.message;
-                const follows =
-                  message.follows == null
-                    ? (draft?.follows ?? null)
-                    : {
-                        id: message.follows,
-                        count:
-                          first == null
-                            ? (draft?.follows?.count ?? message.people ?? peopleOf(message))
-                            : followUpRecipientCount(first, first.people ?? peopleOf(first)),
-                      };
-                const current = visible.current;
-                const openConversation =
-                  current?.kind === 'message'
-                    ? current.id
-                    : current?.kind === 'compose'
-                      ? current.follows?.id
-                      : undefined;
-                const returnToBox =
-                  follows != null
-                    ? openConversation === follows.id
-                    : invite
-                      ? openConversation === conversation ||
-                        (current?.kind === 'compose' &&
-                          current.follows == null &&
-                          keptNews.length === 0)
-                      : current?.kind === 'message' && current.id === message.id;
-                const openWords = inTheBox.current;
-                let held = '';
-                let failure: string | null = null;
-                if (follows != null) {
-                  held = returnToBox
-                    ? openWords?.follows === follows.id
-                      ? openWords.message
-                      : ''
-                    : (restored.current.get(follows.id)?.body ?? '');
-                  if (returnToBox && openWords?.follows === follows.id) failure = openWords.failure;
-                }
-                if (sent.current?.id === message.id) sent.current = null;
-                setLastFollowUp((was) => (was?.id === message.id ? null : was));
-                sentNew.current.delete(message.id);
-                setGone((was) => new Set(was).add(message.id));
-                const keepEditor = failure != null && current?.kind === 'compose';
-                const restoredSeed = keepEditor
-                  ? current.seed
-                  : returnToBox
-                    ? ++seed.current
-                    : undefined;
-                const returned: Extract<Pane, { kind: 'compose' }> = {
-                  kind: 'compose',
-                  who: draft?.who ?? (first == null ? whoOf(message) : followWho(first)),
-                  openTo: false,
-                  body: backInTheBox(draft?.body ?? message.message, held),
-                  subject: draft?.subject ?? message.subject ?? '',
-                  channels: draft?.channels ?? message.channels,
-                  follows,
-                  cancelled: true,
-                  failure,
-                  invite,
-                  ...(!invite && follows == null ? { rowId: message.id } : {}),
-                  ...(draft?.listed === true ? { listed: true } : {}),
-                  ...(restoredSeed == null ? {} : { seed: restoredSeed }),
-                };
-                if (follows != null) {
-                  cancelledChecks.current.set(
-                    follows.id,
-                    (cancelledChecks.current.get(follows.id) ?? 0) + 1,
-                  );
-                  restored.current.set(follows.id, returned);
-                }
-                if (returnToBox) {
-                  visible.current = returned;
-                  inTheBox.current = {
-                    who: returned.who,
-                    message: returned.body,
-                    subject: returned.subject ?? '',
-                    follows: follows?.id ?? null,
-                    sending: false,
-                    channels: returned.channels ?? [],
-                    cancelled: true,
-                    failure,
-                  };
-                  setPane(returned);
-                  focus(follows?.count === 0 ? 'heading' : 'body');
-                } else if (!invite && follows == null) {
-                  setWaitingNews((was) =>
-                    keepWaitingNew(was, {
-                      id: message.id,
-                      draft: returned,
-                      cancelledAt: message.sentAt,
-                    }),
-                  );
-                  say(t('eventMessages.cancelledSaid'));
-                } else if (follows != null) say(t('eventMessages.cancelledSaid'));
-                again();
-              }}
+              onCancelled={(message) => putBack(message)}
               onFollow={(who, body, count) => {
                 setPane({
                   kind: 'compose',
@@ -1942,6 +2038,20 @@ function changeTitle(changes: readonly ChangeKind[], t: TFunction): string {
 }
 
 type Conversation = MessageConversation<GuestMessageRow>;
+
+/** A message whose Cancel is open keeps its row as it was sent, whatever the list's own read holds, until a read has it as sent. */
+function withCancels(rows: GuestMessageRow[], cancels: OpenCancels): GuestMessageRow[] {
+  const listedSent = new Set(rows.filter((row) => row.state === 'sent').map((row) => row.id));
+
+  return withMessages(
+    rows,
+    [...cancels].flatMap(([id, one]) => {
+      const message = pastCountdown(one);
+
+      return message == null || (!isUnconfirmed(one) && listedSent.has(id)) ? [] : [message];
+    }),
+  );
+}
 
 type PersonRow = Exclude<ConversationRow, { kind: 'message' }>;
 
@@ -2169,6 +2279,7 @@ function Rows({
   manyRows,
   onPerson,
   automatic,
+  cancels,
   drafts,
   onDraft,
   lit,
@@ -2183,6 +2294,7 @@ function Rows({
   manyRows: ReadonlyMap<string, MessageConversationRow>;
   onPerson: (key: string) => void;
   automatic: readonly AutomaticSendRow[];
+  cancels: OpenCancels;
   drafts: readonly DraftRow[];
   onDraft: (id: string) => void;
   lit: string | null;
@@ -2297,6 +2409,9 @@ function Rows({
         : channelsWords(message.channels, t);
     const line =
       ended?.line ??
+      (isUnconfirmed(cancels.get(message.id))
+        ? [...followUp, t('eventMessages.cancelUnconfirmed')].join(' · ')
+        : null) ??
       (message.state === 'countdown' && message.sendsAt != null && countdownReads(message) > 0
         ? [...followUp, t('eventMessages.sendingIn', { count: countdownReads(message) })].join(
             ' · ',
@@ -5132,6 +5247,7 @@ function MessagePane({
   const [telling, setTelling] = useState<ReadonlySet<string>>(new Set());
   const read = useMessages(desk.event.id, ids, ask, over, stream, onRead, (id) => {
     const one = read.find((it) => it != null && it !== 'failed' && it.id === id);
+    if (settleCancel(id, 'cancelled')) return;
     if (desk.missed?.id === id && one != null && one !== 'failed') stopped(one);
   });
   const unseen = read.flatMap((one) =>
@@ -5141,13 +5257,23 @@ function MessagePane({
   );
   if (unseen.length > 0) setUntold((ids) => new Set([...ids, ...unseen]));
   const waiting = read.some((one) => one != null && one !== 'failed' && going(one, ended));
-  const loaded = read.map((one) =>
-    one != null &&
-    one !== 'failed' &&
-    (going(one, ended) || (one.state === 'sent' && (untold.has(one.id) || telling.has(one.id))))
+  const loaded = read.map((one, at) => {
+    const past = pastCountdown(desk.cancels.get(ids[at] ?? ''));
+    if (
+      past != null &&
+      (isUnconfirmed(desk.cancels.get(past.id)) ||
+        one == null ||
+        one === 'failed' ||
+        one.state !== 'sent')
+    )
+      return past;
+
+    return one != null &&
+      one !== 'failed' &&
+      (going(one, ended) || (one.state === 'sent' && (untold.has(one.id) || telling.has(one.id))))
       ? { ...one, state: 'sent' as const, sending: true }
-      : one,
-  );
+      : one;
+  });
   const [message = null, ...rest] = loaded;
   const counts = loaded.filter(
     (one): one is GuestMessageDetails =>
@@ -5177,7 +5303,9 @@ function MessagePane({
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current.has(one.id)) return;
     stopping.current.add(one.id);
+    const followUp = one.follows != null && one.goes !== 'later';
     const tries = desk.missed?.id === one.id ? desk.missed.tries : 0;
+    closeCancel(one.id);
     if (desk.missed?.id === one.id) desk.miss(null);
     holdCountdown(one, countdownReads(one));
     const stop = () => api.stopGuestMessageCountdown(desk.event.id, one.id);
@@ -5187,17 +5315,28 @@ function MessagePane({
       if (one.goes !== 'later' || restored != null) holdCountdown(one, null);
       stopped(one, restored == null ? undefined : { message: restored, at: Date.now() });
     };
-    cancelAnswered(answer, () => countdownRunOut(one), {
-      lateAfterShortWait: cancelOutsideGate && one.follows == null,
+    if (followUp)
+      void answer.catch((error: unknown) => {
+        const outcome = certainOutcome(error);
+        if (outcome != null) settleCancel(one.id, outcome);
+      });
+    cancelAnswered(answer, () => !followUp && countdownRunOut(one), {
+      lateAfterShortWait: followUp || cancelOutsideGate,
       late: (restored) => {
+        if (settleCancel(one.id, 'cancelled')) return;
         desk.miss((missed) => (missed?.id === one.id ? null : missed));
         confirmed(restored);
       },
     })
       .then(confirmed, (error: unknown) => {
-        const refusal = cancelRefusal(error, countdownRunOut(one));
+        const over = countdownRunOut(one);
+        const refusal = cancelRefusal(error, over);
         if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
         if (refusal === 'cancelled') return stopped(one);
+        if (followUp && certainOutcome(error) == null) {
+          desk.unanswered(one, tries + 1);
+          if (over) return;
+        }
         desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
         setOver((n) => n + 1);
       })
@@ -5291,6 +5430,7 @@ function MessagePane({
         onShown={desk.shown}
         onCancel={() => cancel(one)}
         onOver={(until, hadFocus) => {
+          if (until != null) cancelRanOut(one.id);
           setEnded((ends) => {
             const now = new Map(ends);
             if (until == null) now.delete(one.id);
@@ -5319,11 +5459,27 @@ function MessagePane({
     (one) => one != null && one !== 'failed' && one.id === missed?.id,
   ) as GuestMessageDetails | undefined;
   const settled = missedOne?.state === 'scheduled' || missedOne?.state === 'cancelled';
-  const onSettled = useEffectEvent(() => missedOne != null && stopped(missedOne));
+  const onSettled = useEffectEvent(() => {
+    if (missedOne != null && !settleCancel(missedOne.id, 'cancelled')) stopped(missedOne);
+  });
 
   useEffect(() => {
     if (settled) onSettled();
   }, [settled]);
+
+  const toSayUnconfirmed = loaded.flatMap((one) => {
+    const open = one == null || one === 'failed' ? undefined : desk.cancels.get(one.id);
+
+    return open != null && isUnconfirmed(open) && !open.said ? [open.message.id] : [];
+  });
+  const sayUnconfirmed = useEffectEvent(() => {
+    if (toSayUnconfirmed.length === 0) return;
+    toSayUnconfirmed.forEach(cancelSaid);
+    desk.say(t('eventMessages.cancelUnconfirmed'));
+  });
+  const unsaid = toSayUnconfirmed.join(' ');
+
+  useEffect(() => sayUnconfirmed(), [unsaid]);
 
   const nextSend = useEffectEvent(() => {
     if (missed != null && counted != null && counts.every((one) => one.id !== missed.id))
@@ -5499,6 +5655,7 @@ function MessagePane({
                 dayRule={dayRule(one)}
                 countdown={countdownOf(one)}
                 missed={lineOf(one)}
+                unconfirmed={isUnconfirmed(desk.cancels.get(one.id))}
                 untold={untold.has(one.id)}
                 held={held}
                 onWho={() => onWho(one.id)}
@@ -5570,7 +5727,7 @@ function MessagePane({
               one != null &&
               one !== 'failed' &&
               one.goes !== 'later' &&
-              stopping.current.has(one.id),
+              (stopping.current.has(one.id) || isUnconfirmed(desk.cancels.get(one.id))),
           ),
         followChip,
       )}
@@ -5635,6 +5792,7 @@ function FollowUp({
   dayRule,
   countdown,
   missed,
+  unconfirmed,
   untold,
   held,
   onWho,
@@ -5644,6 +5802,7 @@ function FollowUp({
   dayRule: ReactNode;
   countdown: ReactNode;
   missed: Missed | null;
+  unconfirmed: boolean;
   untold: boolean;
   held: Held;
   onWho: () => void;
@@ -5661,6 +5820,7 @@ function FollowUp({
         message={message}
         countdown={countdown}
         missed={missed}
+        unconfirmed={unconfirmed}
         untold={untold}
         held={held}
         onWho={onWho}
@@ -5793,6 +5953,18 @@ function NotCancelledLine({ missed }: { missed: Missed | null }) {
   );
 }
 
+/** The page's status region says it: a live region here would say it again each time the conversation is reopened. */
+function UnconfirmedLine() {
+  const { t } = useTranslation();
+
+  return (
+    <p className="mg-not-cancelled is-unconfirmed">
+      <Glyph name="clock" size={15} weight={2.2} />
+      <span>{t('eventMessages.cancelUnconfirmed')}</span>
+    </p>
+  );
+}
+
 function MessageReceipt({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
   const { t } = useTranslation();
   const { reached, of } = reachedOf(message);
@@ -5850,6 +6022,7 @@ function Said({
   message,
   countdown,
   missed,
+  unconfirmed = false,
   untold,
   held,
   onWho,
@@ -5857,6 +6030,8 @@ function Said({
   message: GuestMessageDetails;
   countdown: ReactNode;
   missed: Missed | null;
+  /** Drawn in the sent message's own place, so focus on its bubble stays there once it is known to have gone (sc-203924). */
+  unconfirmed?: boolean;
   untold: boolean;
   held: Held;
   onWho: () => void;
@@ -5907,7 +6082,11 @@ function Said({
                 <MessageWords wire={message.message} />
               </p>
             </div>
-            {message.kind === 'change' ? (
+            {unconfirmed ? (
+              <p className="mg-meta is-end">
+                <span className="mg-bit">{whenWords(message.sentAt, held.timeZone)}</span>
+              </p>
+            ) : message.kind === 'change' ? (
               <SentNoteMeta message={message} timeZone={held.timeZone} />
             ) : (
               <p className="mg-meta is-end">
@@ -5926,11 +6105,12 @@ function Said({
             })}
           </p>
         )}
-        {message.sending && <SendingReceipt message={message} onWho={onWho} />}
-        <NotCancelledLine key="notCancelled" missed={missed} />
+        {unconfirmed && <UnconfirmedLine />}
+        {message.sending && !unconfirmed && <SendingReceipt message={message} onWho={onWho} />}
+        <NotCancelledLine key="notCancelled" missed={unconfirmed ? null : missed} />
         {!message.sending && <MessageReceipt message={message} onWho={onWho} />}
       </li>
-      {message.sending && !untold && (
+      {message.sending && !untold && !unconfirmed && (
         <li className="mg-status">
           <Glyph name="info" size={15} weight={2.2} />
           <p>{queuedWords(message, t)}</p>
