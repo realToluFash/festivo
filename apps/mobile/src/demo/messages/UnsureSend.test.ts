@@ -11,6 +11,7 @@ import {
   draftLine,
   ownThreads,
   reduce,
+  reopenedApp,
   sectionsOf,
   startOf,
 } from './MessagesModel.ts';
@@ -24,7 +25,7 @@ import {
   type UnsureSendState,
   unsureLine,
 } from './UnsureSend.ts';
-import { foundSaid } from './UnsureSendSaid.ts';
+import { type UnsureSeen, foundSaid, unsureMoment } from './UnsureSendSaid.ts';
 
 const AT = { date: '2026-06-20', time: '09:00' };
 
@@ -159,12 +160,104 @@ describe('a New message whose answer to Send is lost (sc-203546)', () => {
 
   it('says so in its row, never not sent yet, and leaves New free for another message', () => {
     const m = opens('sendUnsureSent');
-    expect(draftLine(draftOf(m), m.thread)).toBe(UNSURE_SEND_WORDS.status);
+    expect(draftLine(draftOf(m), m.thread)).toBe(UNSURE_SEND_WORDS.en.status);
 
     const other = reduce(m, { type: 'newMessage', latestWaiting: true });
     expect(draftOf(other).body).toBe('');
     expect(other.kept[0]?.draft.unsure).toBeDefined();
     expect(sectionsOf(other).top).toContainEqual({ kind: 'draft', id: 'new-1' });
+  });
+
+  it('comes back to Messages after the app closed, before or after the answer was given up on, with one row to check', () => {
+    for (const state of ['sendUnsureReopened', 'sendUnsureReopenedWaiting'] as const) {
+      const list = opens(state);
+      expect(list, state).toMatchObject({ open: null, thread: null, draft: null });
+      const rows = ownThreads(list).filter((own) => own.draft.unsure != null);
+      expect(rows.map((own) => draftLine(own.draft, own.thread))).toEqual([
+        UNSURE_SEND_WORDS.en.status,
+      ]);
+      expect(sectionsOf(list).top).toEqual([{ kind: 'draft', id: 'new-1' }]);
+      expect(ticks(list, 20)).toEqual(list);
+
+      const row = reduce(list, { type: 'openThread', id: 'new-1' });
+      expect(row.open).toEqual({ kind: 'draft' });
+      expect(draftOf(row)).toMatchObject({
+        step: 'check',
+        to: 'coming',
+        subject: SUBJECT,
+        body: BODY,
+        channels: { email: true, sms: true, wa: false },
+      });
+      for (const action of [
+        { type: 'confirm' },
+        ...sendWithout(['sms']),
+        { type: 'schedule', at: AT },
+      ] satisfies Action[])
+        expect(reduce(row, action).draft, action.type).toEqual(row.draft);
+      expect(reduce(row, { type: 'when', open: true }).when).toBe(false);
+    }
+  });
+
+  it('keeps the row and Check status through another closing, after a lookup that could not tell or cut short', () => {
+    const row = reduce(opens('sendUnsureReopened'), { type: 'openThread', id: 'new-1' });
+    const again = reopenedApp(checked(row));
+    expect(ownThreads(again)[0]?.draft.unsure).toMatchObject({ tries: 1 });
+    expect(draftLine(ownThreads(again)[0]?.draft ?? draftOf(row))).toBe(UNSURE_SEND_WORDS.en.still);
+    expect(ownThreads(opens('sendUnsureReopenedStill'))).toEqual(ownThreads(again));
+
+    const cut = reopenedApp(ticks(reduce(row, { type: 'checkStatus' }), 1));
+    expect(ticks(cut, 20)).toEqual(cut);
+    expect(ownThreads(cut)[0]?.draft).toEqual(row.draft);
+  });
+
+  it('no longer reads as unconfirmed after a closing once the outcome is known', () => {
+    for (const state of [
+      'sendUnsureReopenedStill',
+      'sendUnsureReopenedWaiting',
+      'sendUnsureNobody',
+      'sendUnsureRefused',
+    ] as const) {
+      const known = reopenedApp(checked(reduce(opens(state), { type: 'openThread', id: 'new-1' })));
+      const own = ownThreads(known).find((one) => one.id === 'new-1');
+      expect(own, state).toBeDefined();
+      expect(own?.draft.unsure, state).toBeUndefined();
+    }
+  });
+
+  it('says the status when its row is opened, though the wait ran out on the list', () => {
+    const unsure = draftOf(opens('sendUnsureStill')).unsure;
+    const seen = (change: Partial<UnsureSeen> = {}): UnsureSeen => ({
+      message: 'new-1',
+      shown: true,
+      unsure,
+      ...change,
+    });
+    const waiting = seen({ unsure: undefined });
+    const onList = seen({ shown: false });
+
+    expect(unsureMoment(undefined, seen())).toBe('appeared');
+    expect(unsureMoment(waiting, seen())).toBe('appeared');
+    expect(unsureMoment(seen({ shown: false, unsure: undefined }), onList)).toBeNull();
+    expect(unsureMoment(onList, seen())).toBe('appeared');
+    expect(unsureMoment(seen({ message: 'new-2' }), seen())).toBe('appeared');
+    expect(unsureMoment(seen(), seen())).toBe('changed');
+    expect(unsureMoment(seen(), waiting)).toBe('settled');
+    expect(unsureMoment(seen({ message: 'new-2' }), waiting)).toBeNull();
+    expect(unsureMoment(onList, waiting)).toBeNull();
+  });
+
+  it('shows the settled words of each language in the check and its row', () => {
+    for (const [state, language] of [
+      ['sendUnsureEs', 'es'],
+      ['sendUnsureFr', 'fr'],
+      ['sendUnsurePt', 'pt'],
+    ] as const) {
+      const words = UNSURE_SEND_WORDS[language];
+      const m = opens(state);
+      expect(draftLine(draftOf(m), m.thread)).toBe(words.status);
+      expect(draftLine(draftOf(reduce(m, { type: 'checkStatus' })))).toBe(words.checking);
+      expect(draftLine(draftOf(checked(m)))).toBe(words.still);
+    }
   });
 
   it('links each state from the demo home', () => {

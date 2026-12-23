@@ -217,12 +217,14 @@ import {
   type UnsureSend,
   type UnsureSendState,
   accessGone,
+  afterReopen,
   answerLost,
   attemptChannels,
   isUnsureSendState,
   lookTicked,
   lookedUp,
   looking,
+  opensReopened,
   sendUnsure,
   unsureLine,
   unsureSendDraft,
@@ -1278,12 +1280,25 @@ function unsureSendStart(state: UnsureSendState): Messages {
     ? { ...sampleDraft('check'), channels: ALL_CHANNELS }
     : sampleDraft('check');
 
-  return {
+  const atCheck: Messages = {
     ...BASE,
     open: { kind: 'draft' },
     thread: NEW_THREAD,
     ...(noCredits ? { balance: 0 } : {}),
     draft: unsureSendDraft(state, check, ANSWER_SECONDS),
+  };
+
+  return opensReopened(state) ? reopenedApp(atCheck) : atCheck;
+}
+
+/** sc-203546: the app closed and opened again on Messages: the list, with the message it was open on kept as a row. */
+export function reopenedApp(m: Messages): Messages {
+  const parked = park(m);
+
+  return {
+    ...parked,
+    open: null,
+    kept: parked.kept.map((kept) => ({ ...kept, draft: afterReopen(kept.draft) })),
   };
 }
 

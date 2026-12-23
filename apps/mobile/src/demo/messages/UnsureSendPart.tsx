@@ -30,7 +30,7 @@ export function UnsureSendPart({
       <View style={styles.actions}>
         <BigButton
           ref={statusRef}
-          label={UNSURE_SEND_WORDS.check}
+          label={UNSURE_SEND_WORDS[unsure.language].check}
           onPress={onCheck}
           dim={unsure.lookIn != null}
           busy={unsure.lookIn != null}

@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -107,6 +108,7 @@ import {
   toChip,
 } from './MessagesModel.ts';
 import { unconfirmedShown } from './Unconfirmed.ts';
+import { sendUnsure } from './UnsureSend.ts';
 import { useUnsureSend } from './useUnsureSend.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
@@ -459,7 +461,10 @@ export function MessagesScreen({
     } else if (step === 'sending' && seconds === 0) readOut(say.queued(count));
   }, [step, seconds, count]);
 
+  // sc-203546: an unconfirmed send opened from its row says its status, then moves to Check status itself.
+  const opensUnsure = useEffectEvent(() => draft != null && sendUnsure(draft));
   useEffect(() => {
+    if (opensUnsure()) return undefined;
     const later = setTimeout(() => {
       if (step === 'check') moveScreenReaderFocus(checkRef.current);
       else if (step === 'countdown') moveScreenReaderFocus(refs.current.cancel ?? null);
@@ -469,7 +474,14 @@ export function MessagesScreen({
     return () => clearTimeout(later);
   }, [step]);
 
-  useUnsureSend({ draft, open: m.open, forbidden: m.forbidden, refs, headRef });
+  useUnsureSend({
+    draft,
+    message: m.thread?.id ?? null,
+    open: m.open,
+    forbidden: m.forbidden,
+    refs,
+    headRef,
+  });
 
   // A refused save (sc-3963) is said at once and takes focus, so the keys go down.
   const refused = m.refusedSave;
@@ -518,7 +530,7 @@ export function MessagesScreen({
       else if (focusBody.current) {
         focusBody.current = false;
         bodyRef.current?.focus();
-      } else moveScreenReaderFocus(headRef.current);
+      } else if (!opensUnsure()) moveScreenReaderFocus(headRef.current);
     }, 400);
 
     return () => clearTimeout(later);

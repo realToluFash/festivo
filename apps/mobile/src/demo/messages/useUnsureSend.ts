@@ -6,41 +6,45 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import type { Draft, Open } from './MessagesModel.ts';
 import { W } from './MessagesWords.ts';
-import { type UnsureSend, unsureLine } from './UnsureSend.ts';
-import { foundSaid } from './UnsureSendSaid.ts';
+import { unsureLine } from './UnsureSend.ts';
+import { type UnsureSeen, foundSaid, unsureMoment } from './UnsureSendSaid.ts';
 
 const MOVE_MS = 350;
 
 /** sc-203546: what a screen reader hears, and where it lands, as an unconfirmed send appears, is checked and settles. */
 export function useUnsureSend({
   draft,
+  message,
   open,
   forbidden,
   refs,
   headRef,
 }: {
   draft: Draft | null;
+  message: string | null;
   open: Open;
   forbidden: boolean;
   refs: RefObject<Partial<Record<string, ViewInstance | null>>>;
   headRef: RefObject<TextHandle | null>;
 }): void {
   const unsure = draft?.step === 'check' ? draft.unsure : undefined;
-  const was = useRef<UnsureSend | undefined>(undefined);
+  const shown = open?.kind === 'draft';
+  const was = useRef<UnsureSeen | undefined>(undefined);
 
-  const onChange = useEffectEvent((before: UnsureSend | undefined) => {
-    const shown = open?.kind === 'draft';
+  const onChange = useEffectEvent((before: UnsureSeen | undefined, now: UnsureSeen) => {
+    if (forbidden)
+      return before?.unsure == null
+        ? undefined
+        : readOut(`${W.forbiddenTitle}. ${W.forbiddenBody}`, { interrupts: true });
+    const moment = unsureMoment(before, now);
+    if (moment == null || draft == null) return undefined;
     if (unsure != null) {
-      if (!shown) return undefined;
       const words = unsureLine(unsure);
-      if (before == null)
-        return sayThenMove(words, () => moveScreenReaderFocus(refs.current.status ?? null));
 
-      return readOut(words);
+      return moment === 'appeared'
+        ? sayThenMove(words, () => moveScreenReaderFocus(refs.current.status ?? null))
+        : readOut(words);
     }
-    if (before == null) return undefined;
-    if (forbidden) return readOut(`${W.forbiddenTitle}. ${W.forbiddenBody}`, { interrupts: true });
-    if (draft == null || !shown) return undefined;
     // The check's own line says a refusal, and the step's change moves to Cancel on a countdown.
     if (draft.going === 'refused') {
       const timer = setTimeout(() => moveScreenReaderFocus(refs.current.go ?? null), MOVE_MS);
@@ -58,9 +62,10 @@ export function useUnsureSend({
   const tries = unsure?.tries;
   useEffect(() => {
     const before = was.current;
-    was.current = unsure;
+    const now = { message, shown, unsure };
+    was.current = now;
 
-    return onChange(before);
+    return onChange(before, now);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unsure != null, looking, tries]);
+  }, [unsure != null, looking, tries, message, shown]);
 }
