@@ -1133,11 +1133,11 @@
     "wrongWhatsApp": "That code does not match. Check the newest WhatsApp message from Soirely and try again.",
     "textInstead": "Text it to me instead",
     "textInsteadFailed": "The text could not be sent. Try again in a moment.",
-    "noText": "We can’t text codes to numbers in {{country}} at the moment. Use a different number, or carry on without one.",
-    "textRefused": "We can’t text this number. If the WhatsApp code arrives, you can still use it.",
-    "resendRefused": "We can’t text this number. If the last code arrives, you can still use it.",
-    "cannotText": "We can’t text this number.",
-    "undelivered": "WhatsApp didn’t reach you on {{number}}, and we can’t text this number.",
+    "noText": "We cannot text codes to numbers in {{country}} at the moment. Use a different number, or carry on without one.",
+    "textRefused": "We cannot text this number. If the WhatsApp code arrives, you can still use it.",
+    "resendRefused": "We cannot text this number. If the last code arrives, you can still use it.",
+    "cannotText": "We cannot text this number.",
+    "undelivered": "WhatsApp could not deliver the code to {{number}}, and we cannot text this number.",
     "useAnother": "Use a different number",
     "haveAnother": "Have another number?",
     "noOther": "No other number?"
@@ -2129,8 +2129,8 @@
     "loadingEmails": "Loading your email addresses…",
     "loadingPhones": "Loading your phone numbers…",
     "removing": "Removing…",
-    "noTextFirst": "We can’t text codes to numbers in {{country}} at the moment. Use a different number.",
-    "noTextSaved": "We can’t text codes to numbers in {{country}} at the moment. Your saved numbers have not changed."
+    "noTextFirst": "We cannot text codes to numbers in {{country}} at the moment. Use a different number.",
+    "noTextSaved": "We cannot text codes to numbers in {{country}} at the moment. Your saved numbers have not changed."
   },
   "join": {
     "registerTitle": "Join {{organisation}}",
