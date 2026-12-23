@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { copyOf } from './Duplicate.ts';
-import { editOf } from './EventsModel.ts';
+import { editOf, instantOf, wallOf } from './EventsModel.ts';
 import { type SampleEvent, sampleEvent } from './EventsSample.ts';
 import { HOST_CARD_STATES, cardIsStale, isHostCardState, withHostCard } from './HostCard.ts';
 import { typedFor } from './NewEventModel.ts';
@@ -36,6 +36,33 @@ describe('Guests can open the whole picture, in the app (sc-203585)', () => {
     expect(cardIsStale(card, { ...wedding, venue: null })).toBe(true);
     expect(cardIsStale({ ...card, guests: false }, { ...wedding, venue: null })).toBe(false);
     expect(cardIsStale(cardOn('wholeStale'), wedding)).toBe(true);
+  });
+
+  it('stops warning once the times are put back through the Dates editor', () => {
+    const card = cardOn('wholeOn');
+    const typed = (moment: string) => {
+      const { date, time } = wallOf(moment, wedding.timeZone);
+
+      return instantOf(date, time, wedding.timeZone);
+    };
+    const back = {
+      ...wedding,
+      startsAt: typed(wedding.startsAt),
+      endsAt: typed(wedding.endsAt),
+    };
+
+    expect(back.endsAt).not.toBe(wedding.endsAt);
+    expect(cardIsStale(card, back)).toBe(false);
+
+    const stale = cardOn('wholeStale');
+    const startsAt = typed(stale.against?.startsAt ?? '');
+
+    expect(cardIsStale(stale, { ...wedding, startsAt })).toBe(false);
+  });
+
+  it('draws the old start on a card whose event has moved', () => {
+    expect(cardOn('wholeStale')).toMatchObject({ earlier: true, position: 'bottom' });
+    expect(cardOn('wholeOn').earlier).toBe(false);
   });
 
   it('a duplicate keeps the cover, off, with nothing to compare', () => {

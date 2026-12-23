@@ -41,6 +41,11 @@ export function opensCard(visit: Pick<Visit, 'card' | 'page' | 'phase'>): boolea
   return visit.card?.on === true && visit.page === 'event' && visit.phase !== 'calledOff';
 }
 
+/** A card still on its way opens; one the guest closed meanwhile stays closed. */
+export function cardLanded({ viewer }: Pick<Visit, 'viewer'>): Partial<Visit> {
+  return viewer === 'loading' ? { viewer: 'ready' } : {};
+}
+
 const CARD: GuestCard = { on: true, stale: false, described: CARD_DESCRIPTION };
 const COMING = { answer: 'coming', on: '2026-10-27' } as const;
 const CLOSED = { kind: 'closed' } as const;

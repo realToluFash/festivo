@@ -9,6 +9,8 @@ export interface CoverPicture {
   /** Its shape differs from the 16:9 frame, so there is more of it to open. */
   whole: boolean;
   small: boolean;
+  /** The sample card with the start it had before the event moved. */
+  earlier: boolean;
 }
 
 interface CardDetails {
@@ -41,6 +43,7 @@ export function pictureOf(
     url,
     whole: size == null || opensWhole(size),
     small: coverDimensionsRefusal(size) != null,
+    earlier: false,
   };
 }
 
@@ -52,6 +55,11 @@ export function cardDetails(event: Pick<SampleEvent, 'startsAt' | 'endsAt' | 've
   };
 }
 
+/** An editor may write the same moment with or without its milliseconds. */
+function sameMoment(one: string, other: string): boolean {
+  return Date.parse(one) === Date.parse(other);
+}
+
 export function cardIsStale(
   card: Pick<HostCard, 'guests' | 'against'>,
   event: Pick<SampleEvent, 'startsAt' | 'endsAt' | 'venue'>,
@@ -60,8 +68,8 @@ export function cardIsStale(
   const now = cardDetails(event);
 
   return (
-    now.startsAt !== card.against.startsAt ||
-    now.endsAt !== card.against.endsAt ||
+    !sameMoment(now.startsAt, card.against.startsAt) ||
+    !sameMoment(now.endsAt, card.against.endsAt) ||
     now.venue !== card.against.venue
   );
 }
@@ -71,7 +79,15 @@ export function copiedCard(card: HostCard | null | undefined): HostCard | null |
   return card == null ? card : { ...card, guests: false, against: null };
 }
 
-export const SAMPLE_PICTURE: CoverPicture = { url: null, whole: true, small: false };
+export const SAMPLE_PICTURE: CoverPicture = {
+  url: null,
+  whole: true,
+  small: false,
+  earlier: false,
+};
+
+/** Low enough for the 16:9 frame to take in the line with the start. */
+const SHOWS_THE_START = 60;
 
 export const HOST_CARD_STATES = {
   wholeNone: 'No photo: no switch',
@@ -95,16 +111,17 @@ export function isHostCardState(state: string | null): state is HostCardState {
 export function withHostCard(event: SampleEvent, state: HostCardState): SampleEvent {
   if (state === 'wholeNone') return { ...event, photo: false, card: null };
   const against = cardDetails(event);
+  const earlier = state === 'wholeStale' || state === 'wholeStaleRow';
   const card: HostCard = {
     ...SAMPLE_PICTURE,
     whole: state !== 'wholeWide',
+    earlier,
     guests: !['wholeWide', 'wholeOff', 'wholeSmall', 'wholeSaveRefused'].includes(state),
-    position: COVER_MIDDLE,
+    position: earlier ? SHOWS_THE_START : COVER_MIDDLE,
     description: CARD_DESCRIPTION,
-    against:
-      state === 'wholeStale' || state === 'wholeStaleRow'
-        ? { ...against, startsAt: new Date(Date.parse(event.startsAt) - 7200000).toISOString() }
-        : against,
+    against: earlier
+      ? { ...against, startsAt: new Date(Date.parse(event.startsAt) - 7200000).toISOString() }
+      : against,
   };
 
   return { ...event, photo: true, card };

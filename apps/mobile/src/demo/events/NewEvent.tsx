@@ -710,7 +710,7 @@ function CoverPart({
     return (
       <>
         <WholeCoverPreview
-          card={{ whole: true }}
+          card={{ whole: true, earlier: false }}
           position={typed.position}
           meshKey="new-event"
           id="new-event-cover"

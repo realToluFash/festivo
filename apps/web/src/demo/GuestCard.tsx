@@ -26,6 +26,17 @@ function spread(touches: TouchList): number {
     : Math.hypot(one.clientX - two.clientX, one.clientY - two.clientY);
 }
 
+/** The point of the card under the middle of the stage, as shares of the card's own width and height. */
+function middleOf(stage: Element, card: Element): { x: number; y: number } {
+  const around = stage.getBoundingClientRect();
+  const { left, top, width, height } = card.getBoundingClientRect();
+
+  return {
+    x: width === 0 ? 0.5 : (around.left + stage.clientWidth / 2 - left) / width,
+    y: height === 0 ? 0.5 : (around.top + stage.clientHeight / 2 - top) / height,
+  };
+}
+
 /** The whole card at the size that fits, on its own ground; zoomed, it scrolls by touch, wheel and arrow keys. */
 function Stage({
   zoom,
@@ -39,21 +50,18 @@ function Stage({
   children: ReactNode;
 }) {
   const stage = useRef<HTMLDivElement>(null);
-  const was = useRef(zoom);
 
   useLayoutEffect(() => {
     const box = stage.current;
-    if (box == null) return;
-    const grown = zoom / was.current;
-    const middle = {
-      x: (box.scrollLeft + box.clientWidth / 2) * grown,
-      y: (box.scrollTop + box.clientHeight / 2) * grown,
-    };
+    const card = box?.firstElementChild;
+    if (box == null || card == null) return;
+    const before = middleOf(box, card);
 
-    was.current = zoom;
     box.style.setProperty('--icZoom', String(zoom));
-    box.scrollLeft = middle.x - box.clientWidth / 2;
-    box.scrollTop = middle.y - box.clientHeight / 2;
+    const now = card.getBoundingClientRect();
+    const after = middleOf(box, card);
+    box.scrollLeft += (before.x - after.x) * now.width;
+    box.scrollTop += (before.y - after.y) * now.height;
   }, [zoom]);
 
   // Listened to directly: React's own touch and wheel listeners are passive, so they cannot keep the browser from zooming the page.

@@ -590,7 +590,10 @@ function EventView({
   const [event, setEvent] = useState(initial);
   const [replyBy, setReplyBy] = useState(() => replyByStart(state, initial.id));
   const [tellMoved, setTellMoved] = useState<string | null>(null);
-  const [part, setPart] = useState<Part | null>(partOf(state) ?? arrival.open ?? null);
+  const opening = partOf(state) ?? arrival.open ?? null;
+  const [part, setPart] = useState<Part | null>(opening);
+  const [cardStarted, setCardStarted] = useState(false);
+  if (!cardStarted && part !== opening) setCardStarted(true);
   const [dirty, setDirty] = useState(false);
   const [noPhoto, setNoPhoto] = useState(arrival.noPhoto ?? null);
   const [leaving, setLeaving] = useState<{ to: Part | null } | null>(null);
@@ -772,7 +775,7 @@ function EventView({
                       event={event}
                       now={now}
                       part={part}
-                      state={state}
+                      state={cardStarted && isHostCardState(state) ? null : state}
                       onOpen={open}
                       onDirty={setDirty}
                       onClose={() => {

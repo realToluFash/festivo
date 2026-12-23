@@ -85,7 +85,7 @@ import { plusDays } from './dataControl.ts';
 import { GuestAsk } from './GuestAsk.tsx';
 import { LinkAnswer } from './GuestLink.tsx';
 import { CardViewer, SeeCard } from './GuestCard.tsx';
-import { CARD_LOAD_MS, CARD_REFRESH_MS, firstZoom, opensCard } from './guestCard.ts';
+import { CARD_LOAD_MS, CARD_REFRESH_MS, cardLanded, firstZoom, opensCard } from './guestCard.ts';
 import { carriesOn } from './guestLink.ts';
 import {
   type AskKey,
@@ -160,6 +160,7 @@ function Visitor({
   const [saveFail, setSaveFail] = useState(saveFails);
   const [retrying, setRetrying] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [zoomAt, setZoomAt] = useState(() => firstZoom(state));
   const layout = useLayout();
   const words = useMemo(() => wordsFor(visit.lang), [visit.lang]);
   const device = deviceOf(wallet, layout);
@@ -235,7 +236,7 @@ function Visitor({
       sendingTap: () => record('notComing'),
       loading: () => go(() => ({ page: 'event' })),
       onTheDayLoading: () => go(() => ({ page: 'event' })),
-      cardLoading: () => go(() => ({ viewer: 'ready' })),
+      cardLoading: () => go(cardLanded),
       replySending: () => go((was) => ({ mine: was.mine.map((one) => ({ ...one, sent: true })) })),
     };
     const land = state == null ? undefined : hold[state];
@@ -263,10 +264,9 @@ function Visitor({
   }, [state, go]);
 
   function openCard(): void {
+    setZoomAt(1);
     go(() => ({ viewer: 'loading' }));
-    laterCard(CARD_LOAD_MS, () =>
-      go((was) => (was.viewer === 'loading' ? { viewer: 'ready' } : {})),
-    );
+    laterCard(CARD_LOAD_MS, () => go(cardLanded));
   }
 
   function answer(chosen: Answer): void {
@@ -536,7 +536,7 @@ function Visitor({
       {viewing && (
         <CardViewer
           visit={visit}
-          zoomAt={firstZoom(state)}
+          zoomAt={zoomAt}
           onClose={() => go(() => ({ viewer: 'closed' }), 'card')}
           onRetry={openCard}
         />

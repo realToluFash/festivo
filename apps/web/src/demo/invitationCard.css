@@ -92,10 +92,6 @@
   gap: 16px;
 }
 
-.ic-head-see {
-  margin-top: 16px;
-}
-
 /* ── The viewer: the whole card on the page's own ground ── */
 
 :root:has(.ic-viewer) {

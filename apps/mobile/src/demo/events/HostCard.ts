@@ -11,6 +11,8 @@ interface CardDetails {
 export interface HostCard {
   /** Its shape differs from the 16:9 frame, so there is more of it to open. */
   whole: boolean;
+  /** The sample card with the start it had before the event moved. */
+  earlier: boolean;
   guests: boolean;
   position: Position;
   description: string;
@@ -24,13 +26,18 @@ export function cardDetails({ startsAt, endsAt, venue }: Checked): CardDetails {
   return { startsAt, endsAt, venue: [venue?.name, venue?.address].filter(Boolean).join(', ') };
 }
 
+/** An editor may write the same moment with or without its milliseconds. */
+function sameMoment(one: string, other: string): boolean {
+  return Date.parse(one) === Date.parse(other);
+}
+
 export function cardIsStale(card: Pick<HostCard, 'guests' | 'against'>, event: Checked): boolean {
   if (!card.guests || card.against == null) return false;
   const now = cardDetails(event);
 
   return (
-    now.startsAt !== card.against.startsAt ||
-    now.endsAt !== card.against.endsAt ||
+    !sameMoment(now.startsAt, card.against.startsAt) ||
+    !sameMoment(now.endsAt, card.against.endsAt) ||
     now.venue !== card.against.venue
   );
 }
@@ -61,16 +68,16 @@ export function isHostCardState(state: string | null): state is HostCardState {
 
 export function withHostCard(event: SampleEvent, state: HostCardState): SampleEvent {
   const against = cardDetails(event);
-  const earlier = new Date(Date.parse(event.startsAt) - 7200000).toISOString();
+  const earlier = state === 'wholeStale' || state === 'wholeStaleRow';
   const card: HostCard = {
     whole: state !== 'wholeWide',
+    earlier,
     guests: state !== 'wholeWide' && state !== 'wholeOff' && state !== 'wholeSaveRefused',
-    position: 'middle',
+    position: earlier ? 'bottom' : 'middle',
     description: CARD_DESCRIPTION,
-    against:
-      state === 'wholeStale' || state === 'wholeStaleRow'
-        ? { ...against, startsAt: earlier }
-        : against,
+    against: earlier
+      ? { ...against, startsAt: new Date(Date.parse(event.startsAt) - 7200000).toISOString() }
+      : against,
   };
 
   return { ...event, photo: true, card };

@@ -7,9 +7,11 @@ import { routes } from '../routes/index.tsx';
 import {
   EVENT_WORDS as W,
   type SampleEvent,
+  instantOf,
   keepCopy,
   resetSample,
   sampleEvent,
+  wallOf,
 } from './events.ts';
 import {
   HOST_CARD_WORDS as C,
@@ -33,6 +35,8 @@ const part = () => screen.getByRole('group', { name: W.cover });
 const button = (name: string | RegExp) => within(part()).getByRole('button', { name });
 const toggle = () => within(part()).queryByRole('switch', { name: C.guests });
 const isOn = () => toggle()?.getAttribute('aria-checked');
+const openCover = () =>
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(W.yourPhoto, 'u') }));
 const saveIsOff = () => button(W.save).getAttribute('aria-disabled') === 'true';
 
 function stubPhoto(width: number, height: number) {
@@ -107,6 +111,17 @@ describe('a card that may be out of date (sc-203585)', () => {
     expect(cardIsStale({ ...card, guests: false }, { ...event, venue: null })).toBe(false);
   });
 
+  it('clears once the start is put back through the Dates editor', () => {
+    const stale = withHostCard(event, 'wholeStale').card;
+    if (stale?.against == null) throw new Error('nothing to compare');
+    const { date, time } = wallOf(stale.against.startsAt, event.timeZone);
+    const startsAt = instantOf(date, time, event.timeZone) ?? '';
+
+    expect(startsAt).not.toBe(stale.against.startsAt);
+    expect(cardIsStale(stale, event)).toBe(true);
+    expect(cardIsStale(stale, { ...event, startsAt })).toBe(false);
+  });
+
   it('a duplicate keeps the cover, with the switch off and nothing to compare', () => {
     const copy = keepCopy({ ...event, photo: true, card }, '2027-11-05T18:00:00Z');
 
@@ -165,6 +180,61 @@ describe('Cover, with Guests can open the whole picture (sc-203585)', () => {
 
     expect(within(part()).getByRole('alert').textContent).toContain(C.notSaved);
     expect(saveIsOff()).toBe(false);
+  });
+
+  it('opens again on what was saved, not on the failed save', SLOW, async () => {
+    await cover('wholeSaveRefused');
+    fireEvent.click(button(W.save));
+    await waitFor(() => expect(screen.queryByRole('group', { name: W.cover })).toBeNull());
+    openCover();
+
+    expect(within(part()).queryByRole('alert')).toBeNull();
+    expect(isOn()).toBe('true');
+    expect(saveIsOff()).toBe(true);
+  });
+
+  it('opens again with the description saved for a small photo', SLOW, async () => {
+    await cover('wholeSmall');
+    fireEvent.change(within(part()).getByRole('textbox'), { target: { value: 'Our card' } });
+    fireEvent.click(button(W.save));
+    await waitFor(() => expect(screen.queryByRole('group', { name: W.cover })).toBeNull());
+    openCover();
+
+    expect((within(part()).getByRole('textbox') as HTMLInputElement).value).toBe('Our card');
+    expect(saveIsOff()).toBe(true);
+  });
+
+  it.each([
+    ['wholeStale', C.replace],
+    ['wholeNone', W.upload],
+  ])('on %s, focus goes from %s to the new photo’s picker', SLOW, async (state, from) => {
+    stubPhoto(1080, 1512);
+    await cover(state);
+    button(from).focus();
+    vi.useFakeTimers();
+    await choose(CARD);
+    await act(() => vi.advanceTimersByTimeAsync(1600));
+    vi.useRealTimers();
+
+    expect(document.activeElement).toBe(button(W.changePhoto));
+  });
+
+  it('leaves focus where the host has moved it while a photo uploads', SLOW, async () => {
+    stubPhoto(1080, 1512);
+    await cover('wholeOn');
+    vi.useFakeTimers();
+    await choose(CARD);
+    button(W.cancel).focus();
+    await act(() => vi.advanceTimersByTimeAsync(1600));
+    vi.useRealTimers();
+
+    expect(document.activeElement).toBe(button(W.cancel));
+  });
+
+  it('draws the old start on the card the warning is about', SLOW, async () => {
+    await cover('wholeStale');
+
+    expect(part().querySelector('.ic-art')?.textContent).toContain('16:00');
   });
 
   it('Stop showing it turns the switch off, lands on it, and waits for Save', SLOW, async () => {

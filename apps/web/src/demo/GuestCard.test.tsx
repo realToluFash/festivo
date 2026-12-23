@@ -107,6 +107,43 @@ describe('the card, opened whole (sc-203585)', () => {
     ).toBe('4');
   });
 
+  it('keeps the middle of the card in the middle of the stage, on opening and on each zoom', async () => {
+    const stageOf = (of: Element) => of.closest<HTMLElement>('.ic-stage');
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const stage = stageOf(this);
+      if (stage == null) return new DOMRect();
+      if (stage === this) return new DOMRect(0, 60, 390, 660);
+      const zoom = Number(stage.style.getPropertyValue('--icZoom') || 1);
+      const [width, height] = [358 * zoom, 501 * zoom];
+      const start = (room: number, size: number) => Math.max(16, (room - size) / 2);
+
+      return new DOMRect(
+        start(390, width) - stage.scrollLeft,
+        60 + start(660, height) - stage.scrollTop,
+        width,
+        height,
+      );
+    });
+    const sizes = [
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390),
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(660),
+    ];
+    const offCentre = () => {
+      const stage = screen.getByRole('region', { name: 'Invitation card' });
+      const card = within(stage).getByRole('img').getBoundingClientRect();
+
+      return [card.x + card.width / 2 - 195, card.y + card.height / 2 - 390].map(Math.round);
+    };
+
+    await guest('cardZoomed');
+    expect(offCentre().map(Math.abs)).toEqual([0, 0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(offCentre().map(Math.abs)).toEqual([0, 0]);
+    [rects, ...sizes].forEach((one) => one.mockRestore());
+  });
+
   it('keeps every zoom between the whole card and four times it', () => {
     expect([zoomedIn(1.2), zoomedOut(1.2), zoomedIn(4), zoomedOut(1)]).toEqual([1.5, 1, 4, 1]);
     expect([pinched(1, 0.2), pinched(2, 1.5), pinched(3, 9)]).toEqual([1, 3, 4]);
@@ -150,9 +187,32 @@ describe('the card, opened whole (sc-203585)', () => {
     expect(document.activeElement?.id).toBe('gp-h1');
   });
 
-  it('every state in the list opens', async () => {
-    const states = GUEST_CARD_PAGES.flatMap((one) => one.states);
+  it('stays closed when the guest closes it before the card lands', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await guest('cardLoading');
+    fireEvent.click(within(viewer()).getByRole('button', { name: 'Close' }));
+    await wait(HOLD_MS);
 
-    expect(new Set(states.map((one) => one.to)).size).toBe(15);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('opens on the whole card again after a zoomed one is closed', async () => {
+    await guest('cardZoomed');
+    expect(within(viewer()).getByText('Zoom 200%')).toBeDefined();
+    vi.useFakeTimers();
+    fireEvent.click(within(viewer()).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', SEE));
+    await wait(CARD_LOAD_MS);
+
+    expect(within(viewer()).getByText('Zoom 100%')).toBeDefined();
+  });
+
+  it.each(GUEST_CARD_PAGES.flatMap((one) => one.states.map(({ to }) => [one.name, to] as const)))(
+    '%s: %s opens as its list says',
+    async (list, to) => {
+      await guest(new URL(to, 'https://soirely.test').searchParams.get('state') ?? '');
+
+      expect(screen.queryByRole('dialog') != null).toBe(list === 'The card, opened whole');
+    },
+  );
 });

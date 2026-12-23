@@ -23,9 +23,10 @@ import { PhotoFill } from '../../components/EventThumb.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { BoxField } from '../../components/MomentPick.tsx';
 import { OnOffSwitch } from '../../components/OnOffSwitch.tsx';
-import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { moveFocusBack, moveKeysBack } from '../../components/screenReaderFocus.ts';
 import { TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
+import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { EditProps } from './EventEdits.tsx';
 import { W, say } from './EventsWords.ts';
@@ -51,13 +52,17 @@ const LINES = [
   { y: 366, size: 72, words: 'Tunde' },
   { y: 416, size: 14, words: 'INVITE YOU TO THEIR WEDDING' },
   { y: 470, size: 21, words: 'Thursday, November 5, 2026' },
-  { y: 502, size: 21, words: '18:00 · The Ashcombe Rooms, London' },
   { y: 562, size: 14, words: 'REPLIES TO FOLAKE' },
   { y: 592, size: 21, words: '020 7946 0123' },
 ];
+const startLine = (time: string) => ({
+  y: 502,
+  size: 21,
+  words: `${time} · The Ashcombe Rooms, London`,
+});
 
 /** The sample card, 5 × 7 and drawn rather than photographed, as the 16:9 frame crops it. */
-function CardArt({ position }: { position: Position }) {
+function CardArt({ position, earlier }: { position: Position; earlier: boolean }) {
   const top = ((HEIGHT - FRAME) * POSITIONS.indexOf(position)) / 2;
 
   return (
@@ -78,7 +83,7 @@ function CardArt({ position }: { position: Position }) {
         strokeWidth={3}
       />
       <Path d={LEAF} fill={tokens.optionGreen} />
-      {LINES.map(({ y, size, words }) => (
+      {[...LINES, startLine(earlier ? '16:00' : '18:00')].map(({ y, size, words }) => (
         <SvgText
           key={words}
           x={WIDTH / 2}
@@ -95,13 +100,15 @@ function CardArt({ position }: { position: Position }) {
   );
 }
 
+type Picture = Pick<HostCard, 'whole' | 'earlier'>;
+
 export function WholeCoverPreview({
   card,
   position,
   meshKey,
   id,
 }: {
-  card: Pick<HostCard, 'whole'> | null;
+  card: Picture | null;
   position: Position;
   meshKey: string;
   id: string;
@@ -110,7 +117,7 @@ export function WholeCoverPreview({
     <CoverPreview
       photo={
         card == null ? null : card.whole ? (
-          <CardArt position={position} />
+          <CardArt position={position} earlier={card.earlier} />
         ) : (
           <>
             <PhotoFill id={id} />
@@ -208,6 +215,7 @@ export function WholePictureFields({
   onDraft,
   describeRef,
   switchRef,
+  changeRef,
   off = false,
   onChange,
   onRemove,
@@ -217,6 +225,7 @@ export function WholePictureFields({
   onDraft: (next: Partial<WholeDraft>) => void;
   describeRef?: RefObject<TextInputInstance | null>;
   switchRef?: RefObject<ViewInstance | null>;
+  changeRef?: RefObject<ViewInstance | null>;
   off?: boolean;
   onChange: () => void;
   onRemove: () => void;
@@ -224,6 +233,7 @@ export function WholePictureFields({
   return (
     <>
       <TextAction
+        ref={changeRef}
         label={W.changePhoto}
         glyph="camera"
         off={off}
@@ -301,7 +311,7 @@ export function WholeCoverEdit(edit: EditProps) {
   const { event, start } = edit;
   const saved = event.card ?? null;
   const title = useEditTitle();
-  const [picture, setPicture] = useState<Pick<HostCard, 'whole'> | null>(saved);
+  const [picture, setPicture] = useState<Picture | null>(saved);
   const [chosen, setChosen] = useState(false);
   const [draft, setDraft] = useState<WholeDraft>(() => ({
     ...CHOSEN,
@@ -314,6 +324,8 @@ export function WholeCoverEdit(edit: EditProps) {
   const [failed, setFailed] = useState(start === 'wholeSaveRefused');
   const [told, setTold] = useState<string | null>(null);
   const switchRef = useRef<ViewInstance>(null);
+  const changeRef = useRef<ViewInstance>(null);
+  const takeFocus = useLayout().kind === 'phone' ? moveFocusBack : moveKeysBack;
 
   const changed =
     chosen ||
@@ -328,7 +340,7 @@ export function WholeCoverEdit(edit: EditProps) {
     cardIsStale({ guests: draft.guests, against: saved?.against ?? null }, event);
 
   function pick(): void {
-    setPicture({ whole: true });
+    setPicture({ whole: true, earlier: false });
     setChosen(true);
     setDraft(CHOSEN);
     setRefused(false);
@@ -345,7 +357,13 @@ export function WholeCoverEdit(edit: EditProps) {
     edit.onSaved({
       ...event,
       photo: true,
-      card: { ...draft, description: draft.description.trim(), whole: picture.whole, against },
+      card: {
+        ...draft,
+        description: draft.description.trim(),
+        whole: picture.whole,
+        earlier: picture.earlier,
+        against,
+      },
     });
   }
 
@@ -373,12 +391,19 @@ export function WholeCoverEdit(edit: EditProps) {
           body={C.stale}
           actions={
             <View style={styles.actions}>
-              <TextAction label={C.replace} onPress={pick} testID="event.edit.cover.replace" />
+              <TextAction
+                label={C.replace}
+                onPress={() => {
+                  pick();
+                  takeFocus(changeRef.current);
+                }}
+                testID="event.edit.cover.replace"
+              />
               <TextAction
                 label={C.stop}
                 onPress={() => {
                   setDraft((was) => ({ ...was, guests: false }));
-                  moveScreenReaderFocus(switchRef.current);
+                  takeFocus(switchRef.current);
                 }}
                 testID="event.edit.cover.stop"
               />
@@ -405,6 +430,7 @@ export function WholeCoverEdit(edit: EditProps) {
               setFailed(false);
             }}
             switchRef={switchRef}
+            changeRef={changeRef}
             onChange={pick}
             onRemove={() => {
               setPicture(null);

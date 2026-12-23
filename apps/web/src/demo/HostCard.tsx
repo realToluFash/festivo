@@ -40,7 +40,7 @@ export function PictureShown({ picture, position }: { picture: CoverPicture; pos
     );
 
   return picture.whole ? (
-    <CardArt crop={position} />
+    <CardArt crop={position} earlier={picture.earlier} />
   ) : (
     <Glyph name="photo" size={56} weight={1.6} />
   );
@@ -197,6 +197,7 @@ export function WholeCoverPart({ event, state, onDirty, onClose, onSave }: PartP
   const picker = useRef<HTMLButtonElement>(null);
   const upload = useRef<HTMLButtonElement>(null);
   const switches = useRef<HTMLDivElement>(null);
+  const staleActions = useRef<HTMLDivElement>(null);
   const landing = useRef<'picker' | 'switch' | null>('picker');
 
   const cover = useCoverPick(
@@ -204,6 +205,9 @@ export function WholeCoverPart({ event, state, onDirty, onClose, onSave }: PartP
       setUploading(true);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
+        const at = document.activeElement;
+        const leaves = [upload, staleActions].some((one) => one.current?.contains(at));
+        if (leaves) landing.current = 'picker';
         setUploading(false);
         setPicture(pictureOf(url, size));
         setChosen(true);
@@ -273,7 +277,7 @@ export function WholeCoverPart({ event, state, onDirty, onClose, onSave }: PartP
       {stale && (
         <Attention title={C.staleTitle}>
           <p>{C.stale}</p>
-          <div className="ic-stale-actions">
+          <div className="ic-stale-actions" ref={staleActions}>
             <TextAction label={C.replace} onClick={cover.pick} />
             <TextAction
               label={C.stop}
