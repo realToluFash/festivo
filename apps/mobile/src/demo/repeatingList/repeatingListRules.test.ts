@@ -194,10 +194,12 @@ describe('swiping', () => {
 });
 
 describe('the states and words', () => {
-  it('opens each list empty, with one item or with several', () => {
+  it('opens each list empty, with one item, with several or at its limit', () => {
     expect(hostsOf(stateOf('empty'))).toEqual([]);
     expect(companionsOf(stateOf('one'))).toHaveLength(1);
     expect(hostsOf(stateOf(undefined))).toHaveLength(3);
+    expect(hostsOf(stateOf('full'))).toHaveLength(HOSTS_MOST);
+    expect(companionsOf(stateOf('full'))).toHaveLength(COMPANIONS_MOST);
     expect(kindOf('companions')).toBe('companions');
     expect(kindOf('nonsense')).toBe('hosts');
   });
