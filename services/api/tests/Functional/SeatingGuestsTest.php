@@ -23,8 +23,8 @@ use App\Http\Access\Grants;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Tests\ApiTestCase;
-use App\Tests\Fixtures\Access\FixtureDirectories;
 use App\Tests\Double\Messaging\RecordingHub;
+use App\Tests\Fixtures\Access\FixtureDirectories;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -111,6 +111,8 @@ final class SeatingGuestsTest extends ApiTestCase
         $update = Iter\last(self::service(RecordingHub::class)->published) ?? self::fail('nothing published');
         self::assertStringNotContainsString('accessRequest', $update->getData());
 
+        $leadGuest = self::em()->find(Guest::class, Uuid::fromString($lead)) ?? self::fail('no lead');
+        $companionGuest = self::em()->find(Guest::class, Uuid::fromString($companionId)) ?? self::fail('no companion');
         $leadGuest->setOther(NeedKind::Access, null);
         $companionGuest->setOther(NeedKind::Access, 'A seat by the aisle.');
         self::em()->flush();
@@ -142,9 +144,8 @@ final class SeatingGuestsTest extends ApiTestCase
             self::getContainer()->set(MembershipDirectoryInterface::class, $directories);
             self::getContainer()->set(EventDirectoryInterface::class, $directories);
 
-            $body = $this->as($this->owner, 'GET', $this->plan());
+            $people = $this->guestsNow();
             self::assertSame(200, $this->statusCode());
-            $people = $body['seating']['plan']['guests'];
             self::assertCount(2, $people);
             foreach ($people as $person) {
                 self::assertArrayNotHasKey('accessRequest', $person);
