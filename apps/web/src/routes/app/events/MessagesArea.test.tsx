@@ -6,11 +6,13 @@ import { Profiler, Suspense, use, type ProfilerOnRenderCallback } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter, parsePath, useLocation } from 'react-router';
 
+import { api } from '../../../api.ts';
 import { meshFor } from '../../../mesh.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { ONE_PANE } from '../../../phoneWidth.ts';
+import { forgetConversations } from './assistantConversation.ts';
 import { sharedDraftNow, takeWaiting, waitInMessages } from './messageDraftStore.ts';
 
 const hub = vi.hoisted(() => ({ heard: new Map<string, (data: unknown) => void>() }));
@@ -9882,6 +9884,21 @@ describe('New message filled by the assistant’s draft (sc-3994)', () => {
     subject: 'Can you still make it?',
     message: 'greeting, would you let us know?',
   };
+  const subject = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Subject' });
+  const message = () => screen.getByRole('textbox', { name: 'Message' });
+  const focusSubjectAtEnd = () => {
+    const field = subject();
+    expect(document.activeElement).toBe(field);
+    expect(field.readOnly).toBe(false);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([
+      field.value.length,
+      field.value.length,
+    ]);
+  };
+
+  beforeEach(() => {
+    forgetConversations();
+  });
 
   afterEach(() => {
     takeWaiting('ev_1');
@@ -9900,27 +9917,170 @@ describe('New message filled by the assistant’s draft (sc-3994)', () => {
     expect(sharedDraftNow('ev_1').waiting).toBeNull();
   });
 
-  it('lends the assistant New message’s words, replaces them, and Undo puts them back', async () => {
-    onMessages();
+  it('returns focus to Subject when the assistant fills the empty composer', async () => {
+    const requests = onMessages();
     fireEvent.click(await screen.findByRole('button', { name: 'New' }));
-    const subject = (await screen.findByRole('textbox', { name: 'Subject' })) as HTMLInputElement;
-    fireEvent.change(subject, { target: { value: 'Mine' } });
+    await screen.findByRole('textbox', { name: 'Subject' });
+    expect(subject().value).toBe('');
+
+    act(() => sharedDraftNow('ev_1').composer?.open(DRAFTED));
+
+    await waitFor(() => expect(subject().value).toBe(DRAFTED.subject));
+    expect(message().textContent).toBe('Greeting, would you let us know?');
+    expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual(DRAFTED.who);
+    focusSubjectAtEnd();
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
+  });
+
+  it('lends the assistant New message’s words, replaces them, and Undo puts them back', async () => {
+    const requests = onMessages();
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    await screen.findByRole('textbox', { name: 'Subject' });
+    fireEvent.change(subject(), { target: { value: 'Mine' } });
+    writeMessage(message(), 'My words');
     await waitFor(() => expect(sharedDraftNow('ev_1').composer?.held?.subject).toBe('Mine'));
 
     act(() => sharedDraftNow('ev_1').composer?.replace(DRAFTED));
-    await waitFor(() =>
-      expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe(
-        'Can you still make it?',
-      ),
-    );
+    await waitFor(() => expect(subject().value).toBe(DRAFTED.subject));
+    expect(message().textContent).toBe('Greeting, would you let us know?');
     await waitFor(() => expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual(DRAFTED.who));
+    focusSubjectAtEnd();
 
     act(() => sharedDraftNow('ev_1').composer?.undo());
-    await waitFor(() =>
-      expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe(
-        'Mine',
-      ),
+    await waitFor(() => expect(subject().value).toBe('Mine'));
+    expect(message().textContent).toBe('My words');
+    expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual({ kind: 'all' });
+    focusSubjectAtEnd();
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
+  });
+
+  it('keeps the existing composer and places the caret after the organiser’s subject', async () => {
+    const requests = onMessages();
+    const newButton = await screen.findByRole('button', { name: 'New' });
+    fireEvent.click(newButton);
+    await screen.findByRole('textbox', { name: 'Subject' });
+    const original = subject();
+    fireEvent.change(original, { target: { value: 'Mine' } });
+    writeMessage(message(), 'My words');
+    original.select();
+    newButton.focus();
+
+    act(() => sharedDraftNow('ev_1').composer?.keep());
+
+    expect(subject()).toBe(original);
+    expect(original.value).toBe('Mine');
+    expect(message().textContent).toBe('My words');
+    expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual({ kind: 'all' });
+    focusSubjectAtEnd();
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
+  });
+
+  function mockAssistantDraft(): void {
+    vi.spyOn(api, 'assistantTools').mockResolvedValue({
+      tools: ['propose_message'],
+      drafting: {
+        on: true,
+        includedLeft: 12,
+        includedTotal: 100,
+        creditsPerDraft: 13,
+        creditsLeft: 240,
+        backOn: null,
+      },
+    });
+    vi.spyOn(api, 'streamAssistant').mockResolvedValue({
+      text: '',
+      lookedAt: [],
+      references: {},
+      interactionId: 'i1',
+      toolCall: {
+        name: 'propose_message',
+        callId: 'c1',
+        args: { eventId: 'ev_1', conditions: DRAFTED.who.conditions },
+      },
+    });
+    vi.spyOn(api, 'callAssistantTool').mockResolvedValue({
+      parts: [
+        {
+          eventId: 'ev_1',
+          conditions: DRAFTED.who.conditions,
+          count: 1,
+          subject: DRAFTED.subject,
+          message: DRAFTED.message,
+        },
+      ],
+      leftOut: [],
+    });
+    vi.spyOn(api, 'recordProposalOutcome').mockResolvedValue(undefined);
+  }
+
+  async function offerAssistantDraft(): Promise<HTMLButtonElement> {
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Ask about this event' }), {
+      target: { value: 'Draft a reminder to those who haven’t replied' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    return screen.findByRole('button', { name: 'Keep mine' });
+  }
+
+  it('keeps the follow-up words and focuses the Assistant confirmation', async () => {
+    const sent = { ...SENT, state: 'sent', follows: null };
+    const { message: _body, deliveries, ...summary } = sent;
+    const requests = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
+      'GET /api/orgs/org_1/assistant': () => json({ on: true, ownerChanges: true }),
+    });
+    mockAssistantDraft();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'Gates open at six' },
+    });
+    const followUp = await screen.findByRole('textbox', { name: 'Message' });
+    const keep = await offerAssistantDraft();
+    keep.focus();
+    fireEvent.click(keep);
+
+    const confirmation = await screen.findByText(
+      'Kept yours. The draft is gone, and nothing was sent.',
+      { selector: 'span' },
     );
+    expect(document.activeElement).toBe(confirmation.closest('[data-said="card"]'));
+    expect(message()).toBe(followUp);
+    expect(followUp.textContent).toBe('Gates open at six');
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
+  });
+
+  it('focuses the Assistant confirmation when keeping a draft in Preview', async () => {
+    const requests = onMessages({
+      'GET /api/orgs/org_1/assistant': () => json({ on: true, ownerChanges: true }),
+      'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW),
+    });
+    mockAssistantDraft();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Subject' }), {
+      target: { value: 'Mine' },
+    });
+    writeMessage(message(), 'My words');
+    const keep = await offerAssistantDraft();
+    await previewOn();
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+    keep.focus();
+    fireEvent.click(keep);
+
+    const confirmation = await screen.findByText(
+      'Kept yours. The draft is gone, and nothing was sent.',
+      { selector: 'span' },
+    );
+    await waitFor(() => expect(document.activeElement).toBe(confirmation.closest('[data-said]')));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(subject().value).toBe('Mine');
+    expect(message().textContent).toBe('My words');
+    expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual({ kind: 'all' });
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
   });
 });
 
