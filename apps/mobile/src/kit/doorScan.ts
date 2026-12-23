@@ -101,6 +101,7 @@ export function passesLater(error: unknown): boolean {
 export async function sendWaiting(
   waiting: readonly WaitingArrival[],
   send: (arrival: WaitingArrival) => Promise<CheckIn>,
+  answered: (arrival: WaitingArrival) => void = () => {},
 ): Promise<{ left: WaitingArrival[]; checkIn: CheckIn | null }> {
   let checkIn: CheckIn | null = null;
   for (const [at, arrival] of waiting.entries()) {
@@ -109,6 +110,7 @@ export async function sendWaiting(
     } catch (error) {
       if (!refusedForGood(error)) return { left: waiting.slice(at), checkIn };
     }
+    answered(arrival);
   }
 
   return { left: [], checkIn };

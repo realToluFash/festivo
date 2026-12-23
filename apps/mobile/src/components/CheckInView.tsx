@@ -24,13 +24,14 @@ import { currentLocale } from '../i18n/index.ts';
 import { fieldRefusal, type FieldRefusal } from '../kit/fieldRefusal.ts';
 import { beforeOpenTags, clockOf } from '../kit/checkIn.ts';
 import { doorAccessRefused, doorSignInRequired, followDoor } from '../kit/doorRead.ts';
-import { forgetList } from '../kit/doorStore.ts';
+import { forgetList, retireDoor } from '../kit/doorStore.ts';
 import { sidebarCardOf } from '../kit/eventTop.ts';
 import { cardTags } from '../kit/eventsList.ts';
 import { arrivedUnder } from '../kit/doorRow.ts';
 import { markOf } from '../kit/guestRows.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import type { LayoutKind } from '../layout/classify.ts';
+import { useSignedIn } from '../signedIn.ts';
 import { wordsIn } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
@@ -62,7 +63,7 @@ interface WalkIn {
 }
 
 /** Only the door's signal reaches the device: it says the list changed, and the list is read again through the API, which refuses an ended grant (sc-1454). */
-function useDoor(eventId: string, onUnavailable: () => void) {
+function useDoor(eventId: string, accountId: string | null, onUnavailable: () => void) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const following = useRef<ReturnType<typeof followDoor> | null>(null);
   const hasList = useRef(false);
@@ -74,6 +75,8 @@ function useDoor(eventId: string, onUnavailable: () => void) {
   }, []);
 
   useEffect(() => {
+    if (accountId == null) return;
+    let current = true;
     const door = followDoor(eventId, {
       hasList: () => hasList.current,
       shown,
@@ -82,9 +85,12 @@ function useDoor(eventId: string, onUnavailable: () => void) {
         if (unavailable || doorSignInRequired(error)) {
           following.current = null;
           hasList.current = false;
-          void forgetList(eventId);
           setLoad({ kind: 'loading' });
-          if (unavailable) onUnavailable();
+          if (unavailable)
+            void retireDoor(accountId, eventId).then(() => {
+              if (current) onUnavailable();
+            });
+          else void forgetList(eventId);
         } else {
           setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
         }
@@ -95,10 +101,11 @@ function useDoor(eventId: string, onUnavailable: () => void) {
     void door.read();
 
     return () => {
+      current = false;
       following.current = null;
       door.stop();
     };
-  }, [eventId, onUnavailable, shown]);
+  }, [accountId, eventId, onUnavailable, shown]);
 
   return {
     load,
@@ -136,7 +143,8 @@ export function CheckInView({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const door = useDoor(eventId, onUnavailable);
+  const { account } = useSignedIn();
+  const door = useDoor(eventId, account?.id ?? null, onUnavailable);
   const { accepts } = door;
   const [event, setEvent] = useState<OrganisationEvent | null>(null);
   const now = useServerNow();

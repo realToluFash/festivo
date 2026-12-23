@@ -3788,6 +3788,10 @@
     "tryAgain": "Tentar novamente",
     "count_many": "Chegadas: {{count, number}} de {{expected, number}}",
     "countAlone_many": "Chegadas: {{count, number}}",
+    "unsynced_one": "{{count, number}} offline arrival could not be confirmed as synced",
+    "unsynced_other": "{{count, number}} offline arrivals could not be confirmed as synced",
+    "unsynced_many": "{{count, number}} offline arrivals could not be confirmed as synced",
+    "unsyncedAsk": "Ask the organiser to check the arrival count.",
     "scan": {
       "title": "Ler um código",
       "pointAtCode": "Aponte para o código",
