@@ -389,8 +389,8 @@ export function AddGuestForm({
               interrupts
             />
           )}
-          <View style={wide ? styles.columns : styles.column}>
-            <View style={wide ? styles.half : styles.column}>
+          <View style={[styles.columns, wide && styles.sideBySide]}>
+            <View style={[styles.column, wide && styles.half]}>
               <Card icon="user" heading={AW.who}>
                 <Shown refTo={refusals.shown('name')}>
                   <Field label={W.fullName} pill={REQUIRED_WORD} {...errorOf('name')}>
@@ -487,7 +487,7 @@ export function AddGuestForm({
                 </Field>
               </Card>
             </View>
-            <View style={wide ? styles.half : styles.column}>
+            <View style={[styles.column, wide && styles.half]}>
               <Card icon="clipboard" heading={NW.needs} aside={needsNoted(needs)}>
                 <NeedsChoices
                   needs={needs}
@@ -560,9 +560,11 @@ export function AddGuestForm({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: tokens.opacityPressed },
-  column: { gap: tokens.spaceLg },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
-  half: { flex: 1, minWidth: 0, gap: tokens.spaceLg },
+  columns: { flexDirection: 'column', alignItems: 'stretch', gap: tokens.spaceLg },
+  sideBySide: { flexDirection: 'row', alignItems: 'flex-start' },
+  // Both ways round spell the same props out: one left out keeps its old value when the iPad turns back.
+  column: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, gap: tokens.spaceLg },
+  half: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   row: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',

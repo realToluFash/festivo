@@ -735,6 +735,10 @@ export function GuestsScreen({
     onPicked: () => setOverlay('review'),
     onPickClose: () => setOverlay('add'),
   };
+  // Beside the frame, which is a new one each way round: inside it, turning the iPad would empty the form.
+  const refinedForm = refined != null && (adding || round > 0) && (
+    <AddGuestForm key={`add:${round}`} fresh={round > 0} {...addWays} />
+  );
   const overlays = (
     <>
       {tell?.sheet}
@@ -840,7 +844,7 @@ export function GuestsScreen({
       )}
       {(adding || round > 0) && (
         <>
-          {refined == null ? (
+          {refined == null && (
             <AddGuest
               key={`add:${round}`}
               start={first != null && isIn(ADD_STATES, first) ? first : null}
@@ -850,8 +854,6 @@ export function GuestsScreen({
               }}
               {...addWays}
             />
-          ) : (
-            <AddGuestForm key={`add:${round}`} fresh={round > 0} {...addWays} />
           )}
           <ChoosePeople
             key={`android:${round}`}
@@ -913,6 +915,51 @@ export function GuestsScreen({
 
   if (layout === 'landscape')
     return (
+      <>
+        <EventFrame
+          event={event}
+          now={now}
+          area="guests"
+          onArea={onArea}
+          more={more}
+          onMore={onMore}
+          fill
+          badge={badge}
+          overlay={overlays}
+        >
+          {band}
+          <View style={styles.panes}>
+            <View style={[styles.listPane, { width: listWidth }]}>
+              <PinHost store={listTop} style={styles.listTop} />
+              <ScrollView
+                ref={scroll}
+                style={styles.grow}
+                contentContainerStyle={[styles.listBody, holdsTop && styles.listUnder]}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                <PinProvider value={listTop}>{list}</PinProvider>
+              </ScrollView>
+            </View>
+            {exporting ? (
+              <ExportPanel key={`export:${exportRound}`} {...exportProps} />
+            ) : (
+              <ScrollView
+                style={styles.grow}
+                contentContainerStyle={styles.guestBody}
+                showsVerticalScrollIndicator={false}
+              >
+                {whose ?? page ?? <Nobody />}
+              </ScrollView>
+            )}
+          </View>
+        </EventFrame>
+        {refinedForm}
+      </>
+    );
+
+  return (
+    <>
       <EventFrame
         event={event}
         now={now}
@@ -920,90 +967,51 @@ export function GuestsScreen({
         onArea={onArea}
         more={more}
         onMore={onMore}
-        fill
         badge={badge}
+        scrollRef={scroll}
+        back={
+          whose != null
+            ? { label: W.guests, onPress: closeWhose }
+            : page != null
+              ? { label: W.guests, onPress: closeGuest }
+              : null
+        }
+        behind={behind}
+        phoneBack={
+          refreshing != null && inPortuguese
+            ? {
+                label: backName(behind?.screen ?? 'events', portuguese) ?? portuguese('frame.back'),
+                onPress: behind?.onPress ?? backToEvents,
+              }
+            : undefined
+        }
+        besideBack={
+          refreshing != null && layout === 'phone' && whose == null && page == null
+            ? { node: refreshing, onPlaced: setBesideBack }
+            : undefined
+        }
         overlay={overlays}
       >
-        {band}
-        <View style={styles.panes}>
-          <View style={[styles.listPane, { width: listWidth }]}>
-            <PinHost store={listTop} style={styles.listTop} />
-            <ScrollView
-              ref={scroll}
-              style={styles.grow}
-              contentContainerStyle={[styles.listBody, holdsTop && styles.listUnder]}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              <PinProvider value={listTop}>{list}</PinProvider>
-            </ScrollView>
-          </View>
-          {exporting ? (
-            <ExportPanel key={`export:${exportRound}`} {...exportProps} />
-          ) : (
-            <ScrollView
-              style={styles.grow}
-              contentContainerStyle={styles.guestBody}
-              showsVerticalScrollIndicator={false}
-            >
-              {whose ?? page ?? <Nobody />}
-            </ScrollView>
-          )}
-        </View>
-      </EventFrame>
-    );
-
-  return (
-    <EventFrame
-      event={event}
-      now={now}
-      area="guests"
-      onArea={onArea}
-      more={more}
-      onMore={onMore}
-      badge={badge}
-      scrollRef={scroll}
-      back={
-        whose != null
-          ? { label: W.guests, onPress: closeWhose }
-          : page != null
-            ? { label: W.guests, onPress: closeGuest }
-            : null
-      }
-      behind={behind}
-      phoneBack={
-        refreshing != null && inPortuguese
-          ? {
-              label: backName(behind?.screen ?? 'events', portuguese) ?? portuguese('frame.back'),
-              onPress: behind?.onPress ?? backToEvents,
-            }
-          : undefined
-      }
-      besideBack={
-        refreshing != null && layout === 'phone' && whose == null && page == null
-          ? { node: refreshing, onPlaced: setBesideBack }
-          : undefined
-      }
-      overlay={overlays}
-    >
-      {whose != null ? (
-        <>
-          {band && (
-            <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>{band}</View>
-          )}
-          {whose}
-        </>
-      ) : (
-        (page ?? (
+        {whose != null ? (
           <>
             {band && (
               <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>{band}</View>
             )}
-            {list}
+            {whose}
           </>
-        ))
-      )}
-    </EventFrame>
+        ) : (
+          (page ?? (
+            <>
+              {band && (
+                <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>{band}</View>
+              )}
+              {list}
+            </>
+          ))
+        )}
+      </EventFrame>
+      {refinedForm}
+    </>
   );
 }
 
