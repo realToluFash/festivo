@@ -27,7 +27,8 @@ import java.lang.ref.WeakReference
 class ScreenReaderFocusModule : Module() {
   private val keeper = FocusKeeper()
   private val listFocus = ListFocusHandoff()
-  private val countdownFocus = CountdownFocusHandoff()
+  private val arrivalGuard = ArrivalFocusGuard { appContext.currentActivity?.window }
+  private val countdownFocus = CountdownFocusHandoff(arrivalGuard)
   private val dockedPanelFocus = DockedPanelFocus()
   private var uiManager: UIManager? = null
   private var application: Context? = null
@@ -133,6 +134,7 @@ class ScreenReaderFocusModule : Module() {
       application = null
       unwatchWindow()
       keeper.stop()
+      arrivalGuard.cancel()
       dockedPanelFocus.cancel()
       uiManager?.removeUIManagerEventListener(listFocus)
       uiManager?.removeUIManagerEventListener(countdownFocus.listener)
@@ -158,6 +160,10 @@ class ScreenReaderFocusModule : Module() {
       if (!view.hasWindowFocus() || !view.isShown) return@AsyncFunction false
       FocusKeeper.focusedIn(view) != null ||
         view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("keepFocusFrom") { viewTag: Int, strayId: String ->
+      appContext.findView<View>(viewTag)?.let { arrivalGuard.keep(it, strayId) }
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("holds") { viewTag: Int ->
