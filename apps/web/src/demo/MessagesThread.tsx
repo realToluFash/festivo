@@ -27,7 +27,7 @@ import {
   MW,
   NOW,
   PARKING,
-  parkingLeft,
+  followUpOf,
   READER,
   STOPPED_CAUGHT,
   UNKNOWN,
@@ -52,7 +52,6 @@ import {
   many,
   noticeOf,
   noticePrice,
-  outReach,
   outTitle,
   outsIn,
   routesAfter,
@@ -62,13 +61,12 @@ import {
   wentOnOf,
   whoOf,
   FOLLOW_REFUSED_FOCUS,
-  changeFollowChip,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
 import { INVITE_WORLD } from './messagesInvite.ts';
 import { InviteCompose } from './MessagesInvite.tsx';
-import { type Group, type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
+import { type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
 import { TW } from './messagesToWords.ts';
 import { type Bit, useInbox, whereBits } from './messagesContext.ts';
 import { answerBits, answerSaid } from './messagesAnswer.ts';
@@ -196,18 +194,15 @@ export function MiniComposer({
   placeholder,
   thread,
   world,
-  follows,
-  locked,
 }: {
   to: Audience;
   placeholder: string;
   thread: ConvoId;
   world?: World;
-  follows?: number | undefined;
-  /** A sent change's audience and count, beside To and not a control (pm on #198276), and those among them it could not tell. */
-  locked?: { words: string; cannot: number } | undefined;
 }) {
   const { act, focus, inbox, whyOff: closed, to: event } = useInbox();
+  const followUp = followUpOf(inbox, thread, event.book.groups);
+  const { follows, followTo } = followUp;
   const nobody = follows === 0;
   const whyOff = closed ?? (nobody ? FOLLOW_GONE_ID : undefined);
   const kept = nobody && thread === 'parking' ? inbox.followRefused?.text : undefined;
@@ -223,14 +218,7 @@ export function MiniComposer({
         body: text === '' ? [] : [{ kind: 'text', text }],
         seed: (inbox.draft?.seed ?? 0) + 1,
         openTo: toPick,
-        follows,
-        ...(locked == null ? {} : { followTo: locked.words }),
-        ...(locked != null && follows != null
-          ? { listed: follows, followCannot: Math.min(follows, locked.cannot) }
-          : {}),
-        ...(thread === 'parking' && inbox.parkingGone != null
-          ? { listed: parkingLeft(inbox) }
-          : {}),
+        ...followUp,
       },
     });
     if (!toPick) focus('body');
@@ -249,7 +237,7 @@ export function MiniComposer({
           {MW.noFollowUpRecipients}
         </p>
       )}
-      {locked != null && <LockedTo words={locked.words} />}
+      {followTo != null && <LockedTo words={followTo} />}
       {follows == null && (
         <div className="mg-mini-to">
           <span>{MW.to}</span>
@@ -967,18 +955,6 @@ function AnswerBox({
   );
 }
 
-function followsOf(
-  first: Out | undefined,
-  fixed: boolean,
-  groups: readonly Group[],
-  left: number,
-): number | undefined {
-  if (first?.change?.gone === true) return 0;
-  if (first != null) return outReach(first, groups).count;
-
-  return fixed ? left : undefined;
-}
-
 function manyTitle(id: ConvoId, first: Out | undefined, fixed: boolean): string {
   if (fixed) return id === 'invite' ? MW.invitation : PARKING.subject;
   if (first == null) return MW.newMessage;
@@ -993,7 +969,7 @@ function manyOf(inbox: Inbox, id: ConvoId) {
   const to: Audience = fixed ? { kind: 'all' } : (first?.to ?? { kind: 'all' });
   const world = first?.invite == null ? MESSAGES_WORLD : INVITE_WORLD;
 
-  return { first, fixed, to, world, title: manyTitle(id, first, fixed) };
+  return { first, to, world, title: manyTitle(id, first, fixed) };
 }
 
 /** The head a follow-up is written under: its conversation's, as when the conversation is open (sc-131925). */
@@ -1075,13 +1051,9 @@ function ManyThread({
   const { inbox, to: event } = useInbox();
   const doneAt = inbox.done.includes(id) ? inbox.doneAt[id] : undefined;
   const reader = event.manage ? (readerOf(state)?.name ?? READER) : READER;
-  const { first, fixed, to, world, title } = manyOf(inbox, id);
+  const { first, to, world, title } = manyOf(inbox, id);
   const resending = inbox.resend?.thread === id;
   const toThem = id === 'invite' || first?.invite != null;
-  const follows = toThem
-    ? undefined
-    : followsOf(first, fixed, event.book.groups, parkingLeft(inbox));
-  const change = first?.change;
 
   return (
     <div className="mg-in">
@@ -1105,15 +1077,6 @@ function ManyThread({
           placeholder={toThem ? MW.writeToThem : MW.writeFollowUp}
           thread={id}
           world={world}
-          follows={follows}
-          locked={
-            change == null
-              ? undefined
-              : {
-                  words: changeFollowChip(change, follows ?? 0),
-                  cannot: change.count - change.reached,
-                }
-          }
         />
       )}
     </div>

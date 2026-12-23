@@ -2,14 +2,21 @@ import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
+import pt from '../../i18n/locales/pt.json';
 import { seatingFrameWordsOf } from './seatingFrameWords.ts';
 
 const i18n = createInstance();
 
 beforeAll(async () => {
   await i18n.init({
-    resources: { en: { translation: en }, fr: { translation: fr } },
+    resources: {
+      en: { translation: en },
+      es: { translation: es },
+      fr: { translation: fr },
+      pt: { translation: pt },
+    },
     lng: 'en',
     interpolation: { escapeValue: false },
   });
@@ -28,5 +35,17 @@ describe('Seating’s summary line and Print follow the frame’s locale (sc-398
 
     expect(words.summary(13, 84, 96, 36)).toBe('13 tables · 84 of 96 seated · 36 seats free');
     expect(words.print).toBe('Print');
+  });
+
+  it.each([
+    ['en', 'Cancel', 'Add section'],
+    ['es', 'Cancelar', 'Añadir zona'],
+    ['fr', 'Annuler', 'Ajouter une zone'],
+    ['pt', 'Cancelar', 'Adicionar zona'],
+  ] as const)('reads Add a section’s buttons in the %s frame (sc-202773)', (lang, cancel, add) => {
+    const words = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect(words.cancel).toBe(cancel);
+    expect(words.addSection).toBe(add);
   });
 });

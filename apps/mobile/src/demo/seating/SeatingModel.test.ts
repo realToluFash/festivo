@@ -3010,6 +3010,24 @@ describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', (
   });
 });
 
+describe('Add a section’s buttons at a large text size (sc-202773)', () => {
+  const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+  const buttons = panel.slice(
+    panel.indexOf('export function SectionButtons'),
+    panel.indexOf('export function SectionColour'),
+  );
+
+  it('lets Add section go under Cancel above the default text size, each label whole', () => {
+    expect(panel).toContain("pairWraps: { flexWrap: 'wrap' }");
+    expect(buttons.match(/^ +grows$/gm)).toHaveLength(2);
+  });
+
+  it('keeps the two in one row at the default text size in every language', () => {
+    expect(panel).toContain("pair: { flexDirection: 'row', gap: tokens.spaceMd }");
+    expect(buttons).toContain('style={[styles.pair, fontScale > 1 && styles.pairWraps]}');
+  });
+});
+
 describe('on its side with the keys up, Name stays put and Colour scrolls (sc-189648, #190126)', () => {
   const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
   const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');

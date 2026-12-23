@@ -6,6 +6,9 @@ import { expect, it, vi } from 'vitest';
 import type { LanguageSheetWords } from '../../components/LanguageSheetBody.tsx';
 import { DemoLanguageChoice } from './LanguageSheet.tsx';
 
+const layout = vi.hoisted(() => ({ kind: 'tabletPortrait' }));
+
+vi.mock('../../layout/useLayout.ts', () => ({ useLayout: () => layout }));
 vi.mock('react-native', () => ({
   Pressable: ({
     testID,
@@ -56,6 +59,7 @@ vi.mock('../../components/LanguageSheetBody.tsx', () => ({
   }) => (
     <>
       <h1>{words.title}</h1>
+      <p>{words.line}</p>
       <output>{current}</output>
       <button onClick={() => onChoose('fr')}>Français</button>
       <button onClick={onClose}>{words.done}</button>
@@ -110,6 +114,44 @@ it('keeps the same sheet and selected language when the demo replaces the trigge
     expect(trigger().textContent).toBe('Français');
   } finally {
     act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it('takes the line out of the open sheet on a turn, in English and French', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const turn = (kind: 'tabletPortrait' | 'tabletLandscape') => {
+    layout.kind = kind;
+    act(() => {
+      root.render(
+        <DemoLanguageChoice state="languageLineGoes" renderWithTrigger={(trigger) => trigger} />,
+      );
+    });
+  };
+  const open = () =>
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="language.open"]')?.click());
+  const line = () => host.querySelector('section p')?.textContent;
+
+  try {
+    turn('tabletPortrait');
+    open();
+    expect(line()).toBe('en:language.follows');
+    turn('tabletLandscape');
+    expect(line()).toBe('');
+    turn('tabletPortrait');
+    expect(line()).toBe('en:language.follows');
+
+    act(() => host.querySelector<HTMLButtonElement>('section button')?.click());
+    open();
+    expect(line()).toBe('fr:language.follows');
+    turn('tabletLandscape');
+    expect(line()).toBe('');
+    expect(host.querySelector('h1')?.textContent).toBe('fr:language.label');
+  } finally {
+    act(() => root.unmount());
+    layout.kind = 'tabletPortrait';
     vi.unstubAllGlobals();
   }
 });

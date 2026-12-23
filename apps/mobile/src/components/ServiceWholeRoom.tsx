@@ -139,10 +139,10 @@ import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
 import {
+  focusScreenReaderWithFallback,
   moveTabletKeys,
   moveKeysBack,
   moveScreenReaderFocus,
-  takeScreenReaderFocus,
 } from './screenReaderFocus.ts';
 import { screenReaderNow } from './screenReaderNow.ts';
 import { Text } from './Text.tsx';
@@ -498,9 +498,7 @@ function Room({
         return;
       }
       if (screenReaderNow() === false) return;
-      void takeScreenReaderFocus(title).then((focused) => {
-        if (!focused && heading.current === title) moveScreenReaderFocus(title);
-      });
+      void focusScreenReaderWithFallback(title, () => heading.current);
     };
     // TalkBack follows Android's keyboard focus event and drops moves issued before its tree catches up (sc-9950).
     if (settled && (!keys || Platform.OS !== 'android')) focusHeading();
@@ -518,9 +516,9 @@ function Room({
       panelHasKeys: () => focusedPanelStop.current != null,
       focusHeading: async (active) => {
         if (screenReaderNow() === false) return;
-        const title = heading.current;
-        const focused = await takeScreenReaderFocus(title);
-        if (active() && !focused && heading.current === title) moveScreenReaderFocus(title);
+        await focusScreenReaderWithFallback(heading.current, () =>
+          active() ? heading.current : null,
+        );
       },
       releaseAlert: () => {
         setAlertInHandoff((pending) => (pending === alertInHandoff ? null : pending));

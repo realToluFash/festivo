@@ -6,7 +6,8 @@ import {
   type RenderWithLanguageTrigger,
 } from '../../components/LanguageChoice.tsx';
 import { currentLocale } from '../../i18n/index.ts';
-import { languageStart } from './languageSheetModel.ts';
+import { useLayout } from '../../layout/useLayout.ts';
+import { languageStart, lineShown } from './languageSheetModel.ts';
 
 export function DemoLanguageChoice({
   state,
@@ -18,6 +19,8 @@ export function DemoLanguageChoice({
   const start = languageStart(state);
   const { i18n } = useTranslation();
   const [locale, setLocale] = useState(() => start.locale ?? currentLocale());
+  const { kind } = useLayout();
+  const [openedIn] = useState(kind);
   const t = i18n.getFixedT(locale);
 
   return (
@@ -25,7 +28,7 @@ export function DemoLanguageChoice({
       current={locale}
       words={{
         title: t('language.label'),
-        line: t('language.follows'),
+        line: lineShown(start.lineGoes, openedIn, kind) ? t('language.follows') : '',
         done: t('countryPicker.close'),
         nameOf: (code) => t(`languageNames.${code}`),
       }}

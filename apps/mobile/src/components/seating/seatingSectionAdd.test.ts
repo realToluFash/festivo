@@ -21,7 +21,9 @@ describe('Add a section (sc-180559)', () => {
   });
 
   it('adds once while an add is under way', () => {
-    expect(form).toMatch(/if \(off \|\| adding\.current\) return;/u);
+    expect(form).toMatch(
+      /if \(off \|\| adding\.current \|\| cancelClose\.current != null\) return;/u,
+    );
     expect(form).toMatch(/\.finally\(\(\) => \{\s+adding\.current = false;/u);
   });
 
@@ -38,10 +40,23 @@ describe('closing Add a section on Android (sc-202772)', () => {
 
   it('returns screen reader focus to the opener after the room and keyboard settle', () => {
     expect(tablet).toContain(landscapeAndroidFocus);
-    expect(form).toMatch(/<CloseHead[\s\S]*?onClose\(\);\s*back\(\);/u);
+    expect(form).toMatch(/const finishClose = \(\) => \{\s+onClose\(\);\s+back\(\);/u);
+    expect(form).toMatch(/<CloseHead[\s\S]*?onClose=\{close\}/u);
     expect(panel).toContain("shows.kind !== 'room' || !sectionClosed.current");
-    expect(panel).toMatch(/return onceKeysDownThen\([\s\S]*?takeScreenReaderFocus\(opener\)/u);
+    expect(panel).toMatch(
+      /const stopWaiting = onceKeysDownThen\([\s\S]*?focusScreenReaderWithFallback\(opener, \(\) =>\s*cancelled \? null : addSectionOpener\.current,/u,
+    );
+    expect(panel).toMatch(/return \(\) => \{\s+cancelled = true;\s+stopWaiting\(\);/u);
     expect(panel).toMatch(/ref=\{addSectionOpener\}\s+label=\{t\('seating.addASection'\)\}/u);
+  });
+
+  it('dismisses the keyboard before leaving the form when restoring TalkBack focus', () => {
+    expect(form).toMatch(
+      /if \(manageAddSectionFocus && screenReaderNow\(\) !== false && Keyboard\.isVisible\(\)\) \{\s*cancelClose\.current = putKeysDownThen\(finishClose, SETTLED_MS, nameField\.current\);\s*return;\s*\}\s*finishClose\(\);/u,
+    );
+    expect(form).toMatch(/<TextField\s+ref=\{nameField\}/u);
+    expect(form).toContain('if (cancelClose.current != null) return;');
+    expect(form).toContain('useLayoutEffect(() => () => cancelClose.current?.(), []);');
   });
 });
 
@@ -49,10 +64,10 @@ describe('opening Add a section on Android (sc-203088)', () => {
   it('hands focus to the heading only for the Add form on landscape Android', () => {
     expect(tablet).toContain(landscapeAndroidFocus);
     expect(panel).toContain(
-      "focusHeadingOnOpen={manageSectionFocus && shows.kind === 'sectionAdd'}",
+      "manageAddSectionFocus={manageSectionFocus && shows.kind === 'sectionAdd'}",
     );
     expect(form).toMatch(
-      /<CloseHead\s+title=\{t\('seating.addASection'\)\}\s+focusOnOpen=\{focusHeadingOnOpen\}/u,
+      /<CloseHead\s+title=\{t\('seating.addASection'\)\}\s+focusOnOpen=\{manageAddSectionFocus\}/u,
     );
     expect(heading).toMatch(
       /<Text\s+ref=\{heading\}\s+onLayout=\{focusOnOpen \? focusHeading : undefined\}[^>]*accessibilityRole="header"/u,
@@ -66,10 +81,8 @@ describe('opening Add a section on Android (sc-203088)', () => {
   it('requests focus once per heading mount, even if showing the keyboard lays it out again', () => {
     expect(heading).toContain('const laidOut = useRef(false)');
     expect(heading).toMatch(
-      /if \(laidOut\.current \|\| target == null\) return;\s+laidOut\.current = true;\s+if \(screenReaderNow\(\) === false\) return;\s+void takeScreenReaderFocus\(target\)/u,
+      /if \(laidOut\.current \|\| target == null\) return;\s+laidOut\.current = true;\s+if \(screenReaderNow\(\) === false\) return;\s+void focusScreenReaderWithFallback\(target, \(\) => \(closing\.current \? null : heading\.current\)\)/u,
     );
-    expect(heading).toContain(
-      'if (!focused && heading.current === target) moveScreenReaderFocus(target)',
-    );
+    expect(heading).toMatch(/onPress=\{\(\) => \{\s+closing\.current = true;\s+onClose\(\);/u);
   });
 });

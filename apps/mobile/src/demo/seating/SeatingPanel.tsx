@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -37,7 +37,15 @@ import {
   trayShown,
   withoutCount,
 } from './SeatingModel.ts';
-import { FieldBox, Notice, SelectBox, StateMark, Swatch, markOf } from './SeatingParts.tsx';
+import {
+  FieldBox,
+  Notice,
+  SelectBox,
+  StateMark,
+  Swatch,
+  markOf,
+  useSeatingFrameWords,
+} from './SeatingParts.tsx';
 import {
   COLOURS,
   type ChairState,
@@ -441,23 +449,28 @@ function ColourGrid({
   );
 }
 
-/** Add a section's Cancel and Add section; on its side with the keys up the tablet docks them above the keys (sc-184323, #189637). */
+/** Add a section's Cancel and Add section; on its side with the keys up the tablet docks them above the keys (sc-184323, #189637). One row at the default text size, where French and Portuguese run a few points into the panel's side; above it, Add section goes under Cancel when the two do not fit (sc-202773). */
 export function SectionButtons({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
+  const { fontScale } = useWindowDimensions();
+
   return (
-    <View style={styles.pair}>
+    <View style={[styles.pair, fontScale > 1 && styles.pairWraps]}>
       <Pill
-        label={W.cancel}
+        label={words.cancel}
         kind="secondary"
         full={false}
         height={tokens.sizeHit}
+        grows
         onPress={() => go({ type: 'arrange', shows: 'room' })}
         testID="seating.section.cancel"
       />
       <Pill
-        label={W.addSectionVerb}
+        label={words.addSection}
         kind={m.offline ? 'off' : 'primary'}
         full={false}
         height={tokens.sizeHit}
+        grows
         onPress={() => go({ type: 'sectionAdd' })}
         testID="seating.section.submit"
       />
@@ -1167,6 +1180,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   pair: { flexDirection: 'row', gap: tokens.spaceMd },
+  pairWraps: { flexWrap: 'wrap' },
   fact: {
     minHeight: 40,
     flexDirection: 'row',
