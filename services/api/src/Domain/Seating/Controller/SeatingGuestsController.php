@@ -237,7 +237,7 @@ final readonly class SeatingGuestsController
     {
         return new JsonResponse(
             [
-                'seating' => $this->seatingSerialiser->seating($event, $plan),
+                'seating' => $this->seatingSerialiser->forViewer($event, $plan, $this->user()),
                 'moves' => Vec\map($done->moves, static fn (array $move): array => [
                     'guestId' => $move['guest']->getId()->toRfc4122(),
                     'from' => null === $move['from'] ? null : GuestSeater::refOf($move['from']['place'], $move['from']['seat']),

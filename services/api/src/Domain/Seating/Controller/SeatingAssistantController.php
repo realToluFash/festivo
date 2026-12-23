@@ -76,7 +76,7 @@ final readonly class SeatingAssistantController
     /** @param array<string, mixed> $extra */
     private function answered(Event $event, SeatingPlan $plan, array $extra): JsonResponse
     {
-        return new JsonResponse(['seating' => $this->seatingSerialiser->seating($event, $plan), ...$extra], 200, ['ETag' => EntityTag::of($plan->getVersion())]);
+        return new JsonResponse(['seating' => $this->seatingSerialiser->forViewer($event, $plan, $this->user()), ...$extra], 200, ['ETag' => EntityTag::of($plan->getVersion())]);
     }
 
     private function user(): User

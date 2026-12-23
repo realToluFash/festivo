@@ -94,7 +94,7 @@ final readonly class SeatingFeaturesController
     private function seating(Event $event, SeatingPlan $plan, int $status = Response::HTTP_OK, array $extra = []): JsonResponse
     {
         return new JsonResponse(
-            ['seating' => $this->seatingSerialiser->seating($event, $plan)] + $extra,
+            ['seating' => $this->seatingSerialiser->forViewer($event, $plan, $this->user())] + $extra,
             $status,
             ['ETag' => EntityTag::of($plan->getVersion())],
         );

@@ -120,7 +120,7 @@ final readonly class SeatingLayoutsController
 
     private function seating(Event $event, SeatingPlan $plan): JsonResponse
     {
-        return new JsonResponse(['seating' => $this->seatingSerialiser->seating($event, $plan)], Response::HTTP_CREATED, ['ETag' => EntityTag::of($plan->getVersion())]);
+        return new JsonResponse(['seating' => $this->seatingSerialiser->forViewer($event, $plan, $this->user())], Response::HTTP_CREATED, ['ETag' => EntityTag::of($plan->getVersion())]);
     }
 
     private function layout(Organisation $organisation, string $id): SeatingLayout
