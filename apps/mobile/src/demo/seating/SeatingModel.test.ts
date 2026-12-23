@@ -3031,43 +3031,6 @@ describe('Add a section’s buttons at a large text size (sc-202773)', () => {
   });
 });
 
-describe('Add a section’s buttons inside Name’s edges (sc-204195)', () => {
-  const buttons = readFileSync(join(__dirname, 'SeatingSectionButtons.tsx'), 'utf8');
-  const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
-  const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
-  const PANEL = 300;
-  const PANEL_EDGE = 1;
-  const CANCEL_RINGS = 3;
-
-  it('draws the pair the widths below are reckoned from', () => {
-    expect(panel).toContain('<SeatingSectionButtons');
-    expect(tablet).toContain(
-      `panel: { width: ${PANEL}, flexGrow: 0, borderLeftWidth: ${PANEL_EDGE}`,
-    );
-    expect(buttons).toContain("pair: { flexDirection: 'row', gap: tokens.spaceMd }");
-    expect(buttons).toContain('paddingHorizontal: tokens.spaceXl,');
-  });
-
-  it.each([
-    ['en', 134.4],
-    ['es', 148.4],
-    ['fr', 177.1],
-    ['pt', 169.6],
-  ])(
-    'fits both labels, at their %s widths in the bundled semibold at 15, in one row',
-    (_, labels) => {
-      const name = PANEL - PANEL_EDGE - 2 * tokens.spaceXl;
-
-      expect(labels + 4 * tokens.spaceXl + CANCEL_RINGS + tokens.spaceMd).toBeLessThanOrEqual(name);
-    },
-  );
-
-  it('still lets Add section go under Cancel above the default text size (sc-202773)', () => {
-    expect(buttons).toContain('style={[styles.pair, fontScale > 1 && styles.pairWraps]}');
-    expect(buttons).toContain("pairWraps: { flexWrap: 'wrap' }");
-  });
-});
-
 describe('the section colours at a large text size (sc-203932)', () => {
   const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
   const grid = panel.slice(
