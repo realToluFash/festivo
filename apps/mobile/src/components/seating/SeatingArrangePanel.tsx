@@ -49,7 +49,7 @@ import { screenReaderNow } from '../screenReaderNow.ts';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
-import { Text } from '../Text.tsx';
+import { Text, type TextHandle } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
 import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
@@ -79,7 +79,7 @@ export function SeatingArrangePanel({
   onMark,
   onDeletePlan,
   layoutSection,
-  restoreSectionOpenerFocus,
+  manageSectionFocus,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -92,7 +92,7 @@ export function SeatingArrangePanel({
   onDeletePlan: () => void;
   layoutSection?:
     ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
-  restoreSectionOpenerFocus: boolean;
+  manageSectionFocus: boolean;
 }) {
   const { t } = useTranslation();
   const { shows } = arrange;
@@ -102,7 +102,7 @@ export function SeatingArrangePanel({
   useEffect(() => {
     if (shows.kind !== 'room' || !sectionClosed.current) return;
     sectionClosed.current = false;
-    if (!restoreSectionOpenerFocus) return;
+    if (!manageSectionFocus) return;
 
     return onceKeysDownThen(() => {
       const opener = addSectionOpener.current;
@@ -111,7 +111,7 @@ export function SeatingArrangePanel({
         if (!focused && addSectionOpener.current === opener) moveScreenReaderFocus(opener);
       });
     }, SETTLED_MS);
-  }, [shows.kind, restoreSectionOpenerFocus]);
+  }, [shows.kind, manageSectionFocus]);
 
   if (shows.kind === 'roomSettings')
     return (
@@ -132,6 +132,7 @@ export function SeatingArrangePanel({
         arrange={arrange}
         off={!editable}
         layout={shows.kind === 'sectionAdd' ? layoutSection : undefined}
+        focusHeadingOnOpen={manageSectionFocus && shows.kind === 'sectionAdd'}
         onClose={() => {
           sectionClosed.current = true;
         }}
@@ -1143,12 +1144,39 @@ function BackHead({ title, onBack }: { title: string; onBack: () => void }) {
   );
 }
 
-function CloseHead({ title, onClose }: { title: string; onClose: () => void }) {
+function CloseHead({
+  title,
+  onClose,
+  focusOnOpen,
+}: {
+  title: string;
+  onClose: () => void;
+  focusOnOpen: boolean;
+}) {
   const { t } = useTranslation();
+  const heading = useRef<TextHandle>(null);
+  const laidOut = useRef(false);
+
+  const focusHeading = () => {
+    const target = heading.current;
+    if (laidOut.current || target == null) return;
+    laidOut.current = true;
+    if (screenReaderNow() === false) return;
+    void takeScreenReaderFocus(target).then((focused) => {
+      if (!focused && heading.current === target) moveScreenReaderFocus(target);
+    });
+  };
 
   return (
     <View style={styles.head}>
-      <Text size={20} weight="bold" accessibilityRole="header" style={[styles.grow, styles.title]}>
+      <Text
+        ref={heading}
+        onLayout={focusOnOpen ? focusHeading : undefined}
+        size={20}
+        weight="bold"
+        accessibilityRole="header"
+        style={[styles.grow, styles.title]}
+      >
         {title}
       </Text>
       <Pressable
@@ -1170,6 +1198,7 @@ function SectionForm({
   arrange,
   off,
   layout,
+  focusHeadingOnOpen,
   onClose,
 }: {
   event: OrganisationEvent;
@@ -1178,6 +1207,7 @@ function SectionForm({
   off: boolean;
   layout:
     ((headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => ReactNode) | undefined;
+  focusHeadingOnOpen: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -1253,6 +1283,7 @@ function SectionForm({
       {editing == null ? (
         <CloseHead
           title={t('seating.addASection')}
+          focusOnOpen={focusHeadingOnOpen}
           onClose={() => {
             onClose();
             back();

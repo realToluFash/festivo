@@ -6,6 +6,13 @@ import { describe, expect, it } from 'vitest';
 const panel = readFileSync(join('src', 'components', 'seating', 'SeatingArrangePanel.tsx'), 'utf8');
 const tablet = readFileSync(join('src', 'components', 'seating', 'SeatingTablet.tsx'), 'utf8');
 const form = panel.slice(panel.indexOf('function SectionForm('));
+const heading = panel.slice(
+  panel.indexOf('function CloseHead('),
+  panel.indexOf('function SectionForm('),
+);
+
+const landscapeAndroidFocus =
+  "manageSectionFocus={Platform.OS === 'android' && kind === 'tabletLandscape'}";
 
 describe('Add a section (sc-180559)', () => {
   it('sends Return through the same submission as Add section, only while adding', () => {
@@ -30,12 +37,39 @@ describe('closing Add a section on Android (sc-202772)', () => {
   });
 
   it('returns screen reader focus to the opener after the room and keyboard settle', () => {
-    expect(tablet).toContain(
-      "restoreSectionOpenerFocus={Platform.OS === 'android' && kind === 'tabletLandscape'}",
-    );
+    expect(tablet).toContain(landscapeAndroidFocus);
     expect(form).toMatch(/<CloseHead[\s\S]*?onClose\(\);\s*back\(\);/u);
     expect(panel).toContain("shows.kind !== 'room' || !sectionClosed.current");
     expect(panel).toMatch(/return onceKeysDownThen\([\s\S]*?takeScreenReaderFocus\(opener\)/u);
     expect(panel).toMatch(/ref=\{addSectionOpener\}\s+label=\{t\('seating.addASection'\)\}/u);
+  });
+});
+
+describe('opening Add a section on Android (sc-203088)', () => {
+  it('hands focus to the heading only for the Add form on landscape Android', () => {
+    expect(tablet).toContain(landscapeAndroidFocus);
+    expect(panel).toContain(
+      "focusHeadingOnOpen={manageSectionFocus && shows.kind === 'sectionAdd'}",
+    );
+    expect(form).toMatch(
+      /<CloseHead\s+title=\{t\('seating.addASection'\)\}\s+focusOnOpen=\{focusHeadingOnOpen\}/u,
+    );
+    expect(heading).toMatch(
+      /<Text\s+ref=\{heading\}\s+onLayout=\{focusOnOpen \? focusHeading : undefined\}[^>]*accessibilityRole="header"/u,
+    );
+  });
+
+  it('keeps the heading out of the hardware keyboard tab order', () => {
+    expect(heading).not.toMatch(/<Text\b[^>]*\saccessible(?:\s|=|>)/u);
+  });
+
+  it('requests focus once per heading mount, even if showing the keyboard lays it out again', () => {
+    expect(heading).toContain('const laidOut = useRef(false)');
+    expect(heading).toMatch(
+      /if \(laidOut\.current \|\| target == null\) return;\s+laidOut\.current = true;\s+if \(screenReaderNow\(\) === false\) return;\s+void takeScreenReaderFocus\(target\)/u,
+    );
+    expect(heading).toContain(
+      'if (!focused && heading.current === target) moveScreenReaderFocus(target)',
+    );
   });
 });
