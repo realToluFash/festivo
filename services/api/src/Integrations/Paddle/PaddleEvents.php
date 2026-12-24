@@ -14,7 +14,6 @@ use App\Domain\Billing\Refund\RefundSettlements;
 use App\Entity\BillingAccount;
 use App\Entity\Organisation;
 use App\Entity\Subscription;
-use App\Entity\SubscriptionEnd;
 use App\Enum\PaymentMethodType;
 use App\Enum\Plan;
 use App\Enum\SubscriptionStatus;
@@ -223,20 +222,20 @@ final readonly class PaddleEvents
     /** Kept because the subscription's own row moves on to Free: a cancellation support records later still shows when its plan ended (sc-202823). */
     private function end(Uuid $organisationId, string $subscriptionRef, DateTimeImmutable $occurredAt, mixed $data): ?Organisation
     {
-        if (null !== $this->entityManager->find(SubscriptionEnd::class, $subscriptionRef)) {
-            return null;
-        }
-
         $cancelledAt = Type\shape(['canceled_at' => Type\optional(Type\nullable(Type\string()))], true)->coerce($data)['canceled_at'] ?? null;
         $at = (null === $cancelledAt ? $occurredAt : new DateTimeImmutable($cancelledAt))->setTimezone(new DateTimeZone('UTC'));
         $subscription = $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
         $due = $subscription?->getScheduledAt();
         $scheduled = $this->contractCardCancelRepository->isCancelled($subscriptionRef)
             || (Plan::Free === $subscription?->getScheduledPlan() && null !== $due && $due <= $at);
-        $this->entityManager->persist(new SubscriptionEnd($subscriptionRef, $at, $scheduled));
-        $this->entityManager->flush();
+        // One statement, because both events can be handled at the same moment: the later waits for the earlier to commit, then finds the end kept.
+        $kept = $this->entityManager->getConnection()->executeStatement(
+            'INSERT INTO subscription_ends (subscription_ref, ended_at, scheduled) VALUES (:ref, :at, :scheduled) ON CONFLICT (subscription_ref) DO NOTHING',
+            ['ref' => $subscriptionRef, 'at' => $at, 'scheduled' => $scheduled],
+            ['at' => Types::DATETIME_IMMUTABLE, 'scheduled' => Types::BOOLEAN],
+        );
 
-        return $this->entityManager->find(Organisation::class, $organisationId);
+        return 0 === $kept ? null : $this->entityManager->find(Organisation::class, $organisationId);
     }
 
     /** A pack's transaction is marked by its count (sc-3932): paid or completed adds the credits of the purchase Soirely opened for it, once, and a failed payment is said in the buyer's tab. */
