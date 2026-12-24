@@ -11578,7 +11578,7 @@
           "act": "Comprovativo do aviso…",
           "actName": "Comprovativo do aviso da fatura {{number}}…",
           "title": "Comprovativo do aviso da fatura {{number}}",
-          "reads": "Conclusão com base nos comprovativos",
+          "reads": "Conclusão com base nos comprovativos:",
           "read": {
             "reported": "Foi indicada uma data limite posterior que ainda não foi confirmada. O comprador ainda pode apresentar um pedido de cancelamento",
             "late": "Aviso recebido fora do prazo em {{day}}",
