@@ -30,6 +30,7 @@ import { proposedChairSaid, proposedSeatsAt } from '../../kit/seatingProposed.ts
 import { placeName, placeOccupancySaid, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
+import { SeatingSwatch } from './SeatingSwatch.tsx';
 import { ProposedLine, SECTION_INK, presenceInk } from './SeatingMarks.tsx';
 import { hidden, placeShape } from './SeatingShapes.tsx';
 import { useChairWord, useProposedSeats } from './proposedSeats.ts';
@@ -148,7 +149,7 @@ function Chip({
       accessibilityLabel={label}
       testID={testID}
     >
-      {ink != null && <View style={[styles.swatch, { backgroundColor: ink }]} />}
+      {ink != null && <SeatingSwatch ink={ink} side={SWATCH} />}
       <Text size={13} weight="semibold" accessible={false} style={on ? styles.onDark : undefined}>
         {label}
       </Text>
@@ -221,14 +222,7 @@ function TableCard({
           </Text>
         </View>
         <View style={styles.cardSection}>
-          <View
-            style={[
-              styles.swatch,
-              section == null
-                ? styles.swatchNone
-                : { backgroundColor: SECTION_INK[section.colour] },
-            ]}
-          />
+          <SeatingSwatch ink={section == null ? null : SECTION_INK[section.colour]} side={SWATCH} />
           <Text size={13} weight="semibold" accessible={false}>
             {sectionWords(t, plan, row)}
           </Text>
@@ -440,8 +434,6 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   chipOn: { backgroundColor: tokens.colorInk, borderColor: tokens.colorInk },
-  swatch: { width: SWATCH, height: SWATCH, borderRadius: 3 },
-  swatchNone: { borderWidth: 1.5, borderColor: tokens.seatEdge },
   cards: { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP },
   cardRoom: { margin: CARD_ROOM, marginTop: CARD_ROOM_TOP },
   ring: { position: 'absolute', borderWidth: 3 },

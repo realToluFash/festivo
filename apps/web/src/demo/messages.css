@@ -1485,8 +1485,14 @@
   font: 500 14px/1.45 var(--fontFamily);
 }
 
-.mg-check :is(a, button, input, [tabindex]) {
-  scroll-margin-block: var(--spaceLg);
+:is(.mg-stream, .mg-compose-body, .mg-reached-body):has(.mg-check) {
+  scroll-padding-block: var(--spaceLg);
+}
+
+@media (width <= 40rem) {
+  .mg-check :is(a, button, input, [tabindex]) {
+    scroll-margin-block: var(--spaceLg);
+  }
 }
 
 .mg-recheck.is-empty {

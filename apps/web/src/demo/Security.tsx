@@ -61,6 +61,8 @@ import {
 } from '../components/SecurityDialogs.tsx';
 import { afterSending } from './account.ts';
 import { PreviewPasswordDialog } from './PreviewPassword.tsx';
+import { PreviewWords } from './PreviewWords.tsx';
+import { PREVIEW_WRONG, proveWords } from './previewWords.ts';
 import {
   sampleActivate,
   sampleBegin,
@@ -581,6 +583,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
               you.email,
             ).lead
           }
+          {...(start.preview && { wrong: PREVIEW_WRONG.en['waysCard.passwordWrong'] })}
           onClose={() => setDialog(null)}
           onPassed={() =>
             dialog.purpose != null && setDialog(factorStep(dialog.purpose, dialog.provider))
@@ -640,13 +643,15 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
         </AddAppWords>
       )}
       {dialog?.kind === 'change' && start.preview && (
-        <PreviewPasswordDialog
-          start={dialog}
-          email={you.email}
-          change={(current, next) => sampleChange(current, next, others)}
-          onClose={() => setDialog(null)}
-          onChanged={() => done(R.changed(others), { devices: here(page) })}
-        />
+        <PreviewWords>
+          <PreviewPasswordDialog
+            start={dialog}
+            email={you.email}
+            change={(current, next) => sampleChange(current, next, others)}
+            onClose={() => setDialog(null)}
+            onChanged={() => done(R.changed(others), { devices: here(page) })}
+          />
+        </PreviewWords>
       )}
       {dialog?.kind === 'change' && !start.preview && (
         <ChangePasswordDialog
@@ -711,7 +716,19 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
       {dialog?.kind === 'prove' &&
         (dialog.purpose === 'link' ||
           dialog.purpose === 'unlink' ||
-          dialog.purpose === 'everywhere') && (
+          dialog.purpose === 'everywhere') &&
+        (start.preview ? (
+          <PreviewWords>
+            <PreviewProve
+              dialog={dialog}
+              purpose={dialog.purpose}
+              page={page}
+              email={you.email}
+              onClose={() => setDialog(null)}
+              onProved={(purpose, provider) => provedFor(purpose, provider)}
+            />
+          </PreviewWords>
+        ) : (
           <ProveSample
             dialog={dialog}
             purpose={dialog.purpose}
@@ -720,7 +737,7 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
             onClose={() => setDialog(null)}
             onProved={(purpose, provider) => provedFor(purpose, provider)}
           />
-        )}
+        ))}
       {dialog?.kind === 'setup' && (
         <SetupDialog
           start={dialog}
@@ -753,23 +770,37 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
 
 const ID: Record<Provider, ApiProvider> = { Google: 'google', Apple: 'apple' };
 
-/** Confirm it's you for a link, an unlink or signing out everywhere else; with no password, the provider comes back at once. */
-function ProveSample({
-  dialog,
-  purpose,
-  page,
-  email,
-  onClose,
-  onProved,
-}: {
+interface ProveSampleProps {
   dialog: DialogStart;
   purpose: 'link' | 'unlink' | 'everywhere';
   page: SecurityPage;
   email: string;
   onClose: () => void;
   onProved: (purpose: Purpose, provider: Provider | null) => void;
-}) {
-  const asks = proveAsks(purpose, dialog.provider, page, email);
+}
+
+function PreviewProve(props: ProveSampleProps) {
+  const { t } = useTranslation();
+
+  return (
+    <ProveSample
+      {...props}
+      words={proveWords(t, props.purpose, props.dialog.provider, props.email)}
+    />
+  );
+}
+
+/** Confirm it's you for a link, an unlink or signing out everywhere else; with no password, the provider comes back at once. */
+function ProveSample({
+  dialog,
+  purpose,
+  page,
+  email,
+  words,
+  onClose,
+  onProved,
+}: ProveSampleProps & { words?: ReturnType<typeof proveWords> }) {
+  const asks = { ...proveAsks(purpose, dialog.provider, page, email), ...words };
   const by = asks.provider == null ? null : ID[asks.provider];
 
   return (
@@ -871,10 +902,12 @@ function stepLead(purpose: Purpose | null, provider: Provider | null, email: str
 /** Confirm it's you's first step for a member with passkeys: the password, then the passkey in its own step. */
 function PasswordFirst({
   lead,
+  wrong = 'That password is not right. Try again, or reset it from Your password.',
   onClose,
   onPassed,
 }: {
   lead: string;
+  wrong?: string;
   onClose: () => void;
   onPassed: () => void;
 }) {
@@ -893,7 +926,7 @@ function PasswordFirst({
     window.setTimeout(() => {
       setBusy(false);
       if (typed === SAMPLE.password) return onPassed();
-      setError('That password is not right. Try again, or reset it from Your password.');
+      setError(wrong);
       input.current?.focus();
     }, SEND_MS);
   }
