@@ -70,9 +70,15 @@ final readonly class GuestMessageAttempts
         }
     }
 
+    /** The advisory lock's key for an attempt, held until the transaction ends. */
+    public static function lockFor(Event $event, User $by, string $key): string
+    {
+        return 'guest-message-attempt:' . $event->getId()->toRfc4122() . ':' . $by->getId()->toRfc4122() . ':' . $key;
+    }
+
     private function lock(Event $event, User $by, string $key): void
     {
-        $this->connection->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:hold, 0))', ['hold' => 'guest-message-attempt:' . $event->getId()->toRfc4122() . ':' . $by->getId()->toRfc4122() . ':' . $key]);
+        $this->connection->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:hold, 0))', ['hold' => self::lockFor($event, $by, $key)]);
     }
 
     /** @return array{event: string, by: string, key: string} */

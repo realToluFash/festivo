@@ -12,6 +12,7 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\EmailSuppressions;
+use App\Domain\Messaging\GuestMessages\GuestMessageAttempts;
 use App\Domain\Messaging\GuestMessages\GuestMessageCounts;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
@@ -50,8 +51,11 @@ use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -183,6 +187,35 @@ final class GuestMessagesTest extends ApiTestCase
         $this->as($this->owner, 'POST', $this->messages(), self::COUNTDOWN_BODY, 'key-again');
         self::assertSame(202, $this->statusCode());
         self::assertSame(1, $this->messageCount());
+    }
+
+    /** Another connection stands for the other request, caught between its check and its commit. */
+    #[Test]
+    public function aSendAndACloseOfTheSameAttemptWaitForEachOther(): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId);
+        self::assertNotNull($event);
+        $attempts = self::service(GuestMessageAttempts::class);
+        $connection = self::em()->getConnection();
+        $pressedAt = new DateTimeImmutable('2026-11-21T13:00:00+00:00');
+        $send = fn (string $key) => $connection->transactional(fn () => $attempts->requireOpen($event, $this->owner, $key));
+        $close = fn (string $key): bool => $attempts->close($event, $this->owner, $key, $pressedAt);
+
+        $elsewhere = DriverManager::getConnection($connection->getParams());
+        $elsewhere->beginTransaction();
+        $elsewhere->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:hold, 0))', ['hold' => GuestMessageAttempts::lockFor($event, $this->owner, 'key-raced')]);
+        $connection->executeStatement("SET lock_timeout = '500ms'");
+
+        try {
+            self::assertTrue($this->waitsOut(static fn () => $send('key-raced')), 'a send waits for the close');
+            self::assertTrue($this->waitsOut(static fn () => $close('key-raced')), 'a close waits for the send');
+            self::assertFalse($this->waitsOut(static fn () => $send('key-other')), 'another attempt is not held up');
+            self::assertFalse($this->waitsOut(static fn () => $close('key-other')), 'nor is its close');
+        } finally {
+            $elsewhere->rollBack();
+            $elsewhere->close();
+            $connection->executeStatement('SET lock_timeout = 0');
+        }
     }
 
     #[Test]
@@ -2620,6 +2653,22 @@ final class GuestMessagesTest extends ApiTestCase
     private function attempt(User $by, string $key): array
     {
         return $this->as($by, 'POST', $this->messages() . '/attempts', ['key' => $key, 'pressedAt' => '2026-11-21T13:20:00.000+00:00']);
+    }
+
+    /** Whether it gave up waiting for a lock. */
+    private function waitsOut(Closure $call): bool
+    {
+        try {
+            $call();
+        } catch (DriverException $exception) {
+            if ('55P03' === $exception->getSQLState()) {
+                return true;
+            }
+
+            throw $exception;
+        }
+
+        return false;
     }
 
     /** @return list<mixed> */
