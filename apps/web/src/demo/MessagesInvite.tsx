@@ -236,11 +236,13 @@ export function InviteCompose() {
   /** An open check was for the guests To had before, so it is asked again for these. */
   function pickTo(to: Draft['to']): void {
     if (current.step !== 'check' || checking) return act({ kind: 'draft', draft: { to } });
-    if (nobodyIn(to)) return act({ kind: 'draft', draft: { to, step: 'write' } });
 
     const { seeAll: _open, ...shut } = invite;
+    const cleared = { ...shut, again: false };
 
-    act({ kind: 'draft', draft: { to, invite: shut } });
+    if (nobodyIn(to)) return act({ kind: 'draft', draft: { to, step: 'write', invite: cleared } });
+
+    act({ kind: 'draft', draft: { to, invite: cleared } });
     recheck.ask(current.ticks, true);
   }
 

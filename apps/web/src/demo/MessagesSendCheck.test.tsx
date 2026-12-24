@@ -50,6 +50,12 @@ function tick(name: string): void {
   fireEvent.click(inCheck(name));
 }
 
+function pickTo(name: RegExp): void {
+  if (screen.queryByRole('radio', { name }) == null)
+    fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
+  fireEvent.click(screen.getByRole('radio', { name }));
+}
+
 function draftField(): string {
   const field = document.querySelector<HTMLElement>('[data-focus="body"]');
 
@@ -330,8 +336,7 @@ describe.each(FLOWS)(
           }
         };
 
-        fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
-        fireEvent.click(screen.getByRole('radio', { name: /^Hasn’t replied/u }));
+        pickTo(/^Hasn’t replied/u);
         expectNoNumber('Checking…');
         await pass(ms + 100);
         expect(card.getByRole('alert').textContent).toContain(FAILED);
@@ -345,6 +350,20 @@ describe.each(FLOWS)(
         expect(
           card.getByRole('button', { name: /^Send to \d+ people$/u }).getAttribute('aria-disabled'),
         ).toBe('false');
+      },
+    );
+
+    it.each(['', 'Held', 'Failed'] as const)(
+      'closes and keeps the draft when nobody is left in To, in "%s"',
+      SLOW,
+      async (opening) => {
+        await openAt(opening);
+        tick('SMS');
+        await pass(COUNTING_MS + 100);
+        pickTo(/^Hasn’t replied/u);
+        pickTo(/^Choose guests/u);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(draftField()).toBe(draft);
       },
     );
 
@@ -529,8 +548,7 @@ describe('An invitation’s send check with guests already invited (sc-204340)',
     const card = within(check);
 
     press('See all 87');
-    fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
-    fireEvent.click(screen.getByRole('radio', { name: /^Hasn’t replied/u }));
+    pickTo(/^Hasn’t replied/u);
     expect(card.queryByRole('button', { name: 'Back to the check' })).toBeNull();
     expect(card.queryByText(/already ha/u)).toBeNull();
     expect(card.getByText('Sending cannot be undone.')).toBeDefined();
@@ -540,6 +558,20 @@ describe('An invitation’s send check with guests already invited (sc-204340)',
     expect(card.getByText('Sending cannot be undone.')).toBeDefined();
     press('Let check 2 through');
     expect(card.getByText(/^Sending to \d+ (person|people) cannot be undone\.$/u)).toBeDefined();
+  });
+
+  it('asks again who gets another one once To has changed', SLOW, async () => {
+    const check = await open('inviteRecheckAll');
+    const choice = (name: string) => within(check).getByRole<HTMLInputElement>('radio', { name });
+
+    fireEvent.click(choice('Send again'));
+    expect(within(check).getByText('Sending to 101 people cannot be undone.')).toBeDefined();
+    pickTo(/^Hasn’t replied/u);
+    pickTo(/^All guests/u);
+    expect(within(check).queryByRole('radio')).toBeNull();
+    await pass(COUNTING_MS + 100);
+    expect(choice('Leave them out').checked).toBe(true);
+    expect(within(check).getByText('Sending to 14 people cannot be undone.')).toBeDefined();
   });
 
   it.each([
