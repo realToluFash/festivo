@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import type { TFunction } from 'i18next';
 
+import { unbrokenEmail } from '../kit/addressBreaks.ts';
 import { Heading } from '../steps/Lines.tsx';
 import { StepScreen } from '../steps/StepScreen.tsx';
 import { tokens } from '../theme/tokens.ts';
@@ -37,10 +38,11 @@ export function SignupClosedContent({
         onPress={onEmail}
         style={({ pressed }) => [styles.email, pressed && styles.pressed]}
         accessibilityRole="link"
+        accessibilityLabel={t('signupClosed.support', { address })}
         testID={`${testID}.email`}
       >
         <Text size={16} weight="medium" style={styles.link}>
-          {t('signupClosed.support', { address })}
+          {t('signupClosed.support', { address: unbrokenEmail(address) })}
         </Text>
       </Pressable>
       {children}
