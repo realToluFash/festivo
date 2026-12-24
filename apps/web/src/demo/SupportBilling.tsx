@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
+import { currencyLine } from './billing.ts';
 import { CancellationsCard, NoticeEvidence } from './SupportCancellation.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverride.tsx';
@@ -64,12 +65,6 @@ import './billing.css';
 import './contract.css';
 import '../routes/support/staffContract.css';
 import '../routes/support/supportBilling.css';
-
-const CURRENCY_NAMES: Record<Billing['currency'], string> = {
-  USD: 'US dollars (USD)',
-  EUR: 'Euros (EUR)',
-  GBP: 'Pounds sterling (GBP)',
-};
 
 /** sc-3952: an organisation's billing in the support console, beside sc-613's contract form (SupportBilling.dc.html). */
 export function SupportBilling() {
@@ -411,7 +406,7 @@ function HistoryRow({ change }: { change: Change }) {
 function Account({ billing, state }: { billing: Billing; state: string }) {
   return (
     <dl className="ct-facts">
-      <Fact name="Currency">{CURRENCY_NAMES[billing.currency]}</Fact>
+      <Fact name="Currency">{currencyLine(billing.currency, 'en-GB')}</Fact>
       <Fact name="Billing contact">{billing.contact}</Fact>
       <Fact name="Organisations on it">
         <ul className="sb-orgs">

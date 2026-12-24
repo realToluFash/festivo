@@ -130,6 +130,13 @@ export function currencyOf(raw: string | null): Currency {
   return raw === 'EUR' || raw === 'GBP' ? raw : 'USD';
 }
 
+/** The product's words for a billing account's currency: Intl's name, then the code. */
+export function currencyLine(currency: Currency, locale: string): string {
+  const name = new Intl.DisplayNames([locale], { type: 'currency' }).of(currency) ?? currency;
+
+  return `${name} (${currency})`;
+}
+
 export interface Pack {
   credits: number;
   price: Readonly<Record<Currency, number>>;

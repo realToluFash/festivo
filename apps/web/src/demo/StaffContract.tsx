@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { Choices, Field } from '../components/SettingsParts.tsx';
 import { StaffContractOffer } from '../routes/support/StaffContractOffer.tsx';
-import { money } from './billing.ts';
+import { currencyLine, money } from './billing.ts';
 import {
   CONTRACT_WORDS as W,
   type ContractForm,
@@ -22,7 +22,6 @@ import {
   staffStateOf,
 } from './contract.ts';
 import {
-  CURRENCY_NAMES,
   type Founding,
   STAFF_SAMPLES,
   type StaffSample,
@@ -133,7 +132,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
           <div className="ct-fact">
             <dt>Billing account</dt>
             <dd>
-              {ORGANISATION} · {CURRENCY_NAMES[currency]} ({currency})
+              {ORGANISATION} · {currencyLine(currency, 'en-GB')}
             </dd>
           </div>
           <div className="ct-fact">

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -37,6 +37,18 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(screen.getByText('Ìrè Events', { selector: '.sb-org' })).toBeDefined();
     const names = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent);
     expect(names).toEqual(SECTIONS);
+  });
+
+  it('names the account’s currency as the product does, here and on the contract form', async () => {
+    await open('filled');
+    expect(screen.getByText('US Dollar (USD)')).toBeDefined();
+    cleanup();
+
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/demo/support/contract?state=blank'],
+    });
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByText('Ire Events · US Dollar (USD)', {}, FIRST_LOAD)).toBeDefined();
   });
 
   it('links to Paddle in a new tab on paddle, and names the agent of a staff change', async () => {
