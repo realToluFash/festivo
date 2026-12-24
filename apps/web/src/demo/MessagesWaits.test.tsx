@@ -43,7 +43,7 @@ describe('the check with too few credits at a desk (sc-3963)', () => {
 
     fireEvent.click(within(card).getByRole('checkbox', { name: 'WhatsApp' }));
 
-    expect(within(card).getByText('SMS · 28')).toBeDefined();
+    expect(await within(card).findByText('SMS · 28')).toBeDefined();
     expect(within(card).getByText('WhatsApp · 3')).toBeDefined();
     expect(
       within(card).getByText(

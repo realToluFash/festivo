@@ -262,7 +262,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
 
       fireEvent.click(within(card()).getByRole('radio', { name: 'Send again' }));
       fireEvent.click(within(card()).getByRole('checkbox', { name: 'Email' }));
-      expect(within(card()).getByText('92 can’t be reached')).toBeDefined();
+      expect(await within(card()).findByText('92 can’t be reached')).toBeDefined();
       fireEvent.click(within(card()).getByRole('button', { name: 'See all 92' }));
       expect(within(card()).getAllByRole('listitem')).toHaveLength(92);
       fireEvent.click(within(card()).getByRole('button', { name: 'Back to the check' }));

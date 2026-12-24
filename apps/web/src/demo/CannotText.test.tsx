@@ -105,18 +105,22 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     async (state) => {
       await messages(state);
       const check = await screen.findByRole('alertdialog', {}, WAIT);
-      const status = within(check).getByRole('status');
+      const status = within(check)
+        .getAllByRole('status')
+        .find((one) => one.textContent.includes(REACH))!;
       const sms = () => within(check).getByRole('checkbox', { name: 'SMS' });
 
       expect(status.textContent).toContain(REACH);
 
+      expect(status.textContent).toContain(RYAN);
+
       fireEvent.click(sms());
-      expect(within(check).getByRole('status')).toBe(status);
+      expect(status.isConnected).toBe(true);
       expect(status.textContent).toBe('');
 
       fireEvent.click(sms());
-      expect(within(check).getByRole('status')).toBe(status);
-      expect(status.textContent).toContain(REACH);
+      await waitFor(() => expect(status.textContent).toContain(REACH), WAIT);
+      expect(status.isConnected).toBe(true);
       expect(status.textContent).toContain(RYAN);
       expect(status.textContent).toContain(TOLA);
     },
