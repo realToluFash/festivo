@@ -48,6 +48,7 @@ import {
   withoutCount,
 } from './SeatingModel.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
+import { SeatingLinkHead } from '../../components/seating/SeatingLinkHead.tsx';
 import { Revealed } from '../../components/seating/SeatingReveal.tsx';
 import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import {
@@ -95,18 +96,6 @@ function Head({ title, right }: { title: string; right?: ReactNode }) {
         {title}
       </Text>
       {right}
-    </View>
-  );
-}
-
-/** A heading and its link on one row while both fit whole, and the link on the row under it once they do not (sc-204943). */
-function LinkHead({ title, link }: { title: string; link?: ReactNode }) {
-  return (
-    <View style={[styles.head, styles.linkHead]}>
-      <Text size={17} weight="bold" accessibilityRole="header" style={styles.linkTitle}>
-        {breakableName(title)}
-      </Text>
-      {link}
     </View>
   );
 }
@@ -250,7 +239,7 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
   ];
   return (
     <View>
-      <LinkHead
+      <SeatingLinkHead
         title={
           m.arrange === 'sectionLimit'
             ? words.sectionsAtLimit(m.sections.length)
@@ -280,7 +269,7 @@ function NothingChosen({ m, go }: { m: Seating; go: Go }) {
     <>
       {m.arrange === 'sectionLimit' && <Notice words={W.sectionLimit} tone="red" />}
       <View>
-        <LinkHead
+        <SeatingLinkHead
           title={words.room}
           link={
             write ? (
@@ -1199,9 +1188,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
   },
-  linkHead: { flexWrap: 'wrap', rowGap: 0 },
-  // Yoga starts a row's one child that both grows and shrinks from no width, and the row would never wrap.
-  linkTitle: { flexGrow: 1, flexShrink: 0, maxWidth: '100%' },
   foldHead: { minHeight: tokens.sizeHitPhonePrimary },
   foldMark: { transform: [{ rotate: '-90deg' }] },
   close: {

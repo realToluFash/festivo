@@ -1,6 +1,6 @@
-import { breakableName } from '../../kit/nameBreaks.ts';
-import { wordsIn } from '../../layout/textSize.ts';
-import { tokens } from '../../theme/tokens.ts';
+import { breakableName } from './nameBreaks.ts';
+import { wordsIn } from '../layout/textSize.ts';
+import { tokens } from '../theme/tokens.ts';
 
 /** Name, Section, Seats and Seated's shares of the List's width. */
 export const LIST_SHARES = [1.4, 1, 0.7, 2] as const;

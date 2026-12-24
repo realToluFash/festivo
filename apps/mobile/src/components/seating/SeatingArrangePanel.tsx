@@ -58,6 +58,7 @@ import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
+import { SeatingLinkHead } from './SeatingLinkHead.tsx';
 import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
 import { SeatingSectionActions } from './SeatingSectionActions.tsx';
@@ -190,18 +191,19 @@ export function SeatingArrangePanel({
   return (
     <View style={styles.gap}>
       <View>
-        <View style={styles.head}>
-          <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
-            {t('seating.room')}
-          </Text>
-          {editable && (
-            <TextAction
-              label={t('seating.roomSettings')}
-              onPress={() => arrange.setShows({ kind: 'roomSettings' })}
-              testID="seating.roomSettings"
-            />
-          )}
-        </View>
+        <SeatingLinkHead
+          title={t('seating.room')}
+          link={
+            editable && (
+              <TextAction
+                label={t('seating.roomSettings')}
+                wraps
+                onPress={() => arrange.setShows({ kind: 'roomSettings' })}
+                testID="seating.roomSettings"
+              />
+            )
+          }
+        />
         <Text size={15} weight="medium" style={styles.secondary}>
           {plan.roomName == null
             ? t('seating.roomLineUnnamed', {
@@ -229,20 +231,22 @@ export function SeatingArrangePanel({
         />
       </View>
       <View style={styles.gapSmall}>
-        <View style={styles.head}>
-          <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
-            {t('seating.sectionsCount', { count: plan.sections.length })}
-          </Text>
-          {editable && plan.sections.length < SEATING_LIMITS.sectionsMaximum && (
-            <TextAction
-              ref={addSectionOpener}
-              label={t('seating.addASection')}
-              glyph="plus"
-              onPress={() => arrange.setShows({ kind: 'sectionAdd' })}
-              testID="seating.addSection"
-            />
-          )}
-        </View>
+        <SeatingLinkHead
+          title={t('seating.sectionsCount', { count: plan.sections.length })}
+          link={
+            editable &&
+            plan.sections.length < SEATING_LIMITS.sectionsMaximum && (
+              <TextAction
+                ref={addSectionOpener}
+                label={t('seating.addASection')}
+                glyph="plus"
+                wraps
+                onPress={() => arrange.setShows({ kind: 'sectionAdd' })}
+                testID="seating.addSection"
+              />
+            )
+          }
+        />
         {plan.sections.length === 0 ? (
           <Text size={14} weight="medium" style={styles.secondary}>
             {t('seating.noSections')}
