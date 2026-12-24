@@ -1,4 +1,5 @@
 import type { GuestPageCard } from '@soirely/api-client';
+import { numberFormat } from '@soirely/domain';
 import { useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -38,7 +39,7 @@ export function GuestCardViewer({ card, onClose }: { card: GuestPageCard; onClos
         zoomOut: t('guest.cardZoomOut'),
         zoomed: (zoom) =>
           t('guest.cardZoomed', {
-            percent: new Intl.NumberFormat(currentLocale(), {
+            percent: numberFormat(currentLocale(), {
               style: 'percent',
               maximumFractionDigits: 0,
             }).format(zoom),
