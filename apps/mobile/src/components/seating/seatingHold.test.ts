@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import type { SeatingPlan } from '@soirely/api-client';
+import { type ReactNode, act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Fingers } from '../../kit/seatingHold.ts';
+
+type Props = Record<string, unknown> & { children?: ReactNode };
+
+const drawn = new Map<string, Props>();
+const host = (props: Props) => {
+  if (typeof props.testID === 'string') drawn.set(props.testID, props);
+
+  return createElement('div', null, props.children);
+};
+
+vi.mock('react-native', () => ({
+  PanResponder: { create: () => ({ panHandlers: {} }) },
+  Platform: { OS: 'ios' },
+  Pressable: host,
+  View: host,
+  StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
+  useWindowDimensions: () => ({ fontScale: 1, width: 1180, height: 820 }),
+}));
+vi.mock('react-native-svg', () => ({
+  default: () => null,
+  Circle: () => null,
+  G: () => null,
+  Line: () => null,
+  Path: () => null,
+  Rect: () => null,
+}));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
+vi.mock('../Text.tsx', () => ({ Text: () => null }));
+vi.mock('./SeatingMarks.tsx', () => ({ SECTION_INK: {}, presenceInk: () => undefined }));
+vi.mock('./SeatingSegments.tsx', () => ({ SEATING_SEGMENTS_MIN_HEIGHT: 56 }));
+vi.mock('./proposedSeats.ts', () => ({ useProposedSeats: () => null }));
+
+const { SeatingRoomSurface } = await import('./SeatingRoomSurface.tsx');
+
+const plan = { widthCm: 2400, lengthCm: 1800, sections: [], guests: [] } as unknown as SeatingPlan;
+const onHold = vi.fn();
+let root: ReturnType<typeof createRoot>;
+
+const finger = (...ids: number[]) => ids.map((identifier) => ({ identifier }));
+const touch = (name: 'onTouchStart' | 'onTouchEnd' | 'onTouchCancel', nativeEvent: Fingers) =>
+  act(async () => {
+    (drawn.get('seating.roomSurface')?.[name] as (e: unknown) => void)({ nativeEvent });
+  });
+
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  onHold.mockClear();
+  root = createRoot(document.createElement('div'));
+  await act(async () => {
+    root.render(
+      createElement(SeatingRoomSurface, {
+        plan,
+        rows: [],
+        view: { s: 0.2, ox: 0, oy: 0 },
+        width: 800,
+        height: 560,
+        lit: [],
+        chosen: null,
+        overlaps: [],
+        arranging: false,
+        picking: false,
+        snap: (cm: number) => cm,
+        system: 'metric',
+        touch: {} as never,
+        footTops: [],
+        onHold,
+      }),
+    );
+  });
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+describe('what holds the page around the plan still (sc-203931)', () => {
+  it.each(['onTouchEnd', 'onTouchCancel'] as const)(
+    'a finger on the plan, until its %s',
+    async (up) => {
+      await touch('onTouchStart', { touches: finger(1), changedTouches: finger(1) });
+      expect(onHold).toHaveBeenLastCalledWith(true);
+      await touch(up, { touches: [], changedTouches: finger(1) });
+      expect(onHold).toHaveBeenLastCalledWith(false);
+    },
+  );
+
+  it('the second of two fingers on the plan, once the first lifts', async () => {
+    await touch('onTouchStart', { touches: finger(1), changedTouches: finger(1) });
+    await touch('onTouchStart', { touches: finger(1, 2), changedTouches: finger(2) });
+    await touch('onTouchEnd', { touches: finger(2), changedTouches: finger(1) });
+    expect(onHold).toHaveBeenLastCalledWith(true);
+    await touch('onTouchEnd', { touches: [], changedTouches: finger(2) });
+    expect(onHold).toHaveBeenLastCalledWith(false);
+  });
+
+  it('not a finger resting on the side panel when the plan’s own lifts', async () => {
+    await touch('onTouchStart', { touches: finger(1, 2), changedTouches: finger(2) });
+    expect(onHold).toHaveBeenLastCalledWith(true);
+    await touch('onTouchEnd', { touches: finger(1), changedTouches: finger(2) });
+    expect(onHold).toHaveBeenLastCalledWith(false);
+  });
+
+  it('not one that came down on the panel in the same event', async () => {
+    await touch('onTouchStart', {
+      touches: finger(1, 2),
+      changedTouches: finger(1, 2),
+      targetTouches: finger(2),
+    });
+    expect(onHold).toHaveBeenLastCalledWith(true);
+    await touch('onTouchEnd', { touches: finger(1), changedTouches: finger(2) });
+    expect(onHold).toHaveBeenLastCalledWith(false);
+  });
+});

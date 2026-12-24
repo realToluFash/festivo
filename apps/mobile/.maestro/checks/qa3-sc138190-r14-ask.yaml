@@ -1,0 +1,44 @@
+# sc-138190 (qa3, r14): a staff.read member asks an owner from the reminder card's shortfall on a phone; STATE labels the shots. Waits 12 s before the tap, so the API can be stopped for the failed ask.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.card'
+    timeout: 10000
+- takeScreenshot: ask-${STATE}-1-top
+- scrollUntilVisible:
+    element:
+      id: 'reminder\.askOwner'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.askOwner'
+    timeout: 10000
+- takeScreenshot: ask-${STATE}-2-before
+- runScript:
+    file: ../_qa3-133063-sleep.js
+- runScript:
+    file: ../_qa3-133063-sleep.js
+- runScript:
+    file: ../_qa3-133063-sleep.js
+- tapOn:
+    id: 'reminder\.askOwner'
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.(askSent|askFailed)'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.(askSent|askFailed)'
+    timeout: 10000
+- takeScreenshot: ask-${STATE}-3-after

@@ -1,0 +1,18 @@
+# sc-175197: on an open Confirm it's you with a password typed, presses Continue twice and shoots the waiting button and the refusal after each. Run behind a slow proxy to catch the waiting state. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- tapOn: { id: 'account.confirm.continue' }
+- assertVisible: { id: 'account.confirm.continue' }
+- takeScreenshot: ios-continue-checking-1
+- extendedWaitUntil:
+    { notVisible: { id: 'account.confirm.continue', enabled: false }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- takeScreenshot: ios-confirm-refusal-1
+- tapOn: { id: 'account.confirm.continue' }
+- assertVisible: { id: 'account.confirm.continue' }
+- takeScreenshot: ios-continue-checking-2
+- extendedWaitUntil:
+    { notVisible: { id: 'account.confirm.continue', enabled: false }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- assertVisible: { id: 'account.confirm.continue' }
+- takeScreenshot: ios-confirm-refusal-2

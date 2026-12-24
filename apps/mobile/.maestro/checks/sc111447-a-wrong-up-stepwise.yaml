@@ -1,0 +1,66 @@
+# sc-111447 (Android phone): Settings > Security > Authenticator app, a picture at each step, then 000000 with the keys up and Turn on, pictures of the refusal at once and 3 s later.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- scrollUntilVisible: { element: { text: 'Security' }, direction: DOWN, timeout: 20000 }
+- tapOn: 'Security'
+- extendedWaitUntil: { visible: { id: 'security.password' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'security.authenticator' }, direction: DOWN, timeout: 30000 }
+- scroll
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=a-security
+- tapOn: { id: 'security.authenticator' }
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=b-after-authenticator
+- runFlow:
+    when: { visible: { id: 'security.step' } }
+    commands:
+      - tapOn: { id: 'security.step' }
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=c-after-step
+- runFlow:
+    when: { visible: { id: 'security.confirm.password' } }
+    commands:
+      - tapOn: { id: 'security.confirm.password' }
+      - inputText: ${PASSWORD}
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /shot?name=d-confirm-typed
+      - tapOn: { id: 'security.confirm.continue' }
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=e-after-confirm
+- extendedWaitUntil: { visible: { id: 'security.setup.key' }, timeout: 20000 }
+- scrollUntilVisible: { element: { id: 'security.setup.code' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'security.setup.code' }
+- inputText: '000000'
+- waitForAnimationToEnd
+- assertVisible: '(?i)(shift|delete)'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=f-keys-up
+- tapOn: { id: 'security.setup.turnOn' }
+- extendedWaitUntil:
+    visible: '{{t:twoFactorCard.setupWrong}}'
+    timeout: 45000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=g-refused-now
+- evalScript: ${(function(){var t=Date.now()+3000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=h-refused-later

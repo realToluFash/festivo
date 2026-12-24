@@ -1,0 +1,73 @@
+.dc-find {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXl);
+}
+
+.dc-find .desk-box {
+  flex: 1;
+}
+
+.dc-find .desk-text {
+  margin-inline: 0;
+}
+
+.dc-their-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--spaceXs) var(--space3xl);
+  padding-top: var(--spaceXs);
+}
+
+.dc-their .desk-after .desk-text {
+  margin-inline: 0;
+}
+
+.dc-their > .desk-line {
+  padding-block: var(--spaceXs);
+}
+
+.dc-event-tile {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radiusRow);
+}
+
+.dc-covered.is-compact .dc-event-tile {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--spaceSm);
+}
+
+.dc-covered.is-compact .desk-row {
+  min-height: 52px;
+  padding-block: var(--spaceSm);
+}
+
+.desk-row.dc-companion {
+  width: calc(100% - 48px);
+  margin-left: 48px;
+}
+
+.dc-covered.is-compact .desk-row.dc-companion {
+  width: calc(100% - 36px);
+  margin-left: 36px;
+}
+
+.desk-ask:has(.dc-erase) {
+  width: var(--deskDialog);
+  max-height: calc(100vh - 2 * var(--space6xl));
+  overflow-y: auto;
+}
+
+.dc-erase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+}
+
+.desk-ask p.dc-erase-undone {
+  color: var(--colorInk);
+  font-weight: 600;
+}

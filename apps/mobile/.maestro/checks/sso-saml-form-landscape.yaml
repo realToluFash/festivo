@@ -1,0 +1,24 @@
+# sc-107455 (iPad landscape): the empty state, then the SAML form, for the pairs beside the app demo
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.protocol.saml
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: sso.protocol.saml
+- takeScreenshot: none-product
+- tapOn:
+    id: sso.protocol.saml
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: sso.field.name
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: sso.field.name
+- takeScreenshot: saml_form-product
