@@ -224,6 +224,7 @@ export function InviteCard({
     (step.kind === 'check' && step.seeAll != null) ||
     ((step.kind === 'refused' || step.kind === 'recheck') && step.seeAll);
   const refusedNow = step.kind === 'refused';
+  const sending = step.kind === 'sending';
   const keepFocus = useEffectEvent(() => {
     if (document.activeElement === document.body) onSendGone();
   });
@@ -238,6 +239,7 @@ export function InviteCard({
       if (document.querySelector('.mg-to-pop') != null) return;
 
       key.preventDefault();
+      if (sending) return;
       if (listing) onSeeAll(null);
       else onChange();
     };
@@ -245,7 +247,7 @@ export function InviteCard({
     document.addEventListener('keydown', keys);
 
     return () => document.removeEventListener('keydown', keys);
-  }, [listing, onSeeAll, onChange]);
+  }, [sending, listing, onSeeAll, onChange]);
 
   if (step.kind === 'checking')
     return (
@@ -261,7 +263,6 @@ export function InviteCard({
   const { people, already, choice } = includedOf(step);
   const cant = check?.cantBeTold ?? [];
   const goesTo = people == null ? null : people - cant.length;
-  const sending = step.kind === 'sending';
   const untoldRefused = (one: Unreachable['guests'][number]) =>
     untold({
       guestId: one.guestId,
@@ -415,7 +416,7 @@ export function InviteCard({
               : t('eventMessages.sendTo', { count: goesTo })}
           </button>
         )}
-        <button type="button" className="desk-text" onClick={onChange}>
+        <button type="button" className="desk-text" {...offButton(sending)} onClick={onChange}>
           {t('eventMessages.changeIt')}
         </button>
       </div>

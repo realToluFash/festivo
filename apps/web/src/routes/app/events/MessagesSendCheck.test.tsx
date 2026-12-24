@@ -246,6 +246,7 @@ const card = () => screen.getByRole('alertdialog');
 const heading = () => document.querySelector('[data-focus="check"]') as HTMLElement;
 const chip = (name: string) => within(card()).getByRole('checkbox', { name });
 const send = () => within(card()).getByRole('button', { name: /^Send(?: to .+)?$/u });
+const changeIt = () => within(card()).getByRole('button', { name: 'Change it' });
 const actions = (flow: Flow) =>
   flow === 'message' ? [send(), within(card()).getByRole('button', { name: 'Later…' })] : [send()];
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -953,6 +954,16 @@ describe('To while a send is on its way (sc-204340)', () => {
       expect(screen.getByRole('button', { name: 'Remove Guest 0' })).toBe(remove);
       expect(page.lines.filter((line) => line === CHECK)).toHaveLength(asked);
 
+      await vi.waitFor(() => expect(page.lines).toContain(SEND));
+      expect(changeIt().getAttribute('aria-disabled')).toBe('true');
+      expect(changeIt().hasAttribute('disabled')).toBe(false);
+      fireEvent.click(changeIt());
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(card()).toBeTruthy();
+      expect(to.getAttribute('aria-disabled')).toBe('true');
+      await pass(500);
+      expect(page.lines.filter((line) => line === SEND)).toHaveLength(1);
+
       await page.refuseSend();
       for (const control of controls) expect(control.getAttribute('aria-disabled')).toBe('false');
       fireEvent.click(remove);
@@ -961,6 +972,18 @@ describe('To while a send is on its way (sc-204340)', () => {
         await vi.waitFor(() =>
           expect(page.lines.filter((line) => line === CHECK).length).toBeGreaterThan(asked),
         );
+
+      for (const leave of [
+        () => fireEvent.click(changeIt()),
+        () => fireEvent.keyDown(document.body, { key: 'Escape' }),
+      ]) {
+        if (screen.queryByRole('alertdialog') == null)
+          fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+        await screen.findByRole('alertdialog');
+        expect(changeIt().getAttribute('aria-disabled')).toBe('false');
+        leave();
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      }
     },
   );
 });
