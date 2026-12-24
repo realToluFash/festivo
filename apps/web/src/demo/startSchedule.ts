@@ -268,12 +268,12 @@ export const sourceOf = (id: SourceId): Source => SOURCES.find((one) => one.id =
 const offsetAt = (instant: number, zone: string): number => {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: zone,
+    hour: '2-digit',
+    minute: '2-digit',
     hourCycle: 'h23',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
   }).formatToParts(instant);
   const of = (type: string) => parts.find((one) => one.type === type)?.value ?? '';
 

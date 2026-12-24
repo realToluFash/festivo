@@ -101,7 +101,7 @@ function StartFrom({
   const [adding, setAdding] = useState(false);
   const [said, setSaid] = useState('');
   const timer = useRef<number | undefined>(undefined);
-  const focusAfter = useRef<string | null>(first.notice == null ? null : 'ss-notice');
+  const focusAfter = useRef<string | null>(first.notice == null ? null : 'sfe-notice');
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -121,7 +121,7 @@ function StartFrom({
     setPreview('loading');
     timer.current = window.setTimeout(() => {
       setPreview('ready');
-      focusAfter.current = 'ss-preview';
+      focusAfter.current = 'sfe-preview';
     }, READ_MS);
   }
 
@@ -139,7 +139,7 @@ function StartFrom({
     setList('loading');
     timer.current = window.setTimeout(() => {
       setList('ready');
-      focusAfter.current = 'ss-list';
+      focusAfter.current = 'sfe-list';
     }, READ_MS);
   }
 
@@ -182,7 +182,7 @@ function StartFrom({
       }
       if (next === 'changes') setChanged(true);
       setNotice(next === 'fails' ? 'notAdded' : next === 'gone' ? 'gone' : 'changed');
-      focusAfter.current = 'ss-notice';
+      focusAfter.current = 'sfe-notice';
     }, SEND_MS);
   }
 
@@ -195,7 +195,7 @@ function StartFrom({
       trail={[{ label: W.schedule, to: scheduleAt('empty', extra) }, { label: W.title }]}
     >
       {() => (
-        <div className="ss" lang={reader.locale.slice(0, 2)}>
+        <div className="sfe" lang={reader.locale.slice(0, 2)}>
           <PageTitle title={W.title} />
           {notice === 'gone' && <NoticeBox kind="broken">{W.gone}</NoticeBox>}
           {list === 'loading' ? (
@@ -206,8 +206,8 @@ function StartFrom({
               <TextAction label={W.tryAgain} onClick={readList} />
             </div>
           ) : list === 'none' ? (
-            <section className="ss-none" aria-labelledby="ss-none">
-              <h2 id="ss-none">{W.none}</h2>
+            <section className="sfe-none" aria-labelledby="sfe-none">
+              <h2 id="sfe-none">{W.none}</h2>
               <p className="desk-line">{W.noneLine}</p>
               <button type="button" className="gs-pill is-primary" onClick={back}>
                 {W.back}
@@ -217,7 +217,7 @@ function StartFrom({
             <Columns
               left={
                 <>
-                  <p id="ss-list" className="tpl-intro" tabIndex={-1}>
+                  <p id="sfe-list" className="tpl-intro" tabIndex={-1}>
                     {W.intro}
                   </p>
                   {first.typeless && <p className="tpl-intro">{W.noType}</p>}
@@ -236,7 +236,7 @@ function StartFrom({
               }
               right={
                 source == null ? (
-                  <p className="ss-choose">{W.choose}</p>
+                  <p className="sfe-choose">{W.choose}</p>
                 ) : preview === 'loading' ? (
                   <BudgetLoading words={W.previewLoading} card={false} />
                 ) : preview === 'failed' ? (
@@ -273,7 +273,7 @@ function StartFrom({
 
 function NoticeBox({ kind, children }: { kind: 'broken' | 'changed'; children: ReactNode }) {
   return (
-    <div id="ss-notice" className={`ss-notice is-${kind}`} role="alert" tabIndex={-1}>
+    <div id="sfe-notice" className={`sfe-notice is-${kind}`} role="alert" tabIndex={-1}>
       <Glyph name={kind === 'broken' ? 'alert' : 'warn'} size={18} weight={2.2} />
       <p>{children}</p>
     </div>
@@ -312,7 +312,7 @@ function Group({
           <li key={source.id}>
             <button
               type="button"
-              className={source.id === picked ? 'desk-row ss-source is-on' : 'desk-row ss-source'}
+              className={source.id === picked ? 'desk-row sfe-source is-on' : 'desk-row sfe-source'}
               aria-current={source.id === picked ? 'true' : undefined}
               onClick={() => onPick(source.id)}
             >
@@ -357,13 +357,13 @@ function Preview({
   const count = tickedOf(lines, choice).length;
 
   return (
-    <section className="ss-preview" aria-labelledby="ss-preview">
-      <h2 id="ss-preview" className="tpl-preview-title" tabIndex={-1}>
+    <section className="sfe-preview" aria-labelledby="sfe-preview">
+      <h2 id="sfe-preview" className="tpl-preview-title" tabIndex={-1}>
         {source.name}
       </h2>
       {notice === 'changed' && <NoticeBox kind="changed">{W.changed}</NoticeBox>}
       {nothing ? (
-        <div className="ss-none">
+        <div className="sfe-none">
           <h3>{W.allLeftOut}</h3>
           <p className="desk-line">{W.allLeftOutLine}</p>
         </div>
@@ -372,16 +372,16 @@ function Preview({
       )}
       {!nothing && !source.finished && <p className="tpl-preview-line">{W.notFinished}</p>}
       {previewDays(lines).map(({ day, tables }) => (
-        <section key={day} className="ss-day" aria-labelledby={`ss-day-${day}`}>
-          <h3 id={`ss-day-${day}`}>{dayName(day, reader)}</h3>
+        <section key={day} className="sfe-day" aria-labelledby={`sfe-day-${day}`}>
+          <h3 id={`sfe-day-${day}`}>{dayName(day, reader)}</h3>
           {tables.map((table, at) => (
             <section
               key={table.place}
-              className="ss-place"
-              aria-labelledby={`ss-place-${day}-${at}`}
+              className="sfe-place"
+              aria-labelledby={`sfe-place-${day}-${at}`}
             >
-              <h4 id={`ss-place-${day}-${at}`}>{table.place}</h4>
-              <ul className="ss-lines">
+              <h4 id={`sfe-place-${day}-${at}`}>{table.place}</h4>
+              <ul className="sfe-lines">
                 {table.lines.map((line) => (
                   <PreviewLine
                     key={line.id}
@@ -401,13 +401,13 @@ function Preview({
         </section>
       ))}
       {left.length > 0 && (
-        <section className="ss-day" aria-labelledby="ss-left">
-          <h3 id="ss-left">{W.leftOut}</h3>
-          <ul className="ss-lines">
+        <section className="sfe-day" aria-labelledby="sfe-left">
+          <h3 id="sfe-left">{W.leftOut}</h3>
+          <ul className="sfe-lines">
             {left.map((line) => (
-              <li key={line.id} className="ss-left">
-                <span className="ss-title">{`${dayAndTime(line.starts, reader)} · ${line.title}`}</span>
-                <span className="ss-left-why">
+              <li key={line.id} className="sfe-left">
+                <span className="sfe-title">{`${dayAndTime(line.starts, reader)} · ${line.title}`}</span>
+                <span className="sfe-left-why">
                   <Glyph name="alert" size={15} weight={2.2} />
                   <span>
                     <b>{W.leftOutLine}</b> {W.reason[line.left ?? 'outside']}
@@ -418,7 +418,7 @@ function Preview({
           </ul>
         </section>
       )}
-      <div className="ss-foot">
+      <div className="sfe-foot">
         {notice === 'notAdded' && <NoticeBox kind="broken">{W.notAdded}</NoticeBox>}
         {nothing ? (
           <button type="button" className="gs-pill is-secondary" onClick={onBack}>
@@ -428,15 +428,15 @@ function Preview({
           <>
             <button
               type="button"
-              className="tpl-primary ss-add"
+              className="tpl-primary sfe-add"
               aria-disabled={count === 0 || adding || undefined}
-              aria-describedby={count === 0 ? 'ss-tick-one' : undefined}
+              aria-describedby={count === 0 ? 'sfe-tick-one' : undefined}
               onClick={onAdd}
             >
               {adding ? W.adding : count === 0 ? W.addNone : W.add(count)}
             </button>
             {count === 0 && (
-              <p id="ss-tick-one" className="ss-tick-one">
+              <p id="sfe-tick-one" className="sfe-tick-one">
                 {W.tickOne}
               </p>
             )}
@@ -480,8 +480,8 @@ function PreviewLine({
   const planned = line.lasts;
 
   return (
-    <li className={ticked ? 'ss-line' : 'ss-line is-off'}>
-      <label className="ss-pick">
+    <li className={ticked ? 'sfe-line' : 'sfe-line is-off'}>
+      <label className="sfe-pick">
         <input
           type="checkbox"
           className="gs-box"
@@ -490,12 +490,12 @@ function PreviewLine({
           aria-describedby={id}
           onChange={() => onChoose({ ...choice, unticked: toggled(choice.unticked, line.id) })}
         />
-        <span className="ss-time">{startsCell(itemOfLine(line, choice), day, reader)}</span>
-        <span className="ss-title">{line.title}</span>
+        <span className="sfe-time">{startsCell(itemOfLine(line, choice), day, reader)}</span>
+        <span className="sfe-title">{line.title}</span>
       </label>
-      <div className="ss-more">
-        <div id={id} className="ss-facts">
-          {!ticked && <span className="ss-off">{W.notAdding}</span>}
+      <div className="sfe-more">
+        <div id={id} className="sfe-facts">
+          {!ticked && <span className="sfe-off">{W.notAdding}</span>}
           <span>{lengthLine(line, used, W)}</span>
           {line.role != null && <span>{line.role}</span>}
           {line.fixed && (
@@ -506,7 +506,7 @@ function PreviewLine({
           )}
         </div>
         {over != null && (
-          <p className="ss-over">
+          <p className="sfe-over">
             <Glyph name="warn" size={16} weight={2.2} />
             {W.overruns(over.by, over.next)}
           </p>
@@ -514,7 +514,7 @@ function PreviewLine({
         {ticked && line.ran != null && line.ran !== planned && (
           <button
             type="button"
-            className="desk-text ss-use"
+            className="desk-text sfe-use"
             aria-label={
               !used
                 ? W.takeRanFor(line.ran, line.title)
