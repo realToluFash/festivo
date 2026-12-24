@@ -18,6 +18,8 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { StaffingErased } from '../StaffingErased.tsx';
+import { erasedTotal } from '../staffingErased.ts';
 import {
   type TimesDraft,
   clock,
@@ -77,7 +79,7 @@ function StaffHours({ state }: { state: HoursState }) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const phone = kind === 'phone';
-  const { live, manage } = start;
+  const { live, manage, erased } = start;
   const editing = open == null ? null : rows.find((one) => one.id === open.id);
 
   useEffect(() => {
@@ -125,6 +127,22 @@ function StaffHours({ state }: { state: HoursState }) {
           testID="hours.retry"
         />
       </View>
+    );
+  else if (erased != null)
+    body = (
+      <>
+        {erased === 'total' && (
+          <View style={styles.card} testID="hours.total">
+            <Text size={14} weight="semibold" style={styles.secondary}>
+              {HW.worked}
+            </Text>
+            <Text size={20} weight="bold">
+              {erasedTotal()}
+            </Text>
+          </View>
+        )}
+        <StaffingErased hidden={erased === 'noTotal'} testID="hours.erased" />
+      </>
     );
   else if (rows.length === 0)
     body = (

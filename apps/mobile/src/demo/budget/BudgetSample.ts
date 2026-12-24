@@ -47,6 +47,8 @@ export interface Line {
   settled: number;
   ifAll: number;
   source: string;
+  /** The Staff line once the event's staff pay is erased: it counts nothing. */
+  erased?: true;
 }
 
 export const LINES: readonly Line[] = [
@@ -102,10 +104,37 @@ function fixed(key: string, name: string, category: Category, rate: number | nul
   return { key, name, category, basis: 'fixed', rate, settled: 1, ifAll: 1, source: '' };
 }
 
+const LAST_PRICED: Readonly<Record<string, Partial<Line>>> = {
+  centre: { settled: 12, ifAll: 12, source: 'tables on the seating plan' },
+  arch: { rate: 20000 },
+  shuttle: { rate: 48000 },
+};
+
+/** The wedding's costs a year on, every one priced, and its Staff line with the pay erased (sc-206777). */
+export const ERASED_LINES: readonly Line[] = [
+  ...LINES.map((line) => ({ ...line, ...LAST_PRICED[line.key] })),
+  {
+    key: 'staff',
+    name: 'Staff',
+    category: 'Staffing',
+    basis: 'fixed',
+    rate: null,
+    settled: 0,
+    ifAll: 0,
+    source: '',
+    erased: true,
+  },
+];
+
 /** sc-90's ceilings: the whole event's, and the categories that have one. */
 export const CEILINGS: { whole: number; categories: Partial<Record<Category, number>> } = {
   whole: 2200000,
   categories: { Catering: 1300000, Flowers: 150000 },
+};
+
+export const ERASED_CEILINGS: typeof CEILINGS = {
+  whole: 2200000,
+  categories: { Catering: 1300000, Flowers: 180000, Staffing: 160000 },
 };
 
 export type VendorKey = 'savour' | 'landmark' | 'lens' | 'bloom';

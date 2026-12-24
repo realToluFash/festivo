@@ -958,6 +958,9 @@ const SPEC_STATES = [
   'one_figure',
   // sc-168874, 14 Dec: a payer after a server error, Send held for current figures.
   'payer_not_updated',
+  // sc-206777, 24 Dec: the event's staffing erased, its Staff line counting nothing.
+  'staff_erased',
+  'staff_erased_range',
 ] as const;
 
 describe('every state the spec names has a link on the demo home', () => {

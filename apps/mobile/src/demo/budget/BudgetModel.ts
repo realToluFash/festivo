@@ -8,6 +8,8 @@ import {
   CURRENCY,
   type Category,
   type Cover,
+  ERASED_CEILINGS,
+  ERASED_LINES,
   EVENT_NAME,
   GALA,
   GALA_PAYMENTS,
@@ -70,6 +72,8 @@ export const BUDGET_STATES = [
   'reminder_overdue',
   'reminder_mixed',
   'reminder_due',
+  'staff_erased',
+  'staff_erased_range',
 ] as const;
 
 export const PAYERS_STATES = [
@@ -117,6 +121,10 @@ export const DUE_NOW_STATES = [
 
 export const BUDGET_DEMO_STATES = [...BUDGET_STATES, ...PAYERS_STATES, ...DUE_NOW_STATES] as const;
 export type BudgetState = (typeof BUDGET_DEMO_STATES)[number];
+
+/** The event ended long before its staff pay goes, so its page never reads as still to come. */
+export const isStaffPayErased = (state: BudgetState | null) =>
+  state === 'staff_erased' || state === 'staff_erased_range';
 
 export function budgetStateOf(value: string | undefined): BudgetState | null {
   return BUDGET_DEMO_STATES.find((state) => state === value) ?? null;
@@ -200,6 +208,7 @@ export type LineAmount =
   | { kind: 'nothingYet' };
 
 export function amountOf(line: Line): LineAmount {
+  if (line.erased) return { kind: 'nothingYet' };
   if (line.rate == null) return { kind: 'notPriced' };
   if (line.settled === 0 && line.ifAll === 0) return { kind: 'nothingYet' };
   return { kind: 'priced', settled: line.rate * line.settled, ifAll: line.rate * line.ifAll };
@@ -249,6 +258,8 @@ export function categoriesIn(lines: readonly Line[] = LINES): Category[] {
   return CATEGORIES.filter((category) => lines.some((line) => line.category === category));
 }
 
+export const staffPayErased = (lines: readonly Line[]) => lines.some((line) => line.erased);
+
 export type CeilingState = 'within' | 'close' | 'overIf' | 'over';
 
 export function ceilingState(limit: number, settled: number, ifAll: number): CeilingState {
@@ -267,6 +278,11 @@ export interface Ceilings {
   categories: Partial<Record<Category, number>>;
 }
 
+/** A ceiling is not compared once the staff pay it covered is erased: what is left could read as under it (sc-206777). */
+export function comparedCeilings(ceilings: Ceilings, lines: readonly Line[]): Ceilings {
+  return staffPayErased(lines) ? { ...ceilings, whole: null } : ceilings;
+}
+
 export function wholeState(ceilings: Ceilings, totals: Totals): CeilingState | null {
   return ceilings.whole == null ? null : ceilingState(ceilings.whole, totals.settled, totals.ifAll);
 }
@@ -277,7 +293,8 @@ export function categoryState(
   ceilings: Ceilings = CEILINGS,
 ): CeilingState | null {
   const limit = ceilings.categories[category];
-  if (limit == null) return null;
+  if (limit == null || staffPayErased(lines.filter((line) => line.category === category)))
+    return null;
   const totals = categoryTotals(category, lines);
   return ceilingState(limit, totals.settled, totals.ifAll);
 }
@@ -434,7 +451,7 @@ export function planOf(ledger: Ledger, totals: Totals = totalsOf()): Plan {
 export function ledgerFor(state: BudgetState | null): Ledger {
   if (state === 'early_on')
     return { paid: {}, cancelled: [], unscheduled: PAYMENTS.map((payment) => payment.id) };
-  if (state === 'nothing_due')
+  if (state === 'nothing_due' || isStaffPayErased(state))
     return {
       ...START_LEDGER,
       paid: Object.fromEntries(
@@ -880,6 +897,14 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
   switch (state) {
     case 'scrolled':
       return { ...base, scrolled: true };
+    case 'staff_erased':
+      return {
+        ...base,
+        lines: withHeads(ERASED_LINES, GUESTS.coming),
+        ceilings: ERASED_CEILINGS,
+      };
+    case 'staff_erased_range':
+      return { ...base, lines: ERASED_LINES, ceilings: ERASED_CEILINGS };
     case 'one_figure':
       return { ...base, lines: LINES.filter((line) => line.basis !== 'perHead') };
     case 'loading':

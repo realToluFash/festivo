@@ -59,6 +59,7 @@ export function BudgetCard({
   event,
   state,
   notPriced,
+  excludes = null,
   low,
   high,
   says,
@@ -68,6 +69,8 @@ export function BudgetCard({
   /** None while the event has no ceiling of its own (sc-90). */
   state: CeilingState | null;
   notPriced: number;
+  /** What the figure leaves out, as staff pay once it is erased (sc-206777). */
+  excludes?: string | null;
   /** Settled and if everybody comes, as printed: equal, the card reads one figure (sc-149071). */
   low: string;
   high: string;
@@ -94,6 +97,7 @@ export function BudgetCard({
       </View>
       <CardSays text={say.range(low, high)} size={FIGURE[layout]} heading />
       <OnCard text={figureLine(low, high)} />
+      {excludes != null && <OnCard text={excludes} />}
       {says != null && <OnCard text={says} strong />}
     </Card>
   );

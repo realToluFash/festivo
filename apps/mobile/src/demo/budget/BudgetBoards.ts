@@ -51,6 +51,11 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   reminder_overdue: ['the reminder, overdue', 'Overdue · last reminder; it opens Due now'],
   reminder_mixed: ['the reminder, mixed', '1 overdue, 2 due in the next 3 days'],
   reminder_due: ['the reminder, coming due', '2 due in the next 3 days on one event'],
+  staff_erased: [
+    'staff pay erased',
+    'Staff reads Not counted; the total, per head and Planned exclude staff pay',
+  ],
+  staff_erased_range: ['staff pay erased, a range', 'The same words under two figures'],
   payers: ['Who is paying', 'A row per payer with its link’s state'],
   payer_never_sent: ['a payer, never sent', 'Send to Adaeze and Tunde'],
   payer_opened: ['a payer, opened', 'Opened 3 times, Send again'],

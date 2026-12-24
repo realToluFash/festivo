@@ -74,6 +74,10 @@ const BOARDS: Record<WhStateName, readonly [string, string]> = {
   stale: ['Not live', 'Last updated 18:02. Reconnecting.'],
   unreachable: ['Cannot reach Soirely', 'Try again'],
   not_found: ['This event is not available', 'Back to Events'],
+  staff_erased: [
+    'The event’s staffing erased',
+    'Nobody late or absent, no Cover, Call or door; Hours worked opens the total',
+  ],
 };
 
 export const WHOS_HERE_BOARDS = (Object.keys(BOARDS) as WhStateName[]).map((state) => ({
