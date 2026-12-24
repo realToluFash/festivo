@@ -16,6 +16,7 @@ import { useBusy } from './parts.tsx';
 import { REFUSED, REVIEWER, previewSignInPath, signsIn } from './previewSignIn.ts';
 import { type PricingLang, SUPPORT, pageLangOf } from './pricing.ts';
 import { closedPath } from './signUpClosed.ts';
+import './previewSignIn.css';
 import './signUpClosed.css';
 
 export function PreviewSignIn() {
@@ -25,7 +26,7 @@ export function PreviewSignIn() {
 
   return (
     <PreviewPage key={`${lang}:${refused}`} opening={lang}>
-      {(shown) => <SignInForm lang={shown} opensRefused={refused} />}
+      {(shown, foot) => <SignInForm lang={shown} foot={foot} opensRefused={refused} />}
     </PreviewPage>
   );
 }
@@ -36,7 +37,12 @@ export function PreviewReset() {
 
   return (
     <PreviewPage key={lang} opening={lang}>
-      {(shown) => <ResetClosed lang={shown} />}
+      {(shown, foot) => (
+        <>
+          <ResetClosed lang={shown} />
+          {foot()}
+        </>
+      )}
     </PreviewPage>
   );
 }
@@ -46,7 +52,7 @@ function PreviewPage({
   children,
 }: {
   opening: PricingLang;
-  children: (lang: PricingLang) => ReactNode;
+  children: (lang: PricingLang, foot: (controls?: ReactNode) => ReactNode) => ReactNode;
 }) {
   const [lang, setLang] = useState(opening);
   const local = useMemo(() => i18next.cloneInstance({ lng: lang }), [lang]);
@@ -54,17 +60,21 @@ function PreviewPage({
   return (
     <I18nextProvider i18n={local}>
       <div className="demo-page" lang={lang}>
-        {children(lang)}
-        <PageFooter
-          language={lang}
-          onChoose={(code) => setLang(legalLang(code))}
-          shown={sampleLang(lang)}
-        />
-        <div className="demo-way-in">
-          <Link className="link-button" to="/demo">
-            All states in the demo
-          </Link>
-        </div>
+        {children(lang, (controls) => (
+          <>
+            <PageFooter
+              language={lang}
+              onChoose={(code) => setLang(legalLang(code))}
+              shown={sampleLang(lang)}
+            />
+            <div className="demo-way-in preview-way-in" lang="en">
+              {controls}
+              <Link className="link-button" to="/demo">
+                All states in the demo
+              </Link>
+            </div>
+          </>
+        ))}
       </div>
     </I18nextProvider>
   );
@@ -96,7 +106,15 @@ function SupportLine() {
   );
 }
 
-function SignInForm({ lang, opensRefused }: { lang: PricingLang; opensRefused: boolean }) {
+function SignInForm({
+  lang,
+  foot,
+  opensRefused,
+}: {
+  lang: PricingLang;
+  foot: (controls: ReactNode) => ReactNode;
+  opensRefused: boolean;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [email, setEmail] = useState(opensRefused ? REFUSED[0]!.email : '');
@@ -145,27 +163,23 @@ function SignInForm({ lang, opensRefused }: { lang: PricingLang; opensRefused: b
         action={t('signIn.createAccount')}
       />
       <main id="content" className="demo-page-main">
-        <section className="demo-column">
-          <div className="demo-heading">
+        <section className="auth-column">
+          <div className="auth-heading">
             <h1>{t('signIn.title')}</h1>
             {refused && (
-              <div className="demo-notice" ref={notice} tabIndex={-1}>
-                <p className="demo-notice-title">{t('signupClosed.title')}</p>
+              <div className="auth-notice" ref={notice} tabIndex={-1}>
+                <p className="auth-notice-title">{t('signupClosed.title')}</p>
                 <SupportLine />
               </div>
             )}
           </div>
 
-          <form className="demo-form" noValidate onSubmit={submit}>
-            <div className="demo-fields">
-              <div
-                className={
-                  checks.errors.email == null ? 'demo-field' : 'demo-field demo-field-wrong'
-                }
-              >
+          <form className="auth-form" noValidate onSubmit={submit}>
+            <div className="auth-fields">
+              <div className={checks.errors.email == null ? 'field' : 'field field-wrong'}>
                 <label htmlFor="email">{t('signIn.email')}</label>
                 <input
-                  className="demo-input"
+                  className={checks.errors.email == null ? 'input' : 'input input-wrong'}
                   id="email"
                   name="email"
                   type="email"
@@ -183,11 +197,7 @@ function SignInForm({ lang, opensRefused }: { lang: PricingLang; opensRefused: b
                   <FieldError id="email-error" message={checks.errors.email} />
                 )}
               </div>
-              <div
-                className={
-                  checks.errors.password == null ? 'demo-field' : 'demo-field demo-field-wrong'
-                }
-              >
+              <div className={checks.errors.password == null ? 'field' : 'field field-wrong'}>
                 <label htmlFor="password">{t('signIn.password')}</label>
                 <PasswordField
                   id="password"
@@ -205,7 +215,7 @@ function SignInForm({ lang, opensRefused }: { lang: PricingLang; opensRefused: b
                 )}
               </div>
             </div>
-            <button className="button button-primary demo-wide" type="submit" aria-busy={busy}>
+            <button className="button button-primary" type="submit" aria-busy={busy}>
               {busy ? t('signIn.submitting') : t('signIn.submit')}
             </button>
           </form>
@@ -213,18 +223,18 @@ function SignInForm({ lang, opensRefused }: { lang: PricingLang; opensRefused: b
           <OrLine words={t('signIn.or')} />
           <Providers
             busy={busy}
+            className="auth-providers"
             label={(provider) => t('signIn.withGoogle', { provider })}
             onChoose={() => after(() => void navigate(closedPath(lang)))}
           />
         </section>
       </main>
-      <div className="demo-way-in">
-        {[REVIEWER, ...REFUSED].map((attempt) => (
+      {foot(
+        [REVIEWER, ...REFUSED].map((attempt) => (
           <button
             key={attempt.name}
             className="link-button"
             type="button"
-            lang="en"
             onClick={() => {
               change('email', attempt.email);
               change('password', attempt.password);
@@ -232,8 +242,8 @@ function SignInForm({ lang, opensRefused }: { lang: PricingLang; opensRefused: b
           >
             Demo: fill in {attempt.name}
           </button>
-        ))}
-      </div>
+        )),
+      )}
     </>
   );
 }
@@ -254,7 +264,7 @@ function ResetClosed({ lang }: { lang: PricingLang }) {
         action={t('public.signIn')}
       />
       <main id="content" className="demo-page-main">
-        <section className="demo-column">
+        <section className="auth-column">
           <div className="signup-closed-heading">
             <h1 tabIndex={-1} ref={heading}>
               {title}
