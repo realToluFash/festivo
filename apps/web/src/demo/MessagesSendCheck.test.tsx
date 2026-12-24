@@ -44,6 +44,8 @@ const inCheck = (name: string) =>
   within(screen.getByRole('alertdialog')).getByRole('checkbox', { name });
 const inHead = (name: string) =>
   screen.getAllByRole('checkbox', { name }).find((one) => one.closest('header') != null)!;
+const pillsOf = (check: HTMLElement) =>
+  [...check.querySelectorAll('.mg-pills > li')].map((pill) => pill.textContent);
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -541,11 +543,11 @@ describe.each(FLOWS)(
 
           expect(check.textContent).toContain(NO_INVITATION);
           expect(within(check).queryByRole('button', { name: /^Send to/u })).toBeNull();
-          expect(check.querySelector('.mg-pills')).toBeNull();
           tick('Email');
           expect(document.activeElement).toBe(inCheck('Email'));
           expectNothingKnown(check);
           await pass(COUNTING_MS + 100);
+          expect(pillsOf(check)).toEqual(['Email · 3']);
           tick('Email');
           screen.getByRole('button', { name: SEND }).focus();
           await pass(COUNTING_MS + 100);
