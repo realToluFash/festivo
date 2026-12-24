@@ -275,6 +275,8 @@ function RoundButton({
   );
 }
 
+const STRIP_GLYPH: Partial<Record<AreaKey, StageGlyph>> = { seating: 'seat', messages: 'request' };
+
 function AreaStrip({ onArea }: { onArea: (area: AreaKey) => void }) {
   const strip = useRef<ScrollViewInstance>(null);
 
@@ -290,7 +292,7 @@ function AreaStrip({ onArea }: { onArea: (area: AreaKey) => void }) {
         {AREAS.map((area) => {
           const on = area === 'overview';
           const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
-          const glyph: StageGlyph = area === 'seating' ? 'seat' : AREA_GLYPH[area];
+          const glyph: StageGlyph = STRIP_GLYPH[area] ?? AREA_GLYPH[area];
 
           return (
             <Pressable
@@ -312,12 +314,12 @@ function AreaStrip({ onArea }: { onArea: (area: AreaKey) => void }) {
       </ScrollView>
       <Pressable
         onPress={() => strip.current?.scrollToEnd({ animated: true })}
-        style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.round, styles.stripNext, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel="More areas"
         testID="demo.overviewStages.area.next"
       >
-        <Glyph name="chevron" size={18} ink={tokens.colorInk} weight={2.4} />
+        <Glyph name="chevron" size={18} ink={tokens.colorInk} weight={2} />
       </Pressable>
     </View>
   );
@@ -431,6 +433,7 @@ const styles = StyleSheet.create({
   },
   stripRow: { alignItems: 'center', gap: tokens.spaceHair },
   stripOn: { backgroundColor: tokens.colorCard, boxShadow: BOARD.shadowChosen },
+  stripNext: { borderWidth: 1, borderColor: tokens.colorBorder },
   line: {
     position: 'absolute',
     left: 0,
