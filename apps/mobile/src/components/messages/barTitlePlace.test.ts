@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { barTitlePlace } from './barTitlePlace.ts';
+import { barTitlePlace, guestTitleSides, nameUnderBar } from './barTitlePlace.ts';
 
 const GAP = 16;
 const INSET = 14;
@@ -43,4 +43,22 @@ describe('barTitlePlace', () => {
       true,
     );
   });
+});
+
+describe('guestTitleSides', () => {
+  it.each([
+    { nav: 375, left: 110, right: 0, hasAction: false, widest: 219 },
+    { nav: 375, left: 110, right: 44, hasAction: true, widest: 161 },
+    { nav: 402, left: 80, right: 120, hasAction: true, widest: 142 },
+  ])(
+    'keeps the gap after Back and before any action, $left and $right on $nav (sc-204989)',
+    ({ hasAction, widest, ...bar }) => {
+      const place = guestTitleSides({ ...bar, title: widest }, hasAction, GAP, INSET);
+      expect(place.left - (INSET + bar.left)).toBe(GAP);
+      expect(place.right - (hasAction ? INSET + bar.right : 0)).toBe(GAP);
+      expect(bar.nav - place.left - place.right).toBe(widest);
+      expect(nameUnderBar({ ...bar, title: widest }, GAP, INSET, hasAction)).toBe(false);
+      expect(nameUnderBar({ ...bar, title: widest + 1 }, GAP, INSET, hasAction)).toBe(true);
+    },
+  );
 });

@@ -18,6 +18,18 @@ export function barTitlePlace(
   return { left: inset + sides.left + gap, right: gap, centred: false, moved: hasRight };
 }
 
+export function guestTitleSides(
+  sides: BarSides,
+  hasAction: boolean,
+  gap: number,
+  inset: number,
+): { left: number; right: number } {
+  return {
+    left: inset + sides.left + gap,
+    right: hasAction ? inset + sides.right + gap : gap,
+  };
+}
+
 export function actionBesideBack(
   sides: BarSides,
   gap: number,

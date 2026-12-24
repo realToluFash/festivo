@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Back } from '../SettingsParts.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
-import { actionBesideBack, barTitlePlace, nameUnderBar } from './barTitlePlace.ts';
+import { actionBesideBack, barTitlePlace, guestTitleSides, nameUnderBar } from './barTitlePlace.ts';
 import { tokens } from '../../theme/tokens.ts';
 
 const BAR_INSET = 14;
@@ -53,13 +53,9 @@ export function PhoneBar({
     under && action != null && actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null);
   const besideAction = wrapTitle && !under && place.moved;
   const moveAction = under ? !keepsBar : place.moved && !besideAction;
-  const titleLeft = startTitle ? BAR_INSET + sides.left + tokens.spaceXl : place.left;
-  const titleRight =
-    startTitle && action == null
-      ? tokens.spaceXl
-      : besideAction
-        ? BAR_INSET + sides.right + tokens.spaceXl
-        : place.right;
+  const titleSides = startTitle
+    ? guestTitleSides(sides, action != null, tokens.spaceXl, BAR_INSET)
+    : { left: place.left, right: place.right };
 
   useEffect(() => () => onBottom?.(null), [onBottom]);
   const back = (
@@ -71,11 +67,7 @@ export function PhoneBar({
   );
   const head = under ? null : (
     <View
-      style={[
-        styles.title,
-        (startTitle || !place.centred) && styles.titleStart,
-        { left: titleLeft, right: titleRight },
-      ]}
+      style={[styles.title, (startTitle || !place.centred) && styles.titleStart, titleSides]}
       pointerEvents="none"
     >
       <Text ref={headRef} size={17} weight="bold" numberOfLines={1} accessibilityRole="header">

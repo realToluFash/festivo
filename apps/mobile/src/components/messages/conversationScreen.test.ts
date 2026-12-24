@@ -66,6 +66,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(bar).toContain(
       'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, BAR_INSET, action != null)',
     );
+    expect(bar).toContain('guestTitleSides(sides, action != null, tokens.spaceXl, BAR_INSET)');
     expect(bar).toContain('actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null)');
     expect(bar).toMatch(
       /\{under && \(\s*<Text ref=\{headRef\} size=\{17\} weight="bold" wholeLines=\{1\.3\} accessibilityRole="header">\s*\{title\}\s*<\/Text>\s*\)\}\s*\{detail\}/u,
@@ -108,7 +109,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
       'utf8',
     );
     expect(guest).toContain('const compactMore = headLine == null && !phoneActions');
-    expect(guest).toContain('action={compactMore ? writing.more : undefined}');
+    expect(guest).toContain('action={compactMore && writing.more ? writing.more : undefined}');
     expect(guest).toMatch(/detailActions=\{\s*!compactMore &&/u);
   });
 
