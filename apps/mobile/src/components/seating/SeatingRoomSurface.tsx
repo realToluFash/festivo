@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import Svg, { G, Line, Rect } from 'react-native-svg';
 
+import { SeatingPlanHoldView } from '../../../modules/seating-plan-hold/index.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, sizeText } from '../../kit/seatingArrange.ts';
 import { CARD_NAME_SIZE, clearStack, nameWidth, stackPlaces } from '../../kit/seatingCard.ts';
@@ -613,7 +614,7 @@ export function SeatingRoomSurface({
       />,
     );
 
-  return (
+  const surface = (
     <View
       ref={box}
       style={styles.fill}
@@ -818,6 +819,12 @@ export function SeatingRoomSurface({
         />
       )}
     </View>
+  );
+
+  return SeatingPlanHoldView == null ? (
+    surface
+  ) : (
+    <SeatingPlanHoldView style={StyleSheet.absoluteFill}>{surface}</SeatingPlanHoldView>
   );
 }
 

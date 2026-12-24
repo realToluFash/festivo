@@ -12,9 +12,16 @@ const drawn = new Map<string, Props>();
 const host = (props: Props) => {
   if (typeof props.testID === 'string') drawn.set(props.testID, props);
 
-  return createElement('div', null, props.children);
+  return createElement('div', { 'data-testid': props.testID }, props.children);
 };
 
+const native = vi.hoisted(() => ({ holds: false }));
+
+vi.mock('../../../modules/seating-plan-hold/index.ts', () => ({
+  get SeatingPlanHoldView() {
+    return native.holds ? ({ children }: Props) => createElement('section', null, children) : null;
+  },
+}));
 vi.mock('react-native', () => ({
   PanResponder: { create: () => ({ panHandlers: {} }) },
   Platform: { OS: 'ios' },
@@ -42,6 +49,7 @@ const { SeatingRoomSurface } = await import('./SeatingRoomSurface.tsx');
 
 const plan = { widthCm: 2400, lengthCm: 1800, sections: [], guests: [] } as unknown as SeatingPlan;
 const onHold = vi.fn();
+let page: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
 const finger = (...ids: number[]) => ids.map((identifier) => ({ identifier }));
@@ -50,11 +58,8 @@ const touch = (name: 'onTouchStart' | 'onTouchEnd' | 'onTouchCancel', nativeEven
     (drawn.get('seating.roomSurface')?.[name] as (e: unknown) => void)({ nativeEvent });
   });
 
-beforeEach(async () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  onHold.mockClear();
-  root = createRoot(document.createElement('div'));
-  await act(async () => {
+const render = () =>
+  act(async () => {
     root.render(
       createElement(SeatingRoomSurface, {
         plan,
@@ -75,6 +80,14 @@ beforeEach(async () => {
       }),
     );
   });
+
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  onHold.mockClear();
+  native.holds = false;
+  page = document.createElement('div');
+  root = createRoot(page);
+  await render();
 });
 
 afterEach(() => {
@@ -118,5 +131,13 @@ describe('what holds the page around the plan still (sc-203931)', () => {
     expect(onHold).toHaveBeenLastCalledWith(true);
     await touch('onTouchEnd', { touches: finger(1), changedTouches: finger(2) });
     expect(onHold).toHaveBeenLastCalledWith(false);
+  });
+
+  it('the native hold around the plan, where the build has one (sc-205637)', async () => {
+    const plansHeld = () => page.querySelectorAll('section > [data-testid="seating.roomSurface"]');
+    expect(plansHeld()).toHaveLength(0);
+    native.holds = true;
+    await render();
+    expect(plansHeld()).toHaveLength(1);
   });
 });
