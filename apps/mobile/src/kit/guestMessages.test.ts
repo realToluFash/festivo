@@ -626,7 +626,7 @@ describe('the head of an opened message (sc-117928)', () => {
   it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {
     expect(head({ people: 1 })).toBe('To all guests · 1 · on their page · told by Email');
     expect(head({ people: 1200 })).toBe('To all guests · 1,200 · on their page · told by Email');
-    expect(head({ state: 'countdown', people: 3 })).toBe(
+    expect(head({ state: 'countdown', people: 3, toldBy: ['email'] })).toBe(
       'To all guests · 3 · on their page · told by Email',
     );
   });

@@ -148,7 +148,7 @@ final readonly class GuestMessageSerialiser
                 self::COUNTDOWN, self::SCHEDULED => $this->guestMessageSender->people($message),
                 default => null,
             },
-            'toldBy' => $channels['toldBy'],
+            'toldBy' => [] === $channels['channels'] ? $summary['channels'] : $channels['toldBy'],
             'followUpRecipients' => $followUpRecipients,
             'message' => $message->getBody(),
             ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->changeReceiptItems($message))] : []),
