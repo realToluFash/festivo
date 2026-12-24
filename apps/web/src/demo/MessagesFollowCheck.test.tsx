@@ -261,9 +261,19 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
 
   it.each([
     ['en', 'Checking…', FAILED, 'Try again'],
-    ['es', 'Comprobando…', 'No se ha podido comprobar a quién puede llegar', 'Reintentar'],
-    ['fr', 'Vérification…', 'Impossible de vérifier qui peut recevoir', 'Réessayer'],
-    ['pt', 'A verificar…', 'Não foi possível verificar a quem', 'Tentar novamente'],
+    [
+      'es',
+      'Comprobando…',
+      'No se ha podido comprobar a quién puede llegar este mensaje.',
+      'Reintentar',
+    ],
+    ['fr', 'Vérification…', 'Impossible de vérifier qui peut recevoir ce message.', 'Réessayer'],
+    [
+      'pt',
+      'A verificar…',
+      'Não foi possível verificar a quem pode chegar esta mensagem.',
+      'Tentar novamente',
+    ],
   ])('says both in %s', SLOW, async (locale, checking, failed, again) => {
     const check = await open('followCheckFailed', locale);
 
