@@ -7,8 +7,6 @@ import { ReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { shownEvent } from '../events/EventsModel.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
 import { EventsShell } from '../events/Route.tsx';
 import {
   ComingUpCard,
@@ -38,7 +36,7 @@ import {
   doorsOf,
   hrefOf,
 } from './overviewStagesRules.ts';
-import { SAMPLES, type StageSample } from './overviewStagesSample.ts';
+import { SAMPLES, type StageSample, shownSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 
 export function OverviewStagesScreen({ state, atEnd }: { state: StageState; atEnd: boolean }) {
@@ -59,15 +57,7 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
   const [toast, setToast] = useState(state === 'dayCovered');
   const event = SAMPLES[state];
   const now = useMemo(() => new Date(event.now), [event.now]);
-  const shown = useMemo(() => {
-    const wedding = sampleEvent('evt-wed-4');
-    if (wedding == null) throw new Error('The sample wedding has gone from the demo’s events.');
-
-    return shownEvent(
-      { ...wedding, name: event.name, status: event.stage === 'setup' ? 'draft' : 'live' },
-      now,
-    );
-  }, [event, now]);
+  const shown = useMemo(() => shownSample(event), [event]);
   const phone = layout === 'phone';
   const loaded = state !== 'loading' && state !== 'failed';
   const open: Open = (to) => router.push(hrefOf(to, event.wedding) as Href);

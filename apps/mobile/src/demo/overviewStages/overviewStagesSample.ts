@@ -1,3 +1,5 @@
+import { type Shown, shownEvent } from '../events/EventsModel.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
 import {
   type DayFacts,
   type Destination,
@@ -45,7 +47,9 @@ export interface StageSample {
   /** The boards' own wedding, which the demo's other flows are drawn with. */
   wedding: boolean;
   name: string;
-  days: string;
+  draft: boolean;
+  startsAt: string;
+  endsAt: string;
   now: string;
   today: string;
   clock: string;
@@ -66,6 +70,8 @@ export interface StageSample {
   peopleStrong: string | null;
   peopleLine: string;
 }
+
+type Told = Omit<StageSample, 'stage'>;
 
 const WEDDING_NAME = 'Adaeze & Tunde’s wedding';
 const HOSTS = 'Adaeze Obi and Tunde Bakare';
@@ -94,11 +100,12 @@ function wedding(now: string, today: string, clock: string, draft = false) {
   return {
     wedding: true,
     name: WEDDING_NAME,
-    days: '5 to 7 Nov',
+    draft,
+    startsAt: STARTS,
+    endsAt: ENDS,
     now,
     today,
     clock,
-    stage: stageOf({ draft, startsAt: STARTS, endsAt: ENDS }, now),
     when: 'Thu 5 to Sat 7 Nov · 18:00',
     venue: 'The Ashcombe Rooms, London',
     asOf: null,
@@ -119,7 +126,7 @@ const STARTS_ROW: ComingRow = {
 };
 const ENDS_ROW: ComingRow = { title: `${WEDDING_NAME} ends`, day: '2026-11-07', kind: 'event' };
 
-const SETUP: StageSample = {
+const SETUP: Told = {
   ...wedding('2026-09-12T08:41:00Z', '2026-09-12', '9:41', true),
   venue: 'Venue to be confirmed',
   pills: [{ word: 'Draft', mark: 'draft' }, { word: 'In 54 days' }],
@@ -152,7 +159,7 @@ const NO_REPLY_FIGURE: Figure = {
   to: 'noReply',
 };
 
-const PLANNING: StageSample = {
+const PLANNING: Told = {
   ...wedding('2026-10-24T08:41:00Z', '2026-10-24', '9:41'),
   pills: [{ word: 'Live', mark: 'live' }, { word: 'In 12 days' }],
   figures: [
@@ -184,7 +191,7 @@ const PLANNING: StageSample = {
   peopleLine: `Hosts · ${HOSTS}`,
 };
 
-const CAN_VIEW: StageSample = {
+const CAN_VIEW: Told = {
   ...PLANNING,
   figures: [
     COMING_FIGURE,
@@ -246,7 +253,7 @@ function dayFigures(input: {
   ];
 }
 
-const DAY: StageSample = {
+const DAY: Told = {
   ...wedding('2026-11-05T18:12:00Z', '2026-11-05', '18:12'),
   pills: [{ word: 'Happening now', mark: 'now' }, { word: 'Day 1 of 3' }],
   asOf: '18:12',
@@ -259,9 +266,9 @@ const DAY: StageSample = {
   peopleLine: 'of 156 invited',
 };
 
-const COVERED: StageSample = { ...DAY, needs: dayNeeds({ ...DAY_FACTS, nobodyOn: [] }) };
+const COVERED: Told = { ...DAY, needs: dayNeeds({ ...DAY_FACTS, nobodyOn: [] }) };
 
-const CALM: StageSample = {
+const CALM: Told = {
   ...DAY,
   figures: dayFigures({ arrived: 41, coming: 118, staff: [7, 8], seated: 118 }),
   needs: [],
@@ -269,11 +276,12 @@ const CALM: StageSample = {
 
 const GALA_LATE = [72, 58, 45, 40, 31, 24, 16, 12, 0];
 
-const LARGE: StageSample = {
+const LARGE: Told = {
   ...DAY,
   wedding: false,
   name: 'Winter charity gala',
-  days: '5 Nov',
+  startsAt: '2026-11-05T18:00:00Z',
+  endsAt: '2026-11-05T23:00:00Z',
   pills: [{ word: 'Happening now', mark: 'now' }],
   figures: dayFigures({ arrived: 212, coming: 431, staff: [83, 100], seated: 413 }),
   needs: dayNeeds({
@@ -292,11 +300,12 @@ const LARGE: StageSample = {
   peopleLine: 'of 500 invited',
 };
 
-const SMALL: StageSample = {
+const SMALL: Told = {
   ...DAY,
   wedding: false,
   name: 'Chidi’s 40th birthday dinner',
-  days: '14 Nov',
+  startsAt: '2026-11-14T19:00:00Z',
+  endsAt: '2026-11-14T23:00:00Z',
   now: '2026-11-14T19:20:00Z',
   today: '2026-11-14',
   clock: '19:20',
@@ -314,7 +323,7 @@ const SMALL: StageSample = {
   peopleLine: 'of 20 invited',
 };
 
-const FINISHED: StageSample = {
+const FINISHED: Told = {
   ...wedding('2026-11-09T09:41:00Z', '2026-11-09', '9:41'),
   pills: [{ word: 'Finished', mark: 'finished' }],
   figures: [
@@ -327,25 +336,48 @@ const FINISHED: StageSample = {
   peopleLine: 'of 156 invited',
 };
 
-const LONG_NAME: StageSample = {
+const LONG_NAME: Told = {
   ...COVERED,
   wedding: false,
   name: 'The Okonkwo-Adeyemi and Bakare families’ golden wedding anniversary weekend',
+  startsAt: STARTS,
+  endsAt: ENDS,
 };
 
+function staged(told: Told): StageSample {
+  return { ...told, stage: stageOf(told, told.now) };
+}
+
 export const SAMPLES: Record<StageState, StageSample> = {
-  setup: SETUP,
-  planning: PLANNING,
-  day: DAY,
-  dayOffline: { ...DAY, asOf: null, offlineAsOf: '18:07' },
-  dayCovered: COVERED,
-  dayLarge: LARGE,
-  dayCalm: CALM,
-  small: SMALL,
-  finished: FINISHED,
-  canView: CAN_VIEW,
-  longName: LONG_NAME,
-  loading: PLANNING,
-  failed: PLANNING,
-  partFailed: { ...DAY, needs: 'failed' },
+  setup: staged(SETUP),
+  planning: staged(PLANNING),
+  day: staged(DAY),
+  dayOffline: staged({ ...DAY, asOf: null, offlineAsOf: '18:07' }),
+  dayCovered: staged(COVERED),
+  dayLarge: staged(LARGE),
+  dayCalm: staged(CALM),
+  small: staged(SMALL),
+  finished: staged(FINISHED),
+  canView: staged(CAN_VIEW),
+  longName: staged(LONG_NAME),
+  loading: staged(PLANNING),
+  failed: staged(PLANNING),
+  partFailed: staged({ ...DAY, needs: 'failed' }),
 };
+
+/** The sample as the app's own event card reads it, from the same start and end its stage comes from. */
+export function shownSample(sample: StageSample): Shown {
+  const wedding = sampleEvent('evt-wed-4');
+  if (wedding == null) throw new Error('The sample wedding has gone from the demo’s events.');
+
+  return shownEvent(
+    {
+      ...wedding,
+      name: sample.name,
+      startsAt: sample.startsAt,
+      endsAt: sample.endsAt,
+      status: sample.draft ? 'draft' : 'live',
+    },
+    new Date(sample.now),
+  );
+}

@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { init } from 'i18next';
+import { beforeAll, describe, expect, it } from 'vitest';
 
+import en from '../../i18n/locales/en.json';
+import { cardTags } from '../events/EventsModel.ts';
 import { OVERVIEW_STAGES_BOARDS } from './OverviewStagesBoards.ts';
 import {
   DESTINATIONS,
@@ -30,16 +33,31 @@ import {
   stagesHref,
   untilWords,
 } from './overviewStagesRules.ts';
-import { SAMPLES } from './overviewStagesSample.ts';
+import { SAMPLES, shownSample } from './overviewStagesSample.ts';
 
 const WEDDING = {
   draft: false,
   startsAt: '2026-11-05T18:00:00Z',
   endsAt: '2026-11-07T15:00:00Z',
 };
+const STAGE_OF_PHASE = {
+  draft: 'setup',
+  live: 'planning',
+  paused: 'planning',
+  happening_now: 'day',
+  finished: 'finished',
+} as const;
 const LATE = { name: 'Ngozi Eze', late: 72 };
 const LATER = { name: 'Tariq Hassan', late: 132 };
 const NOTHING: DayFacts = { nobodyOn: [], notHere: [], unseated: 0, coming: 118, didntClockIn: 0 };
+
+beforeAll(() =>
+  init({
+    lng: 'en',
+    resources: { en: { translation: en } },
+    interpolation: { escapeValue: false },
+  }),
+);
 
 function titles(state: keyof typeof SAMPLES): string[] {
   const { needs } = SAMPLES[state];
@@ -61,6 +79,19 @@ describe('the event overview by stage', () => {
     expect(stageOf(WEDDING, '2026-11-05T18:00:00Z')).toBe('day');
     expect(stageOf(WEDDING, '2026-11-07T15:00:00Z')).toBe('day');
     expect(stageOf(WEDDING, '2026-11-07T15:01:00Z')).toBe('finished');
+  });
+
+  it('gives each sample the stage its own start and end give the app’s card', () => {
+    for (const state of STAGE_STATES) {
+      const sample = SAMPLES[state];
+      const shown = shownSample(sample);
+      const tags = cardTags(shown, new Date(sample.now)).map((tag) => tag.word.toLowerCase());
+
+      expect([state, STAGE_OF_PHASE[shown.phase]]).toEqual([state, sample.stage]);
+      expect([state, tags]).toEqual([state, sample.pills.map((pill) => pill.word.toLowerCase())]);
+    }
+    expect(SAMPLES.small.stage).toBe('day');
+    expect(SAMPLES.dayLarge.pills.map((pill) => pill.word)).toEqual(['Happening now']);
   });
 
   it('writes days, countdowns and lateness as the boards do', () => {
