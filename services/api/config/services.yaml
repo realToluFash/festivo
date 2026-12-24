@@ -7,6 +7,8 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # The first day of payments covered by Paddle's written confirmation that it may keep a share, once Legal records it on sc-134204.
+    app.retained_share_from: ''
     env(ENTERPRISE_OFFER_LAST_START): ''
     env(SIGNUP_SOURCE_NOTICE_PUBLISHED): '0'
     env(DEPLOY_KIND): ''

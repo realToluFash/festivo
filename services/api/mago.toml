@@ -397,9 +397,10 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:locale", 
 # change's own subject, and emails staff through the account mailer (sc-3935).
 # The assistant's drafts are metered through the port the AI module declares (sc-3989).
 # A trial's ending-soon email is queued ahead through the account mailer's timing (sc-147457).
+# A refusal in the support console names a zone's city as the time zone list does (sc-202823).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Billing\\"
-permit = ["App\\AI\\Interfaces\\DraftMeterInterface", "App\\AI\\Model\\Drafting", "App\\AI\\Exception\\DraftingOff", "App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "App\\Domain\\User\\Mail\\MailTiming", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
+permit = ["App\\AI\\Interfaces\\DraftMeterInterface", "App\\AI\\Model\\Drafting", "App\\AI\\Exception\\DraftingOff", "App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "App\\Domain\\User\\Mail\\MailTiming", "App\\Domain\\User\\TimeZone\\TimeZoneList", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
 
 # Events check their zone and currency as an organisation's are checked (Regions,
 # AccountTimeZone), and each create goes to the audit trail (sc-1486). A venue's

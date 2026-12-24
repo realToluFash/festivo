@@ -13,6 +13,7 @@ use App\Enum\InvoiceStatus;
 use App\Enum\Plan;
 use App\Repository\InvoiceRepository;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Math;
@@ -64,6 +65,10 @@ final readonly class PaddleInvoices
             'origin' => Type\optional(Type\nullable(Type\string())),
             'billing_period' => Type\optional(Type\nullable(Type\shape(['starts_at' => Type\string(), 'ends_at' => Type\string()], true))),
             'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
+            'payments' => Type\optional(Type\nullable(Type\vec(Type\shape([
+                'status' => Type\optional(Type\string()),
+                'captured_at' => Type\optional(Type\nullable(Type\string())),
+            ], true)))),
             'items' => Type\optional(Type\vec(Type\shape([
                 'price' => Type\optional(Type\nullable(Type\shape([
                     'name' => Type\optional(Type\nullable(Type\string())),
@@ -178,11 +183,35 @@ final readonly class PaddleInvoices
         }
         $invoice->paysFor($subscriptionRef, $startsAt, $endsAt);
         $this->name($invoice, $contract, $transaction['items'] ?? [], $details['line_items'] ?? []);
+        $invoice->setPaidAt(self::capturedAt($transaction['payments'] ?? []) ?? $invoice->getPaidAt());
+        $invoice->setOrigin($transaction['origin'] ?? $invoice->getOrigin());
+
+        if (null === $invoice->getPurchaseCountry() && null !== $organisation && !$contract) {
+            $invoice->setPurchasedIn(self::countryOf($transaction['items'] ?? []) ?? $account->getCountryCode(), $organisation->getTimezone());
+        }
+
         if ($invoice->getProviderUpdatedAt() < $updatedAt) {
             $invoice->setProviderUpdatedAt($updatedAt);
         }
 
         return true;
+    }
+
+    /** @param list<array{status?: string, captured_at?: ?string, ...}> $payments */
+    private static function capturedAt(array $payments): ?DateTimeImmutable
+    {
+        $captured = Vec\filter_nulls(Vec\map($payments, static fn (array $payment): ?string => 'captured' === ($payment['status'] ?? null) ? $payment['captured_at'] ?? null : null));
+
+        return [] === $captured ? null : new DateTimeImmutable(Vec\sort($captured)[0])->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    /** @param list<array{price?: ?array{custom_data?: ?array<string, mixed>, ...}, ...}> $items */
+    private static function countryOf(array $items): ?string
+    {
+        $sold = $items[0]['price']['custom_data']['purchased_price'] ?? null;
+        $country = \is_array($sold) ? $sold['country'] ?? null : null;
+
+        return \is_string($country) && 2 === Str\length($country) ? $country : null;
     }
 
     private static function periodStartsAt(?string $start, ?string $billedAt, ?string $origin): ?DateTimeImmutable

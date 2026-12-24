@@ -17,6 +17,7 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { focusWhenFree, LayersContext, useDeskLayers } from '../../layers.ts';
 import { NotFound } from '../public/NotFound.tsx';
+import { CancellationsCard } from './SupportCancellations.tsx';
 import { ChangePlansVersion } from './ChangePlansVersion.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverrides.tsx';
@@ -141,11 +142,20 @@ function BillingPage({
   const invoices = useCard(
     useCallback(() => api.supportInvoices(organisationId), [organisationId]),
   );
+  const cancellations = useCard(
+    useCallback(() => api.supportCancellations(organisationId), [organisationId]),
+  );
   const usage = useCard(useCallback(() => api.supportUsage(organisationId), [organisationId]));
   const held = useCard(useCallback(() => api.supportHeld(organisationId), [organisationId]));
   const overrides = useCard(
     useCallback(() => api.supportOverrides(organisationId), [organisationId]),
   );
+
+  // A refund, a cancellation and notice evidence each change what both cards say.
+  const readBoth = () => {
+    invoices.readAgain();
+    cancellations.readAgain();
+  };
 
   return (
     <main className="sb-page" id="content" inert={covered}>
@@ -160,7 +170,12 @@ function BillingPage({
       <CardOf card="rail" read={rail}>
         {(value) => <Rail rail={value} />}
       </CardOf>
-      <PaymentsCard organisationId={organisationId} read={invoices} />
+      <PaymentsCard organisationId={organisationId} read={invoices} onChanged={readBoth} />
+      <CancellationsCard
+        organisationId={organisationId}
+        read={cancellations}
+        onChanged={readBoth}
+      />
       <CardOf card="usage" read={usage}>
         {(value) => <Usage usage={value} />}
       </CardOf>
