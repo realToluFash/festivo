@@ -53,7 +53,7 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('dayCalm'),
   },
   {
-    title: 'A small event',
+    title: 'On the day, a small event',
     what: 'No run of show, no staff and no seating, so no empty cards (board 16)',
     href: stagesHref('small'),
   },
@@ -63,7 +63,7 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('finished'),
   },
   {
-    title: 'Planning, for somebody who can only view',
+    title: 'Planning, for a member who can view',
     what: 'No budget and nothing to do (board 18)',
     href: stagesHref('canView'),
   },
