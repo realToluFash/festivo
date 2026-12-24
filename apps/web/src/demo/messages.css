@@ -831,12 +831,14 @@
   text-decoration: underline;
 }
 
+.mg-to-head .desk-text[data-off],
 .mg-acts .desk-text[data-off],
 .mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
+.mg-to-head .desk-text[data-off]:hover,
 .mg-acts .desk-text[data-off]:hover,
 .mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;
@@ -1433,6 +1435,11 @@
   height: var(--sizeHit);
   border-radius: 50%;
   color: var(--colorAccent);
+}
+
+.mg-cond button[data-off] {
+  color: var(--colorInkSecondary);
+  cursor: default;
 }
 
 .mg-add-at .desk-text {

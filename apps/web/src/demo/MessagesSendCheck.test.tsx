@@ -8,6 +8,7 @@ import { resetSample } from './events.ts';
 import { type MessagesState, NEW_MESSAGE, plainOf, resetInbox } from './messages.ts';
 import { COUNTING_MS, COUNT_TIMES_OUT_MS } from './messagesCount.ts';
 import { NOTE } from './messagesInvite.ts';
+import { ANSWER_MS } from './Messages.tsx';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -367,6 +368,33 @@ describe.each(FLOWS)(
       },
     );
 
+    it('checks nothing again when To keeps the same guests under a name', SLOW, async () => {
+      const check = await openAt('Held');
+
+      pickTo(/^Hasn’t replied/u);
+      press('Let check 1 through');
+      await pass(COUNTING_MS + 100);
+
+      const said = wordsOf(check);
+
+      expect(said).toMatch(/Sending to \d+ people cannot be undone\./u);
+      press('Save this audience');
+      fireEvent.change(screen.getByRole('textbox', { name: 'Name this audience' }), {
+        target: { value: 'Still to reply' },
+      });
+      press('Save audience');
+      expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Still to reply' }).checked).toBe(
+        true,
+      );
+      expect(wordsOf(check)).toBe(said);
+      press('More actions for Still to reply');
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+      press('Delete saved audience');
+      expect(screen.queryByRole('radio', { name: 'Still to reply' })).toBeNull();
+      expect(wordsOf(check)).toBe(said);
+      expect(screen.queryByRole('button', { name: 'Let check 2 through' })).toBeNull();
+    });
+
     it('sends once after a mixed check', SLOW, async () => {
       const check = await openAt('');
 
@@ -394,6 +422,31 @@ describe.each(FLOWS)(
     });
 
     if (prefix === 'messageRecheck') {
+      it('keeps To as it was until a send on its way is answered', SLOW, async () => {
+        const check = await openAt('');
+        const chip = document.querySelector<HTMLElement>('[data-focus="to-chip"]')!;
+        const remove = screen.getByRole('button', { name: 'Remove Grace Mensah' });
+
+        fireEvent.click(chip);
+        expect(screen.getByRole('dialog', { name: 'To' })).toBeDefined();
+        press(SEND);
+        expect(screen.queryByRole('dialog', { name: 'To' })).toBeNull();
+        for (const control of [chip, remove]) {
+          expect(control.getAttribute('aria-disabled')).toBe('true');
+          control.focus();
+          expect(document.activeElement).toBe(control);
+          fireEvent.click(control);
+        }
+        expect(screen.queryByRole('dialog', { name: 'To' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Remove Grace Mensah' })).toBe(remove);
+        expect(within(check).queryByText('Checking…')).toBeNull();
+        expect(within(check).getByText('Sending to 4 people cannot be undone.')).toBeDefined();
+        await pass(ANSWER_MS + 100);
+        expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Send to/u })).toBeNull();
+      });
+
       it('still sends when a text reaches nobody', SLOW, async () => {
         const check = await openAt('Zero');
 

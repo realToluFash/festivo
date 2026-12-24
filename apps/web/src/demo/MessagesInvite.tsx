@@ -52,7 +52,7 @@ import {
   whatsAppInvitationOf,
 } from './messagesInvite.ts';
 import type { OneGuest } from './messagesTo.ts';
-import { chipWords, nobodyIn } from './messagesTo.ts';
+import { chipWords, nobodyIn, sameGuests } from './messagesTo.ts';
 import { CheckLoading, OnEscape, TickChip } from './MessagesCompose.tsx';
 import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
 import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
@@ -233,9 +233,10 @@ export function InviteCompose() {
     recheck.ask(ticks);
   }
 
-  /** An open check was for the guests To had before, so it is asked again for these. */
+  /** An open check was for the guests To had before, so it is asked again for others. */
   function pickTo(to: Draft['to']): void {
-    if (current.step !== 'check' || checking) return act({ kind: 'draft', draft: { to } });
+    if (current.step !== 'check' || checking || sameGuests(current.to, to))
+      return act({ kind: 'draft', draft: { to } });
 
     const { seeAll: _open, ...shut } = invite;
     const cleared = { ...shut, again: false };

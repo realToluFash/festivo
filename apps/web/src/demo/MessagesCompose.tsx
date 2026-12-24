@@ -72,7 +72,7 @@ import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
 import { FollowHead, LockedTo } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
-import { nobodyIn } from './messagesTo.ts';
+import { nobodyIn, sameGuests } from './messagesTo.ts';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
 import { namedIn } from './cannotText.ts';
@@ -147,6 +147,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
   const current = draft;
   const listFailed = draft.listFails != null;
+  const sending = draft.going === 'waiting';
   const reaches = !counted.unknown && counted.count !== 0;
   const figures = draft.step !== 'check' || recheck.at === 'known';
   const smsLine =
@@ -226,6 +227,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
   function go(): void {
     if (!stop.confirm()) {
+      setToOpen(false);
       act({ kind: 'press' });
       return;
     }
@@ -245,9 +247,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     recheck.ask(ticks);
   }
 
-  /** An open check was for the guests To had before, so it is asked again for these. */
+  /** An open check was for the guests To had before, so it is asked again for others. A send on its way keeps its own. */
   function pickTo(to: Draft['to']): void {
-    if (current.step !== 'check' || checking) return act({ kind: 'draft', draft: { to } });
+    if (sending) return;
+    if (current.step !== 'check' || checking || sameGuests(current.to, to))
+      return act({ kind: 'draft', draft: { to } });
 
     const cleared = { to, seeAll: false, going: undefined };
 
@@ -308,6 +312,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                 aria-expanded={toOpen}
                 data-focus="to-chip"
                 aria-describedby={wrong.who == null ? undefined : whoId}
+                {...offButton(sending)}
                 onClick={() => {
                   setToChoosing(false);
                   setToOpen((open) => !open);
@@ -343,6 +348,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           </div>
           <ChosenChips
             to={draft.to}
+            off={sending}
             onPick={pickTo}
             onMore={() => {
               setToChoosing(true);
@@ -352,6 +358,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           <LeftOutLine
             to={draft.to}
             leftOut={draft.leftOut}
+            off={sending}
             onChange={() => {
               setToChoosing(true);
               setToOpen(true);
@@ -373,7 +380,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   key={channel}
                   word={channelWord(channel)}
                   on={draft.ticks[channel]}
-                  off={draft.going === 'waiting'}
+                  off={sending}
                   onToggle={() => tick({ ...draft.ticks, [channel]: !draft.ticks[channel] })}
                 />
               ))}
