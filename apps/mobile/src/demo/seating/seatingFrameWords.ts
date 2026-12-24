@@ -17,7 +17,6 @@ export interface SeatingFrameWords {
   room: string;
   roomSettings: string;
   sections: (count: number) => string;
-  sectionsAtLimit: (count: number) => string;
   addASection: string;
   /** The List's headings: Name, Section, Seats and Seated. */
   columns: readonly [string, string, string, string];
@@ -93,8 +92,7 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       },
       room: W.room,
       roomSettings: W.roomSettings,
-      sections: () => W.sections,
-      sectionsAtLimit: say.sectionsCount,
+      sections: say.sectionsCount,
       addASection: W.addSection,
       columns: [W.name, W.section, W.seats, W.seated],
       noSection: W.noSection,
@@ -140,7 +138,6 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
     room: t('seating.room'),
     roomSettings: t('seating.roomSettings'),
     sections: (count) => t('seating.sectionsCount', { count }),
-    sectionsAtLimit: (count) => t('seating.sectionsCount', { count }),
     addASection: t('seating.addASection'),
     columns: [t('seating.name'), t('seating.section'), t('seating.seats'), t('seating.listSeated')],
     noSection: t('seating.noSection'),

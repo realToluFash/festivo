@@ -104,6 +104,7 @@ import { useAssistant } from '../assistant/AssistantState.tsx';
 import { formOf } from '../assistant/assistantModel.ts';
 import { SP, proposedIn, proposedLine, proposedName } from '../assistant/seatProposal.ts';
 import { type Item, ORG } from './SeatingSample.ts';
+import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
@@ -516,6 +517,7 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
           }))}
           on={m.listTab}
           onPick={(tab) => go({ type: 'listTab', tab })}
+          height={VIEWS_HEIGHT}
           fit
           testID="seating.listTab"
         />

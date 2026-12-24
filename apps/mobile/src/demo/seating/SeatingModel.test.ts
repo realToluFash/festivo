@@ -232,6 +232,7 @@ describe('the sample agrees with Messaging B (142 invited, 96 coming)', () => {
 
   it('names each section by its colour and counts, and what has none', () => {
     expect(sectionRowLine(pad, 'stage')).toBe('Plum · 5 tables · 50 seats');
+    expect(sectionRowLine({ ...pad, items: [] }, 'stage')).toBe('Plum · 0 tables');
     expect(noSectionLine(pad)).toBe('1 table · 1 row · 2 single seats · 16 seats');
     expect(roomLine(pad)).toBe('Main hall · 24 m × 18 m');
     expect(roomLine({ ...pad, units: 'us' })).toBe('Main hall · 78 ft 9 in × 59 ft 1 in');
