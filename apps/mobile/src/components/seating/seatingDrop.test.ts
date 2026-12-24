@@ -313,7 +313,10 @@ vi.mock('./SeatingRoomSurface.tsx', () => ({
     return null;
   },
 }));
-vi.mock('./SeatingSegments.tsx', () => ({ SeatingSegments: host() }));
+vi.mock('./SeatingSegments.tsx', () => ({
+  SeatingSegments: host(),
+  SEATING_SEGMENTS_MIN_HEIGHT: 56,
+}));
 vi.mock('./SeatingTables.tsx', async (actual) => ({
   ...(await actual<typeof import('./SeatingTables.tsx')>()),
   WhoPill: nothing,
@@ -641,6 +644,81 @@ describe('the strip where the views and Print do not fit side by side (sc-204115
     await open('tabletPortrait', plan);
     expect(shown('seating.pageScroll')?.contains(shown('seating.strip'))).toBe(true);
     expect(drawn.get('seating.pageScroll')?.stickyHeaderIndices).toBeUndefined();
+  });
+});
+
+describe('Arrange, Snap to grid and Add table at large text on a tablet (sc-205642)', () => {
+  const kinds = ['tabletLandscape', 'tabletPortrait'] as const;
+  const foot = ['seating.addTable', 'seating.addRow', 'seating.addSeat', 'seating.zoomIn'];
+  const styled = (id: string) =>
+    Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)) as Record<string, unknown>;
+
+  it.each(kinds)(
+    'a %s puts Add and the zoom under the 560 drawing, in a wrapping row',
+    async (kind) => {
+      seen.largeText = true;
+      await open(kind, plan);
+      await call('seating.tab', 'onPick', 'arrange');
+      for (const id of foot) {
+        expect(shown('seating.foot')?.contains(shown(id))).toBe(true);
+        expect(shown('seating.plan')?.contains(shown(id))).toBe(false);
+      }
+      expect(styled('seating.foot').flexWrap).toBe('wrap');
+      expect(styled('seating.plan').height).toBe(560);
+      expect(shown('seating.plan')?.nextElementSibling).toBe(shown('seating.foot'));
+      expect(styled('seating.drawing').height).toBeUndefined();
+    },
+  );
+
+  it.each(kinds)(
+    'a %s opens Add table’s menu over the drawing, and a shape closes it',
+    async (kind) => {
+      seen.largeText = true;
+      await open(kind, plan);
+      await call('seating.addTable', 'onPress');
+      for (const shape of ['round', 'rectangular', 'head', 'cocktail'])
+        expect(shown('seating.plan')?.contains(shown(`seating.add.${shape}`))).toBe(true);
+      await call('seating.add.round', 'onPress');
+      expect(shown('seating.add.round')).toBeNull();
+      expect(shown('seating.placing')).not.toBeNull();
+      expect(shown('seating.foot')?.contains(shown('seating.another'))).toBe(true);
+    },
+  );
+
+  it('keeps both inside the drawing below those sizes', async () => {
+    await open('tabletLandscape', plan);
+    expect(shown('seating.foot')).toBeNull();
+    for (const id of foot) expect(shown('seating.plan')?.contains(shown(id))).toBe(true);
+    await call('seating.addTable', 'onPress');
+    expect(shown('seating.plan')?.contains(shown('seating.add.round'))).toBe(true);
+  });
+
+  it('closes the menu when the connection drops, and leaves it closed once back', async () => {
+    seen.largeText = true;
+    await open('tabletLandscape', plan);
+    await call('seating.addTable', 'onPress');
+    await drop();
+    expect(shown('seating.add.round')).toBeNull();
+    seen.stale = null;
+    await render();
+    expect(shown('seating.add.round')).toBeNull();
+  });
+
+  it.each([
+    [60, false],
+    [500, true],
+  ])('with words %i wide, stacks Arrange over Seat: %s', async (wordWidth, stacked) => {
+    seen.wordWidth = wordWidth;
+    await open('tabletLandscape', plan);
+    expect(drawn.get('seating.tab')?.stacked).toBe(stacked);
+  });
+
+  it('Snap to grid still turns off and on', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.tab', 'onPick', 'arrange');
+    const was = drawn.get('seating.snap')?.on;
+    await call('seating.snap', 'onChange', was !== true);
+    expect(drawn.get('seating.snap')?.on).toBe(was !== true);
   });
 });
 

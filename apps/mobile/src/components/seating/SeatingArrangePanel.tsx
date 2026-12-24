@@ -49,7 +49,6 @@ import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { onceKeysDownThen, putKeysDownThen } from '../keyboardWatch.ts';
-import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { RadioMark } from '../RadioMark.tsx';
 import { ReadOut } from '../ReadOut.tsx';
 import { focusScreenReaderWithFallback, moveKeys } from '../screenReaderFocus.ts';
@@ -60,6 +59,7 @@ import { Text, type TextHandle } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
 import { SeatingLinkHead } from './SeatingLinkHead.tsx';
 import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
+import { SnapRow } from './SeatingPanelFit.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
 import { SeatingSectionActions } from './SeatingSectionActions.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
@@ -217,19 +217,12 @@ export function SeatingArrangePanel({
               })}
         </Text>
       </View>
-      <View style={styles.switchRow}>
-        <Text size={15} weight="semibold" style={styles.grow}>
-          {t('seating.snap')}
-        </Text>
-        <OnOffSwitch
-          on={arrange.snapOn}
-          words={{ on: t('seating.on'), off: t('seating.off') }}
-          label={t('seating.snap')}
-          disabled={!editable}
-          onChange={arrange.setSnapOn}
-          testID="seating.snap"
-        />
-      </View>
+      <SnapRow
+        words={{ snap: t('seating.snap'), on: t('seating.on'), off: t('seating.off') }}
+        on={arrange.snapOn}
+        disabled={!editable}
+        onChange={arrange.setSnapOn}
+      />
       <View style={styles.gapSmall}>
         <SeatingLinkHead
           title={t('seating.sectionsCount', { count: plan.sections.length })}
@@ -1480,7 +1473,6 @@ const styles = StyleSheet.create({
   offInk: { color: tokens.colorInkTertiary },
   pressed: { opacity: tokens.opacityPressed },
   head: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
-  switchRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   sectionRow: {
     minHeight: 48,
     flexDirection: 'row',

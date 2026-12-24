@@ -76,6 +76,7 @@ import { SeatingMiniMap } from './SeatingMiniMap.tsx';
 import { SeatingPeopleList, SeatingPresence } from './SeatingPresence.tsx';
 import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
+import { ArrangeSwitch } from './SeatingPanelFit.tsx';
 import { SeatingSidePanel } from './SeatingSidePanel.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { ListColumnContext, RevealContext, useReveal } from './SeatingReveal.tsx';
@@ -422,6 +423,7 @@ export function SeatingTablet({
         viewsEnd={strip ? 0 : viewsEnd}
         printStart={strip ? 0 : printStart}
         bar={barShown ? barBox : null}
+        out={strip}
         onHold={setHeld}
         rings={presence.rings}
         choice={choice}
@@ -540,7 +542,7 @@ export function SeatingTablet({
     <View
       ref={pinned ? columnFirst : undefined}
       collapsable={false}
-      style={styles.drawing}
+      style={plan == null || view !== 'plan' ? styles.drawing : undefined}
       testID="seating.drawing"
     >
       <ListColumnContext value={column}>{inRoom}</ListColumnContext>
@@ -578,8 +580,8 @@ export function SeatingTablet({
   );
 
   const panelTabs = plan != null && manages && (
-    <SeatingSegments
-      items={[
+    <ArrangeSwitch
+      tabs={[
         { key: 'arrange', label: t('seating.arrangeTab') },
         { key: 'seat', label: t('seating.seatBlock') },
       ]}
@@ -588,7 +590,6 @@ export function SeatingTablet({
         onTab(next);
         arrange.choose(null);
       }}
-      testID="seating.tab"
     />
   );
   const layoutSection = (headAndName: ReactNode, colourField: ReactNode, buttons: ReactNode) => (
@@ -847,6 +848,7 @@ function RoomPlan({
   viewsEnd,
   printStart,
   bar,
+  out,
   rings,
   choice,
   onHold,
@@ -865,6 +867,8 @@ function RoomPlan({
   viewsEnd: number;
   printStart: number;
   bar: RoomCaption['bar'];
+  /** Add and the zoom go under the drawing, each with the room’s width to wrap in, where the views and Print leave it (sc-205642). */
+  out: boolean;
   rings: Readonly<Record<string, readonly ColleagueRing[]>>;
   choice: RoomChoice | null;
   onHold: (held: boolean) => void;
@@ -891,7 +895,9 @@ function RoomPlan({
   const [zoomWidth, setZoomWidth] = useState(0);
   const [addTop, setAddTop] = useState<number | null>(null);
   const [zoomTop, setZoomTop] = useState<number | null>(null);
-  const footTops = [adds ? addTop : null, zoomTop].filter((top) => top != null);
+  const [menuTop, setMenuTop] = useState<number | null>(null);
+  const [mapTop, setMapTop] = useState<number | null>(null);
+  const [menu, setMenu] = useAddMenu(!adds || !editable);
   const roomKey = `${plan.id}.${plan.widthCm}.${plan.lengthCm}`;
   const fittedFor = useRef<string | null>(null);
 
@@ -918,11 +924,81 @@ function RoomPlan({
     [onTapPlace, onTapChair, arrange, builds],
   );
   const pct = view == null ? null : percentOf(view.s);
+  const map = box != null && view != null && pct != null && pct >= SMALL_MAP_FROM && (
+    <SeatingMiniMap plan={plan} rows={rows} view={view} box={box} />
+  );
+  const footTops = (
+    out ? [menu ? menuTop : null, map ? mapTop : null] : [adds ? addTop : null, zoomTop]
+  ).filter((top) => top != null);
 
-  return (
+  const add = adds && (
+    <>
+      {arrange.placing != null && (
+        <Pressable
+          onPress={() => arrange.setAnother(!arrange.another)}
+          style={[styles.pill, styles.another]}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: arrange.another }}
+          accessibilityLabel={t('seating.placeAnother')}
+          testID="seating.another"
+        >
+          <View style={[styles.check, arrange.another && styles.checkOn]}>
+            {arrange.another && (
+              <Glyph name="tick" size={14} ink={tokens.colorInkOnDark} weight={3} />
+            )}
+          </View>
+          <Text size={14} weight="semibold" accessible={false}>
+            {t('seating.placeAnother')}
+          </Text>
+        </Pressable>
+      )}
+      <AddTools arrange={arrange} off={!editable} menu={menu} onMenu={setMenu} />
+    </>
+  );
+  const addMenu = adds && menu && (
+    <AddMenu
+      system={system}
+      onPick={(shape) => {
+        setMenu(false);
+        arrange.startPlacing(shape);
+      }}
+    />
+  );
+  const zoom = box != null && view != null && pct != null && (
+    <View style={styles.pill} onLayout={(e) => setZoomWidth(e.nativeEvent.layout.width)}>
+      <RoundTool
+        label={t('seating.zoomOut')}
+        name="minus"
+        onPress={() => setView(zoomStep(view, false, box))}
+        testID="seating.zoomOut"
+      />
+      <Text
+        size={14}
+        weight="semibold"
+        accessibilityLabel={t('seating.zoomIs', { share: pct / 100 })}
+        style={[styles.pct, styles.figures]}
+      >
+        {t('seating.zoomShown', { share: pct / 100 })}
+      </Text>
+      <RoundTool
+        label={t('seating.zoomIn')}
+        name="plus"
+        onPress={() => setView(zoomStep(view, true, box))}
+        testID="seating.zoomIn"
+      />
+      <RoundTool
+        label={t('seating.fit')}
+        name="fit"
+        onPress={() => setView(fitRoom(box, plan))}
+        testID="seating.fit"
+      />
+    </View>
+  );
+  const drawing = (
     <View
-      style={StyleSheet.absoluteFill}
+      style={out ? styles.drawing : StyleSheet.absoluteFill}
       onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      testID="seating.plan"
     >
       {box != null && view != null && (
         <SeatingRoomSurface
@@ -945,72 +1021,51 @@ function RoomPlan({
           onHold={onHold}
         />
       )}
-      {adds && (
+      {!out && adds && (
         <View
           style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}
           onLayout={(e) => setAddTop(e.nativeEvent.layout.y)}
         >
-          {arrange.placing != null && (
-            <Pressable
-              onPress={() => arrange.setAnother(!arrange.another)}
-              style={[styles.pill, styles.another]}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: arrange.another }}
-              accessibilityLabel={t('seating.placeAnother')}
-              testID="seating.another"
-            >
-              <View style={[styles.check, arrange.another && styles.checkOn]}>
-                {arrange.another && (
-                  <Glyph name="tick" size={14} ink={tokens.colorInkOnDark} weight={3} />
-                )}
-              </View>
-              <Text size={14} weight="semibold" accessible={false}>
-                {t('seating.placeAnother')}
-              </Text>
-            </Pressable>
-          )}
-          <AddTools arrange={arrange} system={system} off={!editable} />
+          {addMenu}
+          {add}
         </View>
       )}
-      {box != null && view != null && pct != null && (
+      {!out && zoom && (
         <View style={styles.bottomRight} onLayout={(e) => setZoomTop(e.nativeEvent.layout.y)}>
-          {pct >= SMALL_MAP_FROM && (
-            <SeatingMiniMap plan={plan} rows={rows} view={view} box={box} />
-          )}
-          <View style={styles.pill} onLayout={(e) => setZoomWidth(e.nativeEvent.layout.width)}>
-            <RoundTool
-              label={t('seating.zoomOut')}
-              name="minus"
-              onPress={() => setView(zoomStep(view, false, box))}
-              testID="seating.zoomOut"
-            />
-            <Text
-              size={14}
-              weight="semibold"
-              accessibilityLabel={t('seating.zoomIs', { share: pct / 100 })}
-              style={[styles.pct, styles.figures]}
-            >
-              {t('seating.zoomShown', { share: pct / 100 })}
-            </Text>
-            <RoundTool
-              label={t('seating.zoomIn')}
-              name="plus"
-              onPress={() => setView(zoomStep(view, true, box))}
-              testID="seating.zoomIn"
-            />
-            <RoundTool
-              label={t('seating.fit')}
-              name="fit"
-              onPress={() => setView(fitRoom(box, plan))}
-              testID="seating.fit"
-            />
-          </View>
+          {map}
+          {zoom}
+        </View>
+      )}
+      {out && map && (
+        <View style={styles.bottomRight} onLayout={(e) => setMapTop(e.nativeEvent.layout.y)}>
+          {map}
+        </View>
+      )}
+      {out && addMenu && (
+        <View
+          style={[styles.bottomLeft, styles.menuOut]}
+          onLayout={(e) => setMenuTop(e.nativeEvent.layout.y)}
+        >
+          {addMenu}
         </View>
       )}
       {box != null && view != null && choice != null && choiceRow != null && (
         <ChoiceCard choice={choice} at={choiceBeside(choiceRow, view, box)} />
       )}
     </View>
+  );
+  if (!out) return drawing;
+
+  return (
+    <>
+      {drawing}
+      {(adds || zoom) && (
+        <View style={styles.strip} testID="seating.foot">
+          {add}
+          {zoom}
+        </View>
+      )}
+    </>
   );
 }
 
@@ -1065,23 +1120,26 @@ function ChoiceCard({ choice, at }: { choice: RoomChoice; at: object }) {
   );
 }
 
-function AddTools({
-  arrange,
-  system,
-  off,
-}: {
-  arrange: ReturnType<typeof useSeatingArrange>;
-  system: MeasurementSystem;
-  off: boolean;
-}) {
-  const { t } = useTranslation();
+/** Whether Add table's menu is open: it closes when Add goes, or goes off, and stays closed once Add is back. */
+function useAddMenu(off: boolean): [boolean, (open: boolean) => void] {
   const [menu, setMenu] = useState(false);
-  const ink = off ? tokens.colorInkTertiary : tokens.colorInk;
   const [wasOff, setWasOff] = useState(off);
   if (off !== wasOff) {
     setWasOff(off);
     if (off) setMenu(false);
   }
+
+  return [menu, setMenu];
+}
+
+function AddMenu({
+  system,
+  onPick,
+}: {
+  system: MeasurementSystem;
+  onPick: (shape: TableShape) => void;
+}) {
+  const { t } = useTranslation();
   const addLine = (shape: TableShape) => {
     const made = TABLE_DEFAULTS[shape];
 
@@ -1095,58 +1153,64 @@ function AddTools({
   };
 
   return (
-    <>
-      {menu && (
-        <View style={styles.menu}>
-          {ADD_SHAPES.map((shape) => (
-            <Pressable
-              key={shape}
-              onPress={() => {
-                setMenu(false);
-                arrange.startPlacing(shape);
-              }}
-              style={({ pressed }) => [styles.menuRow, pressed && styles.pressedFill]}
-              accessibilityRole="menuitem"
-              accessibilityLabel={addLine(shape)}
-              testID={`seating.add.${shape}`}
-            >
-              <SeatIcon shape={shape} size={22} ink={tokens.colorInk} />
-              <Text size={15} weight="semibold" accessible={false} style={styles.grow}>
-                {addLine(shape)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      <View style={[styles.pill, styles.pillWraps]}>
-        <Tool
-          label={t('seating.addTable')}
-          on={menu || arrange.placing != null}
-          off={off}
-          expanded={menu}
-          onPress={() => setMenu(!menu)}
-          testID="seating.addTable"
+    <View style={styles.menu}>
+      {ADD_SHAPES.map((shape) => (
+        <Pressable
+          key={shape}
+          onPress={() => onPick(shape)}
+          style={({ pressed }) => [styles.menuRow, pressed && styles.pressedFill]}
+          accessibilityRole="menuitem"
+          accessibilityLabel={addLine(shape)}
+          testID={`seating.add.${shape}`}
         >
-          <SeatIcon name="plus" size={18} ink={ink} weight={2.2} />
-        </Tool>
-        <Tool
-          label={t('seating.addRow')}
-          off={off}
-          onPress={arrange.addRow}
-          testID="seating.addRow"
-        >
-          <SeatIcon shape="row" size={18} ink={ink} weight={2.2} />
-        </Tool>
-        <Tool
-          label={t('seating.addSeat')}
-          off={off}
-          onPress={arrange.addSeat}
-          testID="seating.addSeat"
-        >
-          <SeatIcon shape="seat" size={18} ink={ink} weight={2.2} />
-        </Tool>
-      </View>
-    </>
+          <SeatIcon shape={shape} size={22} ink={tokens.colorInk} />
+          <Text size={15} weight="semibold" accessible={false} style={styles.grow}>
+            {addLine(shape)}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function AddTools({
+  arrange,
+  off,
+  menu,
+  onMenu,
+}: {
+  arrange: ReturnType<typeof useSeatingArrange>;
+  off: boolean;
+  menu: boolean;
+  onMenu: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const ink = off ? tokens.colorInkTertiary : tokens.colorInk;
+
+  return (
+    <View style={[styles.pill, styles.pillWraps]}>
+      <Tool
+        label={t('seating.addTable')}
+        on={menu || arrange.placing != null}
+        off={off}
+        expanded={menu}
+        onPress={() => onMenu(!menu)}
+        testID="seating.addTable"
+      >
+        <SeatIcon name="plus" size={18} ink={ink} weight={2.2} />
+      </Tool>
+      <Tool label={t('seating.addRow')} off={off} onPress={arrange.addRow} testID="seating.addRow">
+        <SeatIcon shape="row" size={18} ink={ink} weight={2.2} />
+      </Tool>
+      <Tool
+        label={t('seating.addSeat')}
+        off={off}
+        onPress={arrange.addSeat}
+        testID="seating.addSeat"
+      >
+        <SeatIcon shape="seat" size={18} ink={ink} weight={2.2} />
+      </Tool>
+    </View>
   );
 }
 
@@ -1644,12 +1708,14 @@ const styles = StyleSheet.create({
   pct: { minWidth: 52, textAlign: 'center' },
   menu: {
     width: 380,
+    maxWidth: '100%',
     padding: tokens.spaceXs,
     borderRadius: 18,
     backgroundColor: tokens.colorCard,
     ...tokens.elevationNative.raised.ios,
     elevation: 8,
   },
+  menuOut: { width: 380, maxWidth: '90%' },
   menuRow: {
     minHeight: 52,
     flexDirection: 'row',

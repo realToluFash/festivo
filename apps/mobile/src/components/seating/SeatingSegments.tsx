@@ -15,6 +15,7 @@ export function SeatingSegments<K extends string>({
   onPick,
   fit = false,
   stacked = false,
+  radius = tokens.radiusPill,
   testID,
 }: {
   items: readonly { key: K; label: string; icon?: SeatIconName }[];
@@ -24,11 +25,18 @@ export function SeatingSegments<K extends string>({
   fit?: boolean;
   /** One segment under another, each the control's full width, so no label breaks inside a word (sc-4027). */
   stacked?: boolean;
+  /** The track’s corners, for one whose stacked segments would stand outside a pill’s curve. */
+  radius?: number;
   testID: string;
 }) {
   return (
     <View
-      style={[styles.segments, fit && styles.segmentsFit, stacked && styles.segmentsStacked]}
+      style={[
+        styles.segments,
+        fit && styles.segmentsFit,
+        stacked && styles.segmentsStacked,
+        { borderRadius: radius },
+      ]}
       accessibilityRole="tablist"
     >
       {items.map(({ key, label, icon }) => {
@@ -44,6 +52,7 @@ export function SeatingSegments<K extends string>({
               !fit && !stacked && styles.segmentEqual,
               fit && styles.segmentFit,
               stacked && styles.segmentStacked,
+              { borderRadius: radius - TRACK_PADDING },
               lit && styles.segmentOn,
             ]}
             accessibilityRole="tab"
@@ -65,14 +74,12 @@ export function SeatingSegments<K extends string>({
 const styles = StyleSheet.create({
   segments: {
     flexDirection: 'row',
-    borderRadius: tokens.radiusPill,
     padding: TRACK_PADDING,
     gap: tokens.spaceHair,
     backgroundColor: tokens.colorInset,
   },
   segment: {
     minHeight: SEGMENT_MIN_SIZE,
-    borderRadius: tokens.radiusPill,
     flexDirection: 'row',
     gap: 7,
     alignItems: 'center',
