@@ -5048,6 +5048,27 @@ describe('The cover (sc-3590)', () => {
         expect(guests().getAttribute('aria-checked')).toBe('false');
       });
 
+      it('changes nothing while a save is on its way, so what is sent is what the host sees', async () => {
+        await opened(
+          { ...CARD, outOfDate: true },
+          { 'PUT /api/events/ev_1/cover': () => new Promise<Response>(() => undefined) },
+        );
+        fireEvent.change(within(part()).getByLabelText(/Describe the image/u), {
+          target: { value: 'The card' },
+        });
+        const files = vi.spyOn(HTMLInputElement.prototype, 'click');
+        fireEvent.click(within(part()).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(guests().getAttribute('aria-busy')).toBe('true'));
+
+        fireEvent.click(guests());
+        fireEvent.click(within(part()).getByRole('button', { name: 'Stop showing it' }));
+        fireEvent.click(within(part()).getByRole('button', { name: 'Replace' }));
+
+        expect(guests().getAttribute('aria-checked')).toBe('true');
+        expect(files).not.toHaveBeenCalled();
+        files.mockRestore();
+      });
+
       it('warns above the edit once the details have changed, and Stop showing it moves to the switch', async () => {
         await opened({ ...CARD, outOfDate: true });
 

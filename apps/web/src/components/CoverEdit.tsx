@@ -270,11 +270,14 @@ export function CoverEdit<Saved>({
           <div className="ic-stale-actions" ref={staleActions}>
             <TextAction
               label={t('eventCover.replace')}
-              onClick={() => fileInput.current?.click()}
+              onClick={() => {
+                if (!busy) fileInput.current?.click();
+              }}
             />
             <TextAction
               label={t('eventCover.stopShowing')}
               onClick={() => {
+                if (busy) return;
                 setGuestsCanOpen(false);
                 focusSwitch.current = true;
               }}
@@ -337,6 +340,7 @@ export function CoverEdit<Saved>({
             tooLong={tooLong}
             describeRef={describe}
             pickerRef={picker}
+            off={busy}
             onChange={() => fileInput.current?.click()}
             onRemove={remove}
           />
@@ -352,6 +356,7 @@ export function CoverEdit<Saved>({
             ref={picker}
             type="button"
             className="ev-upload"
+            disabled={busy}
             aria-describedby={`${id}-accepted`}
             onClick={() => fileInput.current?.click()}
           >
