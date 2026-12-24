@@ -11,12 +11,14 @@ use App\Deletion\Restorer;
 use App\Domain\Organisation\Http\MemberSerialiser;
 use App\Domain\Organisation\Invitations\InvitationSender;
 use App\Entity\Invitation;
+use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\DeletedKind;
 use App\Enum\ErrorCode;
 use App\Enum\InvitationStatus;
+use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Repository\InvitationRepository;
 use App\Storage\ObjectStore;
@@ -351,6 +353,13 @@ final class UnacceptedInvitationErasureTest extends ApiTestCase
         $kept = self::em()->find(Invitation::class, $invitation->getId()) ?? self::fail('erased');
 
         self::assertSame('2027-03-01T12:00:00+00:00', MemberSerialiser::invitation($kept, new DateTimeImmutable('2027-03-31 12:00:00'))['sentAt']);
+
+        $kept->setStatus(InvitationStatus::Accepted);
+        $kept->setAcceptedAt(new DateTimeImmutable('2027-03-02 12:00:00'));
+        $kept->setAcceptedBy($this->owner);
+        $joined = new Membership($this->organisation, $this->owner, $kept->getRole() ?? self::fail('no role'), MembershipStatus::Active, new DateTimeImmutable('2027-03-02 12:00:00'));
+
+        self::assertSame('2027-03-01T12:00:00+00:00', MemberSerialiser::member($joined, [], [$kept], $this->owner, static fn (): string => '')['invitedAt'], 'as a member who joined by it reads');
     }
 
     private function ended(InvitationStatus $status, string $expiresAt, ?string $endedColumn): string
