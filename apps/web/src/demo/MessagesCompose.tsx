@@ -82,8 +82,8 @@ import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
-import { FollowCheckStatus, FollowChecksHeld } from './MessagesFollowCheck.tsx';
-import { followCheckPlanOf, useFollowCheck } from './messagesFollowCheck.ts';
+import { SendCheckStatus, SendChecksHeld } from './MessagesSendCheck.tsx';
+import { type SendCheck, sendCheckSeedOf, useSendCheck } from './messagesSendCheck.ts';
 
 import '../routes/app/events/scheduledEditFooter.css';
 
@@ -122,6 +122,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const words = useFooterWords();
   const checkLater = useLater();
   const [checking, setChecking] = useState(false);
+  const recheck = useSendCheck(sendCheckSeedOf(event.state)?.plan ?? null);
 
   useEffect(() => viewed(), [viewed]);
   useEffect(() => {
@@ -133,8 +134,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const current = draft;
   const listFailed = draft.listFails != null;
   const reaches = !counted.unknown && counted.count !== 0;
+  const figures = draft.step !== 'check' || recheck.at === 'known';
   const smsLine =
-    reaches && draft.ticks.sms ? smsReachLine(smsSampleOf(draft.to, draft.closed)) : null;
+    figures && reaches && draft.ticks.sms
+      ? smsReachLine(smsSampleOf(draft.to, draft.closed))
+      : null;
 
   function loadList(): void {
     if (listChecking) return;
@@ -180,6 +184,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
       focus(STOPPED_FOCUS);
       return;
     }
+    if (current.step !== 'check') recheck.open();
     act({ kind: 'draft', draft: { step: 'check' } });
     focus('check');
     setChecking(counted.unknown);
@@ -219,6 +224,19 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     setWrong(({ [field]: _gone, ...left }) => left);
   }
 
+  function tick(ticks: Draft['ticks']): void {
+    if (current.step !== 'check') return act({ kind: 'draft', draft: { ticks } });
+
+    act({ kind: 'draft', draft: { ticks, seeAll: false, going: undefined } });
+    recheck.ask(ticks);
+  }
+
+  /** An answer still to come, or lost, was for the guests To had before. */
+  function pickTo(to: Draft['to']): void {
+    act({ kind: 'draft', draft: { to } });
+    if (current.step === 'check' && recheck.at !== 'known') recheck.ask(current.ticks);
+  }
+
   function edit(): void {
     act({ kind: 'draft', draft: { step: 'write', seeAll: false, going: undefined } });
     focus('body');
@@ -227,7 +245,14 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const check = checking ? (
     <CheckLoading onEscape={edit} />
   ) : (
-    <CheckCard draft={draft} onChange={edit} onLater={() => setLater(true)} onGo={go} />
+    <CheckCard
+      draft={draft}
+      recheck={recheck}
+      onTicks={tick}
+      onChange={edit}
+      onLater={() => setLater(true)}
+      onGo={go}
+    />
   );
 
   return (
@@ -275,7 +300,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   to={draft.to}
                   chip={chip}
                   onPick={(to) => {
-                    act({ kind: 'draft', draft: { to } });
+                    pickTo(to);
                     setRefused(null);
                     fixed('who', { to });
                   }}
@@ -297,7 +322,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           </div>
           <ChosenChips
             to={draft.to}
-            onPick={(to) => act({ kind: 'draft', draft: { to } })}
+            onPick={pickTo}
             onMore={() => {
               setToChoosing(true);
               setToOpen(true);
@@ -327,12 +352,8 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   key={channel}
                   word={channelWord(channel)}
                   on={draft.ticks[channel]}
-                  onToggle={() =>
-                    act({
-                      kind: 'draft',
-                      draft: { ticks: { ...draft.ticks, [channel]: !draft.ticks[channel] } },
-                    })
-                  }
+                  off={draft.going === 'waiting'}
+                  onToggle={() => tick({ ...draft.ticks, [channel]: !draft.ticks[channel] })}
                 />
               ))}
             </div>
@@ -342,8 +363,10 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           ) : (
             <SmsReach line={smsLine} />
           )}
-          {reaches && draft.ticks.whatsApp && <WhatsAppReach line={whatsAppLine(draft.to)} />}
-          <Instead line={insteadOf(draft.to, draft.ticks)} />
+          {figures && reaches && draft.ticks.whatsApp && (
+            <WhatsAppReach line={whatsAppLine(draft.to)} />
+          )}
+          {figures && <Instead line={insteadOf(draft.to, draft.ticks)} />}
         </header>
       )}
       {draft.step !== 'preview' && following ? (
@@ -873,11 +896,15 @@ export function Composer({
 /** The check, a card in the conversation (sc-3942): Escape and Change it give the words back. */
 export function CheckCard({
   draft,
+  recheck,
+  onTicks,
   onChange,
   onLater,
   onGo,
 }: {
   draft: Draft;
+  recheck: SendCheck;
+  onTicks: (ticks: Draft['ticks']) => void;
   onChange: () => void;
   onLater: () => void;
   /** The check's own Send, when the pane answers it before the send goes. */
@@ -889,9 +916,7 @@ export function CheckCard({
   const waits = inbox.balance === 0 ? waitsOf(check, draft.ticks) : null;
   const sentenceId = useId();
   const recheckId = useId();
-  const recheck = useFollowCheck(followCheckPlanOf(to.state));
-  const follows = draft.follows != null;
-  const known = !follows || recheck.at === 'known';
+  const known = recheck.at === 'known';
   const listing = draft.seeAll === true && check.cantTell > 0;
   const waiting = draft.going === 'waiting';
   const off = waiting || !known;
@@ -903,11 +928,6 @@ export function CheckCard({
     focus(open ? 'see-all' : 'see-all-open');
   }
 
-  function tick(ticks: Draft['ticks']): void {
-    act({ kind: 'draft', draft: follows ? { ticks, going: undefined } : { ticks } });
-    if (follows) recheck.ask(ticks);
-  }
-
   function retry(): void {
     const onRetry = document.activeElement?.closest('.mgi-list-failed') != null;
 
@@ -915,92 +935,84 @@ export function CheckCard({
     if (onRetry) focus('check');
   }
 
-  const card = (
-    <div
-      className="mg-check"
-      role="alertdialog"
-      aria-label={MW.checkName}
-      aria-describedby={sentenceId}
-    >
-      <OnEscape
-        then={() => {
-          if (waiting) return;
-          if (listing) return seeAll(false);
-          act({ kind: 'draft', draft: { step: 'write', going: undefined } });
-          focus('send');
-        }}
-      />
-      <SmsClock hour={draft.hour} />
-      <SmsShuts closed={draft.closed} closes={draft.closes} />
-      <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-        {many('cannotUndo', check.count)}
-      </p>
-      {listing ? (
-        <SeeAll check={check} onBack={() => seeAll(false)} />
-      ) : (
-        <CheckBody
-          draft={draft}
-          check={check}
-          waits={waits}
-          waiting={waiting}
-          known={known}
-          status={
-            follows ? <FollowCheckStatus id={recheckId} check={recheck} onRetry={retry} /> : null
-          }
-          onTicks={tick}
-          onSeeAll={() => seeAll(true)}
-          onGo={onGo}
-        />
-      )}
-      <div className="mg-check-acts">
-        <button
-          type="button"
-          className="button button-primary mg-go"
-          data-focus="go"
-          aria-describedby={known ? undefined : recheckId}
-          {...offButton(off)}
-          onClick={() => (onGo == null ? act({ kind: 'press' }) : onGo())}
-        >
-          {many('sendTo', check.count)}
-        </button>
-        <button
-          type="button"
-          className="desk-text"
-          data-focus="later"
-          aria-describedby={known ? undefined : recheckId}
-          {...offButton(off)}
-          onClick={onLater}
-        >
-          {MW.later}
-        </button>
-        <button
-          type="button"
-          className="desk-text"
-          {...offButton(waiting)}
-          onClick={() => {
-            onChange();
+  return (
+    <>
+      <div
+        className="mg-check"
+        role="alertdialog"
+        aria-label={MW.checkName}
+        aria-describedby={sentenceId}
+      >
+        <OnEscape
+          then={() => {
+            if (waiting) return;
+            if (listing) return seeAll(false);
+            act({ kind: 'draft', draft: { step: 'write', going: undefined } });
             focus('send');
           }}
-        >
-          {MW.changeIt}
-        </button>
-      </div>
-      {notSent != null && (
-        <p className="desk-error" role="alert" tabIndex={-1} data-focus="not-sent">
-          <Glyph name="alert" size={15} weight={2.2} />
-          {notSent}
+        />
+        <SmsClock hour={draft.hour} />
+        <SmsShuts closed={draft.closed} closes={draft.closes} />
+        <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
+          {many('cannotUndo', check.count)}
         </p>
-      )}
-    </div>
-  );
-
-  return follows ? (
-    <>
-      {card}
-      <FollowChecksHeld check={recheck} />
+        {listing ? (
+          <SeeAll check={check} onBack={() => seeAll(false)} />
+        ) : (
+          <CheckBody
+            draft={draft}
+            check={check}
+            waits={waits}
+            waiting={waiting}
+            known={known}
+            status={<SendCheckStatus id={recheckId} check={recheck} onRetry={retry} />}
+            onTicks={onTicks}
+            onSeeAll={() => seeAll(true)}
+            onGo={onGo}
+          />
+        )}
+        <div className="mg-check-acts">
+          <button
+            type="button"
+            className="button button-primary mg-go"
+            data-focus="go"
+            aria-describedby={known ? undefined : recheckId}
+            {...offButton(off)}
+            onClick={() => (onGo == null ? act({ kind: 'press' }) : onGo())}
+          >
+            {many('sendTo', check.count)}
+          </button>
+          <button
+            type="button"
+            className="desk-text"
+            data-focus="later"
+            aria-describedby={known ? undefined : recheckId}
+            {...offButton(off)}
+            onClick={onLater}
+          >
+            {MW.later}
+          </button>
+          <button
+            type="button"
+            className="desk-text"
+            {...offButton(waiting)}
+            onClick={() => {
+              onChange();
+              focus('send');
+            }}
+          >
+            {MW.changeIt}
+          </button>
+        </div>
+        {notSent != null && (
+          <p className="desk-error" role="alert" tabIndex={-1} data-focus="not-sent">
+            <Glyph name="alert" size={15} weight={2.2} />
+            {notSent}
+          </p>
+        )}
+      </div>
+      <SendChecksHeld check={recheck} />
     </>
-  ) : (
-    card
   );
 }
 
@@ -1050,7 +1062,7 @@ function CheckBody({
   check: Check;
   waits: ReturnType<typeof waitsOf> | null;
   waiting: boolean;
-  /** False while a follow-up's channels are checked again, or that check was lost: nothing it said before shows (sc-204301). */
+  /** False while the channels are checked again, or that check was lost: nothing it said before shows (sc-204301, sc-204340). */
   known: boolean;
   status: ReactNode;
   onTicks: (ticks: Draft['ticks']) => void;
