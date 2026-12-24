@@ -8338,7 +8338,7 @@ describe('a renamed compose project (sc-182591)', () => {
   });
 });
 
-describe('removing a batch\'s composed flows', () => {
+describe("removing a batch's composed flows", () => {
   const composed = () => {
     const dir = mkdtempSync(join(tmpdir(), 'batch-'));
     writeFileSync(join(dir, '_batch.yaml'), 'x');
