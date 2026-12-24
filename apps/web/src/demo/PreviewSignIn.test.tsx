@@ -94,8 +94,58 @@ describe('sign in while the site is in preview (sc-202137)', () => {
     });
   });
 
+  it.each(PAGES)('refuses an account Google or Apple brings back in $lang', async (page) => {
+    for (const provider of ['Google', 'Apple']) {
+      const router = open(previewSignInPath(page.lang));
+      fireEvent.click(await screen.findByRole('button', { name: page.submit }));
+      expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(2);
+      fireEvent.click(screen.getByRole('button', { name: `Demo: fill in ${REFUSED[1]!.name}` }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(provider, 'u') }));
+      const title = await screen.findByText(CLOSED_WORDS[page.lang].title, undefined, {
+        timeout: 3000,
+      });
+
+      expect(document.activeElement).toBe(title.parentElement);
+      expect(plain(title.parentElement?.textContent)).toBe(
+        CLOSED_WORDS[page.lang].title + page.support,
+      );
+      expect(router.state.location.pathname).toBe('/demo/preview-sign-in');
+      expect(document.querySelector<HTMLInputElement>('#email')?.value).toBe('');
+      expect(document.querySelector<HTMLInputElement>('#password')?.value).toBe('');
+      expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
+      cleanup();
+    }
+  });
+
+  it.each([
+    { as: 'nobody', lands: '/demo/sign-up-closed?state=fr' },
+    { as: 'reviewer', lands: '/demo/today' },
+  ])('takes $as from Google or Apple to $lands', async ({ as, lands }) => {
+    for (const provider of ['Google', 'Apple']) {
+      const router = open(previewSignInPath('fr'));
+      fireEvent.change(await screen.findByRole('combobox'), { target: { value: as } });
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(provider, 'u') }));
+
+      await waitFor(
+        () => {
+          const { pathname, search } = router.state.location;
+          expect(pathname + search).toBe(lands);
+        },
+        { timeout: 3000 },
+      );
+      cleanup();
+    }
+  });
+
+  it('opens on the refusal Google or Apple comes back to, with focus on it', async () => {
+    open(previewSignInPath('en', 'provider-refused'));
+    const title = await screen.findByText(CLOSED_WORDS.en.title);
+
+    expect(document.activeElement).toBe(title.parentElement);
+  });
+
   it('leads nowhere near a password reset, before or after a refusal', async () => {
-    for (const state of [undefined, 'refused'] as const) {
+    for (const state of [undefined, 'refused', 'provider-refused'] as const) {
       open(previewSignInPath('en', state));
       await screen.findByRole('heading', { level: 1, name: 'Sign in' });
 

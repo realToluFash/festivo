@@ -49,6 +49,8 @@ export const RESEND_FROM = 42;
 export const NEW_PASSWORD = 'violet confetti hall';
 export const SHORT_PASSWORD = 'short pwd';
 export const WRONG_PASSWORD = 'horse battery';
+/** While the site is in preview a reset is closed, so the line stops at trying again (sc-202137). */
+export const PREVIEW_WRONG_CURRENT = 'That is not your current password. Try again.';
 export const AUTHENTICATOR_KEY = 'KZ4TQ7MB2XRAH5VN6JDWP3YCLFREGSUZ';
 export { WRONG_CODE, WRONG_FACTOR };
 
@@ -458,6 +460,8 @@ export interface SecurityStart {
   /** How many times the new authenticator key fails to load before it arrives. */
   keyFails: number;
   everywhereRefused: EverywhereRefusal | null;
+  /** The site is in preview, so nothing leads to a password reset (sc-202137). */
+  preview: boolean;
 }
 
 export type EverywhereRefusal = 'limited' | 'limitedSoon' | 'failed';
@@ -498,6 +502,8 @@ export const WEB_MOMENTS = [
   'changeBreached',
   'changeDiscard',
   'changed',
+  'previewChange',
+  'previewChangeWrong',
   'forgotShape',
   'setPasswordWrong',
   'choosePassword',
@@ -608,6 +614,7 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
     again: false,
     keyFails: 0,
     everywhereRefused: null,
+    preview: false,
   };
   const page = (more: Partial<SecurityPage>) => ({ ...REST_PAGE, ...more });
   const googleOnly = page({ ways: { password: false, Google: true, Apple: false }, ...OFF });
@@ -652,6 +659,10 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
       return change(SAMPLE.password, SAMPLE.breachedPassword, { tried: true });
     case 'changeDiscard':
       return change(SAMPLE.password, NEW_PASSWORD, { discarding: true });
+    case 'previewChange':
+      return { ...change('', ''), preview: true };
+    case 'previewChangeWrong':
+      return { ...change(WRONG_PASSWORD, NEW_PASSWORD, { tried: true }), preview: true };
     case 'changed':
       return {
         ...REST,
@@ -971,6 +982,8 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('changeBreached', 'Change, in a known breach'),
       security('changeDiscard', 'Change, Cancel after typing'),
       security('changed', 'Password changed'),
+      security('previewChange', 'Change, site in preview: no Forgot it? (sc-202137)'),
+      security('previewChangeWrong', 'The same, a wrong current password (sc-202137)'),
       security('forgot', 'Reset your password'),
       security('forgotShape', 'Reset, not an address'),
       security('forgotSent', 'Check your email, the link sent'),

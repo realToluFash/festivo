@@ -1,7 +1,7 @@
 import i18next from 'i18next';
 import { type FormEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { I18nextProvider, Trans, useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
 import { FieldError } from '../components/FieldError.tsx';
@@ -13,7 +13,15 @@ import { pageTitle, usePageTitle } from '../pageTitle.ts';
 import { OrLine, PageFooter, Providers } from './BoardPage.tsx';
 import { legalLang, sampleLang } from './legal.ts';
 import { useBusy } from './parts.tsx';
-import { REFUSED, REVIEWER, previewSignInPath, signsIn } from './previewSignIn.ts';
+import {
+  COMES_BACK,
+  type ComesBack,
+  type PreviewState,
+  REFUSED,
+  REVIEWER,
+  previewSignInPath,
+  signsIn,
+} from './previewSignIn.ts';
 import { type PricingLang, SUPPORT, pageLangOf } from './pricing.ts';
 import { closedPath } from './signUpClosed.ts';
 import './previewSignIn.css';
@@ -21,12 +29,14 @@ import './signUpClosed.css';
 
 export function PreviewSignIn() {
   const [params] = useSearchParams();
+  const visit = useLocation().key;
   const lang = pageLangOf(params.get('lang') ?? 'en');
-  const refused = params.get('state') === 'refused';
+  const state = params.get('state');
+  const opens = state === 'refused' || state === 'provider-refused' ? state : null;
 
   return (
-    <PreviewPage key={`${lang}:${refused}`} opening={lang}>
-      {(shown, foot) => <SignInForm lang={shown} foot={foot} opensRefused={refused} />}
+    <PreviewPage key={visit} opening={lang}>
+      {(shown, foot) => <SignInForm lang={shown} foot={foot} opens={opens} />}
     </PreviewPage>
   );
 }
@@ -109,18 +119,19 @@ function SupportLine() {
 function SignInForm({
   lang,
   foot,
-  opensRefused,
+  opens,
 }: {
   lang: PricingLang;
   foot: (controls: ReactNode) => ReactNode;
-  opensRefused: boolean;
+  opens: PreviewState | null;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [email, setEmail] = useState(opensRefused ? REFUSED[0]!.email : '');
-  const [password, setPassword] = useState(opensRefused ? REFUSED[0]!.password : '');
-  const [refusals, setRefusals] = useState(0);
-  const [refused, setRefused] = useState(opensRefused);
+  const [email, setEmail] = useState(opens === 'refused' ? REFUSED[0]!.email : '');
+  const [password, setPassword] = useState(opens === 'refused' ? REFUSED[0]!.password : '');
+  const [refusals, setRefusals] = useState(opens === 'provider-refused' ? 1 : 0);
+  const [refused, setRefused] = useState(opens != null);
+  const [comesBack, setComesBack] = useState<ComesBack>('unapproved');
   const [busy, after] = useBusy();
   const notice = useRef<HTMLDivElement>(null);
   const checks = useFormChecks(
@@ -147,6 +158,17 @@ function SignInForm({
 
       setRefused(true);
       setRefusals((count) => count + 1);
+    });
+  }
+
+  /** The person left for the provider and came back to a new page, so nothing typed before is still there. */
+  function provider(): void {
+    setRefused(false);
+    after(() => {
+      if (comesBack === 'reviewer') return void navigate('/demo/today');
+      if (comesBack === 'nobody') return void navigate(closedPath(lang));
+
+      void navigate(previewSignInPath(lang, 'provider-refused'));
     });
   }
 
@@ -225,24 +247,39 @@ function SignInForm({
             busy={busy}
             className="auth-providers"
             label={(provider) => t('signIn.withGoogle', { provider })}
-            onChoose={() => after(() => void navigate(closedPath(lang)))}
+            onChoose={provider}
           />
         </section>
       </main>
       {foot(
-        [REVIEWER, ...REFUSED].map((attempt) => (
-          <button
-            key={attempt.name}
-            className="link-button"
-            type="button"
-            onClick={() => {
-              change('email', attempt.email);
-              change('password', attempt.password);
-            }}
-          >
-            Demo: fill in {attempt.name}
-          </button>
-        )),
+        <>
+          <label className="preview-comes-back">
+            Demo: Google or Apple comes back with
+            <select
+              value={comesBack}
+              onChange={(event) => setComesBack(event.target.value as ComesBack)}
+            >
+              {COMES_BACK.map(({ as, name }) => (
+                <option key={as} value={as}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {[REVIEWER, ...REFUSED].map((attempt) => (
+            <button
+              key={attempt.name}
+              className="link-button"
+              type="button"
+              onClick={() => {
+                change('email', attempt.email);
+                change('password', attempt.password);
+              }}
+            >
+              Demo: fill in {attempt.name}
+            </button>
+          ))}
+        </>,
       )}
     </>
   );

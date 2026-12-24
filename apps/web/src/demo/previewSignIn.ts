@@ -23,11 +23,22 @@ export const REFUSED: readonly Attempt[] = [
   { name: 'a wrong password', email: REVIEWER.email, password: 'not the password' },
 ];
 
+export type ComesBack = 'unapproved' | 'nobody' | 'reviewer';
+
+/** Whose identity Google or Apple verifies, picked under the page. */
+export const COMES_BACK: readonly { as: ComesBack; name: string }[] = [
+  { as: 'unapproved', name: 'an account not approved' },
+  { as: 'nobody', name: 'nobody’s account' },
+  { as: 'reviewer', name: 'the prepared reviewer' },
+];
+
+export type PreviewState = 'refused' | 'provider-refused';
+
 export function signsIn(email: string, password: string): boolean {
   return email.trim().toLowerCase() === REVIEWER.email && password === REVIEWER.password;
 }
 
-export function previewSignInPath(lang: PricingLang = 'en', state?: 'refused'): string {
+export function previewSignInPath(lang: PricingLang = 'en', state?: PreviewState): string {
   return address(SIGN_IN, lang, state);
 }
 
@@ -62,6 +73,13 @@ export const PREVIEW_SIGN_IN_PAGES: readonly { name: string; states: readonly De
   {
     name: 'Sign in, refused: the same for every account, email and password',
     states: LANGUAGES.map(({ lang, name }) => ({ to: previewSignInPath(lang, 'refused'), name })),
+  },
+  {
+    name: 'Back from Google or Apple, refused: an account not approved',
+    states: LANGUAGES.map(({ lang, name }) => ({
+      to: previewSignInPath(lang, 'provider-refused'),
+      name,
+    })),
   },
   {
     name: 'Reset your password, opened directly',

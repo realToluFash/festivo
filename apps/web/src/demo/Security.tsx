@@ -60,6 +60,7 @@ import {
   SetupDialog,
 } from '../components/SecurityDialogs.tsx';
 import { afterSending } from './account.ts';
+import { PreviewPasswordDialog } from './PreviewPassword.tsx';
 import {
   sampleActivate,
   sampleBegin,
@@ -638,7 +639,16 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
           />
         </AddAppWords>
       )}
-      {dialog?.kind === 'change' && (
+      {dialog?.kind === 'change' && start.preview && (
+        <PreviewPasswordDialog
+          start={dialog}
+          email={you.email}
+          change={(current, next) => sampleChange(current, next, others)}
+          onClose={() => setDialog(null)}
+          onChanged={() => done(R.changed(others), { devices: here(page) })}
+        />
+      )}
+      {dialog?.kind === 'change' && !start.preview && (
         <ChangePasswordDialog
           start={dialog}
           email={you.email}
