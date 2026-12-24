@@ -84,6 +84,16 @@ describe('the restore (sc-30204)', () => {
     );
   });
 
+  it('erases overdue Assistant text and actors before the API serves (sc-206829)', () => {
+    const { calls } = restore(['postgres', 'api']);
+    const log = calls.join('\n');
+    const [, pattern] = log.match(/grep -oE "([^"]+)" config\/crontab/);
+    const crontab = readFileSync('services/api/config/crontab', 'utf8');
+
+    expect(crontab.match(new RegExp(pattern, 'g'))).toContain('app:erase-assistant-text');
+    expect(log.indexOf(' up -d --wait')).toBeGreaterThan(log.indexOf(pattern));
+  });
+
   it('stops only those the project has', () => {
     const { calls } = restore(['postgres', 'api', 'scheduler']);
 

@@ -13,7 +13,7 @@ use Doctrine\ORM\QueryBuilder;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
-/** Erases what was said and keeps the rest of the row, which the meter (sc-3989) reads; an erased row keeps its first erasure time (sc-127459). */
+/** Erases what was said, and after 30 days who said it (sc-206829), and keeps the rest of the row, which the meter (sc-3989) reads; an erased row keeps its first erasure time (sc-127459). */
 final readonly class InteractionEraser
 {
     public const string AFTER = '-30 days';
@@ -29,8 +29,8 @@ final readonly class InteractionEraser
     {
         $before = $this->clock->now()->modify(self::AFTER);
 
-        return $this->erase($this->unerased()->andWhere('i.occurredAt < :before')->setParameter('before', $before, Types::DATETIME_IMMUTABLE))
-            + $this->erase($this->unerasedCalls()->andWhere('c.occurredAt < :before')->setParameter('before', $before, Types::DATETIME_IMMUTABLE))
+        return $this->erase($this->identifiable()->andWhere('i.occurredAt < :before')->setParameter('before', $before, Types::DATETIME_IMMUTABLE))
+            + $this->erase($this->identifiableCalls()->andWhere('c.occurredAt < :before')->setParameter('before', $before, Types::DATETIME_IMMUTABLE))
             + $this->erase($this->references()->where('r.createdAt < :before')->setParameter('before', $before, Types::DATETIME_IMMUTABLE));
     }
 
@@ -50,6 +50,22 @@ final readonly class InteractionEraser
             + $this->erase($this->references()->where('r.organisationId = :organisation')->setParameter('organisation', $organisationId, 'uuid'));
     }
 
+    /** Every turn that still holds its text or its actor, one whose text went in an earlier run included. */
+    private function identifiable(): QueryBuilder
+    {
+        return $this->unerased()
+            ->set('i.actorId', 'NULL')
+            ->set('i.actorLabel', 'NULL')
+            ->where('i.textErasedAt IS NULL OR i.actorId IS NOT NULL OR i.actorLabel IS NOT NULL');
+    }
+
+    private function identifiableCalls(): QueryBuilder
+    {
+        return $this->unerasedCalls()
+            ->set('c.actorId', 'NULL')
+            ->where('c.argumentsErasedAt IS NULL OR c.actorId IS NOT NULL');
+    }
+
     private function unerased(): QueryBuilder
     {
         return $this->entityManager->createQueryBuilder()
@@ -58,18 +74,18 @@ final readonly class InteractionEraser
             ->set('i.userPrompt', 'NULL')
             ->set('i.resourceContext', 'NULL')
             ->set('i.response', 'NULL')
-            ->set('i.textErasedAt', ':now')
+            ->set('i.textErasedAt', 'COALESCE(i.textErasedAt, :now)')
             ->setParameter('now', $this->clock->now(), Types::DATETIME_IMMUTABLE)
             ->where('i.textErasedAt IS NULL');
     }
 
-    /** A tool call's arguments go with its conversation's text; who called which tool, how it went and when stay (sc-79). */
+    /** A tool call's arguments go with its conversation's text; which tool was called, how it went and when stay (sc-79). */
     private function unerasedCalls(): QueryBuilder
     {
         return $this->entityManager->createQueryBuilder()
             ->update(AssistantToolCall::class, 'c')
             ->set('c.arguments', 'NULL')
-            ->set('c.argumentsErasedAt', ':now')
+            ->set('c.argumentsErasedAt', 'COALESCE(c.argumentsErasedAt, :now)')
             ->setParameter('now', $this->clock->now(), Types::DATETIME_IMMUTABLE)
             ->where('c.argumentsErasedAt IS NULL');
     }
