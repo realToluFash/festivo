@@ -1355,7 +1355,7 @@
     "validation.cancellation_adjustment_taken": "This adjustment is already matched to a payment here.",
     "validation.cancellation_notice_kind_blank": "Choose what the evidence shows.",
     "validation.cancellation_notice_received_blank": "Enter the date the buyer received it.",
-    "validation.cancellation_notice_received_early": "Enter {day} or later: a late notice cannot come before the payment.",
+    "validation.cancellation_notice_received_early": "Enter the payment date ({day}) or a later date.",
     "validation.cancellation_notice_given_blank": "Enter the last day the buyer was given.",
     "validation.cancellation_notice_source_blank": "Enter who it is from and where it is kept.",
     "validation.cancellation_notice_dated_blank": "Enter the date of the evidence.",
