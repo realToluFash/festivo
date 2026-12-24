@@ -40,7 +40,7 @@ class AssistantToolCall
     #[ORM\Column(type: Types::STRING, length: 128)]
     private string $callId;
 
-    /** Bare ids, as on an interaction: the row outlives what it concerned. */
+    /** Bare ids, as on an interaction: the row outlives its event and goes with its organisation's purge. */
     #[ORM\Column(type: 'uuid')]
     private Uuid $organisationId;
 

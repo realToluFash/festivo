@@ -144,7 +144,8 @@ Hard deletion happens on a schedule after the window, or on an explicit erasure 
 A purge takes rows by the foreign keys' cascade, and the files the cascade cannot reach
 through a `PurgedFileRemoverInterface`: the events' cover photos, and the organisation's
 export files (`PurgedExportRemover`). Anything new kept in the object store for an
-organisation or an event needs one.
+organisation or an event needs one. A row that holds an organisation's id with no foreign key
+goes through a `PurgedRowRemoverInterface`, as the assistant's do (`UnownedRecordRemover`).
 
 ### What outlives a purge
 
