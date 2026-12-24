@@ -42,7 +42,8 @@ import {
   type World,
   whoMatches,
 } from './messagesTo.ts';
-import { type Closed, type SmsLine, ctw, routesOf, withRoutes } from './cannotText.ts';
+import { type Closed, type SmsLine, ctw, routesOf, waitingOf, withRoutes } from './cannotText.ts';
+import { type Hour, OPENS_AT, waitWords } from './messagesSms.ts';
 import { type Pickable, chosenIds, mobileCountryOf, pickable, pickedOf } from './messagesChoose.ts';
 import { POPULATION } from './messagesPopulation.ts';
 import { MW } from './messagesWords.ts';
@@ -455,6 +456,7 @@ export interface InviteCheck {
   instead: string | null;
   /** SMS's reach line, only while a chosen guest's country cannot be texted (sc-201616). */
   sms?: SmsLine;
+  wait: string | null;
   /** Too few credits for the WhatsApp invitations (sc-3963): what waits, and email going either way. */
   waits: Waits | null;
   /** sc-5937's line while the reminders' SMS setting is on, sc-163997's checkbox while it is off. */
@@ -514,7 +516,9 @@ function whyNot(guest: OneGuest, ticks: Ticks, wa?: Category): string[] {
   return [
     ...(guest.email ? [] : [MW.noEmail]),
     ...(guest.noText != null
-      ? [guest.noText]
+      ? ticks.sms
+        ? [guest.noText]
+        : []
       : guest.mobile
         ? ticks.sms
           ? []
@@ -587,6 +591,7 @@ export function inviteCheckOf(
   remindersSms = false,
   remindersWhatsApp = false,
   closed?: Closed,
+  hour?: Hour,
 ): InviteCheck | InviteRefusal {
   const members = membersOf(audience, groups, wa, closed);
   const everyone = again || members.fresh.length === 0;
@@ -624,6 +629,10 @@ export function inviteCheckOf(
     };
 
   const texted = individuals.filter((guest) => byOf(guest, ticks, wa).sms);
+  const waiting = waitingOf(
+    texted.flatMap((guest) => countryOf(guest, wa) ?? []),
+    hour,
+  );
   const credits = !ticks.sms
     ? 0
     : members.counted
@@ -669,6 +678,7 @@ export function inviteCheckOf(
             ),
           },
         }),
+    wait: waiting > 0 ? waitWords(true, false, waiting, OPENS_AT) : null,
     waits: short ? waitsOf({ pills }, ticks) : null,
     ...(on.length === 0 || (!short && credits + messages === 0)
       ? { reminders: null, tick: null, whatsAppReminders: null, whatsAppTick: null }

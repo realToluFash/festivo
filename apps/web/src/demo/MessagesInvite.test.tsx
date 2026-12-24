@@ -215,7 +215,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     expect(note().value).toContain('We would love you there with us.');
   });
 
-  it('leaves the 87 already invited out, or sends again to all 101', SLOW, async () => {
+  it('leaves the 87 already invited out, or sends again to the 100 it reaches', SLOW, async () => {
     await messages('inviteCheckSome');
     const choice = within(card()).getByRole('radiogroup', {
       name: '87 already have their invitation',
@@ -227,7 +227,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     );
     expect(within(card()).getByRole('button', { name: 'Send to 14 people' })).toBeDefined();
     fireEvent.click(within(choice).getByRole('radio', { name: 'Send again' }));
-    expect(within(card()).getByRole('button', { name: 'Send to 101 people' })).toBeDefined();
+    expect(within(card()).getByRole('button', { name: 'Send to 100 people' })).toBeDefined();
     expect(within(card()).getByText('1 can’t be reached')).toBeDefined();
     expect(
       within(card()).getByText('Joaquín Ruiz · No email address · No phone number'),

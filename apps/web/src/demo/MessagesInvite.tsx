@@ -59,7 +59,7 @@ import { PreviewBar } from './MessagesPreviewBar.tsx';
 import { useFooterWords } from './useFooterWords.ts';
 import { useToRowTight } from './toRowRoom.ts';
 import { WholeWords } from './WholeWords.tsx';
-import { SmsReachNamed, SmsShuts } from './MessagesSms.tsx';
+import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
 import { withRoutes } from './cannotText.ts';
 import { counterOf, firstTextLine } from './messagesSms.ts';
 import './messagesSms.css';
@@ -290,6 +290,9 @@ export function InviteCompose() {
           )}
           {draft.step === 'write' && draft.closed != null && (
             <SmsReachNamed line={smsReach?.line ?? null} names={smsReach?.names ?? []} />
+          )}
+          {draft.step === 'check' && (
+            <SmsReach line={recheck.at === 'known' ? (smsReach?.line ?? null) : null} />
           )}
         </header>
       )}
@@ -601,6 +604,7 @@ function InviteCard({
   );
   const refused = known && result.kind === 'refused' ? result : null;
   const check = result.kind === 'check' ? result : null;
+  const people = known ? result.count - result.cant : result.count;
   const sentenceId = useId();
   const recheckId = useId();
   const [ticked, setTicked] = useState(false);
@@ -654,8 +658,9 @@ function InviteCard({
       >
         <OnEscape then={listing == null ? back : () => seeAll(null)} />
         <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-          {refused == null ? many('cannotUndo', result.count) : refused.title}
+          {refused == null ? many('cannotUndo', people) : refused.title}
         </p>
+        <SmsClock hour={draft.hour} />
         {refused == null && <SmsShuts closed={draft.closed} closes={draft.closes} />}
         {listing == null ? (
           <>
@@ -709,7 +714,7 @@ function InviteCard({
               {...offButton(!known)}
               onClick={onGo}
             >
-              {many('sendTo', result.count)}
+              {many('sendTo', people)}
             </button>
           )}
           <button type="button" className="desk-text" onClick={back}>
@@ -812,6 +817,7 @@ function InviteFigures({
         <>
           <ReachLines whatsApp={check.whatsApp} instead={check.instead} />
           {check.credits != null && <p className="mg-credits">{check.credits}</p>}
+          <SmsWait line={check.wait} />
           {check.waits != null && <WaitBlock waits={check.waits} onGo={onGo} />}
           {check.reminders != null && <p className="mg-credits">{check.reminders}</p>}
           {check.tick != null && <RemindersTickBox tick={check.tick} {...reminders} />}

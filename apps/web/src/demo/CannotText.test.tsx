@@ -131,7 +131,7 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     SLOW,
     async () => {
       await messages('cannotTextInviteCloses');
-      press('Send to 3 people', await screen.findByRole('alertdialog', {}, WAIT));
+      press('Send to 1 person', await screen.findByRole('alertdialog', {}, WAIT));
 
       const alert = await screen.findByRole('alert', {}, WAIT);
 
@@ -143,7 +143,7 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
           expect(document.activeElement?.textContent).toBe('The invitations cannot be sent yet.'),
         WAIT,
       );
-      expect(screen.queryByRole('button', { name: 'Send to 3 people' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Send to/u })).toBeNull();
       expect(screen.getByRole('button', { name: 'Change it' })).toBeDefined();
     },
   );

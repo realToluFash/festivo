@@ -4280,7 +4280,7 @@ export function inviteDraftOf(to: Audience, thread: ConvoId = 'new'): Draft {
 
 /** The invitation's check, with Messages' own figures for whoever only it counts. */
 export function inviteCheck(
-  draft: Pick<Draft, 'to' | 'ticks' | 'invite' | 'closed'>,
+  draft: Pick<Draft, 'to' | 'ticks' | 'invite' | 'closed' | 'hour'>,
   balance: number,
   groups: readonly Group[],
 ) {
@@ -4295,6 +4295,7 @@ export function inviteCheck(
     draft.invite?.remindersSms === true,
     draft.invite?.remindersWhatsApp === true,
     draft.closed,
+    draft.hour,
   );
 }
 
@@ -4691,6 +4692,7 @@ function sendCheckInbox(base: Inbox, seed: SendCheckSeed): Inbox {
         step: 'check',
         ticks,
         closed,
+        hour,
         invite: { ...draft.invite!, note: NOTE, pressed: true },
       },
     };
