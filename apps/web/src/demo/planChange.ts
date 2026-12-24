@@ -263,6 +263,7 @@ function startOf(state: PlanChangeState, now: number, window: WindowKey = 'gb'):
     return {
       ...toFree(on, period),
       renews: periodEndAfter(purchase.switchedAt ?? purchase.boughtAt, period, readAt(window)),
+      today: readAt(window).slice(0, 10),
       purchase,
     };
   };

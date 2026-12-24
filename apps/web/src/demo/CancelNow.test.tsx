@@ -149,19 +149,28 @@ describe('Cancelling now, within the cooling-off period (sc-201662)', () => {
     },
   );
 
-  it('drops the date once Switch to yearly is paid', async () => {
-    await billing('?state=now_cancel_agency');
-    fireEvent.click(
-      within(await asks('Cancel Agency?')).getByRole('button', { name: 'Keep Agency' }),
-    );
-    fireEvent.click(await within(yourPlan()).findByRole('button', { name: 'Switch to yearly' }));
-    const ask = await asks('Switch to yearly?');
-    await within(ask).findByText(/due today/u);
-    fireEvent.click(within(ask).getByRole('button', { name: 'Switch to yearly' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Webhook: the year is paid' }));
-    fireEvent.click(await within(yourPlan()).findByRole('button', { name: 'Cancel plan…' }));
-    expect(within(await asks('Cancel Agency?')).getByText(undated)).toBeDefined();
-  });
+  it.each([
+    ['gb', /Next payment .*Dec 18\./u, /renews Dec 1[89], 2027/u],
+    ['gb_limit', /Next payment .*Mar 1\./u, /renews Mar [12], 2029/u],
+  ])(
+    '%s: drops the date once Switch to yearly is paid, and renews a year on',
+    async (window, promised, renews) => {
+      await billing(`?state=now_cancel_agency&window=${window}`);
+      fireEvent.click(
+        within(await asks('Cancel Agency?')).getByRole('button', { name: 'Keep Agency' }),
+      );
+      fireEvent.click(await within(yourPlan()).findByRole('button', { name: 'Switch to yearly' }));
+      const ask = await asks('Switch to yearly?');
+      const line = (await within(ask).findByText(/due today/u)).textContent;
+      expect(line).toMatch(promised);
+      expect(line).not.toContain('-$');
+      fireEvent.click(within(ask).getByRole('button', { name: 'Switch to yearly' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Webhook: the year is paid' }));
+      expect(yourPlan().textContent).toMatch(renews);
+      fireEvent.click(await within(yourPlan()).findByRole('button', { name: 'Cancel plan…' }));
+      expect(within(await asks('Cancel Agency?')).getByText(undated)).toBeDefined();
+    },
+  );
 
   it('switch_renewed: the renewal’s own last day', async () => {
     await billing('?state=now_cancel_agency_yearly&window=switch_renewed');

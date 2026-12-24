@@ -19,6 +19,7 @@ import {
   cutoffText,
   moveDate,
   movesOn,
+  periodEndAfter,
   renewalAfter,
   renewalInstant,
   renewsOn,
@@ -91,6 +92,7 @@ export function PlanChange({
     start.renewing ? cutoffRead(start.renews, clock) : readAt(from.window),
   );
   const route = purchase == null ? null : nowRoute(purchase, readsAt);
+  const yearEnds = purchase == null ? NEXT_YEAR : periodEndAfter(readsAt, 'year', readsAt);
   const planName = useRef<HTMLSpanElement>(null);
   const changePlan = useRef<HTMLButtonElement>(null);
   const keepPlan = useRef<HTMLButtonElement>(null);
@@ -245,8 +247,8 @@ export function PlanChange({
     setYearPaidAt(null);
     setPeriod('year');
     setPurchase((was) => was && { ...was, period: 'year', switchedAt: readsAt });
-    setRenews(NEXT_YEAR);
-    setSaid(`${cw.yourPlan}: ${onName}. ${planLine('year', NEXT_YEAR)}.`);
+    setRenews(yearEnds);
+    setSaid(`${cw.yourPlan}: ${onName}. ${planLine('year', yearEnds)}.`);
     focusLater(() => changePlan.current);
   };
 
@@ -476,6 +478,7 @@ export function PlanChange({
           lang={lang}
           locale={locale}
           ends={renews}
+          yearEnds={yearEnds}
           clock={clock}
           today={today}
           period={period}

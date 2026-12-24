@@ -66,7 +66,6 @@ export function yearAfter(day: string): string {
   return day.endsWith('-02-29') ? addDays(anniversary, -1) : anniversary;
 }
 
-/** The last day of the 12 months beginning on this day, which is not `yearAfter` when either end is 29 February. */
 export function lastOfYearBeginning(day: string): string {
   const at = new Date(`${day}T00:00:00Z`);
   at.setUTCFullYear(at.getUTCFullYear() + 1);
@@ -191,6 +190,7 @@ const BOUGHT_AT = '2026-12-10T23:30:00Z';
 const YEAR_BEFORE = '2025-12-10T23:30:00Z';
 /** Its 14th day in London is 1 March 2027. */
 const UK_LIMIT_AT = '2027-02-15T23:30:00Z';
+const UK_LIMIT_RENEWED_AT = '2028-02-15T23:30:00Z';
 
 export function purchaseOf(window: WindowKey, period: Period): Purchase {
   const base: Purchase = {
@@ -213,6 +213,8 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
 
   const franceSample = { ...france, boughtAt: '2027-02-28T23:30:00Z' };
   const ukLimit: Purchase = { ...base, boughtAt: UK_LIMIT_AT, notice: 'unverified' };
+  const ukLimitAYearOn: Purchase =
+    period === 'year' ? { ...ukLimit, renewedAt: UK_LIMIT_RENEWED_AT } : ukLimit;
   const switched: Purchase =
     period === 'year' ? { ...base, switchedAt: '2026-12-20T23:30:00Z' } : base;
 
@@ -222,9 +224,9 @@ export function purchaseOf(window: WindowKey, period: Period): Purchase {
       return { ...ukLimit, notice: { receivedOn: '2027-05-10' } };
     case 'gb_limit':
     case 'gb_limit_after':
-      return ukLimit;
+      return ukLimitAYearOn;
     case 'gb_unresolved':
-      return { ...ukLimit, given: 'unverified' };
+      return { ...ukLimitAYearOn, given: 'unverified' };
     case 'org':
       return { ...base, country: 'NG' };
     case 'eu':

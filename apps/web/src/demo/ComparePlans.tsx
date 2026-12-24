@@ -27,7 +27,6 @@ import {
   NEXT_MONTH,
   type PaidKey,
   type Period,
-  NEXT_YEAR,
   PLAN_ORDER,
   type PlanKey,
   type PlanTerms,
@@ -566,6 +565,7 @@ export function PlanAsk({
   lang,
   locale,
   ends,
+  yearEnds,
   clock,
   today = TODAY,
   period = 'month',
@@ -588,6 +588,8 @@ export function PlanAsk({
   to?: PlanKey;
   /** The day the period ends: when a downgrade takes effect, and what a switch to yearly credits back. */
   ends: string;
+  /** The day a year paid for now would end. */
+  yearEnds: string;
   /** The viewer's zone and the period end's time, which date a move between Solo and Agency (sc-191451). */
   clock: MoveClock;
   /** The sample's today, from which a move up counts the days left. */
@@ -816,7 +818,7 @@ export function PlanAsk({
             ? w.yearlyLine(
                 priceText(onPlan.prices[currency].year, currency, buyer, locale, lang),
                 priceText(yearlyDue(onPlan, currency, ends, today), currency, buyer, locale, lang),
-                houseDate(NEXT_YEAR, locale),
+                houseDate(yearEnds, locale),
               )
             : w.previewing
         }

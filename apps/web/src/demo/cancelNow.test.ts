@@ -8,6 +8,7 @@ import {
   nowRoute,
   purchaseOf,
   readAt,
+  sampleLine,
   zoneText,
 } from './cancelNow.ts';
 
@@ -153,6 +154,31 @@ describe('When a UK window with no notice on time ends (sc-201662, pm on #205573
         undated,
       );
     }
+  });
+});
+
+describe('The UK samples on a yearly plan (sc-201662)', () => {
+  it.each(['gb_limit', 'gb_limit_after', 'gb_unresolved'] as const)(
+    '%s: the renewal it has passed opens its own window',
+    (window) => {
+      const purchase = purchaseOf(window, 'year');
+      expect(purchase.renewedAt).toBe('2028-02-15T23:30:00Z');
+      expect(nowRoute(purchase, readAt(window))).toEqual({ kind: 'undated' });
+    },
+  );
+
+  it('ends that window on 28 February 2029, and says so in the sample line', () => {
+    const purchase = purchaseOf('gb_limit_after', 'year');
+    expect(nowRoute(purchase, '2029-02-28T23:59:59Z')).toEqual({ kind: 'undated' });
+    expect(nowRoute(purchase, '2029-03-01T00:00:00Z')).toBeNull();
+    expect(sampleLine(purchase, readAt('gb_limit_after'))).toContain(
+      'never shown to the buyer: 2029-02-28, Europe/London',
+    );
+  });
+
+  it('leaves the monthly samples to the first purchase', () => {
+    expect(purchaseOf('gb_limit', 'month').renewedAt).toBeNull();
+    expect(nowRoute(purchaseOf('gb_limit_after', 'month'), readAt('gb_limit_after'))).toBeNull();
   });
 });
 
