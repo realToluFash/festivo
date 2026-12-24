@@ -1,0 +1,64 @@
+# sc-145124: on a tablet in ${ORIENT}, ${EV}'s Guests: ${SEATED}'s details show the Seat card with Change, ${UNSEATED}'s show No seat with Seat, ${NOTCOMING}'s show no card, and ${NOPLANEV}'s ${NOPLANGUEST} show no card. Vars: METRO_URL, ORIENT, EV, SEATED, SEATEDNAME, UNSEATED, UNSEATEDNAME, NOTCOMING, NOTCOMINGNAME, NOPLANEV, NOPLANGUEST.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- tapOn: { text: '.*{{t:eventNav.guests}}', index: 0, optional: true }
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${SEATEDNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${SEATED}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${SEATED}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.change' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest\.seat\.change' }
+- takeScreenshot: seated
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- tapOn: { text: '.*{{t:eventNav.guests}}', index: 0, optional: true }
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${UNSEATEDNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${UNSEATED}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${UNSEATED}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.seat' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest\.seat\.seat' }
+- takeScreenshot: unseated
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- tapOn: { text: '.*{{t:eventNav.guests}}', index: 0, optional: true }
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${NOTCOMINGNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${NOTCOMING}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${NOTCOMING}' }
+- extendedWaitUntil: { visible: { id: 'guest\.${NOTCOMING}' }, timeout: 20000 }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    { element: { id: 'guest\.seat' }, direction: DOWN, timeout: 8000, optional: true }
+- assertNotVisible: { id: 'guest\.seat' }
+- takeScreenshot: notcoming
+- openLink: ${METRO_URL}/--/events/${NOPLANEV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: 'guests\.row\.${NOPLANGUEST}' }, direction: DOWN }
+- tapOn: { id: 'guests\.row\.${NOPLANGUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.${NOPLANGUEST}' }, timeout: 20000 }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    { element: { id: 'guest\.seat' }, direction: DOWN, timeout: 8000, optional: true }
+- assertNotVisible: { id: 'guest\.seat' }
+- takeScreenshot: noplan

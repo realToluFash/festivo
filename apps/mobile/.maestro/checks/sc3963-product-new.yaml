@@ -1,0 +1,70 @@
+# sc-3963: New message's check, the ten seconds, Cancel, and Later in the app on a live event, at ${ORIENT}, screenshots named <state>-${LAYOUT}-product. Needs EV1, a live event with guests.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- inputText: 'Parking is behind the hall, and the dress code is formal.'
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: check-${LAYOUT}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- assertVisible:
+    id: messages.check.go
+- takeScreenshot: check-foot-${LAYOUT}-product
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- takeScreenshot: countdown-${LAYOUT}-product
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- takeScreenshot: cancelled-now-${LAYOUT}-product
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: cancelled-${LAYOUT}-product
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.later
+    timeout: 15000
+- tapOn:
+    id: messages.check.later
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: messages.when
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: later-${LAYOUT}-product
