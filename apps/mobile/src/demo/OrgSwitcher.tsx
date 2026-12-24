@@ -136,6 +136,7 @@ export function OrgSwitcherProvider({
   none = false,
   invited = false,
   place = null,
+  places = null,
   statusBar = 'dark',
   tell,
   children,
@@ -143,6 +144,8 @@ export function OrgSwitcherProvider({
   state: SwitcherState | null;
   /** The one organisation the page is in, as the door code's Lumen Feiras (sc-31774); the demo's own session comes back when it closes. */
   place?: Place | null;
+  /** The organisations the page may switch between, opened in the first (sc-205036); a constant, since a new list starts again. */
+  places?: readonly Place[] | null;
   /** ?create=: the walk opens on load in that state; `created` lands in the new organisation. */
   create?: CreateState | null;
   /** ?terms=: step 3 is sc-150522's, with the Terms line or with none while the Terms are unpublished, `name` its name. */
@@ -192,12 +195,21 @@ export function OrgSwitcherProvider({
   }, [place]);
 
   useLayoutEffect(() => {
-    if (place != null || (state == null && create == null && !none)) return;
+    const first = places?.[0];
+    if (places == null || first == null) return undefined;
+    const before = store.session;
+    setSession({ ...sessionFor('one'), places, current: first.id });
+
+    return () => setSession(before);
+  }, [places]);
+
+  useLayoutEffect(() => {
+    if (place != null || places != null || (state == null && create == null && !none)) return;
     const base = sessionFor(state ?? 'one');
     const start = none ? withoutPlaces(base, invited) : base;
     if (create === 'created') arrive(SAMPLE_FOUNDED.id);
     setSession(create === 'created' ? founded(start, SAMPLE_FOUNDED) : start);
-  }, [state, create, none, invited, place]);
+  }, [state, create, none, invited, place, places]);
 
   useEffect(() => {
     landing.words = null;

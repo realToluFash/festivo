@@ -6,7 +6,12 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
-import { type BoardLoad, CalendarBoard, type ShowParts } from '../../components/CalendarBoard.tsx';
+import {
+  type BoardLoad,
+  type BoardStart,
+  CalendarBoard,
+  type ShowParts,
+} from '../../components/CalendarBoard.tsx';
 import { type ShowChoice, Subscribe } from '../../components/CalendarControls.tsx';
 import {
   DayRow,
@@ -22,16 +27,19 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, PhoneTabBar, TabBarFade } from '../../components/TodayCover.tsx';
 import type { Item as ProductItem } from '../../kit/calendar.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { SAMPLE } from '../samples.ts';
 import { openEvent } from '../events/openEvent.ts';
 import { CLOCKS, READER_ZONE } from '../events/EventsSample.ts';
 import { W } from '../events/EventsWords.ts';
 import { Landscape, ListTopEnd, OrgPill, PortraitTop } from '../settings/Frame.tsx';
 import {
+  type CalEvent,
   type CalendarState,
   type Feed,
   NOW,
   type Show,
+  type Start,
   calendarEvents,
   daysOf,
   itemHref,
@@ -44,6 +52,7 @@ import {
   showWords,
   startOf,
 } from './CalendarModel.ts';
+import { calendarOf, countedIn, orgDays, orgsOf } from './CalendarOrgs.ts';
 import { CW } from './CalendarWords.ts';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
@@ -87,7 +96,33 @@ function NeedsRow({ item, locale, big, onOpen }: RowProps) {
   );
 }
 
+/** The organisation being looked at in the states that have two, loading each time it is switched to. */
+function useCalendarOrg(state: CalendarState | null) {
+  const place = useCurrentPlace();
+  const orgs = orgsOf(state);
+  const org = orgs?.find((one) => one.place.id === place?.id) ?? orgs?.[0] ?? null;
+  const id = org?.place.id ?? null;
+  const [shown, setShown] = useState({ id: orgs?.[0].place.id ?? null, switched: false });
+  const loading = shown.id !== id;
+
+  useEffect(() => {
+    if (!loading) return undefined;
+    const wait = setTimeout(() => setShown({ id, switched: true }), RETRY_MS);
+
+    return () => clearTimeout(wait);
+  }, [loading, id]);
+
+  return { org, loading, switched: loading || shown.switched };
+}
+
 const openItem = (item: ProductItem) => router.push(withFrom(itemHref(item), 'calendar') as Href);
+
+/** After a switch the board opens on the view and month it kept, as the product's does. */
+function startIn(start: Start, settled: boolean, switched: boolean): BoardStart {
+  if (switched) return { view: null, at: null, open: null, menu: false };
+
+  return settled ? start : { ...start, open: null, menu: false };
+}
 
 /** The Calendar in B, weeks as lanes, on the demo's sample: every state the AC names, by ?state=. */
 export function CalendarPage({ state }: { state: CalendarState | null }) {
@@ -98,11 +133,22 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
   const locale = dateLocale();
   const firstDay = firstDayOfWeek(locale);
   const start = useMemo(() => startOf(state, TODAY), [state]);
-  const events = useMemo(() => calendarEvents(sampleOf(state), NOW, start.needs), [state, start]);
+  const { org, loading, switched } = useCalendarOrg(state);
+  const own = useMemo(() => (org == null ? null : calendarOf(org)), [org]);
+  const events = useMemo(
+    () => (own == null ? calendarEvents(sampleOf(state), NOW, start.needs) : countedIn(own)),
+    [own, state, start],
+  );
+  const boardDays = useCallback(
+    (given: readonly CalEvent[], show: Show) =>
+      own == null ? daysOf(given, show) : orgDays(own, show),
+    [own],
+  );
 
   const [feed, setFeed] = useState(start.feed != null);
   const [feedStart, setFeedStart] = useState<Feed>(start.feed ?? 'panel');
   const [load, setLoad] = useState<BoardLoad>(start.load);
+  const [show, setShow] = useState<Show>(start.show);
   const [settled, setSettled] = useState(start.load !== 'loaded');
   const subscribeRef = useRef<ViewInstance>(null);
   const navigation = useNavigation<Parameters<typeof onArrival>[0]>();
@@ -183,12 +229,13 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
 
   const board = (
     <CalendarBoard
-      key={settled ? 'settled' : 'opening'}
-      load={settled ? load : 'loading'}
+      key={`${settled ? 'settled' : 'opening'}:${org?.place.id ?? ''}`}
+      load={settled && !loading ? load : 'loading'}
       events={events}
-      daysOf={daysOf}
+      daysOf={boardDays}
       choices={choices}
-      firstShow={start.show}
+      firstShow={show}
+      onShow={setShow}
       partsOf={partsOf}
       layout={shell.layout}
       today={TODAY}
@@ -197,7 +244,7 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
       locale={locale}
       firstDay={firstDay}
       personId={DEMO_PERSON}
-      start={settled ? start : { ...start, open: null, menu: false }}
+      start={startIn(start, settled, switched)}
       bottom={bottom}
       head={
         <>
@@ -208,7 +255,9 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
       onOpen={openItem}
       onRetry={retry}
       onCreate={
-        state === 'noneAsk' ? undefined : () => tell(`${W.firstRunCreate} has its own design.`)
+        state === 'noneAsk' || org?.place.role === 'Member'
+          ? undefined
+          : () => tell(`${W.firstRunCreate} has its own design.`)
       }
     />
   );
@@ -220,7 +269,7 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
       opener={subscribeRef}
       phone={phone}
       upright={shell.layout === 'portrait'}
-      organisationName={SAMPLE.organisation}
+      organisationName={org?.place.name ?? SAMPLE.organisation}
       source={source}
       start={feedStart}
     />

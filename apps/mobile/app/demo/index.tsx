@@ -100,6 +100,7 @@ import {
   BAND_HOLDS_BOARDS,
 } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
 import { HELD_REFRESH_BOARDS } from '../../src/demo/settings/heldRefresh.ts';
+import { CALENDAR_ORG_BOARDS } from '../../src/demo/calendar/CalendarOrgs.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -4164,6 +4165,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/calendar?state=needsTodayEmpty',
       },
     ],
+  },
+  {
+    page: 'Calendar · Show stays with only consultations (sc-205036)',
+    boards: CALENDAR_ORG_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Sign-in',
