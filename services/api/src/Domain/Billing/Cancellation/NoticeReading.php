@@ -82,7 +82,7 @@ final readonly class NoticeReading
     }
 
     /** @return array{code: string, late: ?string, given: ?string} */
-    public function words(): array
+    public function windowWords(): array
     {
         $late = $this->latest(Kind::Late);
 

@@ -76,7 +76,7 @@ final readonly class CancellationDesk
         $form = self::trimmed($form);
         $book = $this->cancellationLoader->of($organisation);
         $invoiceId = $form['purchase'] ?? '';
-        $message = CaseChecks::message($form);
+        $message = CaseChecks::messageIn($form);
 
         if (!Iter\contains_key($book->purchases, $invoiceId) || null !== MessageFiler::heldIn($book, $message)) {
             return null;
@@ -119,7 +119,7 @@ final readonly class CancellationDesk
             }
 
             self::refuse(new CaseChecks($book, new CancellationWording($locale))->record($form));
-            $message = CaseChecks::message($form);
+            $message = CaseChecks::messageIn($form);
             $joined = MessageFiler::joins($book, $message, $invoiceId, $form['belongs'] ?? '');
 
             if (null === $joined) {
@@ -129,7 +129,7 @@ final readonly class CancellationDesk
             $held = CaseEditor::held($joined, $message);
 
             return null === $held
-                ? $this->add($organisation, $staff, $book, $joined, $message, $invoiceId, $form['link'] ?? '')
+                ? $this->addMessage($organisation, $staff, $book, $joined, $message, $invoiceId, $form['link'] ?? '')
                 : self::already($book, $joined, $held, $message, $invoiceId);
         });
     }
@@ -234,7 +234,7 @@ final readonly class CancellationDesk
         $record = ['messages' => [$message], 'acknowledged' => null, 'kept' => null, 'proof' => null, 'separate' => $separate, 'purchaseBefore' => [], 'followUps' => [], 'closures' => []];
         $case = new SupportCancellation($organisation, $this->invoice($invoiceId), $record);
         $this->entityManager->persist($case);
-        $this->cancellationShelf->audit($organisation, $staff, self::RECORDED, $case->getId()->toRfc4122(), $book->numberOf($invoiceId), ['message' => $message, 'separate' => $separate]);
+        $this->cancellationShelf->audit($organisation, $staff, self::RECORDED, $case->getId()->toRfc4122(), $book->numberOf($invoiceId), ['received' => $message, 'separate' => $separate]);
         $this->entityManager->flush();
 
         return [['code' => 'recorded', 'params' => []]];
@@ -242,7 +242,7 @@ final readonly class CancellationDesk
 
     /** @param Message $message
      *  @return Told */
-    private function add(Organisation $organisation, User $staff, CancellationBook $book, Cancellation $case, array $message, string $invoiceId, string $link): array
+    private function addMessage(Organisation $organisation, User $staff, CancellationBook $book, Cancellation $case, array $message, string $invoiceId, string $link): array
     {
         $from = $book->numberOf($case->invoiceId);
         $to = $book->numberOf($invoiceId);
@@ -252,7 +252,7 @@ final readonly class CancellationDesk
             ? CaseEditor::movedBy($case, $message, $invoiceId, $to, $link, $book->now, $staff->getName())
             : CaseEditor::withMessage($case, $message);
         $sent = CancellationBook::sent($next);
-        $this->cancellationShelf->audit($organisation, $staff, $moves ? self::PURCHASE_CORRECTED : self::MESSAGE_ADDED, $case->id, $moves ? $to : $from, ['message' => $message, 'evidence' => $link], $moves ? $from : null);
+        $this->cancellationShelf->audit($organisation, $staff, $moves ? self::PURCHASE_CORRECTED : self::MESSAGE_ADDED, $case->id, $moves ? $to : $from, ['received' => $message, 'evidence' => $link], $moves ? $from : null);
 
         return [
             $moves
@@ -400,7 +400,7 @@ final readonly class CancellationDesk
                     self::SENT_CORRECTED,
                     null === $was ? 'sentRecorded' : 'sentCorrected',
                     ['from' => $was, 'to' => $sent],
-                    ['message' => $record['messages'][$index]['keptAt'], 'from' => $was, 'to' => $sent, 'evidence' => $form['proof'] ?? '', 'why' => $form['why'] ?? ''],
+                    ['received' => $record['messages'][$index]['keptAt'], 'from' => $was, 'to' => $sent, 'evidence' => $form['proof'] ?? '', 'why' => $form['why'] ?? ''],
                 ];
             case 'handoff':
                 $failed = 'failed' === ($form['how'] ?? '');

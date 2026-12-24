@@ -41,7 +41,7 @@ final readonly class CancellationView
         $values = static fn (array $kinds): array => Vec\map($kinds, static fn (NoticeEvidenceKind $kind): string => $kind->value);
 
         return [
-            'reads' => $book->noticeOn($invoiceId)->words(),
+            'reads' => $book->noticeOn($invoiceId)->windowWords(),
             'entries' => Vec\map($entries, static fn (array $entry): array => [
                 ...$entry,
                 'kind' => $entry['kind']->value,
@@ -90,7 +90,7 @@ final readonly class CancellationView
             ],
             'messages' => $record['messages'],
             'separate' => $record['separate'],
-            'notice' => $notice->words(),
+            'notice' => $notice->windowWords(),
             'acknowledged' => $record['acknowledged'],
             'ended' => $book->endedAt($case),
             'kept' => null === $record['kept'] ? null : [...$record['kept'], 'now' => $book->keptNow($case)],

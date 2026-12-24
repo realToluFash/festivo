@@ -62,7 +62,7 @@ final readonly class CaseChecks
 
     /** @param Form $form
      *  @return Message */
-    public static function message(array $form): array
+    public static function messageIn(array $form): array
     {
         $paddle = 'paddle' === ($form['origin'] ?? '');
 
@@ -88,7 +88,7 @@ final readonly class CaseChecks
      *  @return Refusals */
     public function record(array $form): array
     {
-        $message = self::message($form);
+        $message = self::messageIn($form);
         $invoiceId = $form['purchase'] ?? '';
         $isListed = Iter\contains_key($this->book->purchases, $invoiceId);
         $held = MessageFiler::heldIn($this->book, $message);
