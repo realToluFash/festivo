@@ -11369,8 +11369,8 @@
           "noticeUnproven": "Ya no hay pruebas de que se recibiera el aviso, por lo que se desconoce el plazo de cancelación",
           "inTime": {
             "sameDay": "El comprador envió el mensaje el {{sent}}. El plazo terminaba el {{lastDay}}",
-            "wasDay": "El comprador envió el mensaje el {{sent}}, que correspondía al {{day}} en el huso {{zone}}. El plazo terminaba el {{lastDay}}",
-            "countsAs": "El comprador envió el mensaje el {{sent}}, que se cuenta como {{day}} en el huso {{zone}}. El plazo terminaba el {{lastDay}}"
+            "wasDay": "El comprador envió el mensaje el {{sent}}, que correspondía al {{day}} ({{zone}}). El plazo terminaba el {{lastDay}}",
+            "countsAs": "El comprador envió el mensaje el {{sent}}, que se cuenta como {{day}} ({{zone}}). El plazo terminaba el {{lastDay}}"
           },
           "paddleRefunded": "Paddle ha reembolsado {{amount}} para este expediente",
           "paddleDeclined": "Paddle ha rechazado un reembolso de {{amount}} para este expediente",

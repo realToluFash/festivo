@@ -11369,8 +11369,8 @@
           "noticeUnproven": "Já não há comprovativo de receção do aviso, pelo que o prazo de cancelamento é desconhecido",
           "inTime": {
             "sameDay": "O comprador enviou a mensagem em {{sent}}. O prazo terminava em {{lastDay}}",
-            "wasDay": "O comprador enviou a mensagem em {{sent}}, que correspondia a {{day}} no fuso {{zone}}. O prazo terminava em {{lastDay}}",
-            "countsAs": "O comprador enviou a mensagem em {{sent}}, que conta como {{day}} no fuso {{zone}}. O prazo terminava em {{lastDay}}"
+            "wasDay": "O comprador enviou a mensagem em {{sent}}, que correspondia a {{day}} ({{zone}}). O prazo terminava em {{lastDay}}",
+            "countsAs": "O comprador enviou a mensagem em {{sent}}, que conta como {{day}} ({{zone}}). O prazo terminava em {{lastDay}}"
           },
           "paddleRefunded": "A Paddle reembolsou {{amount}} para este processo",
           "paddleDeclined": "A Paddle recusou um reembolso de {{amount}} para este processo",

@@ -11369,8 +11369,8 @@
           "noticeUnproven": "La réception de l’avis n’est plus attestée. La date limite de résiliation reste inconnue",
           "inTime": {
             "sameDay": "L’acheteur a envoyé son message le {{sent}}. La date limite était le {{lastDay}}",
-            "wasDay": "L’acheteur a envoyé son message le {{sent}}, ce qui correspondait au {{day}} dans le fuseau {{zone}}. La date limite était le {{lastDay}}",
-            "countsAs": "L’acheteur a envoyé son message le {{sent}}, retenu comme le {{day}} dans le fuseau {{zone}}. La date limite était le {{lastDay}}"
+            "wasDay": "L’acheteur a envoyé son message le {{sent}}, ce qui correspondait au {{day}} ({{zone}}). La date limite était le {{lastDay}}",
+            "countsAs": "L’acheteur a envoyé son message le {{sent}}, retenu comme le {{day}} ({{zone}}). La date limite était le {{lastDay}}"
           },
           "paddleRefunded": "Paddle a remboursé {{amount}} pour ce dossier",
           "paddleDeclined": "Paddle a refusé de rembourser {{amount}} pour ce dossier",
