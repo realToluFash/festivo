@@ -34,7 +34,6 @@ import {
   type InviteCheck,
   type InviteDraft,
   type InviteRefusal,
-  INVITE_WORLD,
   IW,
   REPLY_BY,
   firstOf,
@@ -45,6 +44,7 @@ import {
   inviteReachOf,
   inviteSmsReachOf,
   inviteSmsOf,
+  inviteWorldOf,
   noteRefusal,
   noteTooLong,
   previewPeople,
@@ -53,7 +53,9 @@ import {
 } from './messagesInvite.ts';
 import type { OneGuest } from './messagesTo.ts';
 import { chipWords } from './messagesTo.ts';
-import { OnEscape, TickChip } from './MessagesCompose.tsx';
+import { CheckLoading, OnEscape, TickChip } from './MessagesCompose.tsx';
+import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
+import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
 import { WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { PreviewBar } from './MessagesPreviewBar.tsx';
 import { useFooterWords } from './useFooterWords.ts';
@@ -115,9 +117,14 @@ export function InviteCompose() {
   const toRow = useRef<HTMLDivElement>(null);
   const byId = useId();
   const { viewed } = event;
-  const pill = draft == null ? '' : chipWords(draft.to, event.book, INVITE_WORLD);
+  const world = inviteWorldOf(event.state);
+  const counted = useCounted(draft?.to, { ...event, world });
+  const pill = draft == null ? '' : chipWords(draft.to, event.book, world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${draft?.step ?? ''}`);
   const later = useLater();
+  const words = useFooterWords();
+  const latest = useRef(draft);
+  const [checking, setChecking] = useState(false);
   const [listTries, setListTries] = useState(0);
   const [listChecking, setListChecking] = useState(false);
   const recheck = useSendCheck(sendCheckSeedOf(event.state)?.plan ?? null);
@@ -125,6 +132,9 @@ export function InviteCompose() {
   const waitingForList = draft?.step === 'preview' && draft.invite?.listFails != null;
 
   useEffect(() => viewed(), [viewed]);
+  useEffect(() => {
+    latest.current = draft;
+  });
 
   useEffect(() => {
     if (!waitingForList) return;
@@ -142,7 +152,8 @@ export function InviteCompose() {
   const invite = draft.invite;
   const groups = event.book.groups;
   const listFailed = invite.listFails != null;
-  const first = listFailed ? null : firstOf(draft.to, groups);
+  const first = listFailed || counted.count === 0 ? null : firstOf(draft.to, groups);
+  const reaches = !counted.unknown && counted.count !== 0;
   const smsReach = inviteSmsReachOf(draft.to, draft.ticks, draft.closed, groups);
 
   function update(next: Partial<InviteDraft>): void {
@@ -150,7 +161,7 @@ export function InviteCompose() {
   }
 
   function send(): void {
-    const why = refusalOf(current.to, groups, countOf(current.to, groups, INVITE_WORLD));
+    const why = refusalOf(current.to, groups, counted.count);
 
     if (why != null) {
       setRefused(why);
@@ -174,6 +185,23 @@ export function InviteCompose() {
       draft: { step: 'check', invite: { ...invite, wrong: false, pressed: true } },
     });
     focus('check');
+    setChecking(counted.unknown);
+    if (counted.unknown) later(COUNTING_MS, checkAnswered);
+  }
+
+  /** The count was not known at Send, so the check itself finds out whether To reaches anybody. */
+  function checkAnswered(): void {
+    const now = latest.current;
+
+    setChecking(false);
+    if (now?.step !== 'check') return;
+    counted.learn(now.to);
+
+    const why = refusalOf(now.to, groups, countOf(now.to, groups, world));
+
+    setRefused(why);
+    if (why != null) act({ kind: 'draft', draft: { step: 'write' } });
+    focus(why == null ? 'check' : 'refused');
   }
 
   function loadList(): void {
@@ -266,6 +294,7 @@ export function InviteCompose() {
                     if (back) focus('to-chip');
                   }}
                   choosingFirst={toChoosing}
+                  counted={counted}
                 />
               )}
             </div>
@@ -285,14 +314,14 @@ export function InviteCompose() {
             </span>
             <InviteTicks draft={draft} onTicks={tick} />
           </div>
-          {draft.step === 'write' && (
+          {draft.step === 'write' && reaches && (
             <ReachLines {...inviteReachOf(draft.to, invite.wa, draft.ticks, groups)} />
           )}
-          {draft.step === 'write' && draft.closed != null && (
+          {draft.step === 'write' && reaches && draft.closed != null && (
             <SmsReachNamed line={smsReach?.line ?? null} names={smsReach?.names ?? []} />
           )}
           {draft.step === 'check' && (
-            <SmsReach line={recheck.at === 'known' ? (smsReach?.line ?? null) : null} />
+            <SmsReach line={recheck.at === 'known' && reaches ? (smsReach?.line ?? null) : null} />
           )}
         </header>
       )}
@@ -310,16 +339,22 @@ export function InviteCompose() {
       ) : (
         <>
           <div className="mg-compose-body">
-            {first != null && <Inset guest={first} />}
-            {draft.step === 'check' && (
-              <InviteCard
-                draft={draft}
-                invite={invite}
-                recheck={recheck}
-                onTicks={tick}
-                onGo={go}
-              />
+            {draft.step === 'write' && (
+              <CountHeld plan={event.plan} hold={counted} asking={countKeyOf(draft.to)} />
             )}
+            {first != null && !counted.unknown && <Inset guest={first} />}
+            {draft.step === 'check' &&
+              (checking ? (
+                <CheckLoading onEscape={edit} />
+              ) : (
+                <InviteCard
+                  draft={draft}
+                  invite={invite}
+                  recheck={recheck}
+                  onTicks={tick}
+                  onGo={go}
+                />
+              ))}
             {draft.step === 'write' && <StoppedSlot stop={stop} />}
             {draft.step === 'write' && inbox.cancelled && (
               <p className="mg-status" role="status">
@@ -333,7 +368,12 @@ export function InviteCompose() {
             invite={invite}
             held={draft.step === 'check'}
             refused={refused}
-            previewOff={listFailed ? null : first == null ? PW.nobodyToPreview : null}
+            previewOff={
+              listFailed || counted.unknown || first != null ? null : (
+                <span lang={words.lang}>{words.nobodyToPreview}</span>
+              )
+            }
+            previewWaits={!listFailed && counted.unknown}
             listFailed={
               listFailed ? (
                 <InviteGuestListFailure
@@ -343,6 +383,13 @@ export function InviteCompose() {
                   again={listTries > 0}
                   checking={listChecking}
                   onRetry={loadList}
+                />
+              ) : counted.failed ? (
+                <CountLost
+                  onRetry={() => {
+                    counted.again();
+                    focus('preview');
+                  }}
                 />
               ) : null
             }
@@ -402,6 +449,7 @@ function NoteBox({
   held,
   refused,
   previewOff,
+  previewWaits,
   listFailed,
   onNote,
   onSend,
@@ -410,7 +458,8 @@ function NoteBox({
   invite: InviteDraft;
   held: boolean;
   refused: string | null;
-  previewOff: string | null;
+  previewOff: ReactNode;
+  previewWaits: boolean;
   listFailed: ReactNode;
   onNote: (next: Partial<InviteDraft>) => void;
   onSend: () => void;
@@ -487,7 +536,7 @@ function NoteBox({
             className="desk-text mg-preview-tool"
             data-focus="preview"
             aria-describedby={previewOff == null ? undefined : offId}
-            {...offButton(previewOff != null)}
+            {...offButton(previewOff != null || previewWaits)}
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />

@@ -7,6 +7,7 @@ import { TW } from './messagesToWords.ts';
 import { MW } from './messagesWords.ts';
 import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.ts';
 import { type CountPlan, countPlanOf } from './messagesCount.ts';
+import { previewCountPlanOf } from './messagesPreviewCount.ts';
 
 /** Who gets it (sc-3957): conditions on the event's guests, counted live, saved under a name, and resolved when a message goes. */
 export { TW };
@@ -237,6 +238,13 @@ export const REPLIED_WORLD: World = {
     whoMatches(conditions, groups).filter((guest) => !waitedOn(guest)),
 };
 
+/** The same event once nobody is coming any more (sc-204243). */
+const NOBODY_COMING_WORLD: World = {
+  all: POPULATION.length,
+  matches: (conditions, groups) =>
+    whoMatches(conditions, groups).filter((guest) => guest.reply !== 'coming'),
+};
+
 export function worldOf(state: MessagesState | null): World {
   switch (state) {
     case 'countPendingNobody':
@@ -244,6 +252,10 @@ export function worldOf(state: MessagesState | null): World {
     case 'countSwitched':
     case 'countFailedNobody':
       return REPLIED_WORLD;
+    case 'editCountPendingNobody':
+    case 'editCountNobody':
+    case 'editCountFailedNobody':
+      return NOBODY_COMING_WORLD;
     default:
       return MESSAGES_WORLD;
   }
@@ -763,7 +775,7 @@ export interface ToApi {
   addresses: boolean;
   world: World;
   plan: CountPlan | null;
-  /** Whether New message opens with To already counted, as a state's link shows it. */
+  /** Whether New message, Send invitations or Edit opens with To already counted, as a state's link shows it. */
   countedAtOpen: () => boolean;
   refused: (audience: Audience | undefined) => string | null;
   viewed: () => void;
@@ -797,7 +809,7 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
     view,
     addresses: state !== 'chooseNoAddresses',
     world: worldOf(state),
-    plan: countPlanOf(state),
+    plan: countPlanOf(state) ?? previewCountPlanOf(state),
     countedAtOpen,
     refused,
     viewed,

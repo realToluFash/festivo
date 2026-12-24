@@ -176,6 +176,31 @@ export const INVITE_WORLD: World = {
     onlyNotInvited(conditions) ? [...FOURTEEN_SAMPLES] : whoMatches(conditions, groups),
 };
 
+function withNobody(condition: Condition): World {
+  return {
+    ...INVITE_WORLD,
+    matches: (conditions, groups) =>
+      conditions.includes(condition) ? [] : INVITE_WORLD.matches(conditions, groups),
+  };
+}
+
+const ALL_INVITED_WORLD = withNobody('notInvited');
+const ALL_REPLIED_WORLD = withNobody('notReplied');
+
+/** Who an invitation's To counts from, with one of its picks reaching nobody in sc-204243's states. */
+export function inviteWorldOf(state: string | null): World {
+  switch (state) {
+    case 'inviteCountPendingNobody':
+    case 'inviteCountNobody':
+    case 'inviteCountFailedNobody':
+      return ALL_INVITED_WORLD;
+    case 'inviteCountSwitchNobody':
+      return ALL_REPLIED_WORLD;
+    default:
+      return INVITE_WORLD;
+  }
+}
+
 export const NOT_YET_INVITED: Audience = {
   kind: 'who',
   conditions: ['notInvited'],

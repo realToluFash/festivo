@@ -38,7 +38,9 @@ describe('Send reminder from a guest’s details (sc-155983)', () => {
       "const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);",
     );
     expect(messages).toMatch(/leavesReminder\s*\? onLeaveReminder/);
-    expect(messages).toMatch(/leavesReminder \? 'focusedScreen\.back' : 'eventNav\.messages'/);
+    expect(messages).toMatch(
+      /\|\| leavesReminder\s*\? 'focusedScreen\.back'\s*: 'eventNav\.messages'/,
+    );
     expect(screen).toContain('opens={reminded ?? opensGuest}');
   });
 
