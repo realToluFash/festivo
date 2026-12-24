@@ -77,6 +77,9 @@ export const SHARE_WORDS = {
   nothingYet: 'Nothing yet',
   notPriced: 'Not priced yet',
   planningFee: 'Planning fee',
+  notCounted: 'Not counted',
+  excludesStaffPay: 'Excludes staff pay.',
+  staffLine: 'Staff',
   print: 'Print',
 
   asksTitle: 'This link asks for a passphrase',

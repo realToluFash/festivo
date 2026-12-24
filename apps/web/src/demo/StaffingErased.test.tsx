@@ -1,0 +1,303 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { samplePlan } from './shifts.ts';
+
+const tested = config();
+const SLOW = { timeout: 8000 };
+const EVENT = '/demo/events/evt-wed-4';
+const TOTAL = '81 h 10 min worked in all';
+const HIDDEN = 'The hours are not shown, because they could show who worked.';
+
+async function open(path: string) {
+  render(
+    <RouterProvider router={createMemoryRouter(routes, { initialEntries: [`${EVENT}${path}`] })} />,
+  );
+  await screen.findByRole('heading', { level: 1 }, SLOW);
+}
+
+const main = () => screen.getByRole('main');
+const words = () => main().textContent ?? '';
+
+function namesNobody() {
+  for (const person of samplePlan().people) expect(words()).not.toContain(person.name);
+  expect(within(main()).queryByRole('table')).toBeNull();
+  expect(words()).not.toMatch(/\d\d:\d\d|scheduled|assumed|£|0 h\b(?!\d)/);
+}
+
+describe('An event whose staffing was erased (sc-206777)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it.each(['staffErased', 'staffErasedReadOnly'])(
+    'the roster %s names nobody and opens Hours worked',
+    SLOW,
+    async (state) => {
+      await open(`/staff/roster?state=${state}`);
+
+      expect(screen.getByRole('heading', { name: 'Staff details were erased' })).toBeTruthy();
+      namesNobody();
+      expect(words()).not.toContain('Nobody on the staff yet');
+      expect(within(main()).queryByRole('button', { name: /Add/ })).toBeNull();
+      const card = screen.getByRole('region', { name: 'Staff details were erased' });
+      fireEvent.click(within(card).getByRole('link', { name: 'Hours worked' }));
+      expect(await screen.findByText(TOTAL, undefined, SLOW)).toBeTruthy();
+    },
+  );
+
+  it.each(['staff_erased', 'staff_erased_read_only'])(
+    'Hours worked %s keeps only the event’s total',
+    SLOW,
+    async (state) => {
+      await open(`/staff/hours?state=${state}`);
+
+      expect(screen.getByText(TOTAL)).toBeTruthy();
+      expect(words()).not.toContain(HIDDEN);
+      expect(words()).not.toContain('permission');
+      namesNobody();
+    },
+  );
+
+  it.each([
+    '/staff/hours?state=staff_erased_no_total',
+    '/staff/hours?state=staff_erased_no_total_read_only',
+    '?area=budget&state=staff_rates_erased_no_total',
+    '?area=budget&state=staff_rates_erased_no_total&as=ana',
+  ])('says why there is no total, and gives no number, at %s', SLOW, async (path) => {
+    await open(path);
+
+    expect(words()).toContain(HIDDEN);
+    expect(words()).not.toContain('worked in all');
+    namesNobody();
+  });
+
+  it.each(['', '&as=ana'])('Staff rates keeps the hours and no pay%s', SLOW, async (as) => {
+    await open(`?area=budget&state=staff_rates_erased${as}`);
+
+    expect(screen.getByText(TOTAL)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Staff pay was erased' })).toBeTruthy();
+    expect(words()).not.toMatch(/No rate yet|own rate|places? not filled|permission/);
+    namesNobody();
+  });
+
+  it('Staff rates stays not available without the budget', SLOW, async () => {
+    await open('?area=budget&state=staff_rates_erased&as=kemi');
+
+    expect(words()).not.toContain('erased');
+  });
+
+  it('refuses a correction from a page left open across the run, then shows it erased', async () => {
+    await open('/staff/hours?state=staff_erased_stale');
+    fireEvent.click(screen.getByRole('button', { name: 'Save times' }));
+
+    const refusal = 'Not saved. This event’s staff details were erased';
+    expect(screen.getByRole('alert').textContent).toContain(refusal);
+    expect(screen.queryByRole('button', { name: 'Save times' })).toBeNull();
+    const panel = screen.getByRole('complementary', { name: /^Correct/ });
+    fireEvent.click(within(panel).getAllByRole('button', { name: 'Close' }).at(-1) as HTMLElement);
+    expect(await screen.findByText(TOTAL, undefined, SLOW)).toBeTruthy();
+    namesNobody();
+  });
+
+  it.each(['staffErased', 'staffErasedReadOnly'])(
+    'Jobs and shifts %s keeps the plan and counts no place',
+    SLOW,
+    async (state) => {
+      await open(`/staff/jobs?state=${state}`);
+
+      expect(screen.getByText('4 people needed')).toBeTruthy();
+      expect(screen.getAllByText('1 person needed').length).toBeGreaterThan(0);
+      expect(words()).not.toMatch(/Short|filled|Open place|Coverage|Covered/);
+      expect(screen.queryByRole('button', { name: /^Assign/ })).toBeNull();
+      expect(screen.queryAllByRole('button', { name: /^Edit times/ }).length > 0).toBe(
+        state === 'staffErased',
+      );
+      for (const person of samplePlan().people) expect(words()).not.toContain(person.name);
+    },
+  );
+
+  it.each(['staffErased', 'staffErasedReadOnly'])(
+    'Stations %s keeps places and dishes and counts nobody',
+    SLOW,
+    async (state) => {
+      await open(`/staff/stations?state=${state}`);
+
+      expect(screen.getByRole('heading', { name: 'Walking order' })).toBeTruthy();
+      expect(words()).not.toMatch(/Nobody on|No floor lead|No lead|No station|Stations tonight/);
+      expect(words()).not.toMatch(/\d+ (person|people)/);
+      expect(screen.queryByRole('button', { name: /People and lead|Floor lead/ })).toBeNull();
+      for (const person of samplePlan().people) expect(words()).not.toContain(person.name);
+    },
+  );
+
+  it('the Schedule keeps each role and says nobody was missing', SLOW, async () => {
+    await open('/schedule?state=ownersErased');
+
+    expect(words()).not.toMatch(/No owner|Owner|Cue links/);
+    expect(screen.getAllByRole('columnheader', { name: 'Role' }).length).toBeGreaterThan(0);
+  });
+
+  it('the item form keeps Role and has no Owner', SLOW, async () => {
+    await open('/schedule?state=ownersErasedEditing');
+
+    expect(screen.getByLabelText(/^Role/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Owner/)).toBeNull();
+    expect(screen.getByLabelText(/^Note/)).toBeTruthy();
+  });
+
+  it.each([
+    ['staff_erased', false],
+    ['staff_erased_range', true],
+  ])(
+    'the Budget at %s leaves erased pay out of its total and says so',
+    SLOW,
+    async (state, range) => {
+      await open(`?area=budget&state=${state}`);
+
+      const figure = main().querySelector('.bud-figure')?.textContent ?? '';
+      expect(figure.includes(' to ')).toBe(range);
+      expect(words()).toContain('Excludes staff pay.');
+      expect(words()).toContain('Not compared with the costs, because staff pay was erased.');
+      const row = main().querySelector<HTMLElement>('[data-line="staff"]') as HTMLElement;
+      expect(row.textContent).toContain('Staff pay was erased');
+      expect(row.textContent).toContain('Not counted');
+      expect(row.textContent).not.toContain('£');
+    },
+  );
+
+  it(
+    'pricing a cost warns about no ceiling the erased staff pay counts towards',
+    SLOW,
+    async () => {
+      await open('?area=budget&state=staff_erased');
+      fireEvent.click(
+        within(main().querySelector<HTMLElement>('[data-line="cars"]') as HTMLElement).getAllByRole(
+          'button',
+        )[0] as HTMLElement,
+      );
+      fireEvent.change(await screen.findByRole('textbox'), { target: { value: '20000' } });
+
+      expect(words()).not.toContain('over its ceiling');
+    },
+  );
+
+  it.each(['staff_erased', 'staff_erased_no_line'])(
+    'Add a cost does not offer Per staff hour in %s',
+    SLOW,
+    async (state) => {
+      await open(`?area=budget&state=${state}`);
+      fireEvent.click(screen.getByRole('button', { name: 'Add a cost' }));
+
+      expect(await screen.findByRole('radio', { name: /^Per head/ })).toBeTruthy();
+      expect(screen.queryByRole('radio', { name: /^Per staff hour/ })).toBeNull();
+      expect(screen.queryByText('The budget already has a staff-time cost.')).toBeNull();
+    },
+  );
+});
+
+describe('The next run on Delete guest data after an event, with staffing (sc-206777)', () => {
+  const PAGE = '/demo/settings/data-and-control/delete-guest-data';
+
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  const at = async (query: string) => {
+    render(
+      <RouterProvider
+        router={createMemoryRouter(routes, { initialEntries: [`${PAGE}?${query}`] })}
+      />,
+    );
+    await screen.findByText(/are erased 365 days after an event ends/, undefined, SLOW);
+  };
+  const EXPORT = 'To keep a guest list first, use Export on the event’s Guests page.';
+
+  it('names what is due for each event, and sends an owner to Export all data', SLOW, async () => {
+    await at('state=rt_staff_mixed');
+
+    for (const due of ['Guest data and staff data', 'Guest data', 'Staff data'])
+      expect(screen.getByText(due)).toBeTruthy();
+    expect(screen.getByText(EXPORT)).toBeTruthy();
+    expect(within(main()).getByRole('link', { name: 'Export all data' })).toBeTruthy();
+  });
+
+  it('tells an admin to ask an owner, with no link', SLOW, async () => {
+    await at('state=rt_staff_only&as=julien');
+
+    expect(screen.getByText(/ask an owner to export all data/)).toBeTruthy();
+    expect(within(main()).queryByRole('link', { name: 'Export all data' })).toBeNull();
+    expect(screen.queryByText(EXPORT)).toBeNull();
+  });
+
+  it('gives no export guidance for an empty run', SLOW, async () => {
+    await at('state=rt_staff_empty');
+
+    expect(screen.getByText('No event is in this run.')).toBeTruthy();
+    expect(words()).not.toMatch(/export|Export/);
+  });
+});
+
+describe('A budget link opened after staff pay was erased (sc-206777)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  const share = async (path: string) => {
+    render(
+      <RouterProvider
+        router={createMemoryRouter(routes, { initialEntries: [`/demo/share/${path}`] })}
+      />,
+    );
+    await screen.findByRole('heading', { level: 1 }, SLOW);
+  };
+  const figure = () => main().querySelector('.sh-figure')?.textContent;
+  const sentence = () => main().querySelector('.sh-sentence')?.textContent;
+
+  it.each([
+    ['whole?state=whole_erased', 'whole?state=whole'],
+    ['whole?state=marked_up_erased', 'whole?state=marked_up'],
+    ['payer?state=payer_erased', 'payer?state=payer'],
+  ])('%s keeps every other cost and says staff pay is left out', SLOW, async (path, before) => {
+    await share(before);
+    const kept = figure();
+    cleanup();
+    await share(path);
+
+    expect(figure()).toBe(kept);
+    expect(sentence()).toContain('Excludes staff pay.');
+    expect(within(main()).getByText('Staff').closest('.sh-row')?.textContent).toMatch(
+      /Not counted$/u,
+    );
+    expect(words()).not.toMatch(/£0\b|per hour|erased/u);
+  });
+
+  it('a link that holds only the Staff line shows Not counted, never £0', SLOW, async () => {
+    await share('category?state=category_erased_alone');
+
+    expect(figure()).toBe('Not counted');
+    expect(sentence()).toBe('Excludes staff pay.');
+    expect(words()).not.toContain('£');
+  });
+
+  it('a link with no staff pay in it keeps its words', SLOW, async () => {
+    await share('category?state=category');
+
+    expect(words()).not.toMatch(/staff pay|Not counted/iu);
+  });
+});

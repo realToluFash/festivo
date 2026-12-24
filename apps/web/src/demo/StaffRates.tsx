@@ -54,20 +54,47 @@ import {
   whoCanHaveOwn,
 } from './staffRates.ts';
 import { STAFF_RATES_WORDS as W } from './staffRatesWords.ts';
+import { StaffingErased } from './StaffingErased.tsx';
+import { ERASED_CLOCK, STAFF_ERASED, erasedTotal } from './staffingErased.ts';
 import './staffRates.css';
 
 /** sc-101 at a desk: Budget / Staff rates, one page per event. Setting a rate needs Manage the budget. */
 export function StaffRatesPage({ event, state }: { event: SampleEvent; state: string }) {
   const [params] = useSearchParams();
   const manages = viewerOf(params.get('as')).manages;
+  const erased = state.startsWith('staff_rates_erased');
 
   return (
     <BudgetShell
       event={event}
-      trail={[{ label: BUDGET_WORDS.budget, to: budgetAt() }, { label: W.title }]}
+      trail={[
+        { label: BUDGET_WORDS.budget, to: budgetAt(erased ? 'staff_erased' : undefined) },
+        { label: W.title },
+      ]}
+      {...(erased ? { now: ERASED_CLOCK } : {})}
     >
-      {() => <StaffRates first={startOf(state, manages)} />}
+      {() =>
+        erased ? (
+          <RatesErased total={state === 'staff_rates_erased'} />
+        ) : (
+          <StaffRates first={startOf(state, manages)} />
+        )
+      }
     </BudgetShell>
+  );
+}
+
+function RatesErased({ total }: { total: boolean }) {
+  return (
+    <>
+      <PageTitle title={W.title} />
+      {total && (
+        <section className="srt-head" aria-label={W.title}>
+          <p className="srt-figure">{erasedTotal()}</p>
+        </section>
+      )}
+      <StaffingErased title={STAFF_ERASED.pay} hidden={!total} />
+    </>
   );
 }
 

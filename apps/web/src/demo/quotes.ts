@@ -673,6 +673,9 @@ export function quotesStart(
     case 'empty_read_only':
       return { ...start, budget: noCostsBudget(full), readOnly: true };
     case 'nothing_due':
+    case 'staff_erased':
+    case 'staff_erased_range':
+    case 'staff_erased_no_line':
       return { ...start, budget: { ...full, payments: full.payments.map(paidBy) } };
     case 'no_payments':
       return {

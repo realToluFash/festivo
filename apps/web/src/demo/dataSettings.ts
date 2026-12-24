@@ -25,7 +25,11 @@ export interface PastEvent {
   id: string;
   name: string;
   endedAt: string;
+  /** What a fixed run erases for it (sc-206777). Unset: the notice named guests alone. */
+  due?: Due;
 }
+
+export type Due = 'guests' | 'staff' | 'both';
 
 export interface Hold {
   event: PastEvent;
@@ -45,6 +49,20 @@ export const PAST_EVENTS: readonly PastEvent[] = [
 export const YEAR_OLD_EVENTS: readonly PastEvent[] = [
   { id: 'kemi', name: 'Kemi & Dayo’s wedding', endedAt: '2025-10-18T22:00:00+01:00' },
   { id: 'harbour', name: 'Harbour Gallery opening', endedAt: '2025-10-22T21:30:00+01:00' },
+];
+
+/** One event of each kind: its guests and staff due, its guests alone, and its staff alone, whose guests went in an earlier run. */
+export const STAFFED_EVENTS: readonly PastEvent[] = [
+  {
+    id: 'engagement',
+    name: 'Ada & Kunle’s engagement',
+    endedAt: '2025-08-16T22:30:00+01:00',
+    due: 'staff',
+  },
+  ...YEAR_OLD_EVENTS.map((one): PastEvent => ({
+    ...one,
+    due: one.id === 'kemi' ? 'both' : 'guests',
+  })),
 ];
 
 const HELD_EVENT: PastEvent = {
@@ -150,6 +168,16 @@ export const DATA_WORDS = {
   keptFoot: 'Switched off and kept as it was. It comes back on with Enterprise.',
   fixedFoot: 'On Enterprise, an owner chooses how long and can hold an event back.',
   exportFirst: 'To keep a guest list first, use Export on the event’s Guests page.',
+  due: {
+    both: 'Guest data and staff data',
+    guests: 'Guest data',
+    staff: 'Staff data',
+  } satisfies Record<Due, string>,
+  staffGone:
+    'Staff data is names, hours for each person, individual pay and the names on schedule items. An hours total stays only where it can’t show who worked.',
+  staffOwner:
+    'To keep staff records first, export all data before the run. The archive downloads once, within 24 hours of being ready.',
+  staffAdmin: 'To keep staff records first, ask an owner to export all data before the run.',
   heldKept: 'Kept as they were, and can be released again on Enterprise.',
   discard: 'Discard your reason?',
   keepEditing: 'Keep editing',
@@ -214,6 +242,8 @@ export interface DataPage {
   events: readonly PastEvent[];
   held: readonly Hold[];
   said: string | null;
+  /** sc-206777: the fixed run erases staffing as well as guests. */
+  staffToo?: boolean;
 }
 
 /** Turning it on or changing the period sends the notice now, so the run is 7 × 24 hours from now and replaces any noticed before. */
@@ -314,7 +344,7 @@ export function cardOf(
     };
   if (isFixed(page))
     return {
-      says: `Guests’ details are erased ${page.period} after an event ends`,
+      says: `${page.staffToo === true ? 'Guest and staff details' : 'Guests’ details'} are erased ${page.period} after an event ends`,
       line: DATA_WORDS.emailedLater,
       step: null,
     };
@@ -421,7 +451,7 @@ function onPage(period: OnPeriod, held: readonly Hold[]): DataPage {
 }
 
 /** sc-150569's rule: every never-Enterprise organisation runs at 365 days, on the same weekly instants, with no hold. */
-function fixedPage(events: readonly PastEvent[]): DataPage {
+function fixedPage(events: readonly PastEvent[], staffToo = false): DataPage {
   const runAt = runAfter(NOTICE_AT);
 
   return {
@@ -432,6 +462,7 @@ function fixedPage(events: readonly PastEvent[]): DataPage {
     runAt,
     run: eventsInRun(events, '365 days', runAt, []),
     events,
+    staffToo,
   };
 }
 
@@ -476,6 +507,9 @@ export const DATA_STATES = [
   'rt_downgraded',
   'rt_fixed',
   'rt_fixed_empty',
+  'rt_staff_mixed',
+  'rt_staff_only',
+  'rt_staff_empty',
   'rt_refused_owner',
   'rt_refused_plan',
   'rt_refused_owner_page',
@@ -559,6 +593,18 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
       return { ...rest, page: fixedPage([...PAST_EVENTS, ...YEAR_OLD_EVENTS]) };
     case 'rt_fixed_empty':
       return { ...rest, page: fixedPage(PAST_EVENTS) };
+    case 'rt_staff_mixed':
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...STAFFED_EVENTS], true) };
+    case 'rt_staff_only':
+      return {
+        ...rest,
+        page: fixedPage(
+          [...PAST_EVENTS, ...STAFFED_EVENTS.filter((one) => one.due === 'staff')],
+          true,
+        ),
+      };
+    case 'rt_staff_empty':
+      return { ...rest, page: fixedPage(PAST_EVENTS, true) };
     case 'rt_refused_owner':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'owner_required' };
     case 'rt_refused_plan':

@@ -121,6 +121,8 @@ export const RW = {
   fixedLine: 'It keeps this time when the items around it run late.',
   guestsLine: 'Guests see its time, title and place on their page.',
   count: (n: number, of: number) => `${n} of ${of}`,
+  noteAlone: 'Note',
+  noteAloneHelp: (n: number) => `${n} of ${NOTE_MAX}.`,
   noteHelp: (n: number) => `${n} of ${NOTE_MAX}. Only the owner sees it, on their cues.`,
   runsOn: 'With no length, it runs until the next item starts.',
   endsAt: (time: string) => `Ends at ${time}.`,
@@ -518,8 +520,12 @@ export function lastsCell(one: Item): string {
   return one.lasts == null ? RW.noLength : RW.minutes(one.lasts);
 }
 
-export function underLine(one: Item): string {
-  return [one.lasts == null ? null : RW.minutes(one.lasts), one.role, one.owner ?? RW.noOwner]
+export function underLine(one: Item, ownersErased = false): string {
+  return [
+    one.lasts == null ? null : RW.minutes(one.lasts),
+    one.role,
+    one.owner ?? (ownersErased ? null : RW.noOwner),
+  ]
     .filter((part): part is string => part != null && part !== '')
     .join(' · ');
 }
@@ -806,6 +812,8 @@ export interface ScheduleStart {
   copy: 'added' | 'refused' | null;
   /** The sample clock, `YYYY-MM-DDTHH:mm`, which Move reads as a place is chosen (pm, 20 Dec). None: before the event, so Move judges the plan alone. */
   clock: string | null;
+  /** sc-206777: every owner's name erased a year on, so a role stands alone and nobody reads as missing. */
+  ownersErased: boolean;
 }
 
 /** sc-3894: an open Move. `gone` once the moved item itself was deleted under it (#154583). */
@@ -838,6 +846,8 @@ export type ScreensStart =
 
 const FRIDAY = DAYS[1];
 
+const withoutOwners = (): Item[] => sampleItems().map((one) => ({ ...one, owner: null }));
+
 function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
   return {
     items: sampleItems(),
@@ -868,6 +878,7 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     deletedNext: false,
     staleNext: null,
     marksNext: null,
+    ownersErased: false,
     offlineNext: false,
     moved: null,
     movedId: null,
@@ -961,6 +972,14 @@ function cueItems(): Item[] {
 }
 
 /** sc-3894's live update on the night: the Grand entrance and Dinner done, Speeches done, First dance running. */
+const ACTED: Readonly<Record<string, Mark>> = {
+  entrance: 'done',
+  dinner: 'done',
+  speeches: 'done',
+  dance: 'skipped',
+  dancing: 'running',
+};
+
 const DANCE_RUNNING: Readonly<Record<string, Mark>> = {
   entrance: 'done',
   dinner: 'done',
@@ -1286,6 +1305,30 @@ const STATES = {
   cuesFailed: () => start({ name: 'The cue links did not load, with Try again', cues: 'failed' }),
   cuesReplaceFailed: () =>
     start({ name: 'Replace link failed: Kemi Adebayo’s old link kept', cues: 'replaceFailed' }),
+  ownersErased: () =>
+    start({
+      name: 'Owner names erased a year on: the role stands alone, and no Cue links',
+      items: withoutOwners(),
+      ownersErased: true,
+      marks: ACTED,
+    }),
+  ownersErasedEditing: () =>
+    start({
+      name: 'Editing an item whose owner name was erased: Role stays, no Owner field',
+      items: withoutOwners(),
+      ownersErased: true,
+      marks: ACTED,
+      panel: { kind: 'edit', id: 'speeches' },
+      form: formOf(withoutOwners().find((one) => one.id === 'speeches') as Item),
+    }),
+  ownersErasedReadOnly: () =>
+    start({
+      name: 'Owner names erased, read only',
+      items: withoutOwners(),
+      ownersErased: true,
+      marks: ACTED,
+      manage: false,
+    }),
   noOwners: () =>
     start({
       name: 'No item has an owner: no Cue links offered',
@@ -1459,13 +1502,7 @@ const STATES = {
   moveLate: () =>
     start({
       name: 'Later on the night: First dance skipped, Dancing running, so Late food has no place',
-      marks: {
-        entrance: 'done',
-        dinner: 'done',
-        speeches: 'done',
-        dance: 'skipped',
-        dancing: 'running',
-      },
+      marks: ACTED,
     }),
 } satisfies Record<string, () => ScheduleStart>;
 
@@ -1655,6 +1692,10 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
       ).map(link),
       { to: scheduleAt('readOnly'), name: 'Read only: no Cue links, as no Show on a screen' },
     ],
+  },
+  {
+    name: 'Once owner names are erased (Schedule-OwnerErased, sc-206777)',
+    states: (['ownersErased', 'ownersErasedEditing', 'ownersErasedReadOnly'] as const).map(link),
   },
   {
     name: 'At 40rem and under (narrow the window)',

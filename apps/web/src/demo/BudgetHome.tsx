@@ -53,6 +53,7 @@ import {
   fieldsWrong,
   headsOf,
   lineAmounts,
+  isStaffErased,
   linesOf,
   markupProblem,
   minorOf,
@@ -99,6 +100,7 @@ import {
 } from './menuLine.ts';
 import { MenuLine } from './MenuLine.tsx';
 import { STAFF_OPENED, StaffLine } from './StaffLine.tsx';
+import { STAFF_ERASED } from './staffingErased.ts';
 import {
   type SwitchRefusal,
   EMPTIED_AFTER_MS,
@@ -232,7 +234,14 @@ const LIVE_WORDS: Readonly<Record<string, string>> = {
   margin_live: 'Julien Moreau changed Photography’s markup to 25%, so the margin went up by £240.',
 };
 
-const LISTED = ['ceiling_saved', 'ceiling_categories_only', 'ceiling_cleared_one'];
+const LISTED = [
+  'ceiling_saved',
+  'ceiling_categories_only',
+  'ceiling_cleared_one',
+  'staff_erased',
+  'staff_erased_range',
+  'staff_erased_no_line',
+];
 const MARGIN_HOME = [
   'margin',
   'margin_zero_price',
@@ -569,6 +578,7 @@ export function BudgetHomeContent({
   const sum = sumLines(plain, heads);
   const wholeCeiling =
     ceilings.whole == null ? null : ceilingOf('whole', ceilings.whole, plain, heads);
+  const staffErased = lines.some((one) => one.erased);
   const due = dueList(payments, vendorName);
   const next = due[0] ?? null;
 
@@ -640,12 +650,13 @@ export function BudgetHomeContent({
             flash != null
           }
           tagsWashed={ceilingLive}
-          ceiling={wholeCeiling?.state ?? null}
+          ceiling={staffErased ? null : (wholeCeiling?.state ?? null)}
           next={next}
           step={live && !readOnly}
           early={payments.length === 0 && sum.notPriced > 0}
+          staffErased={staffErased}
           ceilingLine={
-            wholeCeiling == null || ceilings.whole == null
+            staffErased || wholeCeiling == null || ceilings.whole == null
               ? null
               : ceilingSentence(wholeCeiling.settled, wholeCeiling.ifAll, ceilings.whole)
           }
@@ -927,6 +938,7 @@ function SummaryCard({
   next,
   step,
   early,
+  staffErased,
   ceilingLine,
   onMark,
   onPrice,
@@ -940,6 +952,7 @@ function SummaryCard({
   next: Payment | null;
   step: boolean;
   early: boolean;
+  staffErased: boolean;
   ceilingLine: string | null;
   onMark: (payment: Payment) => void;
   onPrice: () => void;
@@ -953,11 +966,14 @@ function SummaryCard({
       : [{ mark: <DashedMark glass />, word: W.notPricedCount(sum.notPriced) }]),
   ];
 
+  const coming = (n: number) => (staffErased ? STAFF_ERASED.coming(n) : `${n} coming`);
+
   return (
     <BudgetCard event={event} label={W.budget}>
       <GlassTags tags={tags} washed={tagsWashed} />
       <Figure flash={washed}>{wholeRange(sum.settled, sum.ifAll)}</Figure>
       <OnCard>{figureLine(sum.settled, sum.ifAll)}</OnCard>
+      {staffErased && <OnCard>{STAFF_ERASED.excludes}</OnCard>}
       <CardPairs
         pairs={[
           heads.coming === 0
@@ -965,12 +981,12 @@ function SummaryCard({
             : {
                 label: 'Per head, settled',
                 figure: whole(Math.round(sum.settled / heads.coming)),
-                sub: `${heads.coming} coming`,
+                sub: coming(heads.coming),
               },
           {
             label: 'Per head, if all come',
             figure: whole(Math.round(sum.ifAll / heads.ifAllCome)),
-            sub: `${heads.ifAllCome} coming`,
+            sub: coming(heads.ifAllCome),
           },
         ]}
       />
@@ -1088,8 +1104,9 @@ function categoryTag(
   heads: Heads,
 ): ReactNode {
   const ceiling = ceilings[category];
+  const erased = lines.some((one) => one.erased && one.category === category);
 
-  return ceiling == null ? undefined : (
+  return ceiling == null || erased ? undefined : (
     <StateTag state={ceilingOf(category, ceiling, lines, heads).state} />
   );
 }
@@ -1165,7 +1182,13 @@ function Costs({
                   opened === one.id ? (
                     <OpenedFixedLine
                       name={one.name}
-                      sentence={one.basis === 'fromMenu' ? MW.opened : STAFF_OPENED}
+                      sentence={
+                        one.basis === 'fromMenu'
+                          ? MW.opened
+                          : one.erased
+                            ? STAFF_ERASED.line
+                            : STAFF_OPENED
+                      }
                       onCancel={() => {
                         setBackTo(one.id);
                         onClose();
@@ -1439,7 +1462,7 @@ function warningOf(
   const changed = lines.map((one) => (one.id === line.id ? { ...one, rate } : one));
   const said = whole(rate);
   const over = (what: string, ceiling: number | undefined, mine: readonly CostLine[]) => {
-    if (ceiling == null) return null;
+    if (ceiling == null || mine.some((one) => one.erased)) return null;
     const next = sumLines(mine, heads);
     const figure =
       next.settled > ceiling
@@ -1801,14 +1824,23 @@ function CeilingBlock({
           {set.map((key) => {
             const amount = ceilings[key] ?? 0;
             const now = ceilingOf(key, amount, lines, heads);
+            const erased = lines.some(
+              (one) => one.erased && (key === 'whole' || one.category === key),
+            );
 
             return (
               <li key={key}>
                 <BudgetRow
                   title={`${ceilingName(key)} · ${whole(amount)}`}
-                  lines={[ceilingSentence(now.settled, now.ifAll, amount)]}
-                  lead={<RingMark state={now.state} />}
-                  end={<StateTag state={now.state} />}
+                  lines={[
+                    erased ? STAFF_ERASED.ceiling : ceilingSentence(now.settled, now.ifAll, amount),
+                  ]}
+                  {...(erased
+                    ? {}
+                    : {
+                        lead: <RingMark state={now.state} />,
+                        end: <StateTag state={now.state} />,
+                      })}
                   washed={washed}
                 />
               </li>
@@ -1832,8 +1864,11 @@ function AgainstPlan({
 }) {
   const figures = plan(lines, QUOTES, payments);
   const notPriced = lines.filter((one) => lineState(one) === 'notPriced').length;
+  const planned = lines.some((one) => one.erased)
+    ? STAFF_ERASED.planned(W.notPricedCount(notPriced))
+    : W.notPricedCount(notPriced);
   const rows: readonly [string, string, number][] = [
-    ['Planned', W.notPricedCount(notPriced), figures.planned],
+    ['Planned', planned, figures.planned],
     ['Committed', 'What the vendors quoted', figures.committed],
     ['Paid', count(payments.filter((one) => one.paid != null).length, 'marked paid'), figures.paid],
     ['Still to pay', count(payments.filter(owed).length, 'scheduled'), figures.stillToPay],
@@ -2024,7 +2059,8 @@ function AddCostDialog({
   const basisRef = useRef<HTMLInputElement>(null);
   const rateRef = useRef<HTMLInputElement>(null);
   const id = useId();
-  const taken = staff || refused || lines.some((one) => one.basis === 'perStaffHour');
+  const erased = isStaffErased(first);
+  const taken = !erased && (staff || refused || lines.some((one) => one.basis === 'perStaffHour'));
   const problems = {
     what: whatProblem(what),
     category: category === '' ? 'Choose a category.' : null,
@@ -2158,7 +2194,7 @@ function AddCostDialog({
         >
           <legend className="desk-label">How it is counted</legend>
           <ul className="desk-rows">
-            {BASES.map((one, index) => {
+            {BASES.filter((one) => !erased || one.key !== 'perStaffHour').map((one, index) => {
               const menu = one.key === 'fromMenu';
               const off = (taken && one.key === 'perStaffHour') || (menu && menuOn != null);
               const said = menu

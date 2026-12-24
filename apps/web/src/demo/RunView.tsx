@@ -25,6 +25,7 @@ import {
   trackView,
 } from './runView.ts';
 import { RW as SCHEDULE_WORDS, scheduleAt } from './schedule.ts';
+import { ERASED_CLOCK } from './staffingErased.ts';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -63,7 +64,7 @@ function RunViewAt({
         <EventSidebar
           event={event}
           area="schedule"
-          now={clockOfKitchen()}
+          now={first.erased ? ERASED_CLOCK : clockOfKitchen()}
           tell={tell}
           inert={covered}
           waiting={waitingLine(keptInbox())}
@@ -97,7 +98,11 @@ function RunViewBody({
   tell: (words: string) => void;
 }) {
   const [run, setRun] = useState(first);
-  const views = run.tracks.map((track) => trackView(track, run.clock));
+  const [refused, setRefused] = useState(false);
+  const views = run.tracks.map((track) => trackView(track, run.clock, run.erased));
+  const schedule = run.erased
+    ? scheduleAt(manage ? 'ownersErased' : 'ownersErasedReadOnly')
+    : scheduleAt(manage ? undefined : 'readOnly');
 
   return (
     <div className="desk-page ev-page gs mn rv">
@@ -116,7 +121,7 @@ function RunViewBody({
               </li>
               <li className="ev-crumb-part">
                 <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <Link className="ev-crumb-name" to={scheduleAt(manage ? undefined : 'readOnly')}>
+                <Link className="ev-crumb-name" to={schedule}>
                   {SCHEDULE_WORDS.title}
                 </Link>
               </li>
@@ -131,14 +136,16 @@ function RunViewBody({
         <header className="gs-top rv-top">
           <div className="mn-head">
             <h1 className="gs-title">{RW.title}</h1>
-            <p className="mn-sub">{RW.sub}</p>
+            {!run.erased && <p className="mn-sub">{RW.sub}</p>}
           </div>
-          <p className="rv-clock">
-            <Glyph name="clock" size={16} weight={2.2} />
-            <span>
-              Now <span className="num">{run.clock}</span> at the venue
-            </span>
-          </p>
+          {!run.erased && (
+            <p className="rv-clock">
+              <Glyph name="clock" size={16} weight={2.2} />
+              <span>
+                Now <span className="num">{run.clock}</span> at the venue
+              </span>
+            </p>
+          )}
         </header>
         {!manage && (
           <p className="mn-lock">
@@ -146,19 +153,34 @@ function RunViewBody({
             {RW.lock}
           </p>
         )}
-        <div className="rv-demo-only">
-          <p>{RW.demoOnly}</p>
-          <button type="button" className="rv-act" onClick={() => setRun(later(run, 5))}>
-            {RW.later}
-          </button>
-        </div>
+        {refused && (
+          <p className="mn-failed" role="alert">
+            <Glyph name="alert" size={17} weight={2.2} />
+            {RW.alreadyStarted}
+          </p>
+        )}
+        {!run.erased && (
+          <div className="rv-demo-only">
+            <p>{RW.demoOnly}</p>
+            <button type="button" className="rv-act" onClick={() => setRun(later(run, 5))}>
+              {RW.later}
+            </button>
+          </div>
+        )}
         {views.map((view) => (
           <TrackTable
             key={view.track.id}
             view={view}
             manage={manage}
-            onStart={(itemId) => setRun(startItem(run, view.track.id, itemId))}
-            onFinish={(itemId) => setRun(finishItem(run, view.track.id, itemId))}
+            erased={run.erased === true}
+            onStart={(itemId) => {
+              setRefused(run.startedElsewhere?.id === itemId);
+              setRun(startItem(run, view.track.id, itemId));
+            }}
+            onFinish={(itemId) => {
+              setRefused(false);
+              setRun(finishItem(run, view.track.id, itemId));
+            }}
           />
         ))}
       </div>
@@ -190,11 +212,13 @@ export function FigureMark({ figure, name }: { figure: Figure; name: string }) {
 function TrackTable({
   view,
   manage,
+  erased,
   onStart,
   onFinish,
 }: {
   view: TrackView;
   manage: boolean;
+  erased: boolean;
   onStart: (id: string) => void;
   onFinish: (id: string) => void;
 }) {
@@ -204,7 +228,7 @@ function TrackTable({
     <section className="rv-track" aria-labelledby={headingId}>
       <div className="rv-track-top">
         <h2 id={headingId}>{view.track.name}</h2>
-        <FigureMark figure={view.figure} name={view.track.name} />
+        {!erased && <FigureMark figure={view.figure} name={view.track.name} />}
       </div>
       {view.collisions.map((words) => (
         <p key={words} className="rv-collision">
@@ -218,7 +242,13 @@ function TrackTable({
             {(manage ? RW.columns : RW.columns.filter((column) => column !== '')).map(
               (column, index) => (
                 <th key={column || index} scope="col" className={column === '' ? 'rv-act-col' : ''}>
-                  {column === '' ? <span className="visually-hidden">Mark</span> : column}
+                  {column === '' ? (
+                    <span className="visually-hidden">Mark</span>
+                  ) : erased && column === 'Owner' ? (
+                    RW.role
+                  ) : (
+                    column
+                  )}
                 </th>
               ),
             )}
@@ -230,13 +260,16 @@ function TrackTable({
               key={row.item.id}
               row={row}
               manage={manage}
+              erased={erased}
               onStart={onStart}
               onFinish={onFinish}
             />
           ))}
         </tbody>
       </table>
-      <p className="rv-next">{nextLine(view, manage)}</p>
+      {(!erased || view.figure.kind === 'done') && (
+        <p className="rv-next">{nextLine(view, manage)}</p>
+      )}
     </section>
   );
 }
@@ -244,11 +277,13 @@ function TrackTable({
 function RunRow({
   row,
   manage,
+  erased,
   onStart,
   onFinish,
 }: {
   row: Row;
   manage: boolean;
+  erased: boolean;
   onStart: (id: string) => void;
   onFinish: (id: string) => void;
 }) {
@@ -278,9 +313,13 @@ function RunRow({
         </span>
         {row.before != null && <span className="rv-before">{row.before}</span>}
       </th>
-      <td className={item.owner == null ? 'rv-owner is-none' : 'rv-owner'}>
-        {item.owner ?? RW.noOwner}
-      </td>
+      {erased ? (
+        <td className="rv-owner">{item.role}</td>
+      ) : (
+        <td className={item.owner == null ? 'rv-owner is-none' : 'rv-owner'}>
+          {item.owner ?? RW.noOwner}
+        </td>
+      )}
       {manage && (
         <td className="rv-act-col">
           {item.phase === 'waiting' ? (
@@ -308,11 +347,13 @@ function RunRow({
   );
 }
 
-function PhaseTag({ phase }: { phase: 'now' | 'done' }) {
+const PHASE_GLYPH = { now: 'arrow', done: 'tick', skipped: 'slash' } as const;
+
+function PhaseTag({ phase }: { phase: keyof typeof PHASE_GLYPH }) {
   return (
     <span className={`rv-phase is-${phase}`}>
-      <Glyph name={phase === 'done' ? 'tick' : 'arrow'} size={12} weight={2.6} />
-      {phase === 'done' ? RW.done : RW.now}
+      <Glyph name={PHASE_GLYPH[phase]} size={12} weight={2.6} />
+      {RW[phase]}
     </span>
   );
 }

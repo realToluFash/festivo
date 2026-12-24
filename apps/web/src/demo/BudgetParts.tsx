@@ -41,6 +41,7 @@ export function BudgetShell({
   trail = [],
   told = null,
   without = [],
+  now = NOW,
   children,
 }: {
   event: SampleEvent;
@@ -48,6 +49,7 @@ export function BudgetShell({
   without?: readonly Area[];
   trail?: readonly { label: string; to?: string; onClick?: () => void }[];
   told?: string | null;
+  now?: Date;
   children: (tell: Tell) => ReactNode;
 }) {
   return (
@@ -59,7 +61,7 @@ export function BudgetShell({
             <EventSidebar
               event={event}
               area={area}
-              now={NOW}
+              now={now}
               tell={tell}
               inert={covered}
               without={without}

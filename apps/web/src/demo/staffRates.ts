@@ -55,6 +55,8 @@ export const STAFF_RATES_STATES: readonly string[] = [
   'staff_rates_empty',
   'staff_rates_after',
   'staff_rates_after_read_only',
+  'staff_rates_erased',
+  'staff_rates_erased_no_total',
 ];
 
 const hourly = (minor: number): Rate => ({ kind: 'hourly', minor });
@@ -533,6 +535,26 @@ export const STAFF_RATES_PAGES: readonly DemoGroup[] = [
         to: at('staff_rates_after', { as: 'kemi' }),
         name: 'No budget permission: not available (as Kemi)',
       },
+    ],
+  },
+  {
+    name: 'Once the event’s staffing is erased (Budget-A-StaffRates-Erased, sc-206777)',
+    states: [
+      { to: at('staff_rates_erased'), name: 'The event’s worked total; pay was erased' },
+      {
+        to: at('staff_rates_erased', { as: 'ana' }),
+        name: 'Sees the budget, cannot manage it: the same words (as Ana)',
+      },
+      { to: at('staff_rates_erased_no_total'), name: 'No total: it could show who worked' },
+      {
+        to: at('staff_rates_erased_no_total', { as: 'ana' }),
+        name: 'No total, cannot manage the budget: the same words (as Ana)',
+      },
+      {
+        to: at('staff_rates_erased', { as: 'kemi' }),
+        name: 'No budget permission: not available (as Kemi)',
+      },
+      { to: at('staff_erased'), name: 'The Budget’s Staff line, its pay erased' },
     ],
   },
   {

@@ -35,6 +35,9 @@ export interface ReaderWords {
   nothingYet: string;
   notPriced: string;
   planningFee: string;
+  notCounted: string;
+  excludesStaffPay: string;
+  staffLine: string;
   print: string;
   asksTitle: string;
   asksLine: string;
@@ -84,6 +87,9 @@ const ENGLISH: ReaderWords = {
   nothingYet: W.nothingYet,
   notPriced: W.notPriced,
   planningFee: W.planningFee,
+  notCounted: W.notCounted,
+  excludesStaffPay: W.excludesStaffPay,
+  staffLine: W.staffLine,
   print: W.print,
   asksTitle: W.asksTitle,
   asksLine: W.asksLine,
@@ -131,6 +137,9 @@ const SPANISH: ReaderWords = {
   nothingYet: 'Aún nada',
   notPriced: 'Aún sin precio',
   planningFee: 'Honorarios de organización',
+  notCounted: 'Sin contar',
+  excludesStaffPay: 'No incluye los pagos al personal.',
+  staffLine: 'Personal',
   print: 'Imprimir',
   asksTitle: 'Este enlace pide una frase de acceso',
   asksLine: 'Quien lo compartió le da la frase de acceso por otra vía.',
@@ -191,6 +200,9 @@ const FRENCH: ReaderWords = {
   nothingYet: 'Rien pour l’instant',
   notPriced: 'Pas encore chiffré',
   planningFee: 'Frais d’organisation',
+  notCounted: 'Non compté',
+  excludesStaffPay: 'Hors rémunération du personnel.',
+  staffLine: 'Personnel',
   print: 'Imprimer',
   asksTitle: 'Ce lien demande une phrase secrète',
   asksLine: 'La personne qui l’a partagé vous transmet la phrase secrète par un autre moyen.',
@@ -251,6 +263,9 @@ const PORTUGUESE: ReaderWords = {
   nothingYet: 'Ainda nada',
   notPriced: 'Ainda sem preço',
   planningFee: 'Taxa de planeamento',
+  notCounted: 'Não contado',
+  excludesStaffPay: 'Não inclui a remuneração da equipa.',
+  staffLine: 'Equipa',
   print: 'Imprimir',
   asksTitle: 'Esta ligação pede uma frase-passe',
   asksLine: 'Quem a partilhou envia-lhe a frase-passe por outro meio.',

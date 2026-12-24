@@ -113,6 +113,7 @@ import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
 import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
+import { ERASED_CLOCK } from './staffingErased.ts';
 import { CueLinks } from './CueLinks.tsx';
 import type { Copied } from './StartSchedule.tsx';
 import { sampleCopy, startScheduleAt } from './startSchedule.ts';
@@ -201,7 +202,7 @@ function ScheduleAt({
         <EventSidebar
           event={event}
           area="schedule"
-          now={clockOfKitchen()}
+          now={first.ownersErased ? ERASED_CLOCK : clockOfKitchen()}
           tell={tell}
           inert={covered}
           waiting={waitingLine(keptInbox())}
@@ -761,7 +762,10 @@ function ScheduleView({
             {clock != null && <p className="ro-demo-clock">{demoClock(timeOf(clock, reader))}</p>}
           </div>
           {items.length > 0 && (
-            <Link className="gs-pill is-secondary ro-run" to={runViewAt(undefined, !manage)}>
+            <Link
+              className="gs-pill is-secondary ro-run"
+              to={runViewAt(first.ownersErased ? 'ownersErased' : undefined, !manage)}
+            >
               <Glyph name="clock" size={17} weight={2.2} />
               {RUN_WORDS.openRun}
             </Link>
@@ -947,6 +951,7 @@ function ScheduleView({
                     day={day}
                     reader={reader}
                     manage={manage}
+                    ownersErased={first.ownersErased}
                     courses={courses}
                     lit={editing?.id ?? null}
                     shown={table.place === shownPlace}
@@ -994,6 +999,7 @@ function ScheduleView({
               editing={editing}
               errors={errors}
               reader={reader}
+              ownersErased={first.ownersErased}
               limit={limit}
               conflict={conflict}
               asking={asking}
@@ -1155,6 +1161,7 @@ function PlaceTable({
   day,
   reader,
   manage,
+  ownersErased,
   courses,
   lit,
   shown,
@@ -1167,6 +1174,7 @@ function PlaceTable({
   day: string;
   reader: Reader;
   manage: boolean;
+  ownersErased: boolean;
   courses: readonly Course[];
   lit: string | null;
   shown: boolean;
@@ -1227,7 +1235,7 @@ function PlaceTable({
               </th>
               <th scope="col">{RW.item}</th>
               <th scope="col" className="ro-wide ro-owner">
-                {RW.owner}
+                {ownersErased ? RW.role : RW.owner}
               </th>
             </tr>
           </thead>
@@ -1280,7 +1288,7 @@ function PlaceTable({
                         )}
                       </span>
                       <span className="ro-under">
-                        <Words text={underLine(one)} />
+                        <Words text={underLine(one, ownersErased)} />
                       </span>
                       {(one.fixed || one.guests) && (
                         <span className="ro-pills">
@@ -1301,7 +1309,9 @@ function PlaceTable({
                     </div>
                   </td>
                   <td className="ro-wide ro-owner">
-                    {one.owner == null ? (
+                    {ownersErased ? (
+                      one.role
+                    ) : one.owner == null ? (
                       <>
                         <span className="ro-quiet">{RW.noOwner}</span>
                         {one.role != null && <span className="ro-quiet">{one.role}</span>}
@@ -1394,6 +1404,7 @@ function ItemPanel({
   editing,
   errors,
   reader,
+  ownersErased,
   limit,
   conflict,
   asking,
@@ -1413,6 +1424,7 @@ function ItemPanel({
   editing: Item | null;
   errors: Errors;
   reader: Reader;
+  ownersErased: boolean;
   limit: boolean;
   conflict: Item | null;
   asking: boolean;
@@ -1609,14 +1621,16 @@ function ItemPanel({
             </p>
           )}
         </div>
-        <TextField
-          id="ro-owner"
-          label={RW.ownerLabel}
-          value={form.owner}
-          error={errors.owner}
-          optional
-          onChange={(owner) => onChange({ owner })}
-        />
+        {!ownersErased && (
+          <TextField
+            id="ro-owner"
+            label={RW.ownerLabel}
+            value={form.owner}
+            error={errors.owner}
+            optional
+            onChange={(owner) => onChange({ owner })}
+          />
+        )}
         <TextField
           id="ro-role"
           label={RW.role}
@@ -1627,7 +1641,7 @@ function ItemPanel({
         />
         <div className="desk-field">
           <label htmlFor="ro-note" className="desk-label gs-label">
-            {RW.note}
+            {ownersErased ? RW.noteAlone : RW.note}
             <Optional />
           </label>
           <div className={errors.note == null ? 'desk-box ro-area' : 'desk-box ro-area is-wrong'}>
@@ -1641,7 +1655,7 @@ function ItemPanel({
             />
           </div>
           <p id="ro-note-help" className="desk-help">
-            {RW.noteHelp(form.note.length)}
+            {ownersErased ? RW.noteAloneHelp(form.note.length) : RW.noteHelp(form.note.length)}
           </p>
           {errors.note != null && <Wrong id="ro-note-error">{errors.note}</Wrong>}
         </div>
