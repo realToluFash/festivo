@@ -17,6 +17,7 @@ use App\Entity\Subscription;
 use App\Entity\SubscriptionEnd;
 use App\Enum\PaymentMethodType;
 use App\Enum\Plan;
+use App\Enum\SubscriptionStatus;
 use App\Repository\BillingAccountMoveRepository;
 use App\Repository\ContractCardCancelRepository;
 use App\Repository\ContractInvoiceRepository;
@@ -198,7 +199,8 @@ final readonly class PaddleEvents
         $organisationId = self::organisationOf($data);
         $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type, $occurredAt);
 
-        $end = 'subscription.canceled' === $type && null !== $organisationId && null !== $state ? $this->end($organisationId, $state->externalRef, $occurredAt, $data) : null;
+        // Paddle sends `subscription.updated` and `subscription.canceled` for one end, in either order, and applying the first clears the scheduled plan.
+        $end = null !== $organisationId && SubscriptionStatus::Cancelled === $state?->status ? $this->end($organisationId, $state->externalRef, $occurredAt, $data) : null;
 
         // A contract's term took over from it, and it no longer says how the organisation pays (sc-170199).
         if (null === $organisationId || null === $state || $this->contractCardCancelRepository->isCancelled($state->externalRef)) {

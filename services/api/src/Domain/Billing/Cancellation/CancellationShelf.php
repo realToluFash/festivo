@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Cancellation;
 
 use App\Audit\Auditor;
-use App\Entity\Invoice;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\Actor;
@@ -14,6 +13,7 @@ use App\Repository\SupportCancellationRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Psl\Str;
+use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
@@ -45,10 +45,12 @@ final readonly class CancellationShelf
     /** Taken before the cases' own lock, in one order, as a webhook about a payment takes them. */
     public function lockPayments(Organisation $organisation): void
     {
-        $refs = Vec\sort(Vec\map($this->invoiceRepository->findBy(['organisation' => $organisation]), static fn (Invoice $invoice): string => $invoice->getProviderRef()));
+        $connection = $this->entityManager->getConnection();
+        // The refs alone: an invoice loaded before the locks would be read back after them with its old amounts.
+        $refs = Type\vec(Type\string())->coerce($connection->fetchFirstColumn('SELECT provider_ref FROM invoices WHERE organisation_id = :organisation', ['organisation' => $organisation->getId()->toRfc4122()]));
 
-        foreach ($refs as $ref) {
-            $this->entityManager->getConnection()->executeQuery('SELECT pg_advisory_xact_lock(hashtext(:ref))', ['ref' => $ref]);
+        foreach (Vec\sort($refs) as $ref) {
+            $connection->executeQuery('SELECT pg_advisory_xact_lock(hashtext(:ref))', ['ref' => $ref]);
         }
     }
 

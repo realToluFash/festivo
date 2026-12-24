@@ -9,6 +9,7 @@ use App\Domain\Billing\Cancellation\CancellationBook;
 use App\Domain\Billing\Cancellation\CancellationWording;
 use App\Domain\Billing\Cancellation\CaseChecks;
 use App\Domain\Billing\Cancellation\CaseEditor;
+use App\Domain\Billing\Cancellation\CaseReopener;
 use App\Domain\Billing\Cancellation\NoticeReading;
 use App\Domain\Billing\Cancellation\RetainedShare;
 use App\Enum\NoticeEvidenceKind as Kind;
@@ -18,7 +19,8 @@ use PHPUnit\Framework\TestCase;
 use Psl\Str;
 use Psl\Vec;
 
-/** @phpstan-import-type Notice from CancellationBook
+/** @phpstan-import-type Answer from CancellationBook
+ *  @phpstan-import-type Notice from CancellationBook
  *  @phpstan-import-type Payment from CancellationBook
  *  @phpstan-import-type Purchase from CancellationBook
  *  @phpstan-import-type Sent from CancellationBook */
@@ -96,6 +98,47 @@ final class CancellationBookTest extends TestCase
         self::assertSame(['legal', 'review'], self::closing([self::notice(Kind::OnTime)], '2027-06-01', []));
         self::assertSame(['review'], self::closing([self::notice(Kind::OnTime)], '2027-06-01', ['legal' => 'Review 9', 'review' => 'open']));
         self::assertSame([], self::closing([self::notice(Kind::OnTime)], '2027-06-01', $reviewed));
+        self::assertSame(['what'], self::closing([self::notice(Kind::LaterReported), self::notice(Kind::OnTime)], '2027-06-01', $reviewed), 'a later day is reported and not settled');
+    }
+
+    #[Test]
+    public function withdrawingTheOnlyNoticeOutsideTheUkEuAndEeaOpensALateRefusalAgain(): void
+    {
+        $closure = ['what' => 'late', 'lastDay' => '2027-05-15', 'legal' => 'Review 9', 'reason' => 'Late', 'keptAt' => 'Ticket 1', 'at' => self::NOW, 'by' => 'Ana', 'reopened' => null];
+        $refused = CaseEditor::changed(self::case('c', 'a', self::sent('2028-12-01')), ['closures' => [$closure]]);
+        $proven = [self::notice(Kind::OnTime)];
+        $withdrawn = [self::notice(Kind::NotProven, corrects: Kind::OnTime->value), ...$proven];
+
+        self::assertSame([], CaseReopener::reopening(self::book([$refused], [self::canada()], notices: ['a' => $proven])));
+
+        $book = self::book([$refused], [self::canada()], notices: ['a' => $withdrawn]);
+        $opened = CaseReopener::reopening($book);
+        self::assertSame(['noticeUnproven'], Vec\map($opened, static fn (Cancellation $case): ?string => $case->record['closures'][0]['reopened']['why']['code'] ?? null));
+        self::assertContains('noticeMissing', Vec\map($book->with($opened[0])->outstanding($opened[0]), static fn (array $reason): string => $reason['code']));
+    }
+
+    #[Test]
+    public function aMessageSentBeforeThePaymentIsNotAboutIt(): void
+    {
+        $case = self::case('c', 'a', self::sent('2028-11-05'));
+        $sent = ['date' => '2028-10-20', 'time' => '10:00', 'zone' => 'Europe/London'];
+        $form = [...$sent, 'origin' => 'soirely', 'purchase' => 'a', 'gotDate' => '2028-10-20', 'gotTime' => '11:00', 'keptAt' => 'Ticket 2'];
+
+        self::assertSame(['purchase' => ['validation.cancellation_purchase_before']], new CaseChecks(self::book([], [self::purchase('a')]), new CancellationWording('en'))->record($form));
+        self::assertSame(['date' => ['validation.cancellation_sent_before_all']], new CaseChecks(self::book([$case], [self::purchase('a')]), new CancellationWording('en'))->sentOn($case, [...$sent, 'proof' => 'Ticket 3', 'why' => 'Misread']));
+    }
+
+    #[Test]
+    public function aRefundMatchedToTheEarlierCaseCountsOnceOnTheCaseThatShowsTheBalance(): void
+    {
+        $first = self::case('c', 'a', self::sent('2028-11-20'));
+        $own = self::case('d', 'b', self::sent('2028-12-05'));
+        $book = self::book([$own, $first], [self::purchase('b', ['paidAt' => '2028-12-01T09:00:00Z', 'renewal' => true]), self::purchase('a')], refunded: ['b' => 1000], answers: ['b' => [
+            ['id' => 'r', 'look' => 'refunded', 'cents' => 1000, 'adjustment' => 'adj', 'at' => self::NOW, 'forCase' => 'c', 'matchedBy' => 'Ana'],
+        ]]);
+        $refund = Vec\filter($book->outstanding($own), static fn (array $reason): bool => 'refund' === $reason['key'])[0] ?? self::fail('The rest is still owed.');
+
+        self::assertSame(['refundPartly', 1000, 2000], [$refund['code'], $refund['params']['refunded'], $refund['params']['still']]);
     }
 
     /** @param array<string, mixed> $purchase */
@@ -199,8 +242,7 @@ final class CancellationBookTest extends TestCase
      *  @return list<string> the fields that stop a Canadian purchase's request being refused as late */
     private static function closing(array $entries, string $sentOn, array $more): array
     {
-        $canada = self::purchase('a', ['where' => 'elsewhere', 'country' => 'CA', 'day' => '2027-05-01', 'paidAt' => '2027-05-01T09:00:00Z']);
-        $book = self::book([self::case('c', 'a', self::sent($sentOn))], [$canada], notices: ['a' => $entries]);
+        $book = self::book([self::case('c', 'a', self::sent($sentOn))], [self::canada()], notices: ['a' => $entries]);
 
         return Vec\keys(new CaseChecks($book, new CancellationWording('en'))->close($book->cases[0], ['what' => 'late', 'lastDay' => '2027-05-15', 'reason' => 'Late', 'keptAt' => 'Ticket 1', ...$more]));
     }
@@ -209,8 +251,9 @@ final class CancellationBookTest extends TestCase
      *  @param list<Purchase> $purchases
      *  @param array<string, int> $refunded
      *  @param array<string, list<Notice>> $notices
-     *  @param array<string, array{at: string, scheduled: bool}> $ends */
-    private static function book(array $cases, array $purchases, array $refunded = [], array $notices = [], array $ends = [], ?string $coverage = null): CancellationBook
+     *  @param array<string, array{at: string, scheduled: bool}> $ends
+     *  @param array<string, list<Answer>> $answers */
+    private static function book(array $cases, array $purchases, array $refunded = [], array $notices = [], array $ends = [], ?string $coverage = null, array $answers = []): CancellationBook
     {
         $byId = [];
         $payments = [];
@@ -218,10 +261,16 @@ final class CancellationBookTest extends TestCase
         foreach ($purchases as $purchase) {
             $id = $purchase['invoiceId'];
             $byId[$id] = $purchase;
-            $payments[$id] = ['invoiceId' => $id, 'number' => $id, 'issued' => $purchase['issued'], 'currency' => 'GBP', 'taken' => 3000, 'refunded' => $refunded[$id] ?? 0, 'open' => null, 'answers' => []];
+            $payments[$id] = ['invoiceId' => $id, 'number' => $id, 'issued' => $purchase['issued'], 'currency' => 'GBP', 'taken' => 3000, 'refunded' => $refunded[$id] ?? 0, 'open' => null, 'answers' => $answers[$id] ?? []];
         }
 
         return new CancellationBook($cases, $byId, $payments, $notices, $ends, $coverage, self::NOW);
+    }
+
+    /** @return Purchase */
+    private static function canada(): array
+    {
+        return self::purchase('a', ['where' => 'elsewhere', 'country' => 'CA', 'day' => '2027-05-01', 'paidAt' => '2027-05-01T09:00:00Z']);
     }
 
     /** @param array<string, mixed> $changes

@@ -81,6 +81,7 @@ final readonly class SupportBillingController
         private PaymentRefundRepository $paymentRefundRepository,
         private EuroRatesInterface $euroRates,
         private CancellationLoader $cancellationLoader,
+        private CancellationRefunds $cancellationRefunds,
         private Security $security,
     ) {
     }
@@ -165,11 +166,12 @@ final readonly class SupportBillingController
         $shown = $this->paymentRefundRepository->findShownOn($account);
         $staff = $this->staff();
         $book = $this->cancellationLoader->of($subscription->getOrganisation());
+        $cancellations = $this->cancellationRefunds->idsOn($invoices);
         $currencies = Vec\unique(Vec\map($invoices, static fn (Invoice $invoice): string => $invoice->getCurrency()));
 
         return new JsonResponse([
             'timeZone' => $subscription->getOrganisation()->getTimezone(),
-            'invoices' => Vec\map($invoices, static function (Invoice $invoice) use ($shown, $book): array {
+            'invoices' => Vec\map($invoices, static function (Invoice $invoice) use ($shown, $book, $cancellations): array {
                 $refund = $shown[$invoice->getId()->toRfc4122()] ?? null;
 
                 return [
@@ -180,7 +182,7 @@ final readonly class SupportBillingController
                     'status' => $invoice->getStatus()?->value,
                     'refunded' => $invoice->getRefunded(),
                     'refund' => null === $refund ? null : ['id' => $refund->getId()->toRfc4122(), 'status' => $refund->getStatus()->value, 'amount' => $refund->getAmount()],
-                    'cancellationId' => CancellationRefunds::idIn($book, $invoice->getId()->toRfc4122()),
+                    'cancellationId' => $cancellations[$invoice->getId()->toRfc4122()] ?? null,
                     'notice' => CancellationView::notice($book, $invoice->getId()->toRfc4122()),
                 ];
             }),

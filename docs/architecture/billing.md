@@ -421,7 +421,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   the payment, and on a payment with an open case it must say whether it is for that case
   (`payment_refunds.cancellation_id`).
 - `payment_adjustments` and `subscription_ends` keep what Paddle's webhooks say as it arrives,
-  because either can come before the case. When they contradict a closed case, it opens again.
+  because either can come before the case. When they contradict a closed case, it opens again. An
+  end is kept from the first event that says `canceled`, before it is applied, because applying it
+  clears the scheduled plan that tells a move to Free from an end made for the request.
 - `notice_evidence` holds what shows when the buyer got the cancellation notice, per payment and
   with or without a case. An entry is corrected by a later one and never changed. From it
   `NoticeReading` answers the last day to cancel, which decides whether a case may close as late.

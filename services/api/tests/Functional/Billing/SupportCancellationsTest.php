@@ -152,6 +152,29 @@ final class SupportCancellationsTest extends ApiTestCase
         }
 
         self::assertSame([], $this->case()['followUps']);
+
+        $this->paid('theirs', '2026-11-02', '2026-12-02');
+        self::em()->getConnection()->executeStatement('UPDATE invoices SET organisation_id = ? WHERE provider_ref = ?', [$elsewhere->getId()->toRfc4122(), 'txn_theirs']);
+        $this->signIn($this->ana);
+        $this->client->jsonRequest('POST', $this->path('/question'), ['form' => $this->form('theirs')]);
+        self::assertResponseStatusCodeSame(404, 'question');
+        $this->act('match', ['which' => 'other', 'outcome' => 'declined', 'payment' => $this->invoiceId('theirs'), 'adjustment' => 'adj_01jev3q5s7u9w2y4a6c8e1g3j5', 'amount' => '25'], status: 404);
+    }
+
+    #[Test]
+    public function aPaymentListedForAnotherOrganisationOnTheAccountAsksWhatItsRefundIsFor(): void
+    {
+        $this->record();
+        $id = $this->case()['id'];
+        $account = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId())->getBillingAccount();
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->ownerOf(), 'Elsewhere', 'GB', 'Europe/London');
+        self::em()->flush();
+        self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId())->payBy($account);
+        self::em()->flush();
+
+        self::assertSame($id, $this->invoice('nov')['cancellationId']);
+        $this->client->jsonRequest('POST', '/api/support/organisations/' . $this->organisation->getId()->toRfc4122() . '/billing/invoices/' . $this->invoiceId('nov') . '/refunds', ['how' => 'part', 'amount' => '20', 'reason' => 'Ticket 1', 'cancellationId' => $id]);
+        self::assertResponseStatusCodeSame(200);
     }
 
     #[Test]
@@ -323,6 +346,51 @@ final class SupportCancellationsTest extends ApiTestCase
         yield 'ends the plan' => ['ended', 'paddleEnded'];
         yield 'declines a refund' => ['declined', 'paddleDeclined'];
         yield 'refunds part' => ['refunded', 'paddleRefunded'];
+    }
+
+    /** @param list<string> $order */
+    #[Test]
+    #[DataProvider('endOrders')]
+    public function aMoveToFreeAlreadyScheduledIsNoAnswerToTheRequestWhicheverWebhookComesFirst(array $order): void
+    {
+        $at = '2026-12-01T09:00:00Z';
+        $data = ['id' => 'sub_1', 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise']];
+        $this->deliver('subscription.updated', '2026-11-05T09:00:00Z', [...$data, 'status' => 'active', 'current_billing_period' => ['starts_at' => '2026-11-01T09:00:00Z', 'ends_at' => $at], 'scheduled_change' => ['action' => 'cancel', 'effective_at' => $at]]);
+        $this->signIn($this->ana);
+        $this->record();
+        $this->act('handoff', ['how' => 'passed', 'date' => '2026-11-10', 'time' => '13:00']);
+        $mistake = ['what' => 'mistake', 'reason' => 'Nobody asked', 'keptAt' => 'Ticket 8'];
+        $this->act('close', $mistake);
+
+        foreach ($order as $type) {
+            $this->deliver($type, $at, [...$data, 'status' => 'canceled', 'canceled_at' => $at, 'current_billing_period' => null, 'scheduled_change' => null]);
+        }
+
+        $this->signIn($this->ana);
+        self::assertSame(['closed', $at], [$this->case()['standing'], $this->case()['ended']]);
+        $this->act('reopen', ['why' => 'The buyer called', 'keptAt' => 'Ticket 9']);
+        $this->act('close', $mistake);
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function endOrders(): iterable
+    {
+        yield 'canceled first' => [['subscription.canceled', 'subscription.updated']];
+        yield 'updated first' => [['subscription.updated', 'subscription.canceled']];
+    }
+
+    #[Test]
+    public function aRefundFollowsItsMessageToTheRightCase(): void
+    {
+        $this->paid('old', '2026-10-01', '2026-11-01');
+        $this->signIn($this->ana);
+        $this->record([...$this->form('old'), 'date' => '2026-10-05', 'gotDate' => '2026-10-05', 'keptAt' => 'Ticket 0']);
+        $this->record([...$this->form('nov'), 'belongs' => 'separate', 'separate' => 'Ticket 50']);
+        $first = self::text($this->caseOf('SOI-nov')['id']);
+        $this->act('match', ['which' => 'other', 'outcome' => 'declined', 'payment' => $this->invoiceId('nov'), 'adjustment' => 'adj_01jev3q5s7u9w2y4a6c8e1g3j5', 'amount' => '30'], $first);
+        $this->act('purchase', ['purchase' => $this->invoiceId('old'), 'why' => 'It names October', 'proof' => 'Ticket 53'], $first);
+
+        self::assertContains('refundDeclined', Vec\map(self::rows($this->caseOf('SOI-old')['left']), static fn (array $reason): mixed => $reason['code']));
     }
 
     #[Test]

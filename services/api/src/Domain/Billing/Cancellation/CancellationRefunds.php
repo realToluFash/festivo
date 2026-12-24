@@ -31,7 +31,36 @@ final readonly class CancellationRefunds
         return null === $id ? null : $this->supportCancellationRepository->find(Uuid::fromString($id));
     }
 
-    public static function idIn(CancellationBook $book, string $invoiceId): ?string
+    /** Each read from the organisation it bills, as `caseFor` reads it: one billing account can pay for several.
+     * @param list<Invoice> $invoices
+     *
+     *  @return array<string, string> the case each may be for, by invoice */
+    public function idsOn(array $invoices): array
+    {
+        $books = [];
+        $ids = [];
+
+        foreach ($invoices as $invoice) {
+            $organisation = $invoice->getOrganisation();
+
+            if (null === $organisation) {
+                continue;
+            }
+
+            $of = $organisation->getId()->toRfc4122();
+            $books[$of] ??= $this->cancellationLoader->of($organisation);
+            $invoiceId = $invoice->getId()->toRfc4122();
+            $id = self::idIn($books[$of], $invoiceId);
+
+            if (null !== $id) {
+                $ids[$invoiceId] = $id;
+            }
+        }
+
+        return $ids;
+    }
+
+    private static function idIn(CancellationBook $book, string $invoiceId): ?string
     {
         $case = isset($book->purchases[$invoiceId]) ? $book->holderOf($invoiceId) : null;
 

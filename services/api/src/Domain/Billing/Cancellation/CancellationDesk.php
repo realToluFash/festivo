@@ -78,6 +78,10 @@ final readonly class CancellationDesk
         $invoiceId = $form['purchase'] ?? '';
         $message = CaseChecks::messageIn($form);
 
+        if (CaseChecks::NOT_LISTED !== $invoiceId) {
+            self::ofThis($book, $invoiceId);
+        }
+
         if (!Iter\contains_key($book->purchases, $invoiceId) || null !== MessageFiler::heldIn($book, $message)) {
             return null;
         }
@@ -140,7 +144,7 @@ final readonly class CancellationDesk
     {
         $form = self::trimmed($form);
 
-        return $this->holding($organisation, 'purchase' === $act || 'match' === $act, function (CancellationBook $book) use ($organisation, $staff, $caseId, $act, $form, $locale): array {
+        return $this->holding($organisation, Iter\contains(['purchase', 'match', 'close'], $act), function (CancellationBook $book) use ($organisation, $staff, $caseId, $act, $form, $locale): array {
             $case = $book->case($caseId) ?? throw ApiException::notFound('access.not_found');
 
             if (!Iter\contains($book->acts($case), $act)) {
@@ -157,6 +161,7 @@ final readonly class CancellationDesk
             }
 
             if ('match' === $act) {
+                self::ofThis($book, $form['payment'] ?? '');
                 self::refuse($checks->match($case, $form));
 
                 return $this->match($organisation, $staff, $book, $case, $form, $checks);
