@@ -1355,6 +1355,7 @@
     "validation.cancellation_adjustment_taken": "El ajuste ya está vinculado a un pago de esta organización.",
     "validation.cancellation_notice_kind_blank": "Seleccione qué demuestran las pruebas.",
     "validation.cancellation_notice_received_blank": "Introduzca la fecha en que el comprador recibió el aviso.",
+    "validation.cancellation_notice_received_early": "Enter {day} or later: a late notice cannot come before the payment.",
     "validation.cancellation_notice_given_blank": "Introduzca la fecha límite concedida al comprador.",
     "validation.cancellation_notice_source_blank": "Indique la procedencia y la ubicación de las pruebas.",
     "validation.cancellation_notice_dated_blank": "Introduzca la fecha de las pruebas.",

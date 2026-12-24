@@ -119,6 +119,17 @@ final class CancellationBookTest extends TestCase
     }
 
     #[Test]
+    public function aLateNoticeCannotComeBeforeThePayment(): void
+    {
+        $checks = new CaseChecks(self::book([], [self::purchase('a', ['day' => '2027-05-01'])]), new CancellationWording('en'));
+        $refusalOf = static fn (string $kind, string $on): ?array => $checks->notice(['kind' => $kind, 'on' => $on, 'source' => 'Ticket 1', 'dated' => '2027-05-02'], null, 'a')['on'] ?? null;
+
+        self::assertSame(['validation.cancellation_notice_received_early', ['day' => new CancellationWording('en')->day('2027-05-01')]], $refusalOf('late', '2027-04-30'));
+        self::assertNull($refusalOf('late', '2027-05-01'));
+        self::assertNull($refusalOf('later_given', '2027-04-30'));
+    }
+
+    #[Test]
     public function aLateRefusalNeedsANoticeOutsideTheUkEuAndEeaAndLegalsReview(): void
     {
         $reviewed = ['legal' => 'Review 9', 'review' => 'confirms'];
