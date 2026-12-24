@@ -73,7 +73,8 @@ import {
 } from '../routes/app/events/InviteGuestListFailure.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { ToPopover } from './MessagesTo.tsx';
-import { SendCheckStatus, SendChecksHeld } from './MessagesSendCheck.tsx';
+import { SendCheckStatus } from '../routes/app/events/SendCheckStatus.tsx';
+import { SendChecksHeld } from './MessagesSendCheck.tsx';
 import { type SendCheck, sendCheckSeedOf, useSendCheck } from './messagesSendCheck.ts';
 import { WaitBlock } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
@@ -656,6 +657,7 @@ function InviteCard({
   const people = known ? result.count - result.cant : result.count;
   const sentenceId = useId();
   const recheckId = useId();
+  const { lang } = useFooterWords();
   const [ticked, setTicked] = useState(false);
   const [whatsAppTicked, setWhatsAppTicked] = useState(false);
   const listing =
@@ -690,11 +692,9 @@ function InviteCard({
     if (!known) recheck.ask(draft.ticks);
   }
 
-  function retry(): void {
-    const onRetry = document.activeElement?.closest('.mgi-list-failed') != null;
-
+  function retry(focused: boolean): void {
     recheck.ask(draft.ticks);
-    if (onRetry) focus('check');
+    if (focused) focus('check');
   }
 
   return (
@@ -736,7 +736,7 @@ function InviteCard({
         ) : (
           <InviteSeeAll head={listing.head} people={listing.people} onBack={() => seeAll(null)} />
         )}
-        <SendCheckStatus id={recheckId} check={recheck} onRetry={retry} />
+        <SendCheckStatus id={recheckId} check={recheck} onRetry={retry} lang={lang} />
         {listing == null && (
           <>
             {refused != null && refused.cantNames.length > 0 && (

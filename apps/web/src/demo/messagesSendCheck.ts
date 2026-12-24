@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 
+import type { CheckStanding } from '../routes/app/events/SendCheckStatus.tsx';
 import { useLater } from '../useLater.ts';
 import { type Closed, ALL_CLOSED, TWO_CLOSED } from './cannotText.ts';
 import { COUNTING_MS, COUNT_TIMES_OUT_MS } from './messagesCount.ts';
@@ -131,18 +132,6 @@ export function sendCheckSeedOf(state: string | null): SendCheckSeed | null {
   return null;
 }
 
-/** Approved by l10n on sc-204301 (#204318), not in the catalogue yet; Checking… and Try again are the catalogue's own. */
-const CHECK_FAILED: Record<string, string> = {
-  en: 'We could not check who this message can reach.',
-  es: 'No se ha podido comprobar a quién puede llegar este mensaje.',
-  fr: 'Impossible de vérifier qui peut recevoir ce message.',
-  pt: 'Não foi possível verificar a quem pode chegar esta mensagem.',
-};
-
-export function checkFailedLine(locale: string): string | undefined {
-  return CHECK_FAILED[locale] ?? CHECK_FAILED.en;
-}
-
 /** An answer the demo keeps back. `came` says whether it counted once let through, or was too late to. */
 export interface KeptCheck {
   id: number;
@@ -150,10 +139,7 @@ export interface KeptCheck {
   came: 'counted' | 'late' | null;
 }
 
-export interface SendCheck {
-  at: 'known' | 'checking' | 'failed';
-  /** Which check this is, so each one is announced once. */
-  id: number;
+export interface SendCheck extends CheckStanding {
   kept: readonly KeptCheck[];
   ask: (ticks: Ticks) => void;
   letThrough: (id: number) => void;

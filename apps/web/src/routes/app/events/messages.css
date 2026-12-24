@@ -841,14 +841,14 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 14px;
   min-height: 0;
   overflow-y: auto;
 }
 
-.mg-compose-body.is-top {
-  justify-content: flex-start;
+/* Not justify-content: flex-end, which puts what overflows above the top, where no scroll reaches it. */
+.mg-compose-body:not(.is-top) > :first-child {
+  margin-top: auto;
 }
 
 .mg-composer {

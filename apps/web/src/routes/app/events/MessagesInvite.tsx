@@ -6,7 +6,7 @@ import {
 } from '@soirely/api-client';
 import { invitationLine, invitationWords, onlyEmailHelps } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -26,7 +26,8 @@ import { WaysPast } from './MessagesWaysPast.tsx';
 import { WholeWords } from './WholeWords.tsx';
 import { remindersFigure, remindersTextsOffer, remindersWhatsAppOffer } from './makeLiveOffer.ts';
 import { RemindersTick } from './RemindersTick.tsx';
-import { type InviteStep, type Unreachable } from './messagesInvite.ts';
+import { SendCheckStatus } from './SendCheckStatus.tsx';
+import { type InviteStep, type Unreachable, includedOf } from './messagesInvite.ts';
 import './messagesInvite.css';
 
 const SHOWN = 2;
@@ -195,6 +196,8 @@ export function InviteCard({
   onChannels,
   onGo,
   onChange,
+  onRetry,
+  onSendGone,
 }: {
   step: InviteStep;
   again: boolean;
@@ -210,13 +213,24 @@ export function InviteCard({
   onChannels: (next: GuestMessageChannel[]) => void;
   onGo: (check: GuestMessageCheck, without?: GuestMessageChannel[]) => void;
   onChange: () => void;
+  onRetry: (focused: boolean) => void;
+  /** The refusal took away what had the focus. */
+  onSendGone: () => void;
 }) {
   const { t } = useTranslation();
   const sentenceId = useId();
-  const alreadyId = useId();
-  const choice = useId();
+  const recheckId = useId();
   const listing =
-    (step.kind === 'check' && step.seeAll != null) || (step.kind === 'refused' && step.seeAll);
+    (step.kind === 'check' && step.seeAll != null) ||
+    ((step.kind === 'refused' || step.kind === 'recheck') && step.seeAll);
+  const refusedNow = step.kind === 'refused';
+  const keepFocus = useEffectEvent(() => {
+    if (document.activeElement === document.body) onSendGone();
+  });
+
+  useEffect(() => {
+    if (refusedNow) keepFocus();
+  }, [refusedNow]);
 
   useEffect(() => {
     const keys = (key: globalThis.KeyboardEvent) => {
@@ -242,97 +256,31 @@ export function InviteCard({
       </div>
     );
 
-  const back = (
-    <button type="button" className="desk-text mg-all-back" onClick={() => onSeeAll(null)}>
-      <Glyph name="back" size={17} weight={2.2} />
-      {t('eventMessages.backToCheck')}
-    </button>
-  );
-
-  if (step.kind === 'refused') {
-    const { refusal } = step;
-    const emailOnly = onlyEmailHelps(refusal.guests);
-    const why = (one: Unreachable['guests'][number]) =>
-      untold({
-        guestId: one.guestId,
-        name: one.name,
-        reason: (one.reasons[0]?.reason ??
-          null) as GuestMessageCheck['cantBeTold'][number]['reason'],
-        reasons: one.reasons.flatMap((why) =>
-          why.reason == null ? [] : [{ ...why, reason: why.reason }],
-        ),
-        smsOff: false,
-      });
-
-    return (
-      <div
-        className="mg-check"
-        role="alertdialog"
-        aria-label={t('eventMessages.checkName')}
-        aria-describedby={sentenceId}
-      >
-        <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-          {t('eventMessages.invite.cannotSend', { count: refusal.count })}
-        </p>
-        {step.seeAll ? (
-          <div className="mg-all">
-            {back}
-            <ul className="mg-all-list">
-              {byName(refusal.guests).map((one) => (
-                <li key={one.guestId} className="mg-all-row">
-                  <span className="mg-all-name">{one.name}</span>
-                  <span>{why(one)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : (
-          <>
-            <p className="mg-check-line">
-              {t(emailOnly ? 'eventMessages.inviteEmailOnly' : 'eventMessages.invite.noneReached', {
-                count: refusal.count,
-              })}
-            </p>
-            <LetThemKnowBy channels={channels} onChange={onChannels} />
-            {refusal.guests.length > 0 && (
-              <div className="mg-cant">
-                {refusal.guests.slice(0, SHOWN).map((one) => (
-                  <p key={one.guestId}>{`${one.name} · ${why(one)}`}</p>
-                ))}
-                {refusal.guests.length > SHOWN && (
-                  <button
-                    type="button"
-                    className="desk-text"
-                    data-focus="see-all-cant"
-                    onClick={() => onSeeAll('cant')}
-                  >
-                    {t('eventMessages.seeAll', { count: refusal.guests.length })}
-                  </button>
-                )}
-              </div>
-            )}
-          </>
-        )}
-        <div className="mg-check-acts">
-          <button type="button" className="desk-text" onClick={onChange}>
-            {t('eventMessages.changeIt')}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const { check } = step;
-  const already = check.alreadyInvited ?? [];
-  const cant = check.cantBeTold;
-  const goesTo = check.people - cant.length;
-  const email = channels.includes('email');
-  const sms = channels.includes('sms');
-  const whatsApp = channels.includes('whatsapp');
-  const reminders = remindersFigure(check, creditLinesShown(check, channels));
-  const offer = inviteRemindersOffer(check, channels);
-  const whatsAppOffer = inviteRemindersWhatsApp(check, channels);
-  const open = step.kind === 'check' ? step.seeAll : null;
+  const refused = step.kind === 'refused' ? step.refusal : null;
+  const check = step.kind === 'check' || step.kind === 'sending' ? step.check : null;
+  const { people, already, choice } = includedOf(step);
+  const cant = check?.cantBeTold ?? [];
+  const goesTo = people - cant.length;
+  const sending = step.kind === 'sending';
+  const untoldRefused = (one: Unreachable['guests'][number]) =>
+    untold({
+      guestId: one.guestId,
+      name: one.name,
+      reason: (one.reasons[0]?.reason ?? null) as GuestMessageCheck['cantBeTold'][number]['reason'],
+      reasons: one.reasons.flatMap((why) =>
+        why.reason == null ? [] : [{ ...why, reason: why.reason }],
+      ),
+      smsOff: false,
+    });
+  const unreached =
+    refused == null
+      ? cant.map((one) => ({ id: one.guestId, name: one.name, why: untold(one) }))
+      : refused.guests.map((one) => ({
+          id: one.guestId,
+          name: one.name,
+          why: untoldRefused(one),
+        }));
+  const open = step.kind === 'check' ? step.seeAll : !listing ? null : refused ? 'cant' : 'already';
 
   return (
     <div
@@ -342,171 +290,267 @@ export function InviteCard({
       aria-describedby={sentenceId}
     >
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-        {t('eventMessages.cannotUndo', { count: goesTo })}
+        {refused == null
+          ? t('eventMessages.cannotUndo', { count: goesTo })
+          : t('eventMessages.invite.cannotSend', { count: refused.count })}
       </p>
-      {open === 'already' ? (
-        <div className="mg-all">
-          {back}
-          <p className="mg-cant-head" tabIndex={-1} data-focus="see-all">
-            {t('eventMessages.invite.alreadyHave', { count: already.length })}
-          </p>
-          <ul className="mg-all-list">
-            {byName(already).map((one) => (
-              <li key={one.guestId} className="mg-all-row">
-                <span>{invitedWords(one, event.timeZone, t)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : open === 'cant' ? (
-        <div className="mg-all">
-          {back}
-          <p className="mg-cant-head" tabIndex={-1} data-focus="see-all">
-            {t('eventMessages.invite.cantBeReached', { count: cant.length })}
-          </p>
-          <ul className="mg-all-list">
-            {byName(cant).map((one) => (
-              <li key={one.guestId} className="mg-all-row">
-                <span className="mg-all-name">{one.name}</span>
-                <span>{untold(one)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
+      {open == null ? (
         <>
-          {already.length > 0 && (
-            <div className="mgi-already">
-              <p id={alreadyId} className="mg-cant-head">
-                {t('eventMessages.invite.alreadyHave', { count: already.length })}
-              </p>
-              {already.slice(0, SHOWN).map((one) => (
-                <p key={one.guestId} className="mgi-named">
-                  {invitedWords(one, event.timeZone, t)}
-                </p>
-              ))}
-              {already.length > SHOWN && (
-                <button
-                  type="button"
-                  className="desk-text"
-                  data-focus="see-all-already"
-                  onClick={() => onSeeAll('already')}
-                >
-                  {t('eventMessages.seeAll', { count: already.length })}
-                </button>
+          {refused != null ? (
+            <p
+              className="mg-check-line"
+              role={step.kind === 'refused' && step.said ? 'alert' : undefined}
+            >
+              {t(
+                onlyEmailHelps(refused.guests)
+                  ? 'eventMessages.inviteEmailOnly'
+                  : 'eventMessages.invite.noneReached',
+                { count: refused.count },
               )}
-              {check.alreadyInvitedChoice === true && (
-                <div className="mgi-choice" role="radiogroup" aria-labelledby={alreadyId}>
-                  {[false, true].map((value) => (
-                    <label key={String(value)} className="mg-radio-row">
-                      <input
-                        type="radio"
-                        name={choice}
-                        className="desk-radio"
-                        checked={again === value}
-                        disabled={step.kind === 'sending'}
-                        onChange={() => onAgain(value)}
-                      />
-                      <span>
-                        {t(
-                          value
-                            ? 'eventMessages.invite.sendAgain'
-                            : 'eventMessages.invite.leaveOut',
-                        )}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
+            </p>
+          ) : (
+            already.length > 0 && (
+              <AlreadyInvitedPart
+                already={already}
+                choice={choice}
+                again={again}
+                timeZone={event.timeZone}
+                disabled={sending}
+                onAgain={onAgain}
+                onSeeAll={() => onSeeAll('already')}
+              />
+            )
           )}
-          <LetThemKnowBy
-            channels={channels}
-            onChange={onChannels}
-            disabled={step.kind === 'sending'}
-          />
-          <SendPills check={check} channels={channels} />
-          {sms && <SmsReach check={check} names="outsideCant" />}
-          {cant.length > 0 && (
+          <LetThemKnowBy channels={channels} onChange={onChannels} disabled={sending} />
+        </>
+      ) : (
+        <div className="mg-all">
+          <button type="button" className="desk-text mg-all-back" onClick={() => onSeeAll(null)}>
+            <Glyph name="back" size={17} weight={2.2} />
+            {t('eventMessages.backToCheck')}
+          </button>
+          {refused == null && (
+            <p className="mg-cant-head" tabIndex={-1} data-focus="see-all">
+              {open === 'already'
+                ? t('eventMessages.invite.alreadyHave', { count: already.length })
+                : t('eventMessages.invite.cantBeReached', { count: cant.length })}
+            </p>
+          )}
+          <ul className="mg-all-list">
+            {open === 'already'
+              ? byName(already).map((one) => (
+                  <li key={one.guestId} className="mg-all-row">
+                    <span>{invitedWords(one, event.timeZone, t)}</span>
+                  </li>
+                ))
+              : byName(unreached).map((one) => (
+                  <li key={one.id} className="mg-all-row">
+                    <span className="mg-all-name">{one.name}</span>
+                    <span>{one.why}</span>
+                  </li>
+                ))}
+          </ul>
+        </div>
+      )}
+      <SendCheckStatus
+        id={recheckId}
+        check={step.kind === 'recheck' ? step : { at: 'known', id: 0 }}
+        onRetry={onRetry}
+      />
+      {open == null && (
+        <>
+          {check != null && <SendPills check={check} channels={channels} />}
+          {refused == null && channels.includes('sms') && (
+            <SmsReach check={check} names="outsideCant" />
+          )}
+          {unreached.length > 0 && (
             <div className="mg-cant">
-              <p className="mg-cant-head">
-                {t('eventMessages.invite.cantBeReached', { count: cant.length })}
-              </p>
-              {cant.slice(0, SHOWN).map((one) => (
-                <p key={one.guestId}>{`${one.name} · ${untold(one)}`}</p>
+              {refused == null && (
+                <p className="mg-cant-head">
+                  {t('eventMessages.invite.cantBeReached', { count: unreached.length })}
+                </p>
+              )}
+              {unreached.slice(0, SHOWN).map((one) => (
+                <p key={one.id}>{`${one.name} · ${one.why}`}</p>
               ))}
-              {cant.length > SHOWN && (
+              {unreached.length > SHOWN && (
                 <button
                   type="button"
                   className="desk-text"
                   data-focus="see-all-cant"
                   onClick={() => onSeeAll('cant')}
                 >
-                  {t('eventMessages.seeAll', { count: cant.length })}
+                  {t('eventMessages.seeAll', { count: unreached.length })}
                 </button>
               )}
             </div>
           )}
-          {whatsApp && <WhatsAppReach check={check} />}
-          {sms && whatsApp && <InsteadOfSms check={check} />}
-          <SendCredits
-            check={check}
-            email={email}
-            sms={sms}
-            whatsApp={whatsApp}
-            wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
-          />
-          <WaysPast
-            check={check}
-            channels={channels}
-            event={event}
-            sending={step.kind === 'sending'}
-            onWithout={(without) => onGo(check, without)}
-          />
-          {reminders != null && (
-            <p className="mg-credits" data-testid="invite-reminders">
-              {t('eventMessages.remindersLine', { count: reminders })}
-            </p>
-          )}
-          {offer != null && (
-            <RemindersTick
-              offer={offer}
+          {check != null && (
+            <InviteFigures
+              check={check}
+              channels={channels}
+              event={event}
+              sending={sending}
               ticked={ticked}
               onTick={onTick}
-              disabled={step.kind === 'sending'}
-            />
-          )}
-          {whatsAppOffer?.on === true && (
-            <p className="mg-credits" data-testid="invite-reminders-whatsapp">
-              {t('eventMessages.remindersWhatsApp.credits', { count: whatsAppOffer.credits })}
-            </p>
-          )}
-          {whatsAppOffer?.on === false && (
-            <RemindersTick
-              offer={whatsAppOffer}
-              ticked={whatsAppTicked}
-              onTick={onWhatsAppTick}
-              disabled={step.kind === 'sending'}
-              channel="whatsapp"
+              whatsAppTicked={whatsAppTicked}
+              onWhatsAppTick={onWhatsAppTick}
+              onWithout={(without) => onGo(check, without)}
             />
           )}
         </>
       )}
       <div className="mg-check-acts">
-        <button
-          type="button"
-          className="button button-primary mg-go"
-          data-focus="go"
-          {...offButton(step.kind === 'sending')}
-          onClick={() => onGo(check)}
-        >
-          {t('eventMessages.sendTo', { count: goesTo })}
-        </button>
+        {refused == null && (
+          <button
+            type="button"
+            className="button button-primary mg-go"
+            data-focus="go"
+            aria-describedby={check == null ? recheckId : undefined}
+            {...offButton(check == null || sending)}
+            onClick={() => check != null && onGo(check)}
+          >
+            {t('eventMessages.sendTo', { count: goesTo })}
+          </button>
+        )}
         <button type="button" className="desk-text" onClick={onChange}>
           {t('eventMessages.changeIt')}
         </button>
       </div>
     </div>
+  );
+}
+
+function AlreadyInvitedPart({
+  already,
+  choice,
+  again,
+  timeZone,
+  disabled,
+  onAgain,
+  onSeeAll,
+}: {
+  already: readonly AlreadyInvited[];
+  choice: boolean;
+  again: boolean;
+  timeZone: string;
+  disabled: boolean;
+  onAgain: (again: boolean) => void;
+  onSeeAll: () => void;
+}) {
+  const { t } = useTranslation();
+  const headId = useId();
+  const name = useId();
+
+  return (
+    <div className="mgi-already">
+      <p id={headId} className="mg-cant-head">
+        {t('eventMessages.invite.alreadyHave', { count: already.length })}
+      </p>
+      {already.slice(0, SHOWN).map((one) => (
+        <p key={one.guestId} className="mgi-named">
+          {invitedWords(one, timeZone, t)}
+        </p>
+      ))}
+      {already.length > SHOWN && (
+        <button type="button" className="desk-text" data-focus="see-all-already" onClick={onSeeAll}>
+          {t('eventMessages.seeAll', { count: already.length })}
+        </button>
+      )}
+      {choice && (
+        <div className="mgi-choice" role="radiogroup" aria-labelledby={headId}>
+          {[false, true].map((value) => (
+            <label key={String(value)} className="mg-radio-row">
+              <input
+                type="radio"
+                name={name}
+                className="desk-radio"
+                checked={again === value}
+                disabled={disabled}
+                onChange={() => onAgain(value)}
+              />
+              <span>
+                {t(value ? 'eventMessages.invite.sendAgain' : 'eventMessages.invite.leaveOut')}
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the current check says of WhatsApp, credits, waits and reminders. */
+function InviteFigures({
+  check,
+  channels,
+  event,
+  sending,
+  ticked,
+  onTick,
+  whatsAppTicked,
+  onWhatsAppTick,
+  onWithout,
+}: {
+  check: GuestMessageCheck;
+  channels: readonly GuestMessageChannel[];
+  event: { id: string; organisationId: string };
+  sending: boolean;
+  ticked: boolean;
+  onTick: (ticked: boolean) => void;
+  whatsAppTicked: boolean;
+  onWhatsAppTick: (ticked: boolean) => void;
+  onWithout: (without: GuestMessageChannel[]) => void;
+}) {
+  const { t } = useTranslation();
+  const email = channels.includes('email');
+  const sms = channels.includes('sms');
+  const whatsApp = channels.includes('whatsapp');
+  const reminders = remindersFigure(check, creditLinesShown(check, channels));
+  const offer = inviteRemindersOffer(check, channels);
+  const whatsAppOffer = inviteRemindersWhatsApp(check, channels);
+
+  return (
+    <>
+      {whatsApp && <WhatsAppReach check={check} />}
+      {sms && whatsApp && <InsteadOfSms check={check} />}
+      <SendCredits
+        check={check}
+        email={email}
+        sms={sms}
+        whatsApp={whatsApp}
+        wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
+      />
+      <WaysPast
+        check={check}
+        channels={channels}
+        event={event}
+        sending={sending}
+        onWithout={onWithout}
+      />
+      {reminders != null && (
+        <p className="mg-credits" data-testid="invite-reminders">
+          {t('eventMessages.remindersLine', { count: reminders })}
+        </p>
+      )}
+      {offer != null && (
+        <RemindersTick offer={offer} ticked={ticked} onTick={onTick} disabled={sending} />
+      )}
+      {whatsAppOffer?.on === true && (
+        <p className="mg-credits" data-testid="invite-reminders-whatsapp">
+          {t('eventMessages.remindersWhatsApp.credits', { count: whatsAppOffer.credits })}
+        </p>
+      )}
+      {whatsAppOffer?.on === false && (
+        <RemindersTick
+          offer={whatsAppOffer}
+          ticked={whatsAppTicked}
+          onTick={onWhatsAppTick}
+          disabled={sending}
+          channel="whatsapp"
+        />
+      )}
+    </>
   );
 }
 

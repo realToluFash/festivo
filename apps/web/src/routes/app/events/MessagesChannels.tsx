@@ -84,7 +84,10 @@ export function SmsReach({
   names = 'all',
   onlyWithClosed = false,
 }: {
-  check: GuestMessageCheck | null;
+  check: Pick<
+    GuestMessageCheck,
+    'people' | 'toldByTexts' | 'insteadOfTexts' | 'cantBeTold' | 'cantBeToldByTexts'
+  > | null;
   names?: 'all' | 'outsideCant' | 'none';
   onlyWithClosed?: boolean;
 }) {

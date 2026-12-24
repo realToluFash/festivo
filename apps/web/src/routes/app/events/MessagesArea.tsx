@@ -221,6 +221,8 @@ import { DeliveryMark, type Mark } from './DeliveryMark.tsx';
 import { useDeskFocus } from './useDeskFocus.ts';
 import { useAtMostEvery } from './useAtMostEvery.ts';
 import { useHubTopics } from './useHubTopics.ts';
+import { SendCheckStatus } from './SendCheckStatus.tsx';
+import { useLatestCheck } from './useLatestCheck.ts';
 import { useToCount } from './useToCount.ts';
 import {
   type FieldHandle,
@@ -260,7 +262,14 @@ import { HANDLED_FOCUS } from '../../../pageArrival.ts';
 import { useAskedTell, useTellTexts } from './useTellWhatsApp.ts';
 import { useUntold } from './useUntold.ts';
 import { WholeWords } from './WholeWords.tsx';
-import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
+import {
+  INVITE_CHANNELS,
+  type Included,
+  type InviteStep,
+  includedOf,
+  refusedReach,
+  unreachableOf,
+} from './messagesInvite.ts';
 import type { Composed } from '@soirely/api-client';
 import {
   backInTheBox,
@@ -2770,6 +2779,8 @@ type Step =
   | { kind: 'write' }
   | { kind: 'checking' }
   | { kind: 'check'; check: GuestMessageCheck; seeAll: boolean; notSent?: string }
+  /** An open check asked again (sc-204340): `people` is everyone in To, and nothing the last one said of its channels is kept. */
+  | { kind: 'recheck'; at: 'checking' | 'failed'; id: number; people: number }
   | { kind: 'sending'; check: GuestMessageCheck };
 
 function refusalWords(refusals: Refusals, t: TFunction): Partial<Record<Field, string>> {
@@ -2873,7 +2884,8 @@ function ComposePane({
   const [later, setLater] = useState<{ refused: string | null; busy: boolean } | null>(null);
   const halt = useMessagesStop();
   const [stopRefusals, setStopRefusals] = useState(0);
-  const checked = useRef(0);
+  const latest = useLatestCheck();
+  const { drop } = latest;
   const { requestKey, clearRequest } = useMessageRequestKey();
   const { guests, guestRetry, retryGuests, focus } = desk;
   const listFailed = first.follows == null && desk.guestListFailed;
@@ -2885,7 +2897,12 @@ function ComposePane({
   const counted = useToCount(desk.event.id, who, emptied);
   const groups = groupsOf(book, counted.match?.conditions ?? []);
   const textsReach = useTextsReach(desk.event.id, who, first.follows != null, channels);
-  const reach = counted.unknown || counted.count === 0 ? null : textsReach;
+  const reach =
+    step.kind === 'check' || step.kind === 'sending'
+      ? step.check
+      : step.kind === 'recheck' || counted.unknown || counted.count === 0
+        ? null
+        : textsReach;
   const [previewing, setPreviewing] = useState(false);
   useEffect(() => onCover?.(previewing), [previewing, onCover]);
   const [gone, setGone] = useState<readonly string[]>([]);
@@ -2898,6 +2915,8 @@ function ComposePane({
   const now = useServerNow();
   const sending = step.kind === 'sending' || later?.busy === true;
   const followsId = first.follows?.id ?? null;
+  /** A follow-up's own check is sc-204301's. */
+  const holds = first.follows == null;
 
   if (openedDraft !== first) {
     setOpenedDraft(first);
@@ -2914,9 +2933,7 @@ function ComposePane({
     setStopRefusals(0);
   }
 
-  useLayoutEffect(() => {
-    checked.current++;
-  }, [first]);
+  useLayoutEffect(() => void drop(), [first, drop]);
 
   useLayoutEffect(() => {
     onWords?.({ who, subject, message, follows: followsId, sending, channels, cancelled, failure });
@@ -2955,12 +2972,13 @@ function ComposePane({
   function followRefused(error: unknown): boolean {
     const words = first.follows == null ? undefined : followUpRefusalOf(error);
     if (words == null) return false;
-    checked.current++;
+    latest.drop();
     onFollowRefused(message, words, channels);
     return true;
   }
 
-  function fromApi(error: unknown): void {
+  /** `lost` is where a recheck that says nothing of the message itself ends up, in place of the box. */
+  function fromApi(error: unknown, lost?: () => void): void {
     if (followRefused(error)) return;
     if (readOnly.refuse(error)) {
       setStep({ kind: 'write' });
@@ -2987,10 +3005,12 @@ function ComposePane({
         const field = fieldOfPath(path);
         if (field != null) words[field] ??= said;
       }
+      if (lost != null && Object.keys(words).length === 0) return lost();
       setStep({ kind: 'write' });
       refuse(words);
       return;
     }
+    if (lost != null) return lost();
     setStep({ kind: 'write' });
     setRefused(failureWords(error, t));
     desk.focus('refused');
@@ -2998,6 +3018,7 @@ function ComposePane({
 
   function send(): void {
     if (off) return;
+    if (holds && step.kind !== 'write') return desk.focus('check');
     setFailure(null);
 
     const refusals = refusalsOf(who, subject, message);
@@ -3021,27 +3042,60 @@ function ComposePane({
     if (first.follows == null) setCancelled(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
-    count(channels, () => desk.focus('check'));
+    count(channels, { shown: () => desk.focus('check') });
   }
 
-  /** Only the last count asked for is shown, so a slow one never puts older ticks back. */
-  function count(ticked: GuestMessageChannel[], shown?: () => void): void {
-    const ask = ++checked.current;
+  function count(
+    ticked: GuestMessageChannel[],
+    { shown, again, to = who }: { shown?: () => void; again?: number; to?: Who } = {},
+  ): void {
+    const lost =
+      again == null
+        ? undefined
+        : () => setStep((was) => (was.kind === 'recheck' ? { ...was, at: 'failed' } : was));
+    const id = latest.ask(
+      () =>
+        api.guestMessageCheck(desk.event.id, {
+          ...audienceOf(to),
+          follows: followsId,
+          channels: ticked,
+        }),
+      {
+        answered: (check) => {
+          counted.learn(check.people);
+          setStep({ kind: 'check', check, seeAll: false });
+          shown?.();
+        },
+        failed: (error) => fromApi(error, lost),
+        lost,
+      },
+    );
 
-    api
-      .guestMessageCheck(desk.event.id, {
-        ...audienceOf(who),
-        follows: first.follows?.id ?? null,
-        channels: ticked,
-      })
-      .then((check) => {
-        if (ask !== checked.current) return;
+    if (again != null) setStep({ kind: 'recheck', at: 'checking', id, people: again });
+  }
 
-        counted.learn(check.people);
-        setStep({ kind: 'check', check, seeAll: false });
-        shown?.();
-      })
-      .catch((error: unknown) => ask === checked.current && fromApi(error));
+  /** Counts an open check again for `ticked`: nothing the last one said shows meanwhile, and nothing can be sent. */
+  function recount(ticked: GuestMessageChannel[]): void {
+    if (step.kind === 'checking') count(ticked, { shown: () => desk.focus('check') });
+    if (step.kind === 'check') count(ticked, holds ? { again: step.check.people } : {});
+    if (step.kind === 'recheck') count(ticked, { again: step.people });
+  }
+
+  /** An open check was for the guests To had before, so it is asked again for these. */
+  function pickWho(next: Who): void {
+    setWho(next);
+    if (step.kind === 'write' || step.kind === 'sending' || sameAudience(who, next)) return;
+    if (nobodyIn(next)) {
+      latest.drop();
+      setStep({ kind: 'write' });
+      return;
+    }
+
+    const people =
+      next.kind === 'chosen' ? next.ids.length : next.kind === 'all' ? guests?.length : undefined;
+
+    if (people == null) setStep({ kind: 'checking' });
+    count(channels, { to: next, ...(people == null ? {} : { again: people }) });
   }
 
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
@@ -3174,12 +3228,11 @@ function ComposePane({
   /** Ticking, in the composer or in the check, counts an open check again at once. */
   function tick(next: GuestMessageChannel[]): void {
     setChannels(next);
-    if (step.kind === 'check') count(next);
-    if (step.kind === 'checking') count(next, () => desk.focus('check'));
+    recount(next);
   }
 
   function back(): void {
-    checked.current++;
+    latest.drop();
     setStep({ kind: 'write' });
     desk.focus('send');
   }
@@ -3190,7 +3243,7 @@ function ComposePane({
 
     const why = audienceRefusal(who, deletedGroups(who, groups), 0);
 
-    checked.current++;
+    latest.drop();
     setStep({ kind: 'write' });
     setLater(null);
     setRefused(why == null ? null : refusalLine(why, t));
@@ -3333,6 +3386,14 @@ function ComposePane({
         setLater({ refused: null, busy: false });
       }}
       onChange={back}
+      onRetry={
+        holds
+          ? (focused) => {
+              recount(channels);
+              if (focused) desk.focus('check');
+            }
+          : undefined
+      }
       channels={channels}
       onChannels={tick}
       event={desk.event}
@@ -3399,7 +3460,7 @@ function ComposePane({
                 groups={groups}
                 say={desk.say}
                 onPick={(next) => {
-                  setWho(next);
+                  pickWho(next);
                   setRefused(null);
                   fixed('who', { who: next });
                 }}
@@ -3418,7 +3479,7 @@ function ComposePane({
           <ChosenChips
             ids={chosen}
             guests={guests}
-            onPick={(next) => setWho({ kind: 'chosen', ids: next })}
+            onPick={(next) => pickWho({ kind: 'chosen', ids: next })}
             onMore={() => {
               setChoosing(true);
               setToOpen(true);
@@ -3671,7 +3732,15 @@ function InviteCompose({
   const [channels, setChannels] = useState<GuestMessageChannel[]>([
     ...(first.channels ?? INVITE_CHANNELS),
   ]);
-  const reach = useTextsReach(desk.event.id, who, false, channels, 'invitation');
+  const textsReach = useTextsReach(desk.event.id, who, false, channels, 'invitation');
+  const reach =
+    step?.kind === 'check' || step?.kind === 'sending'
+      ? step.check
+      : step?.kind === 'refused'
+        ? refusedReach(step.refusal)
+        : step?.kind === 'recheck'
+          ? null
+          : textsReach;
   const [cancelled, setCancelled] = useState(first.cancelled === true);
   const [view, setView] = useState<'note' | 'preview' | 'guests-failed' | 'failed-list-preview'>(
     'note',
@@ -3682,7 +3751,7 @@ function InviteCompose({
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   const halt = useMessagesStop();
   const [stopRefusals, setStopRefusals] = useState(0);
-  const checked = useRef(0);
+  const latest = useLatestCheck();
   const { requestKey, clearRequest } = useMessageRequestKey();
   const chip = useRef<HTMLButtonElement>(null);
   const ids = useId();
@@ -3754,7 +3823,7 @@ function InviteCompose({
     desk.focus(STOPPED_FOCUS);
   }
 
-  function fromApi(error: unknown): void {
+  function fromApi(error: unknown, lost?: () => void): void {
     if (readOnly.refuse(error)) {
       setStep(null);
       return;
@@ -3767,8 +3836,14 @@ function InviteCompose({
     const unreachable = unreachableOf(error);
 
     if (unreachable != null) {
-      setStep({ kind: 'refused', refusal: unreachable, seeAll: false });
-      desk.focus('check');
+      setStep((was) => ({
+        kind: 'refused',
+        refusal: unreachable,
+        seeAll: false,
+        included: { ...includedOf(was), people: unreachable.count },
+        said: lost != null,
+      }));
+      if (lost == null) desk.focus('check');
       return;
     }
 
@@ -3783,45 +3858,87 @@ function InviteCompose({
     if (error instanceof ApiError && error.status === 422) {
       const said = error.fieldErrors();
 
-      setStep(null);
+      if (lost == null) setStep(null);
       if (said.note != null) {
+        setStep(null);
         setNoteWrong(said.note);
         desk.focus('body');
         return;
       }
       if (said.guestIds != null || said.audience != null) {
+        setStep(null);
         setWhoWrong(said.guestIds ?? said.audience ?? null);
         desk.focus('to-chip');
         return;
       }
     }
+    if (lost != null) return lost();
     setStep(null);
     setRefused(failureWords(error, t));
     desk.focus('refused');
   }
 
-  /** Only the last count asked for is shown, so a slow one never puts older ticks or an older choice back. */
-  function count(ticked: GuestMessageChannel[], sendAgain: boolean, shown?: () => void): void {
-    const ask = ++checked.current;
+  function count(
+    ticked: GuestMessageChannel[],
+    {
+      shown,
+      recheck,
+      sendAgain = again,
+      to = who,
+    }: { shown?: () => void; recheck?: Included; sendAgain?: boolean; to?: Who } = {},
+  ): void {
+    const lost =
+      recheck == null
+        ? undefined
+        : () => setStep((was) => (was?.kind === 'recheck' ? { ...was, at: 'failed' } : was));
+    const id = latest.ask(
+      () =>
+        api.guestMessageCheck(desk.event.id, {
+          ...audienceOf(to),
+          channels: ticked,
+          kind: 'invitation',
+          again: sendAgain,
+        }),
+      {
+        answered: (check) => {
+          setStep((was) => ({
+            kind: 'check',
+            check,
+            seeAll: was?.kind === 'recheck' && was.seeAll ? 'already' : null,
+          }));
+          shown?.();
+        },
+        failed: (error) => fromApi(error, lost),
+        lost,
+      },
+    );
 
-    api
-      .guestMessageCheck(desk.event.id, {
-        ...audienceOf(who),
-        channels: ticked,
-        kind: 'invitation',
-        again: sendAgain,
-      })
-      .then((check) => {
-        if (ask !== checked.current) return;
+    if (recheck != null)
+      setStep((was) => ({
+        kind: 'recheck',
+        at: 'checking',
+        id,
+        included: recheck,
+        seeAll: was?.kind === 'recheck' && was.at === 'failed' && was.seeAll,
+      }));
+  }
 
-        setStep({ kind: 'check', check, seeAll: null });
-        shown?.();
-      })
-      .catch((error: unknown) => ask === checked.current && fromApi(error));
+  /** An open check was for the guests To had before, and only its answer says which of these are already invited. */
+  function pickWho(next: Who): void {
+    setWho(next);
+    if (step == null || step.kind === 'sending' || sameAudience(who, next)) return;
+    if (nobodyIn(next)) {
+      latest.drop();
+      setStep(null);
+      return;
+    }
+    setStep({ kind: 'checking' });
+    count(channels, { to: next });
   }
 
   function send(): void {
     if (off) return;
+    if (step != null) return desk.focus('check');
 
     const why = audienceRefusal(who, deletedGroups(who, groups), counted.count);
 
@@ -3852,7 +3969,7 @@ function InviteCompose({
     setWhatsAppTicked(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
-    count(channels, again, () => desk.focus('check'));
+    count(channels, { shown: () => desk.focus('check') });
   }
 
   function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
@@ -3897,12 +4014,13 @@ function InviteCompose({
 
   function tick(next: GuestMessageChannel[]): void {
     setChannels(next);
-    if (step?.kind === 'check' || step?.kind === 'refused') count(next, again);
-    if (step?.kind === 'checking') count(next, again, () => desk.focus('check'));
+    if (step == null || step.kind === 'sending') return;
+    if (step.kind === 'checking') return count(next, { shown: () => desk.focus('check') });
+    count(next, { recheck: includedOf(step) });
   }
 
   function back(): void {
-    checked.current++;
+    latest.drop();
     setStep(null);
     desk.focus('send');
   }
@@ -4025,7 +4143,7 @@ function InviteCompose({
               say={desk.say}
               invite
               onPick={(next) => {
-                setWho(next);
+                pickWho(next);
                 setRefused(null);
                 setWhoWrong(null);
               }}
@@ -4045,7 +4163,7 @@ function InviteCompose({
           <ChosenChips
             ids={chosen}
             guests={guests}
-            onPick={(next) => setWho({ kind: 'chosen', ids: next })}
+            onPick={(next) => pickWho({ kind: 'chosen', ids: next })}
             onMore={() => {
               setChoosing(true);
               setToOpen(true);
@@ -4069,11 +4187,11 @@ function InviteCompose({
           names={step == null ? 'all' : 'none'}
           onlyWithClosed
         />
-        {step == null && reach != null && channels.includes('whatsapp') && (
-          <WhatsAppReach check={reach} />
+        {step == null && textsReach != null && channels.includes('whatsapp') && (
+          <WhatsAppReach check={textsReach} />
         )}
-        {step == null && reach != null && channels.includes('sms') && (
-          <InsteadOfSms check={reach} />
+        {step == null && textsReach != null && channels.includes('sms') && (
+          <InsteadOfSms check={textsReach} />
         )}
       </header>
       <div className="mg-compose-body">
@@ -4102,15 +4220,30 @@ function InviteCompose({
             whatsAppTicked={whatsAppTicked}
             onWhatsAppTick={setWhatsAppTicked}
             onAgain={(next) => {
+              const { people, already, choice } = includedOf(step);
+
               setAgain(next);
-              count(channels, next);
+              count(channels, {
+                sendAgain: next,
+                recheck: {
+                  people: people + (next === again ? 0 : (next ? 1 : -1) * already.length),
+                  already,
+                  choice,
+                },
+              });
+            }}
+            onSendGone={() => desk.focus('check')}
+            onRetry={(focused) => {
+              count(channels, { recheck: includedOf(step) });
+              if (focused) desk.focus('check');
             }}
             onSeeAll={(open) => {
               if (step.kind === 'check') setStep({ ...step, seeAll: open });
-              if (step.kind === 'refused') setStep({ ...step, seeAll: open != null });
+              if (step.kind === 'refused' || step.kind === 'recheck')
+                setStep({ ...step, seeAll: open != null });
               desk.focus(
                 open == null
-                  ? `see-all-${step.kind === 'check' ? (step.seeAll ?? 'already') : 'cant'}`
+                  ? `see-all-${step.kind === 'check' ? (step.seeAll ?? 'already') : step.kind === 'refused' ? 'cant' : 'already'}`
                   : 'see-all',
               );
             }}
@@ -4174,10 +4307,8 @@ function useTextsReach(
   channels: readonly GuestMessageChannel[],
   kind?: 'invitation',
 ): GuestMessageCheck | null {
-  const nobody =
-    (who.kind === 'chosen' && who.ids.length === 0) ||
-    (who.kind === 'conditions' && who.conditions.length === 0);
-  const asks = (channels.includes('sms') || channels.includes('whatsapp')) && !follows && !nobody;
+  const asks =
+    (channels.includes('sms') || channels.includes('whatsapp')) && !follows && !nobodyIn(who);
   const key = asks ? JSON.stringify([audienceOf(who), channels, kind]) : null;
   const [got, setGot] = useState<{ key: string; check: GuestMessageCheck } | null>(null);
 
@@ -4243,6 +4374,18 @@ function audienceOf(who: Who): Pick<GuestMessageInput, 'audience' | 'guestIds' |
   if (who.kind === 'conditions') return { audience: 'conditions', conditions: [...who.conditions] };
 
   return who.kind === 'all' ? { audience: 'all' } : { audience: 'chosen', guestIds: [...who.ids] };
+}
+
+function nobodyIn(who: Who): boolean {
+  return (
+    (who.kind === 'chosen' && who.ids.length === 0) ||
+    (who.kind === 'conditions' && who.conditions.length === 0)
+  );
+}
+
+/** The same guests, however To names them: a saved audience renamed is still the audience the check was for. */
+function sameAudience(one: Who, other: Who): boolean {
+  return JSON.stringify(audienceOf(one)) === JSON.stringify(audienceOf(other));
 }
 
 function commandEnter(event: KeyboardEvent, then: () => void): void {
@@ -4317,11 +4460,14 @@ function CheckCard({
   onGo,
   onLater,
   onChange,
+  onRetry,
   channels,
   onChannels,
   event,
 }: {
   step: Exclude<Step, { kind: 'write' }>;
+  /** Asks a lost check again; without it the check keeps no status of its own. */
+  onRetry: ((focused: boolean) => void) | undefined;
   onSeeAll: (open: boolean) => void;
   onGo: (check: GuestMessageCheck, without?: GuestMessageChannel[]) => void;
   onLater: () => void;
@@ -4332,7 +4478,8 @@ function CheckCard({
 }) {
   const { t } = useTranslation();
   const sentenceId = useId();
-  const check = step.kind === 'checking' ? null : step.check;
+  const recheckId = useId();
+  const check = step.kind === 'check' || step.kind === 'sending' ? step.check : null;
   const listing = step.kind === 'check' && step.seeAll;
   const waiting = step.kind === 'sending';
   const notSent = step.kind === 'check' ? (step.notSent ?? null) : null;
@@ -4353,7 +4500,7 @@ function CheckCard({
     return () => document.removeEventListener('keydown', keys);
   }, [waiting, listing, onSeeAll, onChange]);
 
-  if (check == null)
+  if (step.kind === 'checking')
     return (
       <div className="mg-check" role="status" aria-busy="true">
         <p className="mg-check-sentence" tabIndex={-1} data-focus="check">
@@ -4362,12 +4509,16 @@ function CheckCard({
       </div>
     );
 
-  const cant = check.cantBeTold;
+  const people = step.kind === 'recheck' ? step.people : step.check.people;
+  const off = check == null || waiting;
+  const described = check == null ? recheckId : undefined;
+  const cant = check?.cantBeTold ?? [];
   const smsOff = cant.filter((one) => one.smsOff).length;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const whatsApp = channels.includes('whatsapp');
   const onlyPages =
+    check != null &&
     cant.length === check.people &&
     check.cantBeToldByTexts.some((guest) => guest.reason === 'sms_destination_unavailable');
   const told = onlyPages
@@ -4386,7 +4537,7 @@ function CheckCard({
       aria-describedby={sentenceId}
     >
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-        {t('eventMessages.cannotUndo', { count: check.people })}
+        {t('eventMessages.cannotUndo', { count: people })}
       </p>
       {listing ? (
         <div className="mg-all">
@@ -4411,8 +4562,8 @@ function CheckCard({
           <p className="mg-check-line">
             {[
               t('eventMessages.goesOnPage'),
-              told.length === 0 ? t('eventMessages.nobodyTold') : null,
-              told.length > 0
+              check != null && told.length === 0 ? t('eventMessages.nobodyTold') : null,
+              check != null && told.length > 0
                 ? t('eventMessages.toldThere', {
                     channels: listFormat(currentLocale(), { type: 'conjunction' }).format(told),
                   })
@@ -4421,15 +4572,18 @@ function CheckCard({
               .filter((line) => line != null)
               .join(' ')}
           </p>
-          <LetThemKnowBy
-            channels={channels}
-            onChange={onChannels}
-            disabled={step.kind === 'sending'}
-          />
-          <SendPills check={check} channels={channels} />
+          <LetThemKnowBy channels={channels} onChange={onChannels} disabled={waiting} />
+          {onRetry != null && (
+            <SendCheckStatus
+              id={recheckId}
+              check={step.kind === 'recheck' ? step : { at: 'known', id: 0 }}
+              onRetry={onRetry}
+            />
+          )}
+          {check != null && <SendPills check={check} channels={channels} />}
           {sms && <SmsReach check={check} names="outsideCant" />}
-          {whatsApp && <WhatsAppReach check={check} />}
-          {sms && whatsApp && <InsteadOfSms check={check} />}
+          {check != null && whatsApp && <WhatsAppReach check={check} />}
+          {check != null && sms && whatsApp && <InsteadOfSms check={check} />}
           {email && !sms && smsOff > 0 && (
             <p className="mg-cant-head">{t('eventMessages.smsOff', { count: smsOff })}</p>
           )}
@@ -4453,7 +4607,7 @@ function CheckCard({
               )}
             </div>
           )}
-          {!onlyPages && (
+          {check != null && !onlyPages && (
             <SendCredits
               check={check}
               email={email}
@@ -4462,13 +4616,15 @@ function CheckCard({
               wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
             />
           )}
-          <WaysPast
-            check={check}
-            channels={channels}
-            event={event}
-            sending={step.kind === 'sending'}
-            onWithout={(without) => onGo(check, without)}
-          />
+          {check != null && (
+            <WaysPast
+              check={check}
+              channels={channels}
+              event={event}
+              sending={waiting}
+              onWithout={(without) => onGo(check, without)}
+            />
+          )}
         </>
       )}
       <div className="mg-check-acts">
@@ -4476,16 +4632,18 @@ function CheckCard({
           type="button"
           className="button button-primary mg-go"
           data-focus="go"
-          {...offButton(step.kind === 'sending')}
-          onClick={() => onGo(check)}
+          aria-describedby={described}
+          {...offButton(off)}
+          onClick={() => check != null && onGo(check)}
         >
-          {t('eventMessages.sendTo', { count: check.people })}
+          {t('eventMessages.sendTo', { count: people })}
         </button>
         <button
           type="button"
           className="desk-text"
           data-focus="later"
-          {...offButton(step.kind === 'sending')}
+          aria-describedby={described}
+          {...offButton(off)}
           onClick={onLater}
         >
           {t('eventMessages.later')}
