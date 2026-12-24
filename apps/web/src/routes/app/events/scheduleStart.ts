@@ -101,16 +101,16 @@ export function lengthLine(t: TFunction, one: EarlierItem, used: boolean): strin
 
   return used
     ? [
-        t('scheduleStart.asRan', { length: ran }),
+        t('scheduleStart.asRan', { lasts: ran }),
         planned == null
           ? t('scheduleStart.wasNotPlanned')
-          : t('scheduleStart.wasPlanned', { length: lastsCell(planned, t) }),
+          : t('scheduleStart.wasPlanned', { lasts: lastsCell(planned, t) }),
       ].join(' · ')
     : [
         planned == null
           ? t('scheduleStart.notPlanned')
-          : t('scheduleStart.planned', { length: lastsCell(planned, t) }),
-        t('scheduleStart.ran', { length: ran }),
+          : t('scheduleStart.planned', { lasts: lastsCell(planned, t) }),
+        t('scheduleStart.ran', { lasts: ran }),
       ].join(' · ');
 }
 

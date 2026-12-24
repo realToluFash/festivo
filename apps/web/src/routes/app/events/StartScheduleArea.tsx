@@ -170,7 +170,7 @@ export function StartScheduleArea({ event }: { event: OrganisationEvent }) {
         : t('scheduleStart.overrunsSaid', {
             title: one.title,
             line: t('scheduleStart.overruns', {
-              length: lastsCell(over.minutes, t),
+              lasts: lastsCell(over.minutes, t),
               next: over.next,
             }),
           });
@@ -556,7 +556,7 @@ function PreviewLine({
         {over != null && (
           <p className="sfe-over">
             <Glyph name="warn" size={16} weight={2.2} />
-            {t('scheduleStart.overruns', { length: lastsCell(over.minutes, t), next: over.next })}
+            {t('scheduleStart.overruns', { lasts: lastsCell(over.minutes, t), next: over.next })}
           </p>
         )}
         {ticked && ran != null && ran !== planned && (
@@ -565,10 +565,10 @@ function PreviewLine({
             className="desk-text sfe-use"
             aria-label={
               !used
-                ? t('scheduleStart.useRanFor', { length: lastsCell(ran, t), title })
+                ? t('scheduleStart.useRanFor', { lasts: lastsCell(ran, t), title })
                 : planned == null
                   ? t('scheduleStart.goBackNoneFor', { title })
-                  : t('scheduleStart.goBackFor', { length: back, title })
+                  : t('scheduleStart.goBackFor', { lasts: back, title })
             }
             aria-disabled={held || undefined}
             onClick={() => {
@@ -576,10 +576,10 @@ function PreviewLine({
             }}
           >
             {!used
-              ? t('scheduleStart.useRan', { length: lastsCell(ran, t) })
+              ? t('scheduleStart.useRan', { lasts: lastsCell(ran, t) })
               : planned == null
                 ? t('scheduleStart.goBackNone')
-                : t('scheduleStart.goBack', { length: back })}
+                : t('scheduleStart.goBack', { lasts: back })}
           </button>
         )}
       </div>
