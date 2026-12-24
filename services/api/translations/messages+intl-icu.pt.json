@@ -1355,6 +1355,7 @@
     "validation.cancellation_adjustment_taken": "Este ajuste já está associado a um pagamento desta organização.",
     "validation.cancellation_notice_kind_blank": "Escolha o que o comprovativo demonstra.",
     "validation.cancellation_notice_received_blank": "Introduza a data em que o comprador recebeu o aviso.",
+    "validation.cancellation_notice_received_early": "Enter {day} or later: a late notice cannot come before the payment.",
     "validation.cancellation_notice_given_blank": "Introduza a data limite concedida ao comprador.",
     "validation.cancellation_notice_source_blank": "Indique a origem e a localização do comprovativo.",
     "validation.cancellation_notice_dated_blank": "Introduza a data do comprovativo.",

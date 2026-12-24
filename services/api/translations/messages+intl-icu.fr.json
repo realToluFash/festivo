@@ -1355,6 +1355,7 @@
     "validation.cancellation_adjustment_taken": "Cet ajustement est déjà rattaché à un paiement de cette organisation.",
     "validation.cancellation_notice_kind_blank": "Choisissez ce que montre le justificatif.",
     "validation.cancellation_notice_received_blank": "Saisissez la date de réception de l’avis par l’acheteur.",
+    "validation.cancellation_notice_received_early": "Enter {day} or later: a late notice cannot come before the payment.",
     "validation.cancellation_notice_given_blank": "Saisissez la date limite accordée à l’acheteur.",
     "validation.cancellation_notice_source_blank": "Indiquez la provenance et l’emplacement du justificatif.",
     "validation.cancellation_notice_dated_blank": "Saisissez la date du justificatif.",

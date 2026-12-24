@@ -207,7 +207,7 @@ final readonly class CancellationDesk
                 }
             }
 
-            self::refuse(new CaseChecks($book, new CancellationWording($locale))->notice($form, $wrong));
+            self::refuse(new CaseChecks($book, new CancellationWording($locale))->notice($form, $wrong, $invoiceId));
             $kind = NoticeEvidenceKind::from($form['kind'] ?? '');
             $utc = new DateTimeZone('UTC');
             $entry = new NoticeEvidence(

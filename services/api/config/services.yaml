@@ -9,6 +9,8 @@
 parameters:
     # The first day of payments covered by Paddle's written confirmation that it may keep a share, once Legal records it on sc-134204.
     app.retained_share_from: ''
+    # Paddle's written confirmation that every EU and EEA buyer gets the cancellation notice on time, as `startsOn` (Y-m-d), `source` and `version`, once Legal records it on sc-134204.
+    app.notice_coverage: ~
     env(ENTERPRISE_OFFER_LAST_START): ''
     env(SIGNUP_SOURCE_NOTICE_PUBLISHED): '0'
     env(DEPLOY_KIND): ''

@@ -10,6 +10,7 @@ use App\Domain\Billing\Cancellation\CancellationWording;
 use App\Domain\Billing\Cancellation\CaseChecks;
 use App\Domain\Billing\Cancellation\CaseEditor;
 use App\Domain\Billing\Cancellation\CaseReopener;
+use App\Domain\Billing\Cancellation\NoticeOutcome;
 use App\Domain\Billing\Cancellation\NoticeReading;
 use App\Domain\Billing\Cancellation\RetainedShare;
 use App\Enum\NoticeEvidenceKind as Kind;
@@ -59,6 +60,34 @@ final class CancellationBookTest extends TestCase
         self::assertFalse(new NoticeReading(self::purchase('a', ['where' => 'elsewhere']), [self::notice(Kind::OnTime)])->isLastDayUnknown());
     }
 
+    /** @param non-empty-list<Notice> $entries */
+    #[Test]
+    #[DataProvider('outcomes')]
+    public function oneEntrySettlesHowTheNoticeCame(array $entries, Kind $kind, ?string $on): void
+    {
+        foreach ([$entries, Vec\reverse($entries)] as $standing) {
+            $outcome = NoticeOutcome::of($standing);
+            self::assertSame([$kind, $on], [$outcome['kind'] ?? null, $outcome['on'] ?? null]);
+
+            $reading = new NoticeReading(self::purchase('a'), $standing);
+            self::assertSame(Kind::OnTime === $kind, $reading->isOnTime());
+            self::assertSame(Kind::OnTime !== $kind && Kind::Late !== $kind, $reading->isUnproven());
+        }
+    }
+
+    /** @return iterable<string, array{non-empty-list<Notice>, Kind, ?string}> */
+    public static function outcomes(): iterable
+    {
+        $onTime = self::notice(Kind::OnTime);
+        yield 'on time' => [[$onTime, self::notice(Kind::LaterGiven, '2027-05-24')], Kind::OnTime, null];
+        yield 'missing outranks on time' => [[$onTime, self::notice(Kind::Missing)], Kind::Missing, null];
+        yield 'not proven outranks on time' => [[$onTime, self::notice(Kind::NotProven)], Kind::NotProven, null];
+        yield 'late with no day outranks on time' => [[$onTime, self::notice(Kind::LateUnknown)], Kind::LateUnknown, null];
+        yield 'the last receipt outranks them all' => [
+            [self::notice(Kind::Late, '2027-05-10'), self::notice(Kind::Missing), self::notice(Kind::Late, '2027-05-12'), $onTime], Kind::Late, '2027-05-12',
+        ];
+    }
+
     /** @param Sent $sent */
     #[Test]
     #[DataProvider('refusals')]
@@ -87,6 +116,17 @@ final class CancellationBookTest extends TestCase
         yield 'missing notice, 1 Mar 2028' => ['2027-02-15', [], self::sent('2028-03-01'), '2028-02-29', null];
         yield 'missing notice, 28 Feb 2029' => ['2028-02-15', [], self::sent('2029-02-28'), '2029-02-28', 'validation.cancellation_in_time_least_same'];
         yield 'missing notice, 1 Mar 2029' => ['2028-02-15', [], self::sent('2029-03-01'), '2029-02-28', null];
+    }
+
+    #[Test]
+    public function aLateNoticeCannotComeBeforeThePayment(): void
+    {
+        $checks = new CaseChecks(self::book([], [self::purchase('a', ['day' => '2027-05-01'])]), new CancellationWording('en'));
+        $refusalOf = static fn (string $kind, string $on): ?array => $checks->notice(['kind' => $kind, 'on' => $on, 'source' => 'Ticket 1', 'dated' => '2027-05-02'], null, 'a')['on'] ?? null;
+
+        self::assertSame(['validation.cancellation_notice_received_early', ['day' => new CancellationWording('en')->day('2027-05-01')]], $refusalOf('late', '2027-04-30'));
+        self::assertNull($refusalOf('late', '2027-05-01'));
+        self::assertNull($refusalOf('later_given', '2027-04-30'));
     }
 
     #[Test]

@@ -431,3 +431,26 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   `app.retained_share_from`, the first day Paddle's written confirmation covers. That is empty
   until Legal records it on sc-134204, so until then every refund is due in full.
 - An organisation's cases change one writer at a time, under a lock taken after the payment's.
+
+## Built, sc-201662: how long the immediate cancellation route shows
+
+- `CancellationRouteResolver` answers the plan card's `immediateCancellation`: a last day with its
+  zone, `undated`, or null once it has passed. `QualifyingPayments` picks what it counts from: the
+  payment that started the subscription, a move to yearly, and each UK yearly renewal. Each has a
+  window of its own, from the country and zone kept on that payment and its `notice_evidence`, so a
+  buyer who started in France and renews yearly in the UK gets the UK window. In the EU and EEA a
+  move to yearly takes the first purchase's place.
+- Anything not established keeps the route undated: a payment recorded before those were kept, a
+  first payment never received, a report of a later day, a notice not shown to be on time outside
+  the UK, EU and EEA, or a move to yearly outside the EU and EEA with no UK yearly renewal since.
+  So does a UK yearly plan whose current period no payment held covers, since its renewal has not
+  reached us. The last day shows only when the newest window is the last to end.
+- In the UK a notice not shown to be on time keeps the route, undated, to the last London day of the
+  12 months beginning on the 14th day. A late notice counts its own day as day 1. Support's
+  `NoticeReading` keeps the same calendar.
+- In a country with several time zones the end is worked out in each and the last one stands, since
+  one purchase can fall on two dates.
+- An EU or EEA purchase never gives a date. When its window ends, `invoices.cancellation_window` keeps
+  what the end was worked out from.
+- `app.notice_coverage` is empty until Legal records Paddle's general process on sc-134204, so an
+  EU or EEA purchase with no evidence of its own runs to the outside limit.

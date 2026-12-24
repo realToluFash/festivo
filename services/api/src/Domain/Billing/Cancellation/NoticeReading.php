@@ -43,8 +43,9 @@ final readonly class NoticeReading
 
     public function isUnproven(): bool
     {
-        return null === $this->latest(Kind::Late)
-            && ($this->has(Kind::Missing, Kind::LateUnknown, Kind::NotProven) || !$this->has(Kind::OnTime));
+        $kind = NoticeOutcome::of($this->standing)['kind'] ?? null;
+
+        return Kind::Late !== $kind && Kind::OnTime !== $kind;
     }
 
     /** With no verified notice, no last day is agreed outside the UK, the EU and the EEA. */
@@ -78,7 +79,7 @@ final readonly class NoticeReading
 
     public function isOnTime(): bool
     {
-        return $this->has(Kind::OnTime) && !$this->has(Kind::Late, Kind::LateUnknown, Kind::Missing, Kind::NotProven);
+        return Kind::OnTime === (NoticeOutcome::of($this->standing)['kind'] ?? null);
     }
 
     /** @return array{code: string, late: ?string, given: ?string} */

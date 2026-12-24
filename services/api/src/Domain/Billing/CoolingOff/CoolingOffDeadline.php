@@ -60,26 +60,31 @@ final readonly class CoolingOffDeadline
                 return null;
             }
 
-            $zone = $this->latestZone($zones, $purchasedAt);
-            $purchaseDay = self::localDay($purchasedAt, $zone);
-            $local = $this->localDeadline($purchaseDay, $zone, $notice, $approvedNoticeCoverage);
-
-            $countriesChecked[$countryToCheck] = $local;
-            $deadline = $local['deadline'];
-            foreach ($purchaseDeadlines[$transaction['id']] ?? [] as $evidence) {
-                $provided = $this->providedDeadline($evidence['at'], $zone, $evidence['source']);
-                if (null === $provided) {
-                    return null;
+            $checked = null;
+            foreach ($zones as $zone) {
+                $local = $this->localDeadline(self::localDay($purchasedAt, $zone), $zone, $notice, $approvedNoticeCoverage);
+                if (null === $checked || $local['deadline']['endsAt'] > $checked['deadline']['endsAt']) {
+                    $checked = $local;
                 }
-                if ($provided['endsAt'] > $deadline['endsAt']) {
-                    $deadline = $provided;
+
+                $deadlines = [$local['deadline']];
+                foreach ($purchaseDeadlines[$transaction['id']] ?? [] as $evidence) {
+                    $provided = $this->providedDeadline($evidence['at'], $zone, $evidence['source']);
+                    if (null === $provided) {
+                        return null;
+                    }
+                    $deadlines[] = $provided;
+                }
+
+                foreach ($deadlines as $deadline) {
+                    if (null === $latest || $deadline['endsAt'] > $latest['endsAt']) {
+                        $latest = $deadline;
+                        $governingCountry = $countryToCheck;
+                    }
                 }
             }
 
-            if (null === $latest || $deadline['endsAt'] > $latest['endsAt']) {
-                $latest = $deadline;
-                $governingCountry = $countryToCheck;
-            }
+            $countriesChecked[$countryToCheck] = $checked;
         }
 
         return [
@@ -115,6 +120,27 @@ final readonly class CoolingOffDeadline
         return $noticeVerified && (null === $confirmedLastDay || null !== $confirmed)
             ? self::endOfDay($day, $zone, 'baseline')
             : null;
+    }
+
+    /** The same calendar as Support's `NoticeReading`: a late notice's day is day 1, and with none the last day of the 12 months beginning on the 14th day.
+     *
+     *  @return Deadline */
+    public function ukWithoutTimelyNotice(DateTimeImmutable $purchasedAt, ?string $receivedOn, ?string $confirmedLastDay = null): array
+    {
+        $zone = new DateTimeZone('Europe/London');
+        $purchaseDay = self::localDay($purchasedAt, $zone);
+        $fourteenth = $purchaseDay->modify('+' . self::WINDOW_DAYS . ' days');
+        $received = null === $receivedOn ? null : self::parseDay($receivedOn);
+        $day = $fourteenth->modify('+1 year')->modify('-1 day');
+        if (null !== $received && $received >= $purchaseDay) {
+            $afterLate = $received->modify('+' . (self::WINDOW_DAYS - 1) . ' days');
+            $day = $afterLate > $fourteenth ? $afterLate : $fourteenth;
+        }
+        $confirmed = null === $confirmedLastDay ? null : self::parseDay($confirmedLastDay);
+
+        return null !== $confirmed && $confirmed > $day
+            ? self::endOfDay($confirmed, $zone, 'confirmed')
+            : self::endOfDay($day, $zone, 'local');
     }
 
     /**
@@ -154,20 +180,6 @@ final readonly class CoolingOffDeadline
             'baseDay' => $baseDay->format('Y-m-d'),
             'marginDays' => self::VISIBILITY_MARGIN_DAYS,
         ];
-    }
-
-    /** @param non-empty-list<DateTimeZone> $zones */
-    private function latestZone(array $zones, DateTimeImmutable $purchasedAt): DateTimeZone
-    {
-        $day = self::localDay($purchasedAt, new DateTimeZone('UTC'))->modify('+1 day');
-        $latest = $zones[0];
-        foreach ($zones as $zone) {
-            if (self::startOf($day, $zone) > self::startOf($day, $latest)) {
-                $latest = $zone;
-            }
-        }
-
-        return $latest;
     }
 
     /** @return ?Deadline */

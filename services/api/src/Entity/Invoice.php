@@ -102,6 +102,14 @@ class Invoice
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     private ?string $purchaseZone = null;
 
+    /**
+     * What the cancellation route's end was worked out from, once it has ended (sc-201662). JSON and not JSONB, whose key order would differ from what is compared.
+     *
+     * @var ?array<string, mixed>
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $cancellationWindow = null;
+
     /** When the provider last changed it, so an event that arrives late changes nothing. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $providerUpdatedAt;
@@ -302,6 +310,18 @@ class Invoice
     {
         $this->purchaseCountry = $country;
         $this->purchaseZone = $zone;
+    }
+
+    /** @return ?array<string, mixed> */
+    public function getCancellationWindow(): ?array
+    {
+        return $this->cancellationWindow;
+    }
+
+    /** @param ?array<string, mixed> $cancellationWindow */
+    public function setCancellationWindow(?array $cancellationWindow): void
+    {
+        $this->cancellationWindow = $cancellationWindow;
     }
 
     public function getProviderUpdatedAt(): DateTimeImmutable

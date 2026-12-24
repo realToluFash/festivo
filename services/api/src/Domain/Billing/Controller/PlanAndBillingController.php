@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Controller;
 
 use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\CoolingOff\CancellationRouteResolver;
 use App\Domain\Billing\Credits\CreditPacks;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\HardLimits;
@@ -66,6 +67,7 @@ final readonly class PlanAndBillingController
         private MessageRates $messageRates,
         private Security $security,
         private MembershipDirectoryInterface $membershipDirectory,
+        private CancellationRouteResolver $cancellationRouteResolver,
     ) {
     }
 
@@ -120,7 +122,7 @@ final readonly class PlanAndBillingController
             'trial' => $this->contracts->isTrial($subscription),
             'awaitsTerm' => $this->contracts->awaitsTerm($subscription),
             'selfServe' => $selfServe,
-            'immediateCancellation' => $canCancel ? ['kind' => 'undated'] : null,
+            'immediateCancellation' => $canCancel ? $this->cancellationRouteResolver->resolve($subscription) : null,
             // Plans are not sold where the provider cannot sell (sc-3940): Free there reads so, with Talk to us in place of Change plan.
             'sold' => $this->countryTable->of($subscription->getBillingAccount()->getCountryCode())->sold,
             'movedFromAgency' => Plan::Agency->value === $lastMove?->getFromValue()

@@ -290,7 +290,7 @@ final readonly class CaseChecks
      * @param ?Notice $correcting
      *
      *  @return Refusals */
-    public function notice(array $form, ?array $correcting): array
+    public function notice(array $form, ?array $correcting, string $invoiceId): array
     {
         $kinds = null === $correcting ? NoticeEvidenceKind::first() : $correcting['kind']->corrections();
         $kind = NoticeEvidenceKind::tryFrom($form['kind'] ?? '');
@@ -301,8 +301,15 @@ final readonly class CaseChecks
         ];
         $today = Str\slice($this->book->now, 0, 10);
 
-        if (NoticeEvidenceKind::Late === $kind && !isset($found['on']) && ($form['on'] ?? '') > $today) {
-            $found['on'] = [self::KEY . 'day_ahead'];
+        $bought = $this->book->purchases[$invoiceId]['day'];
+
+        if (NoticeEvidenceKind::Late === $kind && !isset($found['on'])) {
+            $on = $form['on'] ?? '';
+            $found = match (true) {
+                $on > $today => [...$found, 'on' => [self::KEY . 'day_ahead']],
+                $on < $bought => [...$found, 'on' => [self::KEY . 'notice_received_early', ['day' => $this->wording->day($bought)]]],
+                default => $found,
+            };
         }
 
         if (!isset($found['dated']) && ($form['dated'] ?? '') > $today) {
