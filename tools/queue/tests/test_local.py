@@ -341,11 +341,22 @@ class Scratch(unittest.TestCase):
         self.assertTrue(flows.exists())
         self.assertTrue(evidence.exists())
 
-    def test_a_passed_storys_fresh_evidence_going_first_does_not_take_a_live_batch_with_it(self):
+    def test_a_live_batch_keeps_its_flows_the_next_day_after_its_evidence_went(self):
+        store.put_story(self.db, {"id": 10118, "state": "Passsed QA", "done": False})
+        flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", -0.5)
+        self.sweep(self.NOW + 0.99 * DAY)
+        self.assertFalse(evidence.exists())
+        self.assertTrue(flows.exists())
+        self.sweep(self.NOW + 1.01 * DAY)
+        self.assertTrue(flows.exists())
+
+    def test_the_evidence_going_first_in_a_sweep_does_not_take_a_live_batch_with_it(self):
         store.put_story(self.db, {"id": 10118, "state": "Passsed QA", "done": False})
         flows, evidence = self.entry(".batch/sc10118", 2, size=10), self.entry("sc10118", 0)
-        self.sweep()
-        self.assertFalse(evidence.exists())
+        original = local.sweepable
+        first = lambda scratch: sorted(original(scratch), key=lambda e: e.parent.name == ".batch")
+        with mock.patch.object(local, "sweepable", first):
+            self.sweep()
         self.assertTrue(flows.exists())
 
     def test_a_batch_whose_last_sign_of_life_is_stale_loses_its_flows(self):

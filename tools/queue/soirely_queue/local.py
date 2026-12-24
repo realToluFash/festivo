@@ -383,8 +383,13 @@ def sweep_scratch(db, config, now=None, say=print, cwds=None):
             except OSError:
                 continue
             if composed:
-                newest = max(newest, alive.get(entry.name, 0))
-                if now - newest < BATCH_DAYS * SWEEP_SECONDS:
+                seen = alive.get(entry.name, 0)
+                if now - max(newest, seen) < BATCH_DAYS * SWEEP_SECONDS:
+                    if seen > newest:
+                        try:
+                            os.utime(entry, (seen, seen))
+                        except OSError:
+                            pass
                     continue
             else:
                 days = SMALL_DAYS if size < SMALL_BYTES else SCRATCH_DAYS
