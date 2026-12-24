@@ -1156,6 +1156,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Le bandeau hors ligne** (sc-22586) : « Hors ligne · mis à jour à {{time}} », et « … le {{day}}
   à {{time}} » quand le chargement date d’un autre jour. « Mis à jour » dit de quand date ce qui
   s’affiche, plutôt que de calquer « as of ». Pendant la nouvelle tentative, « Actualisation… ».
+- **Les arrivées enregistrées hors ligne** (sc-205740, `mobile:checkIn.unsynced_*`). L’avertissement
+  reprend le terme du bandeau du scanner « Hors ligne depuis {{time}} ». La forme `many` prend
+  « d’arrivées ».
 - **Le cadre des pages hors session** (sc-29037) : « New to Soirely? » est « Pas encore de
   compte ? », avant « Créer un compte » ; « Nouveau sur Soirely ? » s’accorde avec un genre.
   « © {{year}} Soirely » reste identique à l’anglais. Le bouton de langue se lit « Langue : {{language}} ».

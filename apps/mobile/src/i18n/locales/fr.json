@@ -3805,9 +3805,9 @@
     "tryAgain": "Réessayer",
     "count_many": "Arrivées : {{count, number}} sur {{expected, number}}",
     "countAlone_many": "Arrivées : {{count, number}}",
-    "unsynced_one": "Synchronisation non confirmée pour {{count, number}} arrivée enregistrée hors connexion",
-    "unsynced_other": "Synchronisation non confirmée pour {{count, number}} arrivées enregistrées hors connexion",
-    "unsynced_many": "Synchronisation non confirmée pour {{count, number}} d’arrivées enregistrées hors connexion",
+    "unsynced_one": "Synchronisation non confirmée pour {{count, number}} arrivée enregistrée hors ligne",
+    "unsynced_other": "Synchronisation non confirmée pour {{count, number}} arrivées enregistrées hors ligne",
+    "unsynced_many": "Synchronisation non confirmée pour {{count, number}} d’arrivées enregistrées hors ligne",
     "unsyncedAsk": "Demandez à l’organisateur de vérifier le nombre d’arrivées.",
     "scan": {
       "title": "Scanner un code",
