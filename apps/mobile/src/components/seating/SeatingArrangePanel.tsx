@@ -43,7 +43,13 @@ import {
 } from '../../kit/seatingArrange.ts';
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
 import { namedOn } from '../../kit/seatingPresence.ts';
-import { kindWords, sectionWords, sideWords } from '../../kit/seatingWords.ts';
+import {
+  kindWords,
+  noSectionLine,
+  sectionLine,
+  sectionWords,
+  sideWords,
+} from '../../kit/seatingWords.ts';
 import { newestOf } from '../../kit/seatingWrites.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField, UnitField } from '../Field.tsx';
@@ -54,7 +60,7 @@ import { ReadOut } from '../ReadOut.tsx';
 import { focusScreenReaderWithFallback, moveKeys } from '../screenReaderFocus.ts';
 import { screenReaderNow } from '../screenReaderNow.ts';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
-import { TextAction } from '../SummaryRows.tsx';
+import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
 import { SeatingLinkHead } from './SeatingLinkHead.tsx';
@@ -62,6 +68,7 @@ import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
 import { SnapRow } from './SeatingPanelFit.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
 import { SeatingSectionActions } from './SeatingSectionActions.tsx';
+import { SeatingSwatch } from './SeatingSwatch.tsx';
 import { OfflineNote } from './SeatingSheets.tsx';
 import type { SeatingArrange } from './useSeatingArrange.ts';
 
@@ -72,7 +79,12 @@ const SHAPE_KEY: Record<TableShape, string> = {
   cocktail: 'seating.shapeCocktail',
 };
 const ROTATIONS = Array.from({ length: 360 / SEATING_LIMITS.rotationStep }, (_, i) => i * 15);
-const SWATCH = 16;
+const CHOICE_SWATCH = 16;
+const ROW_SWATCH = 20;
+const ROW_INSET = ROW_SWATCH + tokens.spaceLg;
+
+/** All that someone who cannot change the plan sees in Arrange. */
+const ROOM = { kind: 'room' } as const;
 
 type Select = 'section' | 'shape' | 'rotation';
 
@@ -82,6 +94,7 @@ export function SeatingArrangePanel({
   seating,
   plan,
   arrange,
+  manages,
   editable,
   refused,
   colleagues,
@@ -94,6 +107,7 @@ export function SeatingArrangePanel({
   seating: Seating;
   plan: SeatingPlan;
   arrange: SeatingArrange;
+  manages: boolean;
   editable: boolean;
   refused: string | null;
   colleagues: Readonly<Record<string, readonly ColleagueRing[]>>;
@@ -104,7 +118,7 @@ export function SeatingArrangePanel({
   manageSectionFocus: boolean;
 }) {
   const { t } = useTranslation();
-  const { shows } = arrange;
+  const shows = manages ? arrange.shows : ROOM;
   const addSectionOpener = useRef<ViewInstance>(null);
   const sectionClosed = useRef(false);
 
@@ -153,7 +167,7 @@ export function SeatingArrangePanel({
         }}
       />
     );
-  const row = arrange.chosenRow;
+  const row = manages ? arrange.chosenRow : null;
   if (row != null && arrange.chair != null && row.item.kind === 'table')
     return (
       <ChairPanel
@@ -181,11 +195,44 @@ export function SeatingArrangePanel({
       />
     );
   const side = (cm: number) => sideWords(t, dateLocale(), cm, seating.measurementSystem);
-  const sectionLine = (section: SeatingPlan['sections'][number]) =>
-    t('seating.sectionLine', {
-      colour: t(`seating.colours.${section.colour}`),
-      tables: t('seating.summaryTables', { count: section.tables }),
-      seats: t('seating.seatsCount', { count: section.seats }),
+  const { tables, rows, singleSeats } = plan.withoutSection;
+  const sections = plan.sections.map((section) => ({
+    key: section.id,
+    inset: ROW_INSET,
+    row: (
+      <Row
+        title={section.name}
+        line={sectionLine(t, section)}
+        lead={<SeatingSwatch ink={SECTION_INK[section.colour]} side={ROW_SWATCH} />}
+        trail={
+          editable ? (
+            <View style={styles.edit}>
+              <TextAction
+                label={t('seating.edit')}
+                accessibilityLabel={t('seating.editNamed', { name: section.name })}
+                hit={tokens.sizeHitPhonePrimary}
+                onPress={() => arrange.setShows({ kind: 'sectionEdit', id: section.id })}
+                testID={`seating.section.${section.id}.edit`}
+              />
+            </View>
+          ) : undefined
+        }
+        testID={`seating.section.${section.id}`}
+      />
+    ),
+  }));
+  if (tables + rows + singleSeats > 0)
+    sections.push({
+      key: 'none',
+      inset: ROW_INSET,
+      row: (
+        <Row
+          title={t('seating.noSection')}
+          line={noSectionLine(t, plan.withoutSection)}
+          lead={<SeatingSwatch ink={null} side={ROW_SWATCH} />}
+          testID="seating.section.none"
+        />
+      ),
     });
 
   return (
@@ -217,13 +264,15 @@ export function SeatingArrangePanel({
               })}
         </Text>
       </View>
-      <SnapRow
-        words={{ snap: t('seating.snap'), on: t('seating.on'), off: t('seating.off') }}
-        on={arrange.snapOn}
-        disabled={!editable}
-        onChange={arrange.setSnapOn}
-      />
-      <View style={styles.gapSmall}>
+      {manages && (
+        <SnapRow
+          words={{ snap: t('seating.snap'), on: t('seating.on'), off: t('seating.off') }}
+          on={arrange.snapOn}
+          disabled={!editable}
+          onChange={arrange.setSnapOn}
+        />
+      )}
+      <View>
         <SeatingLinkHead
           title={t('seating.sectionsCount', { count: plan.sections.length })}
           link={
@@ -240,32 +289,12 @@ export function SeatingArrangePanel({
             )
           }
         />
-        {plan.sections.length === 0 ? (
+        {sections.length === 0 ? (
           <Text size={14} weight="medium" style={styles.secondary}>
             {t('seating.noSections')}
           </Text>
         ) : (
-          plan.sections.map((section) => (
-            <Pressable
-              key={section.id}
-              disabled={!editable}
-              onPress={() => arrange.setShows({ kind: 'sectionEdit', id: section.id })}
-              style={({ pressed }) => [styles.sectionRow, pressed && styles.pressed]}
-              accessibilityRole={editable ? 'button' : undefined}
-              accessibilityLabel={`${section.name}, ${sectionLine(section)}`}
-              testID={`seating.section.${section.id}`}
-            >
-              <View style={[styles.swatch, { backgroundColor: SECTION_INK[section.colour] }]} />
-              <View style={styles.grow}>
-                <Text size={15} weight="semibold" accessible={false}>
-                  {section.name}
-                </Text>
-                <Text size={13} weight="medium" accessible={false} style={styles.secondary}>
-                  {sectionLine(section)}
-                </Text>
-              </View>
-            </Pressable>
-          ))
+          <RowList items={sections} />
         )}
       </View>
       {plan.tables.length + plan.rows.length + plan.singleSeats.length === 0 && editable && (
@@ -872,14 +901,7 @@ function Choices({
             testID={`seating.choice.${choice.value}`}
           >
             <View style={[styles.radio, choice.on && styles.radioOn]} />
-            {choice.ink !== undefined && (
-              <View
-                style={[
-                  styles.swatch,
-                  choice.ink == null ? styles.swatchNone : { backgroundColor: choice.ink },
-                ]}
-              />
-            )}
+            {choice.ink !== undefined && <SeatingSwatch ink={choice.ink} side={CHOICE_SWATCH} />}
             <Text
               size={16}
               weight={choice.on ? 'semibold' : 'medium'}
@@ -1468,19 +1490,12 @@ function SectionForm({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   gap: { gap: 14 },
-  gapSmall: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   offInk: { color: tokens.colorInkTertiary },
   pressed: { opacity: tokens.opacityPressed },
   head: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
-  sectionRow: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-  },
-  swatch: { width: SWATCH, height: SWATCH, borderRadius: 4 },
-  swatchNone: { borderWidth: 1.5, borderColor: tokens.seatEdge },
+  // The taller tap target adds nothing to the row's height.
+  edit: { marginVertical: (tokens.sizeHit - tokens.sizeHitPhonePrimary) / 2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceSm },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   two: { flexDirection: 'row', gap: tokens.spaceMd },
