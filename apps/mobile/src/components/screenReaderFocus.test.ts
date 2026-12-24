@@ -6,6 +6,7 @@ const native = vi.hoisted(() => ({
   setAccessibilityFocus: vi.fn(),
   focus: vi.fn<(tag: number) => Promise<boolean>>(),
   keepFocusFrom: vi.fn(async () => undefined),
+  keepFieldFocusFrom: vi.fn(async () => undefined),
   holds: vi.fn(),
   findNodeHandle: vi.fn<() => number | null>().mockReturnValue(7),
   watchFocusHandoff: vi.fn(async () => undefined),
@@ -23,6 +24,7 @@ vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
   screenReaderFocusModule: {
     focus: native.focus,
     keepFocusFrom: native.keepFocusFrom,
+    keepFieldFocusFrom: native.keepFieldFocusFrom,
     holds: native.holds,
     watchFocusHandoff: native.watchFocusHandoff,
     watchListFocus: native.watchListFocus,
@@ -46,6 +48,7 @@ const {
   arriveFocusHandoff,
   focusField,
   focusScreenReaderWithFallback,
+  keepFieldFocusFrom,
   moveFocusBack,
   moveKeys,
   moveKeysBack,
@@ -59,6 +62,33 @@ const {
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
 const view = (isConnected: boolean, focus = vi.fn(), setNativeProps = vi.fn()) =>
   ({ isConnected, focus, setNativeProps }) as unknown as Target;
+
+describe('a field as the keyboard opens (sc-204291)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('asks the native module to keep TalkBack on it', () => {
+    keepFieldFocusFrom(view(true) as Parameters<typeof keepFieldFocusFrom>[0], 'back');
+    expect(native.keepFieldFocusFrom).toHaveBeenCalledExactlyOnceWith(7, 'back');
+  });
+
+  it('asks nothing for a field that has left the page', () => {
+    keepFieldFocusFrom(view(false) as Parameters<typeof keepFieldFocusFrom>[0], 'back');
+    keepFieldFocusFrom(null, 'back');
+    expect(native.keepFieldFocusFrom).not.toHaveBeenCalled();
+  });
+
+  it('does nothing on a build without the native watch', () => {
+    const module = screenReaderFocusModule!;
+    delete module.keepFieldFocusFrom;
+    try {
+      expect(() =>
+        keepFieldFocusFrom(view(true) as Parameters<typeof keepFieldFocusFrom>[0], 'back'),
+      ).not.toThrow();
+    } finally {
+      module.keepFieldFocusFrom = native.keepFieldFocusFrom;
+    }
+  });
+});
 
 describe('native-first screen reader focus (sc-203113)', () => {
   beforeEach(() => {

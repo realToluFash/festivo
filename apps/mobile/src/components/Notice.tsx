@@ -7,6 +7,7 @@ import { useReadOut } from './ReadOut.tsx';
 import { useFocusOnAnswer } from './Screen.tsx';
 import { controlTaken } from './focusedField.ts';
 import { Text } from './Text.tsx';
+import { GrownWords } from './Title.tsx';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { useMarkSide } from './markSide.ts';
 
@@ -145,28 +146,28 @@ export function Notice({
           accessibilityRole={wordsAsOne && heading ? 'header' : undefined}
         >
           {title != null && (
-            <Text
+            <GrownWords
               size={heading ? tokens.typeTitleDialog.size : tokens.typeRowTitle.size}
               weight="bold"
               style={titleInk}
               accessibilityRole={heading ? 'header' : undefined}
             >
               {title}
-            </Text>
+            </GrownWords>
           )}
           {body != null && (
-            <Text
+            <GrownWords
               size={line ? tokens.typeBody.size : tokens.typeBodyPhone.size}
               weight={wordsInTone ? 'semibold' : 'regular'}
               style={bodyInk}
             >
               {body}
-            </Text>
+            </GrownWords>
           )}
           {detail != null && (
-            <Text size={tokens.typeSmall.size} muted>
+            <GrownWords size={tokens.typeSmall.size} muted>
               {detail}
-            </Text>
+            </GrownWords>
           )}
         </View>
         {action != null && (
@@ -177,9 +178,9 @@ export function Notice({
             accessibilityRole="link"
             testID={action.testID}
           >
-            <Text size={tokens.typeBodyPhone.size} weight="semibold" style={styles.accent}>
+            <GrownWords size={tokens.typeBodyPhone.size} weight="semibold" style={styles.accent}>
               {action.label}
-            </Text>
+            </GrownWords>
           </Pressable>
         )}
         {button != null && <View style={styles.button}>{button}</View>}

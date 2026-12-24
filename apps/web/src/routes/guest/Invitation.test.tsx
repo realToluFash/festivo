@@ -542,6 +542,51 @@ describe("a guest's own link", () => {
     ).toBe('https://storage.test/c/small.webp');
   });
 
+  it('keeps every line in the shade, and the event’s own colour when its photo does not load', async () => {
+    const reply = answered('coming');
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...reply,
+            event: {
+              ...PAGE.event,
+              cover: {
+                position: 30,
+                description: 'The couple under the arch',
+                sizes: [{ width: 640, url: 'https://storage.test/c/small.webp' }],
+              },
+            },
+          },
+        },
+      ],
+    });
+    open();
+    const photo = await screen.findByRole('img', { name: 'The couple under the arch' });
+    const cover = photo.closest('.gp-cover') as HTMLElement;
+    const lines = () =>
+      ['.gp-tag', '.gp-cover-h1', '.gp-cover-guest', '.gp-cover-name', '.gp-cover-line'].map(
+        (line) => cover.querySelector(`.gc-words ${line}`)?.textContent,
+      );
+    const before = lines();
+
+    expect(photo.style.objectPosition).toBe('50% 30%');
+    expect(before).toEqual([
+      'Coming',
+      'You are invited',
+      ADAEZE,
+      PAGE.event.name,
+      expect.stringContaining('The Civic Centre'),
+    ]);
+
+    fireEvent.error(photo);
+
+    expect(cover.classList.contains('is-photo')).toBe(false);
+    expect(cover.querySelectorAll('.gp-piece')).toHaveLength(7);
+    expect(lines()).toEqual(before);
+  });
+
   it('opens This invitation link does not work for a token the API does not know', async () => {
     api({ '/api/guest-links/page': [{ status: 404, body: NOT_FOUND }] });
     open();

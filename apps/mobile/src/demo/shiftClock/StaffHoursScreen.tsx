@@ -241,7 +241,7 @@ function StaffHours({ state }: { state: HoursState }) {
   );
 }
 
-function SummaryCard({ rows, live }: { rows: readonly HoursRow[]; live: boolean }) {
+export function SummaryCard({ rows, live }: { rows: readonly HoursRow[]; live: boolean }) {
   if (live) {
     const on = rows.filter((one) => liveOf(one) === 'in').length;
 
@@ -310,7 +310,7 @@ function MarkLine({ one, live }: { one: HoursRow; live: boolean }) {
   );
 }
 
-function HoursRowView({
+export function HoursRowView({
   one,
   live,
   phone,

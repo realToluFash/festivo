@@ -154,12 +154,11 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     press('Send');
 
     const check = await screen.findByRole('alertdialog', {}, WAIT);
-    const status = within(check).getByRole('status');
+    const status = statusWith('SMS reaches 1 of 4 · 3 in countries we can’t text');
 
     expect(within(check).getByRole('checkbox', { name: 'SMS', checked: true })).toBeDefined();
-    expect(status.textContent).toContain('SMS reaches 1 of 4 · 3 in countries we can’t text');
-    expect(status.textContent).toContain(RYAN);
-    expect(status.textContent).toContain(TOLA);
+    expect(status?.textContent).toContain(RYAN);
+    expect(status?.textContent).toContain(TOLA);
   });
 
   it(

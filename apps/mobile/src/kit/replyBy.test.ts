@@ -8,6 +8,7 @@ import {
   guestRepliedLine,
   guestRepliesOf,
   guestReplyBy,
+  recordOffered,
   replyByAskWords,
   replyByPreview,
   replyByRow,
@@ -101,14 +102,67 @@ describe('a guest’s card after Reply by', () => {
 
   it('offers Let them change their reply to those who manage guests, and only the day to others', () => {
     const guest = { repliesReopened: null };
-    expect(guestReplyBy(guest, 'coming', closed, true, LONDON, 'en-GB', t)).toMatchObject({
+    expect(guestReplyBy(guest, 'coming', closed, true, true, LONDON, 'en-GB', t)).toMatchObject({
       card: 'Replies closed on Sun, 25 Oct 2026. Record a reply opens again if you let them change their reply.',
       reopens: true,
     });
-    expect(guestReplyBy(guest, 'noReply', closed, false, LONDON, 'en-GB', t)).toMatchObject({
+    expect(guestReplyBy(guest, 'noReply', closed, false, false, LONDON, 'en-GB', t)).toMatchObject({
       card: 'Replies closed on Sun, 25 Oct 2026.',
       reopens: false,
     });
+  });
+
+  it('gives only the day while the event is paused, and still offers Let them change their reply (sc-203670)', () => {
+    const guest = { repliesReopened: null };
+    const paused = (replies: typeof closed, manages: boolean) =>
+      guestReplyBy(
+        guest,
+        'noReply',
+        replies,
+        manages,
+        recordOffered('paused', manages),
+        LONDON,
+        'en-US',
+        t,
+      );
+    const closedNow = guestRepliesOf(
+      { ...EVENT, replyBy: '2026-11-04', repliesClosedOn: '2026-11-03' },
+      new Date('2026-11-03T10:00:00Z'),
+    );
+
+    expect(paused(closed, true)).toMatchObject({
+      card: 'Replies closed on Sun, Oct 25, 2026.',
+      reopens: true,
+      records: false,
+    });
+    expect(paused(closedNow, true).card).toBe('Replies closed on Tue, Nov 3, 2026.');
+    expect(paused(closed, false)).toMatchObject({
+      card: 'Replies closed on Sun, Oct 25, 2026.',
+      reopens: false,
+      records: false,
+    });
+  });
+
+  it('keeps Record a reply away from a guest reopened while paused, until the event resumes', () => {
+    const reopened = { repliesReopened: { by: 'Ada Obi', at: '2026-10-28T09:00:00Z' } };
+    const after = (phase: 'paused' | 'live') =>
+      guestReplyBy(
+        reopened,
+        'noReply',
+        closed,
+        true,
+        recordOffered(phase, true),
+        LONDON,
+        'en-GB',
+        t,
+      );
+
+    expect(after('paused')).toMatchObject({
+      card: 'Reply reopened by Ada Obi, 28 Oct. They can answer until the event starts.',
+      reopens: false,
+      records: false,
+    });
+    expect(after('live').records).toBe(true);
   });
 
   it('offers Record a reply to those who manage guests, while replies are open or reopened', () => {
@@ -119,7 +173,7 @@ describe('a guest’s card after Reply by', () => {
       reply: 'noReply' | 'notYetInvited',
       replies: typeof closed,
       manages: boolean,
-    ) => guestReplyBy(guest, reply, replies, manages, LONDON, 'en-GB', t).records;
+    ) => guestReplyBy(guest, reply, replies, manages, manages, LONDON, 'en-GB', t).records;
 
     expect(records({ repliesReopened: null }, 'noReply', open, true)).toBe(true);
     expect(records({ repliesReopened: null }, 'noReply', open, false)).toBe(false);
@@ -130,20 +184,30 @@ describe('a guest’s card after Reply by', () => {
 
   it('says who reopened them, and leaves a guest not yet invited alone', () => {
     const reopened = { repliesReopened: { by: 'Ada Obi', at: '2026-10-28T09:00:00Z' } };
-    expect(guestReplyBy(reopened, 'noReply', closed, true, LONDON, 'en-GB', t)).toMatchObject({
-      card: 'Reply reopened by Ada Obi, 28 Oct. They can answer until the event starts.',
-      reopens: false,
-    });
+    expect(guestReplyBy(reopened, 'noReply', closed, true, true, LONDON, 'en-GB', t)).toMatchObject(
+      {
+        card: 'Reply reopened by Ada Obi, 28 Oct. They can answer until the event starts.',
+        reopens: false,
+      },
+    );
     expect(
-      guestReplyBy({ repliesReopened: null }, 'notYetInvited', closed, true, LONDON, 'en-GB', t)
-        .card,
+      guestReplyBy(
+        { repliesReopened: null },
+        'notYetInvited',
+        closed,
+        true,
+        true,
+        LONDON,
+        'en-GB',
+        t,
+      ).card,
     ).toBeNull();
   });
 
   it('reads a Not sure yet reply with the day it was asked to decide by', () => {
     const open = guestRepliesOf(EVENT, new Date('2026-10-20T10:00:00Z'));
     expect(
-      guestReplyBy({ repliesReopened: null }, 'maybe', open, true, LONDON, 'en-GB', t),
+      guestReplyBy({ repliesReopened: null }, 'maybe', open, true, true, LONDON, 'en-GB', t),
     ).toEqual({
       card: null,
       reopens: false,
@@ -152,14 +216,23 @@ describe('a guest’s card after Reply by', () => {
       asked: 'asked to decide by Sun 25 Oct',
     });
     expect(
-      guestReplyBy({ repliesReopened: null }, 'coming', open, true, LONDON, 'en-GB', t).reply,
+      guestReplyBy({ repliesReopened: null }, 'coming', open, true, true, LONDON, 'en-GB', t).reply,
     ).toBeNull();
   });
 
   it('reads when a Not sure yet guest will be, or was, asked again in place of Reply by (sc-1363)', () => {
     const open = guestRepliesOf(EVENT, new Date('2026-10-20T10:00:00Z'));
     const of = (askAgain: HostAskAgain | null) =>
-      guestReplyBy({ repliesReopened: null, askAgain }, 'maybe', open, true, LONDON, 'en-GB', t);
+      guestReplyBy(
+        { repliesReopened: null, askAgain },
+        'maybe',
+        open,
+        true,
+        true,
+        LONDON,
+        'en-GB',
+        t,
+      );
 
     expect(of({ kind: 'will', on: '2026-10-22' })).toMatchObject({
       reply: 'Not sure yet · will be asked again Thu 22 Oct',

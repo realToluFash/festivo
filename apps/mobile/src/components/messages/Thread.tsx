@@ -613,6 +613,7 @@ export function CheckCard({
         ref={headRef}
         size={18}
         weight="bold"
+        accessible
         accessibilityRole="header"
         accessibilityLabel={android ? `${heading} ${lead}` : undefined}
       >
@@ -637,12 +638,7 @@ export function CheckCard({
       )}
       {resend != null && <LeftOut inProgress={resend.inProgress} held={resend.held} />}
       {notConfirmed != null && (
-        <Text
-          size={14}
-          weight="medium"
-          style={styles.figures}
-          accessibilityLabel={android ? notConfirmed : undefined}
-        >
+        <Text size={14} weight="medium" style={styles.figures} accessible>
           {notConfirmed}
         </Text>
       )}
@@ -650,12 +646,7 @@ export function CheckCard({
         {resend == null && channels.includes('email') && check.toldByEmail > 0 && (
           <View style={styles.pill}>
             <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
-            <Text
-              size={13.5}
-              weight="semibold"
-              style={styles.figures}
-              accessibilityLabel={android ? emailCount : undefined}
-            >
+            <Text size={13.5} weight="semibold" style={styles.figures} accessible>
               {emailCount}
             </Text>
           </View>
@@ -663,12 +654,7 @@ export function CheckCard({
         {resend == null && channels.includes('sms') && check.toldByTexts > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="sms" size={15} ink={tokens.colorInk} weight={2.2} />
-            <Text
-              size={13.5}
-              weight="semibold"
-              style={styles.figures}
-              accessibilityLabel={android ? smsCount : undefined}
-            >
+            <Text size={13.5} weight="semibold" style={styles.figures} accessible>
               {smsCount}
             </Text>
           </View>
@@ -676,12 +662,7 @@ export function CheckCard({
         {resend == null && channels.includes('whatsapp') && check.toldByWhatsApp > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="wa" size={15} ink={tokens.colorInk} weight={2.2} />
-            <Text
-              size={13.5}
-              weight="semibold"
-              style={styles.figures}
-              accessibilityLabel={android ? whatsAppCount : undefined}
-            >
+            <Text size={13.5} weight="semibold" style={styles.figures} accessible>
               {whatsAppCount}
             </Text>
           </View>
@@ -691,27 +672,17 @@ export function CheckCard({
         check.cantBeToldByTexts.some((guest) => guest.reason === 'sms_destination_unavailable')) &&
         resend == null && <ReachLines check={check} channels={channels} names="outsideCant" />}
       {resend == null && smsOffText != null && (
-        <Text
-          size={14}
-          weight="semibold"
-          style={styles.figures}
-          accessibilityLabel={android ? smsOffText : undefined}
-        >
+        <Text size={14} weight="semibold" style={styles.figures} accessible>
           {smsOffText}
         </Text>
       )}
       {cantBeToldText != null && (
         <View style={styles.cant}>
-          <Text
-            size={14}
-            weight="semibold"
-            style={styles.figures}
-            accessibilityLabel={android ? cantBeToldText : undefined}
-          >
+          <Text size={14} weight="semibold" style={styles.figures} accessible>
             {cantBeToldText}
           </Text>
           {(all ? names : names.slice(0, CANT_SHOWN)).map((name, at) => (
-            <Text key={at} size={13.5} weight="medium" style={styles.secondary}>
+            <Text key={at} size={13.5} weight="medium" accessible style={styles.secondary}>
               {name}
             </Text>
           ))}
@@ -738,7 +709,7 @@ export function CheckCard({
               size={13.5}
               weight="medium"
               style={[styles.small, styles.figures]}
-              accessibilityLabel={android ? uses : undefined}
+              accessible
             >
               {uses}
             </Text>
@@ -752,7 +723,7 @@ export function CheckCard({
               size={13.5}
               weight="medium"
               style={[styles.small, styles.figures]}
-              accessibilityLabel={android ? emailNoCredits : undefined}
+              accessible
             >
               {emailNoCredits}
             </Text>
@@ -765,7 +736,7 @@ export function CheckCard({
               <View style={styles.markTop}>
                 <Glyph name="mail" size={15} ink={INK2} weight={2} />
               </View>
-              <Text size={13.5} weight="medium" style={[styles.shrink, styles.small]}>
+              <Text size={13.5} weight="medium" accessible style={[styles.shrink, styles.small]}>
                 {t('eventMessages.emailEitherWay')}
               </Text>
             </View>
@@ -782,7 +753,7 @@ export function CheckCard({
               size={13.5}
               weight="semibold"
               style={[styles.shrink, styles.small, styles.figures]}
-              accessibilityLabel={android ? waits : undefined}
+              accessible
             >
               {waits}
             </Text>
@@ -797,7 +768,7 @@ export function CheckCard({
           <View style={styles.markTop}>
             <Glyph name="clock" size={15} ink={INK2} weight={2.2} />
           </View>
-          <Text size={13.5} weight="semibold" style={[styles.shrink, styles.small]}>
+          <Text size={13.5} weight="semibold" accessible style={[styles.shrink, styles.small]}>
             {morning}
           </Text>
         </View>
@@ -866,12 +837,12 @@ export function LeftOut({ inProgress, held }: { inProgress: number; held: number
   return (
     <>
       {inProgress > 0 && (
-        <Text size={14} weight="medium" style={styles.figures}>
+        <Text size={14} weight="medium" accessible style={styles.figures}>
           {t('eventMessages.who.leftOutInProgress', { count: inProgress })}
         </Text>
       )}
       {held > 0 && (
-        <Text size={14} weight="medium" style={styles.figures}>
+        <Text size={14} weight="medium" accessible style={styles.figures}>
           {t('eventMessages.who.leftOutHeld', { count: held })}
         </Text>
       )}
