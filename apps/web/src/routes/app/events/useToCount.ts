@@ -1,7 +1,7 @@
 import { type Who, conditionsKey } from '@soirely/domain';
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import type { AudienceMatch } from '@soirely/api-client';
+import type { AudienceMatch, PickableGuest } from '@soirely/api-client';
 
 import { type Counted, useAudienceMatch } from './MessagesTo.tsx';
 
@@ -17,14 +17,14 @@ export interface ToCount extends Counted {
   learn: (count: number) => void;
 }
 
-/** New message's count of To (sc-203614): pending, known, or lost after a failure or ten seconds. */
-export function useToCount(eventId: string, who: Who, onNobody: () => void): ToCount {
+/** A composer's count of To (sc-203614): pending, known, or lost after a failure or ten seconds. */
+export function useToCount(eventId: string, who: Who, onNobody?: () => void): ToCount {
   const asked = who.kind === 'conditions' && who.conditions.length > 0 ? who : null;
   const key = asked == null ? null : `${eventId} ${conditionsKey(asked.conditions)}`;
   const found = useAudienceMatch(eventId, asked?.conditions ?? null, {
     pick: asked?.pick,
     lostAfterMs: COUNT_LOST_MS,
-    onNobody,
+    ...(onNobody == null ? {} : { onNobody }),
   });
   const { again, match } = found;
   const [learned, setLearned] = useState<{
@@ -59,4 +59,24 @@ export function useToCount(eventId: string, who: Who, onNobody: () => void): ToC
       if (told > 0 && lost) again();
     },
   };
+}
+
+/** Whether Preview may say there is nobody to preview it as: only once that is known (sc-204243). */
+export function nobodyToPreview(
+  counted: ToCount,
+  guests: readonly PickableGuest[] | null,
+  people: readonly PickableGuest[],
+  gone: readonly string[],
+): boolean {
+  if (counted.unknown) return false;
+  if (counted.count === 0) return true;
+  if (guests == null || people.length > 0) return false;
+
+  const matched = counted.match?.guests ?? [];
+
+  return (
+    counted.count == null ||
+    guests.length === 0 ||
+    (matched.length > 0 && matched.every((guest) => gone.includes(guest.id)))
+  );
 }
