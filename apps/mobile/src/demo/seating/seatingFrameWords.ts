@@ -1,8 +1,9 @@
 import type { TFunction } from 'i18next';
 
+import { tableSizeText } from '../../kit/seatingArrange.ts';
 import type { FrameIn } from '../assistant/assistantModel.ts';
 import { type ViewName, shapeWord } from './SeatingModel.ts';
-import type { ColourName, Item } from './SeatingSample.ts';
+import type { ColourName, Item, Kind } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
 export interface SeatingFrameWords {
@@ -23,7 +24,34 @@ export interface SeatingFrameWords {
   nobodyYet: string;
   of: (filled: number, usable: number) => string;
   shape: (it: Item) => string;
+  /** The side panel's switch. */
+  arrange: string;
+  seat: string;
+  snap: string;
+  on: string;
+  off: string;
+  addTable: string;
+  addRow: string;
+  addSeat: string;
+  /** Add table's menu, a line for each shape with the size and seats it starts at. */
+  addMenu: readonly (readonly [TableKind, string])[];
 }
+
+export type TableKind = Exclude<Kind, 'row' | 'single'>;
+
+const ADD: readonly [TableKind, string][] = [
+  ['round', 'Round table · 180 cm · 10 seats'],
+  ['rect', 'Rectangular table · 180 × 76 cm · 6 seats'],
+  ['head', 'Head table · 240 × 76 cm · 4 seats'],
+  ['cocktail', 'Cocktail table · 60 cm · 4 places'],
+];
+
+const ADDED = {
+  round: { widthCm: 180, lengthCm: 180, seats: 10 },
+  rect: { widthCm: 180, lengthCm: 76, seats: 6 },
+  head: { widthCm: 240, lengthCm: 76, seats: 4 },
+  cocktail: { widthCm: 60, lengthCm: 60, seats: 4 },
+} as const satisfies Record<TableKind, object>;
 
 const SHAPE_KEY = {
   round: 'seating.shapeRound',
@@ -33,7 +61,7 @@ const SHAPE_KEY = {
   single: 'seating.singleSeat',
 } as const;
 
-/** Seating's summary line, Print, Add a section's buttons and colour names, the side panel's headings with their links and the List's own words in the frame's locale: the demo's English, or the app's catalogue (sc-3983, qa's #195768, sc-204943). */
+/** Seating's summary line, Print, Add a section's buttons and colour names, the side panel's headings with their links, the List's own words, the Arrange switch, Snap to grid and Add's buttons with their menu in the frame's locale: the demo's English, or the app's catalogue (sc-3983, qa's #195768, sc-204943, sc-205642). */
 export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFrameWords {
   if (frameIn === 'en')
     return {
@@ -62,6 +90,15 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       nobodyYet: W.nobodyYet,
       of: say.of,
       shape: shapeWord,
+      arrange: W.arrange,
+      seat: W.seat,
+      snap: W.snap,
+      on: W.on,
+      off: W.off,
+      addTable: W.addTable,
+      addRow: W.addRow,
+      addSeat: W.addSeat,
+      addMenu: ADD,
     };
 
   return {
@@ -100,5 +137,27 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
     of: (filled, usable) => t('seating.listCount', { taken: filled, seats: usable }),
     shape: (it) =>
       it.kind === 'row' ? t('seating.rowOf', { count: it.chairs.length }) : t(SHAPE_KEY[it.kind]),
+    arrange: t('seating.arrangeTab'),
+    seat: t('seating.seatBlock'),
+    snap: t('seating.snap'),
+    on: t('seating.on'),
+    off: t('seating.off'),
+    addTable: t('seating.addTable'),
+    addRow: t('seating.addRow'),
+    addSeat: t('seating.addSeat'),
+    addMenu: ADD.map(([kind]) => {
+      const { seats, ...size } = ADDED[kind];
+
+      return [
+        kind,
+        t('seating.addMenuLine', {
+          shape: t(SHAPE_KEY[kind]),
+          size: tableSizeText(t, frameIn, { shape: kind, ...size }, 'metric'),
+          seats: t(kind === 'cocktail' ? 'seating.placesCount' : 'seating.seatsCount', {
+            count: seats,
+          }),
+        }),
+      ];
+    }),
   };
 }

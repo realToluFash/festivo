@@ -76,6 +76,7 @@ import {
   SectionButtons,
   SectionColour,
 } from './SeatingPanel.tsx';
+import { ArrangeSwitch } from './SeatingPanelFit.tsx';
 import { Sheets } from './SeatingSheets.tsx';
 import {
   ChoiceSheet,
@@ -94,7 +95,7 @@ import {
 import { RevealContext, useReveal } from '../../components/seating/SeatingReveal.tsx';
 import { SeatingSideScroll } from './SeatingSideScroll.tsx';
 import { type BarBox, MiniMap, RoomSurface } from './SeatingRoom.tsx';
-import { COLOURS, type Kind, OFFLINE_AT } from './SeatingSample.ts';
+import { COLOURS, OFFLINE_AT } from './SeatingSample.ts';
 import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { FailedView, ListView, OfflinePill, PrintSheet, TablesView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
@@ -124,12 +125,6 @@ function useStrip(): Strip {
 
 const VIEWS: readonly ViewName[] = ['Floor plan', 'Tables', 'List'];
 const VIEW_GLYPHS = { 'Floor plan': 'map', Tables: 'cards', List: 'list' } as const;
-const ADD: readonly [Kind, string][] = [
-  ['round', 'Round table · 180 cm · 10 seats'],
-  ['rect', 'Rectangular table · 180 × 76 cm · 6 seats'],
-  ['head', 'Head table · 240 × 76 cm · 4 seats'],
-  ['cocktail', 'Cocktail table · 60 cm · 4 places'],
-];
 
 function Tool({
   label,
@@ -261,6 +256,7 @@ function Pop({
 }) {
   const pop = m.pop;
   const v = m.shown;
+  const { addMenu } = useSeatingFrameWords();
   if (pop == null || v == null || m.size == null) return null;
   if (pop.kind === 'short' && m.view === 'List') return null;
   if (pop.kind === 'addMenu')
@@ -270,7 +266,7 @@ function Pop({
         onFoot={onFoot}
         style={[styles.menu, styles.addMenu, out && styles.addMenuOut]}
       >
-        {ADD.map(([kind, words]) => (
+        {addMenu.map(([kind, words]) => (
           <Pressable
             key={kind}
             onPress={() => go({ type: 'startPlacing', kind })}
@@ -411,6 +407,7 @@ function Bars({ m, go }: { m: Seating; go: Go }) {
 }
 
 function AddTools({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
   const ink = editable(m) ? tokens.colorInk : tokens.colorInkTertiary;
   return (
     <>
@@ -435,7 +432,7 @@ function AddTools({ m, go }: { m: Seating; go: Go }) {
       )}
       <View style={[styles.pill, styles.pillWraps]}>
         <Tool
-          label={W.addTable}
+          label={words.addTable}
           on={m.pop?.kind === 'addMenu' || m.placing != null}
           off={!editable(m)}
           after
@@ -447,7 +444,7 @@ function AddTools({ m, go }: { m: Seating; go: Go }) {
           <SeatIcon name="plus" size={18} ink={ink} weight={2.2} />
         </Tool>
         <Tool
-          label={W.addRow}
+          label={words.addRow}
           off={!editable(m)}
           onPress={() => go({ type: 'addRow' })}
           testID="seating.addRow"
@@ -455,7 +452,7 @@ function AddTools({ m, go }: { m: Seating; go: Go }) {
           <SeatIcon shape="row" size={18} ink={ink} weight={2.2} />
         </Tool>
         <Tool
-          label={W.addSeat}
+          label={words.addSeat}
           off={!editable(m)}
           onPress={() => go({ type: 'addSeat' })}
           testID="seating.addSeat"
@@ -865,16 +862,7 @@ function PanelBody({
   return (
     <View style={styles.panelGap}>
       {m.load !== 'start' && (
-        <Segments
-          items={[
-            { key: 'Arrange', label: W.arrange },
-            { key: 'Seat', label: W.seat },
-          ]}
-          on={m.tab}
-          onPick={(tab) => go({ type: 'tab', tab })}
-          height={48}
-          testID="seating.tab"
-        />
+        <ArrangeSwitch on={m.tab} onPick={(tab) => go({ type: 'tab', tab })} />
       )}
       {shows === 'arrange' ? (
         <ArrangePanel key={m.chosen ?? 'none'} m={m} go={go} docked={docked} />

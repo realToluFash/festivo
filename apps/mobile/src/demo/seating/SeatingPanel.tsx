@@ -70,6 +70,7 @@ import {
   type Party,
   VENUE,
 } from './SeatingSample.ts';
+import { SnapRow } from './SeatingPanelFit.tsx';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
@@ -289,19 +290,7 @@ function NothingChosen({ m, go }: { m: Seating; go: Go }) {
       {m.readOnly ? (
         <Small text={W.readOnly} />
       ) : (
-        <View style={styles.switchRow}>
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {W.snap}
-          </Text>
-          <OnOffSwitch
-            on={m.snap}
-            words={{ on: W.on, off: W.off }}
-            label={W.snap}
-            disabled={!write}
-            onChange={() => go({ type: 'snap' })}
-            testID="seating.snap"
-          />
-        </View>
+        <SnapRow on={m.snap} disabled={!write} onChange={() => go({ type: 'snap' })} />
       )}
       <Sections m={m} go={go} />
       <Legend />
