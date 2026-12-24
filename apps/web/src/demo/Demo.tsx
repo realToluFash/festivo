@@ -185,6 +185,7 @@ import { SUPPORT_BILLING_PAGES } from './supportBilling.ts';
 import { SUPPORT_CREDITS_PAGES } from './supportCredits.ts';
 import { SUPPORT_OVERRIDE_PAGES } from './supportOverride.ts';
 import { SUPPORT_VERSION_PAGES } from './supportPlansVersion.ts';
+import { SUPPORT_CANCELLATION_PAGES } from './supportCancellation.ts';
 import { SUPPORT_REFUND_PAGES } from './supportRefund.ts';
 import { SUPPORT_TRIAL_PAGES } from './supportTrial.ts';
 import { STATIONS_PAGES } from './stations.ts';
@@ -1016,6 +1017,12 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             reflowed at 320
           </h3>
           <BoardPages pages={SUPPORT_REFUND_PAGES} />
+          <h3>
+            Immediate cancellations on Billing in the support console: one case for each, sent to
+            Soirely or to Paddle, open until it is acknowledged, ended and refunded, or closed
+            without a refund (sc-202823) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_CANCELLATION_PAGES} />
           <h3>
             Overrides on Billing in the support console: Add override, its refusals, the list and
             End now (sc-147454) · desktop, and the desk reflowed at 320
