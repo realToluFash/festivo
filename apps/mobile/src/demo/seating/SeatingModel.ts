@@ -187,6 +187,7 @@ export const SEATING_STATES = [
   'tablesPicked',
   'list',
   'listOpen',
+  'listNames',
   'listSwap',
   'listChair',
   'listRefused',

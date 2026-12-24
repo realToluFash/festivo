@@ -10,7 +10,7 @@ import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { tokens } from '../../theme/tokens.ts';
 import { seatingFrameWordsOf } from './seatingFrameWords.ts';
-import { COLOURS } from './SeatingSample.ts';
+import { COLOURS, sampleItems } from './SeatingSample.ts';
 
 const i18n = createInstance();
 
@@ -68,6 +68,39 @@ describe('Seating’s summary line and Print follow the frame’s locale (sc-398
     const { colours } = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
 
     expect(COLOURS.map(([name]) => colours[name])).toEqual(names);
+  });
+});
+
+describe('the side panel’s headings and the List follow the frame’s locale (sc-204943)', () => {
+  const round = sampleItems(false).find((it) => it.id === 't1');
+
+  it.each([
+    ['en', 'Room', 'Room settings', 'Sections', 'Add a section'],
+    ['es', 'Sala', 'Configuración de la sala', 'Zonas · 3', 'Añadir una zona'],
+    ['fr', 'Salle', 'Paramètres de la salle', 'Zones · 3', 'Ajouter une zone'],
+    ['pt', 'Sala', 'Definições da sala', 'Zonas · 3', 'Adicionar uma zona'],
+  ] as const)('heads the panel in the %s frame', (lang, room, settings, sections, add) => {
+    const words = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect([words.room, words.roomSettings, words.sections(3), words.addASection]).toEqual([
+      room,
+      settings,
+      sections,
+      add,
+    ]);
+  });
+
+  it.each([
+    ['en', ['Name', 'Section', 'Seats', 'Seated'], 'Round table', '8 of 10'],
+    ['es', ['Nombre', 'Zona', 'Asientos', 'Sentados'], 'Mesa redonda', '8 de 10'],
+    ['fr', ['Nom', 'Zone', 'Places', 'Placés'], 'Table ronde', '8 sur 10'],
+    ['pt', ['Nome', 'Zona', 'Lugares', 'Sentados'], 'Mesa redonda', '8 de 10'],
+  ] as const)('names the List’s columns and shapes in the %s frame', (lang, columns, shape, of) => {
+    const words = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect(words.columns).toEqual(columns);
+    expect(round && words.shape(round)).toBe(shape);
+    expect(words.of(8, 10)).toBe(of);
   });
 });
 

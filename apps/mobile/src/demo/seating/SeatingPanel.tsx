@@ -99,6 +99,18 @@ function Head({ title, right }: { title: string; right?: ReactNode }) {
   );
 }
 
+/** A heading and its link on one row while both fit whole, and the link on the row under it once they do not (sc-204943). */
+function LinkHead({ title, link }: { title: string; link?: ReactNode }) {
+  return (
+    <View style={[styles.head, styles.linkHead]}>
+      <Text size={17} weight="bold" accessibilityRole="header" style={styles.linkTitle}>
+        {breakableName(title)}
+      </Text>
+      {link}
+    </View>
+  );
+}
+
 function FoldHead({
   title,
   label,
@@ -206,6 +218,7 @@ export function Legend() {
 }
 
 function Sections({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
   const write = editable(m);
   const rows = [
     ...m.sections.map((s) => ({
@@ -237,13 +250,18 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
   ];
   return (
     <View>
-      <Head
-        title={m.arrange === 'sectionLimit' ? say.sectionsCount(m.sections.length) : W.sections}
-        right={
+      <LinkHead
+        title={
+          m.arrange === 'sectionLimit'
+            ? say.sectionsCount(m.sections.length)
+            : words.sections(m.sections.length)
+        }
+        link={
           write ? (
             <TextAction
-              label={W.addSection}
+              label={words.addASection}
               glyph="plus"
+              wraps
               onPress={() => go({ type: 'arrange', shows: 'sectionAdd' })}
               testID="seating.section.add"
             />
@@ -256,17 +274,19 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
 }
 
 function NothingChosen({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
   const write = editable(m);
   return (
     <>
       {m.arrange === 'sectionLimit' && <Notice words={W.sectionLimit} tone="red" />}
       <View>
-        <Head
-          title={W.room}
-          right={
+        <LinkHead
+          title={words.room}
+          link={
             write ? (
               <TextAction
-                label={W.roomSettings}
+                label={words.roomSettings}
+                wraps
                 onPress={() => go({ type: 'arrange', shows: 'roomSettings' })}
                 testID="seating.roomSettings"
               />
@@ -1179,6 +1199,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
   },
+  linkHead: { flexWrap: 'wrap', rowGap: 0 },
+  // Yoga starts a row's one child that both grows and shrinks from no width, and the row would never wrap.
+  linkTitle: { flexGrow: 1, flexShrink: 0, maxWidth: '100%' },
   foldHead: { minHeight: tokens.sizeHitPhonePrimary },
   foldMark: { transform: [{ rotate: '-90deg' }] },
   close: {

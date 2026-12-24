@@ -1,5 +1,6 @@
-import { Fragment, type RefObject, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +21,7 @@ import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { countryName } from '../../kit/createWalk.ts';
+import { breakableName } from '../../kit/nameBreaks.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type Action, LIST_EMPTY } from './SeatingActs.ts';
 import {
@@ -42,8 +44,10 @@ import {
   chairPoints,
   chairTarget,
   detailOf,
+  filled,
   free,
   turn,
+  usable,
 } from './SeatingGeometry.ts';
 import {
   type Choice,
@@ -74,7 +78,6 @@ import {
   seatable,
   sectionName,
   sectionOf,
-  shapeWord,
   sheetPaper,
 } from './SeatingModel.ts';
 import {
@@ -86,10 +89,20 @@ import {
   StateMark,
   markOf,
   Swatch,
+  useSeatingFrameWords,
 } from './SeatingParts.tsx';
 import { AccessRequests } from './SeatingRequests.tsx';
 import { RevealContext, Revealed, useReveal } from '../../components/seating/SeatingReveal.tsx';
 import { RoomDrawing } from './SeatingRoom.tsx';
+import {
+  LIST_GAP,
+  LIST_SHARES,
+  type ListWidths,
+  NO_LIST_WIDTHS,
+  listColumns,
+  onePerLine,
+} from './seatingListColumns.ts';
+import type { SeatingFrameWords } from './seatingFrameWords.ts';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { formOf } from '../assistant/assistantModel.ts';
 import { SP, proposedIn, proposedLine, proposedName } from '../assistant/seatProposal.ts';
@@ -461,13 +474,20 @@ function SeatRings({
 
 const LIST_TABS: readonly ListTab[] = ['With space', 'Full', 'All'];
 
-/** sc-4016's List: With space, Full and All with counts; every fact the room shows as text, a row opening to its chairs. Beside the assistant's panel on its side each row is one column (sc-147449). */
+/** sc-4016's List: With space, Full and All with counts; every fact the room shows as text, a row opening to its chairs. Beside the assistant's panel on its side each row is one column (sc-147449); elsewhere the columns take what their widest words need, Name on a line of its own where the four do not fit (sc-204943). */
 export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   const { layout } = useShell();
   const assistant = useAssistant();
   const beside = formOf(layout) === 'panel' && assistant?.open === true;
   const party = partyOf(m, m.picked);
   const shown = listed(m.items, m.listTab);
+  const words = useSeatingFrameWords();
+  const [widths, setWidths] = useState(NO_LIST_WIDTHS);
+  const pilled = party != null && seatable(m);
+  const columns = beside ? null : listColumns(pilled ? widths : { ...widths, pill: 0 });
+  const under = columns?.under === true;
+  const cell = (i: number) =>
+    columns == null ? { flex: LIST_SHARES[i] } : { width: columns.widths[under ? i - 1 : i] };
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const shortRow = useRef<ViewInstance>(null);
   const { scroller, onScroll, reveal } = useReveal(top);
@@ -510,17 +530,37 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
           </View>
         )}
         {!beside && (
-          <View style={styles.header}>
-            {[W.name, W.section, W.seats, W.seated].map((word, i) => (
-              <Text
-                key={word}
-                size={12.5}
-                weight="semibold"
-                style={[styles.secondary, { flex: COLUMN[i] }]}
-              >
-                {word}
+          <View
+            style={[styles.header, under && styles.headerUnder]}
+            onLayout={(e) => setWidths(laid('room', e.nativeEvent.layout.width))}
+          >
+            <ColumnMeasure
+              m={m}
+              shown={shown}
+              words={words}
+              pilled={pilled}
+              onWidth={(part, width) => setWidths(laid(part, width))}
+            />
+            {under && (
+              <Text size={12.5} weight="semibold" style={styles.secondary}>
+                {words.columns[0]}
               </Text>
-            ))}
+            )}
+            <Cells under={under}>
+              {words.columns.map(
+                (word, i) =>
+                  (i > 0 || !under) && (
+                    <Text
+                      key={word}
+                      size={12.5}
+                      weight="semibold"
+                      style={[styles.secondary, cell(i)]}
+                    >
+                      {word}
+                    </Text>
+                  ),
+              )}
+            </Cells>
           </View>
         )}
         {shown.map((it) => {
@@ -530,14 +570,14 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
             <View key={it.id}>
               <View
                 ref={short ? shortRow : undefined}
-                style={[styles.listRow, open && styles.rowOpen]}
+                style={[styles.listRow, under && styles.rowUnder, open && styles.rowOpen]}
               >
                 <Pressable
                   ref={(view) => {
                     targets.current[it.id] = view;
                   }}
                   onPress={() => go({ type: 'listOpen', id: it.id })}
-                  style={styles.listMain}
+                  style={under ? styles.mainUnder : styles.listMain}
                   accessibilityRole="button"
                   accessibilityState={{ expanded: open }}
                   accessibilityLabel={[
@@ -548,7 +588,7 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                     .join('. ')}
                   testID={`seating.list.${it.id}`}
                 >
-                  <View style={[styles.nameCell, { flex: beside ? 1 : COLUMN[0] }]}>
+                  <View style={[styles.nameCell, beside ? styles.side : !under && cell(0)]}>
                     <ShapeTile
                       kind={it.kind}
                       hex={
@@ -556,11 +596,11 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                           ? null
                           : hexOf(sectionOf(m, it.sec)?.colour ?? 'Blue')
                       }
-                      side={32}
+                      side={TILE}
                     />
                     <View style={styles.grow}>
                       <Text size={15} weight="semibold" accessible={false}>
-                        {it.name}
+                        {breakableName(it.name)}
                       </Text>
                       <View style={styles.whosLine}>
                         <Text
@@ -569,7 +609,7 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                           accessible={false}
                           style={styles.secondary}
                         >
-                          {shapeWord(it)}
+                          {breakableName(words.shape(it))}
                         </Text>
                         {choicesOn(m, it.id).length > 0 && (
                           <View style={styles.whos} testID={`seating.list.whos.${it.id}`}>
@@ -599,35 +639,30 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                     </View>
                   </View>
                   {!beside && (
-                    <>
-                      <Text
-                        size={14}
-                        weight="medium"
-                        accessible={false}
-                        style={{ flex: COLUMN[1] }}
-                      >
-                        {sectionName(m, it)}
+                    <Cells under={under}>
+                      <Text size={14} weight="medium" accessible={false} style={cell(1)}>
+                        {breakableName(sectionIn(m, it, words))}
                       </Text>
                       <Text
                         size={14.5}
                         weight="semibold"
                         accessible={false}
-                        style={[styles.figures, { flex: COLUMN[2] }]}
+                        style={[styles.figures, cell(2)]}
                       >
-                        {ofWords(it)}
+                        {words.of(filled(it), usable(it))}
                       </Text>
                       <Text
                         size={14}
                         weight="medium"
                         accessible={false}
-                        style={[styles.secondary, { flex: COLUMN[3] }]}
+                        style={[styles.secondary, cell(3)]}
                       >
-                        {seatedWords(it)}
+                        {breakableName(seatedIn(it, words))}
                       </Text>
-                    </>
+                    </Cells>
                   )}
                 </Pressable>
-                {party != null && seatable(m) && (
+                {pilled && (
                   <Pill
                     label={W.seatHere}
                     kind={m.offline ? 'off' : 'primary'}
@@ -848,7 +883,88 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
   );
 }
 
-const COLUMN = [1.4, 1, 0.7, 2] as const;
+const sectionIn = (m: Seating, it: Item, words: SeatingFrameWords): string =>
+  sectionOf(m, it.sec)?.name ?? words.noSection;
+
+const seatedIn = (it: Item, words: SeatingFrameWords): string =>
+  filled(it) === 0 ? words.nobodyYet : seatedWords(it);
+
+/** A change of a point or less is rounding, and is dropped so the columns never swing between two layouts. */
+const laid = (part: keyof ListWidths, width: number) => (now: ListWidths) =>
+  Math.abs(now[part] - width) <= 1 ? now : { ...now, [part]: width };
+
+function Cells({ under, children }: { under: boolean; children: ReactNode }) {
+  return under ? <View style={styles.cells}>{children}</View> : children;
+}
+
+/** Each column's words one to a line, drawn unseen at the size they show at, so its width is its widest word's; and the row's Seat here. */
+function ColumnMeasure({
+  m,
+  shown,
+  words,
+  pilled,
+  onWidth,
+}: {
+  m: Seating;
+  shown: readonly Item[];
+  words: SeatingFrameWords;
+  pilled: boolean;
+  onWidth: (part: keyof ListWidths, width: number) => void;
+}) {
+  const [name, section, seats, seated] = words.columns;
+  const widthOf = (part: keyof ListWidths, more = 0) => ({
+    onLayout: (e: LayoutChangeEvent) => onWidth(part, e.nativeEvent.layout.width + more),
+  });
+  const heading = (word: string) => (
+    <Text size={12.5} weight="semibold">
+      {onePerLine([word])}
+    </Text>
+  );
+  return (
+    <View
+      style={styles.measure}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View {...widthOf('name', TILE + tokens.spaceMd)}>
+        {heading(name)}
+        <Text size={15} weight="semibold">
+          {onePerLine(shown.map((it) => it.name))}
+        </Text>
+        <Text size={12.5} weight="medium">
+          {onePerLine(shown.map(words.shape))}
+        </Text>
+      </View>
+      <View {...widthOf('section')}>
+        {heading(section)}
+        <Text size={14} weight="medium">
+          {onePerLine(shown.map((it) => sectionIn(m, it, words)))}
+        </Text>
+      </View>
+      <View {...widthOf('seats')}>
+        {heading(seats)}
+        <Text size={14.5} weight="semibold" style={styles.figures}>
+          {onePerLine(shown.map((it) => words.of(filled(it), usable(it))))}
+        </Text>
+      </View>
+      <View {...widthOf('seated')}>
+        {heading(seated)}
+        <Text size={14} weight="medium">
+          {onePerLine(shown.map((it) => seatedIn(it, words)))}
+        </Text>
+      </View>
+      {pilled && (
+        <View {...widthOf('pill')}>
+          <Pill label={W.seatHere} full={false} height={tokens.sizeHit} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** The shape tile's side in a List row. */
+const TILE = 32;
 
 /** Print (sc-4024, sc-5032, sc-5034): Paper size on the organisation's country's usual size, then each document, each file made on the server and opened in the share sheet. */
 export function PrintSheet({ m, go }: { m: Seating; go: Go }) {
@@ -1075,7 +1191,16 @@ const styles = StyleSheet.create({
   shortRow: { paddingVertical: tokens.spaceSm },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   cardSection: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  header: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  header: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: LIST_GAP },
+  headerUnder: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'center',
+    gap: tokens.spaceXxs,
+  },
+  measure: { position: 'absolute', left: 0, right: 0, opacity: 0, alignItems: 'flex-start' },
+  cells: { flexDirection: 'row', alignItems: 'flex-start', gap: LIST_GAP },
+  side: { flex: 1 },
   listRow: {
     minHeight: 56,
     flexDirection: 'row',
@@ -1084,6 +1209,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: tokens.colorBorder,
   },
+  rowUnder: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    paddingBottom: tokens.spaceSm,
+  },
+  mainUnder: { minHeight: 56, gap: tokens.spaceXs, paddingTop: tokens.spaceSm },
   rowOpen: {
     backgroundColor: tokens.colorAccentTint,
     borderRadius: tokens.spaceLg,
@@ -1095,7 +1226,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spaceSm,
+    gap: LIST_GAP,
   },
   nameCell: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   whosLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
