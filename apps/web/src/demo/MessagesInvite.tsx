@@ -56,7 +56,7 @@ import { chipWords, nobodyIn, sameGuests } from './messagesTo.ts';
 import { CheckLoading, OnEscape, TickChip } from './MessagesCompose.tsx';
 import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
 import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
-import { WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
+import { SendPills, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { PreviewBar } from './MessagesPreviewBar.tsx';
 import { useFooterWords } from './useFooterWords.ts';
 import { useToRowTight } from './toRowRoom.ts';
@@ -874,16 +874,7 @@ function InviteFigures({
 }) {
   return (
     <>
-      {check != null && check.pills.length > 0 && (
-        <ul className="mg-pills">
-          {check.pills.map((pill) => (
-            <li key={pill.channel}>
-              <WhereGlyph where={pill.channel} size={15} />
-              {channelWord(pill.channel)} · {pill.count}
-            </li>
-          ))}
-        </ul>
-      )}
+      {check != null && <SendPills pills={check.pills} />}
       {check != null && check.cant > 0 && (
         <CantLines
           head={iw.many('cantBeReached', check.cant)}

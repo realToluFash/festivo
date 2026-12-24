@@ -66,7 +66,7 @@ import { useFooterWords } from './useFooterWords.ts';
 import { useToRowTight } from './toRowRoom.ts';
 import { useToRowWords } from './useToRowWords.ts';
 import { WholeWords } from './WholeWords.tsx';
-import { FollowLine, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
+import { FollowLine, SendPills, WhatsAppReach } from './MessagesParts.tsx';
 import { Preview } from './MessagesPreview.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
@@ -1120,16 +1120,7 @@ function CheckBody({
         ))}
       </div>
       {status}
-      {known && check.pills.length > 0 && (
-        <ul className="mg-pills">
-          {check.pills.map((pill) => (
-            <li key={pill.channel}>
-              <WhereGlyph where={pill.channel} size={15} />
-              {channelWord(pill.channel)} · {pill.count}
-            </li>
-          ))}
-        </ul>
-      )}
+      {known && <SendPills pills={check.pills} />}
       {draft.closed == null ? (
         <SmsReach line={known ? check.sms : null} />
       ) : (

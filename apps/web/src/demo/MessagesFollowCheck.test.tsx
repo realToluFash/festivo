@@ -56,6 +56,9 @@ function wordsOf(check: HTMLElement): string {
   return own.textContent;
 }
 
+const pillsOf = (check: HTMLElement) =>
+  [...check.querySelectorAll('.mg-pills > li')].map((pill) => pill.textContent);
+
 function expectNothingKnown(check: HTMLElement): void {
   const words = wordsOf(check);
 
@@ -81,6 +84,7 @@ function expectBothRefuse(check: HTMLElement, why: string): void {
 
 function expectOneOfFour(check: HTMLElement): void {
   expect(check.textContent).toContain(ONE_OF_FOUR);
+  expect(pillsOf(check)).toContain('SMS · 1');
   expect(check.textContent).toContain('Ryan Cole · SMS unavailable (United States)');
   expect(within(check).getByText(/^Texts use \d+ credits?\./u)).toBeDefined();
   expect(within(check).getByText(/^The text to 1 person waits until 09:00/u)).toBeDefined();
@@ -185,6 +189,7 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
     await pass(COUNTING_MS);
 
     expect(check.textContent).toContain(NONE_OF_FOUR);
+    expect(check.querySelector('.mg-pills')).toBeNull();
     expect(check.textContent).toContain('Ryan Cole · SMS unavailable (United States)');
     press('See all 4');
     expect(check.textContent).toContain('Grace Mensah');

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { ChangeMessagePanel, ChangeSheetItem } from '../routes/app/events/ChangeNoticeItems.tsx';
-import { type Told, MW, changeId, channelWord, many } from './messages.ts';
+import { type Told, MW, changeId, many } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
@@ -26,7 +26,7 @@ import {
   sheetOf,
   titleOf,
 } from './messagesTell.ts';
-import { WhereGlyph } from './MessagesParts.tsx';
+import { SendPills } from './MessagesParts.tsx';
 import { Dialog } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 
@@ -130,14 +130,7 @@ export function TellDialog({
         <div className="mg-tell-figures" aria-busy={!shown}>
           <p className="mg-tell-label">{MW.sentBy}</p>
           {shown ? (
-            <ul className="mg-pills">
-              {of.pills.map((pill) => (
-                <li key={pill.channel}>
-                  <WhereGlyph where={pill.channel} size={15} />
-                  {channelWord(pill.channel)} · {pill.count}
-                </li>
-              ))}
-            </ul>
+            <SendPills pills={of.pills} />
           ) : (
             <span className="mg-tell-shapes">
               <span className="skeleton-bar mg-tell-shape" />

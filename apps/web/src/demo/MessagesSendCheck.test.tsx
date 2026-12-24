@@ -501,6 +501,7 @@ describe.each(FLOWS)(
         const check = await openAt('Zero');
 
         expect(check.textContent).toContain('SMS reaches 0 of 4 · 4 in countries we can’t text');
+        expect(check.querySelector('.mg-pills')).toBeNull();
         tick('Email');
         expectNothingKnown(check);
         tick('Email');
@@ -540,6 +541,7 @@ describe.each(FLOWS)(
 
           expect(check.textContent).toContain(NO_INVITATION);
           expect(within(check).queryByRole('button', { name: /^Send to/u })).toBeNull();
+          expect(check.querySelector('.mg-pills')).toBeNull();
           tick('Email');
           expect(document.activeElement).toBe(inCheck('Email'));
           expectNothingKnown(check);
