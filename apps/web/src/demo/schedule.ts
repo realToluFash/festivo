@@ -971,7 +971,6 @@ function cueItems(): Item[] {
   ];
 }
 
-/** sc-3894's live update on the night: the Grand entrance and Dinner done, Speeches done, First dance running. */
 const ACTED: Readonly<Record<string, Mark>> = {
   entrance: 'done',
   dinner: 'done',
@@ -980,6 +979,7 @@ const ACTED: Readonly<Record<string, Mark>> = {
   dancing: 'running',
 };
 
+/** sc-3894's live update on the night: the Grand entrance and Dinner done, Speeches done, First dance running. */
 const DANCE_RUNNING: Readonly<Record<string, Mark>> = {
   entrance: 'done',
   dinner: 'done',

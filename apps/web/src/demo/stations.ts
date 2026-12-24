@@ -289,7 +289,7 @@ export function checkName(state: Stations, raw: string, except: string | null): 
 
 let added = 0;
 
-export function addPlace(state: Stations, raw: string): Changed {
+export function addPlace(state: Stations, raw: string, erased = false): Changed {
   added += 1;
   const name = raw.trim();
   const place: Station = {
@@ -303,7 +303,7 @@ export function addPlace(state: Stations, raw: string): Changed {
 
   return {
     state: { ...state, stations: [...placesOf(state), place, ...sectionsOf(state)] },
-    said: `${name} added. Nobody is on it yet.`,
+    said: erased ? `${name} added.` : `${name} added. Nobody is on it yet.`,
   };
 }
 

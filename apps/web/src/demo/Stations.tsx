@@ -175,7 +175,9 @@ function StationsView({
       focusAfter.current = 'sn-name';
       return;
     }
-    apply(panel.id == null ? addPlace(state, draft) : renamePlace(state, panel.id, draft));
+    apply(
+      panel.id == null ? addPlace(state, draft, first.erased) : renamePlace(state, panel.id, draft),
+    );
     close();
   }
 

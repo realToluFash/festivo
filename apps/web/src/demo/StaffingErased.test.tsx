@@ -139,6 +139,18 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     },
   );
 
+  it('says a place was added on Stations, and nothing of who is on it', SLOW, async () => {
+    await open('/staff/stations?state=staffErased');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a place' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'Cloakroom' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add place' }));
+    expect(screen.getByText('Cloakroom added.')).toBeTruthy();
+    expect(words()).not.toContain('Nobody is on it');
+  });
+
   it('the Schedule keeps each role and says nobody was missing', SLOW, async () => {
     await open('/schedule?state=ownersErased');
 
