@@ -1,5 +1,6 @@
 {
   "es": [
+    "web:support.billing.cancellation.origin.paddle",
     "web:tellGuests.chipSms",
     "mobile:tellGuests.chipSms",
     "mobile:tellGuests.chipWhatsApp",
@@ -178,6 +179,7 @@
     "web:budgetMenu.subtotal"
   ],
   "fr": [
+    "web:support.billing.cancellation.origin.paddle",
     "web:frontPage.contact",
     "web:tellGuests.chipSms",
     "web:tellGuests.message",
@@ -587,6 +589,7 @@
     "web:menuCosts.menu"
   ],
   "pt": [
+    "web:support.billing.cancellation.origin.paddle",
     "web:tellGuests.chipSms",
     "mobile:tellGuests.chipSms",
     "mobile:tellGuests.chipWhatsApp",
