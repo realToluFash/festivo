@@ -21,6 +21,7 @@ import { GROUPS } from './messagesTo.ts';
 
 const FIRST: MarksAt = 'new';
 const FOLLOW: MarksAt = 'new+1';
+const FOLLOW_UP_BODY = [{ kind: 'text' as const, text: FOLLOW_UP }];
 const two = seedOf('twoReceipts');
 
 const whoAt = (inbox: Inbox, at: MarksAt) => whoOf(inbox, 'new', 'new', GROUPS, at);
@@ -125,6 +126,43 @@ describe('A receipt under each message sent (sc-205047)', () => {
     expect(whoAt(gone, FOLLOW)).toEqual(whoAt(told, FOLLOW));
     expect(whoAt(gone, 'new+2').groups.find((group) => group.key === 'told')?.count).toBe(0);
     expect(whoAt(changed(gone, { kind: 'cancel' }), FOLLOW)).toEqual(whoAt(told, FOLLOW));
+  });
+
+  describe('with a check open to resend Parking', () => {
+    const wrote: Inbox = {
+      ...seedOf('conversation'),
+      pane: { kind: 'compose' },
+      draft: { ...draftOf({ kind: 'all' }, 'check', false, 'parking'), body: FOLLOW_UP_BODY },
+    };
+    const counting = changed(wrote, { kind: 'go' });
+    const checking = [
+      { kind: 'reached', of: 'parking', thread: 'parking', at: 'parking' } as const,
+      { kind: 'resend', resend: TICKS } as const,
+    ].reduce<Inbox>(changed, counting);
+
+    it('closes it when the follow-up’s Cancel brings its words back', () => {
+      expect(checking.resend?.thread).toBe('parking');
+
+      const back = changed(checking, { kind: 'cancel' });
+
+      expect(back.resend).toBeNull();
+      expect(back.pane).toEqual({ kind: 'compose' });
+      expect(back.draft).toMatchObject({ thread: 'parking', body: FOLLOW_UP_BODY });
+      expect(changed(back, { kind: 'open', id: 'parking' }).pane).toEqual({ kind: 'compose' });
+    });
+
+    it('closes it when Parking opens on words cancelled while the host was elsewhere', () => {
+      const away: Inbox = {
+        ...checking,
+        outs: [],
+        pane: { kind: 'idle' },
+        followUps: [{ ...wrote.draft!, step: 'write', cancelled: { at: '10:05' } }],
+      };
+      const back = changed(away, { kind: 'open', id: 'parking' });
+
+      expect(back.resend).toBeNull();
+      expect(back.draft).toMatchObject({ thread: 'parking', body: FOLLOW_UP_BODY });
+    });
   });
 
   it('links its states from the demo home once', () => {

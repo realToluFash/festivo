@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { LANDS_MS } from './Messages.tsx';
+import { ANSWER_MS, LANDS_MS } from './Messages.tsx';
 import { resetSample } from './events.ts';
 import { FOLLOW_UP, MW, NEW_ADDRESS, resetInbox } from './messages.ts';
 import { UNCONFIRMED_STATES } from './messagesUnconfirmed.ts';
@@ -190,6 +190,36 @@ describe('A receipt under each message sent, on the page (sc-205047)', () => {
     expect(words()[0]).toMatch('Reached 94 of 96');
     expect(box()).toBe('Gates');
   });
+
+  it.each(['before', 'after'])(
+    'keeps Parking’s receipt when Cancel is pressed %s its resend check opens',
+    SLOW,
+    async (when) => {
+      const box = () => screen.queryByRole('textbox', { name: 'Message' })?.textContent;
+      const check = () => {
+        openWho(0);
+        press(/^Resend to the /);
+      };
+
+      await messages('conversation');
+      fireEvent.click(document.querySelector<HTMLElement>('[data-focus="row:parking"]')!);
+      const was = words()[0];
+      fireEvent.change(document.querySelector('.mg-mini-field')!, { target: { value: 'Gates' } });
+      press('Send');
+      press(/^Send to /);
+      await passes(ANSWER_MS);
+      if (when === 'after') check();
+      press('Cancel');
+      if (when === 'before') check();
+      expect(screen.getByRole('alertdialog')).toBeDefined();
+      await passes(ANSWER_MS);
+
+      expect(box()).toBe('Gates');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(words()).toEqual([was]);
+      expect(receipts()[0]?.bar).toBe(true);
+    },
+  );
 
   it.each(['sentAgain', 'trySmsSent', 'resendLeftOut', 'resendShortAsk'])(
     'leaves %s as it opened',

@@ -7330,6 +7330,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           followUps: kept.followUps?.filter((one) => one !== waiting),
           cancelled: openedCancelled(waiting),
           refused: undefined,
+          resend: null,
         };
       }
 
@@ -7557,6 +7558,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         cancelled: true,
         failedBeside: failedBefore(inbox) ?? inbox.failedBeside,
         pane: { kind: 'compose' },
+        resend: null,
         draft: {
           thread: out.thread,
           to: out.to,
