@@ -75,7 +75,7 @@ describe('the side panel’s headings and the List follow the frame’s locale (
   const round = sampleItems(false).find((it) => it.id === 't1');
 
   it.each([
-    ['en', 'Room', 'Room settings', 'Sections', 'Add a section'],
+    ['en', 'Room', 'Room settings', 'Sections · 3', 'Add a section'],
     ['es', 'Sala', 'Configuración de la sala', 'Zonas · 3', 'Añadir una zona'],
     ['fr', 'Salle', 'Paramètres de la salle', 'Zones · 3', 'Ajouter une zone'],
     ['pt', 'Sala', 'Definições da sala', 'Zonas · 3', 'Adicionar uma zona'],
@@ -160,9 +160,9 @@ describe('the side panel’s headings give their link a row before they split a 
     ['es', 'Zonas · 30'],
     ['fr', 'Zones · 30'],
     ['pt', 'Zonas · 30'],
-  ] as const)('counts the sections at the limit in the %s frame', (lang, heading) => {
-    expect(seatingFrameWordsOf(lang, i18n.getFixedT(lang)).sectionsAtLimit(30)).toBe(heading);
-    expect(body('Sections')).toContain('words.sectionsAtLimit(m.sections.length)');
+  ] as const)('counts the sections in the %s frame, at the limit too', (lang, heading) => {
+    expect(seatingFrameWordsOf(lang, i18n.getFixedT(lang)).sections(30)).toBe(heading);
+    expect(body('Sections')).toContain('title={words.sections(m.sections.length)}');
   });
 });
 

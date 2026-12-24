@@ -25,7 +25,6 @@ export const W = {
   snap: 'Snap to grid',
   on: 'On',
   off: 'Off',
-  sections: 'Sections',
   addSection: 'Add a section',
   addSectionVerb: 'Add section',
   noSection: 'No section',
@@ -169,7 +168,11 @@ export const say = {
   },
   justChanged: (name: string) => `${name} just changed this. Your change was not saved.`,
   sectionLine: (colour: string, tables: number, seats: number) =>
-    `${colour} · ${plural(tables, 'table', 'tables')} · ${plural(seats, 'seat', 'seats')}`,
+    [
+      colour,
+      plural(tables, 'table', 'tables'),
+      ...(seats > 0 ? [plural(seats, 'seat', 'seats')] : []),
+    ].join(' · '),
   sectionTaken: (name: string) => `This plan already has a section called ${name}.`,
   deleteAsk: (name: string) => `Delete ${name}?`,
   sectionDeleteBody: (tables: number, rows: number, singles: number) => {

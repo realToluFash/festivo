@@ -241,11 +241,7 @@ function Sections({ m, go }: { m: Seating; go: Go }) {
   return (
     <View>
       <SeatingLinkHead
-        title={
-          m.arrange === 'sectionLimit'
-            ? words.sectionsAtLimit(m.sections.length)
-            : words.sections(m.sections.length)
-        }
+        title={words.sections(m.sections.length)}
         link={
           write ? (
             <TextAction
