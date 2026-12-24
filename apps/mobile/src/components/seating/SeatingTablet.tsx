@@ -579,7 +579,7 @@ export function SeatingTablet({
     </View>
   );
 
-  const panelTabs = plan != null && manages && (
+  const panelTabs = plan != null && (
     <ArrangeSwitch
       tabs={[
         { key: 'arrange', label: t('seating.arrangeTab') },
@@ -626,13 +626,14 @@ export function SeatingTablet({
           }}
         />
       ) : null
-    ) : tab === 'arrange' && manages ? (
+    ) : tab === 'arrange' ? (
       <SeatingArrangePanel
         key={arrange.chosen ?? 'room'}
         event={event}
         seating={seating}
         plan={plan}
         arrange={arrange}
+        manages={manages}
         editable={editable}
         refused={refused}
         colleagues={presence.rings}
@@ -661,12 +662,14 @@ export function SeatingTablet({
     </View>
   );
 
+  const titleLook = kind === 'tabletLandscape' ? SIDE_TITLE : UPRIGHT_TITLE;
   const headTitle = (
     <BodyTitle
-      size={kind === 'tabletLandscape' ? 24 : 30}
+      size={titleLook.size}
+      line={titleLook.line}
       accessibilityRole="header"
       ref={titleRef}
-      style={styles.grow}
+      style={[styles.grow, titleLook.style]}
     >
       {t('eventNav.seating')}
     </BodyTitle>
@@ -686,7 +689,11 @@ export function SeatingTablet({
   );
   const head = (
     <View
-      style={[styles.head, seatingKeyboard.hideHeader && styles.hidden]}
+      style={[
+        styles.head,
+        kind !== 'tabletLandscape' && styles.uprightHead,
+        seatingKeyboard.hideHeader && styles.hidden,
+      ]}
       onLayout={kind === 'tabletLandscape' ? seatingKeyboard.measureHeader : undefined}
     >
       {paneAssistant == null ? (
@@ -700,7 +707,8 @@ export function SeatingTablet({
           <PaneTitleRow
             title={headTitle}
             words={t('eventNav.seating')}
-            size={24}
+            size={titleLook.size}
+            titleStyle={titleLook.style}
             beside={headBeside}
             gap={14}
             style={styles.grow}
@@ -1600,6 +1608,9 @@ function OfflinePill({ words }: { words: string }) {
   );
 }
 
+const SIDE_TITLE = { size: 24, line: undefined, style: { letterSpacing: 24 * -0.02 } };
+const UPRIGHT_TITLE = { size: 30, line: 34 / 30, style: { letterSpacing: 30 * -0.02 } };
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -1619,6 +1630,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
     paddingVertical: tokens.spaceSm,
   },
+  uprightHead: { minHeight: 52, gap: tokens.spaceLg, paddingVertical: 0 },
   hidden: { display: 'none' },
   side: { flex: 1, flexDirection: 'row', borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   room: { backgroundColor: tokens.colorInset, overflow: 'hidden' },
