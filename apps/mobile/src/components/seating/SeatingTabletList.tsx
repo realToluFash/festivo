@@ -6,13 +6,16 @@ import {
   ringsOnChair,
 } from '@soirely/api-client';
 import { type WaitingParty, seatingName } from '@soirely/domain';
+import type { TFunction } from 'i18next';
 import { type ReactNode, useContext, useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
+import { breakableName } from '../../kit/nameBreaks.ts';
 import { sheetChairs } from '../../kit/seatingActs.ts';
 import { type ListRow, type ListTab, tabRows } from '../../kit/seatingList.ts';
+import { LIST_GAP } from '../../kit/seatingListColumns.ts';
 import {
   LIST_EMPTY,
   chairOffer,
@@ -31,6 +34,7 @@ import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import type { ChairAct } from './SeatingSheets.tsx';
 import { useEventAssistant } from '../assistant/EventAssistant.tsx';
+import { LIST_TILE, ListCells, useListColumns } from './SeatingListColumns.tsx';
 import { ChairMark, ProposedLine, ShapeTile } from './SeatingMarks.tsx';
 import { ListColumnContext, type Reveal, useReveal } from './SeatingReveal.tsx';
 import { AccessRequests } from './SeatingRequests.tsx';
@@ -45,15 +49,16 @@ const TAB_KEY = {
   full: 'seating.listFull',
   all: 'seating.listAll',
 } as const;
-const COLUMN = [1.4, 1, 0.7, 2] as const;
 const ROW_HEIGHT = 56;
-const TILE = 32;
 const CHAIR_MARK = 20;
 const CHAIR_INSET = 42;
 const SEAT_NO = 64;
 const ACTIONS_INSET = CHAIR_INSET + CHAIR_MARK + tokens.spaceMd;
 const OPEN_BLEED = 10;
 const NO_RINGS: readonly ColleagueRing[] = [];
+
+const countWords = (t: TFunction, row: ListRow): string =>
+  t('seating.listCount', { taken: row.taken, seats: row.seats });
 
 const idsOf = (key: string): string[] => (key === '' ? [] : key.split(' '));
 
@@ -63,7 +68,7 @@ export interface ShortChoice {
   party: number;
 }
 
-/** On a tablet, the List as the desk draws it (sc-4016): its tabs, four columns, and rows that open in place to their chairs, each with the Seats sheet's actions (sc-138425). Beside the assistant's panel each row is one column (sc-147449). */
+/** On a tablet, the List as the desk draws it (sc-4016): its tabs, four columns, or Name above the other three where their words do not fit (sc-204943), and rows that open in place to their chairs, each with the Seats sheet's actions (sc-138425). Beside the assistant's panel each row is one column (sc-147449). */
 export function SeatingTabletList({
   top,
   plan,
@@ -111,6 +116,22 @@ export function SeatingTabletList({
   const assistant = useEventAssistant();
   const beside = assistant?.form === 'panel' && assistant.open;
   const listed = tabRows(rows, tab);
+  const headings = [
+    t('seating.name'),
+    t('seating.section'),
+    t('seating.seats'),
+    t('seating.listSeated'),
+  ] as const;
+  const columns = useListColumns({
+    headings,
+    names: listed.map((row) => placeName(t, row)),
+    shapes: listed.map((row) => listShapeWords(t, row)),
+    sections: listed.map((row) => sectionWords(t, plan, row)),
+    counts: listed.map((row) => countWords(t, row)),
+    seated: listed.map((row) => listSeatedWords(t, dateLocale(), row)),
+    pill: party == null ? null : t('seating.seatHere'),
+  });
+  const under = !beside && columns.under;
   const idsKey = listed.map((row) => row.id).join(' ');
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const lines = useRef<Record<string, ViewInstance | null>>({});
@@ -166,20 +187,33 @@ export function SeatingTabletList({
         </View>
       )}
       {!beside && (
-        <View style={styles.header} importantForAccessibility="no-hide-descendants">
-          {(
-            ['seating.name', 'seating.section', 'seating.seats', 'seating.listSeated'] as const
-          ).map((key, i) => (
-            <Text
-              key={key}
-              size={12.5}
-              weight="semibold"
-              accessible={false}
-              style={[styles.secondary, { flex: COLUMN[i] }]}
-            >
-              {t(key)}
+        <View
+          style={[styles.header, under && styles.headerUnder]}
+          onLayout={columns.onRoom}
+          importantForAccessibility="no-hide-descendants"
+        >
+          {columns.measure}
+          {under && (
+            <Text size={12.5} weight="semibold" accessible={false} style={styles.secondary}>
+              {headings[0]}
             </Text>
-          ))}
+          )}
+          <ListCells under={under}>
+            {headings.map(
+              (word, i) =>
+                (i > 0 || !under) && (
+                  <Text
+                    key={i}
+                    size={12.5}
+                    weight="semibold"
+                    accessible={false}
+                    style={[styles.secondary, columns.cell(i)]}
+                  >
+                    {word}
+                  </Text>
+                ),
+            )}
+          </ListCells>
         </View>
       )}
       {listed.map((row) => (
@@ -190,6 +224,8 @@ export function SeatingTabletList({
             rings={rings[row.id] ?? NO_RINGS}
             open={open === row.id}
             beside={beside}
+            under={under}
+            cell={columns.cell}
             seats={party != null}
             off={!editable}
             onToggle={() => onToggle(row.id)}
@@ -294,6 +330,8 @@ function ListLine({
   rings,
   open,
   beside,
+  under,
+  cell,
   seats,
   off,
   onToggle,
@@ -307,6 +345,9 @@ function ListLine({
   open: boolean;
   /** Beside the assistant's panel: one column, its figures under the name. */
   beside: boolean;
+  /** Name on a line of its own, above the other three. */
+  under: boolean;
+  cell: ReturnType<typeof useListColumns>['cell'];
   seats: boolean;
   off: boolean;
   onToggle: () => void;
@@ -319,30 +360,33 @@ function ListLine({
   const heard = proposedPlaceSaid(t, useProposedSeats(), row.id, name);
   const shape = listShapeWords(t, row);
   const section = sectionWords(t, plan, row);
-  const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
+  const count = countWords(t, row);
   const seated = listSeatedWords(t, dateLocale(), row);
   const said = rings.length === 0 ? heard : chosenBy(sayChosen(t), dateLocale(), heard, rings);
 
   return (
-    <View ref={line} style={[styles.listRow, open && styles.rowOpen]}>
+    <View ref={line} style={[styles.listRow, under && styles.rowUnder, open && styles.rowOpen]}>
       <Pressable
         ref={target}
         onPress={onToggle}
-        style={({ pressed }) => [styles.listMain, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          under ? styles.mainUnder : styles.listMain,
+          pressed && styles.pressed,
+        ]}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={[said, shape, section, count, seated].join('. ')}
         testID={`seating.row.${row.id}`}
       >
-        <View style={[styles.nameCell, { flex: beside ? 1 : COLUMN[0] }]}>
-          <ShapeTile plan={plan} item={row.item} side={TILE} />
+        <View style={[styles.nameCell, beside ? styles.side : !under && cell(0)]}>
+          <ShapeTile plan={plan} item={row.item} side={LIST_TILE} />
           <View style={styles.grow}>
             <Text size={15} weight="semibold" accessible={false}>
-              {name}
+              {breakableName(name)}
             </Text>
             <View style={styles.whosLine}>
               <Text size={12.5} weight="medium" accessible={false} style={styles.secondary}>
-                {shape}
+                {breakableName(shape)}
               </Text>
               {rings.length > 0 && (
                 <View style={styles.whos}>
@@ -372,27 +416,22 @@ function ListLine({
           </View>
         </View>
         {!beside && (
-          <>
-            <Text size={14} weight="medium" accessible={false} style={{ flex: COLUMN[1] }}>
-              {section}
+          <ListCells under={under}>
+            <Text size={14} weight="medium" accessible={false} style={cell(1)}>
+              {breakableName(section)}
             </Text>
             <Text
               size={14.5}
               weight="semibold"
               accessible={false}
-              style={[styles.figures, { flex: COLUMN[2] }]}
+              style={[styles.figures, cell(2)]}
             >
               {count}
             </Text>
-            <Text
-              size={14}
-              weight="medium"
-              accessible={false}
-              style={[styles.secondary, { flex: COLUMN[3] }]}
-            >
-              {seated}
+            <Text size={14} weight="medium" accessible={false} style={[styles.secondary, cell(3)]}>
+              {breakableName(seated)}
             </Text>
-          </>
+          </ListCells>
         )}
       </Pressable>
       {seats && (
@@ -590,7 +629,14 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   whosLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
   whos: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  header: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  header: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: LIST_GAP },
+  headerUnder: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'center',
+    gap: tokens.spaceXxs,
+  },
+  side: { flex: 1 },
   listRow: {
     minHeight: ROW_HEIGHT,
     flexDirection: 'row',
@@ -599,6 +645,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: tokens.colorBorder,
   },
+  rowUnder: { flexDirection: 'column', alignItems: 'stretch', paddingBottom: tokens.spaceSm },
+  mainUnder: { minHeight: ROW_HEIGHT, gap: tokens.spaceXs, paddingTop: tokens.spaceSm },
   rowOpen: {
     backgroundColor: tokens.colorAccentTint,
     borderRadius: tokens.spaceLg,
@@ -610,7 +658,7 @@ const styles = StyleSheet.create({
     minHeight: ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spaceSm,
+    gap: LIST_GAP,
   },
   nameCell: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   chairRow: {

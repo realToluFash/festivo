@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { LIST_GAP, listColumns, onePerLine, shareOut } from './seatingListColumns.ts';
@@ -66,5 +69,31 @@ describe('the List’s columns keep their words whole (sc-204943)', () => {
     expect(onePerLine(['Table 11', 'Table 9', 'Mange-debout'])).toBe(
       'Table\n11\n9\nMange-\ndebout',
     );
+  });
+});
+
+describe('the tablet List draws by those columns (sc-204943)', () => {
+  const list = readFileSync(
+    join(__dirname, '..', 'components', 'seating', 'SeatingTabletList.tsx'),
+    'utf8',
+  );
+
+  it('measures the words of the tab shown, and Seat here only while a party is picked', () => {
+    for (const words of ['placeName', 'listShapeWords', 'sectionWords', 'countWords'])
+      expect(list).toMatch(new RegExp(`: listed\\.map\\(\\(row\\) => ${words}\\(`, 'u'));
+    expect(list).toContain("pill: party == null ? null : t('seating.seatHere')");
+    expect(list).toContain('{columns.measure}');
+    expect(list).toContain('onLayout={columns.onRoom}');
+  });
+
+  it('gives a heading and its values one width', () => {
+    expect(list).toContain('columns.cell(i)');
+    for (const i of [1, 2, 3]) expect(list).toContain(`cell(${i})`);
+    expect(list.match(/<ListCells under=\{under\}>/gu)).toHaveLength(2);
+  });
+
+  it('keeps one column beside the assistant’s panel', () => {
+    expect(list).toContain('const under = !beside && columns.under;');
+    expect(list).toContain('beside ? styles.side : !under && cell(0)');
   });
 });

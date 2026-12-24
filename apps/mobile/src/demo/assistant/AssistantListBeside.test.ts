@@ -35,6 +35,6 @@ describe('Seating’s List beside the assistant’s panel is one column (sc-1474
   });
 
   it('keeps the Section, Seats and Seated columns everywhere else', () => {
-    expect(views).toMatch(/\{!beside && \(\s*<Cells under=\{under\}>\s*<Text/u);
+    expect(views).toMatch(/\{!beside && \(\s*<ListCells under=\{under\}>\s*<Text/u);
   });
 });

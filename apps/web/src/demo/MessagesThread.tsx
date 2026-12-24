@@ -169,7 +169,7 @@ export function ConversationPane({
       ) : pane.kind === 'compose' ? (
         <ComposePane opening={state === 'to'} later={state === 'later'} />
       ) : pane.kind === 'reached' ? (
-        <ReachedView key={pane.thread} of={pane.of} thread={pane.thread} state={state} />
+        <ReachedView key={pane.at ?? pane.thread} of={pane.of} thread={pane.thread} state={state} />
       ) : pane.kind === 'convo' ? (
         <Thread key={pane.id} id={pane.id} state={state} onDone={onDone} onSortKey={onSortKey} />
       ) : (

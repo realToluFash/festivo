@@ -38,6 +38,7 @@ import {
   type Messages,
   type NotSent,
   type Open,
+  type OwnOf,
   type ReachedOf,
   ANSWER_SECONDS,
   answeredOf,
@@ -62,6 +63,10 @@ import {
   draftChip,
   followChip,
   followsUp,
+  earlierOf,
+  isOwn,
+  reachedOf,
+  writing,
 } from './MessagesModel.ts';
 import {
   type ResendTicks,
@@ -187,7 +192,7 @@ export interface Talk {
   onInsert: () => void;
   onCaret: (at: number) => void;
   onWho: () => void;
-  onWhoSent: () => void;
+  onWhoSent: (of: OwnOf) => void;
   locale: string;
   onWhoInvited: () => void;
   onFollowUp: (base: ManyKey | null) => void;
@@ -701,6 +706,13 @@ export function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
   );
 }
 
+/** The check for one of the hosts' own messages, always at the end of the conversation. */
+function ownResend(talk: Talk): ReactNode {
+  const of = reachedOf(talk.m);
+
+  return talk.m.resending && isOwn(of) ? <Resend talk={talk} of={of} /> : null;
+}
+
 function notSentWords(notSent: NotSent, locale: string): string {
   const offline = notSent.why === 'offline';
   if (notSent.at == null) return offline ? W.sendOffline : W.sendRefused;
@@ -774,23 +786,18 @@ function SentMessage({
   index?: number;
 }) {
   const result = resultOf(draft);
-  const pageOnly = isPageOnly({ draft }, 'draft');
+  const of = last || index == null ? 'draft' : earlierOf(draft, index);
   const retryRef = useRef<ViewInstance>(null);
   const cancelRef = useRef<ViewInstance>(null);
   useRetryAnswer(talk, draft, index, { retry: retryRef, cancel: cancelRef });
   useEarlierSaid(draft, !last && index != null);
-  const view = pageOnly && last && draft === talk.m.draft ? reachViewOf(talk.m, 'draft') : null;
+  const view = draft.step === 'sent' ? reachViewOf(talk.m, of) : null;
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
-  const reached = say.reached(result.reached, result.count);
-  const reach =
-    last || draft.step === 'sending'
-      ? []
-      : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
   const held = last && bubbleHeld(talk.m, draft);
   const sendingCount = sendingReach(talk.m, draft);
   const bits: Bit[] =
     !held && (draft.step === 'sending' || draft.step === 'sent')
-      ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
+      ? [{ word: W.onTheirPage, where: 'page' }, { word: time }]
       : [{ word: draft.time }];
 
   return (
@@ -814,7 +821,7 @@ function SentMessage({
           <SendingLine
             key={line.kind}
             {...(sendingCount == null ? {} : { reach: sendingCount })}
-            {...(last ? { onWho: talk.onWhoSent } : {})}
+            onWho={() => talk.onWhoSent(of)}
           />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
@@ -824,16 +831,15 @@ function SentMessage({
           <NotCancelledLine key={line.kind} line={line.line} />
         ),
       )}
-      {last && draft.step === 'sent' && (
+      {view != null && (
         <Receipt
-          reached={view?.parts[0]?.count ?? result.reached}
+          reached={view.parts[0]?.count ?? result.reached}
           of={result.count}
           seen={result.seen}
-          onWho={talk.onWhoSent}
-          {...(view == null ? {} : { line: view.line, bar: view.parts })}
-          {...(draft.heldReport == null
-            ? {}
-            : { line: null, bar: reachViewOf(talk.m, 'draft').parts })}
+          onWho={() => talk.onWhoSent(of)}
+          bar={view.parts}
+          {...(isPageOnly({ draft }, 'draft') ? { line: view.line } : {})}
+          {...(draft.heldReport == null ? {} : { line: null })}
         />
       )}
       {last && draft.step === 'sent' && draft.heldReport != null && (
@@ -860,7 +866,7 @@ function SentMessage({
           onRetry={() => talk.dispatch({ type: 'retryEarlier', index })}
         />
       )}
-      {last && talk.m.resending && <Resend talk={talk} of="draft" />}
+      {last && ownResend(talk)}
     </>
   );
 }
@@ -978,6 +984,20 @@ function ownParts(talk: Talk, followUp: string): Own {
     </>
   );
 
+  const resend = ownResend(talk);
+  if (resend != null && writing(draft))
+    return {
+      stream: (
+        <>
+          {earlier}
+          {resend}
+        </>
+      ),
+      align: 'end',
+      foot: null,
+      mini: false,
+      writing: false,
+    };
   if (draft.step === 'write')
     return {
       head,
@@ -1325,7 +1345,7 @@ function draftParts(talk: Talk): Parts {
   if (m.draft == null) return { title: W.newMessage, stream: null, align: 'end' };
   if (m.draft.at != null || m.draft.step === 'cancelled') return scheduledParts(talk, m.draft);
   const own = ownParts(talk, W.writeAFollowUp);
-  const sent = m.draft.step !== 'write' || (m.thread?.earlier.length ?? 0) > 0;
+  const sentBefore = (m.thread?.earlier.length ?? 0) > 0;
 
   return {
     title: draftTitle(m.draft, m.thread),
@@ -1338,7 +1358,7 @@ function draftParts(talk: Talk): Parts {
     mini: own.mini,
     bare: own.bare,
     stream:
-      own.bare === true || (own.writing && !sent) ? (
+      own.bare === true || (own.writing && !sentBefore) ? (
         own.stream
       ) : (
         <>
@@ -1415,6 +1435,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       />,
     );
   const mini = !m.resending && !readsOnly(m) && own?.writing !== true;
+  const resending = m.resending && reachedOf(m) === key;
   const today =
     own == null || (own.writing && (m.thread?.earlier.length ?? 0) === 0) ? null : (
       <DayRule text={W.today} />
@@ -1423,6 +1444,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   if (key === 'parking' || key === 'receipts') {
     const held = key === 'receipts';
     const reach = held ? RECEIPTS : parkingListedOf(m, parkingReachOf(m.sample));
+    const { parts } = reachViewOf(m, key);
     const told = held ? HELD_CHANNELS : parkingWentOn(m.sample, m.parkingPageOnly);
     const mark = manyMark(talk, key, true);
 
@@ -1456,13 +1478,14 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
                 { word: say.byAt(READER, PARKING_TIME) },
               ]}
             />
-            {m.resending ? (
+            {resending ? (
               <Resend talk={talk} of={key} />
             ) : (
               <Receipt
-                reached={reach.reached}
+                reached={parts[0]?.count ?? reach.reached}
                 of={reach.of}
                 seen={reach.seen}
+                {...(parts.length === 0 ? {} : { bar: parts })}
                 gone={!held && parkingLeftOf(m) === 0}
                 onWho={talk.onWho}
               />
@@ -1565,7 +1588,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
                 bits={[{ word: W.onTheirPage, where: 'page' }, { word: say.byAt(READER, NOW) }]}
               />
             )}
-            {m.resending ? (
+            {resending ? (
               <Resend talk={talk} of="invite" />
             ) : (
               <Receipt

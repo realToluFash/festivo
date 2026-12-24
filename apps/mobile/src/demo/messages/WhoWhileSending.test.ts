@@ -34,13 +34,13 @@ describe('a sending message opens Who it reached so far (sc-3966, pm #194396)', 
     expect(reachViewOf(m, 'draft').title).toBe('Reached 38 of 96 so far');
   });
 
-  it('hands Sending… under the newest message its Who it reached press', () => {
+  it('hands Sending… under each message its Who it reached press', () => {
     expect(
       conversation,
       'Without onWho the app’s ?state=sending loses Who it reached and nothing goes red (qa5, #193797 on sc-3978).',
-    ).toMatch(/<SendingLine[\s\S]*?\{\.\.\.\(last \? \{ onWho: talk\.onWhoSent \} : \{\}\)\}/u);
+    ).toMatch(/<SendingLine[\s\S]*?onWho=\{\(\) => talk\.onWhoSent\(of\)\}/u);
     expect(read('MessagesScreen.tsx')).toMatch(
-      /onWhoSent: \(\) => dispatch\(\{ type: 'open', open: \{ kind: 'reached', of: 'draft' \} \}\)/u,
+      /onWhoSent: \(of\) => dispatch\(\{ type: 'open', open: \{ kind: 'reached', of \} \}\)/u,
     );
   });
 

@@ -31,6 +31,15 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
     );
   });
 
+  it('says the first status behind the move to Check status, in the app and the demo', () => {
+    expect(read('./useUnconfirmedSend.ts')).toMatch(
+      /moment === 'appeared'\s*\? moveThenSay\(unsureLine\(unsure, t\), toStatus\)/u,
+    );
+    expect(read('../../demo/messages/useUnsureSend.ts')).toMatch(
+      /moment === 'appeared'\s*\? moveThenSay\(words, /u,
+    );
+  });
+
   it('says what a finished record came to before focus moves to its title', () => {
     expect(between('const newWent = (', 'setOpen({')).toMatch(
       /if \(opening\) \{\s*if \(message != null && !counts\) \{\s*setDetail\(message\);\s*const words = foundLine\(message, t,/u,

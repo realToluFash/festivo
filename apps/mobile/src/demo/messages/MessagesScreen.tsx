@@ -109,6 +109,8 @@ import {
   resultOf,
   awaySaidAtOpen,
   isAway,
+  isOwn,
+  ownOpen,
   sameOpen,
   sectionsOf,
   spokenAt,
@@ -133,7 +135,14 @@ import { STOP, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
-import { type ReachPerson, emailBounced, fixKindOf, reachViewOf, reachedLine } from './Reach.ts';
+import {
+  type ReachPerson,
+  emailBounced,
+  fixKindOf,
+  flyingOf,
+  reachViewOf,
+  reachedLine,
+} from './Reach.ts';
 import { ContactEdit, type RowActions, WhoReached } from './WhoReached.tsx';
 import { InsertMenu } from './WriteItOnce.tsx';
 import {
@@ -172,6 +181,8 @@ import { AW, type AutoState, type AutoStateName, seed as autoSeed } from './Auto
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
+
+const LANDS_AFTER_MS = 4000;
 
 function reachedTitle(m: Messages, of: ReachedOf): string {
   if (of === 'before') return beforeSentOf(m.autoBefore ?? 'emailOnly').title;
@@ -437,7 +448,22 @@ export function MessagesScreen({
     return () => clearInterval(tick);
   }, [ticking, dispatch]);
   // sc-134137: the cancelled line only once Soirely has answered the Cancel, never at the press.
-  const onReached = m.open?.kind === 'reached' && m.open.of === 'draft';
+  // A state that opens on a Send again keeps it as drawn; only what the host sends here lands.
+  const [drawn] = useState(() => flyingOf(m));
+  const flying = flyingOf(m)
+    .filter((at) => !drawn.includes(at))
+    .join('|');
+  useEffect(() => {
+    if (flying === '') return undefined;
+    const timer = setTimeout(
+      () => dispatch({ type: 'landed', ats: flying.split('|') }),
+      LANDS_AFTER_MS,
+    );
+
+    return () => clearTimeout(timer);
+  }, [flying, dispatch]);
+  const onReached = m.open?.kind === 'reached' && isOwn(m.open.of);
+  const inOwn = m.open != null && JSON.stringify(m.open) === JSON.stringify(ownOpen(m));
   const cancelledBehind = useRef(false);
   const wasStep = useRef(step);
   useEffect(() => {
@@ -457,10 +483,10 @@ export function MessagesScreen({
   useEffect(() => {
     if (onReached || !cancelledBehind.current) return;
     cancelledBehind.current = false;
-    if (m.open?.kind !== 'draft' || draft?.cancelled !== true) return;
+    if (!inOwn || draft?.cancelled !== true) return;
     if (phone) dispatch({ type: 'told', words: W.cancelled });
     setTimeout(() => focusChecked(bodyRef), 350);
-  }, [onReached, m.open?.kind, draft?.cancelled, phone, dispatch]);
+  }, [onReached, inOwn, draft?.cancelled, phone, dispatch]);
   // ux #172989: a New message's Cancel answered while the host is elsewhere is said once; focus stays in their box.
   const awayCount = m.kept.filter((one) => one.away === true).length;
   const awaySaid = useRef(awaySaidAtOpen(m));
@@ -727,7 +753,7 @@ export function MessagesScreen({
         type: 'open',
         open: { kind: 'reached', of: m.receipts ? 'receipts' : 'parking' },
       }),
-    onWhoSent: () => dispatch({ type: 'open', open: { kind: 'reached', of: 'draft' } }),
+    onWhoSent: (of) => dispatch({ type: 'open', open: { kind: 'reached', of } }),
     onWhoInvited: () => dispatch({ type: 'open', open: { kind: 'reached', of: 'invite' } }),
     onMatch: () => dispatch({ type: 'matching', open: true }),
     onChannel: (key) => {
@@ -1032,14 +1058,14 @@ export function MessagesScreen({
   };
   const resendFrom = (of: ReachedOf) => {
     if (onSendPress(m.soirelyStop) === 'refuse' || of === 'before') {
-      dispatch({ type: 'resending', open: true });
+      dispatch({ type: 'resending', open: true, of });
       return;
     }
     dispatch({
       type: 'open',
-      open: of === 'draft' ? { kind: 'draft' } : { kind: 'many', key: of },
+      open: isOwn(of) ? ownOpen(m) : { kind: 'many', key: of },
     });
-    dispatch({ type: 'resending', open: true });
+    dispatch({ type: 'resending', open: true, of });
   };
   const view = m.open?.kind === 'reached' ? reachViewOf(m, m.open.of) : null;
   const beforeHead = (

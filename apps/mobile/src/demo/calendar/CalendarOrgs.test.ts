@@ -1,16 +1,15 @@
-import { CALENDAR_SHOWS } from '@soirely/domain';
+import type { CalendarShow } from '@soirely/domain';
 import { init } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
-import type { Days } from '../../kit/calendar.ts';
+import { type Days, nothingToShow } from '../../kit/calendar.ts';
 import { consultationStart, consultationStateOf } from '../enquiries/ConsultationsModel.ts';
 import { type CalendarState, calendarStateOf, itemHref, startOf } from './CalendarModel.ts';
 import {
   CALENDAR_ORG_BOARDS,
   type CalendarOrg,
   calendarOf,
-  countedIn,
   orgDays,
   orgsOf,
   placesOf,
@@ -37,11 +36,10 @@ function kindsOn(days: Days): Record<string, string[]> {
   return Object.fromEntries([...days].map(([day, items]) => [day, items.map(({ kind }) => kind)]));
 }
 
-/** The board's own rule for the first-run card. */
-function firstRun(org: CalendarOrg, show: (typeof CALENDAR_SHOWS)[number]): boolean {
-  const calendar = calendarOf(org);
+function firstRun(org: CalendarOrg): boolean {
+  const { events, consultations } = calendarOf(org);
 
-  return countedIn(calendar).length === 0 && orgDays(calendar, show).size === 0;
+  return nothingToShow(events, consultations);
 }
 
 describe('an organisation with only a consultation (sc-205036)', () => {
@@ -57,9 +55,9 @@ describe('an organisation with only a consultation (sc-205036)', () => {
     expect(orgDays(calendar, 'needs').size).toBe(0);
   });
 
-  it.each(CALENDAR_SHOWS)('never draws the first-run card under %s', (show) => {
-    expect(firstRun(opening('consultationOnly'), show)).toBe(false);
-    expect(firstRun(opening('consultationNextMonth'), show)).toBe(false);
+  it('never draws the first-run card', () => {
+    expect(firstRun(opening('consultationOnly'))).toBe(false);
+    expect(firstRun(opening('consultationNextMonth'))).toBe(false);
   });
 
   it.each(['consultationOnly', 'consultationNextMonth'] as const)(
@@ -82,7 +80,7 @@ describe('the first-run card', () => {
     'stays for %s, whose booking the reader cannot see',
     (state) => {
       expect(opening(state).bookings).toHaveLength(1);
-      for (const show of CALENDAR_SHOWS) expect(firstRun(opening(state), show)).toBe(true);
+      expect(firstRun(opening(state))).toBe(true);
     },
   );
 });
@@ -94,7 +92,7 @@ describe('switching organisation', () => {
     expect(startOf('consultationSwitch', '2026-11-03').show).toBe('events');
     expect(orgDays(calendarOf(from), 'events').size).toBeGreaterThan(0);
     expect(kindsOn(orgDays(calendarOf(to), 'all'))).toEqual({ '2026-12-09': ['consultation'] });
-    expect(firstRun(to, 'events')).toBe(false);
+    expect(firstRun(to)).toBe(false);
   });
 
   it('offers the state’s two organisations, the same list each time', () => {
@@ -108,7 +106,7 @@ describe('switching organisation', () => {
 });
 
 describe('events beside consultations', () => {
-  const kinds = (show: (typeof CALENDAR_SHOWS)[number]) =>
+  const kinds = (show: CalendarShow) =>
     new Set(Object.values(kindsOn(orgDays(calendarOf(opening('consultationMixed')), show))).flat());
 
   it('draws each option’s own rows', () => {
