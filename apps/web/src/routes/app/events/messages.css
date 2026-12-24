@@ -2075,16 +2075,16 @@ textarea.mg-field::placeholder {
   cursor: pointer;
 }
 
-.mg-check .mg-check-sentence,
-.mg-check .mg-tick {
-  scroll-margin-block: var(--spaceLg);
-}
-
 .mg-tick.is-on {
   padding-left: 11px;
   background: var(--colorAccentTint);
   box-shadow: none;
   color: var(--colorAccent);
+}
+
+.mg-check .mg-check-sentence,
+.mg-check .mg-tick {
+  scroll-margin-block: var(--spaceLg);
 }
 
 .mg-sms-named {

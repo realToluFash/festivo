@@ -48,8 +48,8 @@ import {
   withoutCount,
 } from './SeatingModel.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
-import { SeatingSectionButtons } from './SeatingSectionButtons.tsx';
 import { Revealed } from '../../components/seating/SeatingReveal.tsx';
+import { SeatingSectionActions } from '../../components/seating/SeatingSectionActions.tsx';
 import {
   FieldBox,
   Notice,
@@ -475,12 +475,13 @@ export function SectionButtons({ m, go }: { m: Seating; go: Go }) {
   const words = useSeatingFrameWords();
 
   return (
-    <SeatingSectionButtons
+    <SeatingSectionActions
       cancelLabel={words.cancel}
       addLabel={words.addSection}
       disabled={m.offline}
       onCancel={() => go({ type: 'arrange', shows: 'room' })}
       onAdd={() => go({ type: 'sectionAdd' })}
+      addTestID="seating.section.submit"
     />
   );
 }

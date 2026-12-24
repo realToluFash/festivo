@@ -2916,8 +2916,6 @@ function ComposePane({
   const now = useServerNow();
   const sending = step.kind === 'sending' || later?.busy === true;
   const followsId = first.follows?.id ?? null;
-  /** A follow-up's own check is sc-204301's. */
-  const holds = first.follows == null;
 
   if (openedDraft !== first) {
     setOpenedDraft(first);
@@ -3019,7 +3017,7 @@ function ComposePane({
 
   function send(): void {
     if (off) return;
-    if (holds && step.kind !== 'write') return desk.focus('check');
+    if (step.kind !== 'write') return desk.focus('check');
     setFailure(null);
 
     const refusals = refusalsOf(who, subject, message);
@@ -3084,7 +3082,7 @@ function ComposePane({
   function recount(ticked: GuestMessageChannel[]): void {
     if (step.kind === 'checking')
       count(ticked, { shown: () => desk.focus('check'), limited: step.limited === true });
-    if (step.kind === 'check') count(ticked, holds ? { again: step.check.people } : {});
+    if (step.kind === 'check') count(ticked, { again: step.check.people });
     if (step.kind === 'recheck') count(ticked, { again: step.people });
   }
 
@@ -3393,14 +3391,10 @@ function ComposePane({
         setLater({ refused: null, busy: false });
       }}
       onChange={back}
-      onRetry={
-        holds
-          ? (focused) => {
-              recount(channels);
-              if (focused) desk.focus('check');
-            }
-          : undefined
-      }
+      onRetry={(focused) => {
+        recount(channels);
+        if (focused) desk.focus('check');
+      }}
       channels={channels}
       onChannels={tick}
       event={desk.event}
@@ -4484,8 +4478,7 @@ function CheckCard({
   event,
 }: {
   step: Exclude<Step, { kind: 'write' }>;
-  /** Asks a lost check again; without it the check keeps no status of its own. */
-  onRetry: ((focused: boolean) => void) | undefined;
+  onRetry: (focused: boolean) => void;
   onSeeAll: (open: boolean) => void;
   onGo: (check: GuestMessageCheck, without?: GuestMessageChannel[]) => void;
   onLater: () => void;
@@ -4593,13 +4586,11 @@ function CheckCard({
           <LetThemKnowBy channels={channels} onChange={onChannels} disabled={waiting} />
         </>
       )}
-      {onRetry != null && (
-        <SendCheckStatus
-          id={recheckId}
-          check={step.kind === 'recheck' ? step : { at: 'known', id: 0 }}
-          onRetry={onRetry}
-        />
-      )}
+      <SendCheckStatus
+        id={recheckId}
+        check={step.kind === 'recheck' ? step : { at: 'known', id: 0 }}
+        onRetry={onRetry}
+      />
       {!listing && (
         <>
           {check != null && <SendPills check={check} channels={channels} />}

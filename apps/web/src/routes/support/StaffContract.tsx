@@ -128,6 +128,26 @@ export function StaffContract() {
   return <StaffForm details={loaded.form} />;
 }
 
+function contactField(index: number): string {
+  return `billingContacts[${String(index)}]`;
+}
+
+/** The errors once the contact at `removed` is gone: its own goes with it, and each later contact keeps its own. */
+function withoutContact(
+  errors: Record<string, string>,
+  removed: number,
+  count: number,
+): Record<string, string> {
+  const kept = { ...errors };
+  for (let at = removed; at < count; at += 1) {
+    const next = errors[contactField(at + 1)];
+    if (next == null) delete kept[contactField(at)];
+    else kept[contactField(at)] = next;
+  }
+
+  return kept;
+}
+
 function StaffForm({ details }: { details: StaffContractForm }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -167,6 +187,14 @@ function StaffForm({ details }: { details: StaffContractForm }) {
       ...form,
       billingContacts: form.billingContacts.map((one, at) => (at === index ? value : one)),
     });
+
+  const removeContact = (index: number) => {
+    change({
+      ...form,
+      billingContacts: form.billingContacts.filter((_, at) => at !== index),
+    });
+    setErrors((shown) => withoutContact(shown, index, form.billingContacts.length));
+  };
 
   const save = () => {
     if (sent === 'asking') return;
@@ -344,19 +372,14 @@ function StaffForm({ details }: { details: StaffContractForm }) {
                   value={one}
                   onChange={contact(index)}
                   inputMode="email"
-                  error={errors[`billingContacts[${String(index)}]`] ?? null}
+                  error={errors[contactField(index)] ?? null}
                 />
                 {index > 0 && (
                   <button
                     type="button"
                     className="desk-text"
                     aria-label={t('support.contract.removeName', { number: index + 1 })}
-                    onClick={() =>
-                      change({
-                        ...form,
-                        billingContacts: form.billingContacts.filter((_, at) => at !== index),
-                      })
-                    }
+                    onClick={() => removeContact(index)}
                   >
                     {t('support.contract.remove')}
                   </button>
