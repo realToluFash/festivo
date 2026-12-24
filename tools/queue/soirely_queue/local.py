@@ -358,7 +358,10 @@ def sweep_temp_simulator_logs(now, say=print, system=sys.platform, temp=user_tem
             found = log.lstat()
             if not stat.S_ISREG(found.st_mode) or now - found.st_mtime <= SWEEP_SECONDS:
                 continue
-            if held(log) is not False:
+            open_now = held(log)
+            if open_now is None:
+                say(f"warning: kept {log}: whether a process holds it open cannot be told")
+            if open_now is not False:
                 continue
             log.unlink()
         except OSError as error:

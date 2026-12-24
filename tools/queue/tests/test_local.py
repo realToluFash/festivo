@@ -534,7 +534,9 @@ class TempSimulatorLogs(unittest.TestCase):
         self.open = {"device-simulator3.log": True, "device-simulator4.log": None}
         self.sweep()
         self.assertTrue(all(path.exists() for path in kept))
-        self.assertEqual(self.said, [])
+        self.assertEqual(len(self.said), 1)
+        self.assertIn("warning: kept", self.said[0])
+        self.assertIn(str(kept[3]), self.said[0])
 
     def test_other_names_links_folders_and_subfolders_stay(self):
         other = [self.make("device-simulator.log", 48), self.make("device-simulator1.log.old", 48),
