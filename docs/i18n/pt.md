@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Cartão de convite e capa** (sc-204385). Use «cartão de convite» para a imagem que o convidado
+  abre e «Capa» para a secção de edição. O interruptor, a linha de Capa e o registo de auditoria
+  usam «Os convidados podem abrir a imagem completa».
+
 - **Destinos sem SMS** (sc-203179). «SMS indisponíveis ({{country}})», com o
   nome do país tal como aparece no seletor. Se houver código do operador, inclua-o
   no mesmo parêntese. Sem país nem código, a web, a aplicação e a API mostram

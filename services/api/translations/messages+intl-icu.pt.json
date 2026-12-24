@@ -580,7 +580,7 @@
     "audit.field.askAgain": "Quando voltar a perguntar",
     "audit.field.position": "Posição da capa",
     "audit.field.description": "Descrição da capa",
-    "audit.field.guestsCanOpen": "Guests can open the whole picture",
+    "audit.field.guestsCanOpen": "Os convidados podem abrir a imagem completa",
     "audit.field.guestsCopied": "Convidados copiados",
     "audit.field.status": "Estado",
     "audit.field.addressKind": "Meio de contacto",
