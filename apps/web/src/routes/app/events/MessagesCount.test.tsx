@@ -412,8 +412,55 @@ describe('New message while its guests are counted (sc-203614)', () => {
     await waitFor(() => expect(chip().textContent).toBe('Hasn’t replied · 1'));
     expect(screen.queryByText(FAILED)).toBeNull();
     expect(screen.queryByText(NOBODY)).toBeNull();
-    for (let step = 0; step < 8; step += 1) await ms(1000);
+    for (let step = 0; step < 12; step += 1) await ms(1000);
     await counted();
     expect(answer).toHaveBeenCalledTimes(3);
   });
+
+  async function learnedOne(answer: () => Response): Promise<void> {
+    open(answer, () => json({ people: 1, toldByEmail: 1, cantBeTold: [] }));
+    await opened();
+    write();
+    await ms(1000);
+    await lost();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change it' }));
+    await waitFor(() => expect(chip().textContent).toBe('Hasn’t replied · 1'));
+  }
+
+  it('keeps the number the check found for a saved audience with the same conditions', async () => {
+    const answer = vi.fn(refused);
+    await learnedOne(answer);
+    const before = answer.mock.calls.length;
+
+    pick(/^No reply yet/u);
+    expect(chip().textContent).toBe('No reply yet · 1 guest');
+    await ms(1000);
+    expect(answer.mock.calls.length).toBeGreaterThan(before);
+    expect(chip().textContent).toBe('No reply yet · 1 guest');
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('forgets the number the check found once To has other conditions', async () => {
+    await learnedOne(refused);
+    pick(/^Coming/u);
+    waiting('Coming');
+    pick(/^Hasn’t replied/u);
+    waiting();
+  });
+
+  it('asks less and less often who the check found while the count keeps failing', async () => {
+    const answer = vi.fn(refused);
+    await learnedOne(answer);
+    const before = answer.mock.calls.length;
+
+    for (let step = 0; step < 60; step += 1) await ms(1000);
+    const inFirstMinute = answer.mock.calls.length - before;
+    expect(inFirstMinute).toBeGreaterThanOrEqual(3);
+    expect(inFirstMinute).toBeLessThanOrEqual(5);
+
+    for (let step = 0; step < 120; step += 1) await ms(1000);
+    expect(answer.mock.calls.length - before - inFirstMinute).toBeLessThanOrEqual(3);
+    expect(chip().textContent).toBe('Hasn’t replied · 1');
+  }, 20_000);
 });
