@@ -46,17 +46,19 @@ export function PhoneBar({
     action == null ? { ...sides, right: 0 } : sides,
     action != null,
     tokens.spaceXl,
+    BAR_INSET,
   );
-  const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null);
+  const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, BAR_INSET, action != null);
   const keepsBar =
     under && action != null && actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null);
   const besideAction = wrapTitle && !under && place.moved;
   const moveAction = under ? !keepsBar : place.moved && !besideAction;
+  const titleLeft = startTitle ? BAR_INSET + sides.left + tokens.spaceXl : place.left;
   const titleRight =
     startTitle && action == null
       ? tokens.spaceXl
       : besideAction
-        ? sides.right + tokens.spaceXl
+        ? BAR_INSET + sides.right + tokens.spaceXl
         : place.right;
 
   useEffect(() => () => onBottom?.(null), [onBottom]);
@@ -72,7 +74,7 @@ export function PhoneBar({
       style={[
         styles.title,
         (startTitle || !place.centred) && styles.titleStart,
-        { left: place.left, right: titleRight },
+        { left: titleLeft, right: titleRight },
       ]}
       pointerEvents="none"
     >

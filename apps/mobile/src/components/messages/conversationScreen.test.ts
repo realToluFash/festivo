@@ -64,7 +64,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
     );
     expect(guest).toContain('const titleWraps = guestPhone || (sender && whole);');
     expect(bar).toContain(
-      'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null)',
+      'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, BAR_INSET, action != null)',
     );
     expect(bar).toContain('actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null)');
     expect(bar).toMatch(
