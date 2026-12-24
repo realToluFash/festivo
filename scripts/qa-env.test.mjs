@@ -7528,6 +7528,31 @@ describe('talkback', () => {
     expect(talkbackSaid(seventeen)).toEqual(['Bottom left. Button']);
     expect(talkbackSaid('nothing here')).toEqual([]);
   });
+
+  it('omits an unquoted null entry but keeps a spoken "null"', () => {
+    const log = [
+      'I/talkback: Speaking fragment text="None of the 2", utteranceId=talkback_6, TtsSpan=null, locale=en_US, event=null',
+      'I/talkback: Speaking fragment text=null, utteranceId=talkback_6, TtsSpan=null, locale=null, event=null',
+      'I/talkback: Speaking fragment text="Add an email, or a phone", utteranceId=talkback_6, TtsSpan=null, locale=null',
+      'I/talkback: Speaking fragment text="null", utteranceId=talkback_7, TtsSpan=null, locale=null',
+      'I/talkback: Speaking fragment text="Null and void", utteranceId=talkback_8, TtsSpan=null, locale=null',
+    ].join('\n');
+    expect(talkbackSaid(log)).toEqual(['None of the 2', 'Add an email, or a phone', 'null', 'Null and void']);
+  });
+
+  it('replays the sc-204984 raw log: the five spoken lines in order, no null', () => {
+    const log = [
+      'text="None of the 2 can be told yet", utteranceId=talkback_20, TtsSpan=null, locale=en_US',
+      'text=null, utteranceId=talkback_20, TtsSpan=null, locale=null',
+      'text="Add an email address or a phone number first, or mark them as told in person.", utteranceId=talkback_20, TtsSpan=null',
+    ]
+      .map((l) => `V/talkback: SpeechControllerImpl( 1171): Speaking fragment ${l}`)
+      .join('\n');
+    expect(talkbackSaid(log)).toEqual([
+      'None of the 2 can be told yet',
+      'Add an email address or a phone number first, or mark them as told in person.',
+    ]);
+  });
 });
 
 describe('serviceStatement', () => {
