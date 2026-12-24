@@ -1317,7 +1317,7 @@
     "validation.cancellation_belongs_before": "L’acheteur a écrit avant le paiement de la facture {number}. Ce message ne peut pas concerner cette résiliation. Vérifiez sa date d’envoi.",
     "validation.cancellation_belongs_blank": "Choisissez la résiliation concernée.",
     "validation.cancellation_unsure": "Rien n’a été enregistré. Il manque un justificatif indiquant si ce message réitère une demande de la liste ou en introduit une autre. Demandez à l’acheteur de préciser le paiement et le message antérieur, puis conservez sa réponse.",
-    "validation.cancellation_separate_refused": "La facture {number} correspond à un renouvellement {interval, select, year {annuel} other {mensuel}}{where, select, uk {} other { hors du Royaume-Uni}}, sans nouveau délai de résiliation. Choisissez la résiliation concernée ou « Encore impossible à déterminer ».",
+    "validation.cancellation_separate_refused": "La facture {number} correspond à un renouvellement {interval, select, year {annuel} other {mensuel}}{where, select, uk {} other { hors du Royaume-Uni}}, sans nouveau délai de résiliation. Choisissez la résiliation concernée ou « Encore impossible à déterminer ».",
     "validation.cancellation_separate_same": "Vous avez indiqué le message lui-même. Saisissez un autre justificatif montrant que l’acheteur a résilié cet achat séparément.",
     "validation.cancellation_link_blank": "Indiquez où se trouve le justificatif pour pouvoir transférer le dossier.",
     "validation.cancellation_how_blank": "Indiquez le résultat de la transmission.",
