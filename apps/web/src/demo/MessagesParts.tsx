@@ -4,6 +4,7 @@ import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { ChangeReceiptItems } from '../routes/app/events/ChangeNoticeItems.tsx';
 import { DeliveryMark } from './DeliveryMark.tsx';
 import {
+  type Channel,
   type Delivery,
   type Kind,
   type Lead,
@@ -11,6 +12,7 @@ import {
   type Segment,
   type Where,
   MW,
+  channelWord,
   filled,
   legendWord,
   many,
@@ -24,6 +26,24 @@ export function WhereGlyph({ where, size = 14 }: { where: Where; size?: number }
   const name: GlyphName = where === 'page' ? 'page' : where === 'email' ? 'mail' : where;
 
   return <Glyph name={name} size={size} weight={2} />;
+}
+
+/** Email · 87 and SMS · 39 in a check, as the product's: a channel that tells nobody has no pill, its reach line says so (sc-204301). */
+export function SendPills({ pills }: { pills: readonly { channel: Channel; count: number }[] }) {
+  const shown = pills.filter((pill) => pill.count > 0);
+
+  if (shown.length === 0) return null;
+
+  return (
+    <ul className="mg-pills">
+      {shown.map((pill) => (
+        <li key={pill.channel}>
+          <WhereGlyph where={pill.channel} size={15} />
+          {channelWord(pill.channel)} · {pill.count}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** WhatsApp's reach line (sc-3950), whenever WhatsApp is ticked: its mark, then who it reaches and who it can't. */

@@ -105,10 +105,10 @@ import {
   GuestBubble,
   HostBubble,
   LeadMark,
+  SendPills,
   Stub,
   SystemLine,
   Words,
-  WhereGlyph,
   WhyNot,
 } from './MessagesParts.tsx';
 import { ReachedView } from './MessagesReached.tsx';
@@ -1257,14 +1257,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                 {many('cannotUndo', count)}
               </p>
               <p className="mg-check-line">{filled(MW.goesNowInstead, when)}</p>
-              <ul className="mg-pills">
-                {check.pills.map((pill) => (
-                  <li key={pill.channel}>
-                    <WhereGlyph where={pill.channel} size={15} />
-                    {channelWord(pill.channel)} · {pill.count}
-                  </li>
-                ))}
-              </ul>
+              <SendPills pills={check.pills} />
               <p className="mg-cant-head">{filled(MW.cantBeTold, { count: check.cantTell })}</p>
               {check.credits != null && <p className="mg-credits">{check.credits}</p>}
               <div className="mg-check-acts">
