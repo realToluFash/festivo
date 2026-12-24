@@ -163,11 +163,50 @@ final class CancellationRouteTest extends ApiTestCase
             [[...$yearBefore, 'country' => 'FR'], [...$renewed, 'country' => 'FR']], [$onTime], ['2026-12-12T10:00:00Z' => null],
         ];
 
+        $firstIn = static fn (string $country): array => ['at' => '2026-02-10T10:00:00Z', 'interval' => $year, 'country' => $country];
+        $thenUk = ['at' => '2027-02-10T10:00:00Z', 'interval' => $year, 'origin' => $renewal];
+        $bothOnTime = [$onTime, [Kind::OnTime, null, 1]];
+        $toFebruary24 = ['2027-02-15T10:00:00Z' => ['kind' => 'dated', 'day' => '2027-02-24', 'zone' => 'Europe/London'], '2027-02-24T23:59:59Z' => ['kind' => 'dated', 'day' => '2027-02-24', 'zone' => 'Europe/London'], '2027-02-25T00:00:00Z' => null];
+        yield 'France, then a UK yearly renewal with its own window' => [[$firstIn('FR'), $thenUk], $bothOnTime, $toFebruary24];
+        yield 'France, then a UK yearly renewal with no notice shown' => [[$firstIn('FR'), $thenUk], [$onTime], ['2027-02-15T10:00:00Z' => self::UNDATED, '2028-02-23T23:59:59Z' => self::UNDATED, '2028-02-24T00:00:00Z' => null]];
+        yield 'France with no notice shown outlasts the UK renewal' => [[$firstIn('FR'), $thenUk], [[Kind::OnTime, null, 1]], ['2027-02-15T10:00:00Z' => self::UNDATED, '2027-03-24T22:59:59Z' => self::UNDATED, '2027-03-24T23:00:00Z' => null]];
+        yield 'Nigeria, then a UK yearly renewal with its own window' => [[$firstIn('NG'), $thenUk], $bothOnTime, $toFebruary24];
+        yield 'Nigeria with no notice shown keeps a UK renewal undated' => [[$firstIn('NG'), $thenUk], [[Kind::OnTime, null, 1]], ['2027-02-15T10:00:00Z' => self::UNDATED, '2036-01-01T10:00:00Z' => self::UNDATED]];
+        yield 'the UK, then a yearly renewal in Nigeria opens none' => [[$firstIn('GB'), [...$thenUk, 'country' => 'NG']], $bothOnTime, ['2027-02-15T10:00:00Z' => null]];
+        yield 'a yearly renewal with no country kept may be a UK one' => [[$firstIn('FR'), [...$thenUk, 'country' => null]], $bothOnTime, ['2027-02-15T10:00:00Z' => self::UNDATED]];
+        yield 'a UK move to yearly after a first purchase in France is not settled' => [
+            [['at' => '2027-01-10T10:00:00Z', 'country' => 'FR'], [...$thenUk, 'origin' => $change]], $bothOnTime, ['2036-01-01T10:00:00Z' => self::UNDATED],
+        ];
+        yield 'the UK, then a move to yearly in France leaves the first its own window' => [
+            [['at' => '2027-01-10T10:00:00Z'], [...$thenUk, 'country' => 'FR', 'origin' => $change]], [[Kind::OnTime, null, 1]],
+            ['2027-03-25T10:00:00Z' => self::UNDATED, '2028-01-23T23:59:59Z' => self::UNDATED, '2028-01-24T00:00:00Z' => null],
+        ];
+
         $longAfter = ['2036-01-01T10:00:00Z' => self::UNDATED];
         yield 'no country recorded' => [[[...$december, 'country' => null]], [$onTime], $longAfter];
         yield 'no time of payment' => [[[...$france, 'paidAt' => null]], [$onTime], $longAfter];
         yield 'the first payment was never received' => [[[...$december, 'origin' => $renewal]], [$onTime], $longAfter];
         yield 'the reason for the payment was never kept' => [[[...$december, 'origin' => null]], [$onTime], $longAfter];
+    }
+
+    #[Test]
+    #[DataProvider('awaited')]
+    public function aUkYearlyRenewalThatHasNotReachedUsKeepsTheRoute(string $accountIn, string $boughtIn, BillingInterval $interval, mixed $expected): void
+    {
+        $this->subscribed([['at' => '2026-02-10T10:00:00Z', 'interval' => $interval, 'country' => $boughtIn]], [[Kind::OnTime, null, 0]], unpaidAfter: 0);
+        self::em()->getConnection()->executeStatement('UPDATE billing_accounts SET country_code = ?', [$accountIn]);
+        self::em()->clear();
+
+        self::assertSame($expected, $this->routeAt('2027-02-15T10:00:00Z'));
+    }
+
+    /** @return iterable<string, array{string, string, BillingInterval, ?array<string, string>}> */
+    public static function awaited(): iterable
+    {
+        yield 'a UK yearly plan' => ['GB', 'GB', BillingInterval::Year, self::UNDATED];
+        yield 'bought in France by an account now in the UK' => ['GB', 'FR', BillingInterval::Year, self::UNDATED];
+        yield 'a yearly plan outside the UK, whose renewal opens nothing' => ['FR', 'FR', BillingInterval::Year, null];
+        yield 'a monthly plan, whose renewal opens nothing' => ['GB', 'GB', BillingInterval::Month, null];
     }
 
     #[Test]
@@ -208,14 +247,15 @@ final class CancellationRouteTest extends ApiTestCase
      * @param non-empty-list<array{at: string, interval?: BillingInterval, origin?: ?string, country?: ?string, paidAt?: ?string}> $payments
      * @param list<array{Kind, ?string, int}>                                                                                      $evidence
      */
-    private function subscribed(array $payments, array $evidence): void
+    private function subscribed(array $payments, array $evidence, ?int $unpaidAfter = null): void
     {
+        $periodEnd = new DateTimeImmutable('2037-01-01T09:00:00Z');
         $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
         $version = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-12-16 solo and agency') ?? self::fail('The Solo and Agency catalogue is missing.');
         $interval = Iter\last($payments)['interval'] ?? BillingInterval::Month;
         self::service(SubscriptionChanger::class)->apply(
             $subscription,
-            new SubscriptionState(SubscriptionSource::Paddle, 'sub_paid', Plan::Solo, SubscriptionStatus::Active, new DateTimeImmutable('2037-01-01T09:00:00Z'), interval: $interval),
+            new SubscriptionState(SubscriptionSource::Paddle, 'sub_paid', Plan::Solo, SubscriptionStatus::Active, $periodEnd, interval: $interval),
             ChangedBy::provider('evt_paid', new DateTimeImmutable('2025-12-01T10:00:00Z')),
             purchase: self::service(Catalogue::class)->plansVersion($version->getId()),
         );
@@ -226,7 +266,7 @@ final class CancellationRouteTest extends ApiTestCase
             $paidAt = Iter\contains_key($payment, 'paidAt') ? $payment['paidAt'] : $payment['at'];
             $invoice = new Invoice($subscription->getBillingAccount(), 'txn_' . $index, 'SOI-' . $index, $at, 3000, 'GBP', InvoiceStatus::Paid, $at);
             $invoice->forOrganisation($this->organisation);
-            $invoice->paysFor('sub_paid', $at, null);
+            $invoice->paysFor('sub_paid', $at, $index === $unpaidAfter ? $at->modify('+1 year') : $periodEnd);
             $invoice->setWhatFor(false, Plan::Solo, $payment['interval'] ?? BillingInterval::Month, null, null);
             $invoice->setPaidAt(null === $paidAt ? null : new DateTimeImmutable($paidAt));
             $invoice->setOrigin(Iter\contains_key($payment, 'origin') ? $payment['origin'] : 'web');

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\CoolingOff;
 
-use App\Domain\Billing\Tax\CountryTable;
 use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
@@ -20,14 +19,11 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/** @phpstan-type Route array{kind: 'dated', day: string, zone: string}|array{kind: 'undated'} */
+/** @phpstan-type Route array{kind: 'dated', day: string, zone: string}|array{kind: 'undated'}
+ *  @phpstan-type Window array{endsAt: DateTimeImmutable, day: string, zone: string, source: string, dated: bool} */
 final readonly class CancellationRouteResolver
 {
     private const array UNDATED = ['kind' => 'undated'];
-
-    private const string UK = 'GB';
-
-    private const string RENEWAL = 'subscription_recurring';
 
     private const array FIRST_PAYMENT_ORIGINS = ['api', 'web'];
 
@@ -57,81 +53,18 @@ final readonly class CancellationRouteResolver
             return self::UNDATED;
         }
 
-        $switches = self::yearlySwitches($payments);
-        $qualifying = Iter\last($switches) ?? $first;
-        $country = $qualifying->getPurchaseCountry();
+        $qualifying = new QualifyingPayments($payments);
         $notices = new PaymentNotices($this->noticeEvidenceRepository->findStandingOn($payments));
 
-        if (null === $country || '' === $country || $notices->isLaterReported()) {
+        if ($notices->isLaterReported() || $qualifying->isLastUnsettled() || self::isUkRenewalAwaited($subscription, $payments)) {
             return self::UNDATED;
         }
 
-        return Iter\contains(CountryTable::EEA, $country)
-            ? $this->eea($qualifying, $country, $notices)
-            : $this->elsewhere($country, $first, $payments, $switches, $notices);
-    }
-
-    /** @param non-empty-string $country
-     *
-     *  @return ?Route */
-    private function eea(Invoice $purchase, string $country, PaymentNotices $notices): ?array
-    {
-        $transaction = $purchase->getProviderRef();
-        $zones = Vec\map(DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, $country), static fn (string $zone): DateTimeZone => new DateTimeZone($zone));
-        $deadline = '' === $transaction ? null : $this->coolingOffDeadline->eea(
-            ['id' => $transaction, 'country' => $country, 'billedAt' => $purchase->getIssuedAt(), 'capturedAt' => $purchase->getPaidAt()],
-            null,
-            null,
-            [] === $zones ? [] : [$country => $zones],
-            [$transaction => $notices->noticeOn($purchase)],
-            $this->noticeCoverage,
-            [$transaction => $notices->givenOnAnyPayment()],
-        );
-
-        if (null === $deadline || $this->clock->now() < $deadline['deadline']['endsAt']) {
-            return self::UNDATED;
-        }
-
-        $this->keep($purchase, [
-            'transaction' => $deadline['transaction'],
-            'purchasedAt' => $deadline['purchasedAt']->format(\DATE_ATOM),
-            'countriesChecked' => Dict\map($deadline['countriesChecked'], static fn (array $checked): array => [
-                'zone' => $checked['deadline']['zone'],
-                'evidenceCase' => $checked['evidenceCase'],
-                'noticeSource' => $checked['noticeSource'],
-                'baseDay' => $checked['baseDay'],
-                'marginDays' => $checked['marginDays'],
-                'day' => $checked['deadline']['day'],
-            ]),
-            'governedBy' => $deadline['deadline']['source'],
-            'day' => $deadline['deadline']['day'],
-            'endedAt' => $deadline['deadline']['endsAt']->format(\DATE_ATOM),
-        ]);
-
-        return null;
-    }
-
-    /** @param list<Invoice> $payments
-     * @param list<Invoice> $switches
-     *
-     *  @return ?Route */
-    private function elsewhere(string $country, Invoice $first, array $payments, array $switches, PaymentNotices $notices): ?array
-    {
-        $events = Vec\filter($payments, static fn (Invoice $payment): bool => $payment === $first
-            || Iter\contains($switches, $payment)
-            || self::isUkYearlyRenewal($payment, $country));
-
-        // Whether a move to yearly starts a window outside the EU and EEA is still open on sc-134204. A later UK yearly renewal has its own.
-        if ([] !== $switches && Iter\last($events) === Iter\last($switches)) {
-            return self::UNDATED;
-        }
-
-        $given = Iter\last(Vec\sort(Vec\map($notices->givenOnAnyPayment(), static fn (array $one): string => $one['at'])));
         $newest = null;
         $latest = null;
 
-        foreach ($events as $event) {
-            $newest = $this->windowOf($event, $country, $notices->outcomeOn($event), $given);
+        foreach ($qualifying->all() as $payment) {
+            $newest = QualifyingPayments::isEea($payment) ? $this->eeaWindow($payment, $notices) : $this->windowElsewhere($payment, $notices);
 
             if (null === $newest) {
                 return self::UNDATED;
@@ -144,57 +77,92 @@ final readonly class CancellationRouteResolver
             return null;
         }
 
-        return $newest['onTime'] && $newest['endsAt'] >= $latest['endsAt']
+        return $newest['dated'] && $newest['endsAt'] >= $latest['endsAt']
             ? ['kind' => 'dated', 'day' => $newest['day'], 'zone' => $newest['zone']]
             : self::UNDATED;
     }
 
-    /** @param ?array{kind: Kind, on: ?string, ...} $outcome
+    /** The subscription's year has moved on before the payment for it arrived, or without it.
      *
-     *  @return ?array{endsAt: DateTimeImmutable, day: string, zone: string, onTime: bool, ...} null when no last day can be established */
-    private function windowOf(Invoice $event, string $country, ?array $outcome, ?string $given): ?array
+     *  @param list<Invoice> $payments */
+    private static function isUkRenewalAwaited(Subscription $subscription, array $payments): bool
     {
-        $paidAt = $event->getPaidAt();
-        $zone = $event->getPurchaseZone();
-        $kind = $outcome['kind'] ?? null;
-        $onTime = Kind::OnTime === $kind;
+        $end = $subscription->getPeriodEnd();
+        $paidTo = Vec\filter_nulls(Vec\map($payments, static fn (Invoice $payment): ?DateTimeImmutable => $payment->getPeriodEndsAt()));
+        $countries = [Iter\last($payments)?->getPurchaseCountry(), $subscription->getBillingAccount()->getCountryCode()];
 
-        if (null === $paidAt || $country !== $event->getPurchaseCountry() || (!$onTime && self::UK !== $country)) {
+        return BillingInterval::Year === $subscription->getBillingInterval()
+            && Iter\contains($countries, QualifyingPayments::UK)
+            && (null === $end || !Iter\any($paidTo, static fn (DateTimeImmutable $to): bool => $to >= $end));
+    }
+
+    /** @return ?Window null when no end can be established */
+    private function eeaWindow(Invoice $purchase, PaymentNotices $notices): ?array
+    {
+        $transaction = $purchase->getProviderRef();
+        $country = $purchase->getPurchaseCountry();
+
+        if (null === $country || '' === $country || '' === $transaction) {
             return null;
         }
 
-        $boughtAt = $paidAt > $event->getIssuedAt() ? $paidAt : $event->getIssuedAt();
+        $zones = Vec\map(DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, $country), static fn (string $zone): DateTimeZone => new DateTimeZone($zone));
+        $deadline = $this->coolingOffDeadline->eea(
+            ['id' => $transaction, 'country' => $country, 'billedAt' => $purchase->getIssuedAt(), 'capturedAt' => $purchase->getPaidAt()],
+            null,
+            null,
+            [] === $zones ? [] : [$country => $zones],
+            [$transaction => $notices->noticeOn($purchase)],
+            $this->noticeCoverage,
+            [$transaction => $notices->givenOnAnyPayment()],
+        );
+
+        if (null === $deadline) {
+            return null;
+        }
+
+        if ($this->clock->now() >= $deadline['deadline']['endsAt']) {
+            $this->keep($purchase, [
+                'transaction' => $deadline['transaction'],
+                'purchasedAt' => $deadline['purchasedAt']->format(\DATE_ATOM),
+                'countriesChecked' => Dict\map($deadline['countriesChecked'], static fn (array $checked): array => [
+                    'zone' => $checked['deadline']['zone'],
+                    'evidenceCase' => $checked['evidenceCase'],
+                    'noticeSource' => $checked['noticeSource'],
+                    'baseDay' => $checked['baseDay'],
+                    'marginDays' => $checked['marginDays'],
+                    'day' => $checked['deadline']['day'],
+                ]),
+                'governedBy' => $deadline['deadline']['source'],
+                'day' => $deadline['deadline']['day'],
+                'endedAt' => $deadline['deadline']['endsAt']->format(\DATE_ATOM),
+            ]);
+        }
+
+        return [...$deadline['deadline'], 'dated' => false];
+    }
+
+    /** @return ?Window null when no last day can be established */
+    private function windowElsewhere(Invoice $payment, PaymentNotices $notices): ?array
+    {
+        $country = $payment->getPurchaseCountry();
+        $paidAt = $payment->getPaidAt();
+        $zone = $payment->getPurchaseZone();
+        $outcome = $notices->outcomeOn($payment);
+        $kind = $outcome['kind'] ?? null;
+        $onTime = Kind::OnTime === $kind;
+
+        if (null === $country || '' === $country || null === $paidAt || (!$onTime && QualifyingPayments::UK !== $country)) {
+            return null;
+        }
+
+        $given = Iter\last(Vec\sort(Vec\map($notices->givenOnAnyPayment(), static fn (array $one): string => $one['at'])));
+        $boughtAt = $paidAt > $payment->getIssuedAt() ? $paidAt : $payment->getIssuedAt();
         $deadline = $onTime
             ? $this->coolingOffDeadline->baseline($country, $boughtAt, null === $zone || '' === $zone ? null : new DateTimeZone($zone), null, true, $given)
             : $this->coolingOffDeadline->ukWithoutTimelyNotice($boughtAt, Kind::Late === $kind ? $outcome['on'] ?? null : null, $given);
 
-        return null === $deadline ? null : [...$deadline, 'onTime' => $onTime];
-    }
-
-    private static function isUkYearlyRenewal(Invoice $payment, string $country): bool
-    {
-        return self::RENEWAL === $payment->getOrigin()
-            && BillingInterval::Year === $payment->getBillingInterval()
-            && Iter\contains([$country, $payment->getPurchaseCountry()], self::UK);
-    }
-
-    /** @param list<Invoice> $payments oldest first
-     *
-     *  @return list<Invoice> */
-    private static function yearlySwitches(array $payments): array
-    {
-        $switches = [];
-        $before = null;
-
-        foreach ($payments as $payment) {
-            if (BillingInterval::Year === $payment->getBillingInterval() && null !== $before && BillingInterval::Year !== $before->getBillingInterval()) {
-                $switches[] = $payment;
-            }
-
-            $before = $payment;
-        }
-
-        return $switches;
+        return null === $deadline ? null : [...$deadline, 'dated' => $onTime];
     }
 
     /** @param array<string, mixed> $window */
