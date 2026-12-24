@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 import type { ViewInstance } from 'react-native';
 
-import { readOut, sayThenMove } from '../../components/ReadOut.tsx';
+import { moveThenSay, readOut, sayThenMove } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { type UnsureSeen, unsureMoment } from '../../kit/unconfirmedSend.ts';
@@ -43,7 +43,7 @@ export function useUnsureSend({
       const words = unsureLine(unsure);
 
       return moment === 'appeared'
-        ? sayThenMove(words, () => moveScreenReaderFocus(refs.current.status ?? null))
+        ? moveThenSay(words, () => moveScreenReaderFocus(refs.current.status ?? null))
         : readOut(words);
     }
     // The check's own line says a refusal, and the step's change moves to Cancel on a countdown.
