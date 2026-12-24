@@ -199,6 +199,7 @@ import {
   renewingSession,
   resumeBatch,
   runHeld,
+  removeComposedFlows,
   KEPT_LOG_BYTES,
   trimMaestroLogs,
   maestroTarget,
@@ -8334,5 +8335,26 @@ describe('a renamed compose project (sc-182591)', () => {
     expect(composeProjectOverride(3, named('soirely-qa3b'))).toBe('soirely-qa3b');
     expect(() => composeProjectOverride('lan', named('x'))).toThrow(/lan/);
     expect(composeProjectOverride(3, named('soirely-qa3'))).toBeNull();
+  });
+});
+
+describe('removing a batch\'s composed flows', () => {
+  const composed = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'batch-'));
+    writeFileSync(join(dir, '_batch.yaml'), 'x');
+    return dir;
+  };
+
+  it('removes them once the batch passed', () => {
+    const dir = composed();
+    removeComposedFlows(dir, { passed: true });
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it('keeps them when the batch failed', () => {
+    const dir = composed();
+    removeComposedFlows(dir, { passed: false });
+    expect(existsSync(join(dir, '_batch.yaml'))).toBe(true);
+    rmSync(dir, { recursive: true, force: true });
   });
 });

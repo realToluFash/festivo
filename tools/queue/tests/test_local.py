@@ -335,8 +335,16 @@ class Scratch(unittest.TestCase):
         self.sweep()
         self.assertTrue(all(path.exists() for path in kept))
 
+    def test_batch_flows_go_after_a_day_even_for_a_story_still_in_qa(self):
+        store.put_story(self.db, {"id": 10118, "state": "In QA", "done": False,
+                                  "comments": [{"text": "QA claim: qa3"}]})
+        old, recent = self.entry(".batch/sc10118", 2, size=10), self.entry(".batch/sc10200", 0.5)
+        self.sweep()
+        self.assertFalse(old.exists())
+        self.assertTrue(recent.exists())
+
     def test_old_batch_flows_go_and_recent_ones_and_the_folder_stay(self):
-        old, recent = self.entry(".batch/sc10118-ipad", 4), self.entry(".batch/sc10200", 1)
+        old, recent = self.entry(".batch/sc10118-ipad", 4), self.entry(".batch/sc10200", 0.5)
         self.sweep()
         self.assertFalse(old.exists())
         self.assertTrue(recent.exists())

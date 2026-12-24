@@ -6922,6 +6922,7 @@ async function batch(args) {
   for (const line of batchSummary(ids, { passed, begun, crashed, unstarted, bundlerGone: gone }))
     console.log(`  ${line}`);
   console.log(`Evidence in ${out}`);
+  removeComposedFlows(flows, { passed: !failed.length });
   if (failed.length) {
     const failures = runs.filter((run) => !passed.has(runId(run)));
     console.log('Re-run each alone, cold:');
@@ -6929,6 +6930,12 @@ async function batch(args) {
       console.log(`  ${hint}`);
     process.exitCode = 1;
   }
+}
+
+// A batch that passed no longer needs the copy of the checks it composed; one that failed
+// keeps it for debugging until the daily sweep clears it.
+export function removeComposedFlows(flows, { passed }) {
+  if (passed) rmSync(flows, { recursive: true, force: true });
 }
 
 export async function runHeld(
