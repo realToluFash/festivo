@@ -316,7 +316,7 @@ export function served(book: Book, payments: readonly Payment[], paidShown: bool
   };
 }
 
-function chosen(split: SplitTyped | null): Split | null {
+export function chosen(split: SplitTyped | null): Split | null {
   if (split == null) return null;
   if (split.mode === 'one') return { kind: 'one', payerId: split.payerId ?? '' };
   if (split.mode === 'percent')
@@ -536,6 +536,7 @@ export const ERASED_ONLY_BOOK: Book = {
 export const PAYERS_ERASED_STATES: readonly string[] = [
   'payers_staff_erased',
   'payers_staff_erased_only',
+  'choose_staff_erased',
 ];
 
 const FLAGGED: Book = {
@@ -876,6 +877,10 @@ export const PAYERS_PAGES: readonly DemoGroup[] = [
       {
         to: budgetAt('payers_staff_erased', { payer: 'bisi' }),
         name: 'A payer whose other cost is worth £0',
+      },
+      {
+        to: budgetAt('choose_staff_erased'),
+        name: 'Choose who pays, without the Staff line (choose_staff_erased)',
       },
       {
         to: budgetAt('payers_staff_erased_only'),

@@ -251,6 +251,21 @@ describe('An event whose staffing was erased (sc-206777)', () => {
     expect(screen.queryByText('Staff', { selector: '.py-pane .desk-row-name' })).toBeNull();
   });
 
+  it('Choose who pays leaves the Staff line out, and saves a kept cost', SLOW, async () => {
+    await open('?area=budget&state=choose_staff_erased');
+    await screen.findByRole('heading', { level: 1, name: 'Choose who pays' });
+
+    expect(screen.getByRole('checkbox', { name: /^DJ/ })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /^Staff/ })).toBeNull();
+    expect(main().textContent).not.toMatch(/Needs new amounts/u);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { level: 1, name: 'Who is paying' });
+    fireEvent.click(screen.getByRole('button', { name: /^Adaeze and Tunde/ }));
+
+    expect(main().querySelector('.py-pane')?.textContent).toContain('DJ');
+  });
+
   it.each([
     ['staff_erased', false],
     ['staff_erased_no_line', true],

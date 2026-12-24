@@ -1,5 +1,5 @@
 import { type EventPayers, type Payer } from '@soirely/api-client';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 
@@ -14,12 +14,26 @@ import {
 import { dateLocale } from '../i18n/index.ts';
 import { minorMoney, wholeMoney } from '../routes/app/events/budgetArea.ts';
 import { Amount, Rows } from '../routes/app/events/QuoteParts.tsx';
-import { howWords, moneyRange, openFirst } from '../routes/app/events/payersArea.ts';
+import { PayersScreen } from '../routes/app/events/PayersArea.tsx';
+import {
+  type ChooseStart,
+  howWords,
+  moneyRange,
+  openFirst,
+} from '../routes/app/events/payersArea.ts';
 import { PAYMENTS, onlyErased } from './budget.ts';
 import { BudgetCard, BudgetShell } from './BudgetParts.tsx';
 import { budgetAt } from './budgetSample.ts';
 import { type SampleEvent } from './events.ts';
-import { type Book, ERASED_BOOK, ERASED_ONLY_BOOK, served } from './payers.ts';
+import {
+  type Book,
+  ERASED_BOOK,
+  ERASED_ONLY_BOOK,
+  applyChoice,
+  bookSource,
+  chosen,
+  served,
+} from './payers.ts';
 import { useSending } from './Payers.tsx';
 import { ERASED_CLOCK, STAFF_ERASED } from './staffingErased.ts';
 
@@ -40,12 +54,38 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
   const { t } = useTranslation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const book = state === 'payers_staff_erased_only' ? ERASED_ONLY_BOOK : ERASED_BOOK;
-  const [payers] = useState(() => served(book, PAYMENTS, true));
+  const [book, setBook] = useState(
+    state === 'payers_staff_erased_only' ? ERASED_ONLY_BOOK : ERASED_BOOK,
+  );
+  const [choosing, setChoosing] = useState<ChooseStart | null>(
+    state === 'choose_staff_erased'
+      ? { ticked: ['dj', 'cars'], mode: 'one', payer: 'couple' }
+      : null,
+  );
+  const title = useRef<HTMLHeadingElement>(null);
+  const left = useRef(false);
+  const payers = served(book, PAYMENTS, true);
   const [openId, setOpenId] = useState(params.get('payer') ?? openFirst(payers.payers, null));
   const { rowLine, pane } = useSending(event, book);
   const open = payers.payers.find((one) => one.id === openId) ?? payers.payers[0];
   const go = (to: string) => () => void navigate(budgetAt(to));
+
+  useEffect(() => {
+    if (choosing == null && left.current) title.current?.focus();
+    left.current = choosing != null;
+  }, [choosing]);
+
+  if (choosing != null)
+    return (
+      <ErasedChoose
+        event={event}
+        book={book}
+        start={choosing}
+        onBook={setBook}
+        onBack={() => setChoosing(null)}
+        onAdd={go('add_payer')}
+      />
+    );
 
   return (
     <BudgetShell
@@ -56,19 +96,27 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
       {() => (
         <>
           <div className="bt-title-row">
-            <h1 className="bt-title" tabIndex={-1}>
+            <h1 ref={title} className="bt-title" tabIndex={-1}>
               {t('payers.title')}
             </h1>
             <div className="bt-title-actions">
               <TextAction label={t('payers.addAPayer')} before="plus" onClick={go('add_payer')} />
               {!onlyErased(book.lines) && (
-                <TextAction label={t('payers.chooseWhoPays')} onClick={go('choose_several')} />
+                <TextAction
+                  label={t('payers.chooseWhoPays')}
+                  onClick={() => setChoosing({ ticked: [], mode: 'one' })}
+                />
               )}
             </div>
           </div>
           <div className="ev-columns">
             <div className="ev-left">
-              <ErasedCard event={event} payers={payers} none={onlyErased(book.lines)} />
+              <ErasedCard
+                event={event}
+                payers={payers}
+                none={onlyErased(book.lines)}
+                onChoose={(lineId) => setChoosing({ ticked: [lineId], mode: 'one' })}
+              />
               <Rows>
                 {payers.payers.map((one) => {
                   const staffing = staffingOf(book, one);
@@ -119,6 +167,70 @@ export function PayersErasedPage({ event, state }: { event: SampleEvent; state: 
   );
 }
 
+/** Choose who pays on the product's own form, with no erased line to tick, split or warn about. */
+function ErasedChoose({
+  event,
+  book,
+  start,
+  onBook,
+  onBack,
+  onAdd,
+}: {
+  event: SampleEvent;
+  book: Book;
+  start: ChooseStart;
+  onBook: (change: (book: Book) => Book) => void;
+  onBack: () => void;
+  onAdd: () => void;
+}) {
+  const { t } = useTranslation();
+  const [source] = useState(() => {
+    const kept = { ...book, lines: book.lines.filter((line) => !line.erased) };
+    const inner = bookSource(kept, PAYMENTS, true);
+
+    return {
+      ...inner,
+      choose: (...[lineIds, split, currency]: Parameters<typeof inner.choose>) => {
+        onBook((now) => applyChoice(now, lineIds, chosen(split)));
+
+        return inner.choose(lineIds, split, currency);
+      },
+    };
+  });
+
+  return (
+    <PayersScreen
+      source={source}
+      writes
+      home={budgetAt()}
+      titleTail={[t('budget.title'), event.name]}
+      start={{ choosing: start }}
+      renderCard={() => null}
+      renderFrame={({ choosing, back, body, dialog }) => (
+        <BudgetShell
+          event={event}
+          now={ERASED_CLOCK}
+          trail={[
+            { label: t('budget.title'), to: budgetAt() },
+            { label: t('payers.title'), to: budgetAt('payers_staff_erased'), onClick: back },
+            { label: t('payers.chooseTitle') },
+          ]}
+        >
+          {() => (choosing ? body : <Leave then={dialog == null ? onBack : onAdd} />)}
+        </BudgetShell>
+      )}
+    />
+  );
+}
+
+function Leave({ then }: { then: () => void }) {
+  const go = useRef(then);
+
+  useEffect(() => go.current(), []);
+
+  return null;
+}
+
 function Money({
   payers,
   of,
@@ -139,13 +251,15 @@ function ErasedCard({
   event,
   payers,
   none,
+  onChoose,
 }: {
   event: SampleEvent;
   payers: EventPayers;
   none: boolean;
+  onChoose: (lineId: string) => void;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const next = payers.next;
   const locale = dateLocale();
   const range = ({ confirmed, potential }: Payer['share']) => {
     const [low, high] = [confirmed, potential].map((one) =>
@@ -172,13 +286,10 @@ function ErasedCard({
         </OnCard>
       )}
       <OnCard>{STAFF_ERASED.excludes}</OnCard>
-      {payers.next != null && (
+      {next != null && (
         <div className="bt-card-foot bt-card-foot-stack">
-          <p className="bt-card-strong">{t('payers.next', { cost: payers.next.label })}</p>
-          <CardStep
-            label={t('payers.chooseWhoPays')}
-            onClick={() => void navigate(budgetAt('choose_one'))}
-          />
+          <p className="bt-card-strong">{t('payers.next', { cost: next.label })}</p>
+          <CardStep label={t('payers.chooseWhoPays')} onClick={() => onChoose(next.id)} />
         </div>
       )}
     </BudgetCard>
