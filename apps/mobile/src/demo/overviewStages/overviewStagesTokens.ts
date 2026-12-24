@@ -62,6 +62,8 @@ export const BOARD = {
   shadowCard: '0 1px 2px rgba(20,22,28,0.04), 0 8px 24px rgba(20,22,28,0.05)',
   bandFill: 'linear-gradient(120deg, #A83A06 0%, #C2500C 100%)',
   colorBandPill: 'rgba(255,255,255,0.2)',
+  colorToastPill: 'rgba(255,255,255,0.18)',
+  shadowToast: '0 2px 4px rgba(20,22,28,0.05), 0 20px 50px rgba(20,22,28,0.2)',
   footFade: 'linear-gradient(180deg, rgba(244,244,247,0) 0px, #F4F4F7 28px)',
   shadowChosen: '0 1px 3px rgba(13,13,18,0.12)',
   radiusCard: 18,

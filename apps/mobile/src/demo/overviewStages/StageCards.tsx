@@ -97,7 +97,7 @@ function FigurePart({
   onPress: () => void;
 }) {
   const label = (
-    <Words size={row ? 14 : 13} weight="medium" ink={SECONDARY} style={row && styles.grow}>
+    <Words size={row ? 14 : 13} weight="medium" ink={SECONDARY} style={row && styles.figureLabel}>
       {figure.label}
     </Words>
   );
@@ -126,9 +126,13 @@ function FigurePart({
     >
       {row ? (
         <>
-          {label}
-          {value}
-          {line}
+          <View style={styles.figureWraps}>
+            {label}
+            <View style={styles.figureSaid}>
+              {value}
+              {line}
+            </View>
+          </View>
           <Chevron small />
         </>
       ) : (
@@ -164,6 +168,7 @@ export function NeedsCard({
   onRetry: () => void;
 }) {
   const [all, setAll] = useState(false);
+  const badge = useMarkSize(22);
 
   if (needs === 'failed')
     return (
@@ -196,7 +201,13 @@ export function NeedsCard({
             />
           ) : (
             needs.length > 0 && (
-              <View style={[styles.count, jewelFill(needsTone(needs))]}>
+              <View
+                style={[
+                  styles.count,
+                  { minWidth: badge, minHeight: badge, borderRadius: badge / 2 },
+                  jewelFill(needsTone(needs)),
+                ]}
+              >
                 <Words
                   size={12.5}
                   line={1.2}
@@ -768,6 +779,24 @@ const styles = StyleSheet.create({
     gap: tokens.spaceXxs,
   },
   figureValue: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 5 },
+  figureLabel: { flexGrow: 1 },
+  figureWraps: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: tokens.spaceSm,
+  },
+  figureSaid: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    columnGap: tokens.spaceSm,
+    marginLeft: 'auto',
+  },
   figureRow: {
     flex: 1,
     minHeight: 46,
@@ -805,14 +834,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorAccent,
   },
-  count: {
-    minWidth: 22,
-    minHeight: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 7,
-    borderRadius: 11,
-  },
+  count: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   allTarget: {
     minHeight: tokens.sizeHit,
     justifyContent: 'center',

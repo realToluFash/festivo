@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
-import { PageToast } from '../../components/Summary.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { shownEvent } from '../events/EventsModel.ts';
@@ -28,6 +27,7 @@ import { StageCover } from './StageCover.tsx';
 import { DoorsCard, PeopleCard } from './StageDoors.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { Grown, JewelDisc, Words } from './StageMarks.tsx';
+import { StageToast } from './StageToast.tsx';
 import {
   type Door,
   LARGER_TEXT,
@@ -86,9 +86,9 @@ function Page({ state, atEnd }: { state: StageState; atEnd: boolean }) {
         open={open}
         toast={
           toast && (
-            <PageToast
+            <StageToast
               words="Ifeoma Nduka is on Bar."
-              action={{ label: 'Undo', onPress: () => show('day') }}
+              onUndo={() => show('day')}
               onClose={() => setToast(false)}
               bottom={
                 phone

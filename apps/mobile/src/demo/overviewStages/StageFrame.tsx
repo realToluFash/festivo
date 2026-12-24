@@ -96,23 +96,25 @@ export function StageFrame({
         <TopBar back={layout !== 'landscape'} open={open} />
       </View>
       {layout === 'portrait' && <AreaStrip onArea={onArea} />}
-      {phone && covered && past && <CoverLine event={event} />}
       {event.offlineAsOf != null && <OfflineBand asOf={event.offlineAsOf} onRetry={onRetry} />}
-      <ScrollView
-        ref={scroll}
-        style={styles.grow}
-        contentContainerStyle={{
-          paddingTop: tokens.spaceSm,
-          paddingHorizontal: side,
-          paddingBottom: phone ? foot + PHONE_TAB_BAR + tokens.sizeHit : tokens.space6xl,
-        }}
-        onScroll={({ nativeEvent }) => setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)}
-        scrollEventThrottle={16}
-        showsVerticalScrollIndicator={false}
-        testID="demo.overviewStages.page"
-      >
-        {children}
-      </ScrollView>
+      <View style={styles.grow}>
+        <ScrollView
+          ref={scroll}
+          style={styles.grow}
+          contentContainerStyle={{
+            paddingTop: tokens.spaceSm,
+            paddingHorizontal: side,
+            paddingBottom: phone ? foot + PHONE_TAB_BAR + tokens.sizeHit : tokens.space6xl,
+          }}
+          onScroll={({ nativeEvent }) => setPast(nativeEvent.contentOffset.y > LINE_SHOWS_AFTER)}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+          testID="demo.overviewStages.page"
+        >
+          {children}
+        </ScrollView>
+        {phone && covered && past && <CoverLine event={event} />}
+      </View>
       {phone && (
         <>
           <View style={styles.fade} pointerEvents="none" />
@@ -420,6 +422,10 @@ const styles = StyleSheet.create({
   stripRow: { alignItems: 'center', gap: tokens.spaceHair },
   stripOn: { backgroundColor: tokens.colorCard, boxShadow: BOARD.shadowChosen },
   line: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
     height: tokens.sizeHit,
     flexDirection: 'row',
     alignItems: 'center',
@@ -427,6 +433,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
+    backgroundColor: BOARD.colorPage,
   },
   lineMark: {
     width: 24,
