@@ -144,6 +144,7 @@ export function useCounted(
     ToApi,
     'plan' | 'world' | 'book' | 'countedAtOpen' | 'unnamedAtOpen' | 'everyoneReplied'
   >,
+  onNobody?: () => void,
 ): Counted & CountHold & CountAsk {
   const { plan, world } = event;
   const of = plan?.of ?? PLANNED;
@@ -179,14 +180,16 @@ export function useCounted(
 
     const emptied = !failed && asked === of && plan != null && 'thenNobody' in plan;
     const world = emptied ? REPLIED_WORLD : event.world;
+    const count = failed || to == null ? null : countOf(to, groups, world);
 
     if (emptied) event.everyoneReplied();
     setGot({
       key: asked,
       pick,
-      count: failed || to == null ? null : countOf(to, groups, world),
+      count,
       names: 'known',
     });
+    if (count === 0) onNobody?.();
   });
 
   useEffect(() => {

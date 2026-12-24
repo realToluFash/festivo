@@ -148,6 +148,16 @@ function nobody(): void {
   expect(screen.queryByText(/^SMS reaches/u)).toBeNull();
 }
 
+function refusedForNobody(): void {
+  nobody();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByText(REFUSED)).toBeDefined();
+  expect((document.activeElement as HTMLElement).dataset.focus).toBe('refused');
+}
+
+const seeWho = (): HTMLElement | null => screen.queryByRole('button', { name: 'See who' });
+
 describe('New message while its guests are counted (sc-203614)', () => {
   beforeEach(() => {
     __setConfig({ ...tested, environment: 'development' });
@@ -447,6 +457,51 @@ describe('New message while its guests are counted (sc-203614)', () => {
     expect(document.activeElement).toBe(preview());
     send();
     expect(screen.getByText(REFUSED)).toBeDefined();
+  });
+
+  it.each([
+    ['the check', false],
+    ['Send later', true],
+  ])('goes back to writing when Try again empties To with %s open', SLOW, async (_open, later) => {
+    await messages('state=countNamesLostNobody');
+    await ms(COUNTING_MS);
+    namesLost();
+    await namesAgain();
+    send();
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    if (later) {
+      fireEvent.click(document.querySelector('[data-focus="later"]') as HTMLElement);
+      expect(screen.getByRole('dialog')).toBeDefined();
+    }
+    await ms(COUNTING_MS);
+    refusedForNobody();
+  });
+
+  it('goes back to writing when the retry empties To while the check loads', SLOW, async () => {
+    await messages('assistant=beside&state=countNamesLostNobody');
+    fireEvent.click(screen.getByRole('button', { name: 'Use this draft' }));
+    await ms(COUNTING_MS);
+    lost();
+    fireEvent.click(retry() as HTMLElement);
+    send();
+    expect(screen.getByText('Loading the numbers')).toBeDefined();
+    await ms(COUNTING_MS);
+    refusedForNobody();
+    await ms(COUNTING_MS);
+    refusedForNobody();
+  });
+
+  it('offers See who only once the guests’ names are in', SLOW, async () => {
+    await messages('state=countNamesLost');
+    fireEvent.click(chip());
+    expect(seeWho()).toBeNull();
+    await ms(COUNTING_MS);
+    namesLost();
+    expect(seeWho()).toBeNull();
+    fireEvent.click(retry() as HTMLElement);
+    expect(seeWho()).toBeNull();
+    await ms(COUNTING_MS);
+    expect(seeWho()).not.toBeNull();
   });
 
   it('heads the Assistant’s draft with To’s number once everyone has replied', SLOW, async () => {

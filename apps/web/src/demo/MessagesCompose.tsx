@@ -112,7 +112,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const byId = useId();
   const whoId = useId();
   const toWords = useToRowWords();
-  const counted = useCounted(draft?.to, event);
+  const counted = useCounted(draft?.to, event, emptied);
   const pill = draft == null ? '' : toWords.pill(draft.to, event.book, event.world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
   const listLater = useLater();
@@ -127,6 +127,19 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   useEffect(() => {
     latest.current = draft;
   });
+
+  /** A count that finds nobody closes a check already open. */
+  function emptied(): void {
+    const now = latest.current;
+
+    if (now?.step !== 'check') return;
+    latest.current = { ...now, step: 'write' };
+    setChecking(false);
+    setLater(false);
+    setRefused(refusalOf(now.to, event.book.groups, 0));
+    act({ kind: 'draft', draft: { step: 'write' } });
+    focus('refused');
+  }
 
   if (draft == null) return null;
 

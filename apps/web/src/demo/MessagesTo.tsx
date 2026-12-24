@@ -128,7 +128,7 @@ export function ToPopover({
   const left = ADDABLE.filter((kind) =>
     kind === 'group' ? options.length > 0 : who?.includes(kind) !== true,
   );
-  const shown = !counting && count != null && count > 0;
+  const shown = !counting && counted?.unnamed !== true && count != null && count > 0;
 
   useEffect(() => {
     const target =
