@@ -3763,14 +3763,15 @@ function InviteCompose({
   const now = useServerNow();
   const counted = useToCount(desk.event.id, who, emptied);
   const textsReach = useTextsReach(desk.event.id, who, false, channels, 'invitation');
+  const countedReach = counted.unknown || counted.count === 0 ? null : textsReach;
   const reach =
     step?.kind === 'check' || step?.kind === 'sending'
       ? step.check
       : step?.kind === 'refused'
         ? refusedReach(step.refusal)
-        : step?.kind === 'recheck' || counted.unknown || counted.count === 0
+        : step?.kind === 'recheck'
           ? null
-          : textsReach;
+          : countedReach;
   const groups = groupsOf(book, counted.match?.conditions ?? []);
   const tooLong = t('eventMessages.invite.noteTooLong', { count: MESSAGE_MAXIMUM });
 
@@ -4218,11 +4219,11 @@ function InviteCompose({
           names={step == null ? 'all' : 'none'}
           onlyWithClosed
         />
-        {step == null && textsReach != null && channels.includes('whatsapp') && (
-          <WhatsAppReach check={textsReach} />
+        {step == null && countedReach != null && channels.includes('whatsapp') && (
+          <WhatsAppReach check={countedReach} />
         )}
-        {step == null && textsReach != null && channels.includes('sms') && (
-          <InsteadOfSms check={textsReach} />
+        {step == null && countedReach != null && channels.includes('sms') && (
+          <InsteadOfSms check={countedReach} />
         )}
       </header>
       <div className="mg-compose-body">
