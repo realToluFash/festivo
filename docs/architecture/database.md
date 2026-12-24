@@ -146,6 +146,11 @@ through a `PurgedFileRemoverInterface`: the events' cover photos, and the organi
 export files (`PurgedExportRemover`). Anything new kept in the object store for an
 organisation or an event needs one.
 
+**A team invitation nobody accepted** goes within 30 days of its link expiring, of the
+decline or of the withdrawal, or with its organisation's purge if that comes first
+(sc-206888, UK GDPR Art. 5(1)(e)). `UnacceptedInvitationEraser` deletes the row 28 days
+after, so one failed night still leaves a run inside the limit. An accepted one is kept.
+
 ### What outlives a purge
 
 **Who accepted Soirely's Terms for an organisation** (sc-154600), in `terms_acceptances`:

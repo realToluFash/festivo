@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Enum\InvitationStatus;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use Psl\Type;
@@ -50,9 +51,18 @@ final class InvitationRepository extends ServiceEntityRepository
     }
 
     /** The one row the partial index allows, lapsed or not. */
-    public function findPending(Organisation $organisation, string $normalisedEmail): ?Invitation
+    public function findPending(Organisation $organisation, string $normalisedEmail, LockMode $lock = LockMode::NONE): ?Invitation
     {
-        return $this->findOneBy(['organisation' => $organisation, 'email' => $normalisedEmail, 'status' => InvitationStatus::Pending]);
+        return $this->createQueryBuilder('i')
+            ->andWhere('i.organisation = :organisation')
+            ->andWhere('i.email = :email')
+            ->andWhere('i.status = :pending')
+            ->setParameter('organisation', $organisation)
+            ->setParameter('email', $normalisedEmail)
+            ->setParameter('pending', InvitationStatus::Pending)
+            ->getQuery()
+            ->setLockMode($lock)
+            ->getOneOrNullResult();
     }
 
     /** @return list<Invitation> newest first */
