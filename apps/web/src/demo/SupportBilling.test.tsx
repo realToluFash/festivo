@@ -136,4 +136,28 @@ describe('Billing in the support console (sc-3952)', () => {
       await screen.findByText('OmotolaCelebrationsAndHospitalityLagosNG', { selector: '.sb-org' }),
     ).toBeDefined();
   });
+
+  it.each([
+    ['org-collective', 'Hospitality and Events Collectives of Greater Manchester Ltd', 'en'],
+    ['org-collective', 'Hospitality and Events Collectives of Greater Manchester Ltd', 'fr'],
+    ['org-omotola', 'OmotolaCelebrationsAndHospitalityLagosNG', 'en'],
+    ['org-omotola', 'OmotolaCelebrationsAndHospitalityLagosNG', 'fr'],
+  ])('runs the marker on from the name for %s, %s, in %s (sc-205961)', async (org, name, lang) => {
+    await open(`filled&org=${org}&lang=${lang}`);
+
+    const marker = screen.getByText(lang === 'fr' ? 'Cette organisation' : 'This organisation');
+    const row = marker.closest('li');
+    expect(row?.children).toHaveLength(1);
+    expect(row?.firstElementChild?.textContent).toBe(`${name} · ${marker.textContent}`);
+  });
+
+  it('stays in the card’s language when another organisation is opened (sc-205961)', async () => {
+    await open('filled&org=org-omotola&lang=fr');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Ìrè Weddings, Facturation' }));
+    expect(await screen.findByText('Ìrè Weddings', { selector: '.sb-org' })).toBeDefined();
+    expect(screen.getByText('Cette organisation').parentElement?.textContent).toBe(
+      'Ìrè Weddings · Cette organisation',
+    );
+  });
 });
