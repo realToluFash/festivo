@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { Glyph } from '../../components/Glyph.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { type Anchor, anchorUnder } from '../../components/Summary.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
@@ -339,6 +340,10 @@ function CoverLine({ event }: { event: StageSample }) {
 }
 
 function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
+  const words = `Offline · as of ${asOf}`;
+
+  useReadOut(words);
+
   return (
     <View
       style={[styles.band, { paddingLeft: side, paddingRight: side - tokens.spaceXs }]}
@@ -353,7 +358,7 @@ function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRe
         accessible
         style={styles.grow}
       >
-        {`Offline · as of ${asOf}`}
+        {words}
       </BarWords>
       <Pressable
         onPress={onRetry}
