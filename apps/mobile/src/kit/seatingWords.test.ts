@@ -92,6 +92,12 @@ it('a named section says its tables even at zero, and its seats only above it (s
   );
 });
 
+it('a named section with no tables ends in the French singular (sc-206763)', () => {
+  const empty = { colour: 'olive', tables: 0, rows: 0, singleSeats: 0, seats: 0 };
+
+  expect(sectionLine(i18n.getFixedT('fr'), empty as unknown as Named)).toMatch(/ · 0 table$/);
+});
+
 it.each([
   [
     'en',
