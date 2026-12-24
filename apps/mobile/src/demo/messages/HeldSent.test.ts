@@ -162,26 +162,34 @@ describe('a sent message whose notices wait for credits (sc-203693)', () => {
   describe('the line at the top of Who it reached (#203862)', () => {
     const lineIn = (m: Messages) => reachedLine(m, 'draft', 'en');
     const lineOf = (state: HeldSentState) => lineIn(startOf(state, false));
-    const reading = (...rest: string[]) => ['To ' + countKept('Coming', 64), ...rest].join(' · ');
+    const reading = (...rest: string[]) => ['To Coming', ...rest].join(' · ');
     const receipt = (state: HeldSentState) =>
       reduce(startOf(state, false), { type: 'open', open: { kind: 'reached', of: 'draft' } });
     const reachedIn = (m: Messages) => resultOf(draftOf(m)).reached;
 
     it('leaves the channels and their separator out while every text is held', () => {
-      expect(lineOf('sentHeldSms')).toBe(reading('09:41'));
+      expect(lineOf('sentHeldSms')).toBe(reading('Tue, Nov 3, 09:41'));
+    });
+
+    it('has no guest count, on held and ordinary sent messages alike (#204261)', () => {
+      for (const state of HELD_SENT_STATES) expect(lineOf(state)).not.toMatch(/\b64\b/u);
+      expect(lineIn(startOf('sent', false))).toBe(reading('Email and SMS', 'Tue, Nov 3, 09:41'));
+      expect(lineIn(startOf('followUpLong', false))).toMatch(
+        /^To Guests who… Is coming · Has an email address · Has a mobile number · (?!\d+ ·)/u,
+      );
     });
 
     it('names Email alone while both paid channels are held', () => {
-      expect(lineOf('sentHeldEmail')).toBe(reading('Email', '09:41'));
+      expect(lineOf('sentHeldEmail')).toBe(reading('Email', 'Tue, Nov 3, 09:41'));
     });
 
     it('names a paid channel once its first notice went', () => {
-      expect(lineOf('sentHeldPartial')).toBe(reading('SMS', '09:41'));
-      expect(lineOf('sentHeldEmailPartial')).toBe(reading('Email and SMS', '09:41'));
+      expect(lineOf('sentHeldPartial')).toBe(reading('SMS', 'Tue, Nov 3, 09:41'));
+      expect(lineOf('sentHeldEmailPartial')).toBe(reading('Email and SMS', 'Tue, Nov 3, 09:41'));
     });
 
     it('names no channel for texts released into quiet hours', () => {
-      expect(lineOf('sentHeldQuiet')).toBe(reading('09:41'));
+      expect(lineOf('sentHeldQuiet')).toBe(reading('Tue, Nov 3, 09:41'));
     });
 
     it('changes while it is open, and a handoff alone leaves the reach total', () => {
@@ -195,8 +203,8 @@ describe('a sent message whose notices wait for credits (sc-203693)', () => {
       expect(countsIn(released)).toMatchObject({ inProgress: 40, held: 18 });
       expect(countsIn(handed)).toMatchObject({ inProgress: 40, held: 18 });
       expect(stillHeldOf(heldStepped(heldReportOf('sentHeldQuiet'), 'firstText')).sms).toBe(18);
-      expect(lineIn(released)).toBe(reading('09:41'));
-      expect(lineIn(handed)).toBe(reading('SMS', '09:41'));
+      expect(lineIn(released)).toBe(reading('Tue, Nov 3, 09:41'));
+      expect(lineIn(handed)).toBe(reading('SMS', 'Tue, Nov 3, 09:41'));
       expect(handed.open).toEqual({ kind: 'reached', of: 'draft' });
       expect(reachedIn(open)).toBe(0);
       expect(reachedIn(handed)).toBe(0);
@@ -207,8 +215,8 @@ describe('a sent message whose notices wait for credits (sc-203693)', () => {
       const texted = reduce(receipt('sentHeldEmail'), { type: 'heldStep', step: 'firstText' });
       const wrote = reduce(receipt('sentHeldEmail'), { type: 'heldStep', step: 'firstWhatsApp' });
 
-      expect(lineIn(texted)).toBe(reading('Email and SMS', '09:41'));
-      expect(lineIn(wrote)).toBe(reading('Email and WhatsApp', '09:41'));
+      expect(lineIn(texted)).toBe(reading('Email and SMS', 'Tue, Nov 3, 09:41'));
+      expect(lineIn(wrote)).toBe(reading('Email and WhatsApp', 'Tue, Nov 3, 09:41'));
       expect(reachedIn(texted)).toBe(reachedIn(receipt('sentHeldEmail')));
     });
   });

@@ -56,7 +56,7 @@ export interface Purchase {
 
 export type NowRoute = ({ kind: 'dated' } & LastDay) | { kind: 'undated' };
 
-function yearAfter(day: string): string {
+export function yearAfter(day: string): string {
   const at = new Date(`${day}T00:00:00Z`);
   at.setUTCFullYear(at.getUTCFullYear() + 1);
 

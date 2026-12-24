@@ -60,7 +60,7 @@ export function WaysPast({
       {billing ? (
         <>
           {without && <View style={styles.ways}>{without}</View>}
-          <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
+          <Text size={13.5} weight="medium" accessible style={[styles.secondary, styles.line]}>
             {t('eventMessages.creditsNotInApp')}
           </Text>
         </>
