@@ -963,7 +963,6 @@ function ColumnMeasure({
   );
 }
 
-/** The shape tile's side in a List row. */
 const TILE = 32;
 
 /** Print (sc-4024, sc-5032, sc-5034): Paper size on the organisation's country's usual size, then each document, each file made on the server and opened in the share sheet. */

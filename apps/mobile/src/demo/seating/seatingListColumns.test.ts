@@ -39,6 +39,11 @@ describe('the List’s columns keep their words whole (sc-204943)', () => {
     expect(sum(columns?.widths ?? [])).toBeLessThanOrEqual(379 - 2 * LIST_GAP);
   });
 
+  it('puts Name on its own line where one long word would take more than half the row', () => {
+    expect(listColumns({ ...DEFAULT, name: 280 })?.under).toBe(false);
+    expect(listColumns({ ...DEFAULT, name: 290 })?.under).toBe(true);
+  });
+
   it('leaves Seat here its room, so the values stay under their headings', () => {
     const columns = listColumns({ ...DEFAULT, pill: 110 });
 

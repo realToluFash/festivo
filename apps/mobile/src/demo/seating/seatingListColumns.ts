@@ -5,6 +5,8 @@ import { tokens } from '../../theme/tokens.ts';
 /** Name, Section, Seats and Seated's shares of the List's width. */
 export const LIST_SHARES = [1.4, 1, 0.7, 2] as const;
 export const LIST_GAP = tokens.spaceSm;
+/** Past this share of the row one long word in Name would leave the other three a word to a line. */
+const NAME_MOST = 0.5;
 
 /** Drawn widths: the List's own, each column's widest word, Name's with its tile, and the row's Seat here, 0 where no row has one. */
 export interface ListWidths {
@@ -57,7 +59,7 @@ export function shareOut(
   }
 }
 
-/** Four columns while each has room for its widest word; past that Name goes above the other three (sc-204943). Null until measured. */
+/** Four columns while each has room for its widest word and Name takes no more than half; past that Name goes above the other three (sc-204943). Null until measured. */
 export function listColumns(widths: ListWidths): ListColumns | null {
   const { room, pill, ...columns } = widths;
   const needs = [columns.name, columns.section, columns.seats, columns.seated].map((width) =>
@@ -66,7 +68,8 @@ export function listColumns(widths: ListWidths): ListColumns | null {
   if (room === 0 || needs.includes(0)) return null;
 
   const beside = pill === 0 ? 0 : pill + LIST_GAP;
-  const four = shareOut(room - beside - 3 * LIST_GAP, LIST_SHARES, needs);
+  const line = room - beside - 3 * LIST_GAP;
+  const four = (needs[0] ?? 0) > line * NAME_MOST ? null : shareOut(line, LIST_SHARES, needs);
   if (four != null) return { under: false, widths: four };
 
   const rest = needs.slice(1);
