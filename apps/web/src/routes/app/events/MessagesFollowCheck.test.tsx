@@ -367,10 +367,10 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
     expectMixed(check);
   });
 
-  it('keeps the focused heading or channel clear of the pane’s edge when it scrolls', () => {
+  it('keeps whatever has the focus clear of the pane’s edge when it scrolls', () => {
     expect(
       cssRule(
-        '.mg-check .mg-check-sentence,\n.mg-check .mg-tick',
+        '.mg-check :is(a, button, input, [tabindex])',
         stylesheet(import.meta.dirname, 'messages.css'),
       ),
     ).toContain('scroll-margin-block: var(--spaceLg);');
