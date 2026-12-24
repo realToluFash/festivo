@@ -111,6 +111,7 @@ import {
   entryLine,
   seed as autoSeed,
 } from './automaticMessages.ts';
+import { sendCheckSeedOf } from './messagesSendCheck.ts';
 import './messages.css';
 import './automaticMessages.css';
 
@@ -124,6 +125,8 @@ const TOLD_MS = 900;
 
 /** Where each ?state= puts the focus when it opens. */
 function firstFocus(state: MessagesState | null): string | null {
+  if (sendCheckSeedOf(state) != null) return 'check';
+
   switch (state) {
     case 'channelReply':
     case 'noticeCost':
@@ -195,15 +198,6 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'countNamesLostNobody':
       return 'body';
     case 'check':
-    case 'followCheck':
-    case 'followCheckHeld':
-    case 'followCheckHeldFails':
-    case 'followCheckZero':
-    case 'followCheckNoCredits':
-    case 'followCheckFailed':
-    case 'followCheckFailedAgain':
-    case 'followCheckTimedOut':
-    case 'followCheckTimedOutAgain':
       return 'check';
     case 'countdown':
     case 'notCancelledOffline':

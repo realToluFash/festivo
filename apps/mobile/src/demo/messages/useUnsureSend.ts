@@ -4,10 +4,11 @@ import type { ViewInstance } from 'react-native';
 import { readOut, sayThenMove } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
+import { type UnsureSeen, unsureMoment } from '../../kit/unconfirmedSend.ts';
 import type { Draft, Open } from './MessagesModel.ts';
 import { W } from './MessagesWords.ts';
 import { unsureLine } from './UnsureSend.ts';
-import { type UnsureSeen, foundSaid, unsureMoment } from './UnsureSendSaid.ts';
+import { foundSaid } from './UnsureSendSaid.ts';
 
 const MOVE_MS = 350;
 

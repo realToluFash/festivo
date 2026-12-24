@@ -1,7 +1,7 @@
 import type { Ref } from 'react';
 import { Pressable, StyleSheet, type ViewInstance } from 'react-native';
 
-import { Text } from '../../components/Text.tsx';
+import { Text } from '../Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 
 /** The one filled button in the check: 48 tall, growing with its words. */

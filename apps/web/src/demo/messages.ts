@@ -99,6 +99,7 @@ import {
   firstOf,
   greetingOf,
   inviteCheckOf,
+  NOTE,
   inviteSeedOf,
   isInviteState,
 } from './messagesInvite.ts';
@@ -164,12 +165,14 @@ import {
   notCancelledOf,
 } from './messagesNotCancelled.ts';
 import {
-  type FollowCheckState,
-  FOLLOW_CHECK_GROUP,
+  type SendCheckSeed,
   FOLLOW_CHECK_STATES,
-  followCheckSeedOf,
-  isFollowCheckState,
-} from './messagesFollowCheck.ts';
+  INVITE_ALL_CHECK_STATES,
+  INVITE_CHECK_STATES,
+  MESSAGE_CHECK_STATES,
+  SEND_CHECK_GROUPS,
+  sendCheckSeedOf,
+} from './messagesSendCheck.ts';
 import {
   type Settles,
   UNCONFIRMED_GROUP,
@@ -499,6 +502,9 @@ export const MESSAGE_STATES = [
   ...COUNT_STATES,
   ...UNCONFIRMED_STATES,
   ...FOLLOW_CHECK_STATES,
+  ...MESSAGE_CHECK_STATES,
+  ...INVITE_CHECK_STATES,
+  ...INVITE_ALL_CHECK_STATES,
   ...INVITE_COUNT_STATES,
   ...EDIT_COUNT_STATES,
 ] as const;
@@ -556,7 +562,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
         !isNotCancelledState(one.key) &&
         !isUnconfirmedState(one.key) &&
-        !isFollowCheckState(one.key) &&
+        sendCheckSeedOf(one.key) == null &&
         !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
         !isCreditsWarningState(one.key) &&
@@ -788,13 +794,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       name: one.name,
     })),
   },
-  {
-    name: FOLLOW_CHECK_GROUP,
-    states: FOLLOW_CHECK_STATES.map((one) => ({
+  ...SEND_CHECK_GROUPS.map((group) => ({
+    name: group.name,
+    states: group.states.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
-  },
+  })),
   {
     name: INVITE_COUNT_GROUP,
     states: INVITE_COUNT_STATES.map((one) => ({
@@ -4304,7 +4310,7 @@ export function inviteDraftOf(to: Audience, thread: ConvoId = 'new'): Draft {
 
 /** The invitation's check, with Messages' own figures for whoever only it counts. */
 export function inviteCheck(
-  draft: Pick<Draft, 'to' | 'ticks' | 'invite' | 'closed'>,
+  draft: Pick<Draft, 'to' | 'ticks' | 'invite' | 'closed' | 'hour'>,
   balance: number,
   groups: readonly Group[],
 ) {
@@ -4319,6 +4325,8 @@ export function inviteCheck(
     draft.invite?.remindersSms === true,
     draft.invite?.remindersWhatsApp === true,
     draft.closed,
+    draft.hour,
+    draft.invite?.everyEmail === true,
   );
 }
 
@@ -4695,24 +4703,47 @@ function cannotTextInbox(base: Inbox, state: CannotTextState): Inbox {
   };
 }
 
-/** sc-204301: a follow-up to four guests, one of whom a text can reach, open on its check. */
-function followCheckInbox(base: Inbox, state: FollowCheckState): Inbox {
+/** sc-204301 and sc-204340: four guests, one of whom a text can reach, open on the send check. */
+function sendCheckInbox(base: Inbox, seed: SendCheckSeed): Inbox {
+  const { flow, ticks, closed, hour, credits } = seed;
   const { to } = cannotTextSeedOf('cannotTextNotSent');
-  const { ticks, closed, hour, credits } = followCheckSeedOf(state);
-  const first = { ...draftOf(to), ticks: EMAIL_ONLY, closed, hour };
   const inbox: Inbox = {
     ...base,
     ...(credits ? {} : { balance: 0 }),
     pane: { kind: 'compose' },
+  };
+
+  if (flow === 'invite' || flow === 'inviteAll') {
+    const all = flow === 'inviteAll';
+    const draft = inviteDraftOf(all ? { kind: 'all' } : to);
+
+    return {
+      ...inbox,
+      draft: {
+        ...draft,
+        step: 'check',
+        ticks,
+        closed,
+        hour,
+        invite: { ...draft.invite!, note: NOTE, pressed: true, everyEmail: all },
+      },
+    };
+  }
+  if (flow === 'message')
+    return { ...inbox, draft: { ...draftOf(to, 'check'), ticks, closed, hour } };
+
+  const first = { ...draftOf(to), ticks: EMAIL_ONLY, closed, hour };
+  const sent: Inbox = {
+    ...inbox,
     outs: [{ ...going(first), stage: 'sent', left: 0, handedOff: true }],
   };
 
   return {
-    ...inbox,
+    ...sent,
     draft: {
       ...draftOf(to, 'check', false, first.thread),
-      ...routesAfter(inbox.outs.at(-1)),
-      ...followUpOf(inbox, first.thread, GROUPS),
+      ...routesAfter(sent.outs.at(-1)),
+      ...followUpOf(sent, first.thread, GROUPS),
       body: [{ kind: 'text', text: FOLLOW_UP }],
       ticks,
     },
@@ -4760,9 +4791,10 @@ function stateSeedOf(state: MessagesState | null): Inbox {
   const seeAll = (inbox: Inbox): Inbox =>
     inbox.draft == null ? inbox : { ...inbox, draft: { ...inbox.draft, seeAll: true } };
   const none: Ticks = { email: false, sms: false, whatsApp: false };
+  const sendCheck = sendCheckSeedOf(state);
 
   if (isCannotTextState(state)) return cannotTextInbox(base, state);
-  if (isFollowCheckState(state)) return followCheckInbox(base, state);
+  if (sendCheck != null) return sendCheckInbox(base, sendCheck);
 
   switch (state) {
     case 'channelsWrite':
