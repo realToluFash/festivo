@@ -8879,6 +8879,7 @@
     "notCancelledOffline": "Non annulé. Vérifiez votre connexion et réessayez.",
     "notCancelledRetry": "Non annulé. Réessayez dans un instant.",
     "notCancelledWent": "Non annulé. Le message est parti avant que votre annulation parvienne à Soirely.",
+    "cancelUnconfirmed": "Nous ne savons pas encore si le message a été annulé.",
     "goesAt": "Envoi prévu le {{when}}. Le nombre de crédits est une estimation. Il est recalculé au moment de l’envoi, tout comme les destinataires.",
     "sendNow": "Envoyer maintenant",
     "cancelEllipsis": "Annuler…",

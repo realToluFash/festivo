@@ -8403,6 +8403,7 @@
     "notCancelledOffline": "Not cancelled. Check your connection and try again.",
     "notCancelledRetry": "Not cancelled. Try again in a moment.",
     "notCancelledWent": "Not cancelled. It went before your Cancel reached Soirely.",
+    "cancelUnconfirmed": "We cannot yet confirm whether the message was cancelled.",
     "goesAt": "Goes {{when}}. Who gets it and the credits are worked out again when it goes. Until then, the credits are an estimate.",
     "sendNow": "Send now",
     "cancelEllipsis": "Cancel…",
