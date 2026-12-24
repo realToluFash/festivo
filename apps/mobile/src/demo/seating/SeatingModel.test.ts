@@ -3025,6 +3025,10 @@ describe('Add a section’s buttons at a large text size (sc-202773)', () => {
     expect(buttons.match(/^ +grows$/gm)).toHaveLength(2);
   });
 
+  it('gives each button the demo’s spaceXl sides, so French ends inside Name (sc-204195)', () => {
+    expect(buttons.match(/^ +sides=\{tokens\.spaceXl\}$/gm)).toHaveLength(2);
+  });
+
   it('keeps the two in one row at the default text size in every language', () => {
     expect(buttons).toContain("pair: { flexDirection: 'row', gap: tokens.spaceMd }");
     expect(buttons).toContain('style={[styles.pair, fontScale > 1 && styles.pairWraps]}');
