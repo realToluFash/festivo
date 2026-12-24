@@ -106,6 +106,12 @@ describe('the shade behind the cover’s words', () => {
     );
   });
 
+  it('keeps the confetti under the scrim, so no white piece shows through behind a letter', () => {
+    expect(css('../routes/guest/coverWords.css')).toMatch(
+      /^\.gp-cover \.gp-piece \{[^}]*\n {2}z-index: 0;/mu,
+    );
+  });
+
   it('leaves white text 4.5:1 on a pure white photo at the scrim’s lightest', () => {
     const shade = Number(
       /\.gc-words::before[^}]*var\(--colorInk\) (\d+)%/u.exec(
