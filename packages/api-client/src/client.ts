@@ -439,6 +439,16 @@ import {
   asSupportUsage,
 } from './supportBilling.ts';
 import {
+  type CancellationAct,
+  type CancellationForm,
+  type CancellationQuestion,
+  type CancellationSaid,
+  type SupportCancellations,
+  asCancellationQuestion,
+  asCancellationTold,
+  asSupportCancellations,
+} from './supportCancellations.ts';
+import {
   type SupportOverride,
   type SupportOverrideAdd,
   type SupportOverrides,
@@ -2895,11 +2905,16 @@ export class ApiClient {
     return body.url;
   }
 
-  /** Support's refund of a paid invoice (sc-147456): asked of Paddle at once, or above USD 100 saved as awaiting a second agent. A field's refusal is a 422; Paddle's refusal, or another refund in flight, a 409. The same `key` with the same values answers as the first ask did, and Paddle is not asked twice (sc-166197). */
+  /** Support's refund of a paid invoice (sc-147456): asked of Paddle at once, or above USD 100 saved as awaiting a second agent. A field's refusal is a 422; Paddle's refusal, or another refund in flight, a 409. The same `key` with the same values answers as the first ask did, and Paddle is not asked twice (sc-166197). On a payment with an open cancellation, `cancellationId` is that case, or null when the refund is for something else (sc-202823). */
   async supportRefund(
     organisationId: string,
     invoiceId: string,
-    refund: { how: 'full' | 'part'; amount: string; reason: string },
+    refund: {
+      how: 'full' | 'part';
+      amount: string;
+      reason: string;
+      cancellationId?: string | null;
+    },
     key: string,
   ): Promise<SupportRefunded> {
     return asSupportRefunded(
@@ -3013,6 +3028,62 @@ export class ApiClient {
   }
 
   /** The Overrides card (sc-147454): what the plan can lift, and the active and ended overrides. */
+  async supportCancellations(organisationId: string): Promise<SupportCancellations> {
+    return asSupportCancellations(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/cancellations')),
+    );
+  }
+
+  /** Whether a message as typed so far has to say which cancellation it is for; null when it does not. */
+  async supportCancellationQuestion(
+    organisationId: string,
+    form: CancellationForm,
+  ): Promise<CancellationQuestion | null> {
+    return asCancellationQuestion(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/cancellations/question'), {
+        form,
+      }),
+    );
+  }
+
+  /** The same message is one case however often it is recorded. Answers what was done, in codes. */
+  async recordSupportCancellation(
+    organisationId: string,
+    form: CancellationForm,
+  ): Promise<CancellationSaid[]> {
+    return asCancellationTold(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/cancellations'), { form }),
+    );
+  }
+
+  async actOnSupportCancellation(
+    organisationId: string,
+    id: string,
+    act: CancellationAct,
+    form: CancellationForm,
+  ): Promise<CancellationSaid[]> {
+    return asCancellationTold(
+      await this.post<unknown>(
+        this.supportBillingPath(organisationId, `/cancellations/${encodeURIComponent(id)}/${act}`),
+        { form },
+      ),
+    );
+  }
+
+  async addNoticeEvidence(
+    organisationId: string,
+    invoiceId: string,
+    form: CancellationForm,
+  ): Promise<void> {
+    await this.post<unknown>(
+      this.supportBillingPath(
+        organisationId,
+        `/invoices/${encodeURIComponent(invoiceId)}/notice-evidence`,
+      ),
+      { form },
+    );
+  }
+
   async supportOverrides(organisationId: string): Promise<SupportOverrides> {
     return asSupportOverrides(
       await this.get<unknown>(this.supportBillingPath(organisationId, '/overrides')),

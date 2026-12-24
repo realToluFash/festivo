@@ -84,6 +84,11 @@ const NO_OVERRIDES = {
   ended: [],
 };
 
+const UNLESS_GIVEN: Record<string, unknown> = {
+  overrides: NO_OVERRIDES,
+  cancellations: { purchases: [], cases: [] },
+};
+
 /** Answers each card from `cards`, and a change with its function; a card named in `failing` fails until `failing` drops it. */
 function answering(cards: Record<string, unknown>, failing = new Set<string>()) {
   const asked: string[] = [];
@@ -94,7 +99,7 @@ function answering(cards: Record<string, unknown>, failing = new Set<string>()) 
     if (!path.startsWith(prefix)) throw new TypeError('Failed to fetch');
     const card = path.slice(prefix.length).replace(/^\//u, '') || 'organisation';
     if (failing.has(card)) return json({ status: 500 }, 500);
-    const body = cards[card] ?? (card === 'overrides' ? NO_OVERRIDES : undefined);
+    const body = cards[card] ?? UNLESS_GIVEN[card];
     if (typeof body === 'function')
       return (body as Answer)(
         JSON.parse(typeof init?.body === 'string' ? init.body : '{}'),
@@ -146,6 +151,7 @@ describe('Billing in the support console (sc-3952)', () => {
       'Billing account',
       'Payment rail',
       'Payments and invoices',
+      'Cancellations',
       'Usage',
       'Credits',
       'Held messages',
