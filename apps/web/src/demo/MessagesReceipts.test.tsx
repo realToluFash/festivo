@@ -6,7 +6,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { LANDS_MS } from './Messages.tsx';
 import { resetSample } from './events.ts';
-import { FOLLOW_UP, NEW_ADDRESS, resetInbox } from './messages.ts';
+import { FOLLOW_UP, MW, NEW_ADDRESS, resetInbox } from './messages.ts';
 import { UNCONFIRMED_STATES } from './messagesUnconfirmed.ts';
 
 const tested = config();
@@ -153,5 +153,68 @@ describe('A receipt under each message sent, on the page (sc-205047)', () => {
     ]);
     openWho(1);
     expect(heading()).toBe('Reached 91 of 96');
+  });
+
+  it('keeps a restored draft through Who it reached and a resend', SLOW, async () => {
+    const box = () => screen.getByRole('textbox', { name: 'Message' }).textContent;
+
+    await messages('unconfirmedCancelled');
+    for (let second = 0; second < 20; second += 1) await passes(1000);
+    expect(box()).toBe(FOLLOW_UP);
+
+    openWho(0);
+    expect(heading()).toBe('Reached 94 of 96');
+    back();
+    expect(box()).toBe(FOLLOW_UP);
+    expect(screen.getByText(MW.cancelled)).toBeDefined();
+
+    openWho(0);
+    press(/^Resend to the /);
+    press('Back to Who it reached', screen.getByRole('alertdialog'));
+    back();
+    expect(box()).toBe(FOLLOW_UP);
+  });
+
+  it('keeps a follow-up being written through a resend that goes', SLOW, async () => {
+    const box = () => screen.queryByRole('textbox', { name: 'Message' })?.textContent;
+
+    await messages('twoReceipts');
+    fireEvent.change(document.querySelector('.mg-mini-field')!, { target: { value: 'Gates' } });
+    expect(box()).toBe('Gates');
+    openWho(0);
+    press(/^Resend to the /);
+    expect(box()).toBeUndefined();
+    press(/^Send to /, screen.getByRole('alertdialog'));
+    expect(box()).toBe('Gates');
+    await passes(LANDS_MS);
+    expect(words()[0]).toMatch('Reached 94 of 96');
+    expect(box()).toBe('Gates');
+  });
+
+  it.each(['sentAgain', 'trySmsSent', 'resendLeftOut', 'resendShortAsk'])(
+    'leaves %s as it opened',
+    SLOW,
+    async (state) => {
+      await messages(state);
+      const pane = () => document.querySelector('.mg-pane')?.textContent;
+      const was = pane();
+
+      expect(was).toMatch(/in progress/i);
+      await passes(LANDS_MS * 2);
+      expect(pane()).toBe(was);
+    },
+  );
+
+  it('still lands what the host sends from a state that opened on a Send again', SLOW, async () => {
+    await messages('sentAgain');
+    press('Fix email address', row('Yuki Tanaka'));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'yuki@example.com' } });
+    press('Save');
+    press('Send to Yuki Tanaka again');
+    const was = heading();
+    await passes(LANDS_MS);
+    expect(heading()).not.toBe(was);
+    expect(screen.queryByText('Yuki Tanaka')).toBeNull();
+    expect(row('Tomás Ferreira')).toBeDefined();
   });
 });

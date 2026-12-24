@@ -6941,6 +6941,36 @@ function openedCancelled(aside: Draft): boolean {
   return aside.cancelled != null || (aside.wasCancelled === true && aside.going == null);
 }
 
+/** The words in the box are a follow-up in this conversation. */
+function writesIn(inbox: Inbox, id: ConvoId): boolean {
+  const draft = inbox.draft;
+
+  return draft != null && draft.thread === id && draft.invite == null && hasWords(draft);
+}
+
+/** Who it reached and its resend come back to the box as it was left; an open resend check stays in its place (sc-205047). */
+function backInItsBox(inbox: Inbox, id: ConvoId): Inbox {
+  const resending = inbox.resend?.thread === id;
+
+  return {
+    ...inbox,
+    pane: resending ? { kind: 'convo', id } : { kind: 'compose' },
+    refused: undefined,
+    resend: resending ? inbox.resend : null,
+  };
+}
+
+/** The conversation a resend is asked from. */
+function resendsIn(inbox: Inbox): ConvoId {
+  const pane = inbox.pane;
+
+  if (inbox.resend != null) return inbox.resend.thread;
+  if (pane.kind === 'convo') return pane.id;
+  if (pane.kind === 'reached') return pane.thread;
+
+  return (pane.kind === 'compose' ? inbox.draft?.thread : null) ?? 'parking';
+}
+
 /** A row set aside opens with its words; the box it displaces keeps them, a New as its own row and a follow-up in its own conversation (sc-172489). */
 function opened(inbox: Inbox, id: ConvoId): Inbox {
   const aside = asideOf(inbox, id);
@@ -7251,6 +7281,19 @@ export function flyingOf(inbox: Inbox): readonly { at: MarksAt; ids: readonly st
   });
 }
 
+/** Those on their way that were not when the page opened: a state that opens on a Send again stays as drawn. */
+export function flyingSince(
+  inbox: Inbox,
+  drawn: ReturnType<typeof flyingOf>,
+): ReturnType<typeof flyingOf> {
+  return flyingOf(inbox).flatMap(({ at, ids }) => {
+    const were = drawn.filter((one) => one.at === at).flatMap((one) => one.ids);
+    const since = ids.filter((id) => !were.includes(id));
+
+    return since.length === 0 ? [] : [{ at, ids: since }];
+  });
+}
+
 /** A message going to guests whose address was put right first goes to the new one, so they are not among those it cannot tell. */
 function alreadyFixed(inbox: Inbox, out: Out): Out {
   const unreached = SO_FAR.cant.filter((one) => (inbox.updates[one.id] ?? []).length === 0);
@@ -7291,6 +7334,8 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           refused: undefined,
         };
       }
+
+      if (writesIn(inbox, change.id)) return backInItsBox(inbox, change.id);
 
       return {
         ...opened(inbox, change.id),
@@ -7639,19 +7684,25 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     case 'resend': {
       const of = change.of ?? inbox.resend?.of;
       const at = change.at ?? inbox.resend?.at;
+      const thread = resendsIn(inbox);
+
+      if (change.resend == null) {
+        const closed = { ...inbox, resend: null };
+
+        return inbox.resend != null && writesIn(inbox, thread)
+          ? backInItsBox(closed, thread)
+          : closed;
+      }
 
       return {
         ...inbox,
-        resend:
-          change.resend == null
-            ? null
-            : {
-                thread:
-                  inbox.resend?.thread ?? (inbox.pane.kind === 'convo' ? inbox.pane.id : 'parking'),
-                ticks: change.resend,
-                ...(of == null ? {} : { of }),
-                ...(at == null ? {} : { at }),
-              },
+        pane: { kind: 'convo', id: thread },
+        resend: {
+          thread,
+          ticks: change.resend,
+          ...(of == null ? {} : { of }),
+          ...(at == null ? {} : { at }),
+        },
       };
     }
     case 'resent':

@@ -40,6 +40,7 @@ import {
   inDraft,
   isNew,
   flyingOf,
+  flyingSince,
   outReach,
   outsIn,
   backTo,
@@ -659,7 +660,8 @@ function Messages({
     };
   }, []);
 
-  const flying = JSON.stringify(flyingOf(inbox));
+  const [drawn] = useState(() => (state == null ? [] : flyingOf(inbox)));
+  const flying = JSON.stringify(flyingSince(inbox, drawn));
 
   useEffect(() => {
     const again = JSON.parse(flying) as ReturnType<typeof flyingOf>;
