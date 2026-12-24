@@ -37,6 +37,7 @@ import {
   SECTIONS,
   SIX,
   TOM,
+  longNameItems,
   sampleItems,
   sampleTray,
 } from './SeatingSample.ts';
@@ -870,6 +871,8 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...seat, view: 'List' };
     case 'listOpen':
       return { ...kwame, view: 'List', listOpen: 't8' };
+    case 'listNames':
+      return { ...seat, view: 'List', listTab: 'All', items: [...seat.items, ...longNameItems()] };
     case 'listSwap':
       return { ...lucia, view: 'List', listOpen: 't4' };
     case 'listChair':
