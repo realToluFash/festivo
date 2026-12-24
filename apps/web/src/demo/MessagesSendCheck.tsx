@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TextAction } from '../components/SettingsParts.tsx';
@@ -19,9 +20,20 @@ export function SendCheckStatus({
 }) {
   const { t } = useTranslation();
   const { lang, tryAgain } = useFooterWords();
+  const part = useRef<HTMLDivElement>(null);
+
+  /** As much of the card as fits, its actions first, and never at the cost of what has the focus. */
+  useLayoutEffect(() => {
+    const card = part.current?.closest('.mg-check');
+    const focused = document.activeElement;
+
+    card?.scrollIntoView?.({ block: 'end' });
+    if (card?.contains(focused) === true) focused?.scrollIntoView?.({ block: 'nearest' });
+  }, [check.id, check.at]);
 
   return (
     <div
+      ref={part}
       id={id}
       className={check.at === 'known' ? 'mg-recheck is-empty' : 'mg-recheck'}
       lang={lang}
