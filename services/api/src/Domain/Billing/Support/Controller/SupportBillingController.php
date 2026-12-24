@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Support\Controller;
 
+use App\Domain\Billing\Cancellation\CancellationLoader;
+use App\Domain\Billing\Cancellation\CancellationRefunds;
+use App\Domain\Billing\Cancellation\CancellationView;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Credits\CreditBackLines;
 use App\Domain\Billing\Credits\CreditCorrections;
@@ -41,6 +44,7 @@ use App\Repository\SubscriptionRepository;
 use DateInterval;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
+use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Type;
@@ -76,6 +80,7 @@ final readonly class SupportBillingController
         private PaymentRefunds $paymentRefunds,
         private PaymentRefundRepository $paymentRefundRepository,
         private EuroRatesInterface $euroRates,
+        private CancellationLoader $cancellationLoader,
         private Security $security,
     ) {
     }
@@ -159,11 +164,12 @@ final readonly class SupportBillingController
         $invoices = $this->invoiceRepository->findPageOf($account, [], 0, self::EVERY_INVOICE);
         $shown = $this->paymentRefundRepository->findShownOn($account);
         $staff = $this->staff();
+        $book = $this->cancellationLoader->of($subscription->getOrganisation());
         $currencies = Vec\unique(Vec\map($invoices, static fn (Invoice $invoice): string => $invoice->getCurrency()));
 
         return new JsonResponse([
             'timeZone' => $subscription->getOrganisation()->getTimezone(),
-            'invoices' => Vec\map($invoices, static function (Invoice $invoice) use ($shown): array {
+            'invoices' => Vec\map($invoices, static function (Invoice $invoice) use ($shown, $book): array {
                 $refund = $shown[$invoice->getId()->toRfc4122()] ?? null;
 
                 return [
@@ -174,6 +180,8 @@ final readonly class SupportBillingController
                     'status' => $invoice->getStatus()?->value,
                     'refunded' => $invoice->getRefunded(),
                     'refund' => null === $refund ? null : ['id' => $refund->getId()->toRfc4122(), 'status' => $refund->getStatus()->value, 'amount' => $refund->getAmount()],
+                    'cancellationId' => CancellationRefunds::idIn($book, $invoice->getId()->toRfc4122()),
+                    'notice' => CancellationView::notice($book, $invoice->getId()->toRfc4122()),
                 ];
             }),
             // Above USD 100 a refund waits for a second agent: what each currency listed may be at most and still be asked at once, null when every one waits.
@@ -202,11 +210,11 @@ final readonly class SupportBillingController
     public function refund(Request $request, string $organisationId, string $invoiceId): JsonResponse
     {
         $subscription = $this->subscriptionOf($organisationId);
-        $body = Input::body($request, Type\shape(['how' => Type\union(Type\literal_scalar('full'), Type\literal_scalar('part')), 'amount' => Type\optional(Type\string()), 'reason' => Type\string()]));
+        $body = Input::body($request, Type\shape(['how' => Type\union(Type\literal_scalar('full'), Type\literal_scalar('part')), 'amount' => Type\optional(Type\string()), 'reason' => Type\string(), 'cancellationId' => Type\optional(Type\nullable(Type\string()))]));
 
         $sent = '' === Str\trim($request->headers->get('Idempotency-Key') ?? '') ? null : IdempotencyKey::sent($request, PaymentRefund::ASK_KEY_MAXIMUM, 'refund.idempotency_key_long');
 
-        return self::refunded($this->paymentRefunds->ask($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $invoiceId, 'full' === $body['how'], $body['amount'] ?? '', $body['reason'], $sent));
+        return self::refunded($this->paymentRefunds->ask($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $invoiceId, 'full' === $body['how'], $body['amount'] ?? '', $body['reason'], $sent, Iter\contains_key($body, 'cancellationId') ? $body['cancellationId'] ?? null : false));
     }
 
     #[Route(self::PATH . '/refunds/{refundId}/approve', name: 'support_billing_refund_approve', methods: ['POST'])]
