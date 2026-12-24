@@ -10,6 +10,7 @@ use App\Domain\Messaging\Audience\GuestConditions;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNotices;
 use App\Domain\Messaging\Credits\WaitingForCredits;
+use App\Domain\Messaging\GuestMessages\GuestMessageAttempts;
 use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageCheckSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
@@ -84,6 +85,7 @@ final readonly class GuestMessagesController
         private ChangeNotices $changeNotices,
         private EntityManagerInterface $entityManager,
         private GuestMessageCheckSerialiser $guestMessageCheckSerialiser,
+        private GuestMessageAttempts $guestMessageAttempts,
     ) {
     }
 
@@ -95,7 +97,7 @@ final readonly class GuestMessagesController
         $event = $this->event($eventId);
 
         return new JsonResponse([
-            'messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($event)),
+            'messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($event), $this->user()),
             'automatic' => $this->automaticSends->list($event),
         ]);
     }
@@ -416,11 +418,7 @@ final readonly class GuestMessagesController
     public function send(Request $request, string $eventId): JsonResponse
     {
         $key = $request->headers->get('Idempotency-Key');
-        $key = null === $key ? null : Str\trim($key);
-
-        if ('' === $key || (null !== $key && Str\length($key) > GuestMessage::IDEMPOTENCY_KEY_MAXIMUM)) {
-            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'guest_message.idempotency_key_invalid');
-        }
+        $key = null === $key ? null : self::attemptKey($key);
 
         $body = Input::body($request, Type\shape([
             'audience' => self::audienceType(),
@@ -459,6 +457,24 @@ final readonly class GuestMessagesController
             'held' => $sent->held,
             ...$this->asRead($event, GuestMessage::COUNTDOWN === ($body['goes'] ?? GuestMessage::NOW) ? $this->guestMessageRepository->findOneOn($event, $sent->id->toRfc4122()) : null),
         ], Response::HTTP_ACCEPTED);
+    }
+
+    /** Check status (sc-203546): what became of a send whose answer was lost, by the Idempotency-Key and press it went with. `accepted` carries the message as a read gives it. `refused` means it was never accepted and no longer can be: the same key is refused from then on. `unknown` is everything else, no message found yet included, since the request may still be on its way. */
+    #[Route('/api/events/{eventId}/messages/attempts', name: 'guest_messages_attempt', methods: ['POST'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function attempt(Request $request, string $eventId): JsonResponse
+    {
+        $body = Input::body($request, Type\shape(['key' => Type\string(), 'pressedAt' => Type\string()]));
+        $key = self::attemptKey($body['key']);
+        $pressedAt = self::instant($body['pressedAt']) ?? throw new ApiException(ErrorCode::BadRequest);
+        $event = $this->event($eventId);
+        $message = $this->guestMessageAttempts->find($event, $this->user(), $key);
+
+        if (null !== $message) {
+            return new JsonResponse(['state' => 'accepted', ...$this->asRead($event, $message)]);
+        }
+
+        return new JsonResponse(['state' => $this->guestMessageAttempts->close($event, $this->user(), $key, $pressedAt) ? 'refused' : 'unknown']);
     }
 
     /** What guests have not been told (sc-4330): the banner's items, each with how many guests it goes to, and how many guests that is in all. */
@@ -629,6 +645,17 @@ final readonly class GuestMessagesController
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    private static function attemptKey(string $key): string
+    {
+        $key = Str\trim($key);
+
+        if ('' === $key || Str\length($key) > GuestMessage::IDEMPOTENCY_KEY_MAXIMUM) {
+            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'guest_message.idempotency_key_invalid');
+        }
+
+        return $key;
     }
 
     /** @return array{?string, list<GuestChannel>} Send to {name} again's one guest, or null for everyone not reached, and the channels picked */

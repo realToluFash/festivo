@@ -11,34 +11,26 @@ final class Version20261224090000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Lets guests open a cover whole, and keeps the start, end and venue it was saved with (sc-203585).';
+        return 'Keeps the sends a host was told were never accepted, so none of them is accepted later (sc-203546).';
     }
 
     public function up(Schema $schema): void
     {
         $this->addSql(<<<'SQL'
-            ALTER TABLE event_covers
-                ADD width               INT DEFAULT NULL,
-                ADD height              INT DEFAULT NULL,
-                ADD guests_can_open     BOOLEAN DEFAULT false NOT NULL,
-                ADD saved_starts_at     TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
-                ADD saved_ends_at       TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
-                ADD saved_venue_name    VARCHAR(480) DEFAULT NULL,
-                ADD saved_venue_address VARCHAR(1200) DEFAULT NULL
+            CREATE TABLE guest_message_closed_attempts (
+                event_id        UUID NOT NULL,
+                created_by_id   UUID NOT NULL,
+                idempotency_key VARCHAR(100) NOT NULL,
+                closed_at       TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
+                PRIMARY KEY (event_id, created_by_id, idempotency_key)
+            )
             SQL);
+        $this->addSql('ALTER TABLE guest_message_closed_attempts ADD CONSTRAINT fk_closed_attempt_event FOREIGN KEY (event_id) REFERENCES events (id) ON DELETE CASCADE');
+        $this->addSql('ALTER TABLE guest_message_closed_attempts ADD CONSTRAINT fk_closed_attempt_created_by FOREIGN KEY (created_by_id) REFERENCES users (id) ON DELETE CASCADE');
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql(<<<'SQL'
-            ALTER TABLE event_covers
-                DROP width,
-                DROP height,
-                DROP guests_can_open,
-                DROP saved_starts_at,
-                DROP saved_ends_at,
-                DROP saved_venue_name,
-                DROP saved_venue_address
-            SQL);
+        $this->addSql('DROP TABLE guest_message_closed_attempts');
     }
 }

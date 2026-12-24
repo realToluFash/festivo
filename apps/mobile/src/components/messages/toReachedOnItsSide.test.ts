@@ -227,38 +227,48 @@ describe('New message touch exploration on Android (sc-198814, sc-199322)', () =
 });
 
 describe('New message check speech on Android (sc-199320)', () => {
-  const thread = readFileSync(join('src', 'components', 'messages', 'Thread.tsx'), 'utf8');
-  const check = thread.slice(
-    thread.indexOf('export function CheckCard('),
-    thread.indexOf('testID="messages.check.quiet"'),
+  const read = (name: string) => readFileSync(join('src', 'components', 'messages', name), 'utf8');
+  const between = (source: string, from: string, to: string) => {
+    const start = source.indexOf(from);
+    const end = source.indexOf(to, start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+
+    return source.slice(start, end);
+  };
+  const thread = read('Thread.tsx');
+  const check = between(thread, 'export function CheckCard(', 'const styles =');
+  const ways = between(
+    read('WaysPast.tsx'),
+    'export function WaysPast(',
+    'export function useAskOwner(',
+  );
+  const reach = between(
+    read('LetThemKnowBy.tsx'),
+    'export function SmsNames(',
+    'export function useTextsReach(',
   );
 
   it('reads the heading and lead together and keeps the lead out of swipe traversal', () => {
-    expect(check).toContain("const android = Platform.OS === 'android';");
     expect(check).toMatch(
-      /<Text[^>]*accessibilityRole="header"\s+accessibilityLabel=\{android \? `\$\{heading\} \$\{lead\}` : undefined\}\s*>\s*\{heading\}\s*<\/Text>/u,
+      /<Text[^>]*\saccessible\s+accessibilityRole="header"\s+accessibilityLabel=\{android \? `\$\{heading\} \$\{lead\}` : undefined\}\s*>\s*\{heading\}\s*<\/Text>/u,
     );
     expect(check).toMatch(
       /<Text[^>]*importantForAccessibility=\{android \? 'no' : undefined\}\s*>\s*\{lead\}\s*<\/Text>/u,
     );
   });
 
+  // TalkBack 16 joins the lines that are not stops of their own into one, with "null" between them.
   it.each([
-    'emailCount',
-    'smsCount',
-    'whatsAppCount',
-    'smsOffText',
-    'emailNoCredits',
-    'uses',
-    'notConfirmed',
-    'cantBeToldText',
-    'waits',
-  ])('labels the text for %s on Android', (text) => {
-    expect(check).toMatch(
-      new RegExp(
-        `<Text[^>]*accessibilityLabel=\\{android \\? ${text} : undefined\\}\\s*>\\s*\\{${text}\\}\\s*</Text>`,
-        'u',
-      ),
-    );
+    ['the check', check, 15],
+    ['the ways past too few credits', ways, 1],
+    ['the reach lines', reach, 3],
+  ])('makes every line of %s a stop of its own', (_name, source, count) => {
+    const lines = [...source.matchAll(/<Text\b[^>]*>/gu)]
+      .map(([tag]) => tag)
+      .filter((tag) => !/accessible=\{false\}|importantForAccessibility=/u.test(tag));
+
+    expect(lines).toHaveLength(count);
+    expect(lines.filter((tag) => !/\saccessible[\s>]/u.test(tag))).toEqual([]);
   });
 });

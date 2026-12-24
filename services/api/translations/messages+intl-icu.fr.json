@@ -879,6 +879,7 @@
     "conversation.whatsapp_window_closed": "Rien n’a été envoyé. Le délai de 24 heures à compter du dernier message WhatsApp de la personne invitée a expiré pendant que vous écriviez.",
     "conversation.already_matched": "Cet expéditeur est déjà associé à un invité. Sélectionnez « Changer d’invité » pour déplacer ses messages.",
     "guest_message.idempotency_key_reused": "Cette Idempotency-Key a déjà été utilisée pour un autre message. Rien n’a été envoyé.",
+    "guest_message.attempt_closed": "Not sent. You were already told this message was not sent, so it can no longer go.",
     "guest_message.version_required": "Envoyez dans If-Match la version du message que vous avez lue.",
     "guest_message.changed_since": "Non enregistré. Quelqu’un d’autre a modifié ce message.",
     "guest_message.edit_sent": "Non enregistré. Ce message a déjà été envoyé.",

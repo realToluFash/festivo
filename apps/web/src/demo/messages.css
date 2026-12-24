@@ -831,12 +831,14 @@
   text-decoration: underline;
 }
 
-.mg-acts .desk-text[data-off] {
+.mg-acts .desk-text[data-off],
+.mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
-.mg-acts .desk-text[data-off]:hover {
+.mg-acts .desk-text[data-off]:hover,
+.mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;
 }
 
@@ -1186,14 +1188,18 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 14px;
   min-height: 0;
   overflow-y: auto;
 }
 
-.mg-compose-body.is-top {
+/* Not flex-end, which the product's own rule sets: what overflows would sit above the top, where no scroll reaches it. */
+.mg-in > .mg-compose-body {
   justify-content: flex-start;
+}
+
+.mg-in > .mg-compose-body:not(.is-top) > :first-child {
+  margin-top: auto;
 }
 
 .mg-composer {
@@ -1474,6 +1480,23 @@
 }
 
 .mg-check-ink {
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-check .mg-check-sentence,
+.mg-check .mg-tick {
+  scroll-margin-block: var(--spaceLg);
+}
+
+.mg-recheck.is-empty {
+  position: absolute;
+}
+
+.mg-recheck-line {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: center;
+  color: var(--colorInkSecondary);
   font: 500 14px/1.45 var(--fontFamily);
 }
 
@@ -1769,6 +1792,10 @@
 }
 
 .mg-preview-bar > .mg-send {
+  margin-left: auto;
+}
+
+.mg-preview-bar > .mg-save {
   margin-left: auto;
 }
 

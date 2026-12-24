@@ -1697,6 +1697,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
           const box = within(check).queryByRole('checkbox', { name });
           if (box?.getAttribute('aria-checked') === 'true') fireEvent.click(box);
         }
+        await seconds(1);
         fireEvent.click(within(check).getByRole('button', { name: /^Send to 142/u }));
         await seconds(16);
 
@@ -2110,7 +2111,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
 
-    expect(within(check).getByText('SMS is off, so 2 more can’t be told.')).toBeDefined();
+    expect(await within(check).findByText('SMS is off, so 2 more can’t be told.')).toBeDefined();
     expect(
       within(check).getByText('4 can’t be told · it is on their page if they open it'),
     ).toBeDefined();
@@ -2543,7 +2544,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       fireEvent.click(within(check).getByRole('checkbox', { name: 'WhatsApp' }));
       expect(within(check).queryByText(/^WhatsApp reaches/)).toBeNull();
       expect(
-        within(check).getByText('Texts use 39 credits. Credits after sending: 1,461.'),
+        await within(check).findByText('Texts use 39 credits. Credits after sending: 1,461.'),
       ).toBeDefined();
     },
   );
@@ -2599,7 +2600,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
       fireEvent.click(within(check).getByRole('checkbox', { name: 'Email' }));
       expect(
-        within(check).getByText(
+        await within(check).findByText(
           'Your message goes on their page. Soirely tells them it is there by email.',
         ),
       ).toBeDefined();

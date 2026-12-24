@@ -111,6 +111,7 @@ final readonly class StaffTextQueue
             'status' => (null === $gap ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value,
             'not_sent_reason' => $gap?->notSent()->value,
             'held' => $covered ? null : NotificationHold::Credits->value,
+            'waited_for_credits' => !$covered,
             'address' => $number,
             'due_at' => $now,
             'next_attempt_at' => $release ?? $now,
@@ -118,7 +119,7 @@ final readonly class StaffTextQueue
             'attempts' => 0,
             'created_at' => $now,
             'finished_at' => null === $gap ? null : $now,
-        ], $times);
+        ], [...$times, 'waited_for_credits' => Types::BOOLEAN]);
 
         return match (true) {
             null !== $gap => ['unpriced', null],

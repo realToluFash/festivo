@@ -71,6 +71,7 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame([], $sent['queued']);
         self::assertSame(0, $this->deliveryCount());
         self::assertSame('countdown', $this->shown($this->id($sent))['state']);
+        self::assertSame(['email'], $this->shown($this->id($sent))['toldBy'] ?? null);
 
         $this->startCountdown($this->id($sent));
         self::assertSame('2026-11-21T13:20:10+00:00', $this->shown($this->id($sent))['sendsAt']);

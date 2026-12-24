@@ -9,9 +9,10 @@ import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
-import { BigButton } from './BigButton.tsx';
+import { BigButton } from '../../components/messages/BigButton.tsx';
 import { ChannelTick } from './Composers.tsx';
-import { UnsureSendPart } from './UnsureSendPart.tsx';
+import { UnconfirmedSend } from '../../components/messages/UnconfirmedSend.tsx';
+import { UNSURE_SEND_WORDS, unsureLine } from './UnsureSend.ts';
 import { MessageGlyph } from './MessageMarks.tsx';
 import { type Draft, dayWords, quietOf, shownCheckOf } from './MessagesModel.ts';
 import { BALANCE } from './MessagesSample.ts';
@@ -197,7 +198,13 @@ export function CheckCard({
       )}
       {quiet != null && <QuietLine line={quiet} testID="messages.check.quiet" />}
       {unsure != null ? (
-        <UnsureSendPart unsure={unsure} statusRef={statusRef} onCheck={() => onCheckStatus?.()} />
+        <UnconfirmedSend
+          line={unsureLine(unsure)}
+          label={UNSURE_SEND_WORDS[unsure.language].check}
+          looking={unsure.lookIn != null}
+          statusRef={statusRef}
+          onCheck={() => onCheckStatus?.()}
+        />
       ) : (
         <View style={styles.actions}>
           <BigButton

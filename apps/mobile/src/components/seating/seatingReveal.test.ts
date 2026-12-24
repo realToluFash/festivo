@@ -43,7 +43,7 @@ describe('scrolling a picked party’s Access needs into view (sc-202198)', () =
     expect(reveal).toContain('const keysTop = keyboardTopNow(origin) ?? Infinity;');
     expect(reveal).toContain('height: Math.min(boxY + boxH, keysTop) - boxY,');
     expect(reveal).toContain('pane: aboveKeys(paneY, paneH)');
-    expect(reveal).toContain('column: aboveKeys(columnY, columnH)');
+    expect(reveal).toContain('column: aboveKeys(columnTop, columnH - pinned)');
   });
 
   it('scrolls the column the List sits in while the strip is up', () => {

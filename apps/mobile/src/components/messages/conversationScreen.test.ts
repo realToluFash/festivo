@@ -320,10 +320,10 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
     expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
   });
 
-  it('shows the sent metadata in the phone’s Who it reached header regardless of who is left', () => {
+  it('shows the sent metadata in every layout’s Who it reached header regardless of who is left', () => {
     expect(opened).toMatch(
-      /const reachedLine =\s*phone && open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
+      /const reachedLine =\s*open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
     );
-    expect(reached).toMatch(/<Text size=\{15\}[^>]*>\s*\{reachedLine\}/);
+    expect(reached.match(/<Text size=\{15\}[^>]*>\s*\{reachedLine\}/g)).toHaveLength(2);
   });
 });

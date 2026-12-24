@@ -1827,7 +1827,10 @@ describe('Messages at a desk (sc-3942)', () => {
     await waitFor(() => expect(answerCancel).toBeDefined());
 
     await vi.advanceTimersByTimeAsync(21_000);
-    expect(await screen.findByText(/It went/u)).toBeTruthy();
+    expect(
+      (await screen.findAllByText(/We cannot yet confirm whether the message was cancelled\./u))
+        .length,
+    ).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'New' }));
     await screen.findByRole('textbox', { name: 'Subject' });
 

@@ -105,18 +105,22 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     async (state) => {
       await messages(state);
       const check = await screen.findByRole('alertdialog', {}, WAIT);
-      const status = within(check).getByRole('status');
+      const status = within(check)
+        .getAllByRole('status')
+        .find((one) => one.textContent.includes(REACH))!;
       const sms = () => within(check).getByRole('checkbox', { name: 'SMS' });
 
       expect(status.textContent).toContain(REACH);
 
+      expect(status.textContent).toContain(RYAN);
+
       fireEvent.click(sms());
-      expect(within(check).getByRole('status')).toBe(status);
+      expect(status.isConnected).toBe(true);
       expect(status.textContent).toBe('');
 
       fireEvent.click(sms());
-      expect(within(check).getByRole('status')).toBe(status);
-      expect(status.textContent).toContain(REACH);
+      await waitFor(() => expect(status.textContent).toContain(REACH), WAIT);
+      expect(status.isConnected).toBe(true);
       expect(status.textContent).toContain(RYAN);
       expect(status.textContent).toContain(TOLA);
     },
@@ -127,7 +131,7 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     SLOW,
     async () => {
       await messages('cannotTextInviteCloses');
-      press('Send to 3 people', await screen.findByRole('alertdialog', {}, WAIT));
+      press('Send to 1 person', await screen.findByRole('alertdialog', {}, WAIT));
 
       const alert = await screen.findByRole('alert', {}, WAIT);
 
@@ -139,7 +143,7 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
           expect(document.activeElement?.textContent).toBe('The invitations cannot be sent yet.'),
         WAIT,
       );
-      expect(screen.queryByRole('button', { name: 'Send to 3 people' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Send to/u })).toBeNull();
       expect(screen.getByRole('button', { name: 'Change it' })).toBeDefined();
     },
   );
@@ -154,12 +158,11 @@ describe('Guests we can’t text, on the web (sc-201616)', () => {
     press('Send');
 
     const check = await screen.findByRole('alertdialog', {}, WAIT);
-    const status = within(check).getByRole('status');
+    const status = statusWith('SMS reaches 1 of 4 · 3 in countries we can’t text');
 
     expect(within(check).getByRole('checkbox', { name: 'SMS', checked: true })).toBeDefined();
-    expect(status.textContent).toContain('SMS reaches 1 of 4 · 3 in countries we can’t text');
-    expect(status.textContent).toContain(RYAN);
-    expect(status.textContent).toContain(TOLA);
+    expect(status?.textContent).toContain(RYAN);
+    expect(status?.textContent).toContain(TOLA);
   });
 
   it(

@@ -29,12 +29,11 @@ export interface Settles {
   language: Language;
 }
 
-/** sc-185431's approved words; they move to the web's catalogue with the product's build. */
 export const UNCONFIRMED_WORDS: Record<Language, string> = {
-  en: 'We cannot yet confirm whether the message was cancelled.',
-  es: 'Aún no podemos confirmar si se ha cancelado el mensaje.',
-  fr: 'Nous ne savons pas encore si le message a été annulé.',
-  pt: 'Ainda não é possível confirmar se a mensagem foi cancelada.',
+  en: RESOURCES.en.eventMessages.cancelUnconfirmed,
+  es: RESOURCES.es.eventMessages.cancelUnconfirmed,
+  fr: RESOURCES.fr.eventMessages.cancelUnconfirmed,
+  pt: RESOURCES.pt.eventMessages.cancelUnconfirmed,
 };
 
 export function unconfirmedRow(language: Language): string {

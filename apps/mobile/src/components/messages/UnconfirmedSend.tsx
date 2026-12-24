@@ -1,19 +1,22 @@
 import type { Ref } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { Glyph } from '../../components/Glyph.tsx';
-import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { Glyph } from '../Glyph.tsx';
+import { Text } from '../Text.tsx';
 import { BigButton } from './BigButton.tsx';
-import { UNSURE_SEND_WORDS, type UnsureSend, unsureLine } from './UnsureSend.ts';
 
 /** sc-203546: in place of the check's Send, Later… and Change it while the app cannot tell whether Soirely accepted the Send. */
-export function UnsureSendPart({
-  unsure,
+export function UnconfirmedSend({
+  line,
+  label,
+  looking,
   statusRef,
   onCheck,
 }: {
-  unsure: UnsureSend;
+  line: string;
+  label: string;
+  looking: boolean;
   statusRef?: Ref<ViewInstance> | undefined;
   onCheck: () => void;
 }) {
@@ -24,16 +27,16 @@ export function UnsureSendPart({
           <Glyph name="clock" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
         </View>
         <Text size={14} weight="semibold" style={styles.line}>
-          {unsureLine(unsure)}
+          {line}
         </Text>
       </View>
       <View style={styles.actions}>
         <BigButton
           ref={statusRef}
-          label={UNSURE_SEND_WORDS[unsure.language].check}
+          label={label}
           onPress={onCheck}
-          dim={unsure.lookIn != null}
-          busy={unsure.lookIn != null}
+          dim={looking}
+          busy={looking}
           testID="messages.check.status"
         />
       </View>
