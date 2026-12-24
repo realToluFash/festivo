@@ -96,6 +96,7 @@ const SHARED: readonly Family[] = [
       'share.css',
       'shareTables.css',
       'singleSignOn.css',
+      'startSchedule.css',
       'stations.css',
       'switchToMenu.css',
       'thankYou.css',
@@ -175,6 +176,7 @@ const SHARED: readonly Family[] = [
       'roster.css',
       'schedule.css',
       'showOnScreen.css',
+      'startSchedule.css',
       'stations.css',
       WIDE,
     ],
@@ -288,6 +290,11 @@ const SHARED: readonly Family[] = [
     prefix: 'sw',
     sheets: ['phone.css', 'switcher.css'],
     part: 'the organisation switcher (OrgSwitcher) on a phone',
+  },
+  {
+    prefix: 'tpl',
+    sheets: ['startSchedule.css', 'templates.css'],
+    part: 'the templates (Templates), whose list and preview Start from an earlier schedule reuses',
   },
   {
     prefix: 'vd-tools',

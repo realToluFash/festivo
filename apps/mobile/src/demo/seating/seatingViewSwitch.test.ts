@@ -21,6 +21,12 @@ describe('Floor plan, Tables and List on an Android tablet (sc-203089)', () => {
     );
   });
 
+  it('gives With space, Full and All on the List the same 48 targets', () => {
+    expect(read('SeatingViews.tsx')).toMatch(
+      /height=\{VIEWS_HEIGHT\}\s*fit\s*testID="seating\.listTab"/,
+    );
+  });
+
   it('fits the room under the switch, so its track covers no wall', () => {
     const wall = 3;
 

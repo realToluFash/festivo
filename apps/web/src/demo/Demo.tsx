@@ -82,6 +82,8 @@ import { SeatingPage } from './Seating.tsx';
 import { SEATING_PAGES } from './seating.ts';
 import { SchedulePage } from './Schedule.tsx';
 import { SCHEDULE_PAGES } from './schedule.ts';
+import { StartSchedulePage } from './StartSchedule.tsx';
+import { START_PAGES } from './startSchedule.ts';
 import { GetBackInBoard } from './GetBackIn.tsx';
 import { GuestPage } from './Guest.tsx';
 import { WalletPassPage } from './Wallet.tsx';
@@ -420,6 +422,7 @@ export default function Demo() {
       <Route path="events/:id/staff/hours" element={<StaffHoursPage />} />
       <Route path="events/:id/service" element={<ServiceInEventPage />} />
       <Route path="events/:id/schedule" element={<SchedulePage />} />
+      <Route path="events/:id/schedule/start-from" element={<StartSchedulePage />} />
       <Route path="events/:id/schedule/cues/:who" element={<CuePreviewRoute />} />
       <Route path="events/:id/run" element={<RunViewPage />} />
       <Route path="events/:id/night" element={<NightPage />} />
@@ -779,6 +782,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="33" title="33 · Run of show">
           <h3>Building the schedule, a table per place (sc-3893) · desktop and 40rem</h3>
           <BoardPages pages={SCHEDULE_PAGES} />
+          <h3>
+            Start from an earlier schedule, with how long each part really ran (sc-206154) ·
+            desktop, and 320 px in English and French
+          </h3>
+          <BoardPages pages={START_PAGES} />
           <h3>The run view: expected times, how far behind, fixed times (sc-1404) · desktop</h3>
           <BoardPages pages={RUN_PAGES} />
           <h3>The night: Done, Skip and Start now, even with no signal (sc-3895) · desktop</h3>
