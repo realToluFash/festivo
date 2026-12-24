@@ -49,6 +49,7 @@ import { CheckingAction } from './CheckingAction.tsx';
 import { useLeadsCheck } from './useLeadsCheck.ts';
 import { focusWhenFree } from '../layers.ts';
 import { samplePeople } from './members.ts';
+import { PreviewTransferDialog, PreviewWords } from './PreviewWords.tsx';
 import { heldStepPath } from './security.ts';
 import { type Viewer, copyText } from './settings.ts';
 import {
@@ -484,7 +485,21 @@ function Ownership({
           }}
         />
       )}
-      {dialog === 'transfer' && (
+      {dialog === 'transfer' && start.preview && (
+        <PreviewWords>
+          <PreviewTransferDialog
+            picked={false}
+            wrong={visit === 0 && start.transferWrong}
+            candidates={CANDIDATES}
+            onClose={() => setDialog(null)}
+            onDone={(name) => {
+              setDialog(null);
+              onTransferred(name);
+            }}
+          />
+        </PreviewWords>
+      )}
+      {dialog === 'transfer' && !start.preview && (
         <TransferDialog
           picked={visit === 0 && start.transferPicked}
           candidates={CANDIDATES}

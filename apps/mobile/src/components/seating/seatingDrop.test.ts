@@ -512,6 +512,73 @@ describe('a member who cannot manage seating, on a tablet (#168042)', () => {
   });
 });
 
+describe('Sections in Arrange on a tablet (sc-206763)', () => {
+  const kinds = ['tabletLandscape', 'tabletPortrait'] as const;
+  const none = { tables: 0, rows: 0, singleSeats: 0, seats: 0 };
+  const manageAgain = () => {
+    event.permissions = ['seating.manage'];
+  };
+
+  afterEach(manageAgain);
+
+  it.each(kinds)('%s: only Edit opens a section, and No section has none', async (kind) => {
+    await open(kind, plan);
+    expect(drawn.get('seating.section.s1')?.onPress).toBeUndefined();
+    expect(shown('seating.section.none')).not.toBeNull();
+    expect(shown('seating.section.none.edit')).toBeNull();
+
+    const edit = drawn.get('seating.section.s1.edit');
+    expect(edit).toMatchObject({
+      label: 'seating.edit',
+      accessibilityLabel: 'seating.editNamed Stage side',
+      hit: 48,
+    });
+    await call('seating.section.s1.edit', 'onPress');
+    expect(drawn.get('seating.field.section')?.value).toBe('Stage side');
+  });
+
+  it('leaves No section out once everything has one', async () => {
+    await open('tabletLandscape', { ...plan, withoutSection: none });
+    expect(shown('seating.section.s1')).not.toBeNull();
+    expect(shown('seating.section.none')).toBeNull();
+    expect(box.textContent).not.toContain('seating.noSectionsseating');
+  });
+
+  it.each(['tables', 'rows', 'singleSeats'] as const)(
+    'shows No section for %s alone, with no named section',
+    async (alone) => {
+      await open('tabletLandscape', {
+        ...plan,
+        sections: [],
+        withoutSection: { ...none, [alone]: 1, seats: 1 },
+      });
+      expect(shown('seating.section.none')).not.toBeNull();
+      expect(box.textContent).not.toContain('seating.noSectionsseating');
+    },
+  );
+
+  it('says there are none only with no named section and nothing unassigned', async () => {
+    await open('tabletLandscape', { ...plan, sections: [], withoutSection: none });
+    expect(shown('seating.section.none')).toBeNull();
+    expect(box.textContent).toContain('seating.noSectionsseating');
+  });
+
+  it.each(kinds)(
+    '%s: someone who cannot manage seating reads them, with no way in',
+    async (kind) => {
+      event.permissions = [];
+      await open(kind, plan);
+      await call('seating.tab', 'onPick', 'arrange');
+
+      expect(shown('seating.section.s1')).not.toBeNull();
+      expect(shown('seating.section.none')).not.toBeNull();
+      for (const id of ['section.s1.edit', 'addSection', 'roomSettings'])
+        expect(shown(`seating.${id}`)).toBeNull();
+      expect(box.textContent).not.toContain('seating.snap');
+    },
+  );
+});
+
 describe('the views and Print at the accessibility text sizes on a tablet (sc-203931)', () => {
   const styleOf = (id: string) =>
     Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)) as Record<string, unknown>;
@@ -1044,7 +1111,7 @@ describe('a form open on a tablet as the connection drops (#154690)', () => {
 
   it('a section’s edit goes off, its Delete question keeping only Keep', async () => {
     await open('tabletLandscape', plan);
-    await call('seating.section.s1', 'onPress');
+    await call('seating.section.s1.edit', 'onPress');
     await call('seating.section.delete', 'onPress');
     expect(shown('seating.ask.confirm')).not.toBeNull();
     expect(drawn.get(`seating.colour.${SECTION_COLOURS[0]}`)?.accessibilityState).toEqual({
@@ -1070,7 +1137,7 @@ describe('a form open on a tablet as the connection drops (#154690)', () => {
 
   it('a section’s typed name is not sent on leaving it offline, and is once back', async () => {
     await open('tabletLandscape', plan);
-    await call('seating.section.s1', 'onPress');
+    await call('seating.section.s1.edit', 'onPress');
     await call('seating.field.section', 'onChangeText', 'Window side');
 
     await drop();

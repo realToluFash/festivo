@@ -1,4 +1,9 @@
-import type { MeasurementSystem, SeatNowAt, SeatingPlan } from '@soirely/api-client';
+import type {
+  MeasurementSystem,
+  SeatNowAt,
+  SeatingPlan,
+  SectionContents,
+} from '@soirely/api-client';
 import { feetAndInchesOf, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -42,6 +47,31 @@ export function sectionWords(t: TFunction, plan: SeatingPlan, row: ListRow): str
     plan.sections.find((section) => section.id === row.item.one.sectionId)?.name ??
     t('seating.noSection')
   );
+}
+
+/** A named section's colour and tables, always, and its seats above zero (sc-3998). */
+export function sectionLine(
+  t: TFunction,
+  { colour, tables, seats }: SeatingPlan['sections'][number],
+): string {
+  return [
+    t(`seating.colours.${colour}`),
+    t('seating.summaryTables', { count: tables }),
+    ...(seats > 0 ? [t('seating.seatsCount', { count: seats })] : []),
+  ].join(' · ');
+}
+
+/** What stands in no section, leaving out whatever there is none of. */
+export function noSectionLine(
+  t: TFunction,
+  { tables, rows, singleSeats, seats }: SectionContents,
+): string {
+  return [
+    ...(tables > 0 ? [t('seating.summaryTables', { count: tables })] : []),
+    ...(rows > 0 ? [t('seating.countRows', { count: rows })] : []),
+    ...(singleSeats > 0 ? [t('seating.countSingleSeats', { count: singleSeats })] : []),
+    ...(seats > 0 ? [t('seating.seatsCount', { count: seats })] : []),
+  ].join(' · ');
 }
 
 /** The first three names, then how many more. */

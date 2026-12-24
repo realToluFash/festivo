@@ -10,6 +10,7 @@ import '../components/signupClosed.css';
 import { emailMessage, useFormChecks } from '../formChecks.ts';
 import { offField } from '../offField.ts';
 import { pageTitle, usePageTitle } from '../pageTitle.ts';
+import { PreviewCode } from './PreviewCode.tsx';
 import { OrLine, PageFooter, Providers } from './BoardPage.tsx';
 import { legalLang, sampleLang } from './legal.ts';
 import { useBusy } from './parts.tsx';
@@ -19,7 +20,10 @@ import {
   type PreviewState,
   REFUSED,
   REVIEWER,
+  REVIEWER_CODES,
+  asksCode,
   previewSignInPath,
+  previewStateOf,
   signsIn,
 } from './previewSignIn.ts';
 import { type PricingLang, SUPPORT, pageLangOf } from './pricing.ts';
@@ -31,12 +35,17 @@ export function PreviewSignIn() {
   const [params] = useSearchParams();
   const visit = useLocation().key;
   const lang = pageLangOf(params.get('lang') ?? 'en');
-  const state = params.get('state');
-  const opens = state === 'refused' || state === 'provider-refused' ? state : null;
+  const opens = previewStateOf(params.get('state'));
 
   return (
     <PreviewPage key={visit} opening={lang}>
-      {(shown, foot) => <SignInForm lang={shown} foot={foot} opens={opens} />}
+      {(shown, foot) =>
+        opens === 'code' || opens === 'code-paused' ? (
+          <PreviewCode lang={shown} foot={foot} paused={opens === 'code-paused'} />
+        ) : (
+          <SignInForm lang={shown} foot={foot} opens={opens} />
+        )
+      }
     </PreviewPage>
   );
 }
@@ -127,10 +136,17 @@ function SignInForm({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [email, setEmail] = useState(opens === 'refused' ? REFUSED[0]!.email : '');
+  const [email, setEmail] = useState(
+    opens === 'refused'
+      ? REFUSED[0]!.email
+      : opens === 'code-timed-out'
+        ? REVIEWER_CODES.email
+        : '',
+  );
   const [password, setPassword] = useState(opens === 'refused' ? REFUSED[0]!.password : '');
   const [refusals, setRefusals] = useState(opens === 'provider-refused' ? 1 : 0);
-  const [refused, setRefused] = useState(opens != null);
+  const [refused, setRefused] = useState(opens === 'refused' || opens === 'provider-refused');
+  const [timedOut, setTimedOut] = useState(opens === 'code-timed-out');
   const [comesBack, setComesBack] = useState<ComesBack>('unapproved');
   const [busy, after] = useBusy();
   const notice = useRef<HTMLDivElement>(null);
@@ -150,11 +166,10 @@ function SignInForm({
     if (busy || !checks.passes({ email, password })) return;
 
     setRefused(false);
+    setTimedOut(false);
     after(() => {
-      if (signsIn(email, password)) {
-        void navigate('/demo/today');
-        return;
-      }
+      if (signsIn(email, password)) return void navigate('/demo/today');
+      if (asksCode(email, password)) return void navigate(previewSignInPath(lang, 'code'));
 
       setRefused(true);
       setRefusals((count) => count + 1);
@@ -164,6 +179,7 @@ function SignInForm({
   /** The person left for the provider and came back to a new page, so nothing typed before is still there. */
   function provider(): void {
     setRefused(false);
+    setTimedOut(false);
     after(() => {
       if (comesBack === 'reviewer') return void navigate('/demo/today');
       if (comesBack === 'nobody') return void navigate(closedPath(lang));
@@ -188,6 +204,12 @@ function SignInForm({
         <section className="auth-column">
           <div className="auth-heading">
             <h1>{t('signIn.title')}</h1>
+            {timedOut && (
+              <div className="auth-notice" role="status">
+                <p className="auth-notice-title">{t('signIn.codeTimedOutTitle')}</p>
+                <p>{t('signIn.endedBody')}</p>
+              </div>
+            )}
             {refused && (
               <div className="auth-notice" ref={notice} tabIndex={-1}>
                 <p className="auth-notice-title">{t('signupClosed.title')}</p>
@@ -266,7 +288,7 @@ function SignInForm({
               ))}
             </select>
           </label>
-          {[REVIEWER, ...REFUSED].map((attempt) => (
+          {[REVIEWER, REVIEWER_CODES, ...REFUSED].map((attempt) => (
             <button
               key={attempt.name}
               className="link-button"
