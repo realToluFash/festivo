@@ -95,6 +95,7 @@ const R = fr.roster;
 const RW_FR: typeof RW = {
   ...RW,
   ...productWords(fr),
+  adults: '[N’ajoutez et n’invitez que du personnel âgé de 18 ans ou plus.]',
   emailShape:
     '[Cette adresse e-mail ne semble pas valide. Vérifiez qu’elle contient un @ et un domaine.]',
   phoneLength: (problem, country) =>
@@ -159,6 +160,7 @@ const FR: RosterWords = {
 interface Samples {
   rw: Pick<
     typeof RW,
+    | 'adults'
     | 'emailShape'
     | 'phoneLength'
     | 'removed'
@@ -182,6 +184,7 @@ interface Samples {
 
 const SAMPLES_ES: Samples = {
   rw: {
+    adults: '[Añada e invite solo a personal de 18 años o más.]',
     emailShape:
       '[Esa dirección de correo electrónico no parece válida. Compruebe que tenga una @ y un dominio.]',
     phoneLength: (problem, country) =>
@@ -220,6 +223,7 @@ const SAMPLES_ES: Samples = {
 
 const SAMPLES_PT: Samples = {
   rw: {
+    adults: '[Adicione e convide apenas pessoal com 18 anos ou mais.]',
     emailShape: '[Este endereço de e-mail não parece válido. Verifique se tem um @ e um domínio.]',
     phoneLength: (problem, country) =>
       `[Este número parece demasiado ${problem === 'short' ? 'curto' : 'longo'} para ${country}. Verifique-o e tente novamente.]`,
