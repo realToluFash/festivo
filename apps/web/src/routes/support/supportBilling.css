@@ -44,8 +44,8 @@
 
 .sb-title {
   margin: 0;
-  font: var(--typeTitleFrame);
-  letter-spacing: var(--typeTitleFrameTracking);
+  font: 700 18px/1.25 var(--fontFamily);
+  letter-spacing: -0.01em;
 }
 
 .sb-sub {
