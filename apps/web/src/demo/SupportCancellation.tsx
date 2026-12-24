@@ -860,6 +860,11 @@ function Case({
             <Act words={W.closeAct} onClick={() => onAsk('close')} />
           </div>
         )}
+        {closed == null && !open && listed.length > 0 && (
+          <div className="sx-foot">
+            <Act words={W.matchAct} onClick={() => onAsk('match')} />
+          </div>
+        )}
         {closed != null && !isMoved(one) && (
           <div className="sx-foot">
             <Act words={W.reopenAct} onClick={() => onAsk('reopen')} />

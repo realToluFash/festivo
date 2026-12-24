@@ -302,6 +302,40 @@ describe('Immediate cancellations on Billing in the support console (sc-202823)'
     expect(card('Payments and invoices').queryByText(/^Refund requested/u)).toBeNull();
   });
 
+  it('matches a refund on a settled case, which stays settled', async () => {
+    await open('cancelLater');
+
+    fireEvent.click(
+      card('Payments and invoices').getByRole('button', { name: 'Refund invoice 2026-12-0207…' }),
+    );
+    const refund = await screen.findByRole('dialog', { name: 'Refund invoice 2026-12-0207' });
+    type(refund, 'Reason', 'Asked for in Paddle, ticket 4302');
+    fireEvent.click(within(refund).getByRole('radio', { name: /^Something else/u }));
+    fireEvent.click(within(refund).getByRole('button', { name: 'Refund' }));
+    fireEvent.click(
+      card('Payments and invoices').getByRole('button', { name: 'Paddle confirms it' }),
+    );
+    expect(cancellations().getByText('Settled')).toBeDefined();
+    expect(cancellations().getByText(/Not matched to this case: £39 refunded/u)).toBeDefined();
+
+    fireEvent.click(cancellations().getByRole('button', { name: 'Match a Paddle refund…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Match a Paddle refund' });
+    const listed = within(dialog).getByRole('option', { name: /^£39 refunded/u });
+    type(dialog, 'Refund', (listed as HTMLOptionElement).value);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(cancellations().getByText('Settled')).toBeDefined();
+    expect(cancellations().queryByText(/Not matched to this case/u)).toBeNull();
+    expect(cancellations().queryByRole('button', { name: 'Match a Paddle refund…' })).toBeNull();
+  });
+
+  it('offers no match on a settled case with nothing unmatched', async () => {
+    await open('cancelSettled');
+
+    expect(cancellations().getByText('Settled')).toBeDefined();
+    expect(cancellations().queryByRole('button', { name: 'Match a Paddle refund…' })).toBeNull();
+  });
+
   it('adds a repeat to the case it belongs to, and keeps the first sending time', async () => {
     await open('cancelRepeat');
 
