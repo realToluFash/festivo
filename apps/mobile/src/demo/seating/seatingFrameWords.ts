@@ -1,3 +1,4 @@
+import { TABLE_DEFAULTS, type TableShape } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 
 import { tableSizeText } from '../../kit/seatingArrange.ts';
@@ -39,19 +40,12 @@ export interface SeatingFrameWords {
 
 export type TableKind = Exclude<Kind, 'row' | 'single'>;
 
-const ADD: readonly [TableKind, string][] = [
-  ['round', 'Round table · 180 cm · 10 seats'],
-  ['rect', 'Rectangular table · 180 × 76 cm · 6 seats'],
-  ['head', 'Head table · 240 × 76 cm · 4 seats'],
-  ['cocktail', 'Cocktail table · 60 cm · 4 places'],
+const ADDED: readonly (readonly [TableKind, TableShape])[] = [
+  ['round', 'round'],
+  ['rect', 'rectangular'],
+  ['head', 'head'],
+  ['cocktail', 'cocktail'],
 ];
-
-const ADDED = {
-  round: { widthCm: 180, lengthCm: 180, seats: 10 },
-  rect: { widthCm: 180, lengthCm: 76, seats: 6 },
-  head: { widthCm: 240, lengthCm: 76, seats: 4 },
-  cocktail: { widthCm: 60, lengthCm: 60, seats: 4 },
-} as const satisfies Record<TableKind, object>;
 
 const SHAPE_KEY = {
   round: 'seating.shapeRound',
@@ -60,6 +54,23 @@ const SHAPE_KEY = {
   cocktail: 'seating.shapeCocktail',
   single: 'seating.singleSeat',
 } as const;
+
+function addMenuOf(frameIn: FrameIn, t: TFunction): SeatingFrameWords['addMenu'] {
+  return ADDED.map(([kind, shape]) => {
+    const { seats, ...size } = TABLE_DEFAULTS[shape];
+
+    return [
+      kind,
+      t('seating.addMenuLine', {
+        shape: t(SHAPE_KEY[kind]),
+        size: tableSizeText(t, frameIn, { shape, ...size }, 'metric'),
+        seats: t(kind === 'cocktail' ? 'seating.placesCount' : 'seating.seatsCount', {
+          count: seats,
+        }),
+      }),
+    ];
+  });
+}
 
 /** Seating's summary line, Print, Add a section's buttons and colour names, the side panel's headings with their links, the List's own words, the Arrange switch, Snap to grid and Add's buttons with their menu in the frame's locale: the demo's English, or the app's catalogue (sc-3983, qa's #195768, sc-204943, sc-205642). */
 export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFrameWords {
@@ -98,7 +109,7 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
       addTable: W.addTable,
       addRow: W.addRow,
       addSeat: W.addSeat,
-      addMenu: ADD,
+      addMenu: addMenuOf(frameIn, t),
     };
 
   return {
@@ -145,19 +156,6 @@ export function seatingFrameWordsOf(frameIn: FrameIn, t: TFunction): SeatingFram
     addTable: t('seating.addTable'),
     addRow: t('seating.addRow'),
     addSeat: t('seating.addSeat'),
-    addMenu: ADD.map(([kind]) => {
-      const { seats, ...size } = ADDED[kind];
-
-      return [
-        kind,
-        t('seating.addMenuLine', {
-          shape: t(SHAPE_KEY[kind]),
-          size: tableSizeText(t, frameIn, { shape: kind, ...size }, 'metric'),
-          seats: t(kind === 'cocktail' ? 'seating.placesCount' : 'seating.seatsCount', {
-            count: seats,
-          }),
-        }),
-      ];
-    }),
+    addMenu: addMenuOf(frameIn, t),
   };
 }
