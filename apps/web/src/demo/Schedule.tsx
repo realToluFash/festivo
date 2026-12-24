@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { type Tell, TextAction } from '../components/SettingsParts.tsx';
@@ -60,6 +60,7 @@ import {
   type Reader,
   type ScheduleStart,
   EARLIEST,
+  HOME_READER,
   LATEST,
   MAIN,
   MOST_ITEMS,
@@ -113,6 +114,9 @@ import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
 import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
 import { CueLinks } from './CueLinks.tsx';
+import type { Copied } from './StartSchedule.tsx';
+import { sampleCopy, startScheduleAt } from './startSchedule.ts';
+import { startWords } from './startScheduleWords.ts';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -158,13 +162,15 @@ function ScheduleAt({
   assistant: string | null;
 }) {
   const [event] = useState(() => sampleEvent(id));
+  const handed = (useLocation().state as Partial<Copied> | null)?.copied;
   const [run] = useState(() => {
     const one = runStateOf(assistant);
 
     return one == null ? null : runStart(one);
   });
   const [first] = useState(() => {
-    const base = scheduleStart(raw);
+    const from = scheduleStart(raw);
+    const base = from.copy === 'added' ? { ...from, items: handed ?? sampleCopy() } : from;
 
     return run == null ? base : { ...base, items: run.items, manage: run.manage };
   });
@@ -233,6 +239,9 @@ function ScheduleAt({
     <AssistantProvider start={startOf(panelStateOf('empty'))}>{page}</AssistantProvider>
   );
 }
+
+/** The status is empty as the page opens, so what goes into it after is read out. */
+const SAY_AFTER_MS = 100;
 
 const FIELD_IDS: Record<Field, string> = {
   title: 'ro-title',
@@ -368,6 +377,7 @@ function ScheduleView({
   const focusAfter = useRef<string | null>(null);
   const added = useRef(0);
   const manage = first.manage;
+  const copyWords = startWords(reader.locale);
   const days = first.days;
 
   useEffect(() => {
@@ -393,6 +403,18 @@ function ScheduleView({
     const there = document.getElementById(at);
     (first.focus === 'dismiss' ? there?.querySelector('button') : there)?.focus();
   }, [first]);
+
+  useEffect(() => {
+    if (first.copy == null) return;
+    document.getElementById(first.copy === 'added' ? SCHEDULE_TITLE : 'ro-copy-refused')?.focus();
+    if (first.copy === 'refused') return;
+    const say = window.setTimeout(
+      () => setSaid(startWords(reader.locale).added(first.items.length)),
+      SAY_AFTER_MS,
+    );
+
+    return () => window.clearTimeout(say);
+  }, [first, reader.locale]);
 
   useEffect(() => {
     if (focusAfter.current == null) return;
@@ -813,6 +835,17 @@ function ScheduleView({
             </>
           )}
         </p>
+        {first.copy === 'refused' && (
+          <div
+            id="ro-copy-refused"
+            className="sn-alert ro-gone ro-chrome"
+            role="alert"
+            tabIndex={-1}
+          >
+            <Glyph name="warn" size={18} weight={2.2} />
+            <p>{copyWords.filled}</p>
+          </div>
+        )}
         {notUndone != null && (
           <p id="ro-not-undone" className="ro-limit ro-unsaid ro-chrome" role="alert" tabIndex={-1}>
             <Broken />
@@ -866,7 +899,22 @@ function ScheduleView({
                   {RW.empty}
                 </h2>
                 <p className="mn-sub">{RW.emptyLine}</p>
-                {manage && <Pill label={RW.addItem} primary onClick={openAdd} />}
+                {manage && (
+                  <div className="ro-empty-acts">
+                    <Pill label={RW.addItem} primary onClick={openAdd} />
+                    {items.length === 0 && first.earlier && (
+                      <Link
+                        className="gs-pill is-secondary"
+                        to={startScheduleAt(
+                          undefined,
+                          reader.locale === HOME_READER.locale ? '' : `locale=${reader.locale}`,
+                        )}
+                      >
+                        {copyWords.title}
+                      </Link>
+                    )}
+                  </div>
+                )}
               </section>
             ) : (
               <>
@@ -1247,7 +1295,10 @@ function PlaceTable({
                   </td>
                   <td className="ro-wide ro-owner">
                     {one.owner == null ? (
-                      <span className="ro-quiet">{RW.noOwner}</span>
+                      <>
+                        <span className="ro-quiet">{RW.noOwner}</span>
+                        {one.role != null && <span className="ro-quiet">{one.role}</span>}
+                      </>
                     ) : (
                       <>
                         <span className="ro-owner-name">
