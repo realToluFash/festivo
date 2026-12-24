@@ -1251,3 +1251,8 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
   showing the message. Use "write from their page" for the writing controls so the scope is clear.
 
 - **Compare plans** (sc-183694). **Solo** and **Agency** keep these names in every locale. The checkout line gives the full displayed price and says the plan starts when payment is confirmed. The limit line gives current usage, the current plan’s cap and then the compared plan’s cap.
+
+- **Support Billing cancellations** (sc-204965). The buyer sends a cancellation request. Support
+  records its acknowledgement and handoff to Paddle. Paddle ends the plan and confirms refunds.
+  Use **notice evidence** for records about the cancellation notice and **cancellation deadline**
+  for the last day the buyer could cancel.
