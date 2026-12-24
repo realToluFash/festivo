@@ -13,12 +13,14 @@ const TITLE = 'Start from an earlier schedule';
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => __setConfig(tested));
 
-async function open(path: string, heading: string | RegExp): Promise<void> {
+async function open(path: string, heading: string | RegExp) {
   const router = createMemoryRouter(routes, {
     initialEntries: [`/demo/events/evt-wed-4/schedule${path}`],
   });
   render(<RouterProvider router={router} />);
   await screen.findByRole('heading', { level: 1, name: heading }, WAIT);
+
+  return router;
 }
 
 const start = (state: string, extra = '') => open(`/start-from?state=${state}${extra}`, TITLE);
@@ -104,6 +106,19 @@ describe('/demo/events/evt-wed-4/schedule/start-from', () => {
     expect(screen.getAllByText('No owner').length).toBeGreaterThan(0);
   });
 
+  it('opens Schedule on the first day that got an item', SLOW, async () => {
+    await start('chosen');
+    [/Set up the terrace$/, /Welcome drinks$/, /Fado singers$/].forEach((name) =>
+      fireEvent.click(tick(name)),
+    );
+    press('Add 10 items');
+    await screen.findByRole('heading', { level: 1, name: /^Schedule · / }, WAIT);
+    const open = screen.getByRole('tab', { selected: true });
+    expect(open.textContent).toBe('Fri 6 Nov · 9 items');
+    expect(screen.getByRole('button', { name: 'Speeches' })).toBeTruthy();
+    expect(screen.queryByText('Nothing scheduled yet')).toBeNull();
+  });
+
   it('keeps the choices when nothing was added, and Add tries again', SLOW, async () => {
     await start('addFails');
     fireEvent.click(tick(/Cake$/));
@@ -125,12 +140,13 @@ describe('/demo/events/evt-wed-4/schedule/start-from', () => {
   });
 
   it('goes back to Schedule with the reason when someone else added first', SLOW, async () => {
-    await start('filledNext');
+    const router = await start('filledNext');
     press('Add 13 items');
     const alert = await screen.findByRole('alert', {}, WAIT);
     expect(alert.textContent).toContain('Someone else added to this schedule');
     expect(screen.getByRole('heading', { level: 1, name: /^Schedule · / })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Guests seated' })).toBeTruthy();
+    expect(router.state.historyAction).toBe('REPLACE');
   });
 
   it('drops an earlier schedule that can no longer be opened', SLOW, async () => {

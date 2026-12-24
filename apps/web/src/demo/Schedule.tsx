@@ -147,6 +147,13 @@ export function SchedulePage() {
   );
 }
 
+/** Opens on the first day that has a copied item, so the copy never lands on an empty day. */
+function withCopy(from: ScheduleStart, items: Item[]): ScheduleStart {
+  const day = from.days.find((one) => itemsOn(items, one).length > 0) ?? from.day;
+
+  return { ...from, items, day };
+}
+
 function ScheduleAt({
   id,
   raw,
@@ -170,7 +177,7 @@ function ScheduleAt({
   });
   const [first] = useState(() => {
     const from = scheduleStart(raw);
-    const base = from.copy === 'added' ? { ...from, items: handed ?? sampleCopy() } : from;
+    const base = from.copy === 'added' ? withCopy(from, handed ?? sampleCopy()) : from;
 
     return run == null ? base : { ...base, items: run.items, manage: run.manage };
   });

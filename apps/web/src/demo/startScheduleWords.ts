@@ -1,3 +1,5 @@
+import { LEFT_FR, LEFT_REASON } from './runningOrder.ts';
+
 /** Start from an earlier schedule's words (sc-206154). The French is a placeholder that tests length; the linguist owns it. */
 const EN = {
   title: 'Start from an earlier schedule',
@@ -42,8 +44,8 @@ const EN = {
   leftOut: 'Left out',
   leftOutLine: 'Left out:',
   reason: {
-    outside: 'it starts outside the event’s times',
-    limits: 'it breaks the schedule’s limits',
+    outside: LEFT_REASON.outside,
+    limits: LEFT_REASON.limits,
   },
   allLeftOut: 'Nothing to add',
   allLeftOutLine: 'Every item was left out. Choose another event, or go back to Schedule.',
@@ -107,8 +109,8 @@ const FR: StartWords = {
   leftOut: 'Écartés',
   leftOutLine: 'Écarté :',
   reason: {
-    outside: 'il commence en dehors des horaires de l’événement',
-    limits: 'il dépasse les limites du programme',
+    outside: LEFT_FR.outside,
+    limits: LEFT_FR.limits,
   },
   allLeftOut: 'Rien à ajouter',
   allLeftOutLine:

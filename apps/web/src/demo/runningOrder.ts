@@ -71,6 +71,8 @@ export const LEFT_REASON: Record<LeftReason, string> = {
 export const LEFT_FR = {
   label: 'Hors proposition :',
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
+  outside: 'cela commence en dehors des horaires de l’événement',
+  limits: 'cela dépasse les limites du programme',
 } as const;
 
 export type Chip = 'draft' | 'speech';
@@ -189,16 +191,24 @@ export function inTimeOrder(lines: readonly Line[]): Line[] {
   return [...lines].sort((a, b) => a.starts.localeCompare(b.starts) || a.key.localeCompare(b.key));
 }
 
+/** The schedule's own rules, for any item a planner did not type: a draft's (sc-3995) or an earlier schedule's (sc-206154). */
+export function ruleBrokenBy(
+  one: Pick<Item, 'starts' | 'title' | 'lasts' | 'owner' | 'role'>,
+): 'outside' | 'limits' | null {
+  if (one.starts < EARLIEST || one.starts > LATEST) return 'outside';
+  const broken =
+    one.title.trim() === '' ||
+    one.title.length > TITLE_MAX ||
+    (one.lasts != null && (one.lasts < 0 || one.lasts > LASTS_MAX)) ||
+    (one.owner?.length ?? 0) > OWNER_MAX ||
+    (one.role?.length ?? 0) > ROLE_MAX;
+
+  return broken ? 'limits' : null;
+}
+
 export function leftOutBy(line: Line): LeftReason | null {
-  if (line.starts < EARLIEST || line.starts > LATEST) return 'outside';
-  if (
-    line.title.trim() === '' ||
-    line.title.length > TITLE_MAX ||
-    (line.lasts != null && (line.lasts < 0 || line.lasts > LASTS_MAX)) ||
-    (line.owner?.length ?? 0) > OWNER_MAX ||
-    (line.role?.length ?? 0) > ROLE_MAX
-  )
-    return 'limits';
+  const broken = ruleBrokenBy(line);
+  if (broken != null) return broken;
   if (line.kind === 'change' && line.from?.fixed === true) return 'fixed';
 
   return null;

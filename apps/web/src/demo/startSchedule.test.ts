@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { LEFT_REASON } from './runningOrder.ts';
+import { TITLE_MAX } from './schedule.ts';
 import {
   type Choice,
   type Line,
+  type Source,
   type SourceItem,
   copiedItems,
   linesOf,
@@ -101,6 +104,20 @@ describe('what is copied (AC 6 and 9)', () => {
   it('leaves out a start past the event’s end, and every line of a longer week', () => {
     expect(lines.filter((one) => one.left != null).map((one) => one.title)).toEqual(['Send-off']);
     expect(linesOf(sourceOf('week')).every((one) => one.left === 'outside')).toBe(true);
+  });
+
+  it('gives the reasons the assistant’s running order gives (sc-3995)', () => {
+    const long: Source = {
+      ...rafael,
+      items: [{ ...(rafael.items[0] as SourceItem), title: 'a'.repeat(TITLE_MAX + 1) }],
+    };
+    expect(linesOf(long).map((one) => one.left)).toEqual(['limits']);
+    const { outside, limits } = LEFT_REASON;
+    expect(startWords('en-GB').reason).toEqual({ outside, limits });
+    expect(startWords('fr-FR').reason).toEqual({
+      outside: 'cela commence en dehors des horaires de l’événement',
+      limits: 'cela dépasse les limites du programme',
+    });
   });
 
   it('groups by event day from 05:00, then place', () => {

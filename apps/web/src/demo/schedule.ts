@@ -1016,8 +1016,7 @@ const STATES = {
     start({ name: 'Nothing scheduled yet, and no earlier schedule', items: [], earlier: false }),
   emptyReadOnly: () =>
     start({ name: 'Nothing scheduled yet, read only', items: [], manage: false }),
-  copied: () =>
-    start({ name: 'Back from an earlier schedule: 13 items added', day: DAYS[0], copy: 'added' }),
+  copied: () => start({ name: 'Back from an earlier schedule: 13 items added', copy: 'added' }),
   copyRefused: () =>
     start({
       name: 'Back from an earlier schedule: someone else added first',

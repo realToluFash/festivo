@@ -1,14 +1,11 @@
+import { ruleBrokenBy } from './runningOrder.ts';
 import {
   type Item,
   type Reader,
   type Table,
-  EARLIEST,
   EVENT_ZONE,
   LASTS_MAX,
-  LATEST,
-  ROLE_MAX,
   SCHEDULE_EVENT,
-  TITLE_MAX,
   dayOf,
   minutesAt,
   placeOf,
@@ -322,17 +319,6 @@ export interface Line {
   left: LeftReason | null;
 }
 
-function leftBy(one: SourceItem, starts: string): LeftReason | null {
-  if (starts < EARLIEST || starts > LATEST) return 'outside';
-  const broken =
-    one.title.trim() === '' ||
-    one.title.length > TITLE_MAX ||
-    (one.role?.length ?? 0) > ROLE_MAX ||
-    (one.lasts != null && (one.lasts < 0 || one.lasts > LASTS_MAX));
-
-  return broken ? 'limits' : null;
-}
-
 export function linesOf(source: Source): Line[] {
   return source.items
     .map((one) => {
@@ -347,7 +333,7 @@ export function linesOf(source: Source): Line[] {
         role: one.role,
         fixed: one.fixed,
         ran: ranMinutes(one, source),
-        left: leftBy(one, starts),
+        left: ruleBrokenBy({ ...one, starts, owner: null }),
       };
     })
     .sort((a, b) => a.starts.localeCompare(b.starts));

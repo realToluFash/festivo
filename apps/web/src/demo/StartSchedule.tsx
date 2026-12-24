@@ -168,7 +168,7 @@ function StartFrom({
       setAdding(false);
       setNext('adds');
       if (next === 'filled') {
-        navigate(scheduleAt('copyRefused', extra));
+        navigate(scheduleAt('copyRefused', extra), { replace: true });
         return;
       }
       if (next === 'adds') {
