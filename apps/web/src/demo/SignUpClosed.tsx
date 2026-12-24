@@ -8,6 +8,7 @@ import { SignupClosedContent } from '../components/SignupClosedContent.tsx';
 import { PageFooter } from './BoardPage.tsx';
 import { legalLang, sampleLang } from './legal.ts';
 import { type PricingLang, SUPPORT, pageLangOf } from './pricing.ts';
+import { previewSignInPath } from './previewSignIn.ts';
 import { pricingFromClosed } from './signUpClosed.ts';
 import './signUpClosed.css';
 
@@ -29,7 +30,7 @@ function ClosedBoard({ opening }: { opening: PricingLang }) {
         <Brand lockup />
         <div className="demo-page-new">
           <span>{t('register.haveAccount')}</span>
-          <Link className="button demo-dense closed-sign-in" to="/demo/sign-in">
+          <Link className="button demo-dense closed-sign-in" to={previewSignInPath(lang)}>
             {t('public.signIn')}
           </Link>
         </div>

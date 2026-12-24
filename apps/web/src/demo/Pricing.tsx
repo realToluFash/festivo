@@ -43,6 +43,7 @@ import {
   talkHref,
   taxLineShows,
 } from './pricing.ts';
+import { signInPathFrom } from './previewSignIn.ts';
 import { getStartedPath } from './signUpClosed.ts';
 import '../routes/public/pricing.css';
 import '../routes/public/pricingCountry.css';
@@ -103,6 +104,7 @@ export function PricingPage() {
 }
 
 function PricingBoard({ state, browser }: { state: PricingState; browser: string }) {
+  const [params] = useSearchParams();
   const [lang, setLang] = useState<PricingLang>(() => pageLangOf(browser));
   const [country, setCountry] = useState(() => startCountry([browser]));
   const t = i18next.getFixedT(lang);
@@ -116,7 +118,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
       <header className="demo-page-header">
         <Brand lockup />
         <div className="demo-page-new">
-          <Link className="button" to="/demo/sign-in">
+          <Link className="button" to={signInPathFrom(params, lang)}>
             {t('public.signIn')}
           </Link>
         </div>

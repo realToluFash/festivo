@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atWideWidth } from '../test-widths.ts';
+import { previewSignInPath } from './previewSignIn.ts';
 import { CLOSED_WORDS, pricingFromClosed } from './signUpClosed.ts';
 
 const LANGS = ['en', 'es', 'fr', 'pt'] as const;
@@ -45,7 +46,7 @@ describe('sign-up closed (sc-202137)', () => {
         'mailto:support@soirely.com',
       );
       const links = screen.getAllByRole('link').map((link) => link.getAttribute('href') ?? '');
-      expect(links).toContain('/demo/sign-in');
+      expect(links).toContain(previewSignInPath(lang));
       expect(links.some((to) => to.startsWith('/demo/terms'))).toBe(true);
       expect(links.some((to) => to.startsWith('/demo/privacy'))).toBe(true);
       await waitFor(() => expect(document.title).toBe(`${CLOSED_WORDS[lang].title} – Soirely`));

@@ -14,6 +14,7 @@ import {
   lastStartDate,
   pageLangOf,
 } from './pricing.ts';
+import { signInPathFrom } from './previewSignIn.ts';
 import { getStartedPath, pricingPathFrom } from './signUpClosed.ts';
 import './frontPage.css';
 
@@ -76,7 +77,7 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
         <Link className="link-button" to={pricingPathFrom(params, lang)}>
           {w.pricing}
         </Link>
-        <Link className="button" to="/demo/sign-in">
+        <Link className="button" to={signInPathFrom(params, lang)}>
           {w.signIn}
         </Link>
       </header>
