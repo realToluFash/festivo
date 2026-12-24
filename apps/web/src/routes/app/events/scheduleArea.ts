@@ -63,7 +63,7 @@ export interface Reader {
   zone: string;
 }
 
-export function startOf(one: ScheduleItem): string {
+export function startOf(one: Pick<ScheduleItem, 'startsAt'>): string {
   return wallOfZoned(one.startsAt);
 }
 
@@ -72,21 +72,28 @@ export function endOf(one: ScheduleItem): string {
 }
 
 /** An item with no place sits under Main, which is a word on the page and never stored. */
-export function placeOf(one: ScheduleItem, main: string): string {
+export function placeOf(one: Pick<ScheduleItem, 'place'>, main: string): string {
   return one.place ?? main;
 }
 
-export function itemsOn(items: readonly ScheduleItem[], day: string): ScheduleItem[] {
+/** What sets an item's day, its order on it and its table. */
+type Placed = Pick<ScheduleItem, 'startsAt' | 'day' | 'place'>;
+
+export function itemsOn<T extends Placed>(items: readonly T[], day: string): T[] {
   return items.filter((one) => one.day === day).sort(byPlannedStart);
 }
 
-export interface Table {
+export interface Table<T = ScheduleItem> {
   place: string;
-  items: ScheduleItem[];
+  items: T[];
 }
 
-export function tablesOn(items: readonly ScheduleItem[], day: string, main: string): Table[] {
-  const tables = new Map<string, ScheduleItem[]>();
+export function tablesOn<T extends Placed>(
+  items: readonly T[],
+  day: string,
+  main: string,
+): Table<T>[] {
+  const tables = new Map<string, T[]>();
   for (const one of itemsOn(items, day)) {
     const place = placeOf(one, main);
     tables.set(place, [...(tables.get(place) ?? []), one]);
@@ -94,7 +101,7 @@ export function tablesOn(items: readonly ScheduleItem[], day: string, main: stri
 
   return [...tables.entries()]
     .map(([place, rows]) => ({ place, items: rows }))
-    .sort((a, b) => byPlannedStart(a.items[0] as ScheduleItem, b.items[0] as ScheduleItem));
+    .sort((a, b) => byPlannedStart(a.items[0] as T, b.items[0] as T));
 }
 
 export function placesOn(items: readonly ScheduleItem[], day: string, main: string): string[] {
@@ -146,7 +153,11 @@ export function dayAndTime(wall: string, reader: Reader, t: TFunction): string {
 }
 
 /** A start after midnight carries its weekday, since it sits on the tab of the day before. */
-export function startsCell(one: ScheduleItem, reader: Reader, t: TFunction): string {
+export function startsCell(
+  one: Pick<ScheduleItem, 'startsAt' | 'day'>,
+  reader: Reader,
+  t: TFunction,
+): string {
   const wall = startOf(one);
   if (wall.slice(0, 10) === one.day) return timeOf(wall, reader);
   const weekday = new Intl.DateTimeFormat(reader.locale, {
