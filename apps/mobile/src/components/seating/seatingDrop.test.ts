@@ -288,6 +288,10 @@ vi.mock('./SeatingMarks.tsx', () => ({
   CHAIR_SIDE: 24,
   TILE_SIDE: 40,
   SECTION_INK: {},
+  BareShapeTile: (props: Props) => {
+    drawn.set(`tile.${String(props.shape)}`, props);
+    return null;
+  },
   ChairMark: nothing,
   CountBadge: nothing,
   GlyphTile: nothing,
@@ -691,6 +695,24 @@ describe('Arrange, Snap to grid and Add table at large text on a tablet (sc-2056
     for (const id of foot) expect(shown('seating.plan')?.contains(shown(id))).toBe(true);
     await call('seating.addTable', 'onPress');
     expect(shown('seating.plan')?.contains(shown('seating.add.round'))).toBe(true);
+  });
+
+  it.each([
+    [false, undefined],
+    [true, '100%'],
+  ])('at large text %s, caps the menu’s 380 at %s', async (largeText, cap) => {
+    seen.largeText = largeText;
+    await open('tabletLandscape', plan);
+    await call('seating.addTable', 'onPress');
+    expect(styled('seating.addMenu').width).toBe(380);
+    expect(styled('seating.addMenu').maxWidth).toBe(cap);
+  });
+
+  it('leads each line of the menu with its shape on a 36 tile, as the demo does', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addTable', 'onPress');
+    for (const shape of ['round', 'rectangular', 'head', 'cocktail'])
+      expect(drawn.get(`tile.${shape}`)?.side).toBe(36);
   });
 
   it('closes the menu when the connection drops, and leaves it closed once back', async () => {

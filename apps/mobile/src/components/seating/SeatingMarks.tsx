@@ -195,22 +195,28 @@ export function ShapeTile({
 }) {
   const shape = item.kind === 'table' ? item.one.shape : item.kind;
   const colour = plan.sections.find((one) => one.id === item.one.sectionId)?.colour;
-  const mark = Math.round(side * 0.6);
 
   return (
+    <BareShapeTile
+      shape={shape}
+      ink={colour == null ? tokens.colorInkSecondary : SECTION_INK[colour]}
+      side={side}
+    />
+  );
+}
+
+export function BareShapeTile({
+  shape,
+  ink = tokens.colorInkSecondary,
+  side = TILE_SIDE,
+}: {
+  shape: TableShape | 'row' | 'seat';
+  ink?: string;
+  side?: number;
+}) {
+  return (
     <View {...hidden} style={[styles.tile, { width: side, height: side }]}>
-      <Svg
-        width={mark}
-        height={mark}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke={colour == null ? tokens.colorInkSecondary : SECTION_INK[colour]}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {SHAPES[shape]}
-      </Svg>
+      <SeatIcon shape={shape} size={Math.round(side * 0.6)} ink={ink} weight={2} />
     </View>
   );
 }

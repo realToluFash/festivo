@@ -69,7 +69,7 @@ import type { Shown } from '../../kit/eventsList.ts';
 import { CardBackdrop } from '../EventCard.tsx';
 import { CardSays, GlassStep, OnCard, StepButton, SummaryCard } from '../Summary.tsx';
 import { LayoutPreview, LayoutsPanel, useLayoutsPick } from './SeatingLayoutsPick.tsx';
-import { SeatIcon } from './SeatingMarks.tsx';
+import { BareShapeTile, SeatIcon } from './SeatingMarks.tsx';
 import { SeatingArrangePanel } from './SeatingArrangePanel.tsx';
 import { SeatingKeysPanel } from './SeatingKeysPanel.tsx';
 import { SeatingMiniMap } from './SeatingMiniMap.tsx';
@@ -958,6 +958,7 @@ function RoomPlan({
   const addMenu = adds && menu && (
     <AddMenu
       system={system}
+      out={out}
       onPick={(shape) => {
         setMenu(false);
         arrange.startPlacing(shape);
@@ -1134,9 +1135,11 @@ function useAddMenu(off: boolean): [boolean, (open: boolean) => void] {
 
 function AddMenu({
   system,
+  out,
   onPick,
 }: {
   system: MeasurementSystem;
+  out: boolean;
   onPick: (shape: TableShape) => void;
 }) {
   const { t } = useTranslation();
@@ -1153,7 +1156,7 @@ function AddMenu({
   };
 
   return (
-    <View style={styles.menu}>
+    <View style={[styles.menu, out && styles.menuCapped]} testID="seating.addMenu">
       {ADD_SHAPES.map((shape) => (
         <Pressable
           key={shape}
@@ -1163,7 +1166,7 @@ function AddMenu({
           accessibilityLabel={addLine(shape)}
           testID={`seating.add.${shape}`}
         >
-          <SeatIcon shape={shape} size={22} ink={tokens.colorInk} />
+          <BareShapeTile shape={shape} side={36} />
           <Text size={15} weight="semibold" accessible={false} style={styles.grow}>
             {addLine(shape)}
           </Text>
@@ -1708,13 +1711,13 @@ const styles = StyleSheet.create({
   pct: { minWidth: 52, textAlign: 'center' },
   menu: {
     width: 380,
-    maxWidth: '100%',
     padding: tokens.spaceXs,
     borderRadius: 18,
     backgroundColor: tokens.colorCard,
     ...tokens.elevationNative.raised.ios,
     elevation: 8,
   },
+  menuCapped: { maxWidth: '100%' },
   menuOut: { width: 380, maxWidth: '90%' },
   menuRow: {
     minHeight: 52,
