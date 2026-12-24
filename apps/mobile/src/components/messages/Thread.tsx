@@ -3,7 +3,7 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import { byGuest, dayLineWords, heldCountsOf, numberFormat } from '@soirely/domain';
+import { dayLineWords, heldCountsOf, numberFormat } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -15,6 +15,8 @@ import {
   type Going,
   messageDateTime,
   plainWords,
+  reachCounts,
+  reachWords,
   sentMessageTime,
 } from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
@@ -30,6 +32,7 @@ import {
   releaseOnceSaid,
   sayQueued,
 } from '../../kit/queuedAtZero.ts';
+import { unsureLine } from '../../kit/unconfirmedSend.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -38,6 +41,7 @@ import { ReadOut, readOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { UnconfirmedSend } from './UnconfirmedSend.tsx';
 import { ChannelTicks, ReachLines } from './LetThemKnowBy.tsx';
 import { HeldSentLine } from './HeldPage.tsx';
 import { WaysPast } from './WaysPast.tsx';
@@ -410,16 +414,20 @@ export function SentMessage({
   message,
   notCancelled = null,
   onWho,
+  queueRef,
+  onQueue = null,
+  wide = false,
 }: {
   message: GuestMessageDetails;
   notCancelled?: ReactNode;
   onWho: () => void;
+  queueRef?: Ref<ViewInstance>;
+  /** Opens the event's Waiting for credits; null for a member whose list has no row for it. */
+  onQueue?: (() => void) | null;
+  wide?: boolean;
 }) {
   const { t } = useTranslation();
-  const counts = {
-    count: message.reached,
-    total: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
-  };
+  const counts = reachCounts(message);
   const { id } = message;
   // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
   const [telling, setTelling] = useState(() => heldAsSending(id));
@@ -438,17 +446,7 @@ export function SentMessage({
 
   return (
     <>
-      {sending ? (
-        <SendingLine
-          words={
-            message.reached === 0
-              ? t('eventMessages.sending')
-              : `${t('eventMessages.sending')} · ${t('eventMessages.reachedSoFar', counts)}`
-          }
-        />
-      ) : (
-        notCancelled
-      )}
+      {sending ? <SendingLine words={reachWords(t, message, true)} /> : notCancelled}
       {sending && message.deliveries.length > 0 && (
         <View style={styles.right}>
           <WhoItReached onWho={onWho} />
@@ -470,14 +468,19 @@ export function SentMessage({
             </View>
           )}
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
-            {message.noRecipientsLeft
-              ? t('eventMessages.noRecipientsLeft')
-              : t('eventMessages.reached', counts)}
+            {reachWords(t, message, false)}
           </Text>
           <WhoItReached onWho={onWho} />
         </View>
       )}
-      {!sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
+      {!sending && (
+        <HeldSentLine
+          counts={heldCountsOf(message.deliveries)}
+          queueRef={queueRef}
+          onQueue={onQueue}
+          wide={wide}
+        />
+      )}
     </>
   );
 }
@@ -523,6 +526,8 @@ export function CheckCard({
   onChannels,
   busy = false,
   going,
+  onCheckStatus,
+  statusRef,
   waysPast,
   resend,
   tickRef,
@@ -538,6 +543,9 @@ export function CheckCard({
   busy?: boolean | undefined;
   /** Send to {count} people pressed: everything greyed until Soirely answers, then the line saying why it was not sent (sc-134695). */
   going?: Going | undefined;
+  /** Check status, in place of every other action while the send is unconfirmed (sc-203546). */
+  onCheckStatus?: (() => void) | undefined;
+  statusRef?: Ref<ViewInstance> | undefined;
   headRef: RefObject<TextHandle | null>;
   goRef?: Ref<ViewInstance> | undefined;
   onGo: () => void;
@@ -598,6 +606,7 @@ export function CheckCard({
   const morning = told ? morningWait(check, channels, t, currentLocale()) : null;
   const waiting = answering(going);
   const notSent = going?.notSent ?? null;
+  const unsure = going?.unsure;
 
   return (
     <View style={styles.card} testID="messages.check">
@@ -605,6 +614,7 @@ export function CheckCard({
         ref={headRef}
         size={18}
         weight="bold"
+        accessible
         accessibilityRole="header"
         accessibilityLabel={android ? `${heading} ${lead}` : undefined}
       >
@@ -629,12 +639,7 @@ export function CheckCard({
       )}
       {resend != null && <LeftOut inProgress={resend.inProgress} held={resend.held} />}
       {notConfirmed != null && (
-        <Text
-          size={14}
-          weight="medium"
-          style={styles.figures}
-          accessibilityLabel={android ? notConfirmed : undefined}
-        >
+        <Text size={14} weight="medium" style={styles.figures} accessible>
           {notConfirmed}
         </Text>
       )}
@@ -642,12 +647,7 @@ export function CheckCard({
         {resend == null && channels.includes('email') && check.toldByEmail > 0 && (
           <View style={styles.pill}>
             <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
-            <Text
-              size={13.5}
-              weight="semibold"
-              style={styles.figures}
-              accessibilityLabel={android ? emailCount : undefined}
-            >
+            <Text size={13.5} weight="semibold" style={styles.figures} accessible>
               {emailCount}
             </Text>
           </View>
@@ -655,12 +655,7 @@ export function CheckCard({
         {resend == null && channels.includes('sms') && check.toldByTexts > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="sms" size={15} ink={tokens.colorInk} weight={2.2} />
-            <Text
-              size={13.5}
-              weight="semibold"
-              style={styles.figures}
-              accessibilityLabel={android ? smsCount : undefined}
-            >
+            <Text size={13.5} weight="semibold" style={styles.figures} accessible>
               {smsCount}
             </Text>
           </View>
@@ -668,12 +663,7 @@ export function CheckCard({
         {resend == null && channels.includes('whatsapp') && check.toldByWhatsApp > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="wa" size={15} ink={tokens.colorInk} weight={2.2} />
-            <Text
-              size={13.5}
-              weight="semibold"
-              style={styles.figures}
-              accessibilityLabel={android ? whatsAppCount : undefined}
-            >
+            <Text size={13.5} weight="semibold" style={styles.figures} accessible>
               {whatsAppCount}
             </Text>
           </View>
@@ -683,27 +673,17 @@ export function CheckCard({
         check.cantBeToldByTexts.some((guest) => guest.reason === 'sms_destination_unavailable')) &&
         resend == null && <ReachLines check={check} channels={channels} names="outsideCant" />}
       {resend == null && smsOffText != null && (
-        <Text
-          size={14}
-          weight="semibold"
-          style={styles.figures}
-          accessibilityLabel={android ? smsOffText : undefined}
-        >
+        <Text size={14} weight="semibold" style={styles.figures} accessible>
           {smsOffText}
         </Text>
       )}
       {cantBeToldText != null && (
         <View style={styles.cant}>
-          <Text
-            size={14}
-            weight="semibold"
-            style={styles.figures}
-            accessibilityLabel={android ? cantBeToldText : undefined}
-          >
+          <Text size={14} weight="semibold" style={styles.figures} accessible>
             {cantBeToldText}
           </Text>
           {(all ? names : names.slice(0, CANT_SHOWN)).map((name, at) => (
-            <Text key={at} size={13.5} weight="medium" style={styles.secondary}>
+            <Text key={at} size={13.5} weight="medium" accessible style={styles.secondary}>
               {name}
             </Text>
           ))}
@@ -716,7 +696,7 @@ export function CheckCard({
           )}
         </View>
       )}
-      {(told && !onlyPages ? creditLines(check, channels) : []).map((line) => {
+      {(told && !onlyPages && unsure == null ? creditLines(check, channels) : []).map((line) => {
         if (line.kind === 'uses') {
           const credits = t(`eventMessages.${line.key}`, { count: line.count });
           const uses =
@@ -730,7 +710,7 @@ export function CheckCard({
               size={13.5}
               weight="medium"
               style={[styles.small, styles.figures]}
-              accessibilityLabel={android ? uses : undefined}
+              accessible
             >
               {uses}
             </Text>
@@ -744,7 +724,7 @@ export function CheckCard({
               size={13.5}
               weight="medium"
               style={[styles.small, styles.figures]}
-              accessibilityLabel={android ? emailNoCredits : undefined}
+              accessible
             >
               {emailNoCredits}
             </Text>
@@ -757,7 +737,7 @@ export function CheckCard({
               <View style={styles.markTop}>
                 <Glyph name="mail" size={15} ink={INK2} weight={2} />
               </View>
-              <Text size={13.5} weight="medium" style={[styles.shrink, styles.small]}>
+              <Text size={13.5} weight="medium" accessible style={[styles.shrink, styles.small]}>
                 {t('eventMessages.emailEitherWay')}
               </Text>
             </View>
@@ -774,14 +754,14 @@ export function CheckCard({
               size={13.5}
               weight="semibold"
               style={[styles.shrink, styles.small, styles.figures]}
-              accessibilityLabel={android ? waits : undefined}
+              accessible
             >
               {waits}
             </Text>
           </View>
         );
       })}
-      {waysPast != null && (
+      {waysPast != null && unsure == null && (
         <WaysPast check={check} channels={channels} busy={busy} off={waiting} {...waysPast} />
       )}
       {morning != null && (
@@ -789,51 +769,61 @@ export function CheckCard({
           <View style={styles.markTop}>
             <Glyph name="clock" size={15} ink={INK2} weight={2.2} />
           </View>
-          <Text size={13.5} weight="semibold" style={[styles.shrink, styles.small]}>
+          <Text size={13.5} weight="semibold" accessible style={[styles.shrink, styles.small]}>
             {morning}
           </Text>
         </View>
       )}
-      <View style={styles.actions}>
-        <Pressable
-          ref={goRef}
-          onPress={onGo}
-          disabled={busy || waiting}
-          style={({ pressed }) => [
-            styles.big,
-            (busy || waiting) && styles.bigOff,
-            pressed && styles.pressed,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={send}
-          accessibilityState={{ disabled: busy || waiting, busy }}
-          testID="messages.check.go"
-        >
-          <Text
-            size={16}
-            weight="semibold"
-            accessible={false}
-            style={busy || waiting ? styles.secondary : styles.onAccent}
-          >
-            {send}
-          </Text>
-        </Pressable>
-        {onLater != null && (
-          <TextAction
-            ref={laterRef}
-            label={t('eventMessages.later')}
-            onPress={onLater}
-            off={waiting}
-            testID="messages.check.later"
-          />
-        )}
-        <TextAction
-          label={changeLabel ?? t('eventMessages.changeIt')}
-          onPress={onChange}
-          off={waiting}
-          testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
+      {unsure != null ? (
+        <UnconfirmedSend
+          line={unsureLine(unsure, t)}
+          label={t('eventMessages.checkStatus')}
+          looking={unsure.looking}
+          statusRef={statusRef}
+          onCheck={() => onCheckStatus?.()}
         />
-      </View>
+      ) : (
+        <View style={styles.actions}>
+          <Pressable
+            ref={goRef}
+            onPress={onGo}
+            disabled={busy || waiting}
+            style={({ pressed }) => [
+              styles.big,
+              (busy || waiting) && styles.bigOff,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={send}
+            accessibilityState={{ disabled: busy || waiting, busy }}
+            testID="messages.check.go"
+          >
+            <Text
+              size={16}
+              weight="semibold"
+              accessible={false}
+              style={busy || waiting ? styles.secondary : styles.onAccent}
+            >
+              {send}
+            </Text>
+          </Pressable>
+          {onLater != null && (
+            <TextAction
+              ref={laterRef}
+              label={t('eventMessages.later')}
+              onPress={onLater}
+              off={waiting}
+              testID="messages.check.later"
+            />
+          )}
+          <TextAction
+            label={changeLabel ?? t('eventMessages.changeIt')}
+            onPress={onChange}
+            off={waiting}
+            testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
+          />
+        </View>
+      )}
       {notSent != null && (
         <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
       )}
@@ -848,12 +838,12 @@ export function LeftOut({ inProgress, held }: { inProgress: number; held: number
   return (
     <>
       {inProgress > 0 && (
-        <Text size={14} weight="medium" style={styles.figures}>
+        <Text size={14} weight="medium" accessible style={styles.figures}>
           {t('eventMessages.who.leftOutInProgress', { count: inProgress })}
         </Text>
       )}
       {held > 0 && (
-        <Text size={14} weight="medium" style={styles.figures}>
+        <Text size={14} weight="medium" accessible style={styles.figures}>
           {t('eventMessages.who.leftOutHeld', { count: held })}
         </Text>
       )}

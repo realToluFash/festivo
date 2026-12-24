@@ -52,6 +52,14 @@ import {
   toSeedOf,
 } from './messagesTo.ts';
 import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
+import {
+  EDIT_COUNT_GROUP,
+  EDIT_COUNT_STATES,
+  INVITE_COUNT_GROUP,
+  INVITE_COUNT_STATES,
+  isEditCountState,
+  isInviteCountState,
+} from './messagesPreviewCount.ts';
 import { type PersonId, previewDraftOf } from './messagesPreviewSample.ts';
 import {
   CHOSE_NOBODY,
@@ -91,6 +99,7 @@ import {
   firstOf,
   greetingOf,
   inviteCheckOf,
+  NOTE,
   inviteSeedOf,
   isInviteState,
 } from './messagesInvite.ts';
@@ -155,6 +164,15 @@ import {
   isNotCancelledState,
   notCancelledOf,
 } from './messagesNotCancelled.ts';
+import {
+  type SendCheckSeed,
+  FOLLOW_CHECK_STATES,
+  INVITE_ALL_CHECK_STATES,
+  INVITE_CHECK_STATES,
+  MESSAGE_CHECK_STATES,
+  SEND_CHECK_GROUPS,
+  sendCheckSeedOf,
+} from './messagesSendCheck.ts';
 import {
   type Settles,
   UNCONFIRMED_GROUP,
@@ -483,6 +501,12 @@ export const MESSAGE_STATES = [
   ...CANNOT_TEXT_STATES,
   ...COUNT_STATES,
   ...UNCONFIRMED_STATES,
+  ...FOLLOW_CHECK_STATES,
+  ...MESSAGE_CHECK_STATES,
+  ...INVITE_CHECK_STATES,
+  ...INVITE_ALL_CHECK_STATES,
+  ...INVITE_COUNT_STATES,
+  ...EDIT_COUNT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -538,6 +562,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
         !isNotCancelledState(one.key) &&
         !isUnconfirmedState(one.key) &&
+        sendCheckSeedOf(one.key) == null &&
         !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
         !isCreditsWarningState(one.key) &&
@@ -553,7 +578,9 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !FAILED_STATES.some((failed) => failed.key === one.key) &&
         !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
         !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key) &&
-        !isCountState(one.key),
+        !isCountState(one.key) &&
+        !isInviteCountState(one.key) &&
+        !isEditCountState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -763,6 +790,27 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: UNCONFIRMED_GROUP,
     states: UNCONFIRMED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  ...SEND_CHECK_GROUPS.map((group) => ({
+    name: group.name,
+    states: group.states.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  })),
+  {
+    name: INVITE_COUNT_GROUP,
+    states: INVITE_COUNT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: EDIT_COUNT_GROUP,
+    states: EDIT_COUNT_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -3898,6 +3946,8 @@ export interface Draft {
   goneSaid?: PersonId | undefined;
   /** Nobody was left in Preview as: Preview is not offered while To is this one. */
   nobodyLeft?: { name: string; to: Audience };
+  /** The confirmed Send was answered that this To reaches nobody, so nothing went (sc-203614). */
+  foundNobody?: Audience;
   /** sc-182975: the guest list did not load, and this many more Try agains fail too. */
   listFails?: number | undefined;
   seeAll?: boolean;
@@ -4260,7 +4310,7 @@ export function inviteDraftOf(to: Audience, thread: ConvoId = 'new'): Draft {
 
 /** The invitation's check, with Messages' own figures for whoever only it counts. */
 export function inviteCheck(
-  draft: Pick<Draft, 'to' | 'ticks' | 'invite' | 'closed'>,
+  draft: Pick<Draft, 'to' | 'ticks' | 'invite' | 'closed' | 'hour'>,
   balance: number,
   groups: readonly Group[],
 ) {
@@ -4275,6 +4325,8 @@ export function inviteCheck(
     draft.invite?.remindersSms === true,
     draft.invite?.remindersWhatsApp === true,
     draft.closed,
+    draft.hour,
+    draft.invite?.everyEmail === true,
   );
 }
 
@@ -4651,6 +4703,53 @@ function cannotTextInbox(base: Inbox, state: CannotTextState): Inbox {
   };
 }
 
+/** sc-204301 and sc-204340: four guests, one of whom a text can reach, open on the send check. */
+function sendCheckInbox(base: Inbox, seed: SendCheckSeed): Inbox {
+  const { flow, ticks, closed, hour, credits } = seed;
+  const { to } = cannotTextSeedOf('cannotTextNotSent');
+  const inbox: Inbox = {
+    ...base,
+    ...(credits ? {} : { balance: 0 }),
+    pane: { kind: 'compose' },
+  };
+
+  if (flow === 'invite' || flow === 'inviteAll') {
+    const all = flow === 'inviteAll';
+    const draft = inviteDraftOf(all ? { kind: 'all' } : to);
+
+    return {
+      ...inbox,
+      draft: {
+        ...draft,
+        step: 'check',
+        ticks,
+        closed,
+        hour,
+        invite: { ...draft.invite!, note: NOTE, pressed: true, everyEmail: all },
+      },
+    };
+  }
+  if (flow === 'message')
+    return { ...inbox, draft: { ...draftOf(to, 'check'), ticks, closed, hour } };
+
+  const first = { ...draftOf(to), ticks: EMAIL_ONLY, closed, hour };
+  const sent: Inbox = {
+    ...inbox,
+    outs: [{ ...going(first), stage: 'sent', left: 0, handedOff: true }],
+  };
+
+  return {
+    ...sent,
+    draft: {
+      ...draftOf(to, 'check', false, first.thread),
+      ...routesAfter(sent.outs.at(-1)),
+      ...followUpOf(sent, first.thread, GROUPS),
+      body: [{ kind: 'text', text: FOLLOW_UP }],
+      ticks,
+    },
+  };
+}
+
 function stateSeedOf(state: MessagesState | null): Inbox {
   const base: Inbox = {
     loading: false,
@@ -4692,8 +4791,10 @@ function stateSeedOf(state: MessagesState | null): Inbox {
   const seeAll = (inbox: Inbox): Inbox =>
     inbox.draft == null ? inbox : { ...inbox, draft: { ...inbox.draft, seeAll: true } };
   const none: Ticks = { email: false, sms: false, whatsApp: false };
+  const sendCheck = sendCheckSeedOf(state);
 
   if (isCannotTextState(state)) return cannotTextInbox(base, state);
+  if (sendCheck != null) return sendCheckInbox(base, sendCheck);
 
   switch (state) {
     case 'channelsWrite':
@@ -5185,6 +5286,9 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'countFailedAgain':
     case 'countTimedOut':
     case 'countTimedOutAgain':
+    case 'countNamesLost':
+    case 'countNamesLostAgain':
+    case 'countNamesLostNobody':
       return compose(base, NOT_REPLIED, 'write');
     case 'countSwitched':
       return compose(base, COMING, 'write');
@@ -5243,6 +5347,8 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'newCancelledTwo':
       return cancelledAwaySeed(base, state);
     default: {
+      if (isEditCountState(state)) return { ...base, pane: open('sched') };
+
       const notice = noticeCaseOf(state);
 
       if (notice != null) return noticeSeed(base, notice);
@@ -5251,7 +5357,9 @@ function stateSeedOf(state: MessagesState | null): Inbox {
 
       if (tap != null) return tapSeed(base, tap);
 
-      const invite = inviteSeedOf(state === 'inviteStopped' ? 'inviteWrite' : state);
+      const invite = inviteSeedOf(
+        state === 'inviteStopped' || isInviteCountState(state) ? 'inviteWrite' : state,
+      );
 
       if (invite?.kind === 'draft') {
         const seeded: Inbox = {
@@ -6080,7 +6188,7 @@ export type Change =
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'tryAgain' }
   | { kind: 'answeredAgain' }
-  | { kind: 'asideAnswered'; thread: ConvoId }
+  | { kind: 'asideAnswered'; thread: ConvoId; nobody?: boolean }
   | { kind: 'reached'; of: ReachedOf; thread: ConvoId }
   | { kind: 'toldInPerson'; id: string; thread?: ConvoId }
   | { kind: 'undoTold'; id: string; thread: ConvoId }
@@ -6567,6 +6675,7 @@ function opened(inbox: Inbox, id: ConvoId): Inbox {
     pane: { kind: 'compose' },
     draft: {
       ...aside,
+      going: aside.foundNobody === aside.to ? undefined : aside.going,
       cancelled: undefined,
       wasCancelled: openedCancelled(aside),
       seed: (inbox.draft?.seed ?? 0) + 1,
@@ -6609,15 +6718,23 @@ export function backTo(inbox: Pick<Inbox, 'asides'>, id: ConvoId): string | null
   const aside = asideOf(inbox, id);
 
   if (aside == null) return null;
+  if (aside.foundNobody === aside.to) return 'refused';
   if (aside.going === 'waiting') return 'check';
 
   return aside.going == null ? 'body' : 'not-sent';
 }
 
-function asideAnswered(inbox: Inbox, thread: ConvoId): Inbox {
+function asideAnswered(inbox: Inbox, thread: ConvoId, nobody = false): Inbox {
   const aside = asideOf(inbox, thread);
 
   if (aside?.going !== 'waiting') return inbox;
+  if (nobody)
+    return {
+      ...inbox,
+      asides: asidesOf(inbox).map((one) =>
+        one === aside ? { ...aside, step: 'write', going: 'refused', foundNobody: aside.to } : one,
+      ),
+    };
 
   const { [thread]: fails, ...asideFails } = inbox.asideFails ?? {};
   const others = asidesOf(inbox).filter((one) => one !== aside);
@@ -7086,7 +7203,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     case 'answeredAgain':
       return answeredAgain(inbox);
     case 'asideAnswered':
-      return asideAnswered(inbox, change.thread);
+      return asideAnswered(inbox, change.thread, change.nobody);
     case 'reached':
       return {
         ...inbox,

@@ -26,10 +26,12 @@ export type Reveal = (view: ViewInstance | null, line: ViewInstance | null) => v
 /** Scrolls the List, or the iPad's panel (upright at the accessibility sizes, its page), just far enough to show what a tap opened under a row, never past the line tapped (sc-138425, #145123). */
 export const RevealContext = createContext<Reveal>(() => undefined);
 
-/** The column the List sits in while the strip is up, and the first thing in it, which says how far it has scrolled. */
+/** The column the List sits in while the strip is up, and the first thing in it that scrolls, which says how far it has. */
 interface ListColumn {
   scroller: RefObject<ScrollViewInstance | null>;
   first: RefObject<ViewInstance | null>;
+  /** The height of the strip pinned over the column's top, 0 where it scrolls with the page (sc-204115). */
+  pinned: RefObject<number>;
 }
 
 export const ListColumnContext = createContext<ListColumn | null>(null);
@@ -83,19 +85,21 @@ export function useReveal(top: number, column: ListColumn | null = null) {
             };
             const around = column?.scroller.current;
             const first = column?.first.current;
-            if (around == null || first == null) {
+            if (column == null || around == null || first == null) {
               scrollPane(revealBy({ ...at, pane: aboveKeys(paneY, paneH) }));
               return;
             }
             around.measureInWindow((_cx, columnY, _cw, columnH) => {
               first.measureInWindow((_fx, firstY) => {
+                const pinned = column.pinned.current;
+                const columnTop = columnY + pinned;
                 const by = revealInColumn({
                   ...at,
                   pane: { y: paneY, height: paneH },
-                  column: aboveKeys(columnY, columnH),
+                  column: aboveKeys(columnTop, columnH - pinned),
                 });
                 if (by.column > 0)
-                  around.scrollTo({ y: columnY - firstY + by.column, animated: !reduced });
+                  around.scrollTo({ y: columnTop - firstY + by.column, animated: !reduced });
                 scrollPane(by.pane);
               });
             });

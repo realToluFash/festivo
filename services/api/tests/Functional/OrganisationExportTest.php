@@ -223,6 +223,7 @@ final class OrganisationExportTest extends ApiTestCase
         'payment_refunds' => "billing: Soirely's own records of support's refunds, which Paddle carries out and the invoice shows (sc-147456)",
         'payment_reminder_send_rows' => "notifications: one person's, or deliveries",
         'payment_reminder_sends' => "notifications: one person's, or deliveries",
+        'guest_message_closed_attempts' => 'the keys of sends that never became a message, used only to refuse one arriving late (sc-203546)',
         'pending_registrations' => "a person's own account (sc-611's rule)",
         'phone_code_deliveries' => "sign-in credentials (sc-611's rule)",
         'phone_numbers' => "a person's own account (sc-611's rule)",

@@ -12,6 +12,7 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\EmailSuppressions;
+use App\Domain\Messaging\GuestMessages\GuestMessageAttempts;
 use App\Domain\Messaging\GuestMessages\GuestMessageCounts;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
@@ -47,11 +48,15 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
 use App\Tests\Double\Messaging\RecordingEmailSender;
+use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -70,6 +75,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mercure\Update;
 use Symfony\Component\Mime\RawMessage;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -81,6 +87,8 @@ final class GuestMessagesTest extends ApiTestCase
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
+
+    private const array COUNTDOWN_BODY = ['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['email'], 'goes' => 'countdown'];
 
     private User $owner;
 
@@ -126,6 +134,117 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertStringContainsString('“telegram” is not a way to tell guests. Use email, sms or whatsapp.', Json\encode($sent));
         self::assertStringContainsString('"code":"channel_unknown"', Json\encode($sent));
         self::assertSame(0, $this->messageCount());
+    }
+
+    #[Test]
+    public function aLostAnswerIsRecoveredFromItsKeyWithNothingSentAgain(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->as($this->owner, 'POST', $this->messages(), self::COUNTDOWN_BODY, 'key-lost');
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+
+        $counting = $this->attempt($this->owner, 'key-lost');
+        self::assertSame(200, $this->statusCode(), Json\encode($counting));
+        self::assertSame('accepted', $counting['state']);
+        self::assertSame($sent['message'], $counting['message']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:00+00:00'));
+        $this->work();
+        $gone = $this->attempt($this->owner, 'key-lost');
+        self::assertSame('accepted', $gone['state']);
+        self::assertSame([$sent['id'], 'sent'], [Type\dict(Type\string(), Type\mixed())->coerce($gone['message'])['id'], Type\dict(Type\string(), Type\mixed())->coerce($gone['message'])['state']]);
+        self::assertSame(1, $this->messageCount());
+        self::assertCount(1, $this->toGuests());
+    }
+
+    #[Test]
+    public function aSendNotFoundYetStaysUnknownAndIsStillAcceptedLater(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:59+00:00'));
+
+        self::assertSame(['state' => 'unknown'], $this->attempt($this->owner, 'key-late'));
+
+        $sent = $this->as($this->owner, 'POST', $this->messages(), self::COUNTDOWN_BODY, 'key-late');
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::mockTime(new DateTimeImmutable('2026-11-21T14:00:00+00:00'));
+        self::assertSame('accepted', $this->attempt($this->owner, 'key-late')['state']);
+    }
+
+    #[Test]
+    public function aSendSaidNeverAcceptedIsRefusedWhenItArrivesAfterAll(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:22:00+00:00'));
+
+        self::assertSame(['state' => 'refused'], $this->attempt($this->owner, 'key-never'));
+        self::assertSame(['state' => 'refused'], $this->attempt($this->owner, 'key-never'));
+
+        foreach ([self::COUNTDOWN_BODY, ['goes' => 'now'] + self::COUNTDOWN_BODY] as $body) {
+            $late = $this->as($this->owner, 'POST', $this->messages(), $body, 'key-never');
+            self::assertSame(409, $this->statusCode(), Json\encode($late));
+        }
+        self::assertSame(0, $this->messageCount());
+
+        $this->as($this->owner, 'POST', $this->messages(), self::COUNTDOWN_BODY, 'key-again');
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(1, $this->messageCount());
+    }
+
+    /** Another connection stands for the other request, caught between its check and its commit. */
+    #[Test]
+    public function aSendAndACloseOfTheSameAttemptWaitForEachOther(): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId);
+        self::assertNotNull($event);
+        $attempts = self::service(GuestMessageAttempts::class);
+        $connection = self::em()->getConnection();
+        $pressedAt = new DateTimeImmutable('2026-11-21T13:00:00+00:00');
+        $send = fn (string $key) => $connection->transactional(fn () => $attempts->requireOpen($event, $this->owner, $key));
+        $close = fn (string $key): bool => $attempts->close($event, $this->owner, $key, $pressedAt);
+
+        $elsewhere = DriverManager::getConnection($connection->getParams());
+        $elsewhere->beginTransaction();
+        $elsewhere->executeStatement('SELECT pg_advisory_xact_lock(hashtextextended(:hold, 0))', ['hold' => GuestMessageAttempts::lockFor($event, $this->owner, 'key-raced')]);
+        $connection->executeStatement("SET lock_timeout = '500ms'");
+
+        try {
+            self::assertTrue($this->waitsOut(static fn () => $send('key-raced')), 'a send waits for the close');
+            self::assertTrue($this->waitsOut(static fn () => $close('key-raced')), 'a close waits for the send');
+            self::assertFalse($this->waitsOut(static fn () => $send('key-other')), 'another attempt is not held up');
+            self::assertFalse($this->waitsOut(static fn () => $close('key-other')), 'nor is its close');
+        } finally {
+            $elsewhere->rollBack();
+            $elsewhere->close();
+            $connection->executeStatement('SET lock_timeout = 0');
+        }
+    }
+
+    #[Test]
+    public function anAttemptIsKnownOnlyToWhoeverSentItAndOnlyWhileTheyMayWrite(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $host = $this->member('host@ire.events', EventRole::CanEdit);
+        $sent = $this->as($this->owner, 'POST', $this->messages(), self::COUNTDOWN_BODY, 'key-mine');
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+
+        self::assertSame(['state' => 'unknown'], $this->attempt($host, 'key-mine'));
+        self::assertSame(['key-mine'], $this->attemptsListed($this->owner));
+        self::assertSame([null], $this->attemptsListed($host));
+
+        $stranger = $this->account('stranger@example.test');
+        $refused = $this->attempt($stranger, 'key-mine');
+        self::assertContains($this->statusCode(), [403, 404]);
+        self::assertArrayNotHasKey('message', $refused);
+    }
+
+    #[Test]
+    public function anAttemptNeedsAKeyAndTheTimeItWasPressed(): void
+    {
+        $this->attempt($this->owner, ' ');
+        self::assertSame(400, $this->statusCode());
+        $this->as($this->owner, 'POST', $this->messages() . '/attempts', ['key' => 'key-mine', 'pressedAt' => 'yesterday']);
+        self::assertSame(400, $this->statusCode());
     }
 
     #[Test]
@@ -1104,6 +1223,101 @@ final class GuestMessagesTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
         $this->work();
         self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aChannelWhoseNoticesWaitedForCreditsToldNobodyUntilOneIsHandedOver(): void
+    {
+        [$emeka] = $this->textedGuests(['Emeka Nwosu' => '+447700900124', 'Oliver Grant' => '+447700900123']);
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['sms'], []], [$this->shown($id)['channels'], $this->shown($id)['toldBy']]);
+
+        $this->setCredits($this->textCost($emeka, 9));
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:30+00:00'));
+        $this->work();
+        self::assertSame([['Emeka Nwosu', 'sent', null], ['Oliver Grant', 'queued', null]], $this->states($id));
+        self::assertSame(['sms'], $this->shown($id)['toldBy']);
+
+        self::service(Connection::class)->executeStatement("UPDATE notification_deliveries SET provider_report = 'bounced' WHERE status = 'sent'");
+        self::assertSame(['sms'], $this->shown($id)['toldBy'], 'A failure reported after the handover leaves the channel.');
+    }
+
+    #[Test]
+    public function aHoldReleasedIntoTheNightNamesItsChannelOnlyOnceTheTextGoes(): void
+    {
+        $oliver = $this->add('Oliver Grant', 'oliver@example.test');
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['email', 'sms']])['id']);
+        $this->work();
+        self::assertSame(['email'], $this->shown($id)['toldBy']);
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+        $this->work();
+        self::assertSame([], $this->waiting());
+        self::assertSame(['email'], $this->shown($id)['toldBy']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+        self::assertSame(['email', 'sms'], $this->shown($id)['toldBy']);
+    }
+
+    #[Test]
+    public function anOpenMessageIsToldWhenTheCreditsRunOutBeforeItsTextGoesAndWhenTheyArriveInTheNight(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->setCredits(0);
+
+        self::assertSame(1, $this->signalsWhileWorking(), 'held for credits');
+        self::assertSame(['credits'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+
+        self::assertSame(1, $this->signalsWhileWorking(), 'released into the night');
+        self::assertSame([null], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aTextOnlyWaitingForTheMorningNamesItsChannelAtOnce(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        self::assertSame([['Oliver Grant', 'queued', null]], $this->states($id));
+        self::assertSame(['sms'], $this->shown($id)['toldBy']);
+    }
+
+    #[Test]
+    public function aResendAfterTheHeldTextExpiredAddsNoChannelToTheFirstSend(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::mockTime(new DateTimeImmutable('2026-11-23T13:25:00+00:00'));
+        $this->work();
+        self::assertSame([['Oliver Grant', 'not_sent', 'too_late']], $this->states($id));
+        self::assertSame([], $this->shown($id)['toldBy']);
+
+        $this->setCredits(100000);
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([], $this->shown($id)['toldBy']);
     }
 
     #[Test]
@@ -2532,6 +2746,36 @@ final class GuestMessagesTest extends ApiTestCase
         return $this->as($this->owner, 'POST', $this->messages(), $body);
     }
 
+    /** @return array<string, mixed> */
+    private function attempt(User $by, string $key): array
+    {
+        return $this->as($by, 'POST', $this->messages() . '/attempts', ['key' => $key, 'pressedAt' => '2026-11-21T13:20:00.000+00:00']);
+    }
+
+    /** Whether it gave up waiting for a lock. */
+    private function waitsOut(Closure $call): bool
+    {
+        try {
+            $call();
+        } catch (DriverException $exception) {
+            if ('55P03' === $exception->getSQLState()) {
+                return true;
+            }
+
+            throw $exception;
+        }
+
+        return false;
+    }
+
+    /** @return list<mixed> */
+    private function attemptsListed(User $by): array
+    {
+        $rows = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($by, 'GET', $this->messages())['messages']);
+
+        return Vec\map($rows, static fn (array $row): mixed => $row['attempt'] ?? null);
+    }
+
     /** @return list<array{delivery: string, recipient: Recipient, notification: RenderedNotification}> */
     private function toGuests(): array
     {
@@ -2576,6 +2820,15 @@ final class GuestMessagesTest extends ApiTestCase
         while ($steps < 50 && $worker->step()) {
             ++$steps;
         }
+    }
+
+    private function signalsWhileWorking(): int
+    {
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
+        $this->work();
+
+        return Iter\count(Vec\filter($hub->published, fn (Update $update): bool => ['events/' . $this->eventId . '/messages'] === $update->getTopics()));
     }
 
     /** @return list<array{0: ?string, 1: string, 2: ?string}> */

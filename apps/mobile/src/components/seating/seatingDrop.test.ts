@@ -46,6 +46,8 @@ const seen = vi.hoisted(() => ({
   kind: 'phone',
   platform: 'ios',
   largeText: false,
+  fontScale: 1,
+  widths: {} as Record<string, number>,
   boxes: null as Record<string, { y: number; height: number }> | null,
   scrolled: vi.fn(),
   keyboardCover: 0,
@@ -77,6 +79,10 @@ const measured = (id: unknown) => ({
     if (at != null) tell(0, at.y, 800, at.height);
   },
 });
+const STRIP = 140;
+const FITS = { 'seating.viewsBox': 300, 'seating.printBox': 90 };
+const TOO_WIDE = { 'seating.viewsBox': 680, 'seating.printBox': 90 };
+const PRINT_TOO_WIDE = { 'seating.viewsBox': 300, 'seating.printBox': 480 };
 /** Reports a size once, as a real view does, so the floor plan has a room to draw. */
 const LaidOut = ({ ref, ...props }: Props) => {
   useImperativeHandle(ref as Ref<unknown>, () => measured(props.testID));
@@ -85,7 +91,12 @@ const LaidOut = ({ ref, ...props }: Props) => {
     const style = Object.assign({}, ...[props.style].flat(3).filter(Boolean));
     const height =
       seen.platform === 'android' ? (style.minHeight ?? (props.style == null ? 0 : 600)) : 600;
-    onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 800, height } } });
+    const width = seen.widths[String(props.testID)] ?? 800;
+    onLayout?.({
+      nativeEvent: {
+        layout: { x: 0, y: 0, width, height: props.testID === 'seating.strip' ? STRIP : height },
+      },
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the view is laid out
   }, []);
 
@@ -118,7 +129,7 @@ vi.mock('react-native', () => ({
   View: LaidOut,
   RefreshControl: () => null,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-  useWindowDimensions: () => ({ fontScale: 1, width: 1180, height: 820 }),
+  useWindowDimensions: () => ({ fontScale: seen.fontScale, width: 1180, height: 820 }),
 }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock('react-i18next', () => {
@@ -403,7 +414,8 @@ const call = async (id: string, name: string, ...given: unknown[]) => {
     (drawn.get(id)?.[name] as (...args: unknown[]) => void)(...given);
   });
 };
-const shown = (id: string) => box.querySelector(`[data-testid="${id}"]`);
+const shown = <Shown extends Element = Element>(id: string) =>
+  box.querySelector<Shown>(`[data-testid="${id}"]`);
 const inkOf = (id: string) =>
   Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).color as string | undefined;
 const fillOf = (id: string) =>
@@ -422,6 +434,8 @@ beforeEach(() => {
   seen.view = 'plan';
   seen.platform = 'ios';
   seen.largeText = false;
+  seen.fontScale = 1;
+  seen.widths = FITS;
   seen.boxes = null;
   seen.keyboardCover = 0;
   seen.keyboardRoom = null;
@@ -541,6 +555,77 @@ describe('the views and Print at the accessibility text sizes on a tablet (sc-20
       expect(shown('seating.roomArea')?.contains(shown(id))).toBe(true);
       expect(shown(id)?.parentElement?.style.position).toBe('absolute');
     }
+  });
+});
+
+describe('the strip where the views and Print do not fit side by side (sc-204115)', () => {
+  const controls = ['seating.view', 'seating.print.open'];
+
+  it.each(['tabletLandscape', 'tabletPortrait'] as const)(
+    'a %s below the accessibility sizes moves both into it, in every view',
+    async (kind) => {
+      seen.widths = TOO_WIDE;
+      await open(kind, plan);
+      for (const view of ['plan', 'tables', 'list']) {
+        await call('seating.view', 'onPick', view);
+        for (const id of controls) expect(shown('seating.strip')?.contains(shown(id))).toBe(true);
+      }
+      expect(drawn.get('room')?.caption).toMatchObject({ viewsEnd: 0, printStart: 0 });
+    },
+  );
+
+  it.each([
+    ['the views', 'seating.viewsBox', TOO_WIDE],
+    ['Print', 'seating.printBox', PRINT_TOO_WIDE],
+  ] as const)(
+    'brings both back over the room once a new language or size makes %s fit',
+    async (_, box, widths) => {
+      seen.widths = widths;
+      await open('tabletLandscape', plan);
+      expect(shown('seating.strip')).not.toBeNull();
+      seen.widths = FITS;
+      await call(box, 'onLayout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: FITS[box], height: 56 } },
+      });
+      expect(shown('seating.strip')).toBeNull();
+      for (const id of controls) expect(shown('seating.roomArea')?.contains(shown(id))).toBe(true);
+    },
+  );
+
+  it('comes in when the room itself narrows', async () => {
+    await open('tabletLandscape', plan);
+    expect(shown('seating.strip')).toBeNull();
+    await call('seating.roomArea', 'onLayout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 429, height: 600 } },
+    });
+    expect(shown('seating.strip')).not.toBeNull();
+  });
+
+  it.each([
+    ['large text', true, FITS],
+    ['controls too wide', false, TOO_WIDE],
+  ] as const)(
+    'on its side stays pinned over the scrolling room with %s',
+    async (_, large, widths) => {
+      seen.largeText = large;
+      seen.widths = widths;
+      await open('tabletLandscape', plan);
+      for (const view of ['plan', 'tables', 'list']) {
+        await call('seating.view', 'onPick', view);
+        expect(drawn.get('seating.roomScroll')?.stickyHeaderIndices).toEqual([0]);
+        const [first, second, ...rest] = shown('seating.roomScroll')?.children ?? [];
+        expect(first?.contains(shown('seating.strip'))).toBe(true);
+        expect(second).toBe(shown('seating.drawing'));
+        expect(rest).toEqual([]);
+      }
+    },
+  );
+
+  it('upright scrolls away with the page', async () => {
+    seen.widths = TOO_WIDE;
+    await open('tabletPortrait', plan);
+    expect(shown('seating.pageScroll')?.contains(shown('seating.strip'))).toBe(true);
+    expect(drawn.get('seating.pageScroll')?.stickyHeaderIndices).toBeUndefined();
   });
 });
 
@@ -711,6 +796,41 @@ describe('Add a section on a tablet (sc-184323)', () => {
     expect(shown('seating.section.dock')).toBeNull();
     for (const action of actions) {
       expect(shown('seating.sidePanel')?.contains(shown(action))).toBe(true);
+    }
+  });
+
+  const nameProps = (colour: string) => {
+    const children = drawn.get(`seating.colour.${colour}`)?.children as unknown as {
+      props: Props;
+    }[];
+    return children[2]?.props;
+  };
+
+  it('gives each colour a full-width row with no line limit or fit above the default text size (sc-203932)', async () => {
+    seen.fontScale = 2;
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+
+    for (const colour of SECTION_COLOURS) {
+      expect(shown<HTMLElement>(`seating.colour.${colour}`)?.style.width).toBe('100%');
+      expect(nameProps(colour)?.children).toBe(`seating.colours.${colour}`);
+      expect(nameProps(colour)).not.toHaveProperty('numberOfLines');
+      expect(nameProps(colour)).not.toHaveProperty('adjustsFontSizeToFit');
+      expect(nameProps(colour)).not.toHaveProperty('minimumFontScale');
+    }
+  });
+
+  it('keeps two fitted columns at the default text size (sc-203932)', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+
+    for (const colour of SECTION_COLOURS) {
+      expect(shown<HTMLElement>(`seating.colour.${colour}`)?.style.width).toBe('46%');
+      expect(nameProps(colour)).toMatchObject({
+        numberOfLines: 1,
+        adjustsFontSizeToFit: true,
+        minimumFontScale: 0.75,
+      });
     }
   });
 
@@ -1059,6 +1179,7 @@ describe('a seating question open as the connection drops', () => {
       seen.boxes = {
         [column]: { y: 100, height: 449 },
         'seating.roomArea': { y: 90, height: 700 },
+        'seating.drawing': { y: 90 + STRIP, height: 560 },
         'seating.listPane': { y: 230, height: 560 },
         line: { y: 556, height: 44 },
         'seating.list.short.t1': { y: 600, height: 80 },
@@ -1069,6 +1190,22 @@ describe('a seating question open as the connection drops', () => {
       expect(seen.scrolled.mock.calls).toEqual([[column, 10 + 600 + 80 + tokens.spaceMd - 549]]);
     },
   );
+
+  it('never scrolls the List row tapped under the pinned strip (sc-204115)', async () => {
+    seen.largeText = true;
+    await openPicking('tabletLandscape');
+    await call('seating.view', 'onPick', 'list');
+    seen.boxes = {
+      'seating.roomScroll': { y: 100, height: 449 },
+      'seating.drawing': { y: 100 + STRIP, height: 900 },
+      'seating.listPane': { y: 100 + STRIP, height: 900 },
+      line: { y: 400, height: 44 },
+      'seating.list.short.t1': { y: 444, height: 500 },
+    };
+    await call('seating.act.t1', 'onPress');
+    await act(async () => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+    expect(seen.scrolled.mock.calls).toEqual([['seating.roomScroll', 400 - 100 - STRIP]]);
+  });
 
   it('a tablet’s Seat just… seats only the picked guest at the tapped table, with Undo (sc-187723)', async () => {
     await openPicking('tabletLandscape');

@@ -20,6 +20,7 @@ import {
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
+  type LayoutChangeEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -42,6 +43,7 @@ import {
 } from '../../kit/seatingRoom.ts';
 import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
 import { type PanelTab, adding, building } from '../../kit/seatingTap.ts';
+import { type ControlWidths, NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
@@ -197,7 +199,7 @@ export function SeatingTablet({
   const insets = useSafeAreaInsets();
   const seatBar = useSeatBarRoom();
   const barRoom = seatBar.room;
-  const out = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const { fontScale } = useWindowDimensions();
   const plan = seating.plan;
   const offline = offlineAt != null;
   const [view, setView] = useState<SeatingView>('plan');
@@ -235,14 +237,25 @@ export function SeatingTablet({
   const { scroller: panelScroll, onScroll: onPanelScroll, reveal: revealInPanel } = useReveal(0);
   const { scroller: columnScroll, onScroll: onPageScroll, reveal: revealInPage } = useReveal(0);
   const columnFirst = useRef<ViewInstance>(null);
-  const column = useMemo(() => ({ scroller: columnScroll, first: columnFirst }), [columnScroll]);
+  const stripHeight = useRef(0);
+  const pinned = kind === 'tabletLandscape';
+  const column = useMemo(
+    () => ({ scroller: columnScroll, first: columnFirst, pinned: stripHeight }),
+    [columnScroll],
+  );
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
   const [printStart, setPrintStart] = useState(0);
   const [barBox, setBarBox] = useState<RoomCaption['bar']>(null);
   const [held, setHeld] = useState(false);
-  const strip = out && plan != null;
+  const [widths, setWidths] = useState(NO_WIDTHS);
+  const laid = (part: keyof ControlWidths, e: LayoutChangeEvent) => {
+    const { width } = e.nativeEvent.layout;
+    setWidths((now) => widthLaid(now, part, width));
+  };
+  const strip = plan != null && stripShown(fontScale, widths);
+  const pageScrolls = strip || atAccessibilitySizes(fontScale);
   const barShown = bar != null || arrange.placing != null;
   const roomTopClear = strip || plan == null ? tokens.spaceXl : VIEWS_TOP;
   const viewsTop = strip
@@ -462,13 +475,21 @@ export function SeatingTablet({
         <>
           <View
             style={styles.topLeft}
-            onLayout={(e) => setViewsEnd(e.nativeEvent.layout.x + e.nativeEvent.layout.width)}
+            onLayout={(e) => {
+              setViewsEnd(e.nativeEvent.layout.x + e.nativeEvent.layout.width);
+              laid('views', e);
+            }}
+            testID="seating.viewsBox"
           >
             {viewSwitch}
           </View>
           <View
             style={styles.topRight}
-            onLayout={(e) => setPrintStart(Math.floor(e.nativeEvent.layout.x))}
+            onLayout={(e) => {
+              setPrintStart(Math.floor(e.nativeEvent.layout.x));
+              laid('print', e);
+            }}
+            testID="seating.printBox"
           >
             {printButton}
           </View>
@@ -509,27 +530,64 @@ export function SeatingTablet({
       )}
     </>
   );
-  const roomArea = (frame: object, height?: object) =>
-    strip ? (
+  const controls = (
+    <View style={styles.stripPinned}>
       <View
-        ref={columnFirst}
-        collapsable={false}
-        style={[styles.room, frame]}
-        testID="seating.roomArea"
+        style={styles.strip}
+        onLayout={(e) => {
+          stripHeight.current = pinned ? e.nativeEvent.layout.height : 0;
+        }}
+        testID="seating.strip"
       >
-        <View style={styles.strip} testID="seating.strip">
+        <View onLayout={(e) => laid('views', e)} testID="seating.viewsBox">
           {viewSwitch}
+        </View>
+        <View onLayout={(e) => laid('print', e)} testID="seating.printBox">
           {printButton}
         </View>
-        <View style={styles.drawing} testID="seating.drawing">
-          <ListColumnContext value={column}>{inRoom}</ListColumnContext>
-        </View>
       </View>
-    ) : (
-      <View style={[styles.room, frame, height]} testID="seating.roomArea">
-        {inRoom}
-      </View>
-    );
+    </View>
+  );
+  const drawing = (
+    <View
+      ref={pinned ? columnFirst : undefined}
+      collapsable={false}
+      style={styles.drawing}
+      testID="seating.drawing"
+    >
+      <ListColumnContext value={column}>{inRoom}</ListColumnContext>
+    </View>
+  );
+  const roomArea = (frame: object, height?: object) => (
+    <View
+      ref={strip && !pinned ? columnFirst : undefined}
+      collapsable={false}
+      style={[styles.room, frame, !strip && height]}
+      onLayout={(e) => laid('room', e)}
+      testID="seating.roomArea"
+    >
+      {!strip ? (
+        inRoom
+      ) : pinned ? (
+        <ScrollView
+          ref={columnScroll}
+          style={styles.grow}
+          stickyHeaderIndices={[0]}
+          scrollEnabled={!held}
+          keyboardShouldPersistTaps="handled"
+          testID="seating.roomScroll"
+        >
+          {controls}
+          {drawing}
+        </ScrollView>
+      ) : (
+        <>
+          {controls}
+          {drawing}
+        </>
+      )}
+    </View>
+  );
 
   const panelTabs = plan != null && manages && (
     <SeatingSegments
@@ -706,20 +764,7 @@ export function SeatingTablet({
           <SeatBanner />
         </View>
         <View style={styles.side}>
-          {strip ? (
-            <ScrollView
-              ref={columnScroll}
-              style={styles.grow}
-              contentContainerStyle={styles.roomScroll}
-              scrollEnabled={!held}
-              keyboardShouldPersistTaps="handled"
-              testID="seating.roomScroll"
-            >
-              {roomArea(styles.roomGrows)}
-            </ScrollView>
-          ) : (
-            roomArea(styles.grow)
-          )}
+          {roomArea(styles.grow)}
           {!cardOnly && (
             <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
               {canDockSection ? (
@@ -743,7 +788,7 @@ export function SeatingTablet({
       {summary}
       {cardOnly ? (
         <View style={styles.uprightCard}>{noPlan(true)}</View>
-      ) : out ? (
+      ) : pageScrolls ? (
         <ScrollView
           ref={columnScroll}
           style={styles.grow}
@@ -1530,8 +1575,7 @@ const styles = StyleSheet.create({
   },
   panelGap: { gap: 14 },
   upright: { gap: 14 },
-  roomScroll: { flexGrow: 1 },
-  roomGrows: { flexGrow: 1 },
+  stripPinned: { backgroundColor: tokens.colorInset },
   strip: {
     flexDirection: 'row',
     flexWrap: 'wrap',

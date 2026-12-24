@@ -1712,10 +1712,14 @@ textarea.mg-field::placeholder {
   overflow-wrap: anywhere;
 }
 
+.mg-not-cancelled.is-unconfirmed {
+  --mgLineMark: var(--colorInkSecondary);
+}
+
 .mg-not-cancelled svg {
   flex: none;
   margin-top: 3px;
-  color: var(--colorAttention);
+  color: var(--mgLineMark, var(--colorAttention));
 }
 
 .mg-conds {

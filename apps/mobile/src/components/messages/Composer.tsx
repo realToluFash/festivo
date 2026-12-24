@@ -184,6 +184,7 @@ export function ToHead({
           text={chip}
           toWord={t('eventMessages.to')}
           open={picking}
+          off={channelsOff}
           onPress={() => {
             if (phone) putKeysAway();
             onPicking(true);

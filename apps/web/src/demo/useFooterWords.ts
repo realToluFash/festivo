@@ -28,6 +28,7 @@ export function useFooterWords() {
     save: t('eventMessages.save', { lng }),
     noteHint: t('eventMessages.invite.noteHint', { lng }),
     noteForGuests: t('eventMessages.invite.noteForGuests', { lng }),
+    guestListFailed: t('eventMessages.guestListFailed', { lng }),
     optional: t('eventMessages.optional', { lng }),
     tryAgain: t('eventMessages.tryAgain', { lng }),
     countFailed: t('eventMessages.countFailed', { lng }),

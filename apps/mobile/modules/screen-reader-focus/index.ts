@@ -11,6 +11,8 @@ interface ScreenReaderFocus {
   focus?: (viewTag: number) => Promise<boolean>;
   /** Android only, absent on older builds. For half a second, asks for focus on the view once more if it lands on the control with `strayId` with no touch or key. */
   keepFocusFrom?: (viewTag: number, strayId: string) => Promise<void>;
+  /** Android only, absent on older builds. As `keepFocusFrom` for the second and a half after the keyboard opens, and only while the view has input focus. */
+  keepFieldFocusFrom?: (viewTag: number, strayId: string) => Promise<void>;
   watchFocusHandoff?: (
     tag: number,
     key: string,

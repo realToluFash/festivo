@@ -8,6 +8,7 @@ use App\Domain\Event\CalendarFeed\FeedLinkIssuer;
 use App\Domain\Guest\Arrival\CheckInCodes;
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\GuestRules;
+use App\Domain\Guest\Http\GuestPageCard;
 use App\Domain\Guest\Http\GuestPageEvent;
 use App\Domain\Guest\Http\GuestSerialiser;
 use App\Domain\Guest\Link\InvitationLinks;
@@ -59,6 +60,7 @@ final readonly class GuestPageController
     public function __construct(
         private InvitationLinks $invitationLinks,
         private GuestPageEvent $guestPageEvent,
+        private GuestPageCard $guestPageCard,
         private RateLimiterFactoryInterface $guestLinkWrongPersonLimiter,
         private GuestAnswers $guestAnswers,
         private GuestRules $guestRules,
@@ -303,6 +305,7 @@ final readonly class GuestPageController
                 'organisation' => SupportedLocales::narrow($event->getOrganisation()->getLocale()),
             ],
             'event' => $this->guestPageEvent->of($event, $phase),
+            'card' => $this->guestPageCard->of($event, $phase),
             'phase' => $phase->value,
             'started' => $this->guestAnswers->started($guest),
             'onTheDay' => $this->guestAnswers->onTheDay($guest),

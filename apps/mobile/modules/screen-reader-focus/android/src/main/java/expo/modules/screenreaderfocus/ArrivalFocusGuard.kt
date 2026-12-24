@@ -11,11 +11,16 @@ import com.facebook.react.uimanager.util.ReactFindViewUtil
 internal class ArrivalFocusGuard(private val window: () -> Window?) {
   private var active: Guard? = null
 
-  fun keep(target: View, strayId: String) {
+  /** Opening the keyboard is a window change to TalkBack, which can pick the window's first control once it settles (sc-204291). */
+  fun keepField(field: View, strayId: String) {
+    if (field.hasFocus()) keep(field, strayId, KEYBOARD_WATCH_MS)
+  }
+
+  fun keep(target: View, strayId: String, watchMs: Long = WATCH_MS) {
     cancel()
     val window = window() ?: return
     if (target.rootView !== window.decorView || !FocusKeeper.talkBackOn(target.context)) return
-    active = Guard(window, window.callback ?: return, target, strayId).also { it.start() }
+    active = Guard(window, window.callback ?: return, target, strayId, watchMs).also { it.start() }
   }
 
   fun cancel() {
@@ -27,6 +32,7 @@ internal class ArrivalFocusGuard(private val window: () -> Window?) {
     private val previous: Window.Callback,
     private val target: View,
     private val strayId: String,
+    private val watchMs: Long,
   ) : Window.Callback by previous {
     private val decor = window.decorView
     private var waited = 0L
@@ -72,7 +78,7 @@ internal class ArrivalFocusGuard(private val window: () -> Window?) {
         target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
         return
       }
-      if (waited >= WATCH_MS) close() else decor.postDelayed(check, CHECK_MS)
+      if (waited >= watchMs) close() else decor.postDelayed(check, CHECK_MS)
     }
 
     private fun strayHoldsFocus() =
@@ -82,5 +88,6 @@ internal class ArrivalFocusGuard(private val window: () -> Window?) {
   private companion object {
     const val CHECK_MS = 50L
     const val WATCH_MS = 500L
+    const val KEYBOARD_WATCH_MS = 1500L
   }
 }

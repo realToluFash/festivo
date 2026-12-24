@@ -106,7 +106,15 @@ export interface SupportBilling {
 }
 
 export type Section =
-  'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held' | 'overrides';
+  | 'subscription'
+  | 'account'
+  | 'rail'
+  | 'invoices'
+  | 'cancellations'
+  | 'usage'
+  | 'credits'
+  | 'held'
+  | 'overrides';
 
 const PLANS_19_OCT = { name: '2026-10-19', from: '2026-10-19' };
 
@@ -420,6 +428,7 @@ export const SECTION_NAMES: Readonly<Record<Section, string>> = {
   account: 'Billing account',
   rail: 'Payment rail',
   invoices: 'Payments and invoices',
+  cancellations: 'Cancellations',
   usage: 'Usage',
   credits: 'Credits',
   held: 'Held messages',
@@ -431,13 +440,16 @@ export const SECTION_ORDER: readonly Section[] = [
   'account',
   'rail',
   'invoices',
+  'cancellations',
   'usage',
   'credits',
   'held',
   'overrides',
 ];
 
-export const NONE_YET: Readonly<Record<Exclude<Section, 'account' | 'overrides'>, string>> = {
+export const NONE_YET: Readonly<
+  Record<Exclude<Section, 'account' | 'overrides' | 'cancellations'>, string>
+> = {
   subscription: 'No changes yet.',
   rail: 'No payment provider. This subscription is manual.',
   invoices: 'No invoices yet.',
@@ -530,7 +542,7 @@ export function changeValue(kind: ChangeKind, raw: string | null): string {
   switch (kind) {
     case 'plan':
     case 'scheduled_plan':
-      return raw === 'free' || raw === 'enterprise' ? PLAN_NAMES[raw] : raw;
+      return PLAN_NAMES[raw as PlanKey] ?? raw;
     case 'status':
       return STATUS_NAMES[raw as Status] ?? raw;
     case 'billing_interval':
