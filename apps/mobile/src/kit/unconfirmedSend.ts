@@ -15,7 +15,6 @@ import { caughtWholeLines } from './messagesStop.ts';
 /** The device was offline at the press, so the send never left it: a known failure, unlike every other lost answer (sc-203546). */
 export class NeverLeft extends NotReached {}
 
-/** Whether Soirely may still have this send, or get it yet: no answer, or one that is no answer to the send itself. */
 export function mayBeAccepted(error: unknown): boolean {
   if (error instanceof NeverLeft) return false;
   // With no cause it is the token refresh that failed, before the send.
@@ -25,7 +24,6 @@ export function mayBeAccepted(error: unknown): boolean {
   return true;
 }
 
-/** A send Soirely has not been heard to answer, as this device keeps it until its outcome is known. */
 export interface KeptAttempt {
   request: SendKey;
   /** The press, on Soirely's clock: how Soirely tells a request still on its way from one that never came. */
@@ -50,7 +48,6 @@ export type SettledAttempt = { by: unknown; request: SendKey } & (
   | { state: 'refused'; notSent: string }
 );
 
-/** What Check status found, in the words on the record it opens; null on a countdown, which says its own. */
 export function foundLine(
   message: GuestMessageDetails,
   t: TFunction,
@@ -100,7 +97,6 @@ export async function sendKept<T>(
 export type StatusFound =
   Awaited<ReturnType<ApiClient['guestMessageAttempt']>> | { state: 'forbidden' };
 
-/** Check status: a lookup that fails says no more than one that found nothing. */
 export async function lookUp(
   ask: () => ReturnType<ApiClient['guestMessageAttempt']>,
 ): Promise<StatusFound> {
@@ -126,7 +122,6 @@ export interface UnsureSeen {
   unsure: unknown;
 }
 
-/** What just happened to it for the host: opening its row is the status appearing, whenever the wait ran out. */
 export function unsureMoment(
   before: UnsureSeen | undefined,
   now: UnsureSeen,
