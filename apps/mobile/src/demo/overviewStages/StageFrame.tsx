@@ -96,7 +96,9 @@ export function StageFrame({
         <TopBar back={layout !== 'landscape'} open={open} />
       </View>
       {layout === 'portrait' && <AreaStrip onArea={onArea} />}
-      {event.offlineAsOf != null && <OfflineBand asOf={event.offlineAsOf} onRetry={onRetry} />}
+      {event.offlineAsOf != null && (
+        <OfflineBand asOf={event.offlineAsOf} side={side} onRetry={onRetry} />
+      )}
       <View style={styles.grow}>
         <ScrollView
           ref={scroll}
@@ -336,9 +338,12 @@ function CoverLine({ event }: { event: StageSample }) {
   );
 }
 
-function OfflineBand({ asOf, onRetry }: { asOf: string; onRetry: () => void }) {
+function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
   return (
-    <View style={styles.band} testID="demo.overviewStages.offline">
+    <View
+      style={[styles.band, { paddingLeft: side, paddingRight: side - tokens.spaceXs }]}
+      testID="demo.overviewStages.offline"
+    >
       <Glyph name="wifiOff" size={16} ink={tokens.colorInkOnDark} weight={2.4} />
       <BarWords
         size={14}
@@ -450,8 +455,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
     paddingVertical: tokens.spaceHair,
-    paddingLeft: tokens.spaceXxl,
-    paddingRight: tokens.spacePillEnd,
     backgroundImage: BOARD.bandFill,
   },
   bandTarget: { minHeight: tokens.sizeHit, justifyContent: 'center' },
