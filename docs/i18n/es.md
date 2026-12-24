@@ -50,6 +50,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Tarjeta de invitación y portada** (sc-204385). Use «tarjeta de invitación» para el diseño que
+  abre el invitado y «Portada» para la sección de edición. El interruptor, la fila de Portada y el
+  registro de actividad comparten «Los invitados pueden abrir la imagen completa».
+
 - **Destinos sin SMS** (sc-203179). «SMS no disponibles ({{country}})», con el
   nombre del país tal como aparece en el selector. Si hay código del proveedor,
   añádalo dentro del mismo paréntesis. Sin país ni código, la web, la aplicación

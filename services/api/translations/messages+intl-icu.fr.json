@@ -580,7 +580,7 @@
     "audit.field.askAgain": "Quand reposer la question",
     "audit.field.position": "Position de l’image de couverture",
     "audit.field.description": "Description de l’image de couverture",
-    "audit.field.guestsCanOpen": "Guests can open the whole picture",
+    "audit.field.guestsCanOpen": "Les invités peuvent ouvrir l’image entière",
     "audit.field.guestsCopied": "Invités copiés",
     "audit.field.status": "Statut",
     "audit.field.addressKind": "Moyen de contact",

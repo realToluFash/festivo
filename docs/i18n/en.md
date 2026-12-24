@@ -66,6 +66,11 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Invitation cards and cover controls** (sc-204385). Use “invitation card” for the full image
+  guests open and “Cover” for the host’s section. The cover switch uses “Guests can open the whole
+  picture” in the editor, the Cover row and the audit log. The disclosure refers to the image link
+  and explicitly mentions phone numbers.
+
 - **SMS destination refusals** (sc-203179). Use “SMS unavailable ({{country}})”
   with the country’s display name. With a provider code, use “SMS unavailable
   ({{country}}, {{code}})”. The app, web and API all say “SMS unavailable for this
