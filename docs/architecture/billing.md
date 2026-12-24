@@ -441,6 +441,8 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
 - Anything not established keeps the route undated: a payment recorded before those were kept, a
   first payment never received, a report of a later day, a notice not shown to be on time outside
   the EU and EEA, or a move to yearly there.
+- In a country with several time zones the end is worked out in each and the last one stands, since
+  one purchase can fall on two dates.
 - An EU or EEA buyer never sees a date. When the route ends, `invoices.cancellation_window` keeps
   what the end was worked out from.
 - `app.notice_coverage` is empty until Legal records Paddle's general process on sc-134204, so an

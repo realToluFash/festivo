@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\CoolingOff;
 
+use App\Domain\Billing\Cancellation\NoticeOutcome;
 use App\Domain\Billing\Tax\CountryTable;
 use App\Entity\Invoice;
 use App\Entity\NoticeEvidence;
@@ -134,7 +135,7 @@ final readonly class CancellationRouteResolver
         $paidAt = $purchase->getPaidAt();
         $zone = $purchase->getPurchaseZone();
 
-        if (null === $paidAt || $country !== $purchase->getPurchaseCountry() || !self::isOnTime($purchase, $evidence)) {
+        if (null === $paidAt || $country !== $purchase->getPurchaseCountry() || Kind::OnTime !== (self::outcomeOn($purchase, $evidence)['kind'] ?? null)) {
             return self::UNDATED;
         }
 
@@ -177,17 +178,13 @@ final readonly class CancellationRouteResolver
 
     /** @param list<NoticeEvidence> $evidence
      *
-     *  @return list<NoticeEvidence> */
-    private static function on(Invoice $payment, array $evidence, Kind ...$kinds): array
+     *  @return ?array{kind: Kind, on: ?string, source: non-empty-string} */
+    private static function outcomeOn(Invoice $payment, array $evidence): ?array
     {
-        return Vec\filter($evidence, static fn (NoticeEvidence $entry): bool => $entry->getInvoice() === $payment && Iter\contains($kinds, $entry->getKind()));
-    }
-
-    /** @param list<NoticeEvidence> $evidence */
-    private static function isOnTime(Invoice $payment, array $evidence): bool
-    {
-        return [] !== self::on($payment, $evidence, Kind::OnTime)
-            && [] === self::on($payment, $evidence, Kind::Late, Kind::LateUnknown, Kind::Missing, Kind::NotProven);
+        return NoticeOutcome::of(Vec\map(
+            Vec\filter($evidence, static fn (NoticeEvidence $entry): bool => $entry->getInvoice() === $payment),
+            static fn (NoticeEvidence $entry): array => ['kind' => $entry->getKind(), 'on' => $entry->getOnDay()?->format('Y-m-d'), 'source' => self::source($entry)],
+        ));
     }
 
     /** @param list<NoticeEvidence> $evidence
@@ -195,19 +192,17 @@ final readonly class CancellationRouteResolver
      *  @return Notice */
     private static function noticeOn(Invoice $payment, array $evidence): array
     {
-        $late = Iter\last(Vec\sort_by(self::on($payment, $evidence, Kind::Late), static fn (NoticeEvidence $entry): string => $entry->getOnDay()?->format('Y-m-d') ?? ''));
+        $outcome = self::outcomeOn($payment, $evidence);
 
-        if (null !== $late) {
-            return ['late' => ['receivedOn' => $late->getOnDay()?->format('Y-m-d'), 'source' => self::source($late)]];
+        if (null === $outcome) {
+            return [];
         }
 
-        if ([] !== self::on($payment, $evidence, Kind::LateUnknown, Kind::Missing, Kind::NotProven)) {
-            return ['failed' => true];
-        }
-
-        $onTime = Iter\first(self::on($payment, $evidence, Kind::OnTime));
-
-        return null === $onTime ? [] : ['timely' => self::source($onTime)];
+        return match ($outcome['kind']) {
+            Kind::Late => ['late' => ['receivedOn' => $outcome['on'], 'source' => $outcome['source']]],
+            Kind::OnTime => ['timely' => $outcome['source']],
+            default => ['failed' => true],
+        };
     }
 
     /** @param list<NoticeEvidence> $evidence

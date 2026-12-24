@@ -120,6 +120,12 @@ final class CancellationRouteTest extends ApiTestCase
             [$france, ['at' => '2027-03-12T23:30:00Z', 'country' => 'FR', 'interval' => $year, 'origin' => $change]], [$onTime, [Kind::OnTime, null, 1]],
             ['2027-04-24T21:59:59Z' => self::UNDATED, '2027-04-24T22:00:00Z' => null],
         ];
+        $spain = ['at' => '2027-01-14T23:30:00Z', 'country' => 'ES'];
+        yield 'Spain, bought on the 15th in Madrid and the 14th in the Canaries' => [[$spain], [$onTime], ['2027-02-26T22:59:59Z' => self::UNDATED, '2027-02-26T23:00:00Z' => null]];
+        yield 'Spain, a later day given ends last in the Canaries' => [[$spain], [$onTime, [Kind::LaterGiven, '2027-03-10', 0]], ['2027-03-10T23:59:59Z' => self::UNDATED, '2027-03-11T00:00:00Z' => null]];
+        yield 'Portugal, bought on the 15th in Lisbon and the 14th in the Azores' => [
+            [['at' => '2027-01-15T00:30:00Z', 'country' => 'PT']], [$onTime], ['2027-02-26T23:59:59Z' => self::UNDATED, '2027-02-27T00:00:00Z' => null],
+        ];
         yield 'France, a yearly renewal restarts nothing' => [
             [[...$yearBefore, 'country' => 'FR'], [...$renewed, 'country' => 'FR']], [$onTime], ['2026-12-12T10:00:00Z' => null],
         ];
