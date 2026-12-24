@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { SEATING_LIMITS } from '@soirely/api-client';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -9,8 +10,11 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { tokens } from '../../theme/tokens.ts';
-import { seatingFrameWordsOf } from './seatingFrameWords.ts';
+import { reduce } from './SeatingActs.ts';
+import { sectionIn, seatingFrameWordsOf } from './seatingFrameWords.ts';
+import type { Seating, SeatingState } from './SeatingModel.ts';
 import { COLOURS, sampleItems } from './SeatingSample.ts';
+import { startOf } from './SeatingStart.ts';
 
 const i18n = createInstance();
 
@@ -101,6 +105,73 @@ describe('the side panel’s headings and the List follow the frame’s locale (
     expect(words.columns).toEqual(columns);
     expect(round && words.shape(round)).toBe(shape);
     expect(words.of(8, 10)).toBe(of);
+  });
+});
+
+describe('an open row’s chairs and the selected table’s pickers follow the frame’s locale (sc-207371)', () => {
+  const plan = startOf('sectionChosen', 'landscape');
+  const table = (state: SeatingState) => {
+    const m = startOf(state, 'landscape');
+    const it = m.items.find((one) => one.id === m.chosen);
+    if (it == null) throw new Error(state);
+    return { m, it };
+  };
+
+  it.each([
+    ['en', 'Seat 1', 'Seat 1, Empty', 'Move to…', 'Section', 'No section', 'Round'],
+    ['es', 'Asiento 1', 'Asiento 1, Libre', 'Trasladar a…', 'Zona', 'Sin zona', 'Mesa redonda'],
+    ['fr', 'Place 1', 'Place 1, Libre', 'Déplacer vers…', 'Zone', 'Aucune zone', 'Table ronde'],
+    ['pt', 'Lugar 1', 'Lugar 1, Livre', 'Mudar para…', 'Zona', 'Sem zona', 'Mesa redonda'],
+  ] as const)('reads them in the %s frame', (lang, seat, said, move, section, none, shape) => {
+    const words = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+    const chosen = table('sectionChosen');
+    const unassigned = table('sectionNone');
+
+    expect(words.seatNumber(1)).toBe(seat);
+    expect(words.chairSaid(1, words.chairStates.empty)).toBe(said);
+    expect([words.moveTo, words.section, words.shapeValue('round')]).toEqual([
+      move,
+      section,
+      shape,
+    ]);
+    expect(sectionIn(chosen.m, chosen.it, words)).toBe('Garden side');
+    expect(sectionIn(unassigned.m, unassigned.it, words)).toBe(none);
+  });
+
+  it('keeps the long section name within what the product saves', () => {
+    const { m, it } = table('sectionLong');
+    const name = m.sections.find((one) => one.key === it.sec)?.name ?? '';
+
+    expect(name).toBe('Garden-side conservatory tables');
+    expect(name.length).toBeLessThanOrEqual(SEATING_LIMITS.sectionNameMaximum);
+  });
+
+  it('changes the table’s section from the picker, and takes it out again', () => {
+    const picked = reduce(plan, { type: 'choose', field: 'Section', value: 'By the bar' });
+    const cleared = reduce(picked, { type: 'choose', field: 'Section', value: 'No section' });
+    const sectionOfChosen = (m: Seating) => m.items.find((one) => one.id === m.chosen)?.sec;
+
+    expect(sectionOfChosen(picked)).toBe('bar');
+    expect(sectionOfChosen(cleared)).toBeNull();
+  });
+
+  it('opens List on All with a row’s chairs, with a party picked and with a chair chosen', () => {
+    const open = startOf('listAllOpen', 'landscape');
+    const chair = startOf('listAllChair', 'landscape');
+
+    expect([open.view, open.listTab, open.listOpen, open.picked]).toEqual([
+      'List',
+      'All',
+      't8',
+      'kwame',
+    ]);
+    expect([chair.view, chair.listTab, chair.listOpen, chair.chair, chair.picked]).toEqual([
+      'List',
+      'All',
+      't4',
+      0,
+      null,
+    ]);
   });
 });
 

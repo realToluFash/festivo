@@ -151,6 +151,9 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   left: ['left', 'Priya Shah left the plan'],
   arriving: ['a change arrives', 'Table 9 moves; Table 4 stays chosen'],
   tapChooses: ['a tap, nobody picked', 'Table 4 chosen for Arrange'],
+  sectionChosen: ['a table in Garden side', 'Table 7’s Section, whole at large text'],
+  sectionNone: ['a table with no section', 'Table 7’s Section reads No section'],
+  sectionLong: ['a long section name', 'Table 7’s Section wraps between words'],
   seat: ['Seat', 'Without a seat'],
   householdWithout: [
     'a household without its named guest',
@@ -188,6 +191,11 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   listNames: ['List, long names', 'All, with Table 11, a long name and one long word'],
   listSwap: ['List, Swap', 'Table 4 opened, Swap on each taken seat'],
   listChair: ['List, a seat chosen', 'Table 4, seat 2’s Unseat and Move to…'],
+  listAllOpen: ['List, All, a table opened', 'Table 8’s chair labels beside Seat here'],
+  listAllChair: [
+    'List, All, a seat chosen',
+    'Table 4, seat 1’s Unseat, Move to… and Mark unusable',
+  ],
   listRefused: ['List, Mark unusable refused', 'Chidi Obi is in this seat'],
   listRaceSeated: ['List, a race, the guest seated', 'Lucía Ortega is now at Table 8, Being moved'],
   listReadOnly: ['List, Can view', 'Table 4’s chairs, no actions'],
