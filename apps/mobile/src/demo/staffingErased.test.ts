@@ -150,9 +150,13 @@ describe('the run view once owner names were erased (sc-206777)', () => {
 
   it('refuses a Start on an item already started, and names nobody', () => {
     const run = runAt('ownersRefused');
+    const after = startItem(run, 'hall', 'lastSong');
+    const words = after.tracks.flatMap((track) => track.items).map(ownerWords);
 
-    expect(run.refused).toBe('This item has already started.');
-    expect(finishItem(run, 'hall', 'lastSong').refused).toBeNull();
+    expect(run.refused).toBeNull();
+    expect(after.refused).toBe('This item has already started.');
+    expect(words).not.toContain(RW.noOwner);
+    expect(finishItem(after, 'hall', 'lastSong').refused).toBeNull();
   });
 
   it('still says No owner yet on a run whose names are kept', () => {
