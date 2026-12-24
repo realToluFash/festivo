@@ -48,6 +48,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
 use App\Tests\Double\Messaging\RecordingEmailSender;
+use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -74,6 +75,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mercure\Update;
 use Symfony\Component\Mime\RawMessage;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -1221,6 +1223,101 @@ final class GuestMessagesTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
         $this->work();
         self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aChannelWhoseNoticesWaitedForCreditsToldNobodyUntilOneIsHandedOver(): void
+    {
+        [$emeka] = $this->textedGuests(['Emeka Nwosu' => '+447700900124', 'Oliver Grant' => '+447700900123']);
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['sms'], []], [$this->shown($id)['channels'], $this->shown($id)['toldBy']]);
+
+        $this->setCredits($this->textCost($emeka, 9));
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:30+00:00'));
+        $this->work();
+        self::assertSame([['Emeka Nwosu', 'sent', null], ['Oliver Grant', 'queued', null]], $this->states($id));
+        self::assertSame(['sms'], $this->shown($id)['toldBy']);
+
+        self::service(Connection::class)->executeStatement("UPDATE notification_deliveries SET provider_report = 'bounced' WHERE status = 'sent'");
+        self::assertSame(['sms'], $this->shown($id)['toldBy'], 'A failure reported after the handover leaves the channel.');
+    }
+
+    #[Test]
+    public function aHoldReleasedIntoTheNightNamesItsChannelOnlyOnceTheTextGoes(): void
+    {
+        $oliver = $this->add('Oliver Grant', 'oliver@example.test');
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['email', 'sms']])['id']);
+        $this->work();
+        self::assertSame(['email'], $this->shown($id)['toldBy']);
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+        $this->work();
+        self::assertSame([], $this->waiting());
+        self::assertSame(['email'], $this->shown($id)['toldBy']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+        self::assertSame(['email', 'sms'], $this->shown($id)['toldBy']);
+    }
+
+    #[Test]
+    public function anOpenMessageIsToldWhenTheCreditsRunOutBeforeItsTextGoesAndWhenTheyArriveInTheNight(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->setCredits(0);
+
+        self::assertSame(1, $this->signalsWhileWorking(), 'held for credits');
+        self::assertSame(['credits'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+
+        self::assertSame(1, $this->signalsWhileWorking(), 'released into the night');
+        self::assertSame([null], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aTextOnlyWaitingForTheMorningNamesItsChannelAtOnce(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        self::assertSame([['Oliver Grant', 'queued', null]], $this->states($id));
+        self::assertSame(['sms'], $this->shown($id)['toldBy']);
+    }
+
+    #[Test]
+    public function aResendAfterTheHeldTextExpiredAddsNoChannelToTheFirstSend(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::mockTime(new DateTimeImmutable('2026-11-23T13:25:00+00:00'));
+        $this->work();
+        self::assertSame([['Oliver Grant', 'not_sent', 'too_late']], $this->states($id));
+        self::assertSame([], $this->shown($id)['toldBy']);
+
+        $this->setCredits(100000);
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([], $this->shown($id)['toldBy']);
     }
 
     #[Test]
@@ -2723,6 +2820,15 @@ final class GuestMessagesTest extends ApiTestCase
         while ($steps < 50 && $worker->step()) {
             ++$steps;
         }
+    }
+
+    private function signalsWhileWorking(): int
+    {
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
+        $this->work();
+
+        return Iter\count(Vec\filter($hub->published, fn (Update $update): bool => ['events/' . $this->eventId . '/messages'] === $update->getTopics()));
     }
 
     /** @return list<array{0: ?string, 1: string, 2: ?string}> */

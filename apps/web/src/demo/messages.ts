@@ -52,6 +52,14 @@ import {
   toSeedOf,
 } from './messagesTo.ts';
 import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
+import {
+  EDIT_COUNT_GROUP,
+  EDIT_COUNT_STATES,
+  INVITE_COUNT_GROUP,
+  INVITE_COUNT_STATES,
+  isEditCountState,
+  isInviteCountState,
+} from './messagesPreviewCount.ts';
 import { type PersonId, previewDraftOf } from './messagesPreviewSample.ts';
 import {
   CHOSE_NOBODY,
@@ -491,6 +499,8 @@ export const MESSAGE_STATES = [
   ...COUNT_STATES,
   ...UNCONFIRMED_STATES,
   ...FOLLOW_CHECK_STATES,
+  ...INVITE_COUNT_STATES,
+  ...EDIT_COUNT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -562,7 +572,9 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !FAILED_STATES.some((failed) => failed.key === one.key) &&
         !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
         !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key) &&
-        !isCountState(one.key),
+        !isCountState(one.key) &&
+        !isInviteCountState(one.key) &&
+        !isEditCountState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -779,6 +791,20 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: FOLLOW_CHECK_GROUP,
     states: FOLLOW_CHECK_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: INVITE_COUNT_GROUP,
+    states: INVITE_COUNT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: EDIT_COUNT_GROUP,
+    states: EDIT_COUNT_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -5284,6 +5310,8 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'newCancelledTwo':
       return cancelledAwaySeed(base, state);
     default: {
+      if (isEditCountState(state)) return { ...base, pane: open('sched') };
+
       const notice = noticeCaseOf(state);
 
       if (notice != null) return noticeSeed(base, notice);
@@ -5292,7 +5320,9 @@ function stateSeedOf(state: MessagesState | null): Inbox {
 
       if (tap != null) return tapSeed(base, tap);
 
-      const invite = inviteSeedOf(state === 'inviteStopped' ? 'inviteWrite' : state);
+      const invite = inviteSeedOf(
+        state === 'inviteStopped' || isInviteCountState(state) ? 'inviteWrite' : state,
+      );
 
       if (invite?.kind === 'draft') {
         const seeded: Inbox = {

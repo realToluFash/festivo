@@ -6378,6 +6378,7 @@
     "stoppedTextsCount_other": "{{count, number}} deixaram de receber SMS",
     "held": {
       "waitingForCredits": "À espera de créditos",
+      "empty": "Não há mensagens à espera de créditos.",
       "inOrder": "Pela ordem em que ficaram retidos.",
       "lineSms": "SMS · {{count, number}}",
       "lineWhatsApp": "WhatsApp · {{count, number}}",

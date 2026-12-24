@@ -648,7 +648,13 @@ export function EventScreen({
   const frameBack = !backs
     ? undefined
     : messages && messagesBack != null
-      ? { label: messagesBack.label, onPress: messagesBack.go }
+      ? {
+          label: messagesBack.label,
+          onPress: messagesBack.go,
+          ...(messagesBack.plain === true
+            ? { orBack: { place: null, plain: messagesBack.label } }
+            : {}),
+        }
       : budget && budgetBack != null
         ? { label: budgetBack.label, onPress: budgetBack.go }
         : guestBack != null

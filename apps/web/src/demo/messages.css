@@ -1786,6 +1786,10 @@
   margin-left: auto;
 }
 
+.mg-preview-bar > .mg-save {
+  margin-left: auto;
+}
+
 .mg-in.is-reached {
   gap: 14px;
 }

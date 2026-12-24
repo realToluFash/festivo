@@ -5975,6 +5975,7 @@
     "stoppedTextsCount_other": "{{count, number}} stopped texts",
     "held": {
       "waitingForCredits": "Waiting for credits",
+      "empty": "No messages are waiting for credits.",
       "inOrder": "In the order they were held.",
       "lineSms": "SMS · {{count, number}}",
       "lineWhatsApp": "WhatsApp · {{count, number}}",

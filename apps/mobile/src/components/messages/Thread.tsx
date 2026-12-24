@@ -414,10 +414,17 @@ export function SentMessage({
   message,
   notCancelled = null,
   onWho,
+  queueRef,
+  onQueue = null,
+  wide = false,
 }: {
   message: GuestMessageDetails;
   notCancelled?: ReactNode;
   onWho: () => void;
+  queueRef?: Ref<ViewInstance>;
+  /** Opens the event's Waiting for credits; null for a member whose list has no row for it. */
+  onQueue?: (() => void) | null;
+  wide?: boolean;
 }) {
   const { t } = useTranslation();
   const counts = reachCounts(message);
@@ -466,7 +473,14 @@ export function SentMessage({
           <WhoItReached onWho={onWho} />
         </View>
       )}
-      {!sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
+      {!sending && (
+        <HeldSentLine
+          counts={heldCountsOf(message.deliveries)}
+          queueRef={queueRef}
+          onQueue={onQueue}
+          wide={wide}
+        />
+      )}
     </>
   );
 }
