@@ -58,6 +58,7 @@ import {
   expand,
   founded,
   frameFor,
+  handedBack,
   notNow,
   openerLabel,
   pick,
@@ -142,7 +143,7 @@ export function OrgSwitcherProvider({
   children,
 }: {
   state: SwitcherState | null;
-  /** The one organisation the page is in, as the door code's Lumen Feiras (sc-31774); the demo's own session comes back when it closes. */
+  /** The one organisation the page is in, as the door code's Lumen Feiras (sc-31774); the demo's own session comes back when it closes, with any organisation created there. */
   place?: Place | null;
   /** The organisations the page may switch between, opened in the first (sc-205036); a constant, since a new list starts again. */
   places?: readonly Place[] | null;
@@ -186,30 +187,24 @@ export function OrgSwitcherProvider({
   const opening = useRef<OpenerRef | null>(null);
   const autoOpened = useRef(false);
 
+  const lent = useMemo(() => places ?? (place == null ? null : [place]), [place, places]);
+
   useLayoutEffect(() => {
-    if (place == null) return undefined;
+    const first = lent?.[0];
+    if (lent == null || first == null) return undefined;
     const before = store.session;
-    setSession({ ...sessionFor('one'), places: [place], current: place.id });
+    setSession({ ...sessionFor('one'), places: lent, current: first.id });
 
-    return () => setSession(before);
-  }, [place]);
-
-  useLayoutEffect(() => {
-    const first = places?.[0];
-    if (places == null || first == null) return undefined;
-    const before = store.session;
-    setSession({ ...sessionFor('one'), places, current: first.id });
-
-    return () => setSession(before);
-  }, [places]);
+    return () => setSession(handedBack(before, store.session, lent));
+  }, [lent]);
 
   useLayoutEffect(() => {
-    if (place != null || places != null || (state == null && create == null && !none)) return;
+    if (lent != null || (state == null && create == null && !none)) return;
     const base = sessionFor(state ?? 'one');
     const start = none ? withoutPlaces(base, invited) : base;
     if (create === 'created') arrive(SAMPLE_FOUNDED.id);
     setSession(create === 'created' ? founded(start, SAMPLE_FOUNDED) : start);
-  }, [state, create, none, invited, place, places]);
+  }, [state, create, none, invited, lent]);
 
   useEffect(() => {
     landing.words = null;
