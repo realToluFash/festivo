@@ -1,10 +1,11 @@
+import { currencyLabel } from '@soirely/domain';
 import { useEffect, useId, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Choices, Field } from '../components/SettingsParts.tsx';
 import { StaffContractOffer } from '../routes/support/StaffContractOffer.tsx';
-import { currencyLine, money } from './billing.ts';
+import { money } from './billing.ts';
 import {
   CONTRACT_WORDS as W,
   type ContractForm,
@@ -132,7 +133,7 @@ function StaffForm({ state, lang }: { state: StaffState; lang: FailedLang }) {
           <div className="ct-fact">
             <dt>Billing account</dt>
             <dd>
-              {ORGANISATION} · {currencyLine(currency, 'en-GB')}
+              {ORGANISATION} · {currencyLabel(currency, 'en-GB')}
             </dd>
           </div>
           <div className="ct-fact">

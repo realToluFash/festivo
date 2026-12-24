@@ -1,10 +1,10 @@
+import { currencyLabel } from '@soirely/domain';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
-import { currencyLine } from './billing.ts';
 import { CancellationsCard, NoticeEvidence } from './SupportCancellation.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverride.tsx';
@@ -406,7 +406,7 @@ function HistoryRow({ change }: { change: Change }) {
 function Account({ billing, state }: { billing: Billing; state: string }) {
   return (
     <dl className="ct-facts">
-      <Fact name="Currency">{currencyLine(billing.currency, 'en-GB')}</Fact>
+      <Fact name="Currency">{currencyLabel(billing.currency, 'en-GB')}</Fact>
       <Fact name="Billing contact">{billing.contact}</Fact>
       <Fact name="Organisations on it">
         <ul className="sb-orgs">
