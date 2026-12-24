@@ -571,7 +571,7 @@
     "on": "On",
     "off": "Off",
     "mayBlur": "This photo is small, so it may look blurry.",
-    "describeCardHint": "A screen reader reads this description aloud. Leave it blank to identify the image as your invitation card and direct guests to the page for details.",
+    "describeCardHint": "A screen reader reads this description aloud. Leave it blank and guests hear that it is your invitation card and that the event details are on their invitation page.",
     "staleTitle": "This card may show old details",
     "stale": "The start, end or venue has changed since you added this card. Guests who open it will see a notice directing them to the page for the latest details.",
     "replace": "Replace",
