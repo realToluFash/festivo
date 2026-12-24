@@ -38,6 +38,7 @@ async function open(state: FollowCheckState, locale?: string): Promise<HTMLEleme
 const heading = () => document.querySelector('[data-focus="check"]');
 const checkbox = (name: string) => screen.getByRole('checkbox', { name });
 const send = () => screen.getByRole('button', { name: SEND });
+const later = () => screen.getByRole('button', { name: 'Later…' });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -62,7 +63,20 @@ function expectNothingKnown(check: HTMLElement): void {
   expect(words).not.toMatch(/Ryan|Tola|Sade|Soirely tells/iu);
   expect(within(check).queryByRole('button', { name: /^See all|without/u })).toBeNull();
   expect(send().getAttribute('aria-disabled')).toBe('true');
-  expect(screen.getByRole('button', { name: 'Later…' }).getAttribute('aria-disabled')).toBe('true');
+  expect(later().getAttribute('aria-disabled')).toBe('true');
+}
+
+/** Send and Later… do nothing, and each is described by why. */
+function expectBothRefuse(check: HTMLElement, why: string): void {
+  for (const button of [send(), later()]) {
+    const reason = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+
+    expect(reason?.textContent).toContain(why);
+    fireEvent.click(button);
+    expect(screen.getByRole('alertdialog')).toBe(check);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'When it goes' })).toBeNull();
+  }
 }
 
 function expectOneOfFour(check: HTMLElement): void {
@@ -72,6 +86,7 @@ function expectOneOfFour(check: HTMLElement): void {
   expect(within(check).getByText(/^The text to 1 person waits until 09:00/u)).toBeDefined();
   expect(within(check).queryByText('Checking…')).toBeNull();
   expect(send().getAttribute('aria-disabled')).toBe('false');
+  expect(later().getAttribute('aria-disabled')).toBe('false');
 }
 
 describe('A follow-up’s send check while its channels change (sc-204301)', () => {
@@ -99,7 +114,7 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
     expect(document.activeElement).toBe(checkbox('SMS'));
     expectNothingKnown(check);
 
-    fireEvent.click(send());
+    expectBothRefuse(check, 'Checking…');
     await pass(3000);
     expect(screen.getByRole('alertdialog')).toBe(check);
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
@@ -199,6 +214,7 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
         expect(within(check).getByRole('alert').textContent).toContain(FAILED);
         expect(within(check).queryByText('Checking…')).toBeNull();
         expectNothingKnown(check);
+        expectBothRefuse(check, FAILED);
 
         const again = within(check).getByRole('button', { name: 'Try again' });
 
@@ -257,6 +273,21 @@ describe('A follow-up’s send check while its channels change (sc-204301)', () 
       () => expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(FOLLOW_UP),
       WAIT,
     );
+  });
+
+  it('schedules once from Later… after a mixed check', SLOW, async () => {
+    const check = await open('followCheck');
+
+    tick('SMS');
+    await pass(COUNTING_MS + 100);
+    expectOneOfFour(check);
+    fireEvent.click(later());
+
+    const when = await screen.findByRole('dialog', { name: 'When it goes' }, WAIT);
+
+    fireEvent.click(within(when).getByRole('button', { name: 'Schedule' }));
+    expect(await screen.findAllByText(/^Goes /u, {}, WAIT)).toHaveLength(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it.each([
