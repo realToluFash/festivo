@@ -27,6 +27,7 @@ use App\Enum\ErrorCode;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\PriceGap;
+use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
 use App\Locale\SupportedLocales;
 use App\Repository\CueTextCodeRepository;
@@ -73,6 +74,7 @@ final readonly class CueTexts
         private UnitPricer $unitPricer,
         private OwnerCues $ownerCues,
         private ScreenSignal $screenSignal,
+        private AfterResponse $afterResponse,
         private EntityManagerInterface $entityManager,
         private Connection $connection,
         private ClockInterface $clock,
@@ -259,12 +261,18 @@ final readonly class CueTexts
         $this->signal($link);
     }
 
-    public function stoppedByNumber(string $number): void
+    /** @param ?DateTimeImmutable $at a number asked for or proved after then stays */
+    public function stoppedByNumber(string $number, ?DateTimeImmutable $at = null): void
     {
         foreach ($this->cueTextNumberRepository->findByNumber($number) as $held) {
+            if (null !== $at && ($held->getVerifiedAt() ?? $held->getCreatedAt()) > $at) {
+                continue;
+            }
+
             $link = $held->getLink();
             $this->erase($held);
-            $this->signal($link);
+            // A WhatsApp STOP can run inside a transaction, and a screen told before the commit reads the old row.
+            $this->afterResponse->defer(fn () => $this->signal($link));
         }
     }
 

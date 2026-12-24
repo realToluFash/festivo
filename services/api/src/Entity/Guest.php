@@ -21,6 +21,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Table(name: 'guests')]
+#[ORM\Index(name: 'idx_guest_mobile', columns: ['mobile'])]
 #[ORM\Index(name: 'idx_guests_removal', columns: ['removal_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_check_in_code', columns: ['check_in_code'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_add_key', columns: ['event_id', 'added_by_id', 'add_key'], options: ['where' => '(add_key IS NOT NULL)'])]

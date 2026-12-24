@@ -230,6 +230,8 @@ final class TheirDataTest extends ApiTestCase
         $this->add($this->party, 'Adaeze O.', self::EMAIL, null);
         $this->add($this->party, 'Not covered', 'someone@example.com', null);
 
+        self::em()->getConnection()->executeStatement("INSERT INTO whatsapp_identities (portfolio, user_id, number, verified_sent_at) VALUES ('portfolio:soirely', 'NG.13491208655302741918', ?, NOW())", [self::MOBILE]);
+
         $export = $this->exportOf($this->ask($adaeze));
         self::assertSame('ready', $export['state']);
         $zip = $this->download($this->owner, Type\string()->coerce($export['id']));
@@ -241,6 +243,8 @@ final class TheirDataTest extends ApiTestCase
         self::assertContains(self::MOBILE, Vec\map($json['guests'], static fn (array $guest): mixed => $guest['mobile']));
         self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', Type\string()->coerce($json['guests'][0]['added_at']));
         self::assertStringContainsString(self::ADAEZE, $zip['guests.csv'] ?? '');
+        self::assertStringContainsString(self::MOBILE . ',NG.13491208655302741918,', $zip['guests.csv'] ?? '');
+        self::assertContains('NG.13491208655302741918', Vec\map($json['guests'], static fn (array $guest): mixed => $guest['whatsapp_id']));
         self::assertStringNotContainsString('Not covered', $zip['guests.csv'] ?? '');
         self::assertStringContainsString('Sits near the door', $zip['guests.csv'] ?? '');
         self::assertStringContainsString($adaeze . ',allergen,peanuts', $zip['needs.csv'] ?? '');
