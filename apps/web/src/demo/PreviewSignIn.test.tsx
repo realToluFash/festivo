@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
@@ -238,6 +239,28 @@ describe('sign in while the site is in preview (sc-202137)', () => {
     expect(notice?.getAttribute('role')).toBe('alert');
     expect(screen.queryByText(reset)).toBeNull();
     expect(screen.getByRole('main').querySelectorAll('a')).toHaveLength(0);
+  });
+
+  it.each([
+    { lang: 'en', words: en.twoFactor },
+    { lang: 'es', words: es.twoFactor },
+    { lang: 'fr', words: fr.twoFactor },
+    { lang: 'pt', words: pt.twoFactor },
+  ] as const)('offers no two-factor reset before or during a pause in $lang', async (page) => {
+    for (const state of ['code', 'code-paused'] as const) {
+      open(previewSignInPath(page.lang, state));
+      const other = await screen.findByRole('button', { name: page.words.useRecovery });
+      expect(screen.queryByText(page.words.lostBoth)).toBeNull();
+
+      fireEvent.click(other);
+      expect(
+        screen.getByRole('heading', { level: 1, name: page.words.recoveryTitle }),
+      ).toBeTruthy();
+      expect(screen.getByRole('button', { name: page.words.useApp })).toBeTruthy();
+      expect(screen.queryByText(page.words.lostBoth)).toBeNull();
+      expect(screen.getByRole('main').querySelectorAll('a')).toHaveLength(0);
+      cleanup();
+    }
   });
 
   it('signs in with a valid code', async () => {

@@ -105,6 +105,10 @@ export const PREVIEW_SIGN_IN_PAGES: readonly { name: string; states: readonly De
     })),
   },
   {
+    name: 'Enter your code, with no Lost your authenticator and your recovery codes?',
+    states: LANGUAGES.map(({ lang, name }) => ({ to: previewSignInPath(lang, 'code'), name })),
+  },
+  {
     name: 'Enter your code: too many wrong codes, with no Reset your password',
     states: LANGUAGES.map(({ lang, name }) => ({
       to: previewSignInPath(lang, 'code-paused'),
