@@ -13,6 +13,17 @@ appId: host.exp.Exponent
     commands:
       - tapOn: { id: 'language.done' }
 - tapOn: { id: 'welcome.register' }
+- extendedWaitUntil: { visible: { id: 'signupClosed.signIn|register.name' }, timeout: 20000 }
+# The app opens the form when the sign-up check takes over 1.5 seconds; shoot that and press again.
+- repeat:
+    while: { visible: { id: 'register.name' } }
+    times: 4
+    commands:
+      - takeScreenshot: fallback-${SIZE}-${LANG}
+      - openLink: ${METRO_URL}/--/welcome
+      - extendedWaitUntil: { visible: { id: 'welcome.register' }, timeout: 30000 }
+      - tapOn: { id: 'welcome.register' }
+      - extendedWaitUntil: { visible: { id: 'signupClosed.signIn|register.name' }, timeout: 20000 }
 - extendedWaitUntil: { visible: { id: 'signupClosed.signIn' }, timeout: 20000 }
 - waitForAnimationToEnd
 - takeScreenshot: closed-${SIZE}-${LANG}-product

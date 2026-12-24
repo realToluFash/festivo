@@ -1,0 +1,15 @@
+# sc-202286: the support line on the closed sign-up screen leaves for a mail app, in ${LANG}. ${S} is the whole line.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/welcome
+- extendedWaitUntil: { visible: { id: 'welcome.register' }, timeout: 60000 }
+- tapOn: { id: 'language.open' }
+- extendedWaitUntil: { visible: { id: 'language.sheet' }, timeout: 10000 }
+- tapOn: { id: 'language.${LANG}' }
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/sign-up-closed
+- extendedWaitUntil: { visible: { id: 'signupClosed.signIn' }, timeout: 45000 }
+- waitForAnimationToEnd
+- tapOn: '${S}'
+- extendedWaitUntil: { notVisible: { id: 'signupClosed.signIn' }, timeout: 15000 }
+- takeScreenshot: email-opens-phone-${LANG}

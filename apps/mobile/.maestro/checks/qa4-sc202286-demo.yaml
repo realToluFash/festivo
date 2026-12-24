@@ -1,0 +1,22 @@
+# sc-202286: the closed sign-up demo in all four languages. SIZE names the shots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT || 'PORTRAIT'}
+- openLink: ${METRO_URL}/--/demo/welcome?signUp=closed
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/sign-up-closed?lang=en
+- extendedWaitUntil: { visible: 'Soirely is not open yet', timeout: 45000 }
+- waitForAnimationToEnd
+- takeScreenshot: closed-${SIZE}-en-demo
+- openLink: ${METRO_URL}/--/demo/sign-up-closed?lang=es
+- extendedWaitUntil: { visible: 'Soirely aún no ha abierto', timeout: 45000 }
+- waitForAnimationToEnd
+- takeScreenshot: closed-${SIZE}-es-demo
+- openLink: ${METRO_URL}/--/demo/sign-up-closed?lang=fr
+- extendedWaitUntil: { visible: 'Soirely n.a pas encore ouvert', timeout: 45000 }
+- waitForAnimationToEnd
+- takeScreenshot: closed-${SIZE}-fr-demo
+- openLink: ${METRO_URL}/--/demo/sign-up-closed?lang=pt
+- extendedWaitUntil: { visible: 'A Soirely ainda não abriu', timeout: 45000 }
+- waitForAnimationToEnd
+- takeScreenshot: closed-${SIZE}-pt-demo
