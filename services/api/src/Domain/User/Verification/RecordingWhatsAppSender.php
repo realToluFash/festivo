@@ -70,6 +70,20 @@ final class RecordingWhatsAppSender implements WhatsAppSenderInterface, WhatsApp
         return $id;
     }
 
+    /** @var list<array{from: string, userId: string, text: string}> */
+    public array $repliesToUserIds = [];
+
+    public function replyToUserId(string $phoneNumberId, string $userId, string $text): string
+    {
+        if (Iter\contains($this->refused, $userId)) {
+            throw new RuntimeException('WhatsApp refused the message.');
+        }
+
+        $this->repliesToUserIds[] = ['from' => $phoneNumberId, 'userId' => $userId, 'text' => $text];
+
+        return 'wamid.reply.' . Iter\count($this->repliesToUserIds);
+    }
+
     /** @var list<string> */
     public array $read = [];
 

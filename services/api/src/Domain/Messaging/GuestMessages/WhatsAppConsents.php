@@ -22,6 +22,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -109,8 +110,12 @@ final readonly class WhatsAppConsents
         };
     }
 
-    /** STOP covers organisations that know the number, including sessions opened without consent (sc-3976). */
-    public function stopEverywhere(string $number): void
+    /**
+     * STOP covers organisations that know the number, including sessions opened without consent (sc-3976).
+     *
+     * @param ?DateTimeImmutable $at when it was sent, for one applied later (sc-206510): the guest's own agreement since then stands
+     */
+    public function stopEverywhere(string $number, ?DateTimeImmutable $at = null): void
     {
         $organisations = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
             <<<'SQL'
@@ -123,9 +128,10 @@ final readonly class WhatsAppConsents
                 SQL,
             ['hash' => $this->guestSuppressions->hashOf($number), 'number' => $number],
         ));
+        $agreedSince = null === $at ? [] : $this->guestAgreedSince($number, $at);
 
-        foreach ($organisations as $organisation) {
-            $this->guestSuppressions->suppress(Uuid::fromString($organisation), GuestChannel::WhatsApp, $number, GuestSuppressionReason::OptedOut);
+        foreach (Vec\filter($organisations, static fn (string $organisation): bool => !Iter\contains($agreedSince, $organisation)) as $organisation) {
+            $this->guestSuppressions->suppress(Uuid::fromString($organisation), GuestChannel::WhatsApp, $number, GuestSuppressionReason::OptedOut, $at);
         }
 
         foreach ($this->numberTexts as $texts) {
@@ -197,6 +203,16 @@ final readonly class WhatsAppConsents
         $number = $guest->getMobile();
 
         return null === $number || '' === Str\trim($number) ? null : $number;
+    }
+
+    /** @return list<string> the organisations the guest, not a host, let write to the number after then */
+    private function guestAgreedSince(string $number, DateTimeImmutable $at): array
+    {
+        return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+            'SELECT DISTINCT organisation_id FROM guest_whatsapp_consents WHERE number_hash = :hash AND source <> :host AND recorded_at > :at',
+            ['hash' => $this->guestSuppressions->hashOf($number), 'host' => WhatsAppConsentSource::Host->value, 'at' => $at],
+            ['at' => Types::DATETIME_IMMUTABLE],
+        ));
     }
 
     /** One agreement per number: two sends at once would both find none in force and both record one. */

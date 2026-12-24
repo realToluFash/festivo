@@ -299,6 +299,24 @@ un-stops every address on the list and nothing holds the addresses to hash again
 `APP_SECRET` leaves the list as it was. Locally, POST
 Postmark's JSON with the stack's credentials to stand in for the provider.
 
+## A WhatsApp sender with no number
+
+Meta leaves the number out for some people with a username and sends a WhatsApp ID (sc-206510).
+`WhatsAppIdentities` turns the ID into a number, from one kind of evidence only: a signed sent,
+delivered or read receipt for a message to a guest, whose `recipient_id` is the number it went to.
+From there the message is handled as if the number had come with it.
+
+- A receipt that contradicts the link replaces it only when its message was sent later than the one
+  that verified the link. Meta's `system` notice of a changed ID retires the old link at once, and
+  the new one waits for a receipt of a message sent after the change.
+- An answer button also has to have reached that ID: a message sent before the number changed hands
+  answers for nobody.
+- A STOP with no link is kept as a keyed hash and answered once (`UnmatchedStopAnswerer`). The first
+  receipt to name the number applies it, dated when it was sent, so what the guest agreed to since
+  then stands.
+
+Which numbers share IDs is configuration: `docs/ops/whatsapp-portfolios.md`.
+
 ## Deleted events
 
 An event is soft-deleted (sc-3592) and purged 30 days later; its rows go with it under the

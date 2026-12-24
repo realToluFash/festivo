@@ -72,6 +72,20 @@ final class WhatsAppCloudSenderTest extends TestCase
         );
     }
 
+    #[Test]
+    public function aReplyToAWhatsAppIdNamesItAsTheRecipientOnTheNumberItWroteTo(): void
+    {
+        $answer = new MockResponse(Json\encode(['messages' => [['id' => 'wamid.reply']]]));
+
+        self::assertSame('wamid.reply', $this->sender($answer)->replyToUserId('9876', 'NG.13491208655302741918', 'Hello'));
+
+        self::assertSame('http://meta.test/v21.0/9876/messages', $answer->getRequestUrl());
+        self::assertSame(
+            ['messaging_product' => 'whatsapp', 'recipient_type' => 'individual', 'recipient' => 'NG.13491208655302741918', 'type' => 'text', 'text' => ['body' => 'Hello']],
+            Json\decode(\is_string($answer->getRequestOptions()['body']) ? $answer->getRequestOptions()['body'] : ''),
+        );
+    }
+
     private function refusedWith(int $code, string $message): void
     {
         $body = Json\encode(['error' => ['message' => $message, 'type' => 'OAuthException', 'code' => $code, 'fbtrace_id' => 'trace']]);

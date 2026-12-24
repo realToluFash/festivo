@@ -65,6 +65,11 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface, Wha
         return $this->post($to, ['type' => 'text', 'text' => ['body' => $text]], $this->noticeTimeout);
     }
 
+    public function replyToUserId(string $phoneNumberId, string $userId, string $text): string
+    {
+        return $this->accepted($this->request(['recipient_type' => 'individual', 'recipient' => $userId, 'type' => 'text', 'text' => ['body' => $text]], $this->noticeTimeout, $phoneNumberId));
+    }
+
     public function markRead(string $messageId): void
     {
         $this->request(['status' => 'read', 'message_id' => $messageId], $this->noticeTimeout);
@@ -114,18 +119,22 @@ final readonly class WhatsAppCloudSender implements WhatsAppSenderInterface, Wha
     /** @param array<string, mixed> $message */
     private function post(string $to, array $message, int $timeout): string
     {
-        $response = $this->request(['to' => $to, ...$message], $timeout);
+        return $this->accepted($this->request(['to' => $to, ...$message], $timeout));
+    }
+
+    private function accepted(\Symfony\Contracts\HttpClient\ResponseInterface $response): string
+    {
         $body = Type\shape(['messages' => Type\vec(Type\shape(['id' => Type\string()], true))], true)->coerce($response->toArray());
 
         return $body['messages'][0]['id'] ?? throw new RuntimeException('WhatsApp answered with no message id.');
     }
 
     /** @param array<string, mixed> $message */
-    private function request(array $message, int $timeout): \Symfony\Contracts\HttpClient\ResponseInterface
+    private function request(array $message, int $timeout, ?string $phoneNumberId = null): \Symfony\Contracts\HttpClient\ResponseInterface
     {
         $response = $this->http->request(
             'POST',
-            Str\trim_right($this->apiBase, '/') . '/' . \rawurlencode($this->phoneNumberId) . '/messages',
+            Str\trim_right($this->apiBase, '/') . '/' . \rawurlencode($phoneNumberId ?? $this->phoneNumberId) . '/messages',
             [
                 'auth_bearer' => $this->accessToken,
                 'json' => ['messaging_product' => 'whatsapp', ...$message],

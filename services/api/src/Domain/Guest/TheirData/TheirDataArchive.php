@@ -25,7 +25,7 @@ use ZipArchive;
 /** Everything held on the records a request covers (sc-30193), as one JSON file and a CSV file per table in one .zip; every time in UTC, ISO 8601. */
 final readonly class TheirDataArchive
 {
-    private const array GUEST_COLUMNS = ['id', 'event_id', 'event_name', 'event_date', 'event_deleted', 'host_id', 'full_name', 'greet_as', 'email', 'mobile', 'reply', 'replied_at', 'arrived_at', 'other_allergy', 'other_diet', 'other_access', 'private_note', 'added_at'];
+    private const array GUEST_COLUMNS = ['id', 'event_id', 'event_name', 'event_date', 'event_deleted', 'host_id', 'full_name', 'greet_as', 'email', 'mobile', 'whatsapp_id', 'reply', 'replied_at', 'arrived_at', 'other_allergy', 'other_diet', 'other_access', 'private_note', 'added_at'];
 
     private const array NEED_COLUMNS = ['guest_id', 'kind', 'code'];
 
@@ -81,7 +81,8 @@ final readonly class TheirDataArchive
         $guests = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT g.id, g.event_id, e.name AS event_name, to_char(e.starts_at, 'YYYY-MM-DD') AS event_date, e.deleted_at IS NOT NULL AS event_deleted, g.host_id,
-                       g.full_name, g.greet_as, g.email, g.mobile, g.reply, g.replied_at, g.arrived_at,
+                       g.full_name, g.greet_as, g.email, g.mobile,
+                       (SELECT string_agg(i.user_id, ', ' ORDER BY i.user_id) FROM whatsapp_identities i WHERE i.number = g.mobile) AS whatsapp_id, g.reply, g.replied_at, g.arrived_at,
                        g.other_allergy, g.other_diet, g.other_access, g.needs_note AS private_note, g.created_at AS added_at
                 FROM   guests g
                 JOIN   events e ON e.id = g.event_id

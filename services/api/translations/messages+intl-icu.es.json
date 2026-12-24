@@ -916,6 +916,7 @@
     "invitation.sms_no_date": "{hosts}: {greeting}, es un placer invitarle a {event} el {date}. Responda en {link}",
     "invitation.whatsapp.ask": "Le rogamos que responda como muy tarde el {replyBy}. El botón de abajo abre su página personal, donde puede responder. La página es solo suya, así que no reenvíe este mensaje, por favor.",
     "invitation.whatsapp.ask_no_date": "Le rogamos que responda cuando pueda. El botón de abajo abre su página personal, donde puede responder. La página es solo suya, así que no reenvíe este mensaje, por favor.",
+    "whatsapp.unmatched_stop": "Soirely no ha podido asociar esta cuenta de WhatsApp con una ficha de invitado.\n\nAbra la página de su invitación y seleccione «Elija cómo puede contactarle …». En «Sus mensajes», desactive WhatsApp.\n\nSi no puede abrir la página o no encuentra esa opción, use «Bloquear» en este chat de WhatsApp.",
     "whatsapp_tap.confirmed_no": "Gracias. Hemos avisado a {hosts} de que no viene.",
     "whatsapp_tap.confirmed_maybe": "Gracias. Hemos avisado a {hosts} de que aún no lo sabe.",
     "whatsapp_tap.change": "Si cambia de opinión, los botones de la invitación siguen funcionando.",

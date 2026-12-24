@@ -916,6 +916,7 @@
     "invitation.sms_no_date": "{hosts}: {greeting}, tem um convite para {event} no dia {date}. Responda em {link}",
     "invitation.whatsapp.ask": "Pedimos-lhe que responda até {replyBy}. O botão abaixo abre a sua página pessoal, onde pode responder. A página é só sua, por isso, por favor, não reencaminhe esta mensagem.",
     "invitation.whatsapp.ask_no_date": "Pedimos-lhe que responda quando puder. O botão abaixo abre a sua página pessoal, onde pode responder. A página é só sua, por isso, por favor, não reencaminhe esta mensagem.",
+    "whatsapp.unmatched_stop": "A Soirely não conseguiu associar esta conta do WhatsApp a uma ficha de convidado.\n\nAbra a página do seu convite e selecione «Escolha como … pode entrar em contacto consigo». Em «As suas mensagens», desative o WhatsApp.\n\nSe não conseguir abrir a página ou encontrar essa opção, use «Bloquear» nesta conversa do WhatsApp.",
     "whatsapp_tap.confirmed_no": "Obrigado. Avisámos {hosts} de que não vem.",
     "whatsapp_tap.confirmed_maybe": "Obrigado. Avisámos {hosts} de que ainda não sabe.",
     "whatsapp_tap.change": "Se mudar de ideias, os botões do convite continuam a funcionar.",
