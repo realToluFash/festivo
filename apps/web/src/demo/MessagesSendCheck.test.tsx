@@ -17,6 +17,7 @@ const ONE_OF_FOUR = 'SMS reaches 1 of 4 · 3 in countries we can’t text';
 const RYAN = 'Ryan Cole · SMS unavailable (United States)';
 const FAILED = 'We could not check who this message can reach.';
 const SEND = 'Send to 4 people';
+const NOBODY_MATCHES = 'Nobody matches these conditions, so there is no one to send it to.';
 const NO_INVITATION =
   'None of the 4 guests can be reached. Add an email address for them in Guests.';
 
@@ -365,6 +366,27 @@ describe.each(FLOWS)(
         pickTo(/^Choose guests/u);
         expect(screen.queryByRole('alertdialog')).toBeNull();
         expect(draftField()).toBe(draft);
+      },
+    );
+
+    it.each(['', 'Held', 'Failed', 'TimedOut'] as const)(
+      'closes, says why and keeps the draft when the conditions in To match nobody, in "%s"',
+      SLOW,
+      async (opening) => {
+        await openAt(opening);
+        pickTo(/^Hasn’t replied/u);
+        press('Add a condition');
+        press('Has replied');
+        await pass(COUNTING_MS + 100);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.getByText(NOBODY_MATCHES).closest('[role="alert"]')).not.toBeNull();
+        expect(screen.queryByRole('button', { name: /^Send to/u })).toBeNull();
+        expect(draftField()).toBe(draft);
+        await pass(COUNT_TIMES_OUT_MS + 100);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        press('Send');
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.getByText(NOBODY_MATCHES)).toBeDefined();
       },
     );
 

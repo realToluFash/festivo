@@ -118,7 +118,7 @@ export function InviteCompose() {
   const byId = useId();
   const { viewed } = event;
   const world = inviteWorldOf(event.state);
-  const counted = useCounted(draft?.to, { ...event, world });
+  const counted = useCounted(draft?.to, { ...event, world }, emptied);
   const pill = draft == null ? '' : chipWords(draft.to, event.book, world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${draft?.step ?? ''}`);
   const later = useLater();
@@ -145,6 +145,18 @@ export function InviteCompose() {
 
     return () => clearTimeout(bones.current);
   }, [waitingForList]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A count that finds nobody closes an open check, as a message's does. */
+  function emptied(): void {
+    const now = latest.current;
+
+    if (now?.step !== 'check') return;
+    latest.current = { ...now, step: 'write' };
+    setChecking(false);
+    setRefused(refusalOf(now.to, event.book.groups, 0));
+    act({ kind: 'draft', draft: { step: 'write' } });
+    focus('refused');
+  }
 
   if (draft?.invite == null) return null;
 
