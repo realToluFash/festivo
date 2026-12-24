@@ -916,7 +916,7 @@ function ColumnMeasure({
     onLayout: (e: LayoutChangeEvent) => onWidth(part, e.nativeEvent.layout.width + more),
   });
   const heading = (word: string) => (
-    <Text size={12.5} weight="semibold">
+    <Text size={12.5} weight="semibold" accessible={false}>
       {onePerLine([word])}
     </Text>
   );
@@ -929,28 +929,28 @@ function ColumnMeasure({
     >
       <View {...widthOf('name', TILE + tokens.spaceMd)}>
         {heading(name)}
-        <Text size={15} weight="semibold">
+        <Text size={15} weight="semibold" accessible={false}>
           {onePerLine(shown.map((it) => it.name))}
         </Text>
-        <Text size={12.5} weight="medium">
+        <Text size={12.5} weight="medium" accessible={false}>
           {onePerLine(shown.map(words.shape))}
         </Text>
       </View>
       <View {...widthOf('section')}>
         {heading(section)}
-        <Text size={14} weight="medium">
+        <Text size={14} weight="medium" accessible={false}>
           {onePerLine(shown.map((it) => sectionIn(m, it, words)))}
         </Text>
       </View>
       <View {...widthOf('seats')}>
         {heading(seats)}
-        <Text size={14.5} weight="semibold" style={styles.figures}>
+        <Text size={14.5} weight="semibold" accessible={false} style={styles.figures}>
           {onePerLine(shown.map((it) => words.of(filled(it), usable(it))))}
         </Text>
       </View>
       <View {...widthOf('seated')}>
         {heading(seated)}
-        <Text size={14} weight="medium">
+        <Text size={14} weight="medium" accessible={false}>
           {onePerLine(shown.map((it) => seatedIn(it, words)))}
         </Text>
       </View>
