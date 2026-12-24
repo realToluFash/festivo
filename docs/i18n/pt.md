@@ -1204,3 +1204,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **18 dez. 2026. Retomar a edição após o apagamento de dados** (sc-189520).
   Apagam-se os dados de um acompanhante e o respetivo lugar continua a contar para o total.
   As alterações pendentes continuam «no formulário» até clicar em «Guardar».
+
+- **Cancelamentos em Faturação** (sc-204965). O comprador envia um «pedido de cancelamento».
+  A «confirmação de receção» acusa a chegada do pedido. O apoio «encaminha o pedido» para
+  a Paddle, que termina a subscrição e confirma os reembolsos. Use «comprovativo do aviso»
+  e «prazo de cancelamento».
