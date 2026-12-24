@@ -1262,3 +1262,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **18 déc. 2026. Reprendre une modification après un effacement** (sc-189520).
   Les données d’un accompagnant sont effacées et sa place compte toujours dans le total.
   Les modifications en attente restent « dans le formulaire » jusqu’au clic sur « Enregistrer ».
+- **Résiliations en Facturation** (sc-204965). L’acheteur envoie une « demande de résiliation ».
+  L’« accusé de réception » confirme son arrivée. L’assistance « transmet la demande » à Paddle,
+  qui met fin à l’abonnement et confirme les remboursements. Le « justificatif de l’avis »
+  documente la réception de l’avis et la date limite de résiliation.
