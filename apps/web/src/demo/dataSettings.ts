@@ -169,7 +169,7 @@ export const DATA_WORDS = {
   fixedFoot: 'On Enterprise, an owner chooses how long and can hold an event back.',
   exportFirst: 'To keep a guest list first, use Export on the event’s Guests page.',
   due: {
-    both: 'Guest data and staff data',
+    both: 'Guest and staff data',
     guests: 'Guest data',
     staff: 'Staff data',
   } satisfies Record<Due, string>,

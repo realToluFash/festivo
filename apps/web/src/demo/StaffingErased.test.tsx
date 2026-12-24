@@ -227,7 +227,7 @@ describe('The next run on Delete guest data after an event, with staffing (sc-20
   it('names what is due for each event, and sends an owner to Export all data', SLOW, async () => {
     await at('state=rt_staff_mixed');
 
-    for (const due of ['Guest data and staff data', 'Guest data', 'Staff data'])
+    for (const due of ['Guest and staff data', 'Guest data', 'Staff data'])
       expect(screen.getByText(due)).toBeTruthy();
     expect(screen.getByText(EXPORT)).toBeTruthy();
     expect(within(main()).getByRole('link', { name: 'Export all data' })).toBeTruthy();
