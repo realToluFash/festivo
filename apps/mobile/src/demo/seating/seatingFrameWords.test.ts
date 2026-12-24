@@ -166,6 +166,51 @@ describe('the side panel’s headings give their link a row before they split a 
   });
 });
 
+describe('Arrange, Snap to grid and Add table follow the frame’s locale (sc-205642)', () => {
+  it.each([
+    ['en', 'Arrange', 'Seat', 'Snap to grid', 'On', 'Off', 'Add table'],
+    [
+      'es',
+      'Organizar',
+      'Asiento',
+      'Ajustar a la cuadrícula',
+      'Activado',
+      'Desactivado',
+      'Añadir mesa',
+    ],
+    ['fr', 'Aménager', 'Place', 'Aligner sur la grille', 'Activé', 'Désactivé', 'Ajouter table'],
+    ['pt', 'Organizar', 'Lugar', 'Ajustar à grelha', 'Ativado', 'Desativado', 'Adicionar mesa'],
+  ] as const)('names the three controls in the %s frame', (lang, ...names) => {
+    const w = seatingFrameWordsOf(lang, i18n.getFixedT(lang));
+
+    expect([w.arrange, w.seat, w.snap, w.on, w.off, w.addTable]).toEqual(names);
+  });
+
+  it.each([
+    ['en', 'Rectangular table · 180 × 76 cm · 6 seats', 'Cocktail table · 60 cm · 4 places'],
+    [
+      'es',
+      'Mesa rectangular · 180 × 76 cm · 6 asientos',
+      'Mesa de cóctel · 60 cm · 4 plazas de pie',
+    ],
+    [
+      'fr',
+      'Table rectangulaire · 180 × 76 cm · 6 places',
+      'Mange-debout · 60 cm · 4 places debout',
+    ],
+    [
+      'pt',
+      'Mesa retangular · 180 × 76 cm · 6 lugares',
+      'Mesa de cocktail · 60 cm · 4 lugares em pé',
+    ],
+  ] as const)('lists the shapes with their size and seats in the %s frame', (lang, rect, tall) => {
+    const lines = Object.fromEntries(seatingFrameWordsOf(lang, i18n.getFixedT(lang)).addMenu);
+
+    expect(lines.rect?.replace(/[\u00a0\u202f]/gu, ' ')).toBe(rect);
+    expect(lines.cocktail?.replace(/[\u00a0\u202f]/gu, ' ')).toBe(tall);
+  });
+});
+
 describe('Add a section’s buttons inside Name’s edges (sc-204195)', () => {
   const buttons = readFileSync(
     join(__dirname, '..', '..', 'components', 'seating', 'SeatingSectionActions.tsx'),
