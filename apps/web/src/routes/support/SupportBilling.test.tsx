@@ -381,17 +381,21 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(asked.filter((path) => path.endsWith('/usage'))).toHaveLength(2);
   });
 
-  it('says the organisation was not found, and nothing else, for an id naming none', async () => {
+  it('says the organisation was not found under the staff header, and nothing else, for an id naming none', async () => {
     signedIn();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      json({ ...NOT_FOUND, organisation: 'unknown' }, 404),
+      json({ ...NOT_FOUND, organisation: 'unknown', staff: 'Ana Lima' }, 404),
     );
     open('019a0000-0000-7000-8000-000000000000');
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Organisation not found' }),
     ).toBeTruthy();
+    expect(screen.getByText('Soirely Support')).toBeTruthy();
+    expect(screen.getByText('Staff only · Ana Lima, billing support')).toBeTruthy();
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(document.querySelector('.sb-org')).toBeNull();
   });
 
   it('shows the Not found page to anyone the API refuses, a customer or staff without the permission', async () => {
