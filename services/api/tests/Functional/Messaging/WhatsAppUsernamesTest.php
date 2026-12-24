@@ -526,6 +526,26 @@ final class WhatsAppUsernamesTest extends ApiTestCase
         self::assertNotNull($this->stoppedAt());
     }
 
+    /** One lock per number ran Postgres out of lock slots when a purge deleted 15,000 guests. */
+    #[Test]
+    public function deletingManyGuestsAtOnceHoldsABoundedNumberOfLocks(): void
+    {
+        $guest = $this->guest('Emeka Nwosu', self::NUMBER);
+        $connection = self::service(Connection::class);
+        $connection->executeStatement(<<<'SQL'
+            INSERT INTO guests
+            SELECT (jsonb_populate_record(g, jsonb_build_object('id', gen_random_uuid(), 'add_key', NULL, 'mobile', '+23480' || (10000000 + n), 'link_token', md5('link' || n), 'check_in_code', md5('code' || n)))).*
+            FROM guests g, generate_series(1, 1000) n
+            WHERE g.id = ?
+            SQL, [$guest]);
+        $locks = static fn (): int => Type\int()->coerce($connection->fetchOne("SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()"));
+        $before = $locks();
+
+        self::assertSame(1000, $connection->executeStatement("DELETE FROM guests WHERE mobile LIKE '+23480%' AND id <> ?", [$guest]));
+
+        self::assertLessThanOrEqual(256, $locks() - $before);
+    }
+
     #[Test]
     public function aReceiptAfterTheNumberIsGoneLinksNobody(): void
     {
