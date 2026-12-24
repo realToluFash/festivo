@@ -151,6 +151,8 @@ goes through a `PurgedRowRemoverInterface`, as the assistant's do (`UnownedRecor
 decline or of the withdrawal, or with its organisation's purge if that comes first
 (sc-206888, UK GDPR Art. 5(1)(e)). `UnacceptedInvitationEraser` deletes the row 28 days
 after, so one failed night still leaves a run inside the limit. An accepted one is kept.
+Its stored emails go in the same transaction, and again in a restore's replay
+(`InvitationMailEraser`, sc-207053). Whatever else deletes an invitation calls that eraser too.
 
 ### What outlives a purge
 

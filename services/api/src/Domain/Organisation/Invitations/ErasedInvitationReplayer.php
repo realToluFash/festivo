@@ -16,6 +16,7 @@ final readonly class ErasedInvitationReplayer implements DeletionReplayerInterfa
 {
     public function __construct(
         private Connection $connection,
+        private InvitationMailEraser $invitationMailEraser,
     ) {
     }
 
@@ -26,10 +27,13 @@ final readonly class ErasedInvitationReplayer implements DeletionReplayerInterfa
 
     public function replay(RecordedDeletion $deletion): int
     {
-        return Type\int()->coerce($this->connection->executeStatement(
+        $erased = Type\int()->coerce($this->connection->executeStatement(
             'DELETE FROM invitations WHERE id IN (:ids)',
             ['ids' => $deletion->subjectIds],
             ['ids' => ArrayParameterType::STRING],
         ));
+        $this->invitationMailEraser->eraseOrphaned();
+
+        return $erased;
     }
 }
