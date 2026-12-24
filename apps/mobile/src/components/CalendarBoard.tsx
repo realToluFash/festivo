@@ -143,6 +143,8 @@ function useGlide(reduced: boolean) {
 export interface CalendarBoardProps<S extends string, E extends CalEvent> {
   load: BoardLoad;
   events: readonly E[];
+  /** Nothing to read under any Show choice, so the first-run card takes the toolbar's place. */
+  empty: boolean;
   daysOf: (events: readonly E[], show: S) => Days;
   choices: readonly ShowChoice<S>[];
   firstShow: S;
@@ -169,6 +171,7 @@ export interface CalendarBoardProps<S extends string, E extends CalEvent> {
 export function CalendarBoard<S extends string, E extends CalEvent>({
   load,
   events,
+  empty,
   daysOf,
   choices,
   firstShow,
@@ -275,7 +278,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   }, [personId, view, at, pinnedKey]);
 
   const loaded = load === 'loaded';
-  const none = loaded && events.length === 0 && days.size === 0;
+  const none = loaded && empty;
   const items = days.get(lastDay ?? '') ?? [];
 
   const closeDay = useCallback(() => setOpen(null), []);
