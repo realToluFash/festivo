@@ -1,4 +1,8 @@
 /* Start from an earlier schedule (sc-206154): Budget's list on the left, and the wide column for the running order's preview. */
+.desk-page:has(.ss) .ev-crumb ol {
+  flex-wrap: wrap;
+}
+
 .ss {
   display: flex;
   flex-direction: column;
@@ -120,14 +124,15 @@
 
 .ss-more {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--spaceXxs);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--spaceMd);
   padding-left: calc(24px + 76px + 2 * var(--spaceMd));
 }
 
 .ss-facts {
   display: flex;
+  flex: 1 1 12rem;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spaceXxs) var(--spaceMd);
@@ -144,6 +149,7 @@
 }
 
 .ss .ss-use {
+  align-self: center;
   max-width: 100%;
   text-align: left;
   white-space: normal;
@@ -158,6 +164,7 @@
 }
 
 .ss-over {
+  flex: 1 0 100%;
   color: var(--colorAttentionText);
 }
 
@@ -225,11 +232,11 @@
   font: 500 14px/1.45 var(--fontFamily);
 }
 
-/* Add and its count stay in sight above a long preview; a tab stop under it scrolls clear (WCAG 2.2 SC 2.4.11). */
+/* The scroll margin keeps a tab stop clear of the sticky foot (WCAG 2.2 SC 2.4.11); -48px is .desk-page's own bottom padding. */
 @media (height > 30rem) {
   .ss-foot {
     position: sticky;
-    bottom: 0;
+    bottom: -48px;
     padding-block: var(--spaceMd);
     background: var(--colorPage);
   }
@@ -242,6 +249,10 @@
 @media (width <= 40rem) {
   .ss .ev-columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ss-foot {
+    bottom: 0;
   }
 
   .ss-day {
