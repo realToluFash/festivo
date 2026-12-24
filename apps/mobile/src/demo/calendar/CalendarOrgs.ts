@@ -139,13 +139,6 @@ export function orgDays({ events, consultations }: OrgCalendar, show: Show): Day
   return show === 'needs' ? needsDays(events) : calendarDays(events, show, NOW, consultations);
 }
 
-const STAND_IN = calendarEvents(EVENTS.slice(0, 1), NOW);
-
-/** The board counts only events before it hides Show, so one, never drawn, stands in for a reader with only consultations. */
-export function countedIn({ events, consultations }: OrgCalendar): readonly CalEvent[] {
-  return events.length === 0 && consultations.length > 0 ? STAND_IN : events;
-}
-
 function at(state: CalendarState, title: string, what: string) {
   return { title: `Calendar · ${title}`, what, href: `/demo/calendar?state=${state}` };
 }

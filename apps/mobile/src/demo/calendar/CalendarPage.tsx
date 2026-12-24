@@ -25,7 +25,7 @@ import { CalendarFeed, type FeedSource } from '../../components/CalendarSubscrib
 import { onArrival } from '../../components/arrivalFocus.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, PhoneTabBar, TabBarFade } from '../../components/TodayCover.tsx';
-import type { Item as ProductItem } from '../../kit/calendar.ts';
+import { type Item as ProductItem, nothingToShow } from '../../kit/calendar.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { SAMPLE } from '../samples.ts';
@@ -52,7 +52,7 @@ import {
   showWords,
   startOf,
 } from './CalendarModel.ts';
-import { calendarOf, countedIn, orgDays, orgsOf } from './CalendarOrgs.ts';
+import { calendarOf, orgDays, orgsOf } from './CalendarOrgs.ts';
 import { CW } from './CalendarWords.ts';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
@@ -136,7 +136,7 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
   const { org, loading, switched } = useCalendarOrg(state);
   const own = useMemo(() => (org == null ? null : calendarOf(org)), [org]);
   const events = useMemo(
-    () => (own == null ? calendarEvents(sampleOf(state), NOW, start.needs) : countedIn(own)),
+    () => (own == null ? calendarEvents(sampleOf(state), NOW, start.needs) : own.events),
     [own, state, start],
   );
   const boardDays = useCallback(
@@ -232,6 +232,7 @@ export function CalendarPage({ state }: { state: CalendarState | null }) {
       key={`${settled ? 'settled' : 'opening'}:${org?.place.id ?? ''}`}
       load={settled && !loading ? load : 'loading'}
       events={events}
+      empty={nothingToShow(events, own?.consultations ?? [])}
       daysOf={boardDays}
       choices={choices}
       firstShow={show}
