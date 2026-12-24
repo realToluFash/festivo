@@ -1,5 +1,5 @@
 import { forgetCountdowns } from '@soirely/domain';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -97,21 +97,21 @@ const json = (body: unknown, status = 200) =>
 
 type Server = 'counting' | 'cancelled' | 'sent';
 
-/** A follow-up counting with `seconds` left under a sent message, and every answer about it in the test's hands. */
-async function onFollowUp(seconds: number) {
+/** A follow-up counting with `seconds` left under a sent message, and every answer about it in the test's hands; `two` has a second one counting beside it. */
+async function onFollowUp(seconds: number, two = false) {
   const first = message('m_1', 'Dinner starts at seven');
   const other = message('m_other', 'The guest entrance', {
     sentAt: new Date(Date.now() - 120_000).toISOString(),
   });
   const follow = counting('m_2', WORDS, seconds);
-  const second = counting('m_3', 'Parking is round the back', 60);
+  const second = counting('m_3', 'Parking is round the back', two ? seconds : 60);
   const server = { follow: 'counting' as Server, readsFail: false };
   const cancels: { answer: (response: Response) => void; lose: () => void }[] = [];
   let answerSend: ((response: Response) => void) | undefined;
-  const read = () =>
+  const read = (one = follow) =>
     server.follow === 'sent'
-      ? { ...follow, state: 'sent', sendsAt: null, reached: 1, deliveries: [delivered] }
-      : follow;
+      ? { ...one, state: 'sent', sendsAt: null, reached: 1, deliveries: [delivered] }
+      : one;
   const row = ({ message: _words, deliveries, ...one }: ReturnType<typeof message>) => ({
     ...one,
     deliveries: deliveries.length,
@@ -146,6 +146,7 @@ async function onFollowUp(seconds: number) {
         return json({
           messages: [
             ...(server.follow === 'cancelled' ? [] : [row(read())]),
+            ...(two ? [row(read(second))] : []),
             row(first),
             row(other),
           ],
@@ -164,7 +165,8 @@ async function onFollowUp(seconds: number) {
         if (server.readsFail) return json({}, 503);
         return server.follow === 'cancelled' ? json({}, 404) : json({ message: read() });
       case 'GET /api/events/ev_1/messages/m_3':
-        return json({ message: second });
+        if (two && server.readsFail) return json({}, 503);
+        return json({ message: two ? read(second) : second });
       case 'POST /api/events/ev_1/messages/check':
         return json({ people: 1, toldByEmail: 1, cantBeTold: [] });
       case 'POST /api/events/ev_1/messages':
@@ -178,6 +180,7 @@ async function onFollowUp(seconds: number) {
             );
         });
       case 'DELETE /api/events/ev_1/messages/m_2/countdown':
+      case 'DELETE /api/events/ev_1/messages/m_3/countdown':
         return new Promise<Response>((answer, reject) => {
           cancels.push({ answer, lose: () => reject(new TypeError('offline')) });
         });
@@ -188,7 +191,9 @@ async function onFollowUp(seconds: number) {
   const router = createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1/messages'] });
   render(<RouterProvider router={router} />);
   fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
-  await screen.findByRole('button', { name: 'Cancel' });
+  await waitFor(() =>
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(two ? 2 : 1),
+  );
   const spoken: string[] = [];
   let last = '';
   new MutationObserver(() => {
@@ -204,8 +209,8 @@ async function onFollowUp(seconds: number) {
     router,
     spoken: (words: string) => spoken.filter((one) => one === words).length,
     answerSend: () => answerSend?.(new Response()),
-    press: async () => {
-      const button = screen.getByRole('button', { name: 'Cancel' });
+    press: async (at = 0) => {
+      const button = screen.getAllByRole('button', { name: 'Cancel' })[at] as HTMLElement;
       button.focus();
       fireEvent.click(button);
       await pass(100);
@@ -220,6 +225,7 @@ const log = () => screen.getByRole('log', { name: 'Dinner starts at seven' });
 const status = () => log().querySelector('.mg-not-cancelled.is-unconfirmed');
 const bubble = () => within(log()).getByText(WORDS).closest('.mg-bubble');
 const box = () => screen.getByRole('textbox', { name: 'Message' });
+const backFromReached = () => document.querySelector('button.desk-back') as HTMLElement;
 const yes = () => new Response(null, { status: 204 });
 const tooLate = () => json({ type: 'about:blank', title: 'Sent', status: 409, state: 'sent' }, 409);
 
@@ -458,6 +464,61 @@ describe('a follow-up’s Cancel not yet confirmed (sc-203924)', () => {
     await pass(500);
     expect(screen.getByText(CANCELLED)).toBeTruthy();
     expect(box().textContent).toBe(WORDS);
+  });
+
+  it('shows the Cancelled line and the words on the way back from who it reached, and keeps them with what is typed next', async () => {
+    const on = await onFollowUp(1.8);
+    await on.press();
+    Object.assign(on.server, { follow: 'cancelled', readsFail: true });
+    await pass(5_500);
+    fireEvent.click(within(log()).getByRole('button', { name: 'Who it reached' }));
+    await pass(200);
+    expect(screen.queryByRole('log')).toBeNull();
+    on.cancels[0]?.answer(yes());
+    await pass(1_000);
+
+    fireEvent.click(backFromReached());
+    await pass(500);
+    expect(screen.getAllByText(CANCELLED)).toHaveLength(1);
+    expect(box().textContent).toBe(WORDS);
+
+    type(`${WORDS}. Bring a coat`);
+    fireEvent.click(screen.getByRole('button', { name: /^The guest entrance/ }));
+    await pass(500);
+    fireEvent.click(row());
+    await pass(500);
+    expect(box().textContent).toBe(`${WORDS}. Bring a coat`);
+  });
+
+  it('keeps a follow-up being written, and puts the cancelled words before it, on the way back from who it reached', async () => {
+    const on = await onFollowUp(1.8);
+    await on.press();
+    Object.assign(on.server, { follow: 'cancelled', readsFail: true });
+    await pass(5_500);
+    await followUp('Bring a coat');
+    fireEvent.click(within(log()).getByRole('button', { name: 'Who it reached' }));
+    await pass(200);
+    on.cancels[0]?.answer(yes());
+    await pass(1_000);
+
+    fireEvent.click(backFromReached());
+    await pass(500);
+    expect(screen.getAllByText(CANCELLED)).toHaveLength(1);
+    expect(box().textContent).toBe(`${WORDS}\n\nBring a coat`);
+  });
+
+  it('says of each of two follow-ups that it went', async () => {
+    const on = await onFollowUp(1.8, true);
+    await on.press(0);
+    await on.press(1);
+    Object.assign(on.server, { follow: 'sent', readsFail: true });
+    await pass(5_500);
+    expect(within(log()).getAllByText(UNCONFIRMED)).toHaveLength(2);
+
+    on.server.readsFail = false;
+    await pass(30_000);
+    expect(within(log()).queryByText(UNCONFIRMED)).toBeNull();
+    expect(within(log()).getAllByText(WENT)).toHaveLength(2);
   });
 
   it.each([
